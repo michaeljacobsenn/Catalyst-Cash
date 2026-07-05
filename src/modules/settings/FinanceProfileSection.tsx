@@ -1,10 +1,11 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
-import type { CatalystCashConfig, HousingType, IncomeType, Payday, PayFrequency } from "../../types/index.js";
+import type { CatalystCashConfig, HousingType, IncomeType, MoneyFeeling, OnboardingProfile, Payday, PayFrequency, UserIntentId } from "../../types/index.js";
 import { T } from "../constants.js";
 import { Badge, Label, NoticeBanner } from "../ui.js";
 import { ChevronDown, Layers, RefreshCw, Save } from "../icons";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
+import { IntentSelector } from "../onboarding/IntentSelector.js";
 import { db } from "../utils.js";
 import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
 
@@ -491,6 +492,19 @@ export function FinanceProfileSection({
 
   const incomeType = financialConfig?.incomeType || "salary";
   const housingType = financialConfig?.housingType || "";
+  const onboardingProfile = financialConfig?.onboardingProfile ?? null;
+  const updateOnboardingProfile = (updates: Partial<Pick<OnboardingProfile, "intents" | "moneyFeeling">>) => {
+    const nextProfile: OnboardingProfile = {
+      version: 1,
+      intents: [],
+      moneyFeeling: null,
+      capturedAt: new Date().toISOString(),
+      completedModules: [],
+      ...onboardingProfile,
+      ...updates,
+    };
+    setDirectField("onboardingProfile", nextProfile);
+  };
   const { isCompactPhone } = useResponsiveLayout();
   const incomeReady =
     incomeType === "hourly"
@@ -511,6 +525,7 @@ export function FinanceProfileSection({
   const readyCount = profileChecks.filter(Boolean).length;
   const completionText = readyCount >= 4 ? "Profile is audit-ready" : "Finish the core inputs";
   const profileNavItems = [
+    { id: "finance-goals", label: "Goals", accent: T.accent.primary },
     { id: "finance-context", label: "Context", accent: T.accent.emerald },
     { id: "finance-income", label: "Income", accent: INCOME_ACCENT },
     { id: "finance-liquidity", label: "Cash floor", accent: T.accent.emerald },
@@ -612,6 +627,23 @@ export function FinanceProfileSection({
         totalCount={profileChecks.length}
       />
       <ProfileNavPills items={profileNavItems} />
+
+      <SectionCard
+        id="finance-goals"
+        eyebrow="Focus"
+        title="Goals & focus"
+        description="These choices shape audit context, Ask AI briefs, reminders, and dashboard ordering."
+        accent={T.accent.primary}
+        highlighted={highlightedTarget === "finance-goals"}
+      >
+        <IntentSelector
+          compact
+          intents={(onboardingProfile?.intents || []) as UserIntentId[]}
+          moneyFeeling={(onboardingProfile?.moneyFeeling ?? null) as MoneyFeeling | null}
+          onIntentsChange={(intents) => updateOnboardingProfile({ intents })}
+          onMoneyFeelingChange={(moneyFeeling) => updateOnboardingProfile({ moneyFeeling })}
+        />
+      </SectionCard>
 
       <SectionCard
         id="finance-context"

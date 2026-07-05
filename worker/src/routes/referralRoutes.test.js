@@ -564,6 +564,38 @@ describe("referral routes", () => {
     );
   });
 
+  it("does not confirm a referral with only a device id as the RevenueCat subscriber", async () => {
+    const db = new ReferralD1();
+    await route(db, "/referral/register", { code: "CC-ABC123", deviceId: "owner-a" });
+    await route(db, "/referral/redeem", {
+      code: "CC-ABC123",
+      deviceId: "device-first",
+      refereeCode: "CC-111111",
+    });
+
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      subscriber: {
+        entitlements: {
+          "Catalyst Cash Pro": {
+            expires_date: "2099-01-01T00:00:00Z",
+            purchase_date: isoHoursAgo(23),
+            product_identifier: "com.catalystcash.pro.monthly.v2",
+          },
+        },
+      },
+    })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const confirmed = await route(db, "/referral/confirm", {
+      deviceId: "device-first",
+    });
+
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.status).toBe("pending");
+    expect(db.redemptions[0].status).toBe("pending");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not confirm from a Pro subscription purchased before the referral was redeemed", async () => {
     const db = new ReferralD1();
     await route(db, "/referral/register", { code: "CC-ABC123", deviceId: "owner-a" });

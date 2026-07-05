@@ -18,7 +18,7 @@ describe("computeCycleIncome", () => {
           { amount: 500, frequency: "monthly" },
         ],
       })
-    ).toBe(2227.34);
+    ).toBe(2230.77);
   });
 
   it("routes common categories into the new paycheck buckets", () => {
@@ -97,10 +97,10 @@ describe("computeCycleIncome", () => {
         "bi-weekly"
       )
     ).toMatchObject([
-      { name: "Rent", bucket: "bills", amount: 829.49, isAuto: true },
-      { name: "Car Insurance", bucket: "bills", amount: 16.13, isAuto: true },
-      { name: "DentalSave Plan", bucket: "needs", amount: 12.77, isAuto: true },
-      { name: "Netflix", bucket: "wants", amount: 7.37, isAuto: true },
+      { name: "Rent", bucket: "bills", amount: 830.77, isAuto: true },
+      { name: "Car Insurance", bucket: "bills", amount: 16.15, isAuto: true },
+      { name: "DentalSave Plan", bucket: "needs", amount: 12.79, isAuto: true },
+      { name: "Netflix", bucket: "wants", amount: 7.38, isAuto: true },
     ]);
   });
 
@@ -116,7 +116,7 @@ describe("computeCycleIncome", () => {
         "Food",
         "bi-weekly"
       )
-    ).toBe(266.82);
+    ).toBe(267.23);
   });
 
   it("does not mix unrelated token matches into a precise line", () => {

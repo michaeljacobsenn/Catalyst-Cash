@@ -155,4 +155,17 @@ describe("excelWorkbook", () => {
     expect(workbook.getSheetRows("Setup Data")).toEqual([["Config Key", "Description", "Your Value"]]);
     expect(workbook.getSheetRows("setup data")).toEqual([["Config Key", "Description", "Your Value"]]);
   });
+
+  it("rejects workbooks with too many internal files", async () => {
+    const files = {
+      "[Content_Types].xml": strToU8("<Types/>"),
+    };
+    for (let index = 0; index < 260; index += 1) {
+      files[`xl/extra-${index}.xml`] = strToU8("<x/>");
+    }
+
+    await expect(loadWorkbookRows(zipSync(files, { level: 6 }).buffer)).rejects.toThrow(
+      "Workbook has too many internal files."
+    );
+  });
 });

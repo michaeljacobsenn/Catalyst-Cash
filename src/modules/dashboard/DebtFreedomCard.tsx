@@ -27,7 +27,7 @@ export default function DebtFreedomCard({ cards = [], freedomStats }: DebtFreedo
   // We approximate highest as current + (weeklyPaydown * weeks passed)
   // For a simple UI we just show the countdown without needing history
   const weeksToFree = weeklyPaydown > 0 ? Math.ceil(totalDebt / weeklyPaydown) : null;
-  const monthsToFree = weeksToFree ? Math.round(weeksToFree / 4.33) : null;
+  const monthsToFree = weeksToFree ? Math.round(weeksToFree / (52.1775 / 12)) : null;
   const yearlyPaydown = weeklyPaydown ? weeklyPaydown * 52 : 0;
   const interestSaved = yearlyPaydown > 0 ? Math.round(yearlyPaydown * 0.22) : 0; // ~22% avg APR estimate
 

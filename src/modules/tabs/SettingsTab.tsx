@@ -51,7 +51,6 @@ const LazyTrustCenterSection = lazy(() =>
   import("../settings/TrustCenterSection.js").then((mod) => ({ default: mod.TrustCenterSection }))
 );
 
-const ENABLE_PLAID = true; // Toggle to false to hide, true to show Plaid integration
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const loadSpreadsheetModule = () => import("../spreadsheet.js");
 const loadAppleSignIn = () => import("@capacitor-community/apple-sign-in");
@@ -100,7 +99,7 @@ interface SettingsTabProps {
 export { scheduleHouseholdSyncRefresh, scheduleRestoreRefresh } from "../settings/settingsRefresh.js";
 
 async function persistAppPasscodeOrThrow(passcode: string) {
-  if (!/^[0-9]{4,8}$/.test(String(passcode || ""))) {
+  if (!/^[0-9]{4,8}$/.test(passcode)) {
     throw new Error("Set a 4-8 digit App Passcode first");
   }
 
@@ -1137,7 +1136,7 @@ export default function SettingsTab({
 
   const rootSettingsContent = (
     <RootSettingsSection
-      enablePlaid={ENABLE_PLAID}
+      enablePlaid
       proEnabled={proEnabled}
       shouldShowGating={gatingVisible}
       activeMenu={null}
@@ -1460,7 +1459,7 @@ export default function SettingsTab({
         </Suspense>
       )}
 
-      {ENABLE_PLAID && activeMenu === "plaid" && (
+      {activeMenu === "plaid" && (
         <Suspense
           fallback={
             <section style={{ padding: "18px 2px", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, background: "transparent" }}>
@@ -1518,7 +1517,6 @@ export default function SettingsTab({
             display: "flex",
             flexDirection: "column",
             flex: 1,
-            marginTop: 0,
           }}
         >
           {rootSettingsContent}
@@ -1555,7 +1553,7 @@ export default function SettingsTab({
           padding: "0 0 12px",
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", flex: 1, marginTop: 0 }}>
+        <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
           {detailSettingsContent}
         </div>
         {logoAttribution}

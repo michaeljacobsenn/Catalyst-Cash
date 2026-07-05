@@ -17,6 +17,7 @@ import {
   isProductionRuntime,
   peekRateLimit,
   peekSecondaryAuditRateLimits,
+  reserveRateLimitSet,
   sanitizeRateLimitKeyPart,
 } from "../lib/aiQuota.js";
 import {
@@ -96,6 +97,44 @@ async function countUsefulAuditModelUsage(env, { userId, model }) {
     });
     return null;
   }
+}
+
+async function reserveDurableQuota(env, { key, periodKey, limit }) {
+  if (!env.RATE_LIMITER) {
+    return { allowed: true, count: 0, remaining: Number.MAX_SAFE_INTEGER };
+  }
+  const id = env.RATE_LIMITER.idFromName(key);
+  const stub = env.RATE_LIMITER.get(id);
+  const url = new URL("http://internal/");
+  url.searchParams.set("periodKey", periodKey);
+  url.searchParams.set("reserve", "true");
+  url.searchParams.set("limit", String(limit));
+  const response = await stub.fetch(url.toString());
+  const payload = await response.json();
+  const count = Number(payload?.count || 0);
+  return {
+    allowed: payload?.allowed !== false && count <= limit,
+    count,
+    remaining: Math.max(0, limit - count),
+  };
+}
+
+function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
+  return new Response(
+    JSON.stringify({
+      error,
+      retryAfter,
+      ...extra,
+    }),
+    {
+      status: 429,
+      headers: buildHeaders(cors, {
+        "Content-Type": "application/json",
+        "Retry-After": String(retryAfter),
+        ...tierHeaders,
+      }),
+    }
+  );
 }
 
 export async function handleAuditRoute({ request, url, env, ctx, cors }) {
@@ -291,6 +330,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
 
     // ─── Per-Model Audit Rate Limit (Pro only) ───────────────
     const auditModelQuota = !quotaBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
+    let auditModelCountForReservation = 0;
     if (auditModelQuota) {
       const auditModelCount = await countUsefulAuditModelUsage(env, {
         userId: auditModelUsageUserId,
@@ -320,6 +360,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           }
         );
       }
+      auditModelCountForReservation = auditModelCount;
       if (auditModelCount >= auditModelQuota.limit) {
         const auditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
         return new Response(
@@ -584,6 +625,58 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const providerTimeoutMs = getProviderTimeoutMs(env, resolvedType, responseFormat);
     const requestStartedAt = Date.now();
 
+    const committedRateResult = quotaBypass
+      ? rateResult
+      : await reserveRateLimitSet(rateResult, secondaryRateResults, env);
+    if (!quotaBypass && !committedRateResult.allowed) {
+      const limitName = isChat ? "chat requests" : "audit requests";
+      return quotaExceededResponse({
+        cors,
+        tierHeaders,
+        error: `Rate limit exceeded. Too many ${limitName} from this device or network.`,
+        retryAfter: committedRateResult.retryAfter,
+      });
+    }
+
+    if (modelQuota && env.RATE_LIMITER) {
+      const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
+      const modelReservation = await reserveDurableQuota(env, {
+        key: modelLimitName,
+        periodKey: modelQuota.periodKey,
+        limit: modelQuota.limit,
+      });
+      if (!modelReservation.allowed) {
+        const modelRetryAfter = Math.max(1, Math.ceil((modelQuota.resetAt.getTime() - Date.now()) / 1000));
+        return quotaExceededResponse({
+          cors,
+          tierHeaders,
+          error: `Daily ${modelQuota.modelId} limit reached (${modelQuota.limit}/day). Try a different AI model.`,
+          retryAfter: modelRetryAfter,
+          extra: { modelCapReached: modelQuota.modelId },
+        });
+      }
+    }
+
+    if (auditModelQuota && env.RATE_LIMITER) {
+      const auditModelLimitName = `audit-model-reservation-${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-${auditModelQuota.modelId}`;
+      const remainingAuditModelLimit = Math.max(0, auditModelQuota.limit - auditModelCountForReservation);
+      const auditModelReservation = await reserveDurableQuota(env, {
+        key: auditModelLimitName,
+        periodKey: auditModelQuota.periodKey,
+        limit: remainingAuditModelLimit,
+      });
+      if (!auditModelReservation.allowed) {
+        const auditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
+        return quotaExceededResponse({
+          cors,
+          tierHeaders,
+          error: `Monthly ${auditModelQuota.modelId} audit limit reached (${auditModelQuota.limit}/mo). Switch AI model or wait until next month.`,
+          retryAfter: auditModelRetryAfter,
+          extra: { auditModelCapReached: auditModelQuota.modelId },
+        });
+      }
+    }
+
     // ─── Execute Provider Call ─────────────────────────────
     try {
       // Structured audits should not stream. The app parses them as strict JSON,
@@ -601,17 +694,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         structuredOutputVariant: effectiveContext?.variant,
         timeoutMs: providerTimeoutMs,
       });
-      const committedRateResult = quotaBypass
-        ? rateResult
-        : await commitRateLimitSet(rateResult, secondaryRateResults, env);
-
-      // Commit per-model rate limit (Pro only — chat model)
-      if (modelQuota && env.RATE_LIMITER) {
-        const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
-        const mId = env.RATE_LIMITER.idFromName(modelLimitName);
-        const mStub = env.RATE_LIMITER.get(mId);
-        await mStub.fetch(`http://internal/?periodKey=${encodeURIComponent(modelQuota.periodKey)}&commit=true`);
-      }
 
       // Streaming: pipe raw response through
       if (providerShouldStream && result instanceof Response) {

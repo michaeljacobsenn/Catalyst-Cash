@@ -412,7 +412,8 @@ async function verifyPurchase(identity, env, redeemedAt) {
   }
 
   try {
-    const appUserId = identity.revenueCatAppUserId || identity.deviceId;
+    const appUserId = identity.revenueCatAppUserId;
+    if (!appUserId) return { verified: false };
     const data = await fetchRevenueCatSubscriber(appUserId, env, { cacheTtlSeconds: 60 });
     const entitlementId = getConfiguredEntitlementId(env);
     const pro = getEntitlement(data?.subscriber, entitlementId);

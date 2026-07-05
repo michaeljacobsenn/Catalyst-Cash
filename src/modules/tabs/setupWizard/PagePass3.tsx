@@ -21,7 +21,6 @@ import type { ThemeMode } from "../../contexts/SettingsContext.js";
 import type {
   SetupWizardAiState,
   SetupWizardSecurityState,
-  SetupWizardSpendingState,
   SetupWizardUpdate,
 } from "../SetupWizard.js";
 import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizInput, WizSelect, WizToggle } from "./primitives.js";
@@ -37,8 +36,6 @@ interface PagePass3Props {
   onNext: () => void;
   onBack: () => void;
   onSkip: () => void;
-  spending: SetupWizardSpendingState;
-  updateSpending: SetupWizardUpdate<SetupWizardSpendingState>;
   saving: boolean;
   isPro: boolean;
   themeMode: ThemeMode;
@@ -53,8 +50,6 @@ export function PagePass3({
   onNext,
   onBack,
   onSkip,
-  spending,
-  updateSpending,
   isPro,
   themeMode,
   setThemeMode,
@@ -309,50 +304,6 @@ export function PagePass3({
           </WizardSection>
         </>
       )}
-
-      <WizardSection
-        nested
-        title="Retirement Tracking"
-        description="Use manual targets only for accounts you will track outside Plaid. Linked investment accounts appear automatically after connection."
-        style={{ marginBottom: 20 }}
-      >
-        <WizToggle
-          label="Manual Roth IRA target"
-          sub="Leave off if you will track this through Plaid"
-          checked={spending.trackRothContributions}
-          onChange={v => updateSpending("trackRothContributions", v)}
-        />
-        {spending.trackRothContributions && (
-          <WizField label="Roth Annual Limit ($)" hint="IRS limit for this year">
-            <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.rothAnnualLimit} onChange={v => updateSpending("rothAnnualLimit", v)} placeholder="e.g. 7000" />
-          </WizField>
-        )}
-
-        <WizToggle
-          label="Manual 401k target"
-          sub="Use for employer-match planning when it is not linked"
-          checked={spending.track401k}
-          onChange={v => updateSpending("track401k", v)}
-        />
-        {spending.track401k && (
-          <>
-            <WizField label="401k Annual Limit ($)" hint="IRS limit for this year">
-              <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401AnnualLimit} onChange={v => updateSpending("k401AnnualLimit", v)} placeholder="e.g. 23000" />
-            </WizField>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              <WizField label="Employer Match (%)" hint="e.g. 100 for dollar-for-dollar">
-                <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchPct} onChange={v => updateSpending("k401EmployerMatchPct", v)} placeholder="e.g. 100" />
-              </WizField>
-              <WizField label="Match Ceiling (%)" hint="Up to % of your salary">
-                <WizInput type="number" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" value={spending.k401EmployerMatchLimit} onChange={v => updateSpending("k401EmployerMatchLimit", v)} placeholder="e.g. 5" />
-              </WizField>
-            </div>
-          </>
-        )}
-
-        <WizToggle label="Track HSA" sub="Triple tax-advantaged health savings" checked={spending.trackHSA} onChange={v => updateSpending("trackHSA", v)} />
-        <WizToggle label="Track Crypto" sub="Monitor your digital assets" checked={spending.trackCrypto !== false} onChange={v => updateSpending("trackCrypto", v)} />
-      </WizardSection>
 
       <WizardSection
         nested

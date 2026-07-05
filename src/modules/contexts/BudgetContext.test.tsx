@@ -171,8 +171,8 @@ describe("BudgetProvider demo-derived lines", () => {
     const phase1 = deriveDemoBudgetLines(getDemoInputs("everyday_momentum"));
     const phase4 = deriveDemoBudgetLines(getDemoInputs("wealth_builder"));
 
-    expect(phase1.find(line => line.name === "Groceries")?.amount).toBeCloseTo(307.9, 2);
-    expect(phase4.find(line => line.name === "Groceries")?.amount).toBeCloseTo(264.97, 2);
+    expect(phase1.find(line => line.name === "Groceries")?.amount).toBeCloseTo(308.38, 2);
+    expect(phase4.find(line => line.name === "Groceries")?.amount).toBeCloseTo(265.38, 2);
   });
 
   it("derives a phase-specific savings goals target from remaining balance and target dates", () => {
@@ -272,7 +272,7 @@ describe("BudgetProvider demo-derived lines", () => {
     );
 
     await waitForAssertion(() => {
-      expect(snapshots.at(-1)?.lines.find(line => line.name === "Groceries")?.amount).toBeCloseTo(307.9, 2);
+      expect(snapshots.at(-1)?.lines.find(line => line.name === "Groceries")?.amount).toBeCloseTo(308.38, 2);
     });
 
     settingsState.financialConfig = { isDemoConfig: true, payFrequency: phase4.payFrequency, savingsGoals: phase4.savingsGoals };
@@ -286,7 +286,7 @@ describe("BudgetProvider demo-derived lines", () => {
     });
 
     await waitForAssertion(() => {
-      expect(snapshots.at(-1)?.lines.find(line => line.name === "Groceries")?.amount).toBeCloseTo(264.97, 2);
+      expect(snapshots.at(-1)?.lines.find(line => line.name === "Groceries")?.amount).toBeCloseTo(265.38, 2);
       expect(dbSet).not.toHaveBeenCalledWith("budget-lines-v2", expect.anything());
     });
   });

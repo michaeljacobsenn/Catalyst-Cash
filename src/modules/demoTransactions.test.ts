@@ -338,7 +338,7 @@ describe("centralized demo transactions", () => {
 
   it("seeds Phase 2 used cap progress for the Freedom card", () => {
     const scenario = buildDemoScenario(referenceDate, "debt_reset");
-    const freedom = scenario.cards.find((card) => card.nickname === "Freedom");
+    const freedom = scenario.cards.find((card) => card.nickname === "Freedom Unlimited");
     const artifacts = buildDemoRewardArtifacts(referenceDate, "debt_reset");
 
     expect(artifacts.usedCaps).toEqual({ [String(freedom?.id)]: 120 });
@@ -346,7 +346,7 @@ describe("centralized demo transactions", () => {
 
   it("seeds Phase 3 used cap progress higher than Phase 2", () => {
     const scenario = buildDemoScenario(referenceDate, "steady_builder");
-    const freedom = scenario.cards.find((card) => card.nickname === "Freedom");
+    const freedom = scenario.cards.find((card) => card.nickname === "Freedom Unlimited");
     const artifacts = buildDemoRewardArtifacts(referenceDate, "steady_builder");
 
     expect(artifacts.usedCaps).toEqual({ [String(freedom?.id)]: 975 });
@@ -354,7 +354,7 @@ describe("centralized demo transactions", () => {
 
   it("seeds Phase 4 used cap progress higher than Phase 3", () => {
     const scenario = buildDemoScenario(referenceDate, "wealth_builder");
-    const freedom = scenario.cards.find((card) => card.nickname === "Freedom");
+    const freedom = scenario.cards.find((card) => card.nickname === "Freedom Unlimited");
     const artifacts = buildDemoRewardArtifacts(referenceDate, "wealth_builder");
 
     expect(artifacts.usedCaps).toEqual({ [String(freedom?.id)]: 1475 });

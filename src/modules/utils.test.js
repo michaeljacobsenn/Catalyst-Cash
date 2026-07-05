@@ -232,8 +232,8 @@ describe("parseAudit", () => {
     });
 
     expect(parsed.categories).toEqual({
-      Groceries: { total: 217 },
-      Dining: { total: 108.5 },
+      Groceries: { total: 216.67 },
+      Dining: { total: 108.33 },
     });
     expect(parsed.structured.categories).toEqual(parsed.categories);
   });

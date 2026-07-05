@@ -81,6 +81,24 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Dependents: 2");
   });
 
+  it("includes stated onboarding goals and money feeling for audit context", () => {
+    const params = baseParams();
+    params.activeConfig.onboardingProfile = {
+      version: 1,
+      intents: ["escape_debt", "build_savings"],
+      moneyFeeling: "stressed",
+      capturedAt: "2026-07-05T00:00:00.000Z",
+      completedModules: [],
+    };
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Stated Goals (ranked): 1. Get out of debt; 2. Build savings");
+    expect(msg).toContain("Goal Context: User's stated top goal includes getting out of debt.");
+    expect(msg).toContain("Goal Context: User wants to build savings or an emergency fund.");
+    expect(msg).toContain("Money Feeling: Stressed");
+  });
+
   it("includes debts section", () => {
     const msg = buildSnapshotMessage(baseParams());
     expect(msg).toContain("Snapshot Debt Overrides:");

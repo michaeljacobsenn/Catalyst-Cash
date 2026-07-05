@@ -5,6 +5,7 @@ const CHALLENGE_VERSION = 1;
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 30;
 const DEFAULT_CHALLENGE_TTL_SECONDS = 60 * 5;
 const IDENTITY_AUDIENCE = "catalystcash-identity-v2";
+const CATALYST_REVENUECAT_USER_PREFIX = "cc_";
 
 function ensureSigningSecret(env) {
   const secret = String(env.IDENTITY_SESSION_SECRET || "").trim();
@@ -285,6 +286,24 @@ function normalizeActorRow(actor) {
     sessionVersion: Number(actor.session_version || 1),
     activeDeviceKeyFingerprint: actor.active_device_key_fingerprint || null,
   };
+}
+
+function normalizeRevenueCatActorIdPart(actorId) {
+  return String(actorId || "")
+    .trim()
+    .replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+function getStableRevenueCatUserIdForActor(actorId) {
+  const normalized = normalizeRevenueCatActorIdPart(actorId);
+  return normalized ? `${CATALYST_REVENUECAT_USER_PREFIX}${normalized}` : "";
+}
+
+function canAttachRevenueCatUserToActor(revenueCatAppUserId, actor) {
+  const requested = String(revenueCatAppUserId || "").trim();
+  if (!requested || !actor?.actorId) return false;
+  if (actor.revenueCatAppUserId === requested) return true;
+  return requested === getStableRevenueCatUserIdForActor(actor.actorId);
 }
 
 async function bindActorAlias(db, aliasType, aliasHash, actorId) {
@@ -616,15 +635,7 @@ async function claimActorForVerifiedKey(db, env, {
 
   let actor = existingDeviceActor;
   if (!actor) {
-    if (revenueCatActor) {
-      if (
-        revenueCatActor.activeDeviceKeyFingerprint &&
-        revenueCatActor.activeDeviceKeyFingerprint !== keyFingerprint
-      ) {
-        throw new Error("identity_proof_required");
-      }
-      actor = revenueCatActor;
-    } else if (appleActor) {
+    if (appleActor) {
       actor = appleActor;
     } else if (legacyActor) {
       if (legacyActor.activeDeviceKeyFingerprint && legacyActor.activeDeviceKeyFingerprint !== keyFingerprint) {
@@ -632,10 +643,10 @@ async function claimActorForVerifiedKey(db, env, {
       }
       actor = legacyActor;
     } else {
-      actor = await createActor(db, verifiedRevenueCatAppUserId || null);
+      actor = await createActor(db, null);
     }
   } else if (revenueCatActor && revenueCatActor.actorId !== actor.actorId) {
-    await mergeActorData(db, revenueCatActor, actor.actorId, keyFingerprint);
+    throw new Error("identity_proof_required");
   }
 
   if (appleActor && appleActor.actorId !== actor.actorId) {
@@ -650,7 +661,8 @@ async function claimActorForVerifiedKey(db, env, {
   if (legacyAliasHash) {
     await bindActorAlias(db, "device", legacyAliasHash, actor.actorId);
   }
-  if (verifiedRevenueCatAppUserId) {
+  const canAttachRevenueCatUser = canAttachRevenueCatUserToActor(verifiedRevenueCatAppUserId, actor);
+  if (verifiedRevenueCatAppUserId && canAttachRevenueCatUser) {
     const revenueCatAliasHash = await hashIdentityAlias("revenuecat", verifiedRevenueCatAppUserId, env);
     await bindActorAlias(db, "revenuecat", revenueCatAliasHash, actor.actorId);
     await attachRevenueCatUser(db, actor.actorId, verifiedRevenueCatAppUserId);
@@ -661,17 +673,17 @@ async function claimActorForVerifiedKey(db, env, {
 
   await migrateLegacyPlaidOwnership(db, actor.actorId, {
     deviceId: legacyDeviceId,
-    revenueCatAppUserId: verifiedRevenueCatAppUserId,
+    revenueCatAppUserId: canAttachRevenueCatUser ? verifiedRevenueCatAppUserId : "",
   });
 
   const refreshedActor = await getActorById(db, actor.actorId);
   return {
     actorId: refreshedActor?.actorId || actor.actorId,
     userId: refreshedActor?.actorId || actor.actorId,
-    revenueCatAppUserId: verifiedRevenueCatAppUserId || refreshedActor?.revenueCatAppUserId || null,
+    revenueCatAppUserId: refreshedActor?.revenueCatAppUserId || null,
     source: [
       "device-key",
-      verifiedRevenueCatAppUserId ? "revenuecat" : null,
+      canAttachRevenueCatUser ? "revenuecat" : null,
       verifiedAppleUserId ? "apple" : null,
     ]
       .filter(Boolean)

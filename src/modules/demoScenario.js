@@ -54,7 +54,7 @@ const DEMO_PERSONA = {
     {
       institution: "Chase",
       name: "Freedom Unlimited",
-      nickname: "Freedom",
+      nickname: "Freedom Unlimited",
       mask: "4211",
       limit: 10000,
       apr: 26.99,
@@ -89,7 +89,7 @@ const DEMO_PERSONA = {
   renewals: [
     { name: "Xfinity Internet", amount: 72, category: "utilities", dueOffset: 26, chargedToType: "bank", chargedToAccountType: "checking" },
     { name: "Verizon Mobile", amount: 84, category: "utilities", dueOffset: 31, chargedToType: "bank", chargedToAccountType: "checking" },
-    { name: "Netflix Standard", amount: 15.49, category: "subs", dueOffset: 35, chargedToType: "card", chargedToIndex: 0 },
+    { name: "Netflix Standard", amount: 17.99, category: "subs", dueOffset: 35, chargedToType: "card", chargedToIndex: 0 },
     { name: "Planet Fitness", amount: 24.99, category: "health", dueOffset: 40, chargedToType: "card", chargedToIndex: 1 },
     { name: "GEICO Auto Insurance", amount: 138, category: "insurance", dueOffset: 47, chargedToType: "bank", chargedToAccountType: "checking" },
   ],
@@ -110,7 +110,7 @@ const DEMO_EXTRA_RENEWALS = {
 function buildDemoTransactionTemplates(budgetActuals = {}, stageIndex = 1) {
   const common = [
     { id: "demo-ledger-payroll", daysAgo: 2, amount: 2600, description: "Product Manager Payroll", category: "income", isCredit: true, bankAccountType: "checking" },
-    { id: "demo-ledger-netflix", daysAgo: 3, amount: 15.49, description: "Netflix Standard", category: "streaming", cardIndex: stageIndex >= 3 ? 1 : 0, merchantBrand: "netflix", merchantKey: "netflix" },
+    { id: "demo-ledger-netflix", daysAgo: 3, amount: 17.99, description: "Netflix Standard", category: "streaming", cardIndex: stageIndex >= 3 ? 1 : 0, merchantBrand: "netflix", merchantKey: "netflix" },
     { id: "demo-ledger-trader-joes", daysAgo: 5, amount: budgetActuals.Groceries || 0, description: "Trader Joe's", category: "Groceries", cardIndex: stageIndex === 1 ? 0 : 1, merchantBrand: "traderjoes", merchantKey: "traderjoes" },
     { id: "demo-ledger-verizon", daysAgo: 6, amount: 84, description: "Verizon Mobile", category: "utilities", bankAccountType: "checking", merchantBrand: "verizon", merchantKey: "verizon" },
     { id: "demo-ledger-dining", daysAgo: 7, amount: budgetActuals.Dining || 0, description: stageIndex <= 2 ? "Chipotle" : "Sweetgreen", category: "Dining", cardIndex: stageIndex >= 3 ? 0 : 1, merchantBrand: stageIndex <= 2 ? "chipotle" : "sweetgreen", merchantKey: stageIndex <= 2 ? "chipotle" : "sweetgreen" },
@@ -196,6 +196,8 @@ function buildStagePreset({
   formNotes,
   personalRules,
 }) {
+  const primaryIntent = stageIndex <= 3 ? "escape_debt" : "grow_wealth";
+  const secondaryIntent = stageIndex <= 2 ? "build_savings" : "maximize_rewards";
   return {
     id,
     name,
@@ -243,6 +245,13 @@ function buildStagePreset({
       k401ContributedYTD,
       k401AnnualLimit: 23000,
       taxBracketPercent: 22,
+      onboardingProfile: {
+        version: 1,
+        intents: [primaryIntent, secondaryIntent],
+        moneyFeeling: stageIndex <= 1 ? "stressed" : stageIndex <= 3 ? "treading_water" : "stable",
+        capturedAt: "2026-07-05T00:00:00.000Z",
+        completedModules: stageIndex <= 2 ? ["debts", "safety"] : ["debts", "cards", "safety", "wealth"],
+      },
       _demoStage: id,
       notes:
         "John Smith is using Catalyst to move from high-interest card debt toward a healthier cash buffer and steady long-term investing.",

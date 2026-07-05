@@ -287,7 +287,14 @@ describe("backup utilities", () => {
 
   describe("exportBackup", () => {
     it("exports encrypted backup metadata without sensitive keys and with sanitized plaid metadata", async () => {
-      dbStore.set("financial-config", { income: 1000 });
+      const onboardingProfile = {
+        version: 1,
+        intents: ["escape_debt", "build_savings"],
+        moneyFeeling: "treading_water",
+        capturedAt: "2026-07-05T00:00:00.000Z",
+        completedModules: ["debts", "safety"],
+      };
+      dbStore.set("financial-config", { income: 1000, onboardingProfile });
       dbStore.set("personal-rules", "be strict");
       dbStore.set("merchant-category-rules", [
         { id: "rule_1", pattern: "target", matchMode: "contains", category: "shopping", _categoryUserSet: true },
@@ -323,7 +330,7 @@ describe("backup utilities", () => {
       expect(mimeType).toBe("application/octet-stream");
       const exportedEnvelope = JSON.parse(payload);
       const backup = JSON.parse(exportedEnvelope.encrypted);
-      expect(backup.data["financial-config"]).toEqual({ income: 1000 });
+      expect(backup.data["financial-config"]).toEqual({ income: 1000, onboardingProfile });
       expect(backup.data["personal-rules"]).toBe("be strict");
       expect(backup.data["merchant-category-rules"]).toEqual([
         expect.objectContaining({ id: "rule_1", pattern: "target", category: "shopping", _categoryUserSet: true }),
@@ -742,7 +749,16 @@ describe("backup utilities", () => {
         app: "Catalyst Cash",
         exportedAt: "2026-03-15T15:00:00.000Z",
         data: {
-          "financial-config": { budget: 500 },
+          "financial-config": {
+            budget: 500,
+            onboardingProfile: {
+              version: 1,
+              intents: ["maximize_rewards"],
+              moneyFeeling: "optimizing",
+              capturedAt: "2026-07-05T00:00:00.000Z",
+              completedModules: ["cards"],
+            },
+          },
           "merchant-category-rules": [
             { id: "rule_1", pattern: "target", matchMode: "contains", category: "shopping", _categoryUserSet: true },
           ],
@@ -769,7 +785,10 @@ describe("backup utilities", () => {
         plaidReconnectCount: 1,
       });
       expect(dbStore.get("financial-config")).toEqual(
-        expect.objectContaining({ budget: 500 })
+        expect.objectContaining({
+          budget: 500,
+          onboardingProfile: expect.objectContaining({ intents: ["maximize_rewards"], moneyFeeling: "optimizing" }),
+        })
       );
       expect(dbStore.get("merchant-category-rules")).toEqual([
         expect.objectContaining({ id: "rule_1", pattern: "target", category: "shopping", _categoryUserSet: true }),

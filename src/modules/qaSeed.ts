@@ -34,6 +34,13 @@ export const FULL_PROFILE_QA_CONFIG: Partial<CatalystCashConfig> = {
   creditScore: 742,
   creditUtilization: 18,
   taxWithholdingRate: 24,
+  onboardingProfile: {
+    version: 1,
+    intents: ["maximize_rewards", "cut_subscriptions", "build_savings"],
+    moneyFeeling: "optimizing",
+    capturedAt: "2026-07-05T00:00:00.000Z",
+    completedModules: ["cards", "subscriptions", "safety"],
+  },
   savingsGoals: [
     { id: "qa-goal-emergency", name: "Emergency Fund", target: 18000, saved: 6100 },
     { id: "qa-goal-travel", name: "Summer Travel", target: 3500, saved: 900 },
@@ -57,7 +64,7 @@ export const FULL_PROFILE_QA_CARDS: Card[] = [
   { id: "qa-amex-platinum", institution: "American Express", issuer: "American Express", network: "Amex", name: "The Platinum Card from American Express", nickname: "Platinum", mask: "4242", last4: "4242", limit: 25000, balance: 0, apr: 0, minPayment: 0, statementCloseDay: 20, paymentDueDay: 17, annualFee: 695 } as Card,
   { id: "qa-amex-bonvoy", institution: "American Express", issuer: "American Express", network: "Amex", name: "Marriott Bonvoy Brilliant American Express Card", nickname: "Bonvoy", mask: "8822", last4: "8822", limit: 15000, balance: 1260.39, apr: 24.99, minPayment: 60, statementCloseDay: 20, paymentDueDay: 17, annualFee: 650 } as Card,
   { id: "qa-chase-sapphire", institution: "Chase", issuer: "Chase", network: "Visa", name: "Chase Sapphire Preferred", nickname: "Sapphire", mask: "4321", last4: "4321", limit: 18000, balance: 0, apr: 24.99, minPayment: 0, statementCloseDay: 24, paymentDueDay: 21, annualFee: 95 } as Card,
-  { id: "qa-chase-freedom", institution: "Chase", issuer: "Chase", network: "Visa", name: "Freedom Unlimited", nickname: "Freedom", mask: "4211", last4: "4211", limit: 12000, balance: 1460, apr: 24.99, minPayment: 45, statementCloseDay: 21, paymentDueDay: 17, annualFee: 0 } as Card,
+  { id: "qa-chase-freedom", institution: "Chase", issuer: "Chase", network: "Visa", name: "Freedom Unlimited", nickname: "Freedom Unlimited", mask: "4211", last4: "4211", limit: 12000, balance: 1460, apr: 24.99, minPayment: 45, statementCloseDay: 21, paymentDueDay: 17, annualFee: 0 } as Card,
   { id: "qa-chase-prime", institution: "Chase", issuer: "Chase", network: "Visa", name: "Prime Visa", nickname: "Prime Visa", mask: "7788", last4: "7788", limit: 7000, balance: 245.18, apr: 24.99, minPayment: 35, statementCloseDay: 21, paymentDueDay: 17, annualFee: 0 } as Card,
   { id: "qa-citi-custom", institution: "Citi", issuer: "Citi", network: "Mastercard", name: "Citi Custom Cash Card", nickname: "Custom Cash", mask: "3310", last4: "3310", limit: 6000, balance: 95.42, apr: 24.99, minPayment: 25, statementCloseDay: 21, paymentDueDay: 17, annualFee: 0 } as Card,
   { id: "qa-capitalone-venture", institution: "Capital One", issuer: "Capital One", network: "Visa", name: "Venture Rewards", nickname: "Venture", mask: "1184", last4: "1184", limit: 12000, balance: 0, apr: 26.24, minPayment: 0, statementCloseDay: 20, paymentDueDay: 17, annualFee: 95 } as Card,

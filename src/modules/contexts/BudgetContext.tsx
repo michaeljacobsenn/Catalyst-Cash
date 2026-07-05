@@ -94,7 +94,7 @@ function buildSavingsGoalLine(savingsGoals: unknown, payFrequency: PayFrequency 
     return sum + remaining / monthsUntil((goal as { targetDate?: string }).targetDate);
   }, 0);
   if (monthlyTarget <= 0) return [];
-  const perCycle = Math.round((monthlyTarget / (payFrequency === "weekly" ? 4.33 : payFrequency === "bi-weekly" ? 2.17 : payFrequency === "semi-monthly" ? 2 : 1)) * 100) / 100;
+  const perCycle = Math.round((monthlyTarget / (payFrequency === "weekly" ? 52 / 12 : payFrequency === "bi-weekly" ? 26 / 12 : payFrequency === "semi-monthly" ? 2 : 1)) * 100) / 100; // exact cycles, matches budgetEngine
   if (perCycle <= 0) return [];
   return [{
     id: "demo-savings-goals",

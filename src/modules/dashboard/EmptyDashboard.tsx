@@ -6,10 +6,10 @@ import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
-import { deriveEmptyDashboardSetupState } from "./emptyDashboardModel.js";
+import { deriveEmptyDashboardSetupState, type EmptyDashboardIntentStep } from "./emptyDashboardModel.js";
 import { computeGlanceMetrics } from "./glanceMetrics.js";
 import { haptic } from "../haptics.js";
-import { Activity, CreditCard, Repeat, Shield, Target, Wallet } from "../icons";
+import { Activity, CreditCard, Repeat, Shield, Target, TrendingDown, TrendingUp, Wallet } from "../icons";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
 import PotentialOpportunitiesSurface from "../potentialOpportunities/PotentialOpportunitiesSurface.js";
 import type { PotentialOpportunityItem } from "../potentialOpportunities/model.js";
@@ -71,6 +71,52 @@ export default function EmptyDashboard({
     setSetupReturnTab("dashboard");
     navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" });
   };
+  const onIntentStepAction = (step: EmptyDashboardIntentStep) => {
+    if (step.settingsHighlight) {
+      onGoSettings(step.settingsHighlight);
+      return;
+    }
+    switch (step.doneWhen) {
+      case "cards":
+      case "debts":
+        onGoCards();
+        return;
+      case "renewals":
+        onGoRenewals();
+        return;
+      case "income":
+        onGoSettings("finance-income");
+        return;
+      case "safety":
+      case "savingsGoal":
+        onGoSettings("finance-liquid-cash-floor");
+        return;
+      case "wealth":
+        onGoSettings("finance-goals");
+        return;
+      default:
+        onGoSettings("finance-goals");
+    }
+  };
+  const getIntentStepIcon = (step: EmptyDashboardIntentStep): ChecklistStep["icon"] => {
+    switch (step.doneWhen) {
+      case "debts":
+        return TrendingDown;
+      case "renewals":
+        return Repeat;
+      case "cards":
+        return CreditCard;
+      case "income":
+        return Wallet;
+      case "wealth":
+        return TrendingUp;
+      case "savingsGoal":
+        return Target;
+      case "safety":
+      default:
+        return Shield;
+    }
+  };
 
   const {
     hasIncome,
@@ -83,6 +129,7 @@ export default function EmptyDashboard({
     connectedInputCount,
     completedSteps,
     progressPct,
+    intentChecklistSteps,
   } = deriveEmptyDashboardSetupState({
     cards,
     bankAccounts,
@@ -133,7 +180,16 @@ export default function EmptyDashboard({
       action: onGoRenewals,
       icon: Repeat,
     }
-  ];
+  ].concat(
+    intentChecklistSteps.map((step) => ({
+      id: step.id,
+      title: step.title,
+      desc: step.desc,
+      done: step.done,
+      action: () => onIntentStepAction(step),
+      icon: getIntentStepIcon(step),
+    }))
+  );
 
   const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
   const isSmallPhone = viewportWidth <= 390;

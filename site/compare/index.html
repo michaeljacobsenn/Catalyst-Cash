@@ -6,891 +6,367 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="apple-itunes-app" content="app-id=6759579655" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0C121B" />
-    <title>Compare iPhone Finance Apps | Catalyst Cash</title>
+    <meta name="theme-color" content="#05070D" />
+    <title>Compare | Catalyst Cash vs YNAB, Monarch, Copilot, Rocket Money &amp; more</title>
     <meta name="description"
-        content="Compare Catalyst Cash with Copilot, YNAB, Monarch, Rocket Money, MaxRewards, and CardPointers for Today Brief, weekly cash flow, bills, budgets, Ask AI, rewards, welcome-bonus tracking, and backup." />
-    <meta name="keywords"
-        content="best finance app iPhone, Copilot alternative, YNAB alternative, Monarch alternative, Rocket Money alternative, MaxRewards alternative, all in one finance app, budget app with AI" />
-    <meta property="og:title" content="Catalyst Cash vs Copilot, YNAB, Monarch, Rocket Money, and rewards apps" />
+        content="An honest comparison of Catalyst Cash with YNAB, Monarch, Copilot, MaxRewards, CardPointers, Rocket Money, and Origin, including where the specialists win." />
+    <meta property="og:title" content="Compare | Catalyst Cash vs the money-app field" />
     <meta property="og:description"
-        content="Catalyst Cash combines Today Brief, Spend Check, Protection Stack, weekly audits, bills, budgets, Ask AI, card rewards, welcome-bonus tracking, ledger, and backup in one iPhone-first money system." />
+        content="Copilot is polished tracking. YNAB is strict budgeting. Monarch is broad aggregation. Catalyst Cash is the private all-in-one built for decisions. Honest tradeoffs included." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://catalystcash.app/compare" />
     <meta property="og:image" content="https://catalystcash.app/img/share-compare-dark-20260607.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Catalyst Cash compared to Mint, YNAB, Monarch, Copilot, and Rocket Money." />
+    <meta property="og:image:alt" content="Catalyst Cash compared with other personal finance apps." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Compare iPhone Finance Apps | Catalyst Cash" />
-    <meta name="twitter:description" content="Compare Catalyst Cash with Copilot, YNAB, Monarch, Rocket Money, MaxRewards, and CardPointers." />
+    <meta name="twitter:title" content="Compare | Catalyst Cash vs the money-app field" />
+    <meta name="twitter:description"
+        content="An honest comparison with YNAB, Monarch, Copilot, MaxRewards, Rocket Money, and Origin, including where the specialists win." />
     <meta name="twitter:image" content="https://catalystcash.app/img/share-compare-dark-20260607.png" />
     <link rel="canonical" href="https://catalystcash.app/compare" />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://api.fontshare.com" />
+    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"
+    <link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600&f[]=switzer@400,500,600&display=swap"
+        rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
         rel="stylesheet" />
     <meta name="robots" content="index, follow" />
-    <link rel="stylesheet" href="/style.css?v=5.2" />
-
-    <style>
-        .compare-summary-strip {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 16px;
-            margin-top: 0;
-        }
-
-        .compare-summary-card {
-            padding: 18px 20px;
-            border-radius: 22px;
-            border: 1px solid var(--line);
-            background: rgba(15, 20, 32, 0.82);
-            text-align: left;
-            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
-        }
-
-        .compare-summary-card span {
-            display: block;
-            margin-bottom: 8px;
-            color: var(--dim);
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .compare-summary-card strong {
-            display: block;
-            font-size: 1rem;
-            line-height: 1.45;
-            letter-spacing: -0.03em;
-        }
-
-        .competitor-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 16px;
-            margin-bottom: 28px;
-        }
-
-        .comp-card {
-            border-radius: var(--radius-lg);
-            border: 1px solid var(--line);
-            background: var(--bg-panel);
-            padding: 24px 18px;
-            position: relative;
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-
-        .comp-card.highlight {
-            border-color: rgba(16, 185, 129, 0.45);
-            background: linear-gradient(145deg, rgba(16, 185, 129, 0.12), var(--bg-panel));
-            box-shadow: 0 12px 40px rgba(16, 185, 129, 0.14);
-            padding-top: 58px;
-        }
-
-        .comp-card.highlight .comp-name {
-            margin-top: 0;
-        }
-
-        .comp-card.highlight::before {
-            content: "Built for decisions";
-            position: absolute;
-            top: 16px;
-            left: 18px;
-            max-width: calc(100% - 36px);
-            background: var(--green);
-            color: #0C121B;
-            font-size: 10px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.12em;
-            padding: 5px 10px;
-            border-radius: 999px;
-            font-family: "IBM Plex Mono", monospace;
-            z-index: 2;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .competitor-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 16px;
-            margin-bottom: 28px;
-            padding-top: 14px;
-            overflow: visible;
-        }
-
-        .comp-name {
-            font-size: 1.08rem;
-            font-weight: 700;
-            margin-bottom: 8px;
-            letter-spacing: -0.03em;
-        }
-
-        .comp-tag {
-            display: inline-flex;
-            padding: 5px 10px;
-            border-radius: 8px;
-            font-size: 9px;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            font-family: "IBM Plex Mono", monospace;
-            margin-bottom: 12px;
-        }
-
-        .tag-ai { background: rgba(123, 94, 167, 0.12); color: #D4C4FB; border: 1px solid rgba(123, 94, 167, 0.22); }
-        .tag-budget { background: rgba(107, 163, 232, 0.1); color: var(--blue); border: 1px solid rgba(107, 163, 232, 0.18); }
-        .tag-tracking { background: rgba(94, 234, 212, 0.1); color: var(--amber); border: 1px solid rgba(94, 234, 212, 0.18); }
-        .tag-advice { background: rgba(46, 204, 113, 0.1); color: var(--green); border: 1px solid rgba(46, 204, 113, 0.18); }
-        .tag-rewards { background: rgba(138, 99, 210, 0.12); color: #D4C4FB; border: 1px solid rgba(138, 99, 210, 0.22); }
-
-        .comp-card p {
-            color: var(--muted);
-            line-height: 1.65;
-            font-size: 14px;
-        }
-
-        .decision-table-wrap {
-            border-radius: var(--radius-xl);
-            border: 1px solid var(--line);
-            background: var(--bg-panel);
-            overflow: hidden;
-            box-shadow: var(--shadow);
-        }
-
-        .decision-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .decision-table th,
-        .decision-table td {
-            padding: 18px 20px;
-            border-bottom: 1px solid var(--line);
-            text-align: left;
-            vertical-align: top;
-        }
-
-        .decision-table th {
-            font-size: 10px;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            color: var(--dim);
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .decision-table td {
-            color: var(--muted);
-            line-height: 1.65;
-        }
-
-        .decision-table td strong {
-            color: var(--text);
-            display: block;
-            margin-bottom: 6px;
-            font-size: 15px;
-        }
-
-        .adv-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 16px;
-        }
-
-        .adv-card,
-        .honesty-card,
-        .resource-card {
-            border-radius: var(--radius-lg);
-            border: 1px solid var(--line);
-            background: var(--bg-panel);
-            padding: 22px;
-        }
-
-        .adv-icon {
-            width: 38px;
-            height: 38px;
-            border-radius: 11px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 14px;
-            font-weight: 800;
-            margin-bottom: 12px;
-            font-family: "IBM Plex Mono", monospace;
-        }
-
-        .adv-card h3,
-        .honesty-card h3,
-        .resource-card h3 {
-            font-size: 1.05rem;
-            letter-spacing: -0.03em;
-            margin-bottom: 8px;
-        }
-
-        .adv-card p,
-        .honesty-card p,
-        .resource-card p {
-            color: var(--muted);
-            line-height: 1.6;
-            font-size: 14px;
-        }
-
-        .honesty-grid,
-        .resource-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 16px;
-        }
-
-        .compare-pricing-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 18px;
-            align-items: start;
-        }
-
-        .compare-price-card {
-            padding: 24px;
-            border-radius: 26px;
-            border: 1px solid rgba(16, 185, 129, 0.22);
-            background:
-                radial-gradient(circle at top left, rgba(16, 185, 129, 0.11), transparent 36%),
-                rgba(8, 15, 26, 0.84);
-            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
-        }
-
-        .compare-price-card h3 {
-            font-size: clamp(1.35rem, 2.2vw, 2rem);
-            letter-spacing: -0.05em;
-            margin: 0 0 10px;
-        }
-
-        .compare-price-card p {
-            max-width: 48rem;
-        }
-
-        .compare-price-options {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 12px;
-            margin-top: 18px;
-        }
-
-        .compare-price-option {
-            padding: 16px;
-            border-radius: 18px;
-            border: 1px solid rgba(197, 219, 241, 0.12);
-            background: rgba(15, 24, 39, 0.70);
-        }
-
-        .compare-price-option.featured {
-            border-color: rgba(16, 185, 129, 0.42);
-            background:
-                radial-gradient(circle at top right, rgba(16, 185, 129, 0.14), transparent 44%),
-                rgba(14, 34, 29, 0.78);
-            box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.10);
-        }
-
-        .compare-price-option span {
-            display: block;
-            margin-bottom: 10px;
-            color: var(--green);
-            font-family: "IBM Plex Mono", monospace;
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-        }
-
-        .compare-price-option strong {
-            display: block;
-            color: var(--text);
-            font-size: 1.35rem;
-            letter-spacing: -0.045em;
-        }
-
-        .compare-price-option small {
-            display: block;
-            color: var(--muted);
-            line-height: 1.45;
-            margin-top: 6px;
-        }
-
-        .compare-proof-card {
-            padding: 24px;
-            border-radius: 26px;
-            border: 1px solid rgba(94, 234, 212, 0.20);
-            background:
-                radial-gradient(circle at 12% 20%, rgba(94, 234, 212, 0.10), transparent 32%),
-                rgba(10, 18, 31, 0.82);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-        }
-
-        .compare-proof-card h3 {
-            margin: 0 0 10px;
-        }
-
-        .compare-proof-grid {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 12px;
-            margin-top: 18px;
-        }
-
-        .compare-proof-point {
-            padding: 16px;
-            border-radius: 18px;
-            border: 1px solid rgba(197, 219, 241, 0.12);
-            background: rgba(255, 255, 255, 0.035);
-        }
-
-        .compare-proof-point strong {
-            display: block;
-            color: var(--text);
-            font-size: 0.95rem;
-            font-weight: 700;
-            margin-bottom: 6px;
-        }
-
-        .compare-proof-point span {
-            display: block;
-            color: var(--muted);
-            font-size: 0.86rem;
-            line-height: 1.45;
-        }
-
-        .honesty-card {
-            border-color: rgba(94, 234, 212, 0.18);
-            background: rgba(94, 234, 212, 0.05);
-        }
-
-        .compare-verdict {
-            padding: 28px;
-            border-radius: 28px;
-            border: 1px solid rgba(16, 185, 129, 0.22);
-            background:
-                radial-gradient(circle at top right, rgba(16, 185, 129, 0.14), transparent 40%),
-                rgba(8, 15, 26, 0.84);
-            box-shadow: 0 22px 44px rgba(0, 0, 0, 0.24);
-        }
-
-        .compare-verdict h2 {
-            font-size: clamp(1.6rem, 2.4vw, 2.2rem);
-            margin: 0 0 14px;
-        }
-
-        .compare-verdict p {
-            color: var(--muted);
-            line-height: 1.68;
-        }
-
-        .compare-verdict ul {
-            list-style: none;
-            display: grid;
-            gap: 10px;
-            margin-top: 18px;
-        }
-
-        .compare-verdict li {
-            position: relative;
-            padding-left: 28px;
-            color: var(--text);
-        }
-
-        .compare-verdict li::before {
-            content: "✓";
-            position: absolute;
-            left: 0;
-            color: var(--green);
-            font-weight: 800;
-        }
-
-        .resource-card a {
-            color: var(--text);
-            text-decoration: underline;
-        }
-
-        @media (max-width: 720px) {
-            .compare-summary-strip {
-                grid-template-columns: 1fr;
-                margin-top: 10px;
-            }
-
-            .compare-pricing-grid,
-            .compare-price-options,
-            .compare-proof-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .decision-table-wrap {
-                overflow: visible;
-                border: 0;
-                background: transparent;
-                box-shadow: none;
-            }
-
-            .decision-table {
-                min-width: 0;
-            }
-
-            .decision-table thead {
-                display: none;
-            }
-
-            .decision-table,
-            .decision-table tbody,
-            .decision-table tr,
-            .decision-table td {
-                display: block;
-                width: 100%;
-            }
-
-            .decision-table tr {
-                padding: 20px;
-                border-radius: 22px;
-                border: 1px solid var(--line);
-                background: var(--bg-panel);
-                margin-bottom: 14px;
-                box-shadow: 0 16px 30px rgba(0, 0, 0, 0.22);
-            }
-
-            .decision-table td {
-                padding: 0 0 14px;
-                border: 0;
-            }
-
-            .decision-table td:last-child {
-                padding-bottom: 0;
-            }
-
-            .decision-table td::before {
-                content: attr(data-label);
-                display: block;
-                margin-bottom: 7px;
-                color: var(--dim);
-                font-size: 10px;
-                letter-spacing: 0.14em;
-                text-transform: uppercase;
-                font-family: "IBM Plex Mono", monospace;
-            }
-
-            .decision-table td strong {
-                margin-bottom: 0;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="/style.css?v=2.0" />
 </head>
 
 <body>
-    <a href="#main-content" class="skip-link"
-        style="position:absolute;top:-100%;left:16px;padding:12px 20px;background:var(--green);color:#0C121B;font-weight:700;border-radius:8px;z-index:200;font-size:14px;transition:top 0.2s;"
-        onfocus="this.style.top='12px'" onblur="this.style.top='-100%'">Skip to content</a>
-    <div class="accent-line"></div>
+    <a href="#main" class="skip-link">Skip to content</a>
     <div id="mobile-overlay" class="mobile-overlay"></div>
 
-    <div class="page">
-        <nav role="navigation" aria-label="Main navigation">
-            <div class="nav-inner">
-                <a href="/" class="brand">
-                    <img src="/icon-192.png" alt="Catalyst Cash Logo" width="32" height="32" loading="eager" />
-                    Catalyst Cash
-                </a>
-                <button class="hamburger" id="hamburger-btn" aria-label="Toggle navigation menu" aria-expanded="false">
-                    <span></span><span></span><span></span>
-                </button>
-                <div class="nav-links" id="nav-links">
-                    <a href="/">Home</a>
-                    <a href="/about.html">About</a>
-                    <a href="/guide.html">Guide</a>
-                    <a href="/faq.html">FAQ</a>
-                    <a href="/security.html">Security</a>
-                    <a href="/privacy.html">Privacy</a>
-                    <a href="/terms.html">Terms</a>
-                    <a href="https://apps.apple.com/us/app/catalyst-cash/id6759579655" class="nav-cta">Download on the App Store</a>
+    <nav class="site-nav" aria-label="Main navigation">
+        <div class="wrap nav-inner">
+            <a href="/" class="brand">
+                <img src="/icon-192.png" alt="" width="34" height="34" />
+                Catalyst Cash
+            </a>
+            <button class="hamburger" id="hamburger-btn" aria-label="Toggle navigation menu" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="nav-links" id="nav-links">
+                <a href="/about.html">About</a>
+                <a href="/compare.html" aria-current="page">Compare</a>
+                <a href="/guide.html">Guide</a>
+                <a href="/faq.html">FAQ</a>
+                <a href="/security.html">Security</a>
+                <a href="https://apps.apple.com/us/app/catalyst-cash/id6759579655" class="nav-cta">Get the app</a>
+            </div>
+        </div>
+    </nav>
+
+    <main id="main">
+        <header class="wrap page-hero">
+            <span class="eyebrow">Compare</span>
+            <h1>The right money app should help you act, not just stare at charts.</h1>
+            <p class="lede">
+                Here's the honest lay of the land. Copilot is polished tracking. YNAB is strict budgeting.
+                Monarch is broad aggregation. MaxRewards is rewards-first. Rocket Money blends broad tracking
+                with done-for-you bill help. Each has a different operating model. Catalyst Cash is the private
+                all-in-one that turns the same data into daily and weekly decisions.
+            </p>
+        </header>
+
+        <section class="section" aria-label="Fast answer">
+            <div class="wrap">
+                <div class="section-head">
+                    <span class="eyebrow">Fast answer</span>
+                    <h2>Pick by operating model, not by the longest checklist.</h2>
+                </div>
+                <div class="comp-grid">
+                    <article class="comp-card highlight reveal">
+                        <div class="comp-name">Catalyst Cash</div>
+                        <span class="comp-tag">All-in-one decisions</span>
+                        <p>The strongest choice if you want polished tracking plus daily spending guidance, a weekly
+                            audit, budget coaching, bills, rewards, Ask AI, ledger, and backup working together,
+                            with the record kept on your phone.</p>
+                    </article>
+                    <article class="comp-card reveal" style="--d:.04s">
+                        <div class="comp-name">YNAB</div>
+                        <span class="comp-tag">Strict budgeting</span>
+                        <p>Strong if category discipline is your entire system and you'll live inside it daily.
+                            Catalyst budgets too, but it's built for the broader weekly picture: debt, cash,
+                            renewals, and tradeoffs in one place.</p>
+                    </article>
+                    <article class="comp-card reveal" style="--d:.08s">
+                        <div class="comp-name">Monarch</div>
+                        <span class="comp-tag">Household tracking</span>
+                        <p>Strong for broad aggregation, web access, and shared household visibility. Catalyst is
+                            more useful when you want the data turned into guidance instead of stopping at a shared
+                            dashboard.</p>
+                    </article>
+                    <article class="comp-card reveal" style="--d:.12s">
+                        <div class="comp-name">Copilot</div>
+                        <span class="comp-tag">Design-first tracking</span>
+                        <p>Strong for polished spending, budget, investment, and net-worth tracking across Apple
+                            devices and the web. Catalyst fits better when you want spend checks, audits, debt,
+                            rewards, and follow-up reasoning together.</p>
+                    </article>
+                    <article class="comp-card reveal">
+                        <div class="comp-name">MaxRewards</div>
+                        <span class="comp-tag">Rewards-first</span>
+                        <p>Strong if squeezing value from every swipe is the whole job. Catalyst is stronger when
+                            card choice and bonus progress need to sit beside your budget, audit, and cash flow.</p>
+                    </article>
+                    <article class="comp-card reveal" style="--d:.04s">
+                        <div class="comp-name">CardPointers</div>
+                        <span class="comp-tag">Offers + card rules</span>
+                        <p>Strong for card benefits and location-aware card rules. Catalyst is stronger when ranked
+                            nearby picks and welcome bonuses should feed the whole money plan, not a separate app.</p>
+                    </article>
+                    <article class="comp-card reveal" style="--d:.08s">
+                        <div class="comp-name">Rocket Money</div>
+                        <span class="comp-tag">Bills + broad tracking</span>
+                        <p>Strong for subscription cleanup, bill negotiation, budgeting, and broad money tracking,
+                            especially if you want someone else to handle cancellations. Catalyst fits better when
+                            recurring costs need to sit inside a local-first weekly plan with audits, rewards, debt,
+                            and decision support.</p>
+                    </article>
+                    <article class="comp-card reveal" style="--d:.12s">
+                        <div class="comp-name">Origin</div>
+                        <span class="comp-tag">Advisor access</span>
+                        <p>Useful if you want human planner access bundled in. Catalyst is stronger if you want a
+                            self-directed system you actually use every week.</p>
+                    </article>
                 </div>
             </div>
-        </nav>
+        </section>
 
-        <main id="main-content" class="shell">
-            <section class="compare-hero" aria-label="Compare hero">
-                <div class="compare-hero-copy">
-                    <div class="eyebrow">All-in-one finance app | updated May 1, 2026</div>
-                    <h1>The right money app should help you act, not just stare at charts.</h1>
-                    <p class="hero-sub">
-                        Here is the honest lay of the land. Copilot is polished tracking. YNAB is strict budgeting.
-                        Monarch is broad aggregation. MaxRewards is rewards-first. Rocket Money is great for
-                        done-for-you subscription cancelling. They are each strong at one thing. Catalyst Cash is the
-                        all-in-one that pulls the daily decision, weekly plan, budget, bills, rewards, welcome-bonus
-                        tracking, Ask AI, ledger, and backup into a single workflow.
-                    </p>
-                </div>
-                <aside class="compare-verdict compare-hero-side" aria-label="Catalyst Cash verdict">
-                    <h2>Why people pick Catalyst as their one app</h2>
-                    <p>It does not stop at showing you data. It replaces the scattered stack with a daily spending guardrail, a weekly plan, and the tools to actually act on both.</p>
-                    <ul>
-                        <li>Today Brief before-spend checks first</li>
-                        <li>Audit-first decision workflow</li>
-                        <li>Protection Stack before portfolio detail</li>
-                        <li>Ask AI grounded in the exact Spend Check result</li>
-                        <li>Budget, bills, rewards, welcome bonuses, Ask AI, ledger, and backup together</li>
-                    </ul>
-                </aside>
-            </section>
-
-            <section class="section" style="padding-top: 0;">
-                <div class="compare-summary-strip">
-                    <div class="compare-summary-card">
-                        <span>Best AIO Fit</span>
-                        <strong>Today Brief, Spend Check, Protection Stack, weekly audit, and next move in plain language.</strong>
-                    </div>
-                    <div class="compare-summary-card">
-                        <span>Replaces More Tools</span>
-                        <strong>Budget, bills, subscriptions, portfolio, rewards, welcome bonuses, Ask AI, ledger, and recovery.</strong>
-                    </div>
-                    <div class="compare-summary-card">
-                        <span>Trust layer</span>
-                        <strong>Local-first records, no data selling, optional Plaid, and layered backup without a cloud-first lock-in.</strong>
-                    </div>
-                </div>
-            </section>
-
-            <section class="section" style="padding-top: 0;">
-                    <div class="section-head">
-                    <div class="micro-label">Fast Answer</div>
-                    <h2>Start with the operating model, not the longest checklist.</h2>
-                    <p>Catalyst is the best fit if you want one system that helps you decide and act, not a stack of disconnected specialists.</p>
-                </div>
-
-                <div class="competitor-grid">
-                    <div class="comp-card highlight">
-                        <div class="comp-name">Catalyst Cash</div>
-                        <span class="comp-tag tag-ai">All-in-one decisions</span>
-                        <p>The strongest all-in-one choice if you want polished tracking plus daily spending guidance, weekly audit, budget coaching, bills, rewards,
-                            welcome-bonus progress, Ask AI, ledger, and backup working together instead of living in separate apps.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">YNAB</div>
-                        <span class="comp-tag tag-budget">Strict budgeting</span>
-                        <p>Strong if category discipline is your entire system. Catalyst also supports budgeting with budget setup, recurring-bill context, and next-best-move coaching,
-                            but is better when your real job is balancing debt, cash, renewals, savings, and weekly tradeoffs in one place.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">Monarch Money</div>
-                        <span class="comp-tag tag-tracking">Household tracking</span>
-                        <p>Strong for broad aggregation, web access, and shared household visibility. Catalyst stays
-                            more useful when you want the data to turn into daily and weekly guidance instead of
-                            stopping at a shared dashboard.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">Copilot</div>
-                        <span class="comp-tag tag-tracking">Design-first tracking</span>
-                        <p>Strong for polished iPhone spending review. Catalyst is stronger when you want Copilot-level
-                            taste plus Spend Check, protection logic, audit, planning, debt, rewards, backup, and follow-up reasoning together.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">MaxRewards</div>
-                        <span class="comp-tag tag-rewards">Rewards-first</span>
-                        <p>Strong if your main job is squeezing more value from every swipe, especially offer activation
-                            and reward-specific automation. Catalyst is stronger when nearby card choice, active offers,
-                            and welcome-bonus spend progress need to sit beside budget, audit, and cash-flow decisions.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">CardPointers</div>
-                        <span class="comp-tag tag-rewards">Offers + card rules</span>
-                        <p>Strong for card benefits, offer tracking, and location-aware card rules. Catalyst is stronger
-                            when you want ranked nearby choices, active offers, welcome-bonus tracking, budget, audit,
-                            cash flow, and follow-up reasoning in one place.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">Rocket Money</div>
-                        <span class="comp-tag tag-budget">Subscriptions first</span>
-                        <p>Useful if your problem starts and ends with recurring charges, especially if you want someone
-                            else to help cancel or negotiate. Catalyst is the better fit if subscriptions are one
-                            pressure inside a bigger weekly cash-flow system.</p>
-                    </div>
-                    <div class="comp-card">
-                        <div class="comp-name">Origin</div>
-                        <span class="comp-tag tag-advice">Advisor access</span>
-                        <p>Useful if you want human planner access built into the product. Catalyst is stronger if you
-                            want a self-directed operating system you can actually use every week.</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="section" style="padding-top: 0;">
+        <section class="section" aria-label="Decision table">
+            <div class="wrap">
                 <div class="section-head">
-                    <div class="micro-label">Decision Table</div>
-                    <h2>Choose the app by the question you need answered most.</h2>
-                    <p>Most people do not need the single best niche tool. They need the best system overall.</p>
+                    <span class="eyebrow">Decision table</span>
+                    <h2>Choose by the question you need answered most.</h2>
                 </div>
-
-                <div class="decision-table-wrap">
-                    <table class="decision-table">
+                <div class="d-table-wrap reveal">
+                    <table class="d-table">
                         <thead>
                             <tr>
-                                <th>Need</th>
+                                <th>Your need</th>
                                 <th>Best fit</th>
                                 <th>Why</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr>
-                                <td data-label="Need"><strong>I need to know if today is safe and what to do this week.</strong></td>
-                                <td data-label="Best fit">Catalyst Cash</td>
-                                <td data-label="Why">Its primary loop is Today Brief, Spend Check, weekly audit, and Ask AI follow-up, not just passive tracking.</td>
+                                <td><strong>Know if today is safe and what to do this week</strong></td>
+                                <td class="fit">Catalyst Cash</td>
+                                <td>Its primary loop is the daily brief, spend check, weekly audit, and Ask AI follow-up, not passive tracking.</td>
                             </tr>
                             <tr>
-                                <td data-label="Need"><strong>I want disciplined envelope budgeting every day.</strong></td>
-                                <td data-label="Best fit">YNAB</td>
-                                <td data-label="Why">Best if your workflow starts with category allocation and you are willing to live inside it daily. Catalyst now adds budget setup and next-best-move coaching, but it is built for the broader weekly money picture.</td>
+                                <td><strong>Disciplined envelope budgeting, every day</strong></td>
+                                <td class="fit">YNAB</td>
+                                <td>Best if your workflow starts with category allocation and you live inside it. Catalyst budgets too, but serves the broader weekly picture.</td>
                             </tr>
                             <tr>
-                                <td data-label="Need"><strong>I want a shared dashboard for household finances.</strong></td>
-                                <td data-label="Best fit">Catalyst Cash or Monarch</td>
-                                <td data-label="Why">Pick Monarch if household collaboration is the whole job. Pick Catalyst if you want that visibility plus audit, debt, renewals, and decision support in the same system.</td>
+                                <td><strong>A shared dashboard for household finances</strong></td>
+                                <td class="fit">Monarch or Catalyst</td>
+                                <td>Pick Monarch if collaboration is the whole job. Pick Catalyst for visibility plus audit, debt, renewals, and decision support.</td>
                             </tr>
                             <tr>
-                                <td data-label="Need"><strong>I want beautiful tracking and category review on iPhone.</strong></td>
-                                <td data-label="Best fit">Copilot or Catalyst Cash</td>
-                            <td data-label="Why">Pick Copilot if passive review is the main goal. Pick Catalyst if you want strong tracking plus a clear daily decision layer and weekly action plan.</td>
+                                <td><strong>Beautiful tracking and category review on iPhone</strong></td>
+                                <td class="fit">Copilot or Catalyst</td>
+                                <td>Pick Copilot for polished spending, budget, investment, and net-worth tracking across Apple devices and the web. Pick Catalyst for a daily decision layer and weekly plan.</td>
                             </tr>
                             <tr>
-                                <td data-label="Need"><strong>I want the best card at checkout, in a store, or while chasing a welcome bonus.</strong></td>
-                                <td data-label="Best fit">Catalyst Cash or MaxRewards</td>
-                                <td data-label="Why">Pick MaxRewards or CardPointers if live rewards optimization, card benefits, and offer automation are the whole job. Pick Catalyst if you want nearby merchant ranking, card choice, active offers, auto-updating bonus-spend progress, budget, audit, and renewals inside the same product.</td>
+                                <td><strong>The best card at checkout or while chasing a bonus</strong></td>
+                                <td class="fit">Catalyst or MaxRewards</td>
+                                <td>Pick MaxRewards or CardPointers if live optimization is the whole job. Pick Catalyst to keep card choice inside the same system as budget and audit.</td>
                             </tr>
                             <tr>
-                                <td data-label="Need"><strong>I mostly need subscription cleanup or done-for-you negotiation.</strong></td>
-                                <td data-label="Best fit">Rocket Money</td>
-                                <td data-label="Why">Best if subscription reduction, cancellation help, or bill negotiation is the whole problem. Catalyst now gives the lowest-manual-work self-service action for a renewal, and is stronger if recurring charges are one of several weekly cash-flow pressures.</td>
+                                <td><strong>Subscription cleanup or done-for-you negotiation</strong></td>
+                                <td class="fit">Rocket Money</td>
+                                <td>Best if cancellation or bill-negotiation help is the priority. Catalyst fits better when recurring costs are one input to a local-first weekly cash-flow plan.</td>
                             </tr>
                             <tr>
-                                <td data-label="Need"><strong>I want direct access to human advisors.</strong></td>
-                                <td data-label="Best fit">Origin</td>
-                                <td data-label="Why">Best if you want human guidance bundled into the product. Catalyst is better if you want a lower-cost self-directed system that still helps you reason through tradeoffs.</td>
+                                <td><strong>Direct access to human advisors</strong></td>
+                                <td class="fit">Origin</td>
+                                <td>Best if you want human guidance bundled in. Catalyst is the lower-cost self-directed system that still helps you reason through tradeoffs.</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
-            </section>
+            </div>
+        </section>
 
-            <section class="section" style="padding-top: 0;">
+        <section class="section" aria-label="Catalyst strengths">
+            <div class="wrap">
                 <div class="section-head">
-                    <div class="micro-label">Catalyst Strengths</div>
-                    <h2>Why Catalyst fits decision-first money management.</h2>
-                    <p>Catalyst is built around the whole money workflow: know what is safe today, plan the week, choose the right card, manage obligations, ask follow-up questions, and keep a recoverable record.</p>
+                    <span class="eyebrow">Where Catalyst is strong</span>
+                    <h2>Built around the whole loop: decide, act, verify, recover.</h2>
                 </div>
-
-                <div class="adv-grid">
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--green-deep); color: var(--green);">DAY</div>
-                        <h3>Daily before-spend guardrail</h3>
-                        <p>Today Brief gives a practical answer before purchases: today’s room, next bill pressure,
-                            spending pace, today’s context, and whether the amount is clear, caution, or unsafe.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--green-deep); color: var(--green);">AUD</div>
-                        <h3>Weekly action packet</h3>
-                        <p>The audit answers “what matters now?” directly: debt paydown, savings, investments, protected cash,
-                            and the next dollar decision instead of scattered charts.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--purple-deep); color: var(--purple);">AI</div>
-                        <h3>Follow-up reasoning on your own context</h3>
-                        <p>Ask AI is useful because it sits next to the audit, debt, budget, cash-flow, and renewal surfaces
-                            instead of floating as a detached chatbot.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--blue-deep); color: var(--blue);">RWRD</div>
-                        <h3>Rewards that work in real places</h3>
-                        <p>Nearby search now prefers reward-actionable merchants over generic close matches, compares the lead over your backup card, tracks active offers, and monitors welcome-bonus spend from linked-card purchases.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--purple-deep); color: var(--purple);">ACT</div>
-                        <h3>Renewal actions without clutter</h3>
-                        <p>When a recurring charge needs attention, Catalyst chooses the best available action first:
-                            retention flow, online cancellation, or a negotiation script instead of showing every possible button.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--green-deep); color: var(--green);">BGT</div>
-                        <h3>Budgeting that starts from real life</h3>
-                        <p>Recurring bills and audit context can seed a starter budget, then the budget tab points to the next move instead of making categories feel like homework.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: var(--amber-deep); color: var(--amber);">SYNC</div>
-                        <h3>Multi-institution freshness without babysitting</h3>
-                        <p>Pro is built to keep up to 8 Plaid institutions (counted per bank, not per account) useful with quieter balance and ledger upkeep
-                            instead of making you micromanage refreshes.</p>
-                    </div>
-                    <div class="adv-card">
-                        <div class="adv-icon" style="background: rgba(123, 94, 167, 0.12); color: #D4C4FB;">SAFE</div>
-                        <h3>Recovery that respects your boundaries</h3>
-                        <p>Your working record stays local-first on device. Catalyst does not sell your data, and encrypted export, iCloud backup, and Recovery Vault are available when you want portability.</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="section" style="padding-top: 0;">
-                <div class="section-head">
-                    <div class="micro-label">Honest Tradeoffs</div>
-                    <h2>When a narrower specialist may fit better.</h2>
-                    <p>Catalyst is the stronger default if you want one app. These are the edge cases where a specialist-first tool may win.</p>
-                </div>
-
-                <div class="honesty-grid">
-                    <div class="honesty-card">
-                        <h3>For strict daily budgeting</h3>
-                        <p>Choose YNAB only if category allocation is the center of your financial life and you want to
-                            operate there every day. Choose Catalyst if the budget needs to connect to audit, debt, savings, bills, and cash-flow decisions.</p>
-                    </div>
-                    <div class="honesty-card">
-                        <h3>For household collaboration</h3>
-                        <p>Choose Monarch if ongoing partner planning matters more than weekly audit, debt prioritization,
-                            or deeper action guidance.</p>
-                    </div>
-                    <div class="honesty-card">
-                        <h3>For rewards-only obsession</h3>
-                        <p>Choose MaxRewards or CardPointers if card optimization, offer activation, card benefits, and location-based rewards are the whole job. Choose Catalyst if welcome-bonus tracking and nearby rewards should influence the whole money plan.</p>
-                    </div>
-                    <div class="honesty-card">
-                        <h3>For human financial planning</h3>
-                        <p>Choose Origin if you want access to people, not just software-assisted decision support.</p>
-                    </div>
-                    <div class="honesty-card">
-                        <h3>For done-for-you bill help</h3>
-                        <p>Choose Rocket Money if you want a specialist focused on cancellation assistance and bill negotiation. Choose Catalyst if you want the best self-service action inside your full weekly cash-flow plan.</p>
-                    </div>
-                </div>
-            </section>
-
-            <section class="section" style="padding-top: 0;">
-                <div class="section-head">
-                    <div class="micro-label">Pricing</div>
-                    <h2>Catalyst gives you a real free lane and simple Pro pricing.</h2>
-                    <p>Competitor trials, packaging, and pricing change often. Catalyst keeps the comparison clean: prove the workflow for free, then upgrade only if the weekly system earns its place.</p>
-                </div>
-
-                <div class="compare-pricing-grid">
-                    <div class="compare-price-card">
-                        <h3>Catalyst Cash</h3>
-                        <p>Free includes Today Brief, 2 audits per week, 5 Ask AI chats per day, 1 Plaid institution (counted per bank, not per account), and the core money system. Pro adds 20 audits per month, 30 Ask AI chats per day, 8 Plaid institutions, full history, export, rewards tracker, welcome-bonus progress, and deeper model lanes.</p>
-                        <div class="compare-price-options" aria-label="Catalyst Cash pricing">
-                            <div class="compare-price-option">
-                                <span>Free</span>
-                                <strong>$0</strong>
-                                <small>Prove the system on real money.</small>
-                            </div>
-                            <div class="compare-price-option">
-                                <span>Pro</span>
-                                <strong>Monthly</strong>
-                                <small>Current localized price shown in the iOS paywall.</small>
-                            </div>
-                            <div class="compare-price-option">
-                                <span>Annual</span>
-                                <strong>Annual</strong>
-                                <small>Current localized price and any eligible introductory offer shown in the iOS paywall.</small>
-                            </div>
-                            <div class="compare-price-option">
-                                <span>Lifetime</span>
-                                <strong>Lifetime</strong>
-                                <small>Current localized one-time price shown in the iOS paywall.</small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="compare-proof-card">
-                        <h3>Why Catalyst belongs in the comparison</h3>
-                        <p>Most tools specialize in tracking, strict budgets, subscriptions, or rewards. Catalyst is built around the weekly decision loop: see the risk, know what is safe, choose where each dollar goes, and act with context.</p>
-                        <div class="compare-proof-grid" aria-label="Catalyst Cash comparison strengths">
-                            <div class="compare-proof-point">
-                                <strong>One daily answer</strong>
-                                <span>Today’s room, next bill pressure, spend pace, today’s context, and before-spend checks live together.</span>
-                            </div>
-                            <div class="compare-proof-point">
-                                <strong>One weekly plan</strong>
-                                <span>Protected cash, known holds, runway, primary risk, and the highest-priority action stay connected.</span>
-                            </div>
-                            <div class="compare-proof-point">
-                                <strong>One action layer</strong>
-                                <span>Nearby rewards and renewal actions are ranked by what is most useful now, not by every possible option.</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <section class="section" style="padding-top: 0;">
-                <div class="final-cta">
-                    <div>
-                        <div class="micro-label">Bottom Line</div>
-                        <h2>Choose Catalyst Cash if you want one iPhone money system that can replace multiple specialist apps.</h2>
-                        <p>
-                            It is built for real-life mess: debt stacks, renewals, too many accounts, uneven cash flow,
-                            rewards decisions in the wild, and the constant question of what deserves attention next.
-                        </p>
-                    </div>
-                    <div class="button-stack">
-                        <a href="https://apps.apple.com/us/app/catalyst-cash/id6759579655" class="button-primary">Download on the App Store</a>
-                        <a href="/guide.html" class="button-secondary">Read the Guide</a>
-                    </div>
-                </div>
-            </section>
-        </main>
-
-        <footer class="shell">
-            <div class="footer-grid">
-                <div class="footer-brand">
-                    <div class="footer-brandline">
-                        <img src="/icon-192.png" alt="Catalyst Cash Logo" width="32" height="32" loading="lazy" />
-                        Catalyst Cash
-                    </div>
-                    <p>Your weekly money audit for clear next moves, not more dashboard wallpaper.</p>
-                </div>
-
-                <div class="footer-links">
-                    <div class="footer-col">
-                        <h4>Product</h4>
-                        <a href="/#system">What It Does</a>
-                        <a href="/#workflow">How It Works</a>
-                        <a href="/#trust">Trust</a>
-                        <a href="/#pricing">Pricing</a>
-                        <a href="/compare.html">Compare</a>
-                    </div>
-                    <div class="footer-col">
-                        <h4>Resources</h4>
-                        <a href="/guide.html">Guide</a>
-                        <a href="/faq.html">FAQ</a>
-                        <a href="/security.html">Security</a>
-                        <a href="/privacy.html">Privacy Policy</a>
-                        <a href="/terms.html">Terms of Service</a>
-                    </div>
-                    <div class="footer-col">
-                        <h4>Support</h4>
-                        <a href="mailto:support@catalystcash.app">support@catalystcash.app</a>
-                        <a href="https://apps.apple.com/us/app/catalyst-cash/id6759579655">Download on the App Store</a>
-                    </div>
-                </div>
-
-                <div class="disclaimer">
-                    Catalyst Cash provides AI-generated educational information only and is not tax, legal, investment,
-                    or financial advice. App names and trademarks belong to their respective owners and do not imply
-                    endorsement. Copyright 2026 Catalyst Cash. All rights reserved.
+                <div class="more-grid">
+                    <article class="more-card reveal">
+                        <strong>A daily before-spend guardrail</strong>
+                        <p>Today's room, next bill pressure, spending pace, and whether an amount is clear, caution,
+                            or unsafe, answered before the purchase.</p>
+                    </article>
+                    <article class="more-card reveal" style="--d:.05s">
+                        <strong>A weekly action packet</strong>
+                        <p>The audit answers "what matters now" directly: debt paydown, savings, protected cash, and
+                            the next dollar decision instead of scattered charts.</p>
+                    </article>
+                    <article class="more-card reveal" style="--d:.1s">
+                        <strong>Follow-up reasoning on your context</strong>
+                        <p>Ask AI sits next to the audit, budget, and renewals instead of floating as a detached
+                            chatbot. It answers about your week, not "money in general."</p>
+                    </article>
+                    <article class="more-card reveal" style="--d:.15s">
+                        <strong>Rewards that work in real places</strong>
+                        <p>Nearby merchant ranking, lead-over-backup card comparison, active offers, and
+                            welcome-bonus progress from linked-card purchases.</p>
+                    </article>
+                    <article class="more-card reveal" style="--d:.2s">
+                        <strong>Budgeting that starts from real life</strong>
+                        <p>Recurring bills and audit context seed a starter budget, then the budget tab points to the
+                            next move instead of making categories feel like homework.</p>
+                    </article>
+                    <article class="more-card reveal" style="--d:.25s">
+                        <strong>Recovery that respects boundaries</strong>
+                        <p>The working record stays local-first. Encrypted export, iCloud backup, and Recovery Vault
+                            add portability when you want it, and your data is never for sale.</p>
+                    </article>
                 </div>
             </div>
-        </footer>
-    </div>
+        </section>
 
-    <script src="/main.js?v=3.7"></script>
+        <section class="section" aria-label="Honest tradeoffs">
+            <div class="wrap">
+                <div class="privacy">
+                    <div class="privacy-inner">
+                        <div class="privacy-copy">
+                            <span class="eyebrow">Honest tradeoffs</span>
+                            <h2>When another operating model wins.</h2>
+                            <p class="privacy-lede">
+                                Catalyst is the stronger default if you want one private decision system. These are
+                                the cases where another product's operating model may fit better, no hard feelings.
+                            </p>
+                        </div>
+                        <ul class="privacy-list">
+                            <li>
+                                <strong>Strict daily budgeting</strong>
+                                <span>Choose YNAB if category allocation is the center of your financial life and you
+                                    want to operate there every day.</span>
+                            </li>
+                            <li>
+                                <strong>Household collaboration</strong>
+                                <span>Choose Monarch if ongoing partner planning matters more than weekly audits,
+                                    debt prioritization, or action guidance.</span>
+                            </li>
+                            <li>
+                                <strong>Rewards-only obsession</strong>
+                                <span>Choose MaxRewards or CardPointers if offer activation and card benefits are the
+                                    entire job, on their own.</span>
+                            </li>
+                            <li>
+                                <strong>Human financial planning</strong>
+                                <span>Choose Origin if you want access to people, not just software-assisted decision
+                                    support.</span>
+                            </li>
+                            <li>
+                                <strong>Done-for-you bill help</strong>
+                                <span>Choose Rocket Money if you want a service to cancel and negotiate on your
+                                    behalf.</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" aria-label="Pricing comparison">
+            <div class="wrap">
+                <div class="section-head">
+                    <span class="eyebrow">Pricing</span>
+                    <h2>A real free lane, then simple Pro pricing.</h2>
+                    <p class="lede">
+                        Competitor trials and packaging change constantly. Catalyst keeps it clean: prove the
+                        workflow for free, then upgrade only if the weekly system earns its place. Pro expands usage
+                        and depth: 20 audits per month, 30 AskAI chats per day, up to 8 Plaid institutions, full
+                        history, export, and deeper AI reasoning. Free supports 1 Plaid institution. Current
+                        localized pricing appears in the iOS paywall.
+                    </p>
+                </div>
+                <div class="cta-row">
+                    <a href="/#pricing" class="btn btn-ink">See Catalyst pricing</a>
+                    <a href="/faq.html" class="btn btn-ghost">Read the FAQ</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="finale wrap" aria-label="Download">
+            <span class="eyebrow">Bottom line</span>
+            <h2>One private iPhone money system instead of a stack of specialists.</h2>
+            <p class="lede">
+                Built for real-life mess: debt stacks, renewals, too many accounts, uneven cash flow, and the
+                constant question of what deserves attention next.
+            </p>
+            <div class="cta-row store-cta-row">
+                <a class="appstore-badge" href="https://apps.apple.com/us/app/catalyst-cash/id6759579655"
+                    aria-label="Download Catalyst Cash on the App Store">
+                    <svg viewBox="0 0 152 52" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">
+                        <rect x="0.5" y="0.5" width="151" height="51" rx="10" fill="#000" stroke="rgba(255,255,255,0.32)" />
+                        <path fill="#fff"
+                            d="M26.8 26.2c0-3.1 2.5-4.6 2.6-4.7-1.4-2.1-3.7-2.4-4.5-2.4-1.9-.2-3.7 1.1-4.6 1.1-1 0-2.4-1.1-4-1.1-2 0-3.9 1.2-5 3-2.1 3.7-.5 9.2 1.5 12.2 1 1.5 2.2 3.1 3.8 3.1 1.5-.1 2.1-1 4-1s2.4 1 4 1c1.7 0 2.7-1.5 3.7-3 1.2-1.7 1.6-3.4 1.7-3.5-.1-.1-3.2-1.3-3.2-4.7zM23.7 17c.8-1 1.4-2.4 1.2-3.8-1.2 0-2.7.8-3.5 1.8-.8.9-1.5 2.3-1.3 3.7 1.3.1 2.7-.7 3.6-1.7z" />
+                        <text x="40" y="22" fill="#fff" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif"
+                            font-size="10.5" letter-spacing="0.2">Download on the</text>
+                        <text x="40" y="40" fill="#fff" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif"
+                            font-size="17.5" font-weight="600" letter-spacing="0.1">App Store</text>
+                    </svg>
+                </a>
+                <a href="/guide.html" class="btn btn-ghost">Read the guide</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="wrap">
+            <div class="footer-grid">
+                <div class="footer-brand">
+                    <a href="/" class="brand">
+                        <img src="/icon-192.png" alt="" width="34" height="34" />
+                        Catalyst Cash
+                    </a>
+                    <p>The private money app for people who like owning their own numbers.</p>
+                </div>
+                <div class="footer-col">
+                    <h4>Product</h4>
+                    <a href="/#how">How it works</a>
+                    <a href="/#pricing">Pricing</a>
+                    <a href="/compare.html">Compare</a>
+                    <a href="/about.html">About</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Resources</h4>
+                    <a href="/guide.html">Guide</a>
+                    <a href="/faq.html">FAQ</a>
+                    <a href="/security.html">Security</a>
+                    <a href="/privacy.html">Privacy Policy</a>
+                    <a href="/terms.html">Terms of Service</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Support</h4>
+                    <a href="mailto:support@catalystcash.app">support@catalystcash.app</a>
+                    <a href="https://apps.apple.com/us/app/catalyst-cash/id6759579655">Download on the App Store</a>
+                </div>
+            </div>
+            <p class="footer-legal">
+                Catalyst Cash provides AI-generated educational information only and is not tax, legal, investment,
+                or financial advice. App names and trademarks belong to their respective owners and do not imply
+                endorsement. Copyright 2026 Catalyst Cash. All rights reserved.
+            </p>
+        </div>
+    </footer>
+
+    <script src="/main.js?v=1.0"></script>
 </body>
 
 </html>

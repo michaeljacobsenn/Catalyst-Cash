@@ -6,6 +6,7 @@ import {
   getAiDailyTokenCap,
   isProductionRuntime,
   peekRateLimit,
+  reserveRateLimit,
   sanitizeRateLimitKeyPart,
 } from "./aiQuota.js";
 
@@ -29,6 +30,14 @@ describe("AI quota helpers", () => {
 
     expect(committed.count).toBe(3);
     expect(committed.remaining).toBe(0);
+  });
+
+  it("reserves in-memory fallback counts without a durable object binding", async () => {
+    const reserved = await reserveRateLimit({ allowed: true, count: 0, limit: 1, key: "k", periodKey: "p" }, {});
+
+    expect(reserved.allowed).toBe(true);
+    expect(reserved.count).toBe(1);
+    expect(reserved.remaining).toBe(0);
   });
 
   it("keeps production/runtime and daily token-cap defaults stable", async () => {

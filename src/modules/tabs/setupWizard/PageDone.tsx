@@ -1,8 +1,20 @@
 import { T } from "../../constants.js";
+import type { OnboardingProfile } from "../../../types/index.js";
+import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
 import UiGlyph from "../../UiGlyph.js";
-import { WizBtn, WizardActionRow, WizardPageLead, WizardSection } from "./primitives.js";
+import { WizBtn, WizardActionRow, WizardCallout, WizardPageLead, WizardSection } from "./primitives.js";
 
-export function PageDone({ onFinish }: { onFinish: () => void }) {
+export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?: OnboardingProfile | null }) {
+  const primaryIntent = getPrimaryIntent(profile);
+  const primaryDefinition = primaryIntent ? INTENTS[primaryIntent] : null;
+  const nextSteps = primaryDefinition?.checklistSteps.length
+    ? primaryDefinition.checklistSteps.map((step) => [primaryDefinition.glyph, step.title, step.desc])
+    : [
+        ["⚡", "Run your first audit", "Turn your setup into a prioritized next move."],
+        ["🏦", "Link banks later if you want", "Manual entry works fine. Live sync is just a convenience layer."],
+        ["⚙️", "Refine anything in Settings", "Targets, security, retirement tracking, and themes stay editable."],
+      ];
+
   return (
     <div>
       <WizardPageLead title="Your first money audit is ready.">
@@ -31,11 +43,7 @@ export function PageDone({ onFinish }: { onFinish: () => void }) {
         </div>
 
         <div style={{ display: "grid", gap: 10 }}>
-          {[
-            ["⚡", "Run your first audit", "Turn your setup into a prioritized next move."],
-            ["🏦", "Link banks later if you want", "Manual entry works fine. Live sync is just a convenience layer."],
-            ["⚙️", "Refine anything in Settings", "Targets, security, retirement tracking, and themes stay editable."],
-          ].map(([icon, title, sub]) => (
+          {nextSteps.map(([icon, title, sub]) => (
             <div
               key={title}
               style={{
@@ -68,6 +76,15 @@ export function PageDone({ onFinish }: { onFinish: () => void }) {
           ))}
         </div>
       </WizardSection>
+
+      <WizardCallout>
+        <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, marginBottom: 4 }}>
+          A note from Michael
+        </div>
+        <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
+          I built Catalyst Cash to make the next money move feel clear, not performative. Start with one audit, keep what helps, and ignore the rest until it earns its place. — Michael, builder of Catalyst Cash
+        </div>
+      </WizardCallout>
 
       <WizardActionRow style={{ display: "grid" }}>
         <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 16 }}>

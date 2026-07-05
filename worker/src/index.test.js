@@ -1395,12 +1395,18 @@ async function issueSessionFor(env, headers = {}, options = {}) {
     makeCtx()
   );
   const payload = await response.json();
-  return {
+  const result = {
     response,
     payload,
     authorization: payload?.token ? { Authorization: `Bearer ${payload.token}` } : {},
     keyPair,
   };
+  const revenueCatAppUserId = headers["X-RC-App-User-ID"];
+  if (response.ok && revenueCatAppUserId && options.autoBindRevenueCat !== false) {
+    bindRevenueCatToSessionActor(env, result, revenueCatAppUserId);
+    result.payload.revenueCatAppUserId = revenueCatAppUserId;
+  }
+  return result;
 }
 
 function bindRevenueCatToSessionActor(env, session, revenueCatAppUserId) {
@@ -2423,7 +2429,7 @@ describe("Plaid actor identity", () => {
     expect(missingDeviceResponse.status).toBe(401);
   });
 
-  it("migrates legacy RevenueCat-linked rows into the signed actor", async () => {
+  it("does not migrate legacy RevenueCat-linked rows from an unproven subscriber header", async () => {
     const env = makeEnv({
       REVENUECAT_SECRET_KEY: "revenuecat-secret",
       DB: new FakeD1({
@@ -2449,14 +2455,46 @@ describe("Plaid actor identity", () => {
     const { response, payload } = await issueSessionFor(env, {
       "X-Device-ID": "device-rc",
       "X-RC-App-User-ID": "rc_user_123",
-    });
+    }, { autoBindRevenueCat: false });
 
     expect(response.status).toBe(200);
-    expect(env.DB.plaidItems[0].user_id).toBe(payload.actorId);
-    expect(env.DB.identityActors[0].revenuecat_app_user_id).toBe("rc_user_123");
+    expect(payload.revenueCatAppUserId ?? null).toBeNull();
+    expect(env.DB.plaidItems[0].user_id).toBe("rc:rc_user_123");
+    expect(env.DB.identityActors.find(entry => entry.actor_id === payload.actorId)?.revenuecat_app_user_id).toBeNull();
   });
 
-  it("merges a verified RevenueCat actor without a bound key into the proved device actor flow", async () => {
+  it("attaches the stable RevenueCat app-user id after the actor proves its device key", async () => {
+    const env = makeEnv({
+      REVENUECAT_SECRET_KEY: "revenuecat-secret",
+      DB: new FakeD1(),
+    });
+    const first = await issueSessionFor(env, { "X-Device-ID": "stable-rc-device" });
+    expect(first.response.status).toBe(200);
+    const stableRevenueCatAppUserId = `cc_${first.payload.actorId}`;
+
+    vi.stubGlobal("fetch", vi.fn(async (input) => {
+      const url = String(input);
+      if (url === `https://api.revenuecat.com/v1/subscribers/${stableRevenueCatAppUserId}`) {
+        return new Response(JSON.stringify({ subscriber: { entitlements: {} } }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }));
+
+    const refreshed = await issueSessionFor(env, {
+      "X-Device-ID": "stable-rc-device",
+      "X-RC-App-User-ID": stableRevenueCatAppUserId,
+    }, {
+      keyPair: first.keyPair,
+      autoBindRevenueCat: false,
+    });
+
+    expect(refreshed.response.status).toBe(200);
+    expect(refreshed.payload.actorId).toBe(first.payload.actorId);
+    expect(env.DB.identityActors.find(entry => entry.actor_id === first.payload.actorId)?.revenuecat_app_user_id)
+      .toBe(stableRevenueCatAppUserId);
+  });
+
+  it("does not merge a verified RevenueCat actor without independent actor proof", async () => {
     const env = makeEnv({
       REVENUECAT_SECRET_KEY: "revenuecat-secret",
       DB: new FakeD1({
@@ -2503,16 +2541,18 @@ describe("Plaid actor identity", () => {
     const session = await issueSessionFor(env, {
       "X-Device-ID": "legacy-device",
       "X-RC-App-User-ID": "rc_user_456",
-    });
+    }, { autoBindRevenueCat: false });
 
     expect(session.response.status).toBe(200);
-    expect(session.payload.actorId).toBe("actor_rc_existing");
-    expect(env.DB.plaidItems[0].user_id).toBe("actor_rc_existing");
+    expect(session.payload.actorId).toBe("actor_legacy_device");
+    expect(env.DB.plaidItems[0].user_id).toBe("actor_legacy_device");
     expect(env.DB.identityActors.find(entry => entry.actor_id === "actor_rc_existing")?.active_device_key_fingerprint)
+      .toBeNull();
+    expect(env.DB.identityActors.find(entry => entry.actor_id === "actor_legacy_device")?.active_device_key_fingerprint)
       .toBeTruthy();
   });
 
-  it("rejects RevenueCat actor takeover when that actor is already bound to another device key", async () => {
+  it("ignores RevenueCat actor takeover attempts when that actor is already bound to another device key", async () => {
     const env = makeEnv({
       REVENUECAT_SECRET_KEY: "revenuecat-secret",
       DB: new FakeD1({
@@ -2548,10 +2588,13 @@ describe("Plaid actor identity", () => {
     const response = await issueSessionFor(env, {
       "X-Device-ID": "new-device",
       "X-RC-App-User-ID": "rc_user_bound",
-    });
+    }, { autoBindRevenueCat: false });
 
-    expect(response.response.status).toBe(409);
-    expect(response.payload).toMatchObject({ error: "identity_proof_required" });
+    expect(response.response.status).toBe(200);
+    expect(response.payload.actorId).not.toBe("actor_rc_bound");
+    expect(response.payload.revenueCatAppUserId ?? null).toBeNull();
+    expect(env.DB.identityActors.find(entry => entry.actor_id === "actor_rc_bound")?.active_device_key_fingerprint)
+      .toBe("existing-key");
   });
 
   it("rotates a bound device key and invalidates the old session", async () => {
@@ -8922,6 +8965,97 @@ describe("Plaid transaction sync migration", () => {
     expect(transactions.transactions.map(transaction => transaction.transaction_id)).toEqual(["txn-3", "txn-1"]);
     expect(transactions.transactions[1]).toMatchObject({ amount: 11, name: "Updated" });
     expect(syncRow.balances_json).toContain("acct-1");
+  });
+
+  it("rate limits repeated Plaid webhook refreshes before scheduling background sync", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      REVENUECAT_SECRET_KEY: "rc-secret",
+      RATE_LIMITER: makeRateLimiterBinding().binding,
+      PLAID_WEBHOOK_ITEM_LIMIT: "1",
+      PLAID_WEBHOOK_IP_LIMIT: "20",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, {
+      "X-Device-ID": "webhook-limit-device",
+      "X-RC-App-User-ID": "rc-pro-user",
+    });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-rate-limited",
+        user_id: session.payload.actorId,
+        access_token: "access-rate-limited",
+        transactions_cursor: null,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.includes("api.revenuecat.com")) {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/accounts/get")) {
+        return new Response(JSON.stringify({ accounts: [{ account_id: "acct-limit" }] }), { status: 200 });
+      }
+      if (url.endsWith("/transactions/sync")) {
+        return new Response(JSON.stringify({
+          added: [],
+          modified: [],
+          removed: [],
+          has_more: false,
+          next_cursor: "cursor-limit",
+        }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const firstCtx = makeCtx();
+    const first = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.40" },
+        body: JSON.stringify({
+          webhook_type: "TRANSACTIONS",
+          webhook_code: "SYNC_UPDATES_AVAILABLE",
+          item_id: "item-rate-limited",
+        }),
+      }),
+      env,
+      firstCtx
+    );
+    await firstCtx.flush();
+
+    const secondCtx = makeCtx();
+    const second = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.40" },
+        body: JSON.stringify({
+          webhook_type: "TRANSACTIONS",
+          webhook_code: "SYNC_UPDATES_AVAILABLE",
+          item_id: "item-rate-limited",
+        }),
+      }),
+      env,
+      secondCtx
+    );
+    await secondCtx.flush();
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ error: "rate_limited" });
+    const plaidFetches = fetchMock.mock.calls.filter(([url]) => String(url).includes("production.plaid.com"));
+    expect(plaidFetches).toHaveLength(2);
   });
 
   it("allows a pro webhook refresh again after 24 hours", async () => {

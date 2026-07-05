@@ -92,7 +92,7 @@ function scoreLiquidityShield({ savings, weeklySpendAllowance, emergencyFloor })
   const floor = parseCurrency(emergencyFloor);
 
   // Approximate monthly expenses
-  const monthlyExpense = weeklySpend > 0 ? weeklySpend * 4.33 : floor > 0 ? floor : 0;
+  const monthlyExpense = weeklySpend > 0 ? weeklySpend * (52 / 12) : floor > 0 ? floor : 0;
 
   if (monthlyExpense <= 0) {
     // Can't compute months of coverage without expense data

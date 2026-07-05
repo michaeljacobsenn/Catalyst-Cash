@@ -4,6 +4,7 @@ import {
   SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
 } from "../lib/subscriptionSavingsFoundation.js";
 import { forwardToAmplitude } from "../lib/amplitude.js";
+import { reserveRateLimit } from "../lib/aiQuota.js";
 import { resolveAuthenticatedActor } from "../lib/identitySession.js";
 import { isUnlimitedActor } from "../lib/unlimitedActor.js";
 
@@ -104,24 +105,6 @@ function readClientIp(request) {
   return "";
 }
 
-async function readTelemetryRateCount(env, key, periodKey) {
-  if (!env?.RATE_LIMITER) return 0;
-  const id = env.RATE_LIMITER.idFromName(key);
-  const stub = env.RATE_LIMITER.get(id);
-  const response = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=false`);
-  const payload = await response.json();
-  return Number(payload?.count || 0);
-}
-
-async function commitTelemetryRateCount(env, key, periodKey) {
-  if (!env?.RATE_LIMITER) return 0;
-  const id = env.RATE_LIMITER.idFromName(key);
-  const stub = env.RATE_LIMITER.get(id);
-  const response = await stub.fetch(`http://internal/?periodKey=${encodeURIComponent(periodKey)}&commit=true`);
-  const payload = await response.json();
-  return Number(payload?.count || 0);
-}
-
 async function enforceTelemetryRateLimit(request, env) {
   const windowMs = parsePositiveInteger(env?.TELEMETRY_FUNNEL_RATE_LIMIT_WINDOW_MS, TELEMETRY_RATE_LIMIT_WINDOW_MS);
   const now = Date.now();
@@ -141,8 +124,16 @@ async function enforceTelemetryRateLimit(request, env) {
   ];
 
   for (const check of checks) {
-    const count = await readTelemetryRateCount(env, check.key, periodKey);
-    if (count >= check.limit) {
+    const reserved = await reserveRateLimit({
+      allowed: true,
+      count: 0,
+      remaining: check.limit,
+      limit: check.limit,
+      retryAfter,
+      key: check.key,
+      periodKey,
+    }, env);
+    if (!reserved.allowed) {
       return {
         allowed: false,
         limit: check.limit,
@@ -151,7 +142,6 @@ async function enforceTelemetryRateLimit(request, env) {
     }
   }
 
-  await Promise.all(checks.map((check) => commitTelemetryRateCount(env, check.key, periodKey)));
   return { allowed: true };
 }
 
@@ -582,6 +572,16 @@ export async function handleTelemetryRoute({
 }) {
 
   if (url.pathname === "/api/v1/telemetry/errors" && request.method === "POST") {
+    const rateLimit = await enforceTelemetryRateLimit(request, env);
+    if (!rateLimit.allowed) {
+      return new Response(JSON.stringify({ error: "rate_limited" }), {
+        status: 429,
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          "Retry-After": String(rateLimit.retryAfter),
+        }),
+      });
+    }
     try {
       const payload = await request.json();
       const entry = {

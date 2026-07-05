@@ -436,9 +436,11 @@ export async function mergeHouseholdState(remotePayload, remoteVersion = 0) {
     }
   }
 
+  const syncEntries = Object.entries(remoteData).filter(
+    ([key]) => !isSecuritySensitiveKey(key) && !HOUSEHOLD_SYNC_EXCLUDED_KEYS.has(key)
+  );
   const overwrittenKeys = [];
-  for (const [key, remoteVal] of Object.entries(remoteData)) {
-    if (HOUSEHOLD_SYNC_EXCLUDED_KEYS.has(key)) continue;
+  for (const [key, remoteVal] of syncEntries) {
     const localVal = await db.get(key);
     if (JSON.stringify(localVal) !== JSON.stringify(remoteVal)) {
       overwrittenKeys.push(key);
@@ -447,8 +449,7 @@ export async function mergeHouseholdState(remotePayload, remoteVersion = 0) {
 
   const conflict = overwrittenKeys.length > 0 && remoteTs > localTs && remoteVersion > localVersion;
 
-  for (const [key, remoteVal] of Object.entries(remoteData)) {
-    if (HOUSEHOLD_SYNC_EXCLUDED_KEYS.has(key)) continue;
+  for (const [key, remoteVal] of syncEntries) {
     await db.set(key, remoteVal);
   }
 

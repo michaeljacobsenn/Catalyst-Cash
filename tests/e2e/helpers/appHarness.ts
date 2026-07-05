@@ -1121,9 +1121,10 @@ export async function enterFullSetup(page: Page) {
   await expect(fullSetupButton).toBeVisible();
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
   await fullSetupButton.click();
-  await expect(page.getByRole("heading", { name: "How Catalyst Works" })).toBeVisible();
-  await page.getByRole("button", { name: continueButtonName }).click();
-  await expect(page.getByText("Import Data")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Focus" })).toBeVisible();
+  await page.getByRole("button", { name: /^Complete setup/ }).click();
+  await page.getByRole("button", { name: "Shape my setup" }).click();
+  await expect(page.getByRole("heading", { name: "Import Data" })).toBeVisible();
 }
 
 export async function completeOnboarding(page: Page) {
@@ -1131,14 +1132,18 @@ export async function completeOnboarding(page: Page) {
 
   await enterFullSetup(page);
   await page.getByRole("button", { name: skipImportButtonName }).click();
-  await expect(page.getByText("Your Profile", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
+  await page.getByRole("button", { name: nextButtonName }).click();
+
+  for (const heading of ["Debt Snapshot", "Safety Targets", "Recurring Costs", "Cards", "Wealth Targets"]) {
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await page.getByRole("button", { name: "Skip" }).click();
+  }
+
+  await expect(page.getByRole("heading", { name: "Plan Preview" })).toBeVisible();
   await page.getByRole("button", { name: continueButtonName }).click();
-  await expect(page.getByText("Cash Flow", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: nextButtonName }).click();
-  await expect(page.getByText("Safety Targets", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: nextButtonName }).click();
-  await expect(page.getByText("Connections & Security", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: saveAndFinishButtonName }).click();
+  await expect(page.getByRole("heading", { name: "Connections & Security" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
 
   await expect.poll(
     async () => {
@@ -1165,7 +1170,10 @@ export async function completeOnboardingFast(page: Page) {
   await expect(quickSetupButton).toBeVisible();
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
   await quickSetupButton.click();
-  await expect(page.getByRole("heading", { name: "Your Income Story" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Focus" })).toBeVisible();
+  await page.getByRole("button", { name: /^Just looking around/ }).click();
+  await page.getByRole("button", { name: "Shape my setup" }).click();
+  await expect(page.getByRole("heading", { name: "Quick Start" })).toBeVisible();
   await getWizardFieldInput(page, /Typical Paycheck/).fill("3200");
   await getWizardFieldInput(page, /Weekly Spend Allowance/).fill("425");
   await page.getByRole("button", { name: "Save & Go to Dashboard" }).click();

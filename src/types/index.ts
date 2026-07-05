@@ -605,6 +605,23 @@ export type IncomeType = "salary" | "hourly" | "variable" | "commission";
 export type HousingType = "" | "rent" | "own";
 export type PaycheckDepositAccount = "checking" | "savings";
 export type InvestmentBucket = "roth" | "k401" | "brokerage" | "crypto" | "hsa";
+export type UserIntentId =
+  | "escape_debt"
+  | "stop_paycheck_cycle"
+  | "cut_subscriptions"
+  | "maximize_rewards"
+  | "build_savings"
+  | "grow_wealth"
+  | "explore";
+export type MoneyFeeling = "stressed" | "treading_water" | "stable" | "optimizing";
+
+export interface OnboardingProfile {
+  version: 1;
+  intents: UserIntentId[];
+  moneyFeeling: MoneyFeeling | null;
+  capturedAt: string;
+  completedModules: string[];
+}
 
 export interface InvestmentHolding {
   id?: string;
@@ -883,6 +900,7 @@ export interface CatalystCashConfigCore {
   housingType: HousingType;
   monthlyRent: number;
   mortgagePayment: number;
+  onboardingProfile?: OnboardingProfile;
 }
 
 export interface CatalystCashConfig extends CatalystCashConfigCore {

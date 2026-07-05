@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const setupWizardSource = readFileSync(new URL("../SetupWizard.tsx", import.meta.url), "utf8");
+const setupWizardStateSource = readFileSync(new URL("./state.ts", import.meta.url), "utf8");
 
 describe("SetupWizard persistence wiring", () => {
   it("persists demographic tax context into financial-config", () => {
@@ -16,6 +17,20 @@ describe("SetupWizard persistence wiring", () => {
     expect(setupWizardSource).toContain("db.del(SETUP_WIZARD_DRAFT_KEY)");
   });
 
+  it("persists onboarding profile and rebuilt module ids in the draft", () => {
+    expect(setupWizardSource).toContain("profile: overrides.profile ?? profile");
+    expect(setupWizardSource).toContain("flowModuleIds: getWizardModules(overrides.profile ?? profile)");
+    expect(setupWizardStateSource).toContain("const draftProfile = isDraftProfile(candidate.profile) ? candidate.profile : null");
+    expect(setupWizardSource).toContain("onboardingProfile: profile ?? existing.onboardingProfile");
+  });
+
+  it("seeds personal rules from onboarding intent only when the user has no rules yet", () => {
+    expect(setupWizardStateSource).toContain("function buildPersonalRuleSeed");
+    expect(setupWizardSource).toContain('await db.get("personal-rules")');
+    expect(setupWizardSource).toContain("if (!existingPersonalRules && personalRuleSeed)");
+    expect(setupWizardSource).toContain("setPersonalRules(personalRuleSeed)");
+  });
+
   it("completes onboarding before entering the sample so exit returns to the dashboard", () => {
     const previewStart = setupWizardSource.indexOf("const previewSample = async");
     const previewEnd = setupWizardSource.indexOf("const skipToDashboard", previewStart);
@@ -28,9 +43,9 @@ describe("SetupWizard persistence wiring", () => {
     expect(previewBlock.indexOf('navTo?.("dashboard")')).toBeLessThan(previewBlock.indexOf("await onPreviewSample()"));
   });
 
-  it("keeps the method framing screen after welcome and before data entry", () => {
-    expect(setupWizardSource).toContain('type WizardPageId = "welcome" | "method" | "import" | "profile" | "pass1" | "pass2" | "pass3" | "done"');
-    expect(setupWizardSource).toContain('{ id: "method", title: "How Catalyst Works"');
-    expect(setupWizardSource).toContain('pageId === "method" && <LazyPageMethod onNext={next} onBack={back} onSkip={skip} />');
+  it("derives setup pages from the adaptive flow and leaves Method out of the default wizard", () => {
+    expect(setupWizardSource).toContain("buildWizardFlow(profile, entryMode)");
+    expect(setupWizardSource).toContain('pageId === "intent" && <LazyPageIntent');
+    expect(setupWizardSource).not.toContain('pageId === "method" && <LazyPageMethod');
   });
 });

@@ -102,12 +102,14 @@ function estimateMonthlyRenewalLoad(renewals = []) {
 
     if (unit === "years" || unit === "yearly" || unit === "annual") return sum + amount / (12 * interval);
     if (unit === "quarters" || unit === "quarterly") return sum + amount / (3 * interval);
-    if (unit === "weeks" || unit === "week") return sum + amount * (4.33 / interval);
+    // Calendar-exact conversions (365.2425-day year), matching fire.js: 52.1775
+    // weeks/year, so 52.1775/12 weeks and 30.436875 days per average month.
+    if (unit === "weeks" || unit === "week") return sum + amount * (52.1775 / 12 / interval);
     if (unit === "bi-weekly" || unit === "biweekly" || unit === "fortnights" || unit === "fortnight") {
-      return sum + amount * (2.16 / interval);
+      return sum + amount * (52.1775 / 24 / interval);
     }
     if (unit === "semi-monthly" || unit === "semimonthly") return sum + amount * (2 / interval);
-    if (unit === "days" || unit === "day") return sum + amount * (30.4 / interval);
+    if (unit === "days" || unit === "day") return sum + amount * (30.436875 / interval);
     if (unit === "one-time" || unit === "onetime") return sum;
     return sum + amount / interval;
   }, 0);
@@ -831,7 +833,7 @@ export function detectSavingsGoalAtRisk(financialState = {}) {
 
     const monthsLeft = Math.max(1, (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth()));
     const requiredMonthly = remaining / monthsLeft;
-    const monthlySurplus = toNumber(financialState?.computedStrategy?.operationalSurplus) * 4.33;
+    const monthlySurplus = toNumber(financialState?.computedStrategy?.operationalSurplus) * (52 / 12);
 
     if (monthlySurplus > 0 && requiredMonthly > monthlySurplus * 0.6) {
       behindGoals.push({

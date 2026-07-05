@@ -1,5 +1,7 @@
 import { T } from "../constants.js";
+import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
+import { INTENTS, getPrimaryIntent } from "../onboarding/intents.js";
 import UiGlyph from "../UiGlyph.js";
 
 interface NotificationPrePromptProps {
@@ -7,11 +9,20 @@ interface NotificationPrePromptProps {
   onSkip: () => void;
 }
 
+const DEFAULT_NOTIFICATION_COPY = {
+  title: "Stay on top of your money",
+  body: "Catalyst can send timely money check-ins, due bills, and card reminders when they can help you act.",
+};
+
 /**
  * Pre-prompt modal shown before the iOS native notification permission dialog.
  * Explains why Catalyst Cash needs notifications to increase opt-in rates.
  */
 export default function NotificationPrePrompt({ onAllow, onSkip }: NotificationPrePromptProps) {
+  const { financialConfig } = useSettings();
+  const primaryIntent = getPrimaryIntent(financialConfig?.onboardingProfile);
+  const notificationCopy = primaryIntent ? INTENTS[primaryIntent].notificationCopy : DEFAULT_NOTIFICATION_COPY;
+
   return (
     <div style={{
       position: "fixed", inset: 0, zIndex: 9999,
@@ -39,10 +50,31 @@ export default function NotificationPrePrompt({ onAllow, onSkip }: NotificationP
         {/* Headline */}
         <div>
           <div style={{ fontSize: 22, fontWeight: 900, color: T.text.primary, letterSpacing: "-0.03em", marginBottom: 8, lineHeight: 1.2 }}>
-            Stay on top of your money
+            {notificationCopy.title}
           </div>
           <div style={{ fontSize: 14, color: T.text.secondary, lineHeight: 1.6 }}>
-            Catalyst Cash uses notifications for timely money check-ins, due bills, and card reminders when they can help you act.
+            {notificationCopy.body}
+          </div>
+        </div>
+
+        <div
+          style={{
+            borderRadius: 18,
+            border: `1px solid ${T.border.default}`,
+            background: T.bg.surface,
+            padding: "13px 14px",
+            display: "grid",
+            gap: 4,
+          }}
+        >
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
+            Catalyst Cash
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.25 }}>
+            {notificationCopy.title}
+          </div>
+          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45 }}>
+            {notificationCopy.body}
           </div>
         </div>
 

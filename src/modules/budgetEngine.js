@@ -2,8 +2,10 @@ import { BUDGET_BUCKET_CONFIG } from "./budgetBuckets.js";
 
 /** @param {import("../../types/index.js").PayFrequency} freq */
 export function paychecksPerMonth(freq) {
-  if (freq === "weekly") return 4.33;
-  if (freq === "bi-weekly") return 2.17;
+  // Exact cycles per year over 12 months: 52 weekly paychecks, 26 bi-weekly.
+  // Approximations like 4.33/2.17 drift per-cycle income (e.g. $2,600 -> $2,596.01).
+  if (freq === "weekly") return 52 / 12;
+  if (freq === "bi-weekly") return 26 / 12;
   if (freq === "semi-monthly") return 2;
   return 1; // monthly
 }

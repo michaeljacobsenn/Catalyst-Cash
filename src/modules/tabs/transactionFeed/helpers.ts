@@ -256,15 +256,20 @@ export function isTransactionInSameMonth(dateStr: string | null | undefined, ref
 
 export function buildCSV(transactions: CsvTransaction[]) {
   const headers = ["Date", "Description", "Amount", "Type", "Category", "Account", "Institution", "Pending"];
+  const escapeCell = (value: string | number | boolean | null | undefined) => {
+    const text = String(value ?? "");
+    const neutralized = /^[=+\-@]/.test(text) ? `'${text}` : text;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
   const rows = transactions.map(t =>
     [
       t.date,
-      `"${(t.description || "").replace(/"/g, '""')}"`,
+      escapeCell(t.description || ""),
       t.isCredit ? t.amount : -t.amount,
       t.isCredit ? "Credit" : "Debit",
-      `"${getCategoryLabel(t.category, t.description)}"`,
-      `"${t.accountName || ""}"`,
-      `"${t.institution || ""}"`,
+      escapeCell(getCategoryLabel(t.category, t.description)),
+      escapeCell(t.accountName || ""),
+      escapeCell(t.institution || ""),
       t.pending ? "Yes" : "No",
     ].join(",")
   );

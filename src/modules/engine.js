@@ -154,18 +154,20 @@ function estimateWeeklyIncomeCents(config) {
     const hourly = Math.max(0, toCents(config?.hourlyRateNet || 0));
     const hours = Math.max(0, Number(config?.typicalHours) || 0);
     const paycheck = hourly * hours;
+    // Weekly equivalents via exact annual cycles / 52, matching the standard
+    // branch below (semi-monthly = 24 checks/yr, monthly = 12).
     if (freq.includes("weekly") && !freq.includes("bi")) return paycheck;
     if (freq.includes("bi") || freq === "every-2-weeks") return Math.round(paycheck / 2);
-    if (freq.includes("semi") || freq.includes("twice")) return Math.round(paycheck / 2);
-    if (freq === "monthly") return Math.round(paycheck / 4.33);
+    if (freq.includes("semi") || freq.includes("twice")) return Math.round((paycheck * 24) / 52);
+    if (freq === "monthly") return Math.round((paycheck * 12) / 52);
     return Math.round(paycheck / 2);
   }
   if (config?.incomeType === "variable") {
     const avg = Math.max(0, toCents(config?.averagePaycheck || 0));
     if (freq.includes("weekly") && !freq.includes("bi")) return avg;
     if (freq.includes("bi") || freq === "every-2-weeks") return Math.round(avg / 2);
-    if (freq.includes("semi") || freq.includes("twice")) return Math.round(avg / 2);
-    if (freq === "monthly") return Math.round(avg / 4.33);
+    if (freq.includes("semi") || freq.includes("twice")) return Math.round((avg * 24) / 52);
+    if (freq === "monthly") return Math.round((avg * 12) / 52);
     return Math.round(avg / 2);
   }
   const standard = Math.max(0, toCents(config?.paycheckStandard || 0));
@@ -455,7 +457,7 @@ export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate
       if (d?.hasPromoApr && d?.promoAprExp) {
         const daysToExp = daysBetween(today, d.promoAprExp);
         if (daysToExp > 0) {
-          promoMonthsLeft = Math.ceil(daysToExp / 30.44);
+          promoMonthsLeft = Math.ceil(daysToExp / 30.436875);
         }
       }
 

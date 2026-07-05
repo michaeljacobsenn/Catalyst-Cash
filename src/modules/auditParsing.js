@@ -2555,10 +2555,12 @@ export function buildDegradedParsedAudit({
       : fallbackClass.debtMethod;
   const fallbackDebtTotal = fallbackClass.totalDebt;
   const payFrequency = String(financialConfig?.payFrequency || "bi-weekly").toLowerCase();
+  // Exact pay cycles per year over 12 months (52 weekly, 26 bi-weekly); keep in
+  // sync with budgetEngine.paychecksPerMonth so both monthly-ize identically.
   const paychecksPerMonth =
-    payFrequency === "weekly" ? 4.33 :
+    payFrequency === "weekly" ? 52 / 12 :
       payFrequency === "semi-monthly" || payFrequency === "semimonthly" ? 2 :
-        payFrequency === "monthly" ? 1 : 2.17;
+        payFrequency === "monthly" ? 1 : 26 / 12;
   const fallbackCategories = normalizeAuditCategories(
     formData?.budgetActuals && typeof formData.budgetActuals === "object"
       ? Object.fromEntries(

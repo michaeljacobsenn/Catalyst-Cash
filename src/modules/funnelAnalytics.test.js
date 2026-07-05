@@ -251,6 +251,8 @@ describe("funnelAnalytics", () => {
         "potential_opportunity_cta_tapped",
         "potential_opportunity_realized",
         "savings_outcome_recorded",
+        "setup_module_completed",
+        "setup_plan_preview_shown",
         "value_proof_breakdown_opened",
         "value_proof_viewed",
       ].sort());
@@ -290,6 +292,11 @@ describe("funnelAnalytics", () => {
         daysToRealizeBucket: "0-1",
         daysSinceFirstOpenBucket: "4-7",
         permissionGranted: true,
+        intents: ["escape_debt", "build_savings", "escape_debt"],
+        moneyFeeling: "stressed",
+        module: "debts",
+        intentCount: 2,
+        numericCards: 1,
         merchantName: "Sensitive Store",
         amountCents: 12345,
         accountBalance: 1000,
@@ -303,6 +310,9 @@ describe("funnelAnalytics", () => {
       expect(JSON.stringify(sanitized)).not.toContain("card-secret");
       expect(JSON.stringify(sanitized)).not.toContain("12345");
       expect(sanitized.sourceTypes).toEqual(["missed_rewards", "welcome_bonus"]);
+      expect(sanitized.intents).toEqual(["escape_debt", "build_savings"]);
+      expect(sanitized.moneyFeeling).toBe("stressed");
+      expect(sanitized.module).toBe("debts");
     });
 
     it("sends potential opportunity events with context only", async () => {

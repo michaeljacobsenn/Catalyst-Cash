@@ -1,49 +1,60 @@
-  import { Suspense,lazy,useCallback,useEffect,useRef,useState } from "react";
-  import type {
-    BankAccount,
-    Card,
-    CatalystCashConfig,
-    HousingType,
-    IncomeType,
-    PaycheckDepositAccount,
-    PayFrequency,
-    Renewal,
-  } from "../../types/index.js";
-  import { T } from "../constants.js";
-  import { useNavigation } from "../contexts/NavigationContext.js";
-  import { usePortfolio } from "../contexts/PortfolioContext.js";
-  import { useSecurity } from "../contexts/SecurityContext.js";
-  import { useSettings,type ThemeMode } from "../contexts/SettingsContext.js";
-  import { setActiveCurrencyCode } from "../currency.js";
-  import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
-  import { AI_PROVIDERS } from "../providers.js";
-  import { getSecretStorageStatus,setSecureItem } from "../secureStore.js";
-  import { getCurrentTier,getPreferredModelForTier,normalizeModelForTier,shouldShowGating } from "../subscription.js";
-  import { useToast } from "../Toast.js";
-  import { db } from "../utils.js";
-  import { PageWelcome } from "./setupWizard/PageWelcome.js";
-  import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/primitives.js";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  BankAccount,
+  BigTicketItem,
+  Card,
+  CatalystCashConfig,
+  IncomeSource,
+  NonCardDebt,
+  OnboardingProfile,
+  Renewal,
+  SavingsGoal,
+} from "../../types/index.js";
+import { T } from "../constants.js";
+import { useNavigation } from "../contexts/NavigationContext.js";
+import { usePortfolio } from "../contexts/PortfolioContext.js";
+import { useSecurity } from "../contexts/SecurityContext.js";
+import { useSettings, type ThemeMode } from "../contexts/SettingsContext.js";
+import { setActiveCurrencyCode } from "../currency.js";
+import { trackFunnel, trackInteraction } from "../funnelAnalytics.js";
+import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
+import type { WizardModuleId } from "../onboarding/intents.js";
+import { AI_PROVIDERS } from "../providers.js";
+import { getSecretStorageStatus, setSecureItem } from "../secureStore.js";
+import { getCurrentTier, getPreferredModelForTier, normalizeModelForTier, shouldShowGating } from "../subscription.js";
+import { useToast } from "../Toast.js";
+import { db } from "../utils.js";
+import { scheduleWinbackNotifications } from "../winbackNotifications.js";
+import {
+  LazyPageCards, LazyPageDebts, LazyPageDone, LazyPageImport, LazyPageIntent, LazyPagePass1, LazyPagePass2,
+  LazyPagePass3, LazyPagePlanPreview, LazyPageProfile, LazyPageSafety, LazyPageSubscriptions, LazyPageWealth,
+} from "./setupWizard/lazyPages.js";
+import { PageWelcome } from "./setupWizard/PageWelcome.js";
+import { buildWizardFlow, clampWizardStep, findWizardPageIndex, getWizardModules } from "./setupWizard/flow.js";
+import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/primitives.js";
+import {
+  buildPersonalRuleSeed,
+  buildPreviewFinancialConfig,
+  createInitialAiState,
+  createInitialIncomeState,
+  createInitialSecurityState,
+  createInitialSpendingState,
+  parseSetupWizardDraft,
+  parseMoneyInput,
+  type NavigationContextValue,
+  type SecurityContextValue,
+  type SetupWizardAiState,
+  type SetupWizardCombinedData,
+  type SetupWizardIncomeState,
+  type SetupWizardSecurityState,
+  type SetupWizardSpendingState,
+  type SetupWizardUpdate,
+  type ToastApi,
+} from "./setupWizard/state.js";
 
-interface ToastApi {
-  success?: (message: string) => void;
-  error?: (message: string) => void;
-}
-
-interface SecurityContextValue {
-  setRequireAuth?: ((value: boolean) => void) | undefined;
-  setAppPasscode?: ((value: string) => void) | undefined;
-  setUseFaceId?: ((value: boolean) => void) | undefined;
-  setIsLocked?: ((value: boolean) => void) | undefined;
-  setLockTimeout?: ((value: number) => void) | undefined;
-  secretStorageStatus?: {
-    mode: "native-secure" | "native-unavailable" | "web-limited";
-  };
-}
-
-interface NavigationContextValue {
-  setOnboardingComplete: (value: boolean) => void;
-  navTo?: ((tab: "dashboard") => void) | undefined;
-}
+export type {
+  SetupWizardAiState, SetupWizardCombinedData, SetupWizardIncomeState, SetupWizardSecurityState, SetupWizardSpendingState, SetupWizardUpdate,
+} from "./setupWizard/state.js";
 
 interface ProviderModel {
   id: string;
@@ -52,110 +63,7 @@ interface ProviderModel {
 }
 
 const typedProviders = AI_PROVIDERS as ProviderModel[];
-const LazyPageImport = lazy(() => import("./setupWizard/PageImport.js"));
-const LazyPageMethod = lazy(() =>
-  import("./setupWizard/PageMethod.js").then((mod) => ({ default: mod.PageMethod }))
-);
-const LazyPageProfile = lazy(() =>
-  import("./setupWizard/PageProfile.js").then((mod) => ({ default: mod.PageProfile }))
-);
-const LazyPagePass1 = lazy(() =>
-  import("./setupWizard/PagePass1.js").then((mod) => ({ default: mod.PagePass1 }))
-);
-const LazyPagePass2 = lazy(() =>
-  import("./setupWizard/PagePass2.js").then((mod) => ({ default: mod.PagePass2 }))
-);
-const LazyPagePass3 = lazy(() =>
-  import("./setupWizard/PagePass3.js").then((mod) => ({ default: mod.PagePass3 }))
-);
-const LazyPageDone = lazy(() =>
-  import("./setupWizard/PageDone.js").then((mod) => ({ default: mod.PageDone }))
-);
-
-type WizardPageId = "welcome" | "method" | "import" | "profile" | "pass1" | "pass2" | "pass3" | "done";
-
-interface WizardPageMeta {
-  id: WizardPageId;
-  title: string;
-  subtitle: string;
-  effort?: string;
-  optional?: boolean;
-}
-
-export interface SetupWizardIncomeState {
-  preferredName: string;
-  payFrequency: PayFrequency;
-  payday: CatalystCashConfig["payday"];
-  incomeType: IncomeType;
-  hourlyRateNet: string;
-  typicalHours: string;
-  averagePaycheck: string;
-  commissionBasePaycheck: string;
-  paycheckStandard: string;
-  paycheckFirstOfMonth: string;
-  differentPaycheckOrdinal: string;
-  isContractor: boolean;
-  taxBracketPercent: string;
-  paycheckDepositAccount: PaycheckDepositAccount;
-  currencyCode: string;
-  stateCode: string;
-  birthYear: string;
-  dependents: string;
-  filingStatus: "single" | "married_filing_jointly";
-  housingType: HousingType;
-  monthlyRent: string;
-  mortgagePayment: string;
-}
-
-export interface SetupWizardSpendingState {
-  weeklySpendAllowance: string;
-  emergencyFloor: string;
-  checkingBuffer: string;
-  greenStatusTarget: string;
-  emergencyReserveTarget: string;
-  defaultAPR: string;
-  trackRothContributions: boolean;
-  rothAnnualLimit: string;
-  track401k: boolean;
-  k401AnnualLimit: string;
-  k401EmployerMatchPct: string;
-  k401EmployerMatchLimit: string;
-  trackHSA: boolean;
-  trackCrypto: boolean;
-}
-
-export interface SetupWizardAiState {
-  aiProvider: string;
-  aiModel: string;
-  apiKey: string;
-}
-
-export interface SetupWizardSecurityState {
-  pinEnabled: boolean;
-  pin: string;
-  lockTimeout: number;
-  useFaceId: boolean;
-  autoBackupInterval?: "off" | "daily" | "weekly" | "monthly";
-}
-
-export type SetupWizardCombinedData = SetupWizardIncomeState & SetupWizardSpendingState;
-export type SetupWizardUpdate<T extends object> = <K extends keyof T>(key: K, value: T[K]) => void;
-
-const PAGES: WizardPageMeta[] = [
-  { id: "welcome", title: "Welcome", subtitle: "A quick setup for cleaner audits and calmer money decisions.", effort: "30 sec" },
-  { id: "method", title: "How Catalyst Works", subtitle: "The weekly loop behind every briefing.", effort: "30 sec", optional: true },
-  { id: "import", title: "Import Data", subtitle: "Restore a backup first if you already have one.", effort: "Optional", optional: true },
-  { id: "profile", title: "Your Profile", subtitle: "Region and household context that shape your plan.", effort: "1 min" },
-  { id: "pass1", title: "Cash Flow", subtitle: "Pay rhythm and weekly spending guardrails.", effort: "Required" },
-  { id: "pass2", title: "Safety Targets", subtitle: "Reserve targets and tax context for safer recommendations.", effort: "Optional", optional: true },
-  { id: "pass3", title: "Connections & Security", subtitle: "Link accounts, choose your setup, and lock the app down.", effort: "Optional", optional: true },
-  { id: "done", title: "All Set!", subtitle: "" },
-];
-const TOTAL = PAGES.length;
 const SETUP_WIZARD_DRAFT_KEY = "setup-wizard-draft";
-
-import { trackFunnel } from "../funnelAnalytics.js";
-import { scheduleWinbackNotifications } from "../winbackNotifications.js";
 
 interface SetupWizardProps {
   onPreviewSample?: () => Promise<void> | void;
@@ -165,7 +73,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const { setRequireAuth, setAppPasscode, setUseFaceId, setIsLocked, setLockTimeout } =
     useSecurity() as SecurityContextValue;
   const { setOnboardingComplete, navTo } = useNavigation() as NavigationContextValue;
-  const { themeMode, setThemeMode, setFinancialConfig } = useSettings();
+  const { themeMode, setThemeMode, setFinancialConfig, setPersonalRules } = useSettings();
   const [userHasUnlockedProAccess, setUserHasUnlockedProAccess] = useState<boolean>(false);
   const toast = useToast() as ToastApi;
 
@@ -187,93 +95,44 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [renewals, setRenewals] = useState<Renewal[]>([]);
+  const [nonCardDebts, setNonCardDebts] = useState<NonCardDebt[]>([]);
+  const [savingsGoal, setSavingsGoal] = useState<SavingsGoal | null>(null);
+  const [incomeSources, setIncomeSources] = useState<IncomeSource[]>([]);
+  const [bigTicketItems, setBigTicketItems] = useState<BigTicketItem[]>([]);
+  const [creditScore, setCreditScore] = useState<string>("");
+  const [creditUtilization, setCreditUtilization] = useState<string>("");
+  const [profile, setProfile] = useState<OnboardingProfile | null>(null);
+  const entryMode = fastTrack ? "quick" : "full";
+  const flow = useMemo(() => buildWizardFlow(profile, entryMode), [entryMode, profile]);
+  const totalSteps = flow.length;
   const prefersReducedMotion =
     typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const [income, setIncome] = useState<SetupWizardIncomeState>({
-    preferredName: "",
-    payFrequency: "bi-weekly",
-    payday: "Friday",
-    incomeType: "salary",
-    hourlyRateNet: "",
-    typicalHours: "",
-    averagePaycheck: "",
-    commissionBasePaycheck: "",
-    paycheckStandard: "",
-    paycheckFirstOfMonth: "",
-    differentPaycheckOrdinal: "1",
-    isContractor: false,
-    taxBracketPercent: "",
-    paycheckDepositAccount: "checking",
-    currencyCode: "USD",
-    stateCode: "",
-    birthYear: "",
-    dependents: "0",
-    filingStatus: "single",
-    housingType: "",
-    monthlyRent: "",
-    mortgagePayment: "",
-  });
-  const [spending, setSpending] = useState<SetupWizardSpendingState>({
-    weeklySpendAllowance: "",
-    emergencyFloor: "",
-    checkingBuffer: "",
-    greenStatusTarget: "",
-    emergencyReserveTarget: "",
-    defaultAPR: "24.99",
-    trackRothContributions: false,
-    rothAnnualLimit: "",
-    track401k: false,
-    k401AnnualLimit: "",
-    k401EmployerMatchPct: "",
-    k401EmployerMatchLimit: "",
-    trackHSA: false,
-    trackCrypto: false,
-  });
-  const [ai, setAi] = useState<SetupWizardAiState>({
-    aiProvider: "backend",
-    aiModel: getPreferredModelForTier(shouldShowGating() ? "free" : "pro"),
-    apiKey: "",
-  });
-  const [security, setSecurity] = useState<SetupWizardSecurityState>({
-    pinEnabled: false,
-    pin: "",
-    lockTimeout: 0,
-    useFaceId: false,
-    autoBackupInterval: "off",
-  });
+  const [income, setIncome] = useState<SetupWizardIncomeState>(createInitialIncomeState);
+  const [spending, setSpending] = useState<SetupWizardSpendingState>(createInitialSpendingState);
+  const [ai, setAi] = useState<SetupWizardAiState>(() =>
+    createInitialAiState(getPreferredModelForTier(shouldShowGating() ? "free" : "pro"))
+  );
+  const [security, setSecurity] = useState<SetupWizardSecurityState>(createInitialSecurityState);
   const hasPremiumAiAccess = userHasUnlockedProAccess || !shouldShowGating();
-  const isDraftIncome = (value: unknown): value is Partial<SetupWizardIncomeState> =>
-    Boolean(value && typeof value === "object" && !Array.isArray(value));
-  const isDraftSpending = (value: unknown): value is Partial<SetupWizardSpendingState> =>
-    Boolean(value && typeof value === "object" && !Array.isArray(value));
-  const normalizeDraftStep = (value: unknown): number | null => {
-    const parsed = Number(value);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed >= TOTAL) return null;
-    return parsed;
-  };
   const applySetupDraft = useCallback((draft: unknown): boolean => {
-    if (!draft || typeof draft !== "object" || Array.isArray(draft)) return false;
-    const candidate = draft as Partial<{
-      step: unknown;
-      fastTrack: unknown;
-      income: unknown;
-      spending: unknown;
-      bankAccounts: unknown;
-      cards: unknown;
-      renewals: unknown;
-    }>;
-    const draftStep = normalizeDraftStep(candidate.step);
-    if (draftStep == null || !isDraftIncome(candidate.income) || !isDraftSpending(candidate.spending)) return false;
-    const draftIncome = candidate.income;
-    const draftSpending = candidate.spending;
+    const parsedDraft = parseSetupWizardDraft(draft);
+    if (!parsedDraft) return false;
+    const { candidate, draftProfile, draftFastTrack, draftStep, draftIncome, draftSpending } = parsedDraft;
     setIncome((prev) => ({ ...prev, ...draftIncome }));
     setSpending((prev) => ({ ...prev, ...draftSpending }));
-    setFastTrack(Boolean(candidate.fastTrack));
+    setFastTrack(draftFastTrack);
+    setProfile(draftProfile);
     if (Array.isArray(candidate.bankAccounts)) setBankAccounts(candidate.bankAccounts as BankAccount[]);
     if (Array.isArray(candidate.cards)) setCards(candidate.cards as Card[]);
     if (Array.isArray(candidate.renewals)) setRenewals(candidate.renewals as Renewal[]);
+    if (Array.isArray(candidate.nonCardDebts)) setNonCardDebts(candidate.nonCardDebts as NonCardDebt[]);
+    if (candidate.savingsGoal && typeof candidate.savingsGoal === "object" && !Array.isArray(candidate.savingsGoal)) setSavingsGoal(candidate.savingsGoal as SavingsGoal);
+    if (Array.isArray(candidate.incomeSources)) setIncomeSources(candidate.incomeSources as IncomeSource[]);
+    if (Array.isArray(candidate.bigTicketItems)) setBigTicketItems(candidate.bigTicketItems as BigTicketItem[]);
+    if (typeof candidate.creditScore === "string") setCreditScore(candidate.creditScore);
+    if (typeof candidate.creditUtilization === "string") setCreditUtilization(candidate.creditUtilization);
     setStep(draftStep);
     return true;
   }, []);
@@ -281,25 +140,40 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     (overrides: Partial<{
       step: number;
       fastTrack: boolean;
+      profile: OnboardingProfile | null;
       income: SetupWizardIncomeState;
       spending: SetupWizardSpendingState;
       bankAccounts: BankAccount[];
       cards: Card[];
       renewals: Renewal[];
+      nonCardDebts: NonCardDebt[];
+      savingsGoal: SavingsGoal | null;
+      incomeSources: IncomeSource[];
+      bigTicketItems: BigTicketItem[];
+      creditScore: string;
+      creditUtilization: string;
     }> = {}) => {
       const draft = {
         step: overrides.step ?? step,
         fastTrack: overrides.fastTrack ?? fastTrack,
+        profile: overrides.profile ?? profile,
+        flowModuleIds: getWizardModules(overrides.profile ?? profile),
         income: overrides.income ?? income,
         spending: overrides.spending ?? spending,
         bankAccounts: overrides.bankAccounts ?? bankAccounts,
         cards: overrides.cards ?? cards,
         renewals: overrides.renewals ?? renewals,
+        nonCardDebts: overrides.nonCardDebts ?? nonCardDebts,
+        savingsGoal: overrides.savingsGoal ?? savingsGoal,
+        incomeSources: overrides.incomeSources ?? incomeSources,
+        bigTicketItems: overrides.bigTicketItems ?? bigTicketItems,
+        creditScore: overrides.creditScore ?? creditScore,
+        creditUtilization: overrides.creditUtilization ?? creditUtilization,
         updatedAt: new Date().toISOString(),
       };
       void db.set(SETUP_WIZARD_DRAFT_KEY, draft);
     },
-    [bankAccounts, cards, fastTrack, income, renewals, spending, step]
+    [bankAccounts, bigTicketItems, cards, creditScore, creditUtilization, fastTrack, income, incomeSources, nonCardDebts, profile, renewals, savingsGoal, spending, step]
   );
   const clearSetupDraft = useCallback(() => {
     void db.del(SETUP_WIZARD_DRAFT_KEY);
@@ -337,6 +211,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       const nextRenewals = Array.isArray(storedRenewals) ? (storedRenewals as Renewal[]) : [];
 
       if (typedConfig) {
+        setProfile(typedConfig.onboardingProfile ?? null);
         setIncome((prev) => ({
           ...prev,
           preferredName: typedConfig.preferredName ?? prev.preferredName,
@@ -379,6 +254,12 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
           trackHSA: typedConfig.trackHSA ?? prev.trackHSA,
           trackCrypto: typedConfig.trackCrypto ?? prev.trackCrypto,
         }));
+        setNonCardDebts(Array.isArray(typedConfig.nonCardDebts) ? typedConfig.nonCardDebts : []);
+        setSavingsGoal(Array.isArray(typedConfig.savingsGoals) ? typedConfig.savingsGoals[0] ?? null : null);
+        setIncomeSources(Array.isArray(typedConfig.incomeSources) ? typedConfig.incomeSources : []);
+        setBigTicketItems(Array.isArray(typedConfig.bigTicketItems) ? typedConfig.bigTicketItems : []);
+        setCreditScore(typedConfig.creditScore != null ? String(typedConfig.creditScore) : "");
+        setCreditUtilization(typedConfig.creditUtilization != null ? String(typedConfig.creditUtilization) : "");
         if (options.syncContexts) {
           setFinancialConfig(typedConfig);
         }
@@ -413,7 +294,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         aiProvider: (prov as string | null) ?? prev.aiProvider,
         aiModel: normalizeModelForTier(tierId, (mod as string | null) ?? prev.aiModel, (prov as string | null) ?? prev.aiProvider),
       }));
-      if (onboardingComplete) {
+      if (options.syncContexts || onboardingComplete) {
         clearSetupDraft();
       } else if (setupDraft && !applySetupDraft(setupDraft)) {
         clearSetupDraft();
@@ -452,23 +333,40 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const updateSecurity: SetupWizardUpdate<SetupWizardSecurityState> = (key, value) =>
     setSecurity((prev) => ({ ...prev, [key]: value }));
 
-  const goToStep = (nextStep: number, overrides: Partial<{ fastTrack: boolean; income: SetupWizardIncomeState; spending: SetupWizardSpendingState }> = {}): void => {
-    const boundedStep = Math.max(0, Math.min(nextStep, TOTAL - 1));
+  const goToStep = (
+    nextStep: number,
+    overrides: Partial<{
+      fastTrack: boolean;
+      profile: OnboardingProfile | null;
+      income: SetupWizardIncomeState;
+      spending: SetupWizardSpendingState;
+    }> = {}
+  ): void => {
+    const nextProfile = overrides.profile ?? profile;
+    const nextFastTrack = overrides.fastTrack ?? fastTrack;
+    const nextFlow = buildWizardFlow(nextProfile, nextFastTrack ? "quick" : "full");
+    const boundedStep = clampWizardStep(nextFlow, nextStep);
     persistSetupDraft({ step: boundedStep, ...overrides });
     setStep(boundedStep);
   };
   const next = (): void => goToStep(step + 1);
   const back = (): void => goToStep(step - 1);
   const skip = (): void => next();
+  const updateProfile = (nextProfile: OnboardingProfile): void => {
+    setProfile(nextProfile);
+    persistSetupDraft({ profile: nextProfile, step: clampWizardStep(buildWizardFlow(nextProfile, entryMode), step) });
+  };
   const startFast = (): void => {
     const nextIncome = {
       ...income,
       incomeType: income.incomeType || "salary",
       paycheckDepositAccount: income.paycheckDepositAccount || "checking",
     };
+    const quickFlow = buildWizardFlow(profile, "quick");
+    const intentStep = findWizardPageIndex(quickFlow, "intent");
     setIncome(nextIncome);
     setFastTrack(true);
-    goToStep(PAGES.findIndex((page) => page.id === "pass1"), { fastTrack: true, income: nextIncome });
+    goToStep(intentStep >= 0 ? intentStep : 1, { fastTrack: true, income: nextIncome });
   };
 
   const previewSample = async (): Promise<void> => {
@@ -509,11 +407,6 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     setSaving(false);
   };
 
-  const parseMoneyInput = (value: string, fallback: unknown = 0): number => {
-    const parsed = parseFloat(String(value || "").replace(",", "."));
-    return Number.isFinite(parsed) ? parsed : Number(fallback) || 0;
-  };
-
   const saveAndFinish = async ({ goToDashboard = false }: { goToDashboard?: boolean } = {}): Promise<void> => {
     setSaving(true);
     try {
@@ -541,6 +434,14 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         housingType: income.housingType || existing.housingType || "",
         monthlyRent: parseMoneyInput(income.monthlyRent, existing.monthlyRent),
         mortgagePayment: parseMoneyInput(income.mortgagePayment, existing.mortgagePayment),
+        ...((profile ?? existing.onboardingProfile) ? { onboardingProfile: profile ?? existing.onboardingProfile } : {}),
+        nonCardDebts,
+        savingsGoals: savingsGoal ? [savingsGoal, ...((existing.savingsGoals as SavingsGoal[] | undefined) || []).slice(1)] : ((existing.savingsGoals as SavingsGoal[] | undefined) || []),
+        incomeSources,
+        bigTicketItems,
+        creditScore: creditScore ? parseInt(creditScore, 10) || null : (existing.creditScore as number | null | undefined) ?? null,
+        creditScoreDate: creditScore ? new Date().toISOString().slice(0, 10) : String(existing.creditScoreDate || ""),
+        creditUtilization: creditUtilization ? parseMoneyInput(creditUtilization, existing.creditUtilization) : (existing.creditUtilization as number | null | undefined) ?? null,
         weeklySpendAllowance: parseMoneyInput(spending.weeklySpendAllowance, existing.weeklySpendAllowance),
         emergencyFloor: parseMoneyInput(spending.emergencyFloor, existing.emergencyFloor),
         checkingBuffer: parseMoneyInput(spending.checkingBuffer, existing.checkingBuffer),
@@ -560,6 +461,12 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       await db.set("financial-config", merged);
       setFinancialConfig(merged);
       setActiveCurrencyCode(merged.currencyCode || "USD");
+      const personalRuleSeed = buildPersonalRuleSeed(merged.onboardingProfile);
+      const existingPersonalRules = String((await db.get("personal-rules")) || "").trim();
+      if (!existingPersonalRules && personalRuleSeed) {
+        await db.set("personal-rules", personalRuleSeed);
+        setPersonalRules(personalRuleSeed);
+      }
 
       if (bankAccounts.length > 0) {
         setContextBankAccounts(bankAccounts);
@@ -628,23 +535,8 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     void saveAndFinish();
   };
 
-  const handleSecuritySkip = async (): Promise<void> => {
-    setSaving(true);
-    try {
-      await db.set("lock-timeout", security.lockTimeout);
-      await db.set("auto-backup-interval", security.autoBackupInterval || "off");
-      setLockTimeout?.(security.lockTimeout);
-      await db.set("onboarding-complete", true);
-      clearSetupDraft();
-      setOnboardingComplete(true);
-      setIsLocked?.(false);
-      void trackFunnel("setup_completed");
-      void scheduleWinbackNotifications();
-      next();
-    } catch {
-      // ignore
-    }
-    setSaving(false);
+  const handleSecuritySkip = (): void => {
+    void saveAndFinish();
   };
 
   const handleFinish = (): void => {
@@ -657,18 +549,11 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     navTo?.("dashboard");
   };
 
-  const pageId = PAGES[step]?.id;
+  const pageId = flow[step]?.id;
   if (!pageId) return null;
-  const fastTrackMeta: WizardPageMeta = {
-    id: "pass1",
-    title: "Quick Start",
-    subtitle: "Capture the minimum inputs for a trustworthy first audit. Everything else can wait.",
-    effort: "1 step",
-  };
-  const headerStep = fastTrack ? 0 : step;
-  const headerTotal = fastTrack ? 1 : TOTAL;
-  const headerPage = fastTrack ? fastTrackMeta : null;
-  const activeHeaderPage = headerPage || PAGES[headerStep];
+  const headerStep = step;
+  const headerTotal = totalSteps;
+  const activeHeaderPage = flow[headerStep];
   const headerBadgeTone = fastTrack
     ? "quick"
     : pageId === "done"
@@ -686,20 +571,41 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   };
   const handlePass1Back = (): void => {
     if (fastTrack) {
-      setFastTrack(false);
-      setStep(0);
+      back();
       return;
     }
     back();
   };
 
   const combinedData: SetupWizardCombinedData = { ...income, ...spending };
+  const previewFinancialConfig = buildPreviewFinancialConfig({
+    income,
+    spending,
+    nonCardDebts,
+    savingsGoal,
+    incomeSources,
+    bigTicketItems,
+    creditScore,
+    creditUtilization,
+    profile,
+  });
   const handleCombinedChange = <K extends keyof SetupWizardCombinedData>(key: K, value: SetupWizardCombinedData[K]): void => {
     if (key in income) {
       updateIncome(key as keyof SetupWizardIncomeState, value as SetupWizardIncomeState[keyof SetupWizardIncomeState]);
     } else {
       updateSpending(key as keyof SetupWizardSpendingState, value as SetupWizardSpendingState[keyof SetupWizardSpendingState]);
     }
+  };
+  const completeModuleAndNext = (moduleId: WizardModuleId): void => {
+    void trackInteraction("setup_module_completed", { module: moduleId });
+    if (!profile) {
+      next();
+      return;
+    }
+    const completedModules = Array.from(new Set([...(profile.completedModules || []), moduleId]));
+    const nextProfile = { ...profile, completedModules };
+    setProfile(nextProfile);
+    goToStep(step + 1, { profile: nextProfile });
   };
 
   return (
@@ -750,7 +656,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
             )}
             {pageId !== "welcome" && (
               <Suspense fallback={<div style={{ padding: "32px 0", textAlign: "center", color: T.text.muted }}>Loading…</div>}>
-                {pageId === "method" && <LazyPageMethod onNext={next} onBack={back} onSkip={skip} />}
+                {pageId === "intent" && <LazyPageIntent profile={profile} onChange={updateProfile} onNext={next} onBack={back} onSkip={skip} />}
                 {pageId === "import" && (
                   <LazyPageImport
                     onNext={next}
@@ -771,15 +677,108 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                     nextLabel={fastTrack ? "Save & Go to Dashboard" : "Next →"}
                   />
                 )}
+                {pageId === "debts" && (
+                  <LazyPageDebts
+                    debts={nonCardDebts}
+                    onDebtsChange={(nextDebts) => {
+                      setNonCardDebts(nextDebts);
+                      persistSetupDraft({ nonCardDebts: nextDebts });
+                    }}
+                    creditScore={creditScore}
+                    creditUtilization={creditUtilization}
+                    onCreditScoreChange={(value) => {
+                      setCreditScore(value);
+                      persistSetupDraft({ creditScore: value });
+                    }}
+                    onCreditUtilizationChange={(value) => {
+                      setCreditUtilization(value);
+                      persistSetupDraft({ creditUtilization: value });
+                    }}
+                    onNext={() => completeModuleAndNext("debts")}
+                    onBack={back}
+                    onSkip={skip}
+                  />
+                )}
+                {pageId === "subscriptions" && (
+                  <LazyPageSubscriptions
+                    renewals={renewals}
+                    onRenewalsChange={(nextRenewals) => {
+                      setRenewals(nextRenewals);
+                      persistSetupDraft({ renewals: nextRenewals });
+                    }}
+                    onNext={() => completeModuleAndNext("subscriptions")}
+                    onBack={back}
+                    onSkip={skip}
+                  />
+                )}
+                {pageId === "cards" && (
+                  <LazyPageCards
+                    cards={cards}
+                    onCardsChange={(nextCards) => {
+                      setCards(nextCards);
+                      persistSetupDraft({ cards: nextCards });
+                    }}
+                    onNext={() => completeModuleAndNext("cards")}
+                    onBack={back}
+                    onSkip={skip}
+                    onLinkPlaid={() => {
+                      const connectionsStep = findWizardPageIndex(flow, "pass3");
+                      goToStep(connectionsStep >= 0 ? connectionsStep : step + 1);
+                    }}
+                  />
+                )}
+                {pageId === "safety" && (
+                  <LazyPageSafety
+                    data={combinedData}
+                    onChange={handleCombinedChange}
+                    savingsGoal={savingsGoal}
+                    onSavingsGoalChange={(goal) => {
+                      setSavingsGoal(goal);
+                      persistSetupDraft({ savingsGoal: goal });
+                    }}
+                    onNext={() => completeModuleAndNext("safety")}
+                    onBack={back}
+                    onSkip={skip}
+                  />
+                )}
+                {pageId === "wealth" && (
+                  <LazyPageWealth
+                    spending={spending}
+                    updateSpending={updateSpending}
+                    incomeSources={incomeSources}
+                    onIncomeSourcesChange={(nextSources) => {
+                      setIncomeSources(nextSources);
+                      persistSetupDraft({ incomeSources: nextSources });
+                    }}
+                    bigTicketItems={bigTicketItems}
+                    onBigTicketItemsChange={(nextItems) => {
+                      setBigTicketItems(nextItems);
+                      persistSetupDraft({ bigTicketItems: nextItems });
+                    }}
+                    onNext={() => completeModuleAndNext("wealth")}
+                    onBack={back}
+                    onSkip={skip}
+                  />
+                )}
+                {pageId === "planPreview" && (
+                  <LazyPagePlanPreview
+                    profile={profile}
+                    financialConfig={previewFinancialConfig}
+                    cards={cards}
+                    renewals={renewals}
+                    preferredName={income.preferredName}
+                    reducedMotion={prefersReducedMotion}
+                    onNext={next}
+                    onBack={back}
+                  />
+                )}
                 {pageId === "pass2" && <LazyPagePass2 data={combinedData} onChange={handleCombinedChange} onNext={next} onBack={back} onSkip={skip} />}
                 {pageId === "pass3" && (
                   <LazyPagePass3
                     ai={ai}
                     security={security}
-                    spending={spending}
                     updateAi={updateAi}
                     updateSecurity={updateSecurity}
-                    updateSpending={updateSpending}
                     themeMode={themeMode as ThemeMode}
                     setThemeMode={setThemeMode}
                     onNext={handleSecurityNext}
@@ -789,7 +788,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                     isPro={hasPremiumAiAccess}
                   />
                 )}
-                {pageId === "done" && <LazyPageDone onFinish={handleFinish} />}
+                {pageId === "done" && <LazyPageDone onFinish={handleFinish} profile={profile} />}
               </Suspense>
             )}
           </div>

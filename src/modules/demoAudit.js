@@ -24,6 +24,8 @@ function alertFinding(level, title, detail = title) {
 }
 
 function getScenarioHouseholdLabel(scenario) {
+  const preferredName = String(scenario?.financialConfig?.preferredName || "").trim();
+  if (preferredName) return `${preferredName}'s household`;
   const name = String(scenario?.scenarioMeta?.name || "").trim();
   if (name) return `The ${name} household`;
   return "This household";
@@ -182,12 +184,12 @@ function buildCurrentDemoAuditJson({
       trend: "up",
       summary:
         hasDebt
-          ? `${scenario?.scenarioMeta?.name || "Demo"} has one job this week: protect cash, then send surplus to debt.`
-          : `${scenario?.scenarioMeta?.name || "Demo"} has the floor covered. Keep reserves above target and send true surplus to investing.`,
+          ? `${getScenarioHouseholdLabel(scenario)} has one job this week: protect cash, then send surplus to debt.`
+          : `${getScenarioHouseholdLabel(scenario)} has the floor covered. Keep reserves above target and send true surplus to investing.`,
       narrative:
         hasDebt
-          ? `${getScenarioHouseholdLabel(scenario)} has ${currency(debtTotal)} of revolving debt, a protected floor of ${currency(operatingFloor)}, and ${currency(emergencyCurrent)} in reserve cash. Send the ${currency(operationalSurplus)} weekly surplus to the highest APR balance without creating new cash stress.`
-          : `${getScenarioHouseholdLabel(scenario)} has a protected floor of ${currency(operatingFloor)}, an emergency reserve of ${currency(emergencyCurrent)}, and no revolving debt. Send the ${currency(operationalSurplus)} weekly surplus to long-term investing without touching the floor.`,
+          ? `${getScenarioHouseholdLabel(scenario)} has ${currency(debtTotal)} of revolving debt, a protected floor of ${currency(operatingFloor)}, and ${currency(emergencyCurrent)} in reserve cash. Send the ${currency(operationalSurplus)} sitting above the floor to the highest APR balance without creating new cash stress.`
+          : `${getScenarioHouseholdLabel(scenario)} has a protected floor of ${currency(operatingFloor)}, an emergency reserve of ${currency(emergencyCurrent)}, and no revolving debt. Send the ${currency(operationalSurplus)} sitting above the floor to long-term investing.`,
     },
     alertsCard: hasDebt
       ? [

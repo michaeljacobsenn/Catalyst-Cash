@@ -36,6 +36,30 @@ describe("deriveEmptyDashboardSetupState", () => {
     expect(state.connectedAccountCount).toBe(2);
     expect(state.connectedInputCount).toBe(4);
     expect(state.completedSteps).toBe(5);
+    expect(state.totalSteps).toBe(5);
     expect(state.progressPct).toBe(100);
+  });
+
+  it("appends primary-intent checklist steps and counts completed intent inputs", () => {
+    const state = deriveEmptyDashboardSetupState({
+      cards: [{ id: "card_1", balance: 300 }],
+      bankAccounts: [],
+      renewals: [],
+      financialConfig: {
+        onboardingProfile: {
+          version: 1,
+          intents: ["escape_debt", "build_savings"],
+          moneyFeeling: "treading_water",
+          capturedAt: "2026-07-05T00:00:00.000Z",
+          completedModules: [],
+        },
+      },
+    });
+
+    expect(state.intentChecklistSteps).toEqual([
+      expect.objectContaining({ id: "intent-debts", title: "Add your debts", done: true }),
+    ]);
+    expect(state.completedSteps).toBe(2);
+    expect(state.totalSteps).toBe(6);
   });
 });

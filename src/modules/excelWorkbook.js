@@ -6,6 +6,12 @@ const SPREADSHEETML_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/m
 const XLSX_WORKSHEET_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TEXT_DECODER = new TextDecoder();
+const MAX_WORKBOOK_BYTES = 8 * 1024 * 1024;
+const MAX_WORKBOOK_ENTRIES = 256;
+const MAX_WORKBOOK_INFLATED_BYTES = 32 * 1024 * 1024;
+const MAX_WORKBOOK_SHEETS = 32;
+const MAX_WORKSHEET_ROWS = 20000;
+const MAX_WORKSHEET_CELLS = 400000;
 const XML_PARSER = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "",
@@ -64,6 +70,20 @@ function asArrayBuffer(bytes) {
 function readZipText(entries, path) {
   const entry = entries[path];
   return entry ? TEXT_DECODER.decode(entry) : null;
+}
+
+function validateWorkbookArchive(inputBytes, entries) {
+  if (inputBytes.byteLength > MAX_WORKBOOK_BYTES) {
+    throw new Error("Workbook is too large to import.");
+  }
+  const entryNames = Object.keys(entries || {});
+  if (entryNames.length > MAX_WORKBOOK_ENTRIES) {
+    throw new Error("Workbook has too many internal files.");
+  }
+  const inflatedBytes = entryNames.reduce((total, entryName) => total + (entries[entryName]?.byteLength || 0), 0);
+  if (inflatedBytes > MAX_WORKBOOK_INFLATED_BYTES) {
+    throw new Error("Workbook expands to too much data.");
+  }
 }
 
 function parseXmlDocument(xml) {
@@ -267,18 +287,29 @@ function worksheetToRows(worksheetXml, sharedStrings, dateStyleFlags, date1904) 
   const document = parseXmlDocument(worksheetXml)?.worksheet;
   const rows = [];
   let currentRowIndex = 1;
+  let cellCount = 0;
 
   for (const rowNode of ensureArray(document?.sheetData?.row)) {
+    if (rows.length >= MAX_WORKSHEET_ROWS) {
+      throw new Error("Workbook sheet has too many rows.");
+    }
     const declaredRow = Number.parseInt(rowNode?.r ?? "", 10);
     const rowIndex = Number.isFinite(declaredRow) ? declaredRow : currentRowIndex;
 
     while (currentRowIndex < rowIndex) {
+      if (rows.length >= MAX_WORKSHEET_ROWS) {
+        throw new Error("Workbook sheet has too many rows.");
+      }
       rows.push([]);
       currentRowIndex += 1;
     }
 
     const rowValues = [];
     for (const cell of ensureArray(rowNode?.c)) {
+      cellCount += 1;
+      if (cellCount > MAX_WORKSHEET_CELLS) {
+        throw new Error("Workbook sheet has too many cells.");
+      }
       const targetIndex = cell?.r ? columnLettersToIndex(cell.r) : rowValues.length;
       while (rowValues.length < targetIndex) rowValues.push("");
       rowValues[targetIndex] = parseCellValue(cell, sharedStrings, dateStyleFlags, date1904);
@@ -296,10 +327,15 @@ function worksheetToRows(worksheetXml, sharedStrings, dateStyleFlags, date1904) 
 }
 
 function parseWorkbookRows(buffer) {
-  const entries = unzipSync(asUint8Array(buffer));
+  const inputBytes = asUint8Array(buffer);
+  const entries = unzipSync(inputBytes);
+  validateWorkbookArchive(inputBytes, entries);
   const sharedStrings = parseSharedStrings(entries);
   const dateStyleFlags = parseStyles(entries);
   const { sheets, date1904 } = parseWorkbookSheets(entries);
+  if (sheets.length > MAX_WORKBOOK_SHEETS) {
+    throw new Error("Workbook has too many sheets.");
+  }
   const rowsBySheet = new Map();
 
   for (const sheet of sheets) {

@@ -45,7 +45,7 @@ export function computeGlanceMetrics({
     const unit = (r.intervalUnit || "month").toLowerCase();
     const interval = r.interval || 1;
     if (unit.startsWith("year")) return sum + amt / (12 * interval);
-    if (unit.startsWith("week")) return sum + (amt * 4.33) / interval;
+    if (unit.startsWith("week")) return sum + (amt * (52.1775 / 12)) / interval;
     return sum + amt / interval;
   }, 0);
 

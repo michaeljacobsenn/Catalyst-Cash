@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
@@ -10,7 +10,8 @@ import { computeFreedomScore } from "../dashboard/freedomScore.js";
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
-import { deriveEmptyDashboardSetupState } from "../dashboard/emptyDashboardModel.js";
+import { deriveEmptyDashboardSetupState, type EmptyDashboardIntentStep } from "../dashboard/emptyDashboardModel.js";
+import { orderDashboardSections } from "../dashboard/intentOrdering.js";
 import InsightsBoardCard from "../dashboard/InsightsBoardCard.js";
 import {
   buildDashboardNextAction,
@@ -35,8 +36,11 @@ import {
   AlertTriangle,
   Building2,
   CalendarClock,
+  CreditCard,
+  Repeat,
   Settings,
   Shield,
+  Target,
   TrendingDown,
   TrendingUp,
 } from "../icons";
@@ -133,6 +137,26 @@ function getPrimaryRiskLabel(primaryRisk: string | null | undefined, safetyLevel
       return "Overall audit health needs attention";
     default:
       return "No major near-term issue detected";
+  }
+}
+
+function getDashboardIntentStepIcon(step: EmptyDashboardIntentStep): DashboardSetupStep["Icon"] {
+  switch (step.doneWhen) {
+    case "debts":
+      return TrendingDown;
+    case "renewals":
+      return Repeat;
+    case "cards":
+      return CreditCard;
+    case "wealth":
+      return TrendingUp;
+    case "savingsGoal":
+      return Target;
+    case "income":
+      return Building2;
+    case "safety":
+    default:
+      return Shield;
   }
 }
 
@@ -556,6 +580,7 @@ export default memo(function DashboardTab({
     hasRenewals,
     completedSteps,
     progressPct,
+    intentChecklistSteps,
   } = deriveEmptyDashboardSetupState({
     cards,
     bankAccounts,
@@ -563,6 +588,35 @@ export default memo(function DashboardTab({
     plaidInvestments: typedFinancialConfig?.plaidInvestments,
     financialConfig: typedFinancialConfig,
   });
+  const onIntentChecklistAction = (step: EmptyDashboardIntentStep) => {
+    if (step.settingsHighlight) {
+      onGoSettings(step.settingsHighlight);
+      return;
+    }
+    switch (step.doneWhen) {
+      case "cards":
+      case "debts":
+        setSetupReturnTab("dashboard");
+        navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
+        return;
+      case "renewals":
+        setSetupReturnTab("dashboard");
+        navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" });
+        return;
+      case "income":
+        onGoSettings("finance-income");
+        return;
+      case "safety":
+      case "savingsGoal":
+        onGoSettings("finance-liquid-cash-floor");
+        return;
+      case "wealth":
+        onGoSettings("finance-goals");
+        return;
+      default:
+        onGoSettings("finance-goals");
+    }
+  };
   const steps: DashboardSetupStep[] = [
     {
       id: "income",
@@ -594,7 +648,7 @@ export default memo(function DashboardTab({
       desc: "Add cards for balances, limits, and rewards.",
       done: hasTrackedCards,
       action: () => { setSetupReturnTab("dashboard"); navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" }); },
-      Icon: Building2,
+      Icon: CreditCard,
     },
     {
       id: "renewals",
@@ -604,7 +658,16 @@ export default memo(function DashboardTab({
       action: () => { setSetupReturnTab("dashboard"); navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" }); },
       Icon: CalendarClock,
     }
-  ];
+  ].concat(
+    intentChecklistSteps.map((step) => ({
+      id: step.id,
+      title: step.title,
+      desc: step.desc,
+      done: step.done,
+      action: () => onIntentChecklistAction(step),
+      Icon: getDashboardIntentStepIcon(step),
+    }))
+  );
 
   // ── ACTIVE DASHBOARD ──
   const hs: HealthScore | null = p?.healthScore ?? null;
@@ -764,6 +827,171 @@ export default memo(function DashboardTab({
     !potentialOpportunities.loading &&
     !potentialOpportunities.excludedDemo &&
     (potentialOpportunities.items.length > 0 || potentialOpportunities.dismissedCount > 0);
+  const dashboardSections = orderDashboardSections(
+    [
+      {
+        id: "valueProof",
+        content: showQualifiedValueProof ? (
+          <DashboardSection marginTop={4}>
+            <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+          </DashboardSection>
+        ) : null,
+      },
+      {
+        id: "opportunities",
+        content: showPotentialOpportunities ? (
+          <DashboardSection marginTop={4}>
+            <PotentialOpportunitiesSurface
+              items={potentialOpportunities.items}
+              dismissedItems={potentialOpportunities.dismissedItems}
+              loading={potentialOpportunities.loading}
+              excludedDemo={potentialOpportunities.excludedDemo}
+              privacyMode={privacyMode}
+              tier={proEnabled ? "pro" : "free"}
+              hasRealizedProof={showQualifiedValueProof}
+              sourceTypes={potentialOpportunities.sourceTypes}
+              sourceCountBucket={potentialOpportunities.sourceCountBucket}
+              onAction={handlePotentialOpportunityAction}
+              onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
+              onRestoreDismissedItem={(item) => void potentialOpportunities.restoreDismissedOpportunity(item.id)}
+              onDeleteDismissedItem={(item) => void potentialOpportunities.deleteDismissedOpportunityForever(item.id)}
+              dismissedCount={potentialOpportunities.dismissedCount}
+            />
+          </DashboardSection>
+        ) : null,
+      },
+      {
+        id: "setupChecklist",
+        content: showSetupChecklist ? (
+          <DashboardSection marginTop={4}>
+            <SetupChecklistCard
+              steps={steps}
+              completedSteps={completedSteps}
+              progressPct={progressPct}
+              isSmallPhone={isSmallPhone}
+            />
+          </DashboardSection>
+        ) : null,
+      },
+      {
+        id: "safety",
+        content: (
+          <SafetySnapshotCard
+            visible={Boolean(p)}
+            safetyColor={safetyColor}
+            safetyLabel={safetyLabel}
+            safetyIcon={safetyIcon}
+            headline={safetySnapshot.headline}
+            summary={safetySnapshot.summary}
+            safeToSpend={Math.max(0, safetySnapshot.safeToSpend)}
+            protectedNeed={safetySnapshot.protectedNeed}
+            runwayWeeks={safetySnapshot.runwayWeeks}
+            pendingCharges={safetySnapshot.pendingCharges}
+            upcomingBills30d={safetySnapshot.upcomingBills30d}
+            primaryRiskLabel={primaryRiskLabel}
+            grade={grade}
+            score={score}
+            scoreColor={scoreColor}
+            isSmallPhone={isSmallPhone}
+            isCompactWidth={isCompactWidth}
+            privacyMode={privacyMode}
+          />
+        ),
+      },
+      {
+        id: "dailyBrief",
+        content: (
+          <DailyBriefCard
+            visible={Boolean(p)}
+            dailyBrief={dailyBrief}
+            safetyColor={safetyColor}
+            isSmallPhone={isSmallPhone}
+            isCompactWidth={isCompactWidth}
+            privacyMode={privacyMode}
+          />
+        ),
+      },
+      {
+        id: "overview",
+        content: (
+          <DashboardOverview
+            grade={grade}
+            score={score}
+            scoreColor={scoreColor}
+            isSmallPhone={isSmallPhone}
+            isCompactWidth={isCompactWidth}
+            privacyMode={privacyMode}
+            spendableCash={portfolioMetrics?.spendableCash ?? 0}
+            ccDebt={portfolioMetrics?.ccDebt ?? 0}
+            safetySnapshot={safetySnapshot}
+            fireProjection={fireProjection}
+            canSync={canSyncPlaid}
+            syncing={syncing}
+            syncState={syncState}
+            proEnabled={proEnabled}
+            onOpenAudit={handleOpenAudit}
+            onSync={() => {
+              haptic.medium();
+              handleSyncBalances();
+            }}
+            onViewTransactions={handleViewTransactionsClick}
+            onUpgrade={() => setShowPaywall(true)}
+          />
+        ),
+      },
+      {
+        id: "freedomScore",
+        content: (
+          <FreedomScoreCard
+            data={freedomScore}
+            proEnabled={proEnabled}
+            onUpgrade={() => setShowPaywall(true)}
+          />
+        ),
+      },
+      { id: "alerts", content: <AlertStrip alerts={alerts} /> },
+      {
+        id: "insights",
+        content: showInsightsBoard ? (
+          <DashboardSection marginTop={4}>
+            <InsightsBoardCard
+              visible={showInsightsBoard}
+              summary={summary}
+              fallbackSummary={safetySnapshot.summary}
+              insightSentences={insightSentences}
+              safetyColor={safetyColor}
+              safetyLabel={safetyLabel}
+              primaryRiskLabel={primaryRiskLabel}
+              isSmallPhone={isSmallPhone}
+              onViewFullAudit={handleViewLatestAudit}
+              {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
+            />
+          </DashboardSection>
+        ) : null,
+      },
+      {
+        id: "backupNudge",
+        content: showBackupNudge ? (
+          <DashboardSection marginTop={4}>
+            <BackupNudgeCard
+              backingUp={backingUp}
+              onBackupNow={() => {
+                void handleBackupNow();
+              }}
+              onDismissBackupNudge={() => {
+                void dismissBackupNudge();
+              }}
+              onEnableAutoBackup={() => {
+                void dismissBackupNudge();
+                navTo("settings");
+              }}
+            />
+          </DashboardSection>
+        ) : null,
+      },
+    ],
+    typedFinancialConfig?.onboardingProfile
+  );
 
   if (showEmptyDashboard) {
     return (
@@ -915,142 +1143,9 @@ export default memo(function DashboardTab({
              ) : null}
            </section>
 
-           {showQualifiedValueProof ? (
-             <DashboardSection marginTop={4}>
-               <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
-             </DashboardSection>
-           ) : null}
-
-           {showPotentialOpportunities ? (
-             <DashboardSection marginTop={4}>
-               <PotentialOpportunitiesSurface
-                 items={potentialOpportunities.items}
-                 dismissedItems={potentialOpportunities.dismissedItems}
-                 loading={potentialOpportunities.loading}
-                 excludedDemo={potentialOpportunities.excludedDemo}
-                 privacyMode={privacyMode}
-                 tier={proEnabled ? "pro" : "free"}
-                 hasRealizedProof={showQualifiedValueProof}
-                 sourceTypes={potentialOpportunities.sourceTypes}
-                 sourceCountBucket={potentialOpportunities.sourceCountBucket}
-                 onAction={handlePotentialOpportunityAction}
-                 onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
-                 onRestoreDismissedItem={(item) => void potentialOpportunities.restoreDismissedOpportunity(item.id)}
-                 onDeleteDismissedItem={(item) => void potentialOpportunities.deleteDismissedOpportunityForever(item.id)}
-                 dismissedCount={potentialOpportunities.dismissedCount}
-               />
-             </DashboardSection>
-           ) : null}
-
-           {/* 📋 SETUP CHECKLIST — keep data quality near the top when incomplete */}
-           {showSetupChecklist && (
-             <DashboardSection marginTop={4}>
-               <SetupChecklistCard
-                 steps={steps}
-                 completedSteps={completedSteps}
-                 progressPct={progressPct}
-                 isSmallPhone={isSmallPhone}
-               />
-             </DashboardSection>
-           )}
-
-           <SafetySnapshotCard
-             visible={Boolean(p)}
-             safetyColor={safetyColor}
-             safetyLabel={safetyLabel}
-             safetyIcon={safetyIcon}
-             headline={safetySnapshot.headline}
-             summary={safetySnapshot.summary}
-             safeToSpend={Math.max(0, safetySnapshot.safeToSpend)}
-             protectedNeed={safetySnapshot.protectedNeed}
-             runwayWeeks={safetySnapshot.runwayWeeks}
-             pendingCharges={safetySnapshot.pendingCharges}
-             upcomingBills30d={safetySnapshot.upcomingBills30d}
-             primaryRiskLabel={primaryRiskLabel}
-             grade={grade}
-             score={score}
-             scoreColor={scoreColor}
-             isSmallPhone={isSmallPhone}
-             isCompactWidth={isCompactWidth}
-             privacyMode={privacyMode}
-           />
-
-           {/* ═══ SIGNAL STRIP — supporting wins/flags after the core safety read ═══ */}
-           <DailyBriefCard
-             visible={Boolean(p)}
-             dailyBrief={dailyBrief}
-             safetyColor={safetyColor}
-             isSmallPhone={isSmallPhone}
-             isCompactWidth={isCompactWidth}
-             privacyMode={privacyMode}
-           />
-
-           <DashboardOverview
-             grade={grade}
-             score={score}
-             scoreColor={scoreColor}
-             isSmallPhone={isSmallPhone}
-             isCompactWidth={isCompactWidth}
-             privacyMode={privacyMode}
-             spendableCash={portfolioMetrics?.spendableCash ?? 0}
-             ccDebt={portfolioMetrics?.ccDebt ?? 0}
-             safetySnapshot={safetySnapshot}
-             fireProjection={fireProjection}
-             canSync={canSyncPlaid}
-             syncing={syncing}
-             syncState={syncState}
-             proEnabled={proEnabled}
-             onOpenAudit={handleOpenAudit}
-             onSync={() => {
-               haptic.medium();
-               handleSyncBalances();
-             }}
-             onViewTransactions={handleViewTransactionsClick}
-             onUpgrade={() => setShowPaywall(true)}
-           />
-
-           <FreedomScoreCard
-             data={freedomScore}
-             proEnabled={proEnabled}
-             onUpgrade={() => setShowPaywall(true)}
-           />
-
-           <AlertStrip alerts={alerts} />
-
-           {showInsightsBoard && (
-             <DashboardSection marginTop={4}>
-               <InsightsBoardCard
-                 visible={showInsightsBoard}
-                 summary={summary}
-                 fallbackSummary={safetySnapshot.summary}
-                 insightSentences={insightSentences}
-                 safetyColor={safetyColor}
-                 safetyLabel={safetyLabel}
-                 primaryRiskLabel={primaryRiskLabel}
-                 isSmallPhone={isSmallPhone}
-                 onViewFullAudit={handleViewLatestAudit}
-                 {...(p && onDiscussWithCFO ? { onDiscussWithCFO: handleDiscussWithCFO } : {})}
-               />
-             </DashboardSection>
-           )}
-
-          {showBackupNudge && (
-            <DashboardSection marginTop={4}>
-              <BackupNudgeCard
-                backingUp={backingUp}
-                onBackupNow={() => {
-                  void handleBackupNow();
-                }}
-                onDismissBackupNudge={() => {
-                  void dismissBackupNudge();
-                }}
-                onEnableAutoBackup={() => {
-                  void dismissBackupNudge();
-                  navTo("settings");
-                }}
-              />
-            </DashboardSection>
-          )}
+           {dashboardSections.map(({ id, content }) => (
+             content ? <Fragment key={id}>{content}</Fragment> : null
+           ))}
 
           {/* Audit content moved to dedicated Audit tab */}
           <p

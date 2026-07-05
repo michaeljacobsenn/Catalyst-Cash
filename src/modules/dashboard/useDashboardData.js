@@ -793,7 +793,7 @@ export default function useDashboardData() {
             const interval = r.interval || 1;
             const unit = r.intervalUnit || "months";
             if (unit === "months") return sum + amt / interval;
-            if (unit === "weeks") return sum + (amt / interval) * 4.33;
+            if (unit === "weeks") return sum + (amt / interval) * (52.1775 / 12);
             if (unit === "years") return sum + amt / (interval * 12);
             if (unit === "one-time") return sum;
             return sum + amt;

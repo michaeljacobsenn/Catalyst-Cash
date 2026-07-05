@@ -55,12 +55,19 @@ function makeRateLimiterBinding() {
             const url = new URL(request.url);
             const periodKey = url.searchParams.get("periodKey") || "";
             const key = `${id}:${periodKey}`;
-            if (url.searchParams.get("commit") === "true") {
-              counts.set(key, (counts.get(key) || 0) + 1);
+            const currentCount = counts.get(key) || 0;
+            if (url.searchParams.get("reserve") === "true") {
+              const limit = Number(url.searchParams.get("limit"));
+              if (!Number.isFinite(limit) || limit < 1 || currentCount >= limit) {
+                return Response.json({ count: currentCount, allowed: false, reserved: false });
+              }
+              counts.set(key, currentCount + 1);
+              return Response.json({ count: currentCount + 1, allowed: true, reserved: true });
             }
-            return new Response(JSON.stringify({ count: counts.get(key) || 0 }), {
-              headers: { "Content-Type": "application/json" },
-            });
+            if (url.searchParams.get("commit") === "true") {
+              counts.set(key, currentCount + 1);
+            }
+            return Response.json({ count: counts.get(key) || 0 });
           },
         };
       },
@@ -107,6 +114,33 @@ async function route(body, env = {}, headers = {}) {
     redactForWorkerLogs,
     workerLog: vi.fn(),
   });
+}
+
+async function routeErrorTelemetry(body, env = {}, headers = {}) {
+  const request = new Request("https://api.test/api/v1/telemetry/errors", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Device-ID": "device-1",
+      "CF-Connecting-IP": "203.0.113.10",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+  const workerLog = vi.fn();
+  const response = await handleTelemetryRoute({
+    request,
+    url: new URL(request.url),
+    env: {
+      DB: new TelemetryD1(),
+      ...env,
+    },
+    cors,
+    buildHeaders,
+    redactForWorkerLogs,
+    workerLog,
+  });
+  return { response, workerLog };
 }
 
 async function routeWithCtx(body, env, ctx, headers = {}) {
@@ -287,6 +321,24 @@ describe("telemetry routes", () => {
 
     expect(blocked.status).toBe(429);
     expect(env.DB.telemetryEvents).toHaveLength(2);
+  });
+
+  it("rate limits repeated client error telemetry before logging", async () => {
+    const limiter = makeRateLimiterBinding();
+    const env = {
+      RATE_LIMITER: limiter.binding,
+      TELEMETRY_FUNNEL_DEVICE_LIMIT: "1",
+      TELEMETRY_FUNNEL_IP_LIMIT: "20",
+    };
+
+    const first = await routeErrorTelemetry({ component: "Ledger", message: "boom" }, env);
+    const blocked = await routeErrorTelemetry({ component: "Ledger", message: "boom again" }, env);
+
+    expect(first.response.status).toBe(204);
+    expect(first.workerLog).toHaveBeenCalledTimes(1);
+    expect(blocked.response.status).toBe(429);
+    expect(await blocked.response.json()).toEqual({ error: "rate_limited" });
+    expect(blocked.workerLog).not.toHaveBeenCalled();
   });
 
   it("drops gate-hit telemetry for the exact verified unlimited actor", async () => {

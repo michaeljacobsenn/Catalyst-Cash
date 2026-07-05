@@ -41,7 +41,7 @@ vi.mock("./logger.js", () => ({
 }));
 
 vi.mock("./securityKeys.js", () => ({
-  isSecuritySensitiveKey: () => false,
+  isSecuritySensitiveKey: (key) => key === "require-auth" || key === "subscription-state" || key === "plaid-connections",
   sanitizePlaidForBackup: (value) => value,
 }));
 
@@ -206,5 +206,35 @@ describe("mergeHouseholdState", () => {
       nonCardDebts: [{ id: "manual_debt", name: "Manual Personal Loan", balance: 2500 }],
     });
     expect(dbStore.has("plaid-connections-sanitized")).toBe(false);
+  });
+
+  it("does not merge security-sensitive keys from household sync", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+    dbStore.set("require-auth", true);
+    dbStore.set("subscription-state", { tier: "free" });
+
+    const result = await mergeHouseholdState(
+      {
+        data: {
+          "financial-config": { paycheckStandard: 5100 },
+          "require-auth": false,
+          "subscription-state": { tier: "pro" },
+          "plaid-connections": [{ accessToken: "remote-token" }],
+        },
+        timestamp: 200,
+      },
+      2
+    );
+
+    expect(result).toMatchObject({
+      merged: true,
+      conflict: true,
+      overwrittenKeys: ["financial-config"],
+    });
+    expect(dbStore.get("financial-config")).toEqual({ paycheckStandard: 5100 });
+    expect(dbStore.get("require-auth")).toBe(true);
+    expect(dbStore.get("subscription-state")).toEqual({ tier: "free" });
+    expect(dbStore.has("plaid-connections")).toBe(false);
   });
 });

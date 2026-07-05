@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import type { IncomeType, Payday, PayFrequency, PaycheckDepositAccount } from "../../../types/index.js";
+import type { HousingType, IncomeType, Payday, PayFrequency, PaycheckDepositAccount } from "../../../types/index.js";
 import { T } from "../../constants.js";
+import { CURRENCIES } from "../../currency.js";
 import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
 import { NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizInput, WizSelect } from "./primitives.js";
+import { US_STATES } from "./shared.js";
 
 interface PagePassSharedProps {
   data: SetupWizardCombinedData;
@@ -342,6 +344,94 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
         <WizardCallout>
           Use your real number, not your aspirational one. The app can only protect cash flow with honest inputs.
         </WizardCallout>
+      </WizardSection>
+
+      <WizardSection
+        nested
+        title="Context"
+        description="A compact profile keeps tax-aware and household recommendations from guessing."
+        style={{ marginTop: 16 }}
+      >
+        <WizField label="Preferred name">
+          <WizInput
+            value={data.preferredName || ""}
+            onChange={v => onChange("preferredName", v.slice(0, 40))}
+            placeholder="Michael"
+            autoComplete="given-name"
+          />
+        </WizField>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
+          <WizField label="Currency">
+            <WizSelect
+              value={data.currencyCode || "USD"}
+              onChange={v => onChange("currencyCode", v)}
+              options={CURRENCIES.map(c => ({ value: c.code, label: c.label || `${c.code} (${c.symbol})` }))}
+            />
+          </WizField>
+          <WizField label="State">
+            <WizSelect
+              value={data.stateCode || ""}
+              onChange={v => onChange("stateCode", v)}
+              options={US_STATES.map(s => ({ value: s.code, label: s.label }))}
+            />
+          </WizField>
+          <WizField label="Birth Year">
+            <WizInput
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={data.birthYear || ""}
+              onChange={v => onChange("birthYear", v ? String(Number(v)) : "")}
+              placeholder="1995"
+            />
+          </WizField>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginTop: 4 }}>
+          <WizField label="Filing Status">
+            <WizSelect
+              value={data.filingStatus || "single"}
+              onChange={v => onChange("filingStatus", v as typeof data.filingStatus)}
+              options={[
+                { value: "single", label: "Single" },
+                { value: "married_filing_jointly", label: "Married Filing Jointly" },
+              ]}
+            />
+          </WizField>
+          <WizField label="Dependents">
+            <WizInput
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={data.dependents || "0"}
+              onChange={v => onChange("dependents", v.replace(/\D/g, "").slice(0, 2))}
+              placeholder="0"
+            />
+          </WizField>
+          <WizField label="Housing">
+            <WizSelect
+              value={data.housingType || ""}
+              onChange={v => onChange("housingType", v as HousingType)}
+              options={[
+                { value: "", label: "Skip / Neither" },
+                { value: "rent", label: "Renter" },
+                { value: "own", label: "Homeowner" },
+              ]}
+            />
+          </WizField>
+        </div>
+        {(data.housingType === "rent" || data.housingType === "own") ? (
+          <div style={{ marginTop: 4 }}>
+            {data.housingType === "rent" ? (
+              <WizField label="Monthly Rent ($)">
+                <WizInput type="number" inputMode="decimal" value={data.monthlyRent || ""} onChange={v => onChange("monthlyRent", v)} placeholder="1500" />
+              </WizField>
+            ) : (
+              <WizField label="Mortgage Payment ($)">
+                <WizInput type="number" inputMode="decimal" value={data.mortgagePayment || ""} onChange={v => onChange("mortgagePayment", v)} placeholder="2500" />
+              </WizField>
+            )}
+          </div>
+        ) : null}
       </WizardSection>
 
       {quickStart && showAdvancedIncome ? (

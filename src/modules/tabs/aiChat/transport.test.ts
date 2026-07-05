@@ -101,6 +101,13 @@ describe("ai chat transport", () => {
         },
         incomeSources: [{ name: "Acme Corp", amount: 2200, frequency: "bi-weekly", type: "salary", nextDate: "2026-03-29" }],
         nonCardDebts: [{ name: "Student Loan", balance: 12000, apr: 5.5, minPayment: 180 }],
+        onboardingProfile: {
+          version: 1,
+          intents: ["maximize_rewards", "cut_subscriptions"],
+          moneyFeeling: "optimizing",
+          capturedAt: "2026-07-05T00:00:00.000Z",
+          completedModules: [],
+        },
       },
       cards: [{ id: "card_1", name: "Chase Sapphire Preferred", institution: "Chase", balance: 600, limit: 12000, apr: 24.99, last4: "1234", _plaidAccountId: "acct_1" }],
       bankAccounts: [{ id: "bank_real_1", name: "Everyday Checking", bank: "Chase", accountType: "checking", balance: 3250, _plaidAccountId: "bank_acct_1" }],
@@ -117,6 +124,9 @@ describe("ai chat transport", () => {
     expect(brief.snapshot.netWorth).toBe(42000);
     expect(brief.compactState?.stage).toBe("foundation");
     expect(brief.profile.preferredName).toBe("Michael");
+    expect(brief.profile.intents).toEqual(["maximize_rewards", "cut_subscriptions"]);
+    expect(brief.profile.primaryIntent).toBe("maximize_rewards");
+    expect(brief.profile.moneyFeeling).toBe("optimizing");
     expect(brief.income.estimatedMonthly).toBeCloseTo(4766.67, 2);
     expect(brief.income.sources[0]?.name).toBe("Acme Corp");
     expect(brief.cards[0]).toMatchObject({

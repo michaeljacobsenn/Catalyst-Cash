@@ -337,7 +337,7 @@ describe("renewals model", () => {
     expect(countActiveRenewalItems(items as never[])).toBe(2);
     expect(countInactiveRenewalItems(items as never[])).toBe(2);
     expect(isInactiveRenewal(items[2] as never)).toBe(true);
-    expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(101.6, 1);
+    expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(101.96, 1);
   });
 
   it("normalizes cadence aliases for monthly totals", () => {
@@ -348,7 +348,7 @@ describe("renewals model", () => {
       { name: "Annual Alias", amount: 120, interval: 1, intervalUnit: "annual" },
     ];
 
-    expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(10 * 4.33 + (20 / 2) * 4.33 + 30 + 10, 1);
+    expect(calculateMonthlyRenewalTotal(items as never[])).toBeCloseTo(10 * (52.1775 / 12) + (20 / 2) * (52.1775 / 12) + 30 + 10, 1);
   });
 
   it("excludes skipped renewals from active counts and monthly projections", () => {

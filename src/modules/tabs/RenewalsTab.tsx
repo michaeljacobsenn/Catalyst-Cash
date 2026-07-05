@@ -494,7 +494,7 @@ export default memo(function RenewalsTab({
         .sort((left, right) => (left.nextDue || "9999-99-99").localeCompare(right.nextDue || "9999-99-99"))[0] || null,
     [allItems]
   );
-  const weeklyRunRate = monthlyTotal / 4.33;
+  const weeklyRunRate = (monthlyTotal * 12) / 52.1775; // calendar-exact weeks/year, matches fire.js
   const annualRunRate = monthlyTotal * 12;
   const monthlyIncome = useMemo(() => {
     const cycleIncome = computeCycleIncome(financialConfig);

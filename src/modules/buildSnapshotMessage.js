@@ -13,6 +13,7 @@
   } from "./investmentHoldings.js";
   import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "./renewalSchedule";
   import { findSavingsGoalAccount, getSavingsGoalMode, resolveGoalCurrentAmount } from "./savingsGoalModel.js";
+  import { getOnboardingPromptLines } from "./onboarding/intents.js";
 
 /**
  * Build the weekly snapshot message string for the AI.
@@ -211,6 +212,7 @@ export function buildSnapshotMessage({
     `Dependents: ${Number.isFinite(Number(activeConfig.dependents)) ? Math.max(0, Number(activeConfig.dependents)) : 0}`,
     `Paycheck: ${form.autoPaycheckAdd ? "Auto-Add (pre-paycheck)" : "Included in Checking"}`,
   ];
+  headerLines.push(...getOnboardingPromptLines(activeConfig?.onboardingProfile));
   if (activeConfig.trackChecking !== false && (effectiveChecking || form.checking)) {
     headerLines.push(
       `Checking: $${fmt(effectiveChecking)}${autoPaycheckApplied ? ` (auto +$${fmt(autoPaycheckAddAmt)})` : ""}`
@@ -410,7 +412,7 @@ export function buildSnapshotMessage({
       .map(c => {
         const spent = parseFloat(budgetActuals[c.name] || 0);
         const target = c.monthlyTarget || 0;
-        const weeklyTarget = (target / 4.33).toFixed(2);
+        const weeklyTarget = ((target * 12) / 52).toFixed(2);
         return `  ${c.name}: $${spent.toFixed(2)} spent (weekly target ~$${weeklyTarget})`;
       })
       .join("\n");
@@ -564,7 +566,7 @@ export function buildSnapshotMessage({
         // Estimate how many times this fires in 30 and 60 days
         let periodDays = 30; // default monthly
         if (unit === "weeks") periodDays = 7 * interval;
-        else if (unit === "months") periodDays = 30.44 * interval;
+        else if (unit === "months") periodDays = 30.436875 * interval;
         else if (unit === "days") periodDays = interval;
         else if (unit === "years") periodDays = 365.25 * interval;
         const entry = sourceMap.get(source) || { drain30: 0, drain60: 0, items30: [], items60: [] };

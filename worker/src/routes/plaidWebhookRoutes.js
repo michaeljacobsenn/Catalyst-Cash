@@ -1,3 +1,4 @@
+import { reserveRateLimit } from "../lib/aiQuota.js";
 import { resolveStoredUserTier } from "../lib/revenueCat.js";
 import { getStoredSyncRow } from "../lib/plaidSync.js";
 import { recordPlaidUsageDaily } from "../lib/plaidRoi.js";
@@ -8,15 +9,86 @@ import {
   refreshPlaidItemCache,
 } from "../lib/plaidCache.js";
 
+const PLAID_WEBHOOK_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const DEFAULT_PLAID_WEBHOOK_ITEM_LIMIT = 10;
+const DEFAULT_PLAID_WEBHOOK_IP_LIMIT = 120;
+
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+function sanitizeRateLimitKeyPart(value, fallback = "unknown") {
+  const normalized = String(value || "").trim();
+  if (!normalized) return fallback;
+  return normalized.replace(/[^a-zA-Z0-9_.:@-]/g, "_").slice(0, 160);
+}
+
+function readClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return cfIp.trim();
+  const forwarded = request.headers.get("X-Forwarded-For");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return "";
+}
+
+async function enforcePlaidWebhookRateLimit(request, env, itemId) {
+  if (!env?.RATE_LIMITER) return { allowed: true };
+  const windowMs = parsePositiveInteger(env.PLAID_WEBHOOK_RATE_LIMIT_WINDOW_MS, PLAID_WEBHOOK_RATE_LIMIT_WINDOW_MS);
+  const now = Date.now();
+  const periodKey = `plaid-webhook:${Math.floor(now / windowMs)}`;
+  const resetAt = (Math.floor(now / windowMs) + 1) * windowMs;
+  const retryAfter = Math.max(1, Math.ceil((resetAt - now) / 1000));
+  const itemLimit = parsePositiveInteger(env.PLAID_WEBHOOK_ITEM_LIMIT, DEFAULT_PLAID_WEBHOOK_ITEM_LIMIT);
+  const ipLimit = parsePositiveInteger(env.PLAID_WEBHOOK_IP_LIMIT, DEFAULT_PLAID_WEBHOOK_IP_LIMIT);
+  const checks = [
+    {
+      key: `plaid-webhook-item-${sanitizeRateLimitKeyPart(itemId, "unknown-item")}`,
+      limit: itemLimit,
+    },
+    {
+      key: `plaid-webhook-ip-${sanitizeRateLimitKeyPart(readClientIp(request), "unknown-ip")}`,
+      limit: ipLimit,
+    },
+  ];
+
+  for (const check of checks) {
+    const reserved = await reserveRateLimit({
+      allowed: true,
+      count: 0,
+      remaining: check.limit,
+      limit: check.limit,
+      retryAfter,
+      key: check.key,
+      periodKey,
+    }, env);
+    if (!reserved.allowed) {
+      return { allowed: false, retryAfter, limit: check.limit };
+    }
+  }
+
+  return { allowed: true };
+}
+
 export async function handlePlaidWebhookRoute(context) {
   if (context.url.pathname !== "/plaid/webhook") return null;
-  const { request: _request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor: _plaidActor, plaidDomain, reqBody, workerLog, getPlaidCostTierId: _getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced } = context;
+  const { request, url: _url, env, ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor: _plaidActor, plaidDomain, reqBody, workerLog, getPlaidCostTierId: _getPlaidCostTierId, getPlaidCooldownMs, isPlaidCostTierEnforced } = context;
   let _plaidEndpoint = "";
   let _plaidBody = {};
 
           // ── Plaid Webhook Receiver ────────────────────────
           const webhookCode = reqBody.webhook_code || "UNKNOWN";
           const itemId = reqBody.item_id || "";
+          const rateLimit = await enforcePlaidWebhookRateLimit(request, env, itemId);
+          if (!rateLimit.allowed) {
+            return new Response(JSON.stringify({ error: "rate_limited" }), {
+              status: 429,
+              headers: buildHeaders(cors, {
+                "Content-Type": "application/json",
+                "Retry-After": String(rateLimit.retryAfter),
+              }),
+            });
+          }
 
           // Webhook received — process below
 
@@ -95,5 +167,3 @@ export async function handlePlaidWebhookRoute(context) {
           );
         
 }
-
-

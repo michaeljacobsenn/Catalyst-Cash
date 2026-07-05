@@ -5,6 +5,7 @@ const PLAN_CATALOG_PATH = path.join(__dirname, "../src/modules/planCatalog.js");
 const SITE_INDEX_HTM_PATH = path.join(__dirname, "../site/index.html");
 const SITE_COMPARE_HTM_PATH = path.join(__dirname, "../site/compare.html");
 const SITE_FAQ_HTM_PATH = path.join(__dirname, "../site/faq.html");
+const SITE_GUIDE_HTM_PATH = path.join(__dirname, "../site/guide.html");
 const SITE_ROOT = path.join(__dirname, "../site");
 const PUBLIC_DATA_ROOT = path.join(__dirname, "../public/data");
 const SITE_DATA_ROOT = path.join(SITE_ROOT, "data");
@@ -77,6 +78,7 @@ function updateSiteHtml(filePath) {
 updateSiteHtml(SITE_INDEX_HTM_PATH);
 updateSiteHtml(SITE_COMPARE_HTM_PATH);
 updateSiteHtml(SITE_FAQ_HTM_PATH);
+updateSiteHtml(SITE_GUIDE_HTM_PATH);
 
 const cleanUrlPages = [
   ["about.html", "about/index.html"],

@@ -40,7 +40,7 @@ describe("card wizard format helpers", () => {
   });
 
   it("formats compact card, source, and valuation labels", () => {
-    expect(formatTightCardLabel("Chase Freedom Unlimited Rewards Card")).toBe("Chase Freedom");
+    expect(formatTightCardLabel("Chase Freedom Unlimited Rewards Card")).toBe("Chase Freedom Unlimited");
     expect(formatMatchSourceLabel("ai")).toBe("AI match");
     expect(formatMatchSourceLabel("unknown")).toBe("Saved merchant");
     expect(formatValuationLabel("CAPITAL_ONE")).toBe("Cap One");

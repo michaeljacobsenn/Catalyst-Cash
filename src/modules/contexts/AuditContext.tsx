@@ -525,7 +525,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 // Audit category totals in parsed.categories are MONTHLY.
                 budgetContext: budgetLines.length > 0 ? (() => {
                   const freq = financialConfig.payFrequency || "bi-weekly";
-                  const paychecksPerMonth = freq === "weekly" ? 4.33 : freq === "bi-weekly" ? 2.17 : freq === "semi-monthly" ? 2 : 1;
+                  const paychecksPerMonth = freq === "weekly" ? 52 / 12 : freq === "bi-weekly" ? 26 / 12 : freq === "semi-monthly" ? 2 : 1; // exact cycles, matches budgetEngine
                   return {
                     cycleIncome,
                     payFrequency: freq,

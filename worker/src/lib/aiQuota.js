@@ -23,6 +23,23 @@ export class RateLimiter {
     const url = new URL(request.url);
     const periodKey = url.searchParams.get("periodKey") || "";
     const commit = url.searchParams.get("commit") === "true";
+    const reserve = url.searchParams.get("reserve") === "true";
+    const limit = Number(url.searchParams.get("limit"));
+
+    if (reserve) {
+      const rows = [...this.sql.exec("SELECT count FROM counts WHERE period_key = ?", periodKey)];
+      const currentCount = rows[0]?.count ?? 0;
+      if (!Number.isFinite(limit) || limit < 1 || currentCount >= limit) {
+        return new Response(JSON.stringify({ count: currentCount, allowed: false, reserved: false }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      this.sql.exec(
+        `INSERT INTO counts (period_key, count) VALUES (?, 1)
+         ON CONFLICT(period_key) DO UPDATE SET count = count + 1`,
+        periodKey
+      );
+    }
 
     if (commit) {
       this.sql.exec(
@@ -189,6 +206,39 @@ export async function commitRateLimitSet(primaryRateResult, secondaryRateResults
   const committedPrimary = await commitRateLimit(primaryRateResult, env);
   await Promise.all((secondaryRateResults || []).map((result) => commitRateLimit(result, env)));
   return committedPrimary;
+}
+
+export async function reserveRateLimitSet(primaryRateResult, secondaryRateResults, env) {
+  const reservedPrimary = await reserveRateLimit(primaryRateResult, env);
+  if (!reservedPrimary.allowed) return reservedPrimary;
+
+  for (const secondaryRateResult of secondaryRateResults || []) {
+    const reservedSecondary = await reserveRateLimit(secondaryRateResult, env);
+    if (!reservedSecondary.allowed) return reservedSecondary;
+  }
+  return reservedPrimary;
+}
+
+export async function reserveRateLimit(rateResult, env) {
+  if (!env.RATE_LIMITER) return commitRateLimit(rateResult, env);
+
+  const id = env.RATE_LIMITER.idFromName(rateResult.key);
+  const stub = env.RATE_LIMITER.get(id);
+  const url = new URL("http://internal/");
+  url.searchParams.set("periodKey", rateResult.periodKey);
+  url.searchParams.set("reserve", "true");
+  url.searchParams.set("limit", String(rateResult.limit));
+
+  const res = await stub.fetch(url.toString());
+  const { count, allowed } = await res.json();
+  const totalCount = Number(count || 0) + Math.max(0, Number(rateResult.priorUsageOffset) || 0);
+
+  return {
+    ...rateResult,
+    allowed: allowed !== false && totalCount <= rateResult.limit,
+    count: totalCount,
+    remaining: Math.max(0, rateResult.limit - totalCount),
+  };
 }
 
 export async function commitRateLimit(rateResult, env) {

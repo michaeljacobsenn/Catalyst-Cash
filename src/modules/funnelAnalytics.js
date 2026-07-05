@@ -184,6 +184,8 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "potential_opportunity_cta_tapped",
   "potential_opportunity_realized",
   "notification_tapped",
+  "setup_module_completed",
+  "setup_plan_preview_shown",
 ]);
 
 export const INTERACTION_CONTEXT_KEYS = new Set([
@@ -219,6 +221,11 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "daysToRealizeBucket",
   "daysSinceFirstOpenBucket",
   "permissionGranted",
+  "intents",
+  "moneyFeeling",
+  "module",
+  "intentCount",
+  "numericCards",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
@@ -301,6 +308,13 @@ function sanitizePlaidTelemetryValue(key, value) {
 
 function sanitizeInteractionTelemetryValue(key, value) {
   if (value == null) return value;
+  if (key === "intents" && Array.isArray(value)) {
+    const intents = value
+      .slice(0, MAX_CONTEXT_ITEMS)
+      .map(item => sanitizeTelemetryString(item))
+      .filter(Boolean);
+    return intents.length > 0 ? Array.from(new Set(intents)) : undefined;
+  }
   if (key === "sourceTypes" && Array.isArray(value)) {
     const sourceTypes = value
       .slice(0, MAX_CONTEXT_ITEMS)
@@ -378,6 +392,7 @@ export async function setTelemetryAnalyticsEnabled(enabled) {
 const VALID_FUNNEL_EVENTS = new Set([
   "app_opened",
   "setup_started",
+  "setup_intent_selected",
   "setup_completed",
   "first_audit_completed",
   "backup_configured",

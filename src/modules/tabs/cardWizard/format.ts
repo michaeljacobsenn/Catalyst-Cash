@@ -39,10 +39,8 @@ export function formatTightCardLabel(value: string | null | undefined) {
   const cleaned = String(value || "")
     .replace(/\([^)]*\)/g, "")
     .replace(/\b(?:card|rewards|signature|cash rewards)\b/gi, "")
-    .replace(/\bBlue Cash Everyday\b/i, "Blue Cash")
-    .replace(/\bFreedom Unlimited\b/i, "Freedom")
-    .replace(/\bSavorOne\b/i, "Savor")
-    .replace(/\bVenture X\b/i, "Venture X")
+    // Never collapse product names ("Freedom Unlimited" -> "Freedom",
+    // "SavorOne" -> "Savor"): those are distinct products with different rates.
     .replace(/\s+/g, " ")
     .trim();
   const words = cleaned.split(" ").filter(Boolean);

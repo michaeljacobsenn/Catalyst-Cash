@@ -105,8 +105,8 @@ function todayIsoDate() {
 function intervalToMonths(interval?: number, unit?: string) {
   const safeInterval = normalizeRenewalIntervalAmount(interval, unit);
   const normalizedUnit = normalizeRenewalIntervalUnit(unit);
-  if (normalizedUnit === "days") return safeInterval / 30.44;
-  if (normalizedUnit === "weeks") return safeInterval / 4.33;
+  if (normalizedUnit === "days") return safeInterval / 30.436875; // 365.2425 / 12
+  if (normalizedUnit === "weeks") return safeInterval / (52.1775 / 12); // calendar-exact, matches fire.js
   if (normalizedUnit === "years") return safeInterval * 12;
   if (normalizedUnit === "one-time") return 999;
   return safeInterval;
@@ -317,8 +317,8 @@ export function calculateMonthlyRenewalTotal(items: GroupedRenewalItem[] = []) {
     const interval = normalizeRenewalIntervalAmount(item.interval, item.intervalUnit);
     const unit = normalizeRenewalIntervalUnit(item.intervalUnit);
 
-    if (unit === "days") total += (item.amount / interval) * 30.44;
-    else if (unit === "weeks") total += (item.amount / interval) * 4.33;
+    if (unit === "days") total += (item.amount / interval) * 30.436875;
+    else if (unit === "weeks") total += (item.amount / interval) * (52.1775 / 12);
     else if (unit === "months") total += item.amount / interval;
     else if (unit === "years") total += item.amount / (interval * 12);
   }

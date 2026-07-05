@@ -4,6 +4,7 @@ import { isRenewalSkipped, normalizeRenewalIntervalAmount, normalizeRenewalInter
 import { extractDashboardMetrics } from "../../utils.js";
 import { detectRecurringCharges, toRecurringTransportCandidate } from "../../../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
+import { getPrimaryIntent } from "../../onboarding/intents.js";
 
 import type {
   AuditRecord,
@@ -12,8 +13,10 @@ import type {
   CatalystCashConfig,
   ChatHistoryMessage,
   GeminiHistoryMessage,
+  MoneyFeeling,
   Renewal,
   TrendContextEntry,
+  UserIntentId,
 } from "../../../types/index.js";
 import type { TransactionRecord } from "../transactionFeed/types";
 
@@ -32,6 +35,9 @@ export interface CompactFinancialBrief {
     incomeType: string;
     housingType: string;
     stateCode: string;
+    intents: UserIntentId[];
+    primaryIntent: UserIntentId | null;
+    moneyFeeling: MoneyFeeling | null;
   };
   income: {
     cycleNet: number | null;
@@ -797,6 +803,8 @@ export function buildCompactFinancialBrief({
   );
   const birthYear = toNumber(financialConfig?.birthYear);
   const currentYear = new Date().getFullYear();
+  const onboardingProfile = financialConfig?.onboardingProfile ?? null;
+  const profileIntents = Array.isArray(onboardingProfile?.intents) ? onboardingProfile.intents : [];
 
   return {
     generatedAt: new Date().toISOString(),
@@ -811,6 +819,9 @@ export function buildCompactFinancialBrief({
       incomeType: String(financialConfig?.incomeType || ""),
       housingType: String(financialConfig?.housingType || ""),
       stateCode: String(financialConfig?.stateCode || ""),
+      intents: profileIntents,
+      primaryIntent: getPrimaryIntent(onboardingProfile),
+      moneyFeeling: onboardingProfile?.moneyFeeling ?? null,
     },
     income: {
       cycleNet: estimateCycleIncome(financialConfig),
