@@ -92,22 +92,31 @@ export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, 
             <button
               type="button"
               key={name}
+              className="wiz-tap"
               aria-pressed={active}
               onClick={() => togglePick(name, amount)}
               style={{
-                minHeight: 72,
-                padding: 12,
-                borderRadius: 12,
+                minHeight: 0,
+                minWidth: 0,
+                padding: "10px 12px",
+                borderRadius: 10,
                 border: `1px solid ${active ? T.accent.primary : T.border.subtle}`,
                 background: active ? T.accent.primaryDim : "transparent",
                 color: T.text.primary,
                 textAlign: "left",
                 cursor: "pointer",
                 fontFamily: T.font.sans,
+                // The global button rule would center both lines into one row;
+                // stack name over price, left-aligned and content-sized.
+                display: "grid",
+                alignContent: "center",
+                justifyItems: "start",
+                justifyContent: "start",
+                gap: 3,
               }}
             >
               <div style={{ fontSize: 13, fontWeight: 850 }}>{name}</div>
-              <div style={{ fontSize: 11, color: active ? T.accent.primary : T.text.dim, marginTop: 5 }}>{currency}{amount}/mo</div>
+              <div style={{ fontSize: 11, color: active ? T.accent.primary : T.text.dim }}>{currency}{amount}/mo</div>
             </button>
           );
         })}

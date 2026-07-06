@@ -215,6 +215,11 @@ export const WizInput = ({
   suffix?: ReactNode;
 }) => {
   const { savedPulse, schedulePulse, flushPulse } = useSavedPulse();
+  // Callers blank zero-ish values via displayNumberValue; while the user is
+  // typing, keep their literal keystrokes (e.g. a leading "0") whenever the
+  // controlled value only differs by that blanking. Any other transform the
+  // caller applies (digit filtering, length caps) still wins immediately.
+  const [draft, setDraft] = useState<string | null>(null);
   const resolvedInputMode = inputMode || (type === "number" ? "decimal" : undefined);
   const resolvedPattern =
     resolvedInputMode === "decimal"
@@ -231,12 +236,16 @@ export const WizInput = ({
         type={type === "number" ? "text" : type}
         inputMode={resolvedInputMode}
         pattern={resolvedPattern}
-        value={value}
+        value={draft !== null && displayNumberValue(draft) === String(value ?? "") ? draft : value}
         onChange={(e: ChangeEvent<HTMLInputElement>) => {
+          setDraft(e.target.value);
           onChange(e.target.value);
           schedulePulse();
         }}
-        onBlur={flushPulse}
+        onBlur={() => {
+          setDraft(null);
+          flushPulse();
+        }}
         placeholder={placeholder}
         aria-label={ariaLabel || placeholder}
         autoComplete={autoComplete || (resolvedInputMode ? "off" : undefined)}
@@ -634,7 +643,7 @@ export const WizardSection = ({
         borderBottom: nested ? "none" : `1px solid ${T.border.subtle}`,
         background: "transparent",
         borderRadius: 0,
-        padding: nested ? 0 : hasHeader ? "16px 2px 18px" : "16px 2px",
+        padding: nested ? 0 : hasHeader ? "16px 0 18px" : "16px 0",
         marginBottom: WIZ_SPACE.sectionGap,
         boxSizing: "border-box",
         ...style,
@@ -671,7 +680,7 @@ export const WizardSection = ({
 };
 
 export const WizardPageLead = ({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) => (
-  <div style={{ marginBottom: WIZ_SPACE.sectionGap, padding: "2px 2px 0" }}>
+  <div style={{ marginBottom: WIZ_SPACE.sectionGap, padding: "2px 0 0" }}>
     {eyebrow ? (
       <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, letterSpacing: "0.1em", textTransform: "uppercase", fontFamily: T.font.mono, marginBottom: 6 }}>
         {eyebrow}
@@ -696,7 +705,7 @@ export const WizardCallout = ({
     <div
       style={{
         marginBottom: WIZ_SPACE.sectionGap,
-        padding: "13px 2px 14px",
+        padding: "13px 0 14px",
         borderRadius: 0,
         background: "transparent",
         border: "none",
@@ -741,6 +750,9 @@ export const WizardChoiceTile = ({
       width: "100%",
       display: "flex",
       alignItems: "center",
+      // Without an explicit value the global button rule centers the row,
+      // so tiles with different content widths get ragged left edges.
+      justifyContent: "flex-start",
       gap: 12,
       textAlign: "left",
       padding: isAction ? "12px 14px" : "14px 16px",
