@@ -272,7 +272,7 @@ export const FREE_UPGRADE_CARDS = [
   {
     title: "Pro expands the workspace",
     body:
-      "Pro adds 20 audits per month, 30 Ask AI messages per day, up to 8 Plaid institutions, transaction search/export, and a 500-entry archive.",
+      "Pro adds 30 audits per month, 20 Ask AI messages per day, up to 8 Plaid institutions, transaction search/export, and a 500-entry archive.",
   },
 ];
 
@@ -308,7 +308,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What changes when I upgrade?",
     answer:
-      "Pro raises audits to 20 per month, Ask AI to 30 per day, Plaid to 8 institutions, unlocks transaction search/export, and shows the full retained audit archive up to 500 entries.",
+      "Pro raises audits to 30 per month, Ask AI to 20 per day, Plaid to 8 institutions, unlocks transaction search/export, and shows the full retained audit archive up to 500 entries.",
   },
   {
     question: "What happens to Free history?",

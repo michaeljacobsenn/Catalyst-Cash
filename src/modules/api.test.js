@@ -79,7 +79,7 @@ describe("streamAudit stream cleanup", () => {
     vi.stubGlobal("fetch", vi.fn(async () => makeStreamingResponse(reader)));
 
     const chunks = [];
-    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-5.4-mini", "sys", [], "device-1")) {
       chunks.push(chunk);
     }
 
@@ -108,7 +108,7 @@ describe("streamAudit stream cleanup", () => {
     vi.stubGlobal("fetch", vi.fn(async () => makeStreamingResponse(reader)));
 
     const chunks = [];
-    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-5-nano", "sys", [], "device-1")) {
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-5.4-nano", "sys", [], "device-1")) {
       chunks.push(chunk);
     }
 
@@ -137,7 +137,7 @@ describe("streamAudit stream cleanup", () => {
 
     vi.stubGlobal("fetch", vi.fn(async () => makeStreamingResponse(reader)));
 
-    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-5.4-mini", "sys", [], "device-1")) {
       expect(chunk).toBe("partial");
       break;
     }
@@ -165,7 +165,7 @@ describe("streamAudit stream cleanup", () => {
 
     vi.stubGlobal("fetch", vi.fn(async () => makeStreamingResponse(reader)));
 
-    const generator = streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1", controller.signal);
+    const generator = streamAudit("", "snapshot", "backend", "gpt-5.4-mini", "sys", [], "device-1", controller.signal);
 
     await expect((async () => {
       for await (const _chunk of generator) {
@@ -207,7 +207,7 @@ describe("streamAudit identity 401 self-heal", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const chunks = [];
-    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-5.4-mini", "sys", [], "device-1")) {
       chunks.push(chunk);
     }
 
@@ -224,7 +224,7 @@ describe("streamAudit identity 401 self-heal", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     const chunks = [];
-    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+    for await (const chunk of streamAudit("", "snapshot", "backend", "gpt-5.4-mini", "sys", [], "device-1")) {
       chunks.push(chunk);
     }
 
@@ -246,7 +246,7 @@ describe("streamAudit identity 401 self-heal", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     await expect((async () => {
-      for await (const _chunk of streamAudit("", "snapshot", "backend", "gpt-4.1", "sys", [], "device-1")) {
+      for await (const _chunk of streamAudit("", "snapshot", "backend", "gpt-5.4-mini", "sys", [], "device-1")) {
         // no-op
       }
     })()).rejects.toThrow(/identity_session_required/i);
@@ -269,7 +269,7 @@ describe("callAudit", () => {
       "",
       "snapshot",
       "backend",
-      "gpt-4.1",
+      "gpt-5.4-mini",
       { variant: "core" },
       [],
       "device-1"

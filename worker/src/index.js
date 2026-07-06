@@ -73,7 +73,7 @@ export {
 } from "./lib/identitySession.js";
 export { issueIdentitySessionToken } from "./lib/identitySession.js";
 export { verifyIdentitySessionToken } from "./lib/identitySession.js";
-export { getIsoWeekKey, getQuotaWindow, getModelQuotaWindow, getAuditModelQuotaWindow, isRevenueCatEntitlementActive } from "./lib/quota.js";
+export { getIsoWeekKey, getQuotaWindow, getUtilityQuotaWindow, isRevenueCatEntitlementActive } from "./lib/quota.js";
 export { mergePlaidTransactions } from "./lib/plaidSync.js";
 export { resolveEffectiveTier } from "./lib/revenueCat.js";
 export { RateLimiter, peekRateLimit, commitRateLimit } from "./lib/aiQuota.js";

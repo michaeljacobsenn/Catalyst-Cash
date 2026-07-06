@@ -67,6 +67,9 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "potential_opportunity_cta_tapped",
   "potential_opportunity_realized",
   "notification_tapped",
+  "chat_sent",
+  "audit_run",
+  "utility_categorization_used",
 ]);
 
 const ALLOWED_SUPPORT_EVENTS = new Set([

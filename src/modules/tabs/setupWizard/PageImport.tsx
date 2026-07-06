@@ -38,6 +38,10 @@ function revealToggleStyle(revealed: boolean): CSSProperties {
     top: 8,
     width: 36,
     height: 32,
+    // Opt out of the global 44px button minimums; 8+32+8 centers the toggle
+    // exactly inside the 48px field chrome.
+    minWidth: 36,
+    minHeight: 32,
     borderRadius: 12,
     border: `1px solid ${revealed ? T.border.focus : T.border.subtle}`,
     background: revealed ? T.bg.surface : T.bg.glass,
@@ -106,7 +110,7 @@ function SecretTextArea({
           minHeight: 96,
           padding: "12px 52px 12px 14px",
           borderRadius: T.radius.md,
-          background: T.bg.elevated,
+          background: T.bg.card,
           border: `1px solid ${T.border.default}`,
           color: masked ? "transparent" : T.text.primary,
           caretColor: T.text.primary,
@@ -724,6 +728,45 @@ export default function PageImport({
         </div>
       </WizardCallout>
 
+      {Capacitor.getPlatform() !== "web" && (
+        <WizardSection
+          nested
+          title="Restore from iCloud"
+          description="Restore a backup from this iPhone's iCloud account. Apple Sign-In is not required."
+        >
+          {icloudPasscodeRequired && (
+            <WizField label="Previous App Passcode">
+              <WizInput
+                type="password"
+                inputMode="numeric"
+                value={icloudPasscode}
+                onChange={setIcloudPasscode}
+                placeholder="Enter the passcode used on your old iPhone"
+              />
+            </WizField>
+          )}
+          <WizBtn
+            type="button"
+            onClick={() => void handleICloudRestore(icloudPasscodeRequired ? icloudPasscode.trim() : null)}
+            disabled={icloudRestoring || (icloudPasscodeRequired && !icloudPasscode.trim())}
+            style={{ width: "100%", opacity: icloudRestoring ? 0.7 : 1 }}
+          >
+            {icloudRestoring ? "Checking iCloud…" : icloudPasscodeRequired ? "Restore Encrypted Backup" : "Check iCloud Backup"}
+          </WizBtn>
+        </WizardSection>
+      )}
+
+      {Capacitor.getPlatform() === "web" && (
+        <WizardCallout tone="warning">
+          <div style={{ fontSize: 13, fontWeight: 700, color: T.status.amber, marginBottom: 4 }}>
+            Native-only cloud restore
+          </div>
+          <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, margin: 0 }}>
+            iCloud restore is available in the native iPhone app. On web, restore from an encrypted export file instead.
+          </p>
+        </WizardCallout>
+      )}
+
       <WizardSection nested>
         <WizFieldStack>
         {[
@@ -755,6 +798,43 @@ export default function PageImport({
           </WizardChoiceTile>
         ))}
         </WizFieldStack>
+      </WizardSection>
+
+      <WizardSection nested title="Download a blank template">
+        <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+          <WizardChoiceTile
+            variant="action"
+            onClick={() =>
+              void downloadTemplate(
+                "/CatalystCash-Setup-Template.xlsx",
+                "CatalystCash-Setup-Template.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              )
+            }
+            disabled={importing}
+            style={{ alignItems: "center", gap: 10, opacity: importing ? 0.5 : 1 }}
+          >
+            <UiGlyph glyph="📗" size={20} color={T.accent.primary} />
+            <div style={{ textAlign: "left" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>Excel (.xlsx)</div>
+              <div style={{ fontSize: 11, color: T.text.dim }}>Dropdowns included</div>
+            </div>
+          </WizardChoiceTile>
+          <WizardChoiceTile
+            variant="action"
+            onClick={() =>
+              void downloadTemplate("/CatalystCash-Setup-Template.csv", "CatalystCash-Setup-Template.csv", "text/csv")
+            }
+            disabled={importing}
+            style={{ alignItems: "center", gap: 10, opacity: importing ? 0.5 : 1 }}
+          >
+            <UiGlyph glyph="📄" size={20} color={T.accent.primary} />
+            <div style={{ textAlign: "left" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>CSV (.csv)</div>
+              <div style={{ fontSize: 11, color: T.text.dim }}>Any spreadsheet app</div>
+            </div>
+          </WizardChoiceTile>
+        </WizardActionRow>
       </WizardSection>
 
       <WizardSection
@@ -854,82 +934,6 @@ export default function PageImport({
             {importing ? "Checking Vault…" : "Restore from Vault"}
           </WizBtn>
         </WizFieldStack>
-      </WizardSection>
-
-      {Capacitor.getPlatform() !== "web" && (
-        <WizardSection
-          nested
-          title="Restore from iCloud"
-          description="Restore a backup from this iPhone's iCloud account. Apple Sign-In is not required."
-        >
-          {icloudPasscodeRequired && (
-            <WizField label="Previous App Passcode">
-              <WizInput
-                type="password"
-                inputMode="numeric"
-                value={icloudPasscode}
-                onChange={setIcloudPasscode}
-                placeholder="Enter the passcode used on your old iPhone"
-              />
-            </WizField>
-          )}
-          <WizBtn
-            type="button"
-            onClick={() => void handleICloudRestore(icloudPasscodeRequired ? icloudPasscode.trim() : null)}
-            disabled={icloudRestoring || (icloudPasscodeRequired && !icloudPasscode.trim())}
-            style={{ width: "100%", opacity: icloudRestoring ? 0.7 : 1 }}
-          >
-            {icloudRestoring ? "Checking iCloud…" : icloudPasscodeRequired ? "Restore Encrypted Backup" : "Check iCloud Backup"}
-          </WizBtn>
-        </WizardSection>
-      )}
-
-      {Capacitor.getPlatform() === "web" && (
-        <WizardCallout tone="warning">
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.status.amber, marginBottom: 4 }}>
-            Native-only cloud restore
-          </div>
-          <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, margin: 0 }}>
-            iCloud restore is available in the native iPhone app. On web, restore from an encrypted export file instead.
-          </p>
-        </WizardCallout>
-      )}
-
-      <WizardSection nested title="Download a blank template">
-        <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-          <WizardChoiceTile
-            variant="action"
-            onClick={() =>
-              void downloadTemplate(
-                "/CatalystCash-Setup-Template.xlsx",
-                "CatalystCash-Setup-Template.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              )
-            }
-            disabled={importing}
-            style={{ alignItems: "center", gap: 10, opacity: importing ? 0.5 : 1 }}
-          >
-            <UiGlyph glyph="📗" size={20} color={T.accent.primary} />
-            <div style={{ textAlign: "left" }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>Excel (.xlsx)</div>
-              <div style={{ fontSize: 11, color: T.text.dim }}>Dropdowns included</div>
-            </div>
-          </WizardChoiceTile>
-          <WizardChoiceTile
-            variant="action"
-            onClick={() =>
-              void downloadTemplate("/CatalystCash-Setup-Template.csv", "CatalystCash-Setup-Template.csv", "text/csv")
-            }
-            disabled={importing}
-            style={{ alignItems: "center", gap: 10, opacity: importing ? 0.5 : 1 }}
-          >
-            <UiGlyph glyph="📄" size={20} color={T.accent.primary} />
-            <div style={{ textAlign: "left" }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>CSV (.csv)</div>
-              <div style={{ fontSize: 11, color: T.text.dim }}>Any spreadsheet app</div>
-            </div>
-          </WizardChoiceTile>
-        </WizardActionRow>
       </WizardSection>
 
       {imported && (

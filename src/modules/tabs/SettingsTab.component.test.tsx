@@ -95,7 +95,7 @@ vi.mock("../contexts/SettingsContext.js", () => ({
     setApiKey: vi.fn(),
     aiProvider: "openai",
     setAiProvider: vi.fn(),
-    aiModel: "gpt-5-mini",
+    aiModel: "gpt-5.4-mini",
     setAiModel: vi.fn(),
     financialConfig: {},
     setFinancialConfig: vi.fn(),
@@ -153,14 +153,14 @@ vi.mock("../providers.js", () => ({
       id: "openai",
       label: "OpenAI",
       keyStorageKey: "openai-key",
-      models: [{ id: "gpt-5-mini", label: "CFO" }],
+      models: [{ id: "gpt-5.4-mini", label: "CFO" }],
     },
   ],
   getProvider: () => ({
     id: "openai",
     label: "OpenAI",
     keyStorageKey: "openai-key",
-    models: [{ id: "gpt-5-mini", label: "CFO" }],
+    models: [{ id: "gpt-5.4-mini", label: "CFO" }],
   }),
 }));
 

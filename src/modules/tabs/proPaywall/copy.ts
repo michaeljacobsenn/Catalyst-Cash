@@ -21,7 +21,7 @@ export const PRO_VALUE_PILLARS = [
   },
   {
     title: "Keep asking without getting stuck",
-    detail: "Use 30 Ask AI chats per day with advanced planning modes for follow-ups that need more depth.",
+    detail: "Use 20 Ask AI chats per day for follow-ups that need more depth.",
     icon: MessageCircle,
   },
   {
@@ -42,7 +42,7 @@ export const PRO_UNLOCKS = [
   {
     id: "ask_ai_capacity",
     group: "other",
-    title: "30 Ask AI chats/day",
+    title: "20 Ask AI chats/day",
     detail: "Ask follow-up questions while you are still in the decision, not after momentum is gone.",
     icon: MessageCircle,
   },

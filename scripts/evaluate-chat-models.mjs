@@ -8,9 +8,8 @@ const HIGH_QUALITY_SCORE = Number(process.env.CHAT_EVAL_HIGH_QUALITY_SCORE || 90
 const TIMEOUT_MS = Number(process.env.CHAT_EVAL_TIMEOUT_MS || 60_000);
 
 const MODELS = [
-  { id: "gpt-5-nano", label: "Nano" },
-  { id: "gpt-5-mini", label: "CFO" },
-  { id: "gpt-5.1", label: "Boardroom" },
+  { id: "gpt-5.4-nano", label: "Nano" },
+  { id: "gpt-5.4-mini", label: "CFO" },
 ];
 
 function todayPlus(days) {

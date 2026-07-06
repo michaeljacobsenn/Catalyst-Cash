@@ -1,8 +1,6 @@
 import {
   FREE_MODEL_ID,
-  PRO_BOARDROOM_MODEL_ID,
   PRO_PRIMARY_MODEL_ID,
-  PRO_VOLUME_MODEL_ID,
   canonicalizeModelId,
 } from "./quota.js";
 
@@ -131,16 +129,14 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     },
   },
 });
-const AI_MODEL_ALLOWLIST = Object.freeze([FREE_MODEL_ID, PRO_PRIMARY_MODEL_ID, PRO_VOLUME_MODEL_ID, PRO_BOARDROOM_MODEL_ID]);
+const AI_MODEL_ALLOWLIST = Object.freeze([FREE_MODEL_ID, PRO_PRIMARY_MODEL_ID]);
 const DEFAULT_BACKEND_POLICY = Object.freeze({
   aiRouting: {
     state: "backend_canonical",
     provider: "openai",
     freeModel: FREE_MODEL_ID,
     proDefaultModel: PRO_PRIMARY_MODEL_ID,
-    proVolumeModel: PRO_VOLUME_MODEL_ID,
-    proBoardroomModel: PRO_BOARDROOM_MODEL_ID,
-    structuredAuditModel: PRO_BOARDROOM_MODEL_ID,
+    structuredAuditModel: PRO_PRIMARY_MODEL_ID,
     promptSource: "server",
     clientSystemPromptAllowed: false,
     allowedModels: AI_MODEL_ALLOWLIST,
@@ -423,8 +419,6 @@ function sanitizeAiRoutingConfig(value = {}, env = {}) {
   const config = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const freeModel = cleanConfigModel(config.freeModel || env.FREE_MODEL_ID, fallback.freeModel);
   const proDefaultModel = cleanConfigModel(config.proDefaultModel || config.proModel || env.PRO_DEFAULT_MODEL_ID, fallback.proDefaultModel);
-  const proVolumeModel = cleanConfigModel(config.proVolumeModel || env.PRO_VOLUME_MODEL_ID, fallback.proVolumeModel);
-  const proBoardroomModel = cleanConfigModel(config.proBoardroomModel || env.PRO_BOARDROOM_MODEL_ID, fallback.proBoardroomModel);
   const structuredAuditModel = cleanConfigModel(config.structuredAuditModel || config.auditModel || env.AUDIT_MODEL, fallback.structuredAuditModel);
   const allowedModels = cleanConfigStringArray(config.allowedModels, fallback.allowedModels)
     .map((model) => canonicalizeModelId(model))
@@ -434,8 +428,6 @@ function sanitizeAiRoutingConfig(value = {}, env = {}) {
     provider: cleanConfigString(config.provider, fallback.provider, 40) === "openai" ? "openai" : fallback.provider,
     freeModel,
     proDefaultModel,
-    proVolumeModel,
-    proBoardroomModel,
     structuredAuditModel,
     promptSource: cleanConfigString(config.promptSource, fallback.promptSource, 40) === "server" ? "server" : fallback.promptSource,
     clientSystemPromptAllowed: cleanConfigBoolean(config.clientSystemPromptAllowed, fallback.clientSystemPromptAllowed),

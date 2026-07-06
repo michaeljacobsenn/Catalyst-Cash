@@ -14,7 +14,6 @@ type ProviderModel = {
   badge?: string;
   disabled?: boolean;
   comingSoon?: boolean;
-  poweredBy?: string;
 };
 
 type ProviderConfig = {
@@ -227,20 +226,6 @@ export default function AISection({
                     <span style={{ fontSize: 10, color: T.text.dim, marginTop: 2, display: "block" }}>
                       {m.comingSoon ? "Coming soon" : m.note}
                     </span>
-                    {m.poweredBy && (
-                      <span
-                        style={{
-                          fontSize: 9,
-                          color: T.text.muted,
-                          marginTop: 1,
-                          display: "block",
-                          fontFamily: T.font.mono,
-                          opacity: 0.7,
-                        }}
-                      >
-                        Powered by {m.poweredBy}
-                      </span>
-                    )}
                   </div>
                   {active && (
                     <div
@@ -299,8 +284,8 @@ export default function AISection({
               </div>
               <div style={{ fontSize: 11, color: T.text.dim, marginTop: 6, lineHeight: 1.45 }}>
                 {showUpgradeCta
-                  ? "Free includes Catalyst AI automatically. Upgrade to unlock Catalyst AI CFO and Boardroom reasoning."
-                  : "Pro includes three curated OpenAI engines: Nano for volume, CFO for default planning, and Boardroom for deep reasoning."}
+                  ? "Free includes Catalyst AI automatically. Upgrade to unlock Catalyst AI CFO."
+                  : "Pro includes one upgraded Catalyst AI CFO model for planning, audits, and follow-up questions."}
               </div>
             </div>
             {showUpgradeCta ? (

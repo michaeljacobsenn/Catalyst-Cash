@@ -136,7 +136,7 @@ function makeInputFormProps(overrides = {}) {
     db: { get: vi.fn(async () => null), set: vi.fn(async () => undefined) },
     onBack: vi.fn(),
     proEnabled: true,
-    aiModel: "gpt-5-mini",
+    aiModel: "gpt-5.4-mini",
     setAiModel: vi.fn(),
     onConnectPlaid: vi.fn(),
     ...overrides,

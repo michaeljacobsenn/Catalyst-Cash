@@ -4,19 +4,13 @@ import { workerLog } from "./observability.js";
 import { DEFAULTS } from "./providerClients.js";
 import {
   FREE_MODEL_ID,
-  PRO_BOARDROOM_MODEL_ID,
   PRO_PRIMARY_MODEL_ID,
-  PRO_VOLUME_MODEL_ID,
   canonicalizeModelId,
 } from "./quota.js";
 
 const MODEL_ALLOWLIST = {
   free: new Set([FREE_MODEL_ID]),
-  pro: new Set([
-    PRO_PRIMARY_MODEL_ID,
-    PRO_VOLUME_MODEL_ID,
-    PRO_BOARDROOM_MODEL_ID,
-  ]),
+  pro: new Set([PRO_PRIMARY_MODEL_ID]),
 };
 
 

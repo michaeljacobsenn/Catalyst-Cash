@@ -3,18 +3,19 @@
 
 import {
   FREE_MODEL_ID,
-  PRO_BOARDROOM_MODEL_ID,
   PRO_PRIMARY_MODEL_ID,
-  PRO_VOLUME_MODEL_ID,
 } from "./planCatalog.js";
 
 export const DEFAULT_FREE_MODEL_ID = FREE_MODEL_ID;
 export const DEFAULT_PRO_MODEL_ID = PRO_PRIMARY_MODEL_ID;
 
 const MODEL_ALIASES = {
-  "gemini-2.5-flash": PRO_VOLUME_MODEL_ID,
+  "gpt-5-nano": FREE_MODEL_ID,
+  "gpt-5-mini": PRO_PRIMARY_MODEL_ID,
+  "gpt-5.1": PRO_PRIMARY_MODEL_ID,
+  "gemini-2.5-flash": FREE_MODEL_ID,
   "gpt-4.1": PRO_PRIMARY_MODEL_ID,
-  "o3": PRO_BOARDROOM_MODEL_ID,
+  "o3": PRO_PRIMARY_MODEL_ID,
 };
 
 export const AI_PROVIDERS = [
@@ -25,13 +26,12 @@ export const AI_PROVIDERS = [
     badge: "DEFAULT",
     models: [
       {
-        id: PRO_VOLUME_MODEL_ID,
+        id: FREE_MODEL_ID,
         name: "Catalyst AI",
         note: "Fast daily engine for free-tier guidance, categorization, and lightweight follow-up questions",
         tier: "free",
         badge: "FREE",
         provider: "openai",
-        poweredBy: "OpenAI GPT-5 nano",
       },
       {
         id: PRO_PRIMARY_MODEL_ID,
@@ -40,16 +40,6 @@ export const AI_PROVIDERS = [
         tier: "pro",
         badge: "PRO",
         provider: "openai",
-        poweredBy: "OpenAI GPT-5 mini",
-      },
-      {
-        id: PRO_BOARDROOM_MODEL_ID,
-        name: "Catalyst AI Boardroom",
-        note: "Escalation-only reasoning for insolvency risk, tax complexity, promo APR cliffs, and edge-case tradeoffs",
-        tier: "pro",
-        badge: "DEEP",
-        provider: "openai",
-        poweredBy: "OpenAI GPT-5.1",
       },
     ],
     defaultModel: DEFAULT_PRO_MODEL_ID,
@@ -86,7 +76,7 @@ export function getDefaultModelIdForTier(tierId) {
 
 /**
  * For backend provider, resolve which Worker provider to route to.
- * e.g. "gpt-5-nano" → "openai", legacy Gemini/GPT-4.1 IDs are aliased.
+ * Legacy model IDs are aliased to the current OpenAI-backed Catalyst models.
  */
 export function getBackendProvider(modelId) {
   const backend = getProvider("backend");
@@ -107,9 +97,8 @@ export function normalizeModelId(modelId) {
 
 export function getOperationalFallbackModels(modelId) {
   const normalized = normalizeModelId(modelId);
-  if (normalized === PRO_VOLUME_MODEL_ID) return [PRO_PRIMARY_MODEL_ID];
-  if (normalized === PRO_PRIMARY_MODEL_ID) return [PRO_VOLUME_MODEL_ID];
-  if (normalized === PRO_BOARDROOM_MODEL_ID) return [PRO_PRIMARY_MODEL_ID, PRO_VOLUME_MODEL_ID];
+  if (normalized === FREE_MODEL_ID) return [PRO_PRIMARY_MODEL_ID];
+  if (normalized === PRO_PRIMARY_MODEL_ID) return [FREE_MODEL_ID];
   return [];
 }
 

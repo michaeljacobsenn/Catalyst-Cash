@@ -545,10 +545,10 @@ export default function InputForm({
   }, []);
 
   const effectiveAuditModel = useMemo(
-    () => normalizeModelId(aiModel || "gpt-5-mini"),
+    () => normalizeModelId(aiModel || "gpt-5.4-mini"),
     [aiModel]
   );
-  type ChatQuotaState = { allowed: boolean; remaining: number; limit: number; used: number; modelId?: string; alternateModel?: string; alternateRemaining?: number; softBlocked?: boolean };
+  type ChatQuotaState = { allowed: boolean; remaining: number; limit: number; used: number; softBlocked?: boolean };
   const [chatQuota, setChatQuota] = useState<ChatQuotaState | null>(null);
   useEffect(() => {
     if (proEnabled) {

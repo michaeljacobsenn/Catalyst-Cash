@@ -38,15 +38,15 @@ function renderAiSection() {
     root?.render(
       <AISection
         activeMenu="ai"
-        aiModel="gpt-5-nano"
+        aiModel="gpt-5.4-nano"
         setAiModel={vi.fn()}
         setAiProvider={vi.fn()}
         currentProvider={{
           id: "backend",
           name: "OpenAI",
-          models: [{ id: "gpt-5-nano", name: "Catalyst AI", tier: "free", note: "Default" }],
+          models: [{ id: "gpt-5.4-nano", name: "Catalyst AI", tier: "free", note: "Default" }],
         }}
-        selectedModel={{ id: "gpt-5-nano", name: "Catalyst AI", tier: "free" }}
+        selectedModel={{ id: "gpt-5.4-nano", name: "Catalyst AI", tier: "free" }}
         showUpgradeCta={false}
         showModelSelector={false}
         setShowPaywall={vi.fn()}

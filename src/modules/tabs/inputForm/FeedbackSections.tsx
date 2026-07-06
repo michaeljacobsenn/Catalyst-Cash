@@ -5,7 +5,6 @@ import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Loader2, TrendingUp
 import { SECTION_TONES, sectionIconTileStyle, sectionListRowStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { Badge } from "../../ui.js";
 import { isLikelyNetworkError } from "../../networkErrors.js";
-import { getModelDisplayName } from "../../providers.js";
 
 interface ValidationIssue {
   message: string;
@@ -56,9 +55,6 @@ interface ChatQuotaState {
   remaining: number;
   limit: number;
   used: number;
-  modelId?: string;
-  alternateModel?: string;
-  alternateRemaining?: number;
   softBlocked?: boolean;
 }
 
@@ -383,76 +379,7 @@ export function AuditQuotaNotice({ auditQuota }: AuditQuotaNoticeProps) {
   );
 }
 
-/**
- * Shows the Pro per-model AskAI chat remaining on the Run Audit page.
- * When the current model is exhausted, offers a one-tap switch to the alternate.
- */
-export function ModelChatQuotaWidget({ chatQuota, setAiModel, proEnabled }: ModelChatQuotaWidgetProps) {
-  if (!chatQuota || chatQuota.limit === Infinity || !proEnabled) return null;
-
-  const modelLabel =
-    chatQuota.modelId === "gpt-5-mini" ? "CFO" : chatQuota.modelId === "gpt-5-nano" ? "Nano" : chatQuota.modelId === "gpt-5.1" ? "Boardroom" : null;
-  const modelFull = getModelDisplayName(chatQuota.modelId || "");
-  const altLabel = getModelDisplayName(chatQuota.alternateModel || "");
-
-  // Only show if this is a Pro per-model quota
-  if (!modelLabel) return null;
-
-  const isExhausted = chatQuota.remaining === 0;
-
-  if (isExhausted && chatQuota.alternateModel && (chatQuota.alternateRemaining ?? 0) > 0) {
-    return (
-      <div style={{
-        marginBottom: 12,
-        ...sectionOpenStyle(SECTION_TONES.watch, { gap: 10, padding: "10px 14px" }),
-        border: `1px solid ${SECTION_TONES.watch}24`,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 10,
-      }}>
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary, marginBottom: 2 }}>
-            {modelFull} daily AskAI limit reached
-          </div>
-          <div style={{ fontSize: 12, color: T.text.secondary }}>
-            Switch to {altLabel}. {chatQuota.alternateRemaining} chats remaining today.
-          </div>
-        </div>
-        <button type="button"
-          style={{
-            padding: "7px 13px",
-            borderRadius: 10,
-            background: `${T.status.amber}14`,
-            border: `1px solid ${T.status.amber}24`,
-            color: T.status.amber,
-            fontSize: 13,
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
-          onClick={() => {
-            setAiModel(chatQuota.alternateModel ?? "");
-            haptic.light();
-          }}
-        >
-          Switch
-        </button>
-      </div>
-    );
-  }
-
-  // Show a small quota indicator when there are chats left
-  if (chatQuota.remaining > 0 && chatQuota.remaining <= 5) {
-    return (
-      <div style={{ textAlign: "center", marginBottom: 12 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: chatQuota.remaining <= 2 ? T.status.red : T.text.secondary }}>
-          {chatQuota.remaining} {modelFull} AskAI chat{chatQuota.remaining === 1 ? "" : "s"} remaining today
-        </span>
-      </div>
-    );
-  }
-
+export function ModelChatQuotaWidget(_props: ModelChatQuotaWidgetProps) {
   return null;
 }
 

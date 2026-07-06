@@ -410,9 +410,9 @@ export function PagePass3({
             </div>
           </WizField>
         ) : (
-          <WizField label="AI model" hint="Free includes Catalyst AI. Upgrade later for Catalyst AI CFO and Boardroom reasoning.">
+          <WizField label="AI model" hint="Free includes Catalyst AI. Upgrade later for Catalyst AI CFO.">
             <WizardCallout>
-            Catalyst AI is enabled automatically on Free. You can unlock Catalyst AI CFO and Boardroom reasoning anytime after setup.
+            Catalyst AI is enabled automatically on Free. You can unlock Catalyst AI CFO anytime after setup.
             </WizardCallout>
           </WizField>
         )}

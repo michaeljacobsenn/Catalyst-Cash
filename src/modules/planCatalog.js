@@ -5,21 +5,11 @@ export const AUDIT_HISTORY_RETENTION_LIMIT = 500;
 export const FREE_REWARD_OFFER_LIMIT = 1;
 export const FREE_MARKET_REFRESH_MS = 60 * 60 * 1000;
 
-export const PRO_MONTHLY_AUDIT_CAP = 20;
-export const PRO_DAILY_CHAT_CAP = 30;
+export const PRO_MONTHLY_AUDIT_CAP = 30;
+export const PRO_DAILY_CHAT_CAP = 20;
 
-export const FREE_MODEL_ID = "gpt-5-nano";
-export const PRO_PRIMARY_MODEL_ID = "gpt-5-mini";
-export const PRO_VOLUME_MODEL_ID = "gpt-5-nano";
-export const PRO_BOARDROOM_MODEL_ID = "gpt-5.1";
-
-// Per-model daily caps for Pro. The 30-chat global cap still applies; these
-// buckets keep premium OpenAI usage bounded while preserving a volume lane.
-export const PRO_MODEL_CAPS = {
-  [PRO_PRIMARY_MODEL_ID]: 15,
-  [PRO_VOLUME_MODEL_ID]: 15,
-  [PRO_BOARDROOM_MODEL_ID]: 5,
-};
+export const FREE_MODEL_ID = "gpt-5.4-nano";
+export const PRO_PRIMARY_MODEL_ID = "gpt-5.4-mini";
 export const PRO_MARKET_REFRESH_MS = 5 * 60 * 1000;
 
 export const INSTITUTION_LIMITS = {
@@ -29,7 +19,7 @@ export const INSTITUTION_LIMITS = {
 
 export const TIER_MODEL_IDS = {
   free: [FREE_MODEL_ID],
-  pro: [PRO_PRIMARY_MODEL_ID, PRO_VOLUME_MODEL_ID, PRO_BOARDROOM_MODEL_ID],
+  pro: [PRO_PRIMARY_MODEL_ID],
 };
 
 export const IAP_PRODUCTS = {
@@ -49,7 +39,7 @@ export const PLAN_DISPLAY = {
   pro: {
     audits: `${PRO_MONTHLY_AUDIT_CAP} audits per month`,
     chats: `${PRO_DAILY_CHAT_CAP} AskAI per day`,
-    models: "Catalyst AI with deeper planning modes",
+    models: "Catalyst AI CFO-grade planning",
     plaid: `Up to ${INSTITUTION_LIMITS.pro} Plaid institutions`,
     history: "Full audit archive",
   },
@@ -62,7 +52,7 @@ export const PROMO_FACTS = {
   plaid: PLAN_DISPLAY.pro.plaid,
   ledger: "full ledger",
   rewards: "full card ranking",
-  models: "deeper planning modes",
+  models: "CFO-grade planning",
   renewals: "auto-detect + AI scripts",
 };
 

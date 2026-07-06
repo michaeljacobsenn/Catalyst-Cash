@@ -6,23 +6,17 @@ import {
   FREE_CHAT_LIMIT,
   FREE_MODEL_ID,
   INSTITUTION_LIMITS,
-  PRO_BOARDROOM_MODEL_ID,
   PRO_DAILY_CHAT_CAP,
-  PRO_MODEL_CAPS,
   PRO_MONTHLY_AUDIT_CAP,
   PRO_PRIMARY_MODEL_ID,
-  PRO_VOLUME_MODEL_ID,
 } from "../src/modules/planCatalog.js";
 import {
   FREE_AUDITS_PER_WEEK,
   FREE_CHATS_PER_DAY,
   FREE_MODEL_ID as WORKER_FREE_MODEL_ID,
   PRO_AUDITS_PER_MONTH,
-  PRO_BOARDROOM_MODEL_ID as WORKER_PRO_BOARDROOM_MODEL_ID,
   PRO_CHATS_PER_DAY,
-  PRO_MODEL_CAPS as WORKER_PRO_MODEL_CAPS,
   PRO_PRIMARY_MODEL_ID as WORKER_PRO_PRIMARY_MODEL_ID,
-  PRO_VOLUME_MODEL_ID as WORKER_PRO_VOLUME_MODEL_ID,
 } from "../worker/src/lib/quota.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,9 +65,6 @@ expectEqual("free chat limit", FREE_CHAT_LIMIT, FREE_CHATS_PER_DAY);
 expectEqual("pro chat limit", PRO_DAILY_CHAT_CAP, PRO_CHATS_PER_DAY);
 expectEqual("free model", FREE_MODEL_ID, WORKER_FREE_MODEL_ID);
 expectEqual("pro primary model", PRO_PRIMARY_MODEL_ID, WORKER_PRO_PRIMARY_MODEL_ID);
-expectEqual("pro volume model", PRO_VOLUME_MODEL_ID, WORKER_PRO_VOLUME_MODEL_ID);
-expectEqual("pro boardroom model", PRO_BOARDROOM_MODEL_ID, WORKER_PRO_BOARDROOM_MODEL_ID);
-expectEqual("pro model caps", PRO_MODEL_CAPS, WORKER_PRO_MODEL_CAPS);
 expectEqual("Plaid institution limits", parseObjectLiteral(plaidConfigSource, "PLAID_INSTITUTION_LIMITS"), INSTITUTION_LIMITS);
 
 if (!/const\s+BUILD_GATING_OVERRIDE\s*=\s*null;/.test(gatingSource)) {

@@ -1,4 +1,4 @@
-import { getQuotaWindow } from "./quota.js";
+import { UTILITY_CHATS_PER_DAY, getQuotaWindow, getUtilityQuotaWindow } from "./quota.js";
 import { loadAiUsageDailyTotalsForUser } from "./usageRoi.js";
 
 const AI_DAILY_TOKEN_CAPS = {
@@ -123,6 +123,11 @@ function parseRateLimitMultiplier(env, key, fallback) {
   return Number.isFinite(raw) && raw > 0 ? raw : fallback;
 }
 
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
 function getSecondaryLimit(baseLimit, multiplier, minimumExtra = 1) {
   if (!Number.isFinite(baseLimit)) return Number.MAX_SAFE_INTEGER;
   return Math.max(baseLimit + minimumExtra, Math.ceil(baseLimit * multiplier));
@@ -163,9 +168,25 @@ async function peekNamedRateLimit({ key, periodKey, limit, resetAt, env }) {
   };
 }
 
-export async function peekSecondaryAuditRateLimits({ request, clientDeviceId, tier, isChat, env }) {
-  const { limit, periodKey, resetAt } = getQuotaWindow(tier, isChat);
-  const type = isChat ? "chat" : "audit";
+export async function peekUtilityRateLimit(deviceId, tier, env) {
+  const limit = parsePositiveInteger(env?.UTILITY_DAILY_LIMIT, UTILITY_CHATS_PER_DAY);
+  const { periodKey, resetAt } = getUtilityQuotaWindow(new Date(), limit);
+  const identityKey = sanitizeRateLimitKeyPart(deviceId, "unknown");
+  return peekNamedRateLimit({
+    key: `${tier}-${identityKey}-utility`,
+    periodKey,
+    limit,
+    resetAt,
+    env,
+  });
+}
+
+export async function peekSecondaryAuditRateLimits({ request, clientDeviceId, tier, isChat, isUtility = false, env }) {
+  const utilityLimit = parsePositiveInteger(env?.UTILITY_DAILY_LIMIT, UTILITY_CHATS_PER_DAY);
+  const { limit, periodKey, resetAt } = isUtility
+    ? getUtilityQuotaWindow(new Date(), utilityLimit)
+    : getQuotaWindow(tier, isChat);
+  const type = isUtility ? "utility" : isChat ? "chat" : "audit";
   const deviceKey = sanitizeRateLimitKeyPart(clientDeviceId, "unknown-device");
   const ipKey = sanitizeRateLimitKeyPart(readClientIp(request), "unknown-ip");
   const deviceLimit = getConfiguredSecondaryLimit(

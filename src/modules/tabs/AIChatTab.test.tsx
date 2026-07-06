@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
   online: true,
   privacyMode: false,
   persistMessages: vi.fn(),
-  quota: { allowed: true, remaining: 5, limit: 5, used: 0, modelId: "gpt-5-mini" },
+  quota: { allowed: true, remaining: 5, limit: 5, used: 0, modelId: "gpt-5.4-mini" },
   registerChatStreamAbort: vi.fn(),
   setAiModel: vi.fn(),
   setShowAiConsent: vi.fn(),
@@ -80,7 +80,7 @@ vi.mock("../contexts/SettingsContext.js", () => ({
   useSettings: () => ({
     apiKey: "test-key",
     aiProvider: "openai",
-    aiModel: "gpt-5-mini",
+    aiModel: "gpt-5.4-mini",
     financialConfig: { defaultAPR: 24.99, customValuations: {} },
     persona: "pragmatic",
     personalRules: "",
@@ -308,7 +308,7 @@ beforeEach(() => {
   mocks.online = true;
   mocks.privacyMode = false;
   mocks.persistMessages.mockClear();
-  mocks.quota = { allowed: true, remaining: 5, limit: 5, used: 0, modelId: "gpt-5-mini" };
+  mocks.quota = { allowed: true, remaining: 5, limit: 5, used: 0, modelId: "gpt-5.4-mini" };
   mocks.registerChatStreamAbort.mockClear();
   mocks.setAiModel.mockClear();
   mocks.setShowAiConsent.mockClear();
@@ -425,7 +425,7 @@ describe("AIChatTab component wiring", () => {
   });
 
   it("blocks sends when quota is exhausted", async () => {
-    mocks.quota = { allowed: false, remaining: 0, limit: 1, used: 1, modelId: "gpt-5-mini" };
+    mocks.quota = { allowed: false, remaining: 0, limit: 1, used: 1, modelId: "gpt-5.4-mini" };
     renderChat();
     await flush();
 
