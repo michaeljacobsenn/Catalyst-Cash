@@ -11,8 +11,8 @@ interface ProBannerProps {
 }
 
 const PRO_BANNER_DISPLAY_BENEFITS = [
-  { icon: Activity, text: "20 audits/mo" },
-  { icon: MessageCircle, text: "30 chats/day" },
+  { icon: Activity, text: "30 audits/mo" },
+  { icon: MessageCircle, text: "20 chats/day" },
   { icon: Database, text: "Full archive" },
 ];
 

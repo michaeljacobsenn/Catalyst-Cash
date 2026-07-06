@@ -7,8 +7,6 @@ import {
 import {
   FREE_MODEL_ID,
   canonicalizeModelId,
-  getModelQuotaWindow,
-  getAuditModelQuotaWindow,
 } from "../lib/quota.js";
 import { buildHeaders } from "../lib/http.js";
 import {
@@ -17,6 +15,7 @@ import {
   isProductionRuntime,
   peekRateLimit,
   peekSecondaryAuditRateLimits,
+  peekUtilityRateLimit,
   reserveRateLimitSet,
   sanitizeRateLimitKeyPart,
 } from "../lib/aiQuota.js";
@@ -53,7 +52,6 @@ import {
 import {
   buildUsage,
   captureStreamAuditLog,
-  countUsefulMonthlyAuditLogsByModel,
   generateAuditLogId,
   insertAuditLogRow,
   stripThoughtProcess,
@@ -75,6 +73,7 @@ import {
   normalizeAuditRequestType,
 } from "../lib/auditPrompting.js";
 import { coerceStructuredJsonResult } from "../lib/auditStructuredJson.js";
+import { forwardToAmplitude } from "../lib/amplitude.js";
 
 function getRequestedStructuredAuditModel(model, tier) {
   const requestedModel = canonicalizeModelId(model || "");
@@ -84,39 +83,6 @@ function getRequestedStructuredAuditModel(model, tier) {
   // central tier allowlist so a requested structured audit can only use a
   // model already approved for billing and quality.
   return isModelAllowedForTier(requestedModel, tier) ? requestedModel : null;
-}
-
-async function countUsefulAuditModelUsage(env, { userId, model }) {
-  try {
-    const count = await countUsefulMonthlyAuditLogsByModel(env.DB, { userId, model });
-    return Number.isFinite(count) ? count : null;
-  } catch (error) {
-    workerLog(env, "warn", "audit-model-quota", "Failed to read useful audit model usage from audit log.", {
-      model,
-      error: redactForWorkerLogs(error),
-    });
-    return null;
-  }
-}
-
-async function reserveDurableQuota(env, { key, periodKey, limit }) {
-  if (!env.RATE_LIMITER) {
-    return { allowed: true, count: 0, remaining: Number.MAX_SAFE_INTEGER };
-  }
-  const id = env.RATE_LIMITER.idFromName(key);
-  const stub = env.RATE_LIMITER.get(id);
-  const url = new URL("http://internal/");
-  url.searchParams.set("periodKey", periodKey);
-  url.searchParams.set("reserve", "true");
-  url.searchParams.set("limit", String(limit));
-  const response = await stub.fetch(url.toString());
-  const payload = await response.json();
-  const count = Number(payload?.count || 0);
-  return {
-    allowed: payload?.allowed !== false && count <= limit,
-    count,
-    remaining: Math.max(0, limit - count),
-  };
 }
 
 function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
@@ -134,6 +100,36 @@ function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {
         ...tierHeaders,
       }),
     }
+  );
+}
+
+const UTILITY_CATEGORIZATION_VARIANTS = new Set(["location-categorization", "batch-categorization"]);
+
+function isUtilityCategorizationContext(context = {}, resolvedType = "") {
+  return resolvedType === "chat" && UTILITY_CATEGORIZATION_VARIANTS.has(String(context?.variant || ""));
+}
+
+function emitAiUsageTelemetry({ env, ctx, request, event, tier, model, variant, structured }) {
+  const context = {
+    tier,
+    environment: isProductionRuntime(env) ? "production" : "development",
+    is_internal: !isProductionRuntime(env),
+  };
+  if (model) context.model = model;
+  if (variant) context.variant = variant;
+  if (structured !== undefined) context.structured = Boolean(structured);
+
+  forwardToAmplitude(
+    env,
+    ctx,
+    {
+      event,
+      type: "funnel",
+      deviceId: String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100),
+      timestamp: new Date().toISOString(),
+      context,
+    },
+    workerLog
   );
 }
 
@@ -201,7 +197,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       ? `actor:${requestActor.actorId}`
       : clientDeviceId;
     const auditUserId = requestActor?.actorId || clientDeviceId;
-    const auditModelUsageUserId = requestActor?.actorId || rawClientDeviceId || null;
     if (unlimitedActorBypass) {
       logUnlimitedActorBypass(workerLog, env, {
         actorId: requestActor.actorId,
@@ -213,12 +208,29 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         bypassedLimits: [
           "primary-audit-chat-quota",
           "secondary-device-ip-rate-limits",
-          "per-model-chat-cap",
-          "per-model-audit-cap",
           "daily-ai-token-cap",
         ],
       });
     }
+
+    const { snapshot, systemPrompt: rawSystemPrompt, context, type, history, model, stream, provider, responseFormat } = body;
+    const resolvedType = normalizeAuditRequestType(type, isChat ? "chat" : "audit");
+
+    if (!resolvedType) {
+      return new Response(JSON.stringify({ error: "Invalid audit request type" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+      });
+    }
+
+    const normalizedContext = normalizeAuditContext(context || {}, resolvedType);
+    if (!normalizedContext.ok) {
+      return new Response(JSON.stringify({ error: normalizedContext.error }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+      });
+    }
+    const isUtilityCategorization = isUtilityCategorizationContext(normalizedContext.context, resolvedType);
 
     const rateResult = quotaBypass
       ? {
@@ -227,12 +239,14 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           limit: Number.MAX_SAFE_INTEGER,
           retryAfter: 0,
           count: 0,
-          key: `${testingBypass ? "testing" : "unlimited"}-${sanitizeRateLimitKeyPart(quotaIdentity)}-${isChat ? "chat" : "audit"}`,
+          key: `${testingBypass ? "testing" : "unlimited"}-${sanitizeRateLimitKeyPart(quotaIdentity)}-${isUtilityCategorization ? "utility" : isChat ? "chat" : "audit"}`,
           periodKey: testingBypass ? "testing" : "unlimited",
         }
-      : await peekRateLimit(quotaIdentity, subscriptionTier, isChat, env);
+      : isUtilityCategorization
+        ? await peekUtilityRateLimit(quotaIdentity, subscriptionTier, env)
+        : await peekRateLimit(quotaIdentity, subscriptionTier, isChat, env);
     if (!quotaBypass && !rateResult.allowed) {
-      const limitName = isChat ? "chats" : "audits";
+      const limitName = isUtilityCategorization ? "utility categorization requests" : isChat ? "chats" : "audits";
       return new Response(
         JSON.stringify({
           error: `Rate limit exceeded. Maximum ${rateResult.limit} ${limitName} for your current plan window.`,
@@ -257,6 +271,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           clientDeviceId,
           tier: subscriptionTier,
           isChat,
+          isUtility: isUtilityCategorization,
           env,
         });
     const blockedSecondaryRate = secondaryRateResults.find((result) => !result.allowed);
@@ -278,117 +293,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           }),
         }
       );
-    }
-
-    const requestedProviderForQuota = body.provider || "openai";
-    const isStructuredAuditForQuota = !isChat && (body.responseFormat || "json") !== "text";
-    const configuredStructuredAuditModel =
-      subscriptionTier === "pro" && isStructuredAuditForQuota
-        ? getAuditStructuredModel(env, subscriptionTier)
-        : null;
-    const requestedStructuredAuditModel =
-      subscriptionTier === "pro" && isStructuredAuditForQuota
-        ? getRequestedStructuredAuditModel(body.model, subscriptionTier)
-        : null;
-    const selectedStructuredAuditModel = requestedStructuredAuditModel || configuredStructuredAuditModel;
-    let requestedModelForQuota =
-      subscriptionTier === "pro"
-        ? (isStructuredAuditForQuota
-            ? selectedStructuredAuditModel
-            : canonicalizeModelId(body.model || getDefaultModelForTier(requestedProviderForQuota, subscriptionTier, env)))
-        : FREE_MODEL_ID;
-
-    // ─── Per-Model Rate Limit (Pro only) ──────────────────
-    const modelQuota = !quotaBypass && isChat ? getModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
-    if (modelQuota) {
-      const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
-      const modelId = env.RATE_LIMITER?.idFromName(modelLimitName);
-      if (modelId) {
-        const modelStub = env.RATE_LIMITER.get(modelId);
-        const modelRes = await modelStub.fetch(`http://internal/?periodKey=${encodeURIComponent(modelQuota.periodKey)}&commit=false`);
-        const { count: modelCount } = await modelRes.json();
-        if (modelCount >= modelQuota.limit) {
-          const modelRetryAfter = Math.max(1, Math.ceil((modelQuota.resetAt.getTime() - Date.now()) / 1000));
-          return new Response(
-            JSON.stringify({
-              error: `Daily ${modelQuota.modelId} limit reached (${modelQuota.limit}/day). Try a different AI model.`,
-              modelCapReached: modelQuota.modelId,
-              retryAfter: modelRetryAfter,
-            }),
-            {
-              status: 429,
-              headers: buildHeaders(cors, {
-                "Content-Type": "application/json",
-                "Retry-After": String(modelRetryAfter),
-                ...tierHeaders,
-              }),
-            }
-          );
-        }
-      }
-    }
-
-    // ─── Per-Model Audit Rate Limit (Pro only) ───────────────
-    const auditModelQuota = !quotaBypass && !isChat ? getAuditModelQuotaWindow(subscriptionTier, requestedModelForQuota) : null;
-    let auditModelCountForReservation = 0;
-    if (auditModelQuota) {
-      const auditModelCount = await countUsefulAuditModelUsage(env, {
-        userId: auditModelUsageUserId,
-        model: auditModelQuota.modelId,
-      });
-      if (!Number.isFinite(auditModelCount)) {
-        const auditModelRetryAfter = 60;
-        workerLog(env, "warn", "audit-model-quota", "Blocking capped audit model because usage could not be determined.", {
-          model: auditModelQuota.modelId,
-          hasAuditUsageUserId: Boolean(auditModelUsageUserId),
-          hasDb: Boolean(env.DB),
-        });
-        return new Response(
-          JSON.stringify({
-            error: "audit_model_quota_unavailable",
-            message: "Audit model usage could not be verified. Please retry shortly.",
-            auditModelQuotaUnavailable: auditModelQuota.modelId,
-            retryAfter: auditModelRetryAfter,
-          }),
-          {
-            status: 503,
-            headers: buildHeaders(cors, {
-              "Content-Type": "application/json",
-              "Retry-After": String(auditModelRetryAfter),
-              ...tierHeaders,
-            }),
-          }
-        );
-      }
-      auditModelCountForReservation = auditModelCount;
-      if (auditModelCount >= auditModelQuota.limit) {
-        const auditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
-        return new Response(
-          JSON.stringify({
-            error: `Monthly ${auditModelQuota.modelId} audit limit reached (${auditModelQuota.limit}/mo). Switch AI model or wait until next month.`,
-            auditModelCapReached: auditModelQuota.modelId,
-            retryAfter: auditModelRetryAfter,
-          }),
-          {
-            status: 429,
-            headers: buildHeaders(cors, {
-              "Content-Type": "application/json",
-              "Retry-After": String(auditModelRetryAfter),
-              ...tierHeaders,
-            }),
-          }
-        );
-      }
-    }
-
-    const { snapshot, systemPrompt: rawSystemPrompt, context, type, history, model, stream, provider, responseFormat } = body;
-    const resolvedType = normalizeAuditRequestType(type, isChat ? "chat" : "audit");
-
-    if (!resolvedType) {
-      return new Response(JSON.stringify({ error: "Invalid audit request type" }), {
-        status: 400,
-        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
-      });
     }
 
     const rawClientSystemPrompt = typeof rawSystemPrompt === "string" ? rawSystemPrompt : "";
@@ -423,9 +327,18 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       });
     }
     const isStructuredAuditRequest = resolvedType !== "chat" && (responseFormat || "json") !== "text";
+    const configuredStructuredAuditModel =
+      subscriptionTier === "pro" && isStructuredAuditRequest
+        ? getAuditStructuredModel(env, subscriptionTier)
+        : null;
+    const requestedStructuredAuditModel =
+      subscriptionTier === "pro" && isStructuredAuditRequest
+        ? getRequestedStructuredAuditModel(model, subscriptionTier)
+        : null;
+    const selectedStructuredAuditModel = requestedStructuredAuditModel || configuredStructuredAuditModel;
     let selectedProvider = requestedProvider;
     const explicitlyRequestedModel = model ? canonicalizeModelId(model) : null;
-    if (subscriptionTier === "pro" && explicitlyRequestedModel && !isModelAllowedForTier(explicitlyRequestedModel, subscriptionTier)) {
+    if (!isUtilityCategorization && subscriptionTier === "pro" && explicitlyRequestedModel && !isModelAllowedForTier(explicitlyRequestedModel, subscriptionTier)) {
       return new Response(
         JSON.stringify({
           error: `Model ${explicitlyRequestedModel} is not currently available.`,
@@ -441,17 +354,19 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         }
       );
     }
-    let resolvedModel = isStructuredAuditRequest
-      ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
-      : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
-    if (resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
+    let resolvedModel = isUtilityCategorization
+      ? FREE_MODEL_ID
+      : isStructuredAuditRequest
+        ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
+        : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
+    if (isUtilityCategorization || resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";
     }
     if (subscriptionTier !== "pro") {
       selectedProvider = "openai";
       resolvedModel = FREE_MODEL_ID;
     }
-    if (!isModelAllowedForTier(resolvedModel, subscriptionTier)) {
+    if (!isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier)) {
       return new Response(
         JSON.stringify({
           error:
@@ -483,14 +398,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
         }
       );
-    }
-
-    const normalizedContext = normalizeAuditContext(context || {}, resolvedType);
-    if (!normalizedContext.ok) {
-      return new Response(JSON.stringify({ error: normalizedContext.error }), {
-        status: 400,
-        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
-      });
     }
 
     let effectiveContext = normalizedContext.context;
@@ -638,45 +545,6 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       });
     }
 
-    if (modelQuota && env.RATE_LIMITER) {
-      const modelLimitName = `${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-chat-${modelQuota.modelId}`;
-      const modelReservation = await reserveDurableQuota(env, {
-        key: modelLimitName,
-        periodKey: modelQuota.periodKey,
-        limit: modelQuota.limit,
-      });
-      if (!modelReservation.allowed) {
-        const modelRetryAfter = Math.max(1, Math.ceil((modelQuota.resetAt.getTime() - Date.now()) / 1000));
-        return quotaExceededResponse({
-          cors,
-          tierHeaders,
-          error: `Daily ${modelQuota.modelId} limit reached (${modelQuota.limit}/day). Try a different AI model.`,
-          retryAfter: modelRetryAfter,
-          extra: { modelCapReached: modelQuota.modelId },
-        });
-      }
-    }
-
-    if (auditModelQuota && env.RATE_LIMITER) {
-      const auditModelLimitName = `audit-model-reservation-${subscriptionTier}-${sanitizeRateLimitKeyPart(quotaIdentity)}-${auditModelQuota.modelId}`;
-      const remainingAuditModelLimit = Math.max(0, auditModelQuota.limit - auditModelCountForReservation);
-      const auditModelReservation = await reserveDurableQuota(env, {
-        key: auditModelLimitName,
-        periodKey: auditModelQuota.periodKey,
-        limit: remainingAuditModelLimit,
-      });
-      if (!auditModelReservation.allowed) {
-        const auditModelRetryAfter = Math.max(1, Math.ceil((auditModelQuota.resetAt.getTime() - Date.now()) / 1000));
-        return quotaExceededResponse({
-          cors,
-          tierHeaders,
-          error: `Monthly ${auditModelQuota.modelId} audit limit reached (${auditModelQuota.limit}/mo). Switch AI model or wait until next month.`,
-          retryAfter: auditModelRetryAfter,
-          extra: { auditModelCapReached: auditModelQuota.modelId },
-        });
-      }
-    }
-
     // ─── Execute Provider Call ─────────────────────────────
     try {
       // Structured audits should not stream. The app parses them as strict JSON,
@@ -720,6 +588,16 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           promptTokens: budgetedRequest.estimatedTokens,
           completionTokens: 0,
           success: true,
+        });
+        emitAiUsageTelemetry({
+          env,
+          ctx,
+          request,
+          event: isUtilityCategorization ? "utility_categorization_used" : resolvedType === "chat" ? "chat_sent" : "audit_run",
+          tier: subscriptionTier,
+          model: isUtilityCategorization ? null : resolvedModel,
+          variant: resolvedType === "chat" ? effectiveContext?.variant || "default" : undefined,
+          structured: resolvedType === "chat" ? undefined : isStructuredAuditRequest,
         });
 
         return new Response(result.body, {
@@ -892,6 +770,16 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         confidence: hitDegradedFallback ? "low" : "medium",
         driftWarning: false,
         driftDetails: [],
+      });
+      emitAiUsageTelemetry({
+        env,
+        ctx,
+        request,
+        event: isUtilityCategorization ? "utility_categorization_used" : resolvedType === "chat" ? "chat_sent" : "audit_run",
+        tier: subscriptionTier,
+        model: isUtilityCategorization ? null : resolvedModel,
+        variant: resolvedType === "chat" ? effectiveContext?.variant || "default" : undefined,
+        structured: resolvedType === "chat" ? undefined : isStructuredAuditRequest,
       });
 
       if (shouldStream) {

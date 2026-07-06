@@ -9,9 +9,7 @@ import {
 } from "./aiRouting.js";
 import {
   FREE_MODEL_ID,
-  PRO_BOARDROOM_MODEL_ID,
   PRO_PRIMARY_MODEL_ID,
-  PRO_VOLUME_MODEL_ID,
 } from "./quota.js";
 
 describe("AI routing helpers", () => {
@@ -19,16 +17,16 @@ describe("AI routing helpers", () => {
     const env = {
       AI_ROUTING_JSON: JSON.stringify({
         aiRouting: {
-          proDefaultModel: PRO_VOLUME_MODEL_ID,
-          structuredAuditModel: PRO_BOARDROOM_MODEL_ID,
+          proDefaultModel: "gpt-4.1",
+          structuredAuditModel: "o3",
         },
       }),
       PRO_MODEL_ID: "retired-model",
       AUDIT_MODEL: "retired-audit-model",
     };
 
-    expect(getDefaultModelForTier("openai", "pro", env)).toBe(PRO_VOLUME_MODEL_ID);
-    expect(getAuditStructuredModel(env, "pro")).toBe(PRO_BOARDROOM_MODEL_ID);
+    expect(getDefaultModelForTier("openai", "pro", env)).toBe(PRO_PRIMARY_MODEL_ID);
+    expect(getAuditStructuredModel(env, "pro")).toBe(PRO_PRIMARY_MODEL_ID);
     expect(getDefaultModelForTier("openai", "free", env)).toBe(FREE_MODEL_ID);
     expect(isModelAllowedForTier(PRO_PRIMARY_MODEL_ID, "pro")).toBe(true);
     expect(isModelAllowedForTier("retired-model", "pro")).toBe(false);

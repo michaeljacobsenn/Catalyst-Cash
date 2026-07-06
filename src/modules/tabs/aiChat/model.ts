@@ -1,4 +1,4 @@
-import { getModelDisplayName, getOperationalFallbackModels, normalizeModelId } from "../../providers.js";
+import { DEFAULT_PRO_MODEL_ID, getModelDisplayName, getOperationalFallbackModels, normalizeModelId } from "../../providers.js";
 
 export type ChatFeedbackVerdict = "helpful" | "needs-work";
 export type ChatFeedbackReason = "too_generic" | "wrong_math" | "too_long" | "missed_context";
@@ -177,7 +177,7 @@ export function buildChatFeedbackProfile(
 }
 
 export function getEffectiveChatModel(aiModel: string): string {
-  return normalizeModelId(aiModel || "gpt-5-mini");
+  return normalizeModelId(aiModel || DEFAULT_PRO_MODEL_ID);
 }
 
 export function getChatModelDisplayName(aiModel: string): string {

@@ -14,7 +14,7 @@ function makeRouteOptions(request) {
     env: { GATING_MODE: "live", MIN_VERSION: "2.0.0" },
     cors: {},
     buildHeaders,
-    DEFAULTS: { openai: "gpt-5-nano" },
+    DEFAULTS: { openai: "gpt-5.4-mini" },
     getWorkerGatingMode: () => "live",
     resolveAuthenticatedActor: async () => null,
     resolveVerifiedRevenueCatAppUserId: async () => null,

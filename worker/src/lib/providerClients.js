@@ -8,7 +8,7 @@ export const VALID_PROVIDERS = ["gemini", "openai", "claude", "anthropic"];
 
 export const DEFAULTS = {
   gemini: "gemini-2.5-flash",
-  openai: "gpt-5-mini",
+  openai: "gpt-5.4-mini",
   claude: "claude-haiku-4-5",
   anthropic: "claude-haiku-4-5",
 };
@@ -18,9 +18,9 @@ function isReasoningModel(model = "") {
   return normalized.startsWith("o") || normalized.startsWith("gpt-5");
 }
 
-function isPre51Gpt5Model(model = "") {
+function supportsLowReasoningEffort(model = "") {
   const normalized = String(model || "").toLowerCase();
-  return normalized.startsWith("gpt-5") && !normalized.startsWith("gpt-5.1");
+  return normalized.startsWith("gpt-5");
 }
 
 function resolveOutputBudget(provider, model, responseFormat) {
@@ -31,9 +31,8 @@ function resolveOutputBudget(provider, model, responseFormat) {
   if (structured) {
     if (provider === "openai") {
       if (!reasoning) return 3000;
-      if (normalizedModel === "gpt-5-nano") return 6500;
-      if (normalizedModel === "gpt-5-mini") return 9000;
-      if (normalizedModel.startsWith("gpt-5.1")) return 9000;
+      if (normalizedModel === "gpt-5.4-nano") return 6500;
+      if (normalizedModel === "gpt-5.4-mini") return 9000;
       return 9000;
     }
     if (provider === "gemini") return 2800;
@@ -42,9 +41,8 @@ function resolveOutputBudget(provider, model, responseFormat) {
 
   if (provider === "openai") {
     if (!reasoning) return 1100;
-    if (normalizedModel === "gpt-5-nano") return 3200;
-    if (normalizedModel === "gpt-5-mini") return 3600;
-    if (normalizedModel.startsWith("gpt-5.1")) return 2200;
+    if (normalizedModel === "gpt-5.4-nano") return 3200;
+    if (normalizedModel === "gpt-5.4-mini") return 3600;
     return 3600;
   }
   if (provider === "gemini") return 1000;
@@ -158,7 +156,7 @@ export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, mode
 
   if (isReasoning) {
     body.max_completion_tokens = maxOutputTokens;
-    if (isPre51Gpt5Model(m)) {
+    if (supportsLowReasoningEffort(m)) {
       body.reasoning_effort = "low";
     }
     if (stream) body.stream_options = { include_usage: true };

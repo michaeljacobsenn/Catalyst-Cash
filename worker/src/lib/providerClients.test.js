@@ -42,7 +42,7 @@ describe("provider structured output contracts", () => {
       snapshot: "Skolnik's Route 22",
       systemPrompt: "Classify the merchant.",
       history: [],
-      model: "gpt-5-nano",
+      model: "gpt-5.4-nano",
       stream: false,
       responseFormat: "json",
       structuredOutputVariant: "location-categorization",
@@ -74,7 +74,7 @@ describe("provider structured output contracts", () => {
       snapshot: "financial snapshot",
       systemPrompt: "Build an audit.",
       history: [],
-      model: "gpt-5-mini",
+      model: "gpt-5.4-mini",
       stream: false,
       responseFormat: "json",
     });

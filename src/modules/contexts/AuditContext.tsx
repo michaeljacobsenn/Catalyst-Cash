@@ -1037,31 +1037,6 @@ export function AuditProvider({ children }: AuditProviderProps) {
           }
         }
       } catch (submitError: unknown) {
-        // ── Per-model audit cap auto-switch (Pro only) ──
-        const auditModelCap = (submitError as Record<string, unknown>)?.auditModelCapReached;
-        if (auditModelCap && typeof auditModelCap === "string") {
-          const AUDIT_FALLBACK: Record<string, string> = {
-            "gpt-5-mini": "gpt-5-nano",
-            "gpt-5-nano": "gpt-5-mini",
-            "gpt-5.1": "gpt-5-mini",
-          };
-          const nextModel = AUDIT_FALLBACK[auditModelCap];
-          const modelNames: Record<string, string> = {
-            "gpt-5-nano": "Catalyst AI",
-            "gpt-5-mini": "Catalyst AI CFO",
-            "gpt-5.1": "Catalyst AI Boardroom",
-          };
-          if (nextModel) {
-            (setAiModel as (m: string) => void)(nextModel);
-            setError(`Monthly ${modelNames[auditModelCap] || auditModelCap} audit limit reached. Switched to ${modelNames[nextModel] || nextModel}. Run your audit again.`);
-            haptic.error();
-            // Stay on input — user just needs to tap Run Audit again
-            setLoading(false);
-            if (timerRef.current) clearInterval(timerRef.current);
-            return;
-          }
-        }
-
         const failure = toUserFacingRequestError(submitError, { context: "audit" });
         const isBackgroundAbort = auditAbortReasonRef.current === "background-pause";
         const isAbort = isBackgroundAbort || auditAbortReasonRef.current === "user-cancelled" || isLikelyAbortError(submitError);

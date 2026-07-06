@@ -153,7 +153,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                   compact
                   onUpgrade={() => setShowPaywall(true)}
                   label="Weekly Briefing Pro"
-                  sublabel="20 audits/month, broader coverage, and a deeper retained archive"
+                  sublabel="30 audits/month, broader coverage, and a deeper retained archive"
                 />
               </EmptyStateProBannerFrame>
             )}

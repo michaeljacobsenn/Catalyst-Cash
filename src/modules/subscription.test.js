@@ -58,7 +58,7 @@ import {
   SUBSCRIPTION_STATE_CHANGED_EVENT,
   getUsageWindowKeys,
 } from "./subscription.js";
-import { AUDIT_HISTORY_RETENTION_LIMIT, FREE_HISTORY_LIMIT, PRO_MODEL_CAPS } from "./planCatalog.js";
+import { AUDIT_HISTORY_RETENTION_LIMIT, FREE_HISTORY_LIMIT, PRO_DAILY_CHAT_CAP } from "./planCatalog.js";
 
 // ── Helper: clear mock store between tests ────────────────────
 beforeEach(() => {
@@ -81,17 +81,15 @@ describe("Tier Definitions", () => {
     expect(TIERS.free.auditsPerWeek).toBe(2);
     expect(TIERS.free.marketRefreshMs).toBe(60 * 60 * 1000); // 60 min
     expect(TIERS.free.historyLimit).toBe(FREE_HISTORY_LIMIT);
-    expect(TIERS.free.models).toEqual(["gpt-5-nano"]);
+    expect(TIERS.free.models).toEqual(["gpt-5.4-nano"]);
   });
 
   it("pro tier has paid access with a 500-entry audit archive", () => {
     expect(TIERS.pro.auditsPerWeek).toBe(Infinity);
     expect(TIERS.pro.marketRefreshMs).toBe(5 * 60 * 1000); // 5 min
     expect(TIERS.pro.historyLimit).toBe(AUDIT_HISTORY_RETENTION_LIMIT);
-    expect(TIERS.pro.models).toContain("gpt-5-nano");
-    expect(TIERS.pro.models).toContain("gpt-5-mini");
-    expect(TIERS.pro.models).toContain("gpt-5.1");
-    expect(TIERS.pro.models).toHaveLength(3);
+    expect(TIERS.pro.chatMessagesPerDay).toBe(PRO_DAILY_CHAT_CAP);
+    expect(TIERS.pro.models).toEqual(["gpt-5.4-mini"]);
   });
 });
 
@@ -193,71 +191,39 @@ describe('Model Gating (launch mode "live")', () => {
     __setGatingModeForTests("live");
   });
 
-  it("normalizeModelForTier keeps free users on nano and defaults Pro to GPT-5 mini", () => {
-    expect(normalizeModelForTier("free", "gpt-5-mini", "backend")).toBe("gpt-5-nano");
-    expect(normalizeModelForTier("free", null, "backend")).toBe("gpt-5-nano");
-    expect(normalizeModelForTier("pro", null, "backend")).toBe("gpt-5-mini");
+  it("normalizeModelForTier keeps free users on nano and defaults Pro to GPT-5.4 mini", () => {
+    expect(normalizeModelForTier("free", "gpt-5.4-mini", "backend")).toBe("gpt-5.4-nano");
+    expect(normalizeModelForTier("free", null, "backend")).toBe("gpt-5.4-nano");
+    expect(normalizeModelForTier("pro", null, "backend")).toBe("gpt-5.4-mini");
   });
 
   it("unpaid users can access only the free model", async () => {
-    expect(await isModelAvailable("gpt-5-nano")).toBe(true);
-    expect(await isModelAvailable("gpt-5-mini")).toBe(false);
-    expect(await isModelAvailable("gpt-5.1")).toBe(false);
+    expect(await isModelAvailable("gpt-5.4-nano")).toBe(true);
+    expect(await isModelAvailable("gpt-5.4-mini")).toBe(false);
   });
 
-  it("pro user can access the curated premium lineup", async () => {
+  it("pro user can access the single premium model", async () => {
     await activatePro(IAP_PRODUCTS.monthly, 30);
-    expect(await isModelAvailable("gpt-5-nano")).toBe(true);
-    expect(await isModelAvailable("gpt-5-mini")).toBe(true);
-    expect(await isModelAvailable("gpt-5.1")).toBe(true);
+    expect(await isModelAvailable("gpt-5.4-nano")).toBe(false);
+    expect(await isModelAvailable("gpt-5.4-mini")).toBe(true);
   });
 
-  it("reports every alternate Pro chat model with remaining capacity", async () => {
+  it("enforces the flat Pro chat cap without per-model alternates", async () => {
     await activatePro(IAP_PRODUCTS.monthly, 30);
 
-    for (let index = 0; index < 15; index += 1) {
-      await recordChatUsage("gpt-5-mini");
+    for (let index = 0; index < PRO_DAILY_CHAT_CAP; index += 1) {
+      await recordChatUsage("gpt-5.4-mini");
     }
-
-    const quota = await checkChatQuota("gpt-5-mini");
-
-    expect(quota.allowed).toBe(false);
-    expect(quota.remaining).toBe(0);
-    expect(quota.dailyCapReached).toBeUndefined();
-    expect(quota.alternateModels).toEqual([
-      { modelId: "gpt-5-nano", remaining: 15, limit: 15 },
-      { modelId: "gpt-5.1", remaining: 5, limit: 5 },
-    ]);
-  });
-
-  it("recovers per-model Pro chat counters from native secure storage after local state loss", async () => {
-    __setGatingModeForTests("live");
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-30T12:00:00.000Z"));
-    await activatePro(IAP_PRODUCTS.monthly, 30, {
-      purchaseDate: "2026-04-15T09:30:00.000Z",
-      expiresAt: "2026-05-15T09:30:00.000Z",
-    });
-
-    for (let index = 0; index < PRO_MODEL_CAPS["gpt-5-mini"]; index += 1) {
-      await recordChatUsage("gpt-5-mini");
-    }
-
-    delete mockStore["subscription-state"];
-    __resetSubscriptionCachesForTests();
-    await activatePro(IAP_PRODUCTS.monthly, 30, {
-      purchaseDate: "2026-04-15T09:30:00.000Z",
-      expiresAt: "2026-05-15T09:30:00.000Z",
-    });
 
     const state = await getSubscriptionState();
-    const quota = await checkChatQuota("gpt-5-mini");
+    const quota = await checkChatQuota("gpt-5.4-mini");
 
-    expect(state.chatMessagesToday).toBe(PRO_MODEL_CAPS["gpt-5-mini"]);
-    expect(state.chatMessagesByModel["gpt-5-mini"]).toBe(PRO_MODEL_CAPS["gpt-5-mini"]);
+    expect(state.chatMessagesToday).toBe(PRO_DAILY_CHAT_CAP);
+    expect(state.chatMessagesByModel).toBeUndefined();
     expect(quota.allowed).toBe(false);
     expect(quota.remaining).toBe(0);
-    expect(quota.dailyCapReached).toBeUndefined();
+    expect(quota.dailyCapReached).toBe(true);
+    expect(quota.alternateModels).toBeUndefined();
   });
 });
 
@@ -275,7 +241,7 @@ describe("Subscription State", () => {
     mockStore["subscription-state"] = "corrupted";
     const state = await getSubscriptionState();
     expect(state.tier).toBe("free");
-    expect(state.chatMessagesByModel).toEqual({});
+    expect(state.chatMessagesByModel).toBeUndefined();
   });
 
   it("activatePro sets tier and expiration", async () => {
@@ -429,13 +395,13 @@ describe("Subscription State", () => {
     expect(state.tier).toBe("free");
   });
 
-  it("resets malformed per-model chat usage maps", async () => {
+  it("drops legacy per-model chat usage maps from persisted state", async () => {
     mockStore["subscription-state"] = {
       tier: "pro",
       chatMessagesByModel: ["bad-shape"],
     };
     const state = await getSubscriptionState();
-    expect(state.chatMessagesByModel).toEqual({});
+    expect(state.chatMessagesByModel).toBeUndefined();
   });
 
   it("uses UTC day, week, and month windows to match the backend", () => {

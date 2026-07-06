@@ -15,9 +15,8 @@ const TESTING_SECRET = String(
 ).trim();
 
 const MODELS = [
-  { id: "gpt-5-nano", provider: "openai", label: "Catalyst AI" },
-  { id: "gpt-5-mini", provider: "openai", label: "Catalyst AI CFO" },
-  { id: "gpt-5.1", provider: "openai", label: "Catalyst AI Boardroom" },
+  { id: "gpt-5.4-nano", provider: "openai", label: "Catalyst AI" },
+  { id: "gpt-5.4-mini", provider: "openai", label: "Catalyst AI CFO" },
 ];
 
 const CHAT_EVALUATION_PROMPTS = [

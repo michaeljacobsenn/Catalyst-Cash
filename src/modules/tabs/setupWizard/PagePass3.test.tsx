@@ -86,7 +86,6 @@ vi.mock("./shared.js", () => ({
       models: [
         { id: "gpt-free", name: "Catalyst AI", tier: "free", note: "Free model" },
         { id: "gpt-cfo", name: "Catalyst AI CFO", tier: "pro", note: "Pro model" },
-        { id: "gpt-boardroom", name: "Catalyst AI Boardroom", tier: "pro", note: "Coming soon", disabled: true, comingSoon: true },
       ],
     },
   ],
@@ -415,15 +414,5 @@ describe("PagePass3 behavior wiring", () => {
     );
     expect(modelButtons).toHaveLength(0);
     expect(updateAi).not.toHaveBeenCalled();
-  });
-
-  it("does not update the model when a rendered model choice is disabled", () => {
-    const updateAi = vi.fn();
-    renderHarness(<Harness isPro updateAiSpy={updateAi} />);
-
-    click(buttonByText(/Catalyst AI Boardroom/));
-
-    expect(updateAi).not.toHaveBeenCalledWith("aiProvider", "backend");
-    expect(updateAi).not.toHaveBeenCalledWith("aiModel", "gpt-boardroom");
   });
 });

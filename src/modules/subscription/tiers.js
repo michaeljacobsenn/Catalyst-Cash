@@ -15,12 +15,8 @@ import {
   IAP_PRODUCTS,
   INSTITUTION_LIMITS,
   PRO_DAILY_CHAT_CAP,
-  PRO_BOARDROOM_MODEL_ID,
   PRO_MARKET_REFRESH_MS,
-  PRO_PRIMARY_MODEL_ID,
   PRO_MONTHLY_AUDIT_CAP,
-  PRO_MODEL_CAPS,
-  PRO_VOLUME_MODEL_ID,
   TIER_MODEL_IDS,
 } from "../planCatalog.js";
 import { isGatingEnforced } from "./gating.js";
@@ -57,7 +53,7 @@ export const TIERS = {
     id: "pro",
     name: "Pro",
     auditsPerWeek: Infinity,
-    chatMessagesPerDay: Infinity,
+    chatMessagesPerDay: PRO_DAILY_CHAT_CAP,
     marketRefreshMs: PRO_MARKET_REFRESH_MS,
     historyLimit: AUDIT_HISTORY_RETENTION_LIMIT,
     models: TIER_MODEL_IDS.pro,
@@ -93,14 +89,7 @@ export const TIERS = {
   },
 };
 
-export { IAP_PRODUCTS, INSTITUTION_LIMITS, PRO_DAILY_CHAT_CAP, PRO_MODEL_CAPS, PRO_MONTHLY_AUDIT_CAP };
-
-export function getAlternateProModel(modelId) {
-  if (modelId === PRO_PRIMARY_MODEL_ID) return PRO_VOLUME_MODEL_ID;
-  if (modelId === PRO_VOLUME_MODEL_ID) return PRO_PRIMARY_MODEL_ID;
-  if (modelId === PRO_BOARDROOM_MODEL_ID) return PRO_PRIMARY_MODEL_ID;
-  return null;
-}
+export { IAP_PRODUCTS, INSTITUTION_LIMITS, PRO_DAILY_CHAT_CAP, PRO_MONTHLY_AUDIT_CAP };
 
 export function getPreferredModelForTier(tierId = "free") {
   return getDefaultModelIdForTier(tierId);

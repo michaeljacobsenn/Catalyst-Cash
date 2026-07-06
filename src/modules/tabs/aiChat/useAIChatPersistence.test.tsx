@@ -51,7 +51,7 @@ let container: HTMLDivElement | null = null;
 let latestApi: HookApi | null = null;
 
 function Harness({ privacyMode }: { privacyMode: boolean }) {
-  const api = useAIChatPersistence({ privacyMode, aiProvider: "backend", aiModel: "gpt-5-mini" });
+  const api = useAIChatPersistence({ privacyMode, aiProvider: "backend", aiModel: "gpt-5.4-mini" });
   useEffect(() => {
     latestApi = api;
   }, [api]);

@@ -3,6 +3,7 @@
   import { fetchWithRetry } from "./fetchWithRetry.js";
   import { log } from "./logger.js";
   import { getBackendProvider } from "./providers.js";
+  import { FREE_MODEL_ID } from "./planCatalog.js";
   import { getRevenueCatAppUserId } from "./revenuecat.js";
   import { buildIdentityHeaders, clearIdentitySession } from "./identitySession.js";
   import { getOrCreateDeviceId,isGatingEnforced,isPro } from "./subscription.js";
@@ -150,7 +151,6 @@ function resolveProvider(model, fallbackProvider) {
   }
   if (
     normalizedModel.includes("gpt") ||
-    normalizedModel.includes("o3") ||
     normalizedModel.includes("o1") ||
     normalizedModel.includes("o4")
   ) {
@@ -181,18 +181,8 @@ async function* streamBackend(snapshot, model, context, history, deviceId, backe
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
     if (res.status === 429) {
-      log.warn("audit", "Rate limit reached", { status: 429, modelCapReached: e.modelCapReached || null, auditModelCapReached: e.auditModelCapReached || null });
+      log.warn("audit", "Rate limit reached", { status: 429 });
       emitRateLimit(res, responseFormat === "text");
-      if (e.modelCapReached) {
-        const err = new Error(e.error || `Daily ${e.modelCapReached} limit reached. Try a different AI model.`);
-        err.modelCapReached = e.modelCapReached;
-        throw err;
-      }
-      if (e.auditModelCapReached) {
-        const err = new Error(e.error || `Monthly ${e.auditModelCapReached} audit limit reached. Switch AI model.`);
-        err.auditModelCapReached = e.auditModelCapReached;
-        throw err;
-      }
       const retryAfter = res.headers.get("Retry-After");
       const msg = retryAfter
         ? `Audit limit reached. Try again in ${retryAfter} seconds.`
@@ -372,10 +362,10 @@ export async function classifyMerchant(merchantName) {
     if (!aiConsent) return "catch-all";
     const deviceId = await getOrCreateDeviceId();
     
-    // We intentionally force GPT-5 nano for low-cost rapid classification.
+    // The worker enforces the hidden utility lane and nano model for categorization.
     const rawJSON = await callBackend(
       merchantName, // "snapshot" becomes the user query
-      "gpt-5-nano",
+      FREE_MODEL_ID,
       { variant: "location-categorization" },
       [], // no history needed
       deviceId,
@@ -423,10 +413,10 @@ export async function batchCategorizeTransactions(merchantNames) {
     if (!aiConsent) return {};
     const deviceId = await getOrCreateDeviceId();
     
-    // We intentionally force GPT-5 nano for low-cost rapid classification.
+    // The worker enforces the hidden utility lane and nano model for categorization.
     const rawJSON = await callBackend(
       JSON.stringify(merchantNames), // User query is the array of strings
-      "gpt-5-nano",
+      FREE_MODEL_ID,
       { variant: "batch-categorization" },
       [], // no history needed
       deviceId,

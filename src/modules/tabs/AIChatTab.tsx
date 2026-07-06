@@ -73,7 +73,6 @@ import {
   buildNegotiationPrompt,
   CHAT_FEEDBACK_KEY,
   CHAT_FEEDBACK_REASON_OPTIONS,
-  getChatFallbackModel,
   getChatFallbackModels,
   getChatModelDisplayName,
   getChatViewportDensity,
@@ -351,53 +350,11 @@ export default memo(function AIChatTab({
       : chatQuota.remaining <= 8
         ? T.status.amber
         : T.accent.primary;
-  const chatQuotaModelLabel =
-    chatQuota.modelId === "gpt-5-mini"
-      ? "CFO"
-      : chatQuota.modelId === "gpt-5-nano"
-        ? "Nano"
-        : chatQuota.modelId === "gpt-5.1"
-          ? "Boardroom"
-          : "AskAI";
-  const alternateChatModels = useMemo(() => {
-    const options = new Map<string, { modelId: string; remaining: number; limit: number }>();
-
-    (chatQuota.alternateModels || []).forEach((option) => {
-      if (option.modelId && option.remaining > 0) {
-        options.set(option.modelId, option);
-      }
-    });
-
-    if (chatQuota.alternateModel && (chatQuota.alternateRemaining ?? 0) > 0) {
-      options.set(chatQuota.alternateModel, {
-        modelId: chatQuota.alternateModel,
-        remaining: chatQuota.alternateRemaining ?? 0,
-        limit: chatQuota.alternateRemaining ?? 0,
-      });
-    }
-
-    return Array.from(options.values());
-  }, [chatQuota.alternateModel, chatQuota.alternateModels, chatQuota.alternateRemaining]);
-  const hasQuotaModelSwitch =
-    proEnabled &&
-    chatQuota.remaining === 0 &&
-    !chatQuota.dailyCapReached &&
-    alternateChatModels.length > 0;
+  const chatQuotaModelLabel = "AskAI";
   const chatQuotaStatusCopy =
-    hasQuotaModelSwitch
-      ? `${chatQuotaModelLabel} limit reached. Switch models to keep going.`
-      : chatQuota.remaining === 0
+    chatQuota.remaining === 0
       ? `${chatQuotaModelLabel} limit reached today`
       : `${chatQuota.remaining} of ${chatQuota.limit} chats left today`;
-  const handleQuotaModelSwitch = useCallback((modelId: string) => {
-    if (!modelId) return;
-    (setAiModel as (m: string) => void)(modelId);
-    setError(null);
-    haptic.light();
-    void checkChatQuota(modelId)
-      .then(setChatQuota)
-      .catch(() => {});
-  }, [setAiModel]);
 
   useEffect(() => {
     let active = true;
@@ -905,19 +862,6 @@ export default memo(function AIChatTab({
           }
           setError(null);
         } else {
-          // ── Per-model cap auto-switch (Pro only) ──
-          const modelCap = (err as Record<string, unknown>)?.modelCapReached;
-          if (modelCap && typeof modelCap === "string") {
-            const nextModel = getChatFallbackModel(modelCap, { proEnabled: canUseAlternateModels });
-            if (nextModel) {
-              (setAiModel as (m: string) => void)(nextModel);
-              setError(`Daily ${getChatModelDisplayName(modelCap)} limit reached. Switched to ${getChatModelDisplayName(nextModel)}. Send your message again.`);
-              // Remove the failed assistant message so user can retry cleanly
-      setMessages(newMsgs);
-              return;
-            }
-          }
-
           const failoverRecovered = await tryAutomaticModelRecovery("provider-availability", err);
           if (failoverRecovered) return;
 
@@ -1712,7 +1656,7 @@ export default memo(function AIChatTab({
             </div>
           </div>
         )}
-        {showChatQuotaStatus && (proEnabled || chatQuota.remaining <= 1 || chatQuota.remaining === 0 || hasQuotaModelSwitch) && (
+        {showChatQuotaStatus && (proEnabled || chatQuota.remaining <= 1 || chatQuota.remaining === 0) && (
           <div
             style={{
               marginBottom: compactEmbedded ? 5 : 6,
@@ -1777,38 +1721,6 @@ export default memo(function AIChatTab({
                   }}
                 />
               </div>
-              {hasQuotaModelSwitch && (
-                <div style={{
-                  marginTop: compactEmbedded ? 6 : 8,
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  flexWrap: "wrap",
-                  gap: 6,
-                }}>
-                  {alternateChatModels.map((option) => (
-                    <button
-                      key={option.modelId}
-                      type="button"
-                      onClick={() => handleQuotaModelSwitch(option.modelId)}
-                      className="hover-btn"
-                      style={{
-                        minHeight: 28,
-                        padding: "6px 9px",
-                        borderRadius: 999,
-                        border: `1px solid ${T.accent.primary}34`,
-                        background: `${T.accent.primary}14`,
-                        color: T.accent.primary,
-                        fontSize: 10,
-                        fontWeight: 850,
-                        letterSpacing: "0.02em",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Switch to {getChatModelDisplayName(option.modelId)} · {option.remaining} left
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -1963,13 +1875,7 @@ export default memo(function AIChatTab({
         >
           {chatQuota.limit !== Infinity ? (
             <span style={{ opacity: 0.8 }}>
-              {chatQuota.modelId === "gpt-5-mini"
-                ? "Catalyst AI CFO"
-                : chatQuota.modelId === "gpt-5-nano"
-                  ? "Catalyst AI"
-                  : chatQuota.modelId === "gpt-5.1"
-                    ? "Catalyst AI Boardroom"
-                  : "Catalyst AI"}{" "}
+              Catalyst AI{" "}
               · daily quota active
             </span>
           ) : (
