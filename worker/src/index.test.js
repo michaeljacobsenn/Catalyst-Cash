@@ -118,6 +118,67 @@ async function signAppleIdentityToken(privateKeyJwk, payload) {
   return `${encodedHeader}.${encodedPayload}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
+async function generatePlaidWebhookTestKeyPair() {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const [privateKeyJwk, publicKeyJwk] = await Promise.all([
+    crypto.subtle.exportKey("jwk", keyPair.privateKey),
+    crypto.subtle.exportKey("jwk", keyPair.publicKey),
+  ]);
+  const kid = `plaid-test-${crypto.randomUUID()}`;
+  return {
+    privateKeyJwk,
+    publicKeyJwk: {
+      ...publicKeyJwk,
+      alg: "ES256",
+      kid,
+      use: "sig",
+      created_at: Math.floor(Date.now() / 1000),
+      expired_at: null,
+    },
+  };
+}
+
+async function createSignedPlaidWebhookRequest(body, keyPair, headers = {}) {
+  const rawBody = JSON.stringify(body);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody));
+  const bodyHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const encodedHeader = toBase64Url(new TextEncoder().encode(JSON.stringify({
+    alg: "ES256",
+    kid: keyPair.publicKeyJwk.kid,
+    typ: "JWT",
+  })));
+  const encodedPayload = toBase64Url(new TextEncoder().encode(JSON.stringify({
+    iat: Math.floor(Date.now() / 1000),
+    request_body_sha256: bodyHash,
+  })));
+  const privateKey = await crypto.subtle.importKey(
+    "jwk",
+    keyPair.privateKeyJwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    privateKey,
+    new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`)
+  );
+  const token = `${encodedHeader}.${encodedPayload}.${toBase64Url(new Uint8Array(signature))}`;
+  return new Request("https://api.catalystcash.app/plaid/webhook", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Plaid-Verification": token,
+      ...headers,
+    },
+    body: rawBody,
+  });
+}
+
 class FakeD1 {
   constructor(seed = {}) {
     this.plaidItems = [...(seed.plaidItems || [])];
@@ -2385,7 +2446,7 @@ describe("Plaid actor identity", () => {
     });
   });
 
-  it("uses the legacy device namespace only when the Plaid identity gate is disabled", async () => {
+  it("keeps Plaid identity mandatory when the legacy identity gate flag is disabled", async () => {
     const env = makeEnv({
       NODE_ENV: "production",
       REQUIRE_PLAID_IDENTITY: "false",
@@ -2411,10 +2472,9 @@ describe("Plaid actor identity", () => {
       makeCtx()
     );
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(401);
     await expect(response.json()).resolves.toMatchObject({
-      hasData: true,
-      balances: { accounts: [{ account_id: "acct-outage" }] },
+      error: "Invalid or missing identity session",
     });
 
     const missingDeviceResponse = await worker.fetch(
@@ -8847,6 +8907,111 @@ describe("Plaid transaction sync migration", () => {
     });
   });
 
+  it("rejects Plaid webhooks without a valid Plaid signature", async () => {
+    const env = makeEnv();
+    const response = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          webhook_type: "TRANSACTIONS",
+          webhook_code: "SYNC_UPDATES_AVAILABLE",
+          item_id: "item-1",
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "invalid_webhook_signature" });
+  });
+
+  it("does not spend an item webhook budget on invalid Plaid signatures", async () => {
+    const env = makeEnv({
+      GATING_MODE: "live",
+      REVENUECAT_SECRET_KEY: "rc-secret",
+      RATE_LIMITER: makeRateLimiterBinding().binding,
+      PLAID_WEBHOOK_ITEM_LIMIT: "1",
+      PLAID_WEBHOOK_IP_LIMIT: "20",
+      DB: new FakeD1(),
+    });
+    const session = await issueSessionFor(env, {
+      "X-Device-ID": "webhook-invalid-budget-device",
+      "X-RC-App-User-ID": "rc-pro-user",
+    });
+    env.DB.plaidItems = [
+      {
+        item_id: "item-invalid-budget",
+        user_id: session.payload.actorId,
+        access_token: "access-invalid-budget",
+        transactions_cursor: null,
+      },
+    ];
+
+    const webhookBody = {
+      webhook_type: "TRANSACTIONS",
+      webhook_code: "SYNC_UPDATES_AVAILABLE",
+      item_id: "item-invalid-budget",
+    };
+    const invalid = await worker.fetch(
+      new Request("https://api.catalystcash.app/plaid/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.41" },
+        body: JSON.stringify(webhookBody),
+      }),
+      env,
+      makeCtx()
+    );
+    expect(invalid.status).toBe(401);
+
+    const webhookKeyPair = await generatePlaidWebhookTestKeyPair();
+    const fetchMock = vi.fn(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/webhook_verification_key/get")) {
+        return new Response(JSON.stringify({ key: webhookKeyPair.publicKeyJwk }), { status: 200 });
+      }
+      if (url.includes("api.revenuecat.com")) {
+        return new Response(
+          JSON.stringify({
+            subscriber: {
+              entitlements: {
+                "Catalyst Cash Pro": { expires_date: "2030-01-01T00:00:00Z" },
+              },
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/accounts/get")) {
+        return new Response(JSON.stringify({ accounts: [{ account_id: "acct-invalid-budget" }] }), { status: 200 });
+      }
+      if (url.endsWith("/transactions/sync")) {
+        return new Response(JSON.stringify({
+          added: [],
+          modified: [],
+          removed: [],
+          has_more: false,
+          next_cursor: "cursor-invalid-budget",
+        }), { status: 200 });
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const validCtx = makeCtx();
+    const valid = await worker.fetch(
+      await createSignedPlaidWebhookRequest(webhookBody, webhookKeyPair, {
+        "CF-Connecting-IP": "203.0.113.41",
+      }),
+      env,
+      validCtx
+    );
+    await validCtx.flush();
+
+    expect(valid.status).toBe(200);
+  });
+
   it("uses the stored cursor for webhook incremental sync and merges delta updates", async () => {
     const env = makeEnv({
       GATING_MODE: "soft",
@@ -8905,8 +9070,18 @@ describe("Plaid transaction sync migration", () => {
       },
     ];
 
+    const webhookKeyPair = await generatePlaidWebhookTestKeyPair();
+    const webhookBody = {
+      webhook_type: "TRANSACTIONS",
+      webhook_code: "SYNC_UPDATES_AVAILABLE",
+      item_id: "item-1",
+    };
+
     const fetchMock = vi.fn(async (input, init) => {
       const url = String(input);
+      if (url.endsWith("/webhook_verification_key/get")) {
+        return new Response(JSON.stringify({ key: webhookKeyPair.publicKeyJwk }), { status: 200 });
+      }
       if (url.includes("api.revenuecat.com")) {
         return new Response(
           JSON.stringify({
@@ -8942,15 +9117,7 @@ describe("Plaid transaction sync migration", () => {
 
     const ctx = makeCtx();
     const response = await worker.fetch(
-      new Request("https://api.catalystcash.app/plaid/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          webhook_type: "TRANSACTIONS",
-          webhook_code: "SYNC_UPDATES_AVAILABLE",
-          item_id: "item-1",
-        }),
-      }),
+      await createSignedPlaidWebhookRequest(webhookBody, webhookKeyPair),
       env,
       ctx
     );
@@ -8989,8 +9156,18 @@ describe("Plaid transaction sync migration", () => {
       },
     ];
 
+    const webhookKeyPair = await generatePlaidWebhookTestKeyPair();
+    const webhookBody = {
+      webhook_type: "TRANSACTIONS",
+      webhook_code: "SYNC_UPDATES_AVAILABLE",
+      item_id: "item-rate-limited",
+    };
+
     const fetchMock = vi.fn(async (input) => {
       const url = String(input);
+      if (url.endsWith("/webhook_verification_key/get")) {
+        return new Response(JSON.stringify({ key: webhookKeyPair.publicKeyJwk }), { status: 200 });
+      }
       if (url.includes("api.revenuecat.com")) {
         return new Response(
           JSON.stringify({
@@ -9021,14 +9198,8 @@ describe("Plaid transaction sync migration", () => {
 
     const firstCtx = makeCtx();
     const first = await worker.fetch(
-      new Request("https://api.catalystcash.app/plaid/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.40" },
-        body: JSON.stringify({
-          webhook_type: "TRANSACTIONS",
-          webhook_code: "SYNC_UPDATES_AVAILABLE",
-          item_id: "item-rate-limited",
-        }),
+      await createSignedPlaidWebhookRequest(webhookBody, webhookKeyPair, {
+        "CF-Connecting-IP": "203.0.113.40",
       }),
       env,
       firstCtx
@@ -9037,14 +9208,8 @@ describe("Plaid transaction sync migration", () => {
 
     const secondCtx = makeCtx();
     const second = await worker.fetch(
-      new Request("https://api.catalystcash.app/plaid/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.40" },
-        body: JSON.stringify({
-          webhook_type: "TRANSACTIONS",
-          webhook_code: "SYNC_UPDATES_AVAILABLE",
-          item_id: "item-rate-limited",
-        }),
+      await createSignedPlaidWebhookRequest(webhookBody, webhookKeyPair, {
+        "CF-Connecting-IP": "203.0.113.40",
       }),
       env,
       secondCtx
@@ -9054,8 +9219,10 @@ describe("Plaid transaction sync migration", () => {
     expect(first.status).toBe(200);
     expect(second.status).toBe(429);
     expect(await second.json()).toEqual({ error: "rate_limited" });
-    const plaidFetches = fetchMock.mock.calls.filter(([url]) => String(url).includes("production.plaid.com"));
-    expect(plaidFetches).toHaveLength(2);
+    const refreshFetches = fetchMock.mock.calls.filter(([url]) => (
+      String(url).endsWith("/accounts/get") || String(url).endsWith("/transactions/sync")
+    ));
+    expect(refreshFetches).toHaveLength(2);
   });
 
   it("allows a pro webhook refresh again after 24 hours", async () => {
@@ -9111,8 +9278,18 @@ describe("Plaid transaction sync migration", () => {
       },
     ];
 
+    const webhookKeyPair = await generatePlaidWebhookTestKeyPair();
+    const webhookBody = {
+      webhook_type: "TRANSACTIONS",
+      webhook_code: "SYNC_UPDATES_AVAILABLE",
+      item_id: "item-1",
+    };
+
     const fetchMock = vi.fn(async (input, init) => {
       const url = String(input);
+      if (url.endsWith("/webhook_verification_key/get")) {
+        return new Response(JSON.stringify({ key: webhookKeyPair.publicKeyJwk }), { status: 200 });
+      }
       if (url.includes("api.revenuecat.com")) {
         return new Response(
           JSON.stringify({
@@ -9148,15 +9325,7 @@ describe("Plaid transaction sync migration", () => {
 
     const ctx = makeCtx();
     const response = await worker.fetch(
-      new Request("https://api.catalystcash.app/plaid/webhook", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          webhook_type: "TRANSACTIONS",
-          webhook_code: "SYNC_UPDATES_AVAILABLE",
-          item_id: "item-1",
-        }),
-      }),
+      await createSignedPlaidWebhookRequest(webhookBody, webhookKeyPair),
       env,
       ctx
     );

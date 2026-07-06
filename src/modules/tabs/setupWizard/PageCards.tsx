@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { Card } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { DEFAULT_CATALOG, getIssuerCards } from "../../issuerCards.js";
-import { NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizInput, WizSelect } from "./primitives.js";
+import { currencySymbol, NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizFieldRow, WizFieldStack, WizInput, WizSelect } from "./primitives.js";
 
 interface PageCardsProps {
   cards: Card[];
@@ -11,6 +11,7 @@ interface PageCardsProps {
   onBack: () => void;
   onSkip: () => void;
   onLinkPlaid: () => void;
+  currencyCode: string;
 }
 
 function newCard(issuer: string, name: string): Card {
@@ -35,7 +36,8 @@ function numericOrNull(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function PageCards({ cards, onCardsChange, onNext, onBack, onSkip, onLinkPlaid }: PageCardsProps) {
+export function PageCards({ cards, onCardsChange, onNext, onBack, onSkip, onLinkPlaid, currencyCode }: PageCardsProps) {
+  const currency = currencySymbol(currencyCode);
   const issuers = useMemo(() => Object.keys(DEFAULT_CATALOG.issuers).sort((left, right) => left.localeCompare(right)), []);
   const [issuer, setIssuer] = useState(issuers[0] || "Other");
   const cardOptions = useMemo(() => getIssuerCards(issuer, DEFAULT_CATALOG).filter((card) => card.status !== "discontinued").slice(0, 60), [issuer]);
@@ -63,8 +65,9 @@ export function PageCards({ cards, onCardsChange, onNext, onBack, onSkip, onLink
         Pick issuer and card name now. Exact rewards and statement details can wait.
       </WizardPageLead>
 
-      <WizardSection nested style={{ marginBottom: 16 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+      <WizardSection nested>
+        <WizFieldStack>
+        <WizFieldRow>
           <WizField label="Issuer">
             <WizSelect
               value={issuer}
@@ -83,37 +86,40 @@ export function PageCards({ cards, onCardsChange, onNext, onBack, onSkip, onLink
               options={cardOptions.map((card) => ({ value: card.name, label: card.name }))}
             />
           </WizField>
-        </div>
-        <WizardChoiceTile onClick={addCard} style={{ marginTop: 4, justifyContent: "space-between" }}>
+        </WizFieldRow>
+        <WizardChoiceTile variant="action" onClick={addCard} style={{ justifyContent: "space-between" }}>
           <span>Add this card</span>
           <span style={{ color: T.text.dim, fontSize: 11 }}>Manual</span>
         </WizardChoiceTile>
-        <WizardChoiceTile onClick={onLinkPlaid} style={{ marginTop: 10, justifyContent: "space-between" }}>
+        <WizardChoiceTile variant="action" onClick={onLinkPlaid} style={{ justifyContent: "space-between" }}>
           <span>Link cards through Plaid instead</span>
           <span style={{ color: T.text.dim, fontSize: 11 }}>Connections</span>
         </WizardChoiceTile>
+        </WizFieldStack>
       </WizardSection>
 
       {cards.length > 0 ? (
         <WizardSection nested title="Tracked cards">
-          <div style={{ display: "grid", gap: 10 }}>
+          <WizFieldStack>
             {cards.map((card) => (
-              <div key={card.id} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(86px, .45fr) minmax(86px, .45fr) auto", gap: 8, alignItems: "end" }}>
+              <WizFieldStack key={card.id}>
+              <WizFieldRow columns={3}>
                 <WizField label="Nickname">
                   <WizInput value={card.nickname || card.name || ""} onChange={(value) => updateCard(card.id, { nickname: value.slice(0, 44), _nameUserSet: true })} placeholder={card.name || "Card" } />
                 </WizField>
                 <WizField label="Limit">
-                  <WizInput type="number" inputMode="decimal" value={card.limit ?? card.creditLimit ?? ""} onChange={(value) => updateCard(card.id, { limit: numericOrNull(value), creditLimit: numericOrNull(value) })} placeholder="5000" />
+                  <WizInput type="number" inputMode="decimal" value={card.limit || card.creditLimit || ""} onChange={(value) => updateCard(card.id, { limit: numericOrNull(value), creditLimit: numericOrNull(value) })} placeholder="5000" prefix={currency} />
                 </WizField>
                 <WizField label="Balance">
-                  <WizInput type="number" inputMode="decimal" value={card.balance ?? ""} onChange={(value) => updateCard(card.id, { balance: numericOrNull(value) ?? 0 })} placeholder="0" />
+                  <WizInput type="number" inputMode="decimal" value={card.balance || ""} onChange={(value) => updateCard(card.id, { balance: numericOrNull(value) ?? 0 })} placeholder="250" prefix={currency} />
                 </WizField>
+              </WizFieldRow>
                 <button type="button" onClick={() => onCardsChange(cards.filter((item) => item.id !== card.id))} style={{ height: 48, border: "none", background: "transparent", color: T.text.dim, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
                   Remove
                 </button>
-              </div>
+              </WizFieldStack>
             ))}
-          </div>
+          </WizFieldStack>
         </WizardSection>
       ) : null}
 

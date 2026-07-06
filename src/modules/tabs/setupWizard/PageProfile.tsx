@@ -3,7 +3,7 @@ import { T } from "../../constants.js";
 import { CURRENCIES } from "../../currency.js";
 import { Shield } from "../../icons.js";
 import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
-import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizInput, WizSelect } from "./primitives.js";
+import { currencySymbol, NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizFieldRow, WizFieldStack, WizInput, WizSelect } from "./primitives.js";
 import { US_STATES } from "./shared.js";
 
 interface PageProfileProps {
@@ -14,6 +14,7 @@ interface PageProfileProps {
 }
 
 export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps) {
+  const currency = currencySymbol(data.currencyCode);
   return (
     <div>
       <WizardCallout tone="success">
@@ -50,22 +51,19 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
         This crucial context helps Catalyst's AI understand your tax burden, retirement timeline, and housing strategy.
       </WizardPageLead>
 
-      <WizardSection
-        style={{
-          marginBottom: 16,
-        }}
-      >
-        <WizField label="Preferred Name" hint="Used for more natural AskAI and audit personalization">
+      <WizardSection>
+        <WizFieldStack>
+        <WizField label="Preferred name" hint="Used for more natural AskAI and audit personalization">
           <WizInput
             value={data.preferredName || ""}
             onChange={v => onChange("preferredName", v.slice(0, 40))}
-            placeholder="e.g. Michael"
+            placeholder="Alex"
             aria-label="Preferred name"
             autoComplete="given-name"
           />
         </WizField>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+        <WizFieldRow>
           <WizField label="Currency" hint="Display currency">
             <WizSelect
               value={data.currencyCode || "USD"}
@@ -80,21 +78,21 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
               options={US_STATES.map(s => ({ value: s.code, label: s.label }))}
             />
           </WizField>
-        </div>
+        </WizFieldRow>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 16 }}>
-          <WizField label="Birth Year" hint="For retirement timelines">
+        <WizFieldRow>
+          <WizField label="Birth year" hint="For retirement timelines">
             <WizInput
               type="number"
               inputMode="numeric"
               pattern="[0-9]*"
               value={data.birthYear || ""}
               onChange={v => onChange("birthYear", v ? String(Number(v)) : "")}
-              placeholder="e.g. 1995"
+              placeholder="1995"
               aria-label="Birth year"
             />
           </WizField>
-          <WizField label="Housing Status" hint="Rent, own, or neither?">
+          <WizField label="Housing status" hint="Rent, own, or neither?">
             <WizSelect
               value={data.housingType || ""}
               onChange={v => onChange("housingType", v as HousingType)}
@@ -105,10 +103,10 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
               ]}
             />
           </WizField>
-        </div>
+        </WizFieldRow>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10, marginTop: 16 }}>
-          <WizField label="Filing Status" hint="Used for tax-aware modeling">
+        <WizFieldRow>
+          <WizField label="Filing status" hint="Used for tax-aware modeling">
             <WizSelect
               value={data.filingStatus || "single"}
               onChange={v => onChange("filingStatus", v as typeof data.filingStatus)}
@@ -123,42 +121,41 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
               type="number"
               inputMode="numeric"
               pattern="[0-9]*"
-              value={data.dependents || "0"}
+              value={String(data.dependents || "") === "0" ? "" : data.dependents || ""}
               onChange={v => onChange("dependents", v.replace(/\D/g, "").slice(0, 2))}
               placeholder="0"
               aria-label="Dependents"
             />
           </WizField>
-        </div>
+        </WizFieldRow>
+        </WizFieldStack>
       </WizardSection>
 
       {(data.housingType === "rent" || data.housingType === "own") && (
-        <WizardSection
-          style={{
-            marginBottom: 24,
-          }}
-        >
+        <WizardSection>
           {data.housingType === "rent" && (
-            <WizField label="Monthly Rent ($)" hint="Including typical utilities">
+            <WizField label="Monthly rent" hint="Including typical utilities">
               <WizInput
                 type="number"
                 inputMode="decimal"
                 pattern="[0-9]*[.,]?[0-9]*"
                 value={data.monthlyRent || ""}
                 onChange={v => onChange("monthlyRent", v)}
-                placeholder="e.g. 1500"
+                placeholder="1500"
+                prefix={currency}
               />
             </WizField>
           )}
           {data.housingType === "own" && (
-            <WizField label="Total Mortgage Payment ($)" hint="Principal, Interest, Taxes, Insurance (PITI)">
+            <WizField label="Total mortgage payment" hint="Principal, Interest, Taxes, Insurance (PITI)">
               <WizInput
                 type="number"
                 inputMode="decimal"
                 pattern="[0-9]*[.,]?[0-9]*"
                 value={data.mortgagePayment || ""}
                 onChange={v => onChange("mortgagePayment", v)}
-                placeholder="e.g. 2500"
+                placeholder="2500"
+                prefix={currency}
               />
             </WizField>
           )}

@@ -301,19 +301,19 @@ describe("PagePass3 behavior wiring", () => {
     expect(updateSecurity).toHaveBeenCalledWith("pinEnabled", true);
     expect(updateSecurity).toHaveBeenCalledWith("autoBackupInterval", "weekly");
 
-    changeInput(inputByPlaceholder("e.g. 1234"), "12ab3456789");
+    changeInput(inputByPlaceholder("1234"), "12ab3456789");
     await waitForExpect(() => expect(updateSecurity).toHaveBeenCalledWith("pin", "12345678"));
-    expect(inputByPlaceholder("e.g. 1234").value).toBe("12345678");
+    expect(inputByPlaceholder("1234").value).toBe("12345678");
 
     changeInput(inputByPlaceholder("Re-enter PIN"), "xx12345678yy");
     expect(inputByPlaceholder("Re-enter PIN").value).toBe("12345678");
 
-    changeInput(inputByPlaceholder("e.g. 1234"), "123");
+    changeInput(inputByPlaceholder("1234"), "123");
     changeInput(inputByPlaceholder("Re-enter PIN"), "123");
     click(buttonByText(/Save & Finish/));
     expect(onNext).not.toHaveBeenCalled();
 
-    changeInput(inputByPlaceholder("e.g. 1234"), "1234");
+    changeInput(inputByPlaceholder("1234"), "1234");
     changeInput(inputByPlaceholder("Re-enter PIN"), "9999");
     expect(textExists("PINs don't match")).toBe(true);
     click(buttonByText(/Save & Finish/));

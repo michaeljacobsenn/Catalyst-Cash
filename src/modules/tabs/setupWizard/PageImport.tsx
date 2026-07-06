@@ -21,7 +21,7 @@ import { restoreSanitizedPlaidConnections } from "../../backup.js";
 import { Eye, EyeOff } from "../../icons.js";
 import UiGlyph from "../../UiGlyph.js";
 import { db } from "../../utils.js";
-import { NavRow, WizardActionRow, WizardCallout, WizardChoiceTile, WizardSection, WizBtn, WizField, WizInput } from "./primitives.js";
+import { NavRow, WizardActionRow, WizardCallout, WizardChoiceTile, WizardSection, WizBtn, WizField, WizFieldStack, WizInput } from "./primitives.js";
 import type { BackupPayload, ToastApi } from "./types.js";
 
 const loadWorkbookClientModule = () => import("../../excelWorkbookClient.js");
@@ -103,7 +103,7 @@ function SecretTextArea({
         data-secret-masked={masked ? "true" : "false"}
         style={{
           width: "100%",
-          minHeight: 76,
+          minHeight: 96,
           padding: "12px 52px 12px 14px",
           borderRadius: T.radius.md,
           background: T.bg.elevated,
@@ -114,7 +114,8 @@ function SecretTextArea({
           outline: "none",
           fontFamily: T.font.sans,
           boxSizing: "border-box",
-          resize: "vertical",
+          resize: "none",
+          overflow: "auto",
           lineHeight: 1.4,
         }}
       />
@@ -723,8 +724,8 @@ export default function PageImport({
         </div>
       </WizardCallout>
 
-      <WizardSection nested style={{ marginBottom: 14 }}>
-        <div style={{ display: "grid", gap: 9 }}>
+      <WizardSection nested>
+        <WizFieldStack>
         {[
           {
             icon: "📦",
@@ -740,6 +741,7 @@ export default function PageImport({
           },
         ].map((item) => (
           <WizardChoiceTile
+            variant="action"
             key={item.title}
             onClick={item.onClick}
             disabled={importing}
@@ -752,14 +754,13 @@ export default function PageImport({
             </div>
           </WizardChoiceTile>
         ))}
-        </div>
+        </WizFieldStack>
       </WizardSection>
 
       <WizardSection
         nested
         title="Restore from Recovery Vault"
         description="Paste your Recovery Kit or enter the Recovery ID and Recovery Key you saved when you enabled encrypted cross-device recovery."
-        style={{ marginBottom: 14 }}
       >
         {detectedLinkedRecoveryId && recoveryVaultId === detectedLinkedRecoveryId ? (
           <WizardCallout tone="success">
@@ -776,7 +777,7 @@ export default function PageImport({
             Seamless account restore is available for this identity. After protected sign-in, use that first. Manual Recovery Vault restore remains available below if you prefer recovery material.
           </WizardCallout>
         ) : null}
-        <div style={{ display: "grid", gap: 10 }}>
+        <WizFieldStack>
           <WizField label="Recovery Kit" hint="Paste the full Recovery Kit to fill both fields automatically.">
             <SecretTextArea
               value={recoveryKit}
@@ -788,6 +789,7 @@ export default function PageImport({
             />
           </WizField>
           <WizardChoiceTile
+            variant="action"
             onClick={() => void handlePasteRecoveryKit()}
             disabled={importing}
             style={{ justifyContent: "center", fontSize: 12, fontWeight: 700, opacity: importing ? 0.55 : 1 }}
@@ -796,6 +798,7 @@ export default function PageImport({
           </WizardChoiceTile>
           {Capacitor.getPlatform() !== "web" && (
             <WizardChoiceTile
+              variant="action"
               onClick={() => void handleUseLinkedRecoveryId()}
               disabled={importing || loadingLinkedRecoveryId}
               style={{ justifyContent: "center", fontSize: 12, fontWeight: 700, opacity: importing || loadingLinkedRecoveryId ? 0.55 : 1 }}
@@ -850,7 +853,7 @@ export default function PageImport({
           <WizBtn onClick={() => void handleRecoveryVaultRestore()} disabled={importing || !recoveryVaultId || !recoveryVaultKey}>
             {importing ? "Checking Vault…" : "Restore from Vault"}
           </WizBtn>
-        </div>
+        </WizFieldStack>
       </WizardSection>
 
       {Capacitor.getPlatform() !== "web" && (
@@ -858,7 +861,6 @@ export default function PageImport({
           nested
           title="Restore from iCloud"
           description="Restore a backup from this iPhone's iCloud account. Apple Sign-In is not required."
-          style={{ marginBottom: 14 }}
         >
           {icloudPasscodeRequired && (
             <WizField label="Previous App Passcode">
@@ -893,9 +895,10 @@ export default function PageImport({
         </WizardCallout>
       )}
 
-      <WizardSection nested title="Download a blank template" style={{ marginBottom: 14 }}>
+      <WizardSection nested title="Download a blank template">
         <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
           <WizardChoiceTile
+            variant="action"
             onClick={() =>
               void downloadTemplate(
                 "/CatalystCash-Setup-Template.xlsx",
@@ -913,6 +916,7 @@ export default function PageImport({
             </div>
           </WizardChoiceTile>
           <WizardChoiceTile
+            variant="action"
             onClick={() =>
               void downloadTemplate("/CatalystCash-Setup-Template.csv", "CatalystCash-Setup-Template.csv", "text/csv")
             }
@@ -929,7 +933,7 @@ export default function PageImport({
       </WizardSection>
 
       {imported && (
-        <WizardCallout tone="success" style={{ marginBottom: 20 }}>
+        <WizardCallout tone="success">
           <div style={{ fontSize: 13, fontWeight: 800, color: T.status.green, marginBottom: 4 }}>Import complete</div>
           <div style={{ fontSize: 12, lineHeight: 1.6 }}>
             Your saved data has been applied. Continue setup to review and finish, or jump straight into the app.

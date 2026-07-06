@@ -624,23 +624,17 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       </WizardTopBar>
       <WizardContent scrollRef={scrollRef}>
         <style>{`
-          @keyframes slideFadeIn {
-            from { opacity: 0; transform: translateY(20px) scale(0.98); }
-            to { opacity: 1; transform: translateY(0) scale(1); }
-          }
+          @keyframes slideFadeIn { from { opacity: 0; transform: translateY(20px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
           .wiz-input { transition: border-color 0.18s ease, box-shadow 0.18s ease; }
           .wiz-input:focus { border-color: ${T.accent.primary} !important; box-shadow: 0 0 0 2px ${T.accent.primary}22 !important; }
+          @media (min-width: 560px) { .wiz-field-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .wiz-field-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
           .wiz-btn:focus-visible,
           .wiz-switch:focus-visible,
           .wiz-tap:focus-visible {
             outline: none;
             box-shadow: 0 0 0 3px ${T.accent.primary}30 !important;
           }
-          @media (prefers-reduced-motion: reduce) {
-            .wiz-page-enter {
-              animation: none !important;
-            }
-          }
+          @media (prefers-reduced-motion: reduce) { .wiz-page-enter { animation: none !important; } }
         `}</style>
           <div
             key={pageId}
@@ -681,6 +675,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                 {pageId === "debts" && (
                   <LazyPageDebts
                     debts={nonCardDebts}
+                    currencyCode={combinedData.currencyCode || "USD"}
                     onDebtsChange={(nextDebts) => {
                       setNonCardDebts(nextDebts);
                       persistSetupDraft({ nonCardDebts: nextDebts });
@@ -703,6 +698,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                 {pageId === "subscriptions" && (
                   <LazyPageSubscriptions
                     renewals={renewals}
+                    currencyCode={combinedData.currencyCode || "USD"}
                     onRenewalsChange={(nextRenewals) => {
                       setRenewals(nextRenewals);
                       persistSetupDraft({ renewals: nextRenewals });
@@ -715,6 +711,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                 {pageId === "cards" && (
                   <LazyPageCards
                     cards={cards}
+                    currencyCode={combinedData.currencyCode || "USD"}
                     onCardsChange={(nextCards) => {
                       setCards(nextCards);
                       persistSetupDraft({ cards: nextCards });
@@ -745,6 +742,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                 {pageId === "wealth" && (
                   <LazyPageWealth
                     spending={spending}
+                    currencyCode={combinedData.currencyCode || "USD"}
                     updateSpending={updateSpending}
                     incomeSources={incomeSources}
                     onIncomeSourcesChange={(nextSources) => {

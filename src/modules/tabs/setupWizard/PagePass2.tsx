@@ -1,7 +1,7 @@
 import { InlineTooltip } from "../../ui.js";
 import { T } from "../../constants.js";
 import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
-import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizInput, WizToggle } from "./primitives.js";
+import { currencySymbol, displayNumberValue, NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizFieldStack, WizInput, WizToggle } from "./primitives.js";
 
 interface PagePassSharedProps {
   data: SetupWizardCombinedData;
@@ -12,6 +12,7 @@ interface PagePassSharedProps {
 }
 
 export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSharedProps) {
+  const currency = currencySymbol(data.currencyCode);
   return (
     <div>
       <WizardCallout>
@@ -26,70 +27,67 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         These guardrails tell Catalyst when cash should stay liquid and when it is genuinely safe to invest or attack debt.
       </WizardPageLead>
 
-      <WizardSection
-        nested
-        style={{
-          marginBottom: 16,
-        }}
-      >
-        <WizField label={<InlineTooltip term="Floor">Checking Floor ($)</InlineTooltip>} hint="The absolute minimum balance you want your checking account to hold at all times.">
+      <WizardSection nested>
+        <WizFieldStack>
+        <WizField label={<InlineTooltip term="Floor">Checking floor</InlineTooltip>} hint="The absolute minimum balance you want your checking account to hold at all times.">
           <WizInput
             type="number"
             inputMode="decimal"
             pattern="[0-9]*[.,]?[0-9]*"
-            value={data.emergencyFloor}
+            value={displayNumberValue(data.emergencyFloor)}
             onChange={v => onChange("emergencyFloor", v)}
-            placeholder="e.g. 1000"
+            placeholder="1000"
+            prefix={currency}
           />
         </WizField>
         <WizardCallout>
           A good default is enough cash to absorb one messy week without overdrafting.
         </WizardCallout>
 
-        <div style={{ marginTop: 14 }}>
-          <WizField label="Optimal Reserve Target ($)" hint="The ideal balance indicating your checking is fully healthy.">
+          <WizField label="Optimal reserve target" hint="The ideal balance indicating your checking is fully healthy.">
             <WizInput
               type="number"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
-              value={data.greenStatusTarget}
+              value={displayNumberValue(data.greenStatusTarget)}
               onChange={v => onChange("greenStatusTarget", v)}
-              placeholder="e.g. 3000"
+              placeholder="3000"
+              prefix={currency}
             />
           </WizField>
-        </div>
 
-        <WizField label={<InlineTooltip term="Emergency reserve">Vault / Emergency Target ($)</InlineTooltip>} hint="The total savings goal for your standalone emergency fund.">
+        <WizField label={<InlineTooltip term="Emergency reserve">Vault / emergency target</InlineTooltip>} hint="The total savings goal for your standalone emergency fund.">
           <WizInput
             type="number"
             inputMode="decimal"
             pattern="[0-9]*[.,]?[0-9]*"
-            value={data.emergencyReserveTarget}
+            value={displayNumberValue(data.emergencyReserveTarget)}
             onChange={v => onChange("emergencyReserveTarget", v)}
-            placeholder="e.g. 15000"
+            placeholder="15000"
+            prefix={currency}
           />
         </WizField>
         <WizardCallout>
           A 3-6 month runway is a strong target, but a smaller starter reserve is still worth defining.
         </WizardCallout>
+        </WizFieldStack>
       </WizardSection>
 
       <WizardSection
         nested
         title="Taxes (The boring but important stuff)"
         description="This helps Catalyst calculate the true ROI of your debt payoff and investments."
-        style={{
-          marginBottom: 16,
-        }}
       >
-        <WizField label="Marginal Tax Bracket (%)" hint="Your highest combined federal + state income tax bracket.">
+        <WizFieldStack>
+        <WizField label="Marginal tax bracket" hint="Your highest combined federal + state income tax bracket.">
           <WizInput
             type="number"
             inputMode="decimal"
             pattern="[0-9]*[.,]?[0-9]*"
-            value={data.taxBracketPercent}
+            value={displayNumberValue(data.taxBracketPercent)}
             onChange={v => onChange("taxBracketPercent", v)}
-            placeholder="e.g. 24"
+            placeholder="24"
+            suffix="%"
           />
         </WizField>
 
@@ -99,6 +97,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
           checked={data.isContractor}
           onChange={v => onChange("isContractor", v)}
         />
+        </WizFieldStack>
       </WizardSection>
 
       <WizardSection
@@ -106,14 +105,15 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         title="Debt Defaults"
         description="Used only when a card or debt is missing its own APR."
       >
-        <WizField label="Default APR (%)" hint="Safe fallback for new unpaid balances without a known APR">
+        <WizField label="Default APR" hint="Safe fallback for new unpaid balances without a known APR">
           <WizInput
             type="number"
             inputMode="decimal"
             pattern="[0-9]*[.,]?[0-9]*"
-            value={data.defaultAPR}
+            value={displayNumberValue(data.defaultAPR)}
             onChange={v => onChange("defaultAPR", v)}
-            placeholder="e.g. 24.99"
+            placeholder="24.99"
+            suffix="%"
           />
         </WizField>
       </WizardSection>

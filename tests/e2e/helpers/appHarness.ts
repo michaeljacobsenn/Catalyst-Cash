@@ -1103,7 +1103,7 @@ export function getSettingsRowInput(page: Page, label: string) {
 export function getWizardFieldInput(page: Page, label: RegExp | string) {
   return page
     .getByText(label)
-    .locator("xpath=ancestor::div[2]")
+    .locator("xpath=ancestor::div[1]")
     .locator("input:visible")
     .first();
 }
@@ -1136,7 +1136,7 @@ export async function completeOnboarding(page: Page) {
   await page.getByRole("button", { name: nextButtonName }).click();
 
   for (const heading of ["Debt Snapshot", "Recurring Costs", "Cards", "Safety Targets", "Wealth Targets"]) {
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Skip" }).click();
   }
 
@@ -1165,8 +1165,8 @@ export async function completeOnboardingFast(page: Page) {
   await page.getByRole("checkbox", { name: /^Just looking around/ }).click();
   await page.getByRole("button", { name: "Shape my setup" }).click();
   await expect(page.getByRole("heading", { name: "Quick Start" })).toBeVisible();
-  await getWizardFieldInput(page, /Typical Paycheck/).fill("3200");
-  await getWizardFieldInput(page, /Weekly Spend Allowance/).fill("425");
+  await getWizardFieldInput(page, /Typical Paycheck/i).fill("3200");
+  await getWizardFieldInput(page, /Weekly Spend Allowance/i).fill("425");
   // Explore-only Quick Start keeps the shortest path: straight to the dashboard.
   await page.getByRole("button", { name: "Save & Go to Dashboard" }).click();
 

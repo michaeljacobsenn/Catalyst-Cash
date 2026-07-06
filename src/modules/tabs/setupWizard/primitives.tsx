@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import { T } from "../../constants.js";
+import { CURRENCIES } from "../../currency.js";
 import { ArrowLeft, ArrowRight, ChevronDown } from "../../icons.js";
 import SearchableSelect from "../../SearchableSelect.js";
+
+export const WIZ_SPACE = { fieldGap: 14, labelGap: 6, hintGap: 6, sectionGap: 24, groupGap: 10 } as const;
+
+export function currencySymbol(code: string | null | undefined): string {
+  return CURRENCIES.find((currency) => currency.code === (code || "USD"))?.symbol || "$";
+}
+
+export function displayNumberValue(value: string | number | null | undefined): string | number {
+  if (value == null || String(value).trim() === "0") return "";
+  return value;
+}
 
 export interface SelectOption {
   value: string | number;
@@ -24,6 +36,19 @@ export interface WizFieldProps {
   hint?: ReactNode;
   children?: ReactNode;
 }
+
+export const WizFieldStack = ({ children, style = {} }: { children: ReactNode; style?: CSSProperties }) => (
+  <div style={{ display: "grid", gap: WIZ_SPACE.fieldGap, ...style }}>{children}</div>
+);
+
+export const WizFieldRow = ({ children, columns = 2, style = {} }: { children: ReactNode; columns?: 2 | 3; style?: CSSProperties }) => (
+  <div
+    className={`wiz-field-row wiz-field-row-${columns}`}
+    style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: WIZ_SPACE.fieldGap, alignItems: "start", ...style }}
+  >
+    {children}
+  </div>
+);
 
 export interface WizardPageMetaView {
   eyebrow?: ReactNode;
@@ -141,24 +166,22 @@ export const WizBtn = ({
 };
 
 export const WizField = ({ label, hint, children }: WizFieldProps) => (
-  <div style={{ marginBottom: 16, display: "flex", flexDirection: "column", height: "100%" }}>
-    <div>
-      <div
-        style={{
-          fontSize: 11,
-          fontWeight: 800,
-          color: T.text.secondary,
-          marginBottom: 4,
-          textTransform: "uppercase",
-          letterSpacing: "0.06em",
-          fontFamily: T.font.mono,
-        }}
-      >
-        {label}
-      </div>
-      {hint && <div style={{ fontSize: 11, color: T.text.dim, marginBottom: 6, lineHeight: 1.4 }}>{hint}</div>}
+  <div style={{ margin: 0, display: "flex", flexDirection: "column" }}>
+    <div
+      style={{
+        fontSize: 11,
+        fontWeight: 800,
+        color: T.text.secondary,
+        marginBottom: WIZ_SPACE.labelGap,
+        textTransform: "uppercase",
+        letterSpacing: "0.06em",
+        fontFamily: T.font.mono,
+      }}
+    >
+      {label}
     </div>
-    <div style={{ marginTop: "auto", width: "100%" }}>{children}</div>
+    <div style={{ width: "100%" }}>{children}</div>
+    {hint ? <div style={{ fontSize: 11, color: T.text.dim, marginTop: WIZ_SPACE.hintGap, lineHeight: 1.4 }}>{hint}</div> : null}
   </div>
 );
 
@@ -174,6 +197,8 @@ export const WizInput = ({
   autoComplete,
   autoCapitalize,
   autoCorrect,
+  prefix,
+  suffix,
 }: {
   value: string | number;
   onChange: (value: string) => void;
@@ -186,6 +211,8 @@ export const WizInput = ({
   autoComplete?: string;
   autoCapitalize?: string;
   autoCorrect?: string;
+  prefix?: ReactNode;
+  suffix?: ReactNode;
 }) => {
   const { savedPulse, schedulePulse, flushPulse } = useSavedPulse();
   const resolvedInputMode = inputMode || (type === "number" ? "decimal" : undefined);
@@ -194,46 +221,50 @@ export const WizInput = ({
       ? DECIMAL_INPUT_PATTERN
       : pattern || (resolvedInputMode === "numeric" ? INTEGER_INPUT_PATTERN : undefined);
 
+  const affixStyle: CSSProperties = { position: "absolute", top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontSize: 13, fontFamily: T.font.mono, pointerEvents: "none", lineHeight: 1 };
+
   return (
-    <input
-      className="wiz-input"
-      type={type === "number" ? "text" : type}
-      inputMode={resolvedInputMode}
-      pattern={resolvedPattern}
-      value={value}
-      onChange={(e: ChangeEvent<HTMLInputElement>) => {
-        onChange(e.target.value);
-        schedulePulse();
-      }}
-      onBlur={flushPulse}
-      placeholder={placeholder}
-      aria-label={ariaLabel || placeholder}
-      autoComplete={autoComplete || (resolvedInputMode ? "off" : undefined)}
-      autoCapitalize={autoCapitalize}
-      autoCorrect={autoCorrect}
-      enterKeyHint={resolvedInputMode ? "done" : undefined}
-      style={{
-        width: "100%",
-        height: 48,
-        padding: "0 14px",
-        borderRadius: 12,
-        background: T.bg.card,
-        border: `1px solid ${savedPulse ? T.accent.emerald : T.border.default}`,
-        color: T.text.primary,
-        fontSize: 14,
-        outline: "none",
-        fontFamily: T.font.sans,
-        boxSizing: "border-box",
-        transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
-        boxShadow: savedPulse ? `0 0 0 2px ${T.accent.emerald}18` : "none",
-        ...style,
-      }}
-    />
+    <div style={{ position: "relative", width: "100%" }}>
+      {prefix ? <span style={{ ...affixStyle, left: 14 }}>{prefix}</span> : null}
+      <input
+        className="wiz-input"
+        type={type === "number" ? "text" : type}
+        inputMode={resolvedInputMode}
+        pattern={resolvedPattern}
+        value={value}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+          onChange(e.target.value);
+          schedulePulse();
+        }}
+        onBlur={flushPulse}
+        placeholder={placeholder}
+        aria-label={ariaLabel || placeholder}
+        autoComplete={autoComplete || (resolvedInputMode ? "off" : undefined)}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        enterKeyHint={resolvedInputMode ? "done" : undefined}
+        style={{
+          width: "100%",
+          height: 48,
+          padding: `0 ${suffix ? 48 : 14}px 0 ${prefix ? 34 : 14}px`,
+          borderRadius: 12,
+          background: T.bg.card,
+          border: `1px solid ${savedPulse ? T.accent.emerald : T.border.default}`,
+          color: T.text.primary,
+          fontSize: 14,
+          outline: "none",
+          fontFamily: T.font.sans,
+          boxSizing: "border-box",
+          transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
+          boxShadow: savedPulse ? `0 0 0 2px ${T.accent.emerald}18` : "none",
+          ...style,
+        }}
+      />
+      {suffix ? <span style={{ ...affixStyle, right: 14 }}>{suffix}</span> : null}
+    </div>
   );
 };
 
-// Short option lists render a native <select> for a cleaner iOS-style picker.
-// Long lists fall through to the searchable component so users can filter.
 const NATIVE_SELECT_THRESHOLD = 8;
 
 export const WizSelect = ({
@@ -259,13 +290,7 @@ export const WizSelect = ({
 
   if (normalizedOptions.length <= NATIVE_SELECT_THRESHOLD) {
     return (
-      <div
-        style={{
-          position: "relative",
-          width: "100%",
-          opacity: disabled ? 0.55 : 1,
-        }}
-      >
+      <div style={{ position: "relative", width: "100%", opacity: disabled ? 0.55 : 1 }}>
         <select
           aria-label={ariaLabel}
           disabled={disabled}
@@ -300,17 +325,7 @@ export const WizSelect = ({
             </option>
           ))}
         </select>
-        <ChevronDown
-          size={16}
-          color={T.text.secondary}
-          style={{
-            position: "absolute",
-            right: 14,
-            top: "50%",
-            transform: "translateY(-50%)",
-            pointerEvents: "none",
-          }}
-        />
+        <ChevronDown size={16} color={T.text.secondary} style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
       </div>
     );
   }
@@ -366,6 +381,10 @@ export const WizToggle = ({
       style={{
         width: 46,
         height: 28,
+        // The global HIG button rule forces 44px minimums; the switch draws
+        // its own compact chrome, so opt out explicitly.
+        minWidth: 46,
+        minHeight: 28,
         borderRadius: 14,
         cursor: disabled ? "not-allowed" : "pointer",
         background: checked ? T.accent.primary : T.border.default,
@@ -616,13 +635,13 @@ export const WizardSection = ({
         background: "transparent",
         borderRadius: 0,
         padding: nested ? 0 : hasHeader ? "16px 2px 18px" : "16px 2px",
-        marginBottom: nested ? 14 : 18,
+        marginBottom: WIZ_SPACE.sectionGap,
         boxSizing: "border-box",
         ...style,
       }}
     >
       {hasHeader && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: children ? 16 : 0 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: children ? WIZ_SPACE.groupGap : 0 }}>
           {icon ? (
             <div
               style={{
@@ -652,7 +671,7 @@ export const WizardSection = ({
 };
 
 export const WizardPageLead = ({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) => (
-  <div style={{ marginBottom: 22, padding: "2px 2px 0" }}>
+  <div style={{ marginBottom: WIZ_SPACE.sectionGap, padding: "2px 2px 0" }}>
     {eyebrow ? (
       <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, letterSpacing: "0.1em", textTransform: "uppercase", fontFamily: T.font.mono, marginBottom: 6 }}>
         {eyebrow}
@@ -676,7 +695,7 @@ export const WizardCallout = ({
   return (
     <div
       style={{
-        marginBottom: 16,
+        marginBottom: WIZ_SPACE.sectionGap,
         padding: "13px 2px 14px",
         borderRadius: 0,
         background: "transparent",
@@ -703,15 +722,18 @@ export const WizardChoiceTile = ({
   active = false,
   disabled = false,
   onClick,
+  variant = "selection",
   style = {},
 }: {
   children: ReactNode;
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
+  variant?: "selection" | "action";
   style?: CSSProperties;
-}) => (
-  <button
+}) => {
+  const isAction = variant === "action";
+  return <button
     type="button"
     onClick={disabled ? undefined : onClick}
     disabled={disabled}
@@ -721,11 +743,12 @@ export const WizardChoiceTile = ({
       alignItems: "center",
       gap: 12,
       textAlign: "left",
-      padding: "14px 16px",
+      padding: isAction ? "12px 14px" : "14px 16px",
       borderRadius: T.radius.md,
-      border: `1px solid ${active ? T.accent.primary : T.border.subtle}`,
-      background: active ? T.accent.primaryDim : "transparent",
+      border: `1px ${isAction ? "dashed" : "solid"} ${active ? T.accent.primary : T.border.subtle}`,
+      background: isAction ? "transparent" : active ? T.accent.primaryDim : "transparent",
       color: T.text.primary,
+      fontSize: isAction ? 13 : undefined,
       cursor: disabled ? "not-allowed" : "pointer",
       opacity: disabled ? 0.55 : 1,
       fontFamily: T.font.sans,
@@ -734,7 +757,7 @@ export const WizardChoiceTile = ({
   >
     {children}
   </button>
-);
+};
 
 export const NavRow = ({
   onBack,

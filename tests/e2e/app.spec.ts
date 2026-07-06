@@ -155,8 +155,8 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.getByRole("button", { name: "Continue Setup" }).click();
 
     await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
-    await expect(getWizardFieldInput(page, /Standard Paycheck/)).toHaveValue("3200");
-    await expect(getWizardFieldInput(page, /Weekly Spend Allowance/)).toHaveValue("425");
+    await expect(getWizardFieldInput(page, /Standard Paycheck/i)).toHaveValue("3200");
+    await expect(getWizardFieldInput(page, /Weekly Spend Allowance/i)).toHaveValue("425");
   });
 
   test("restores setup values from Recovery Vault credentials", async ({ page }) => {
@@ -508,8 +508,8 @@ test.describe("Catalyst Cash end-to-end", () => {
     await page.getByRole("button", { name: "Continue Setup" }).click();
 
     await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
-    await expect(getWizardFieldInput(page, /Monthly Rent/)).toHaveValue("1850");
-    await expect(getWizardFieldInput(page, /Standard Paycheck/)).toHaveValue("3200");
+    await expect(getWizardFieldInput(page, /Monthly Rent/i)).toHaveValue("1850");
+    await expect(getWizardFieldInput(page, /Standard Paycheck/i)).toHaveValue("3200");
   });
 
   test("shows native-only security gating on web without trapping the user in a broken lock flow", async ({ page }) => {

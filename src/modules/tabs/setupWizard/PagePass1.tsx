@@ -3,7 +3,20 @@ import type { HousingType, IncomeType, Payday, PayFrequency, PaycheckDepositAcco
 import { T } from "../../constants.js";
 import { CURRENCIES } from "../../currency.js";
 import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
-import { NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizInput, WizSelect } from "./primitives.js";
+import {
+  currencySymbol,
+  displayNumberValue,
+  NavRow,
+  WizardCallout,
+  WizardChoiceTile,
+  WizardPageLead,
+  WizardSection,
+  WizField,
+  WizFieldRow,
+  WizFieldStack,
+  WizInput,
+  WizSelect,
+} from "./primitives.js";
 import { US_STATES } from "./shared.js";
 
 interface PagePassSharedProps {
@@ -17,12 +30,14 @@ interface PagePassSharedProps {
 }
 
 export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, quickStart = false }: PagePassSharedProps) {
-  const [showUnevenPaycheck, setShowUnevenPaycheck] = useState(Boolean(data.paycheckFirstOfMonth));
+  // Hydrated configs store an unset bonus as "0"; only a real amount should auto-expand the disclosure.
+  const [showUnevenPaycheck, setShowUnevenPaycheck] = useState(Number(data.paycheckFirstOfMonth) > 0);
   const isAdvancedIncomeType = data.incomeType === "hourly" || data.incomeType === "variable" || data.incomeType === "commission";
   const [showAdvancedIncome, setShowAdvancedIncome] = useState(
     !quickStart || isAdvancedIncomeType || Boolean(data.typicalHours || data.averagePaycheck || data.commissionBasePaycheck)
   );
   const showQuickStartDepositNote = quickStart && !showAdvancedIncome;
+  const currency = currencySymbol(data.currencyCode);
   const paycheckOrdinalOptions = Array.from(
     { length: data.payFrequency === "weekly" ? 4 : data.payFrequency === "monthly" ? 1 : 2 },
     (_, index) => {
@@ -33,11 +48,100 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
   );
 
   useEffect(() => {
-    if (data.paycheckFirstOfMonth) setShowUnevenPaycheck(true);
+    if (Number(data.paycheckFirstOfMonth) > 0) setShowUnevenPaycheck(true);
   }, [data.paycheckFirstOfMonth]);
 
   return (
     <div>
+      {!quickStart ? (
+        <WizardSection
+          nested
+          title="About you"
+          description="A compact profile keeps tax-aware and household recommendations from guessing."
+        >
+          <WizFieldStack>
+            <WizField label="Preferred name">
+              <WizInput
+                value={data.preferredName || ""}
+                onChange={v => onChange("preferredName", v.slice(0, 40))}
+                placeholder="Alex"
+                autoComplete="given-name"
+              />
+            </WizField>
+            <WizFieldRow>
+              <WizField label="Currency">
+                <WizSelect
+                  value={data.currencyCode || "USD"}
+                  onChange={v => onChange("currencyCode", v)}
+                  options={CURRENCIES.map(c => ({ value: c.code, label: c.label || `${c.code} (${c.symbol})` }))}
+                />
+              </WizField>
+              <WizField label="State">
+                <WizSelect
+                  value={data.stateCode || ""}
+                  onChange={v => onChange("stateCode", v)}
+                  options={US_STATES.map(s => ({ value: s.code, label: s.label }))}
+                />
+              </WizField>
+            </WizFieldRow>
+            <WizFieldRow>
+              <WizField label="Birth year">
+                <WizInput
+                  type="number"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={data.birthYear || ""}
+                  onChange={v => onChange("birthYear", v ? String(Number(v)) : "")}
+                  placeholder="1995"
+                />
+              </WizField>
+              <WizField label="Filing status">
+                <WizSelect
+                  value={data.filingStatus || "single"}
+                  onChange={v => onChange("filingStatus", v as typeof data.filingStatus)}
+                  options={[
+                    { value: "single", label: "Single" },
+                    { value: "married_filing_jointly", label: "Married Filing Jointly" },
+                  ]}
+                />
+              </WizField>
+            </WizFieldRow>
+            <WizFieldRow>
+              <WizField label="Dependents">
+                <WizInput
+                  type="number"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={String(data.dependents || "") === "0" ? "" : data.dependents || ""}
+                  onChange={v => onChange("dependents", v.replace(/\D/g, "").slice(0, 2))}
+                  placeholder="0"
+                />
+              </WizField>
+              <WizField label="Housing">
+                <WizSelect
+                  value={data.housingType || ""}
+                  onChange={v => onChange("housingType", v as HousingType)}
+                  options={[
+                    { value: "", label: "Skip / Neither" },
+                    { value: "rent", label: "Renter" },
+                    { value: "own", label: "Homeowner" },
+                  ]}
+                />
+              </WizField>
+            </WizFieldRow>
+            {data.housingType === "rent" ? (
+              <WizField label="Monthly rent">
+                <WizInput type="number" inputMode="decimal" value={data.monthlyRent || ""} onChange={v => onChange("monthlyRent", v)} placeholder="1500" prefix={currency} />
+              </WizField>
+            ) : data.housingType === "own" ? (
+              <WizField label="Mortgage payment">
+                <WizInput type="number" inputMode="decimal" value={data.mortgagePayment || ""} onChange={v => onChange("mortgagePayment", v)} placeholder="2500" prefix={currency} />
+              </WizField>
+            ) : null}
+          </WizFieldStack>
+        </WizardSection>
+      ) : null}
+
       <WizardCallout tone="success">
         <div style={{ fontSize: 12, fontWeight: 850, color: T.accent.emerald, marginBottom: 4 }}>Most important step</div>
         <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
@@ -52,12 +156,8 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
         what you tend to spend each week.
       </WizardPageLead>
 
-      <WizardSection
-        nested
-        style={{
-          marginBottom: 18,
-        }}
-      >
+      <WizardSection nested>
+      <WizFieldStack>
       <WizField label="How often do you get paid?">
         <WizSelect
           value={data.payFrequency}
@@ -71,7 +171,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
         />
       </WizField>
 
-      <div style={{ display: "grid", gridTemplateColumns: showQuickStartDepositNote ? "1fr" : "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+      <WizFieldRow>
         <WizField label="Payday" hint="Typical day of arrival">
           <WizSelect
             value={data.payday}
@@ -110,7 +210,7 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             </div>
           </WizardCallout>
         ) : (
-          <WizField label="Deposit Into" hint="Where the funds land">
+          <WizField label="Deposit into" hint="Where the funds land">
             <WizSelect
               value={data.paycheckDepositAccount}
               onChange={v => onChange("paycheckDepositAccount", v as PaycheckDepositAccount)}
@@ -121,33 +221,35 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             />
           </WizField>
         )}
-      </div>
+      </WizFieldRow>
 
       {quickStart && !showAdvancedIncome ? (
         <>
-          <WizField label="Typical Paycheck ($)" hint="Net take-home for a normal paycheck. Quick Start assumes salary-style paychecks.">
+          <WizField label="Typical paycheck" hint="Net take-home for a normal paycheck. Quick Start assumes salary-style paychecks.">
             <WizInput
               type="number"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
-              value={data.paycheckStandard}
+              value={displayNumberValue(data.paycheckStandard)}
               onChange={v => onChange("paycheckStandard", v)}
-              placeholder="e.g. 2400"
+              placeholder="2400"
+              prefix={currency}
             />
           </WizField>
           <WizardChoiceTile
+            variant="action"
             onClick={() => {
               onChange("incomeType", isAdvancedIncomeType ? data.incomeType : "salary");
               setShowAdvancedIncome(true);
             }}
-            style={{ margin: "-2px 0 14px", justifyContent: "space-between" }}
+            style={{ justifyContent: "space-between" }}
           >
             <span>Paid hourly, commission, variable, or to savings instead?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>Use advanced income setup</span>
           </WizardChoiceTile>
         </>
       ) : (
-        <WizField label="Income Type" hint="Determines how we calculate your runway">
+        <WizField label="Income type" hint="Determines how we calculate your runway">
           <WizSelect
             value={data.incomeType || "salary"}
             onChange={v => onChange("incomeType", v as IncomeType)}
@@ -163,19 +265,21 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
 
       {(!data.incomeType || data.incomeType === "salary") && (!quickStart || showAdvancedIncome) && (
         <>
-          <WizField label="Standard Paycheck ($)" hint="Your exact net take-home pay per check (after taxes & deductions)">
+          <WizField label="Standard paycheck" hint="Your exact net take-home pay per check (after taxes & deductions)">
             <WizInput
               type="number"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
-              value={data.paycheckStandard}
+              value={displayNumberValue(data.paycheckStandard)}
               onChange={v => onChange("paycheckStandard", v)}
-              placeholder="e.g. 2400"
+              placeholder="2400"
+              prefix={currency}
             />
           </WizField>
           <WizardChoiceTile
+            variant="action"
             onClick={() => setShowUnevenPaycheck((current) => !current)}
-            style={{ margin: "-2px 0 14px", justifyContent: "space-between" }}
+            style={{ justifyContent: "space-between" }}
           >
             <span>Bonus paycheck?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>
@@ -183,147 +287,157 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
             </span>
           </WizardChoiceTile>
           {showUnevenPaycheck && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-              <WizField label="Bonus Paycheck Total ($)" hint="Full amount for a predictable bonus check.">
+            <WizFieldRow>
+              <WizField label="Bonus paycheck total" hint="Full amount for a predictable bonus check.">
                 <WizInput
                   type="number"
                   inputMode="decimal"
                   pattern="[0-9]*[.,]?[0-9]*"
-                  value={data.paycheckFirstOfMonth}
+                  value={displayNumberValue(data.paycheckFirstOfMonth)}
                   onChange={v => onChange("paycheckFirstOfMonth", v)}
                   placeholder="Leave blank if same as above"
+                  prefix={currency}
                 />
               </WizField>
-              <WizField label="Which Paycheck">
+              <WizField label="Which paycheck">
                 <WizSelect
                   value={data.differentPaycheckOrdinal || "1"}
                   onChange={v => onChange("differentPaycheckOrdinal", v)}
                   options={paycheckOrdinalOptions}
                 />
               </WizField>
-            </div>
+            </WizFieldRow>
           )}
         </>
       )}
 
       {data.incomeType === "hourly" && (!quickStart || showAdvancedIncome) && (
         <>
-          <WizField label="Net Hourly Rate ($)" hint="Your approximate hourly take-home pay after taxes">
+          <WizField label="Net hourly rate" hint="Your approximate hourly take-home pay after taxes">
             <WizInput
               type="number"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
-              value={data.hourlyRateNet}
+              value={displayNumberValue(data.hourlyRateNet)}
               onChange={v => onChange("hourlyRateNet", v)}
-              placeholder="e.g. 24.50"
+              placeholder="24.50"
+              prefix={currency}
             />
           </WizField>
-          <WizField label="Typical Hours per Paycheck" hint={`How many hours do you usually work per ${data.payFrequency || "pay period"}?`}>
+          <WizField label="Typical hours per paycheck" hint={`How many hours do you usually work per ${data.payFrequency || "pay period"}?`}>
             <WizInput
               type="number"
               inputMode="decimal"
               pattern="[0-9]*[.,]?[0-9]*"
-              value={data.typicalHours}
+              value={displayNumberValue(data.typicalHours)}
               onChange={v => onChange("typicalHours", v)}
-              placeholder="e.g. 80"
+              placeholder="80"
+              suffix="hrs"
             />
           </WizField>
           <WizardChoiceTile
+            variant="action"
             onClick={() => setShowUnevenPaycheck((current) => !current)}
-            style={{ margin: "-2px 0 14px", justifyContent: "space-between" }}
+            style={{ justifyContent: "space-between" }}
           >
             <span>Monthly bonus check?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>{showUnevenPaycheck ? "Hide" : "Add optional total"}</span>
           </WizardChoiceTile>
           {showUnevenPaycheck ? (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-              <WizField label="Bonus Check Total ($)" hint="Use only predictable monthly bonus checks.">
+            <WizFieldRow>
+              <WizField label="Bonus check total" hint="Use only predictable monthly bonus checks.">
                 <WizInput
                   type="number"
                   inputMode="decimal"
                   pattern="[0-9]*[.,]?[0-9]*"
-                  value={data.paycheckFirstOfMonth}
+                  value={displayNumberValue(data.paycheckFirstOfMonth)}
                   onChange={v => onChange("paycheckFirstOfMonth", v)}
-                  placeholder="e.g. 500"
+                  placeholder="500"
+                  prefix={currency}
                 />
               </WizField>
-              <WizField label="Typical Timing">
+              <WizField label="Typical timing">
                 <WizSelect
                   value={data.differentPaycheckOrdinal || "1"}
                   onChange={v => onChange("differentPaycheckOrdinal", v)}
                   options={paycheckOrdinalOptions}
                 />
               </WizField>
-            </div>
+            </WizFieldRow>
           ) : null}
         </>
       )}
 
       {(data.incomeType === "variable" || data.incomeType === "commission") && (!quickStart || showAdvancedIncome) && (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+          <WizFieldRow>
             {data.incomeType === "commission" ? (
-              <WizField label="Base Paycheck ($)" hint="Guaranteed net draw, base, or salary per check.">
+              <WizField label="Base paycheck" hint="Guaranteed net draw, base, or salary per check.">
                 <WizInput
                   type="number"
                   inputMode="decimal"
                   pattern="[0-9]*[.,]?[0-9]*"
-                  value={data.commissionBasePaycheck}
+                  value={displayNumberValue(data.commissionBasePaycheck)}
                   onChange={v => onChange("commissionBasePaycheck", v)}
-                  placeholder="e.g. 800"
+                  placeholder="800"
+                  prefix={currency}
                 />
               </WizField>
             ) : null}
             <WizField
-              label={data.incomeType === "commission" ? "Commission Floor ($)" : "Average Paycheck ($)"}
+              label={data.incomeType === "commission" ? "Commission floor" : "Average paycheck"}
               hint={data.incomeType === "commission" ? "Reliable net commission you can plan around." : "Conservative net pay per check."}
             >
               <WizInput
                 type="number"
                 inputMode="decimal"
                 pattern="[0-9]*[.,]?[0-9]*"
-                value={data.averagePaycheck}
+                value={displayNumberValue(data.averagePaycheck)}
                 onChange={v => onChange("averagePaycheck", v)}
-                placeholder="e.g. 1500"
+                placeholder="1500"
+                prefix={currency}
               />
             </WizField>
-          </div>
+          </WizFieldRow>
           {data.incomeType === "commission" ? (
             <WizardCallout>
               Catalyst plans from base plus floor. Strong months become acceleration money after the buffer clears.
             </WizardCallout>
           ) : null}
           <WizardChoiceTile
+            variant="action"
             onClick={() => setShowUnevenPaycheck((current) => !current)}
-            style={{ margin: "10px 0 14px", justifyContent: "space-between" }}
+            style={{ justifyContent: "space-between" }}
           >
             <span>Monthly bonus check?</span>
             <span style={{ color: T.text.dim, fontSize: 11 }}>{showUnevenPaycheck ? "Hide" : "Add optional total"}</span>
           </WizardChoiceTile>
           {showUnevenPaycheck ? (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-              <WizField label="Bonus Paycheck Total ($)" hint="Use only predictable monthly bonus checks.">
+            <WizFieldRow>
+              <WizField label="Bonus paycheck total" hint="Use only predictable monthly bonus checks.">
                 <WizInput
                   type="number"
                   inputMode="decimal"
                   pattern="[0-9]*[.,]?[0-9]*"
-                  value={data.paycheckFirstOfMonth}
+                  value={displayNumberValue(data.paycheckFirstOfMonth)}
                   onChange={v => onChange("paycheckFirstOfMonth", v)}
-                  placeholder="e.g. 1000"
+                  placeholder="1000"
+                  prefix={currency}
                 />
               </WizField>
-              <WizField label="Which Paycheck">
+              <WizField label="Which paycheck">
                 <WizSelect
                   value={data.differentPaycheckOrdinal || "1"}
                   onChange={v => onChange("differentPaycheckOrdinal", v)}
                   options={paycheckOrdinalOptions}
                 />
               </WizField>
-            </div>
+            </WizFieldRow>
           ) : null}
         </>
       )}
 
+      </WizFieldStack>
       </WizardSection>
 
       <WizardSection
@@ -331,113 +445,30 @@ export function PagePass1({ data, onChange, onNext, onBack, onSkip, nextLabel, q
         title="Fun Money & Spending"
         description={<>This is your weekly variable spending cap for groceries, dining, gas, and day-to-day life. It should <strong>not</strong> include rent, debt minimums, or subscriptions.</>}
       >
-        <WizField label="Weekly Spend Allowance ($)" hint="The maximum you allow yourself to spend per week on everyday fun/needs.">
+        <WizFieldStack>
+        <WizField label="Weekly spend allowance" hint="The maximum you allow yourself to spend per week on everyday fun/needs.">
           <WizInput
             type="number"
             inputMode="decimal"
             pattern="[0-9]*[.,]?[0-9]*"
-            value={data.weeklySpendAllowance}
+            value={displayNumberValue(data.weeklySpendAllowance)}
             onChange={v => onChange("weeklySpendAllowance", v)}
-            placeholder="e.g. 300"
+            placeholder="300"
+            prefix={currency}
+            suffix="/wk"
           />
         </WizField>
         <WizardCallout>
           Use your real number, not your aspirational one. The app can only protect cash flow with honest inputs.
         </WizardCallout>
-      </WizardSection>
-
-      <WizardSection
-        nested
-        title="Context"
-        description="A compact profile keeps tax-aware and household recommendations from guessing."
-        style={{ marginTop: 16 }}
-      >
-        <WizField label="Preferred name">
-          <WizInput
-            value={data.preferredName || ""}
-            onChange={v => onChange("preferredName", v.slice(0, 40))}
-            placeholder="Michael"
-            autoComplete="given-name"
-          />
-        </WizField>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-          <WizField label="Currency">
-            <WizSelect
-              value={data.currencyCode || "USD"}
-              onChange={v => onChange("currencyCode", v)}
-              options={CURRENCIES.map(c => ({ value: c.code, label: c.label || `${c.code} (${c.symbol})` }))}
-            />
-          </WizField>
-          <WizField label="State">
-            <WizSelect
-              value={data.stateCode || ""}
-              onChange={v => onChange("stateCode", v)}
-              options={US_STATES.map(s => ({ value: s.code, label: s.label }))}
-            />
-          </WizField>
-          <WizField label="Birth Year">
-            <WizInput
-              type="number"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={data.birthYear || ""}
-              onChange={v => onChange("birthYear", v ? String(Number(v)) : "")}
-              placeholder="1995"
-            />
-          </WizField>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginTop: 4 }}>
-          <WizField label="Filing Status">
-            <WizSelect
-              value={data.filingStatus || "single"}
-              onChange={v => onChange("filingStatus", v as typeof data.filingStatus)}
-              options={[
-                { value: "single", label: "Single" },
-                { value: "married_filing_jointly", label: "Married Filing Jointly" },
-              ]}
-            />
-          </WizField>
-          <WizField label="Dependents">
-            <WizInput
-              type="number"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={data.dependents || "0"}
-              onChange={v => onChange("dependents", v.replace(/\D/g, "").slice(0, 2))}
-              placeholder="0"
-            />
-          </WizField>
-          <WizField label="Housing">
-            <WizSelect
-              value={data.housingType || ""}
-              onChange={v => onChange("housingType", v as HousingType)}
-              options={[
-                { value: "", label: "Skip / Neither" },
-                { value: "rent", label: "Renter" },
-                { value: "own", label: "Homeowner" },
-              ]}
-            />
-          </WizField>
-        </div>
-        {(data.housingType === "rent" || data.housingType === "own") ? (
-          <div style={{ marginTop: 4 }}>
-            {data.housingType === "rent" ? (
-              <WizField label="Monthly Rent ($)">
-                <WizInput type="number" inputMode="decimal" value={data.monthlyRent || ""} onChange={v => onChange("monthlyRent", v)} placeholder="1500" />
-              </WizField>
-            ) : (
-              <WizField label="Mortgage Payment ($)">
-                <WizInput type="number" inputMode="decimal" value={data.mortgagePayment || ""} onChange={v => onChange("mortgagePayment", v)} placeholder="2500" />
-              </WizField>
-            )}
-          </div>
-        ) : null}
+        </WizFieldStack>
       </WizardSection>
 
       {quickStart && showAdvancedIncome ? (
         <WizardChoiceTile
+          variant="action"
           onClick={() => setShowAdvancedIncome(false)}
-          style={{ margin: "14px 0", justifyContent: "space-between" }}
+          style={{ justifyContent: "space-between" }}
         >
           <span>Collapse advanced income setup</span>
           <span style={{ color: T.text.dim, fontSize: 11 }}>Back to Quick Start</span>

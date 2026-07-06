@@ -1,6 +1,6 @@
 import type { Renewal } from "../../../types/index.js";
 import { T } from "../../constants.js";
-import { NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizInput } from "./primitives.js";
+import { currencySymbol, NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizFieldRow, WizFieldStack, WizInput } from "./primitives.js";
 
 interface PageSubscriptionsProps {
   renewals: Renewal[];
@@ -8,6 +8,7 @@ interface PageSubscriptionsProps {
   onNext: () => void;
   onBack: () => void;
   onSkip: () => void;
+  currencyCode: string;
 }
 
 const quickPicks = [
@@ -48,7 +49,8 @@ function numericInput(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, onSkip }: PageSubscriptionsProps) {
+export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, onSkip, currencyCode }: PageSubscriptionsProps) {
+  const currency = currencySymbol(currencyCode);
   const selectedIds = new Set(renewals.map((renewal) => renewal.id));
 
   const togglePick = (name: string, amount: number) => {
@@ -105,33 +107,35 @@ export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, 
               }}
             >
               <div style={{ fontSize: 13, fontWeight: 850 }}>{name}</div>
-              <div style={{ fontSize: 11, color: active ? T.accent.primary : T.text.dim, marginTop: 5 }}>${amount}/mo</div>
+              <div style={{ fontSize: 11, color: active ? T.accent.primary : T.text.dim, marginTop: 5 }}>{currency}{amount}/mo</div>
             </button>
           );
         })}
       </div>
 
       {renewals.length > 0 ? (
-        <WizardSection nested title="Selected costs" style={{ marginTop: 18 }}>
-          <div style={{ display: "grid", gap: 10 }}>
+        <WizardSection nested title="Selected costs">
+          <WizFieldStack>
             {renewals.map((renewal) => (
-              <div key={renewal.id || renewal.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.2fr) minmax(96px, .7fr) auto", gap: 8, alignItems: "end" }}>
+              <WizFieldStack key={renewal.id || renewal.name}>
+              <WizFieldRow>
                 <WizField label="Name">
                   <WizInput value={renewal.name || ""} onChange={(value) => updateRenewal(renewal.id, { name: value.slice(0, 56) })} placeholder="Subscription" />
                 </WizField>
-                <WizField label="Monthly ($)">
-                  <WizInput type="number" inputMode="decimal" value={renewal.amount || ""} onChange={(value) => updateRenewal(renewal.id, { amount: numericInput(value) })} placeholder="15" />
+                <WizField label="Monthly">
+                  <WizInput type="number" inputMode="decimal" value={renewal.amount || ""} onChange={(value) => updateRenewal(renewal.id, { amount: numericInput(value) })} placeholder="15" prefix={currency} />
                 </WizField>
+              </WizFieldRow>
                 <button type="button" onClick={() => onRenewalsChange(renewals.filter((item) => item.id !== renewal.id))} style={{ height: 48, border: "none", background: "transparent", color: T.text.dim, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
                   Remove
                 </button>
-              </div>
+              </WizFieldStack>
             ))}
-          </div>
+          </WizFieldStack>
         </WizardSection>
       ) : null}
 
-      <WizardChoiceTile onClick={addCustom} style={{ marginTop: 12, justifyContent: "space-between" }}>
+      <WizardChoiceTile variant="action" onClick={addCustom} style={{ justifyContent: "space-between" }}>
         <span>Add a custom recurring cost</span>
         <span style={{ color: T.text.dim, fontSize: 11 }}>Monthly</span>
       </WizardChoiceTile>

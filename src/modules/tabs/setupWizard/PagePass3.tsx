@@ -23,7 +23,7 @@ import type {
   SetupWizardSecurityState,
   SetupWizardUpdate,
 } from "../SetupWizard.js";
-import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizInput, WizSelect, WizToggle } from "./primitives.js";
+import { NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizFieldStack, WizInput, WizSelect, WizToggle } from "./primitives.js";
 import { getWindowToast, typedProviders } from "./shared.js";
 
 const ENABLE_PLAID = true;
@@ -228,7 +228,7 @@ export function PagePass3({
             </p>
           </WizardPageLead>
 
-          <WizardSection style={{ marginBottom: 20 }}>
+          <WizardSection>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
               <div
                 style={{
@@ -309,9 +309,8 @@ export function PagePass3({
         nested
         title="App Experience"
         description="Choose how Catalyst Cash looks and feels."
-        style={{ marginBottom: 20 }}
       >
-        <WizField label="Theme Mode" hint="System matches your device settings. Select Light or Dark to override.">
+        <WizField label="Theme mode" hint="System matches your device settings. Select Light or Dark to override.">
           <WizSelect
             value={themeMode || "system"}
             onChange={v => setThemeMode(v as ThemeMode)}
@@ -328,9 +327,9 @@ export function PagePass3({
         nested
         title="AI Intelligence"
         description="Choose how your audits are powered."
-        style={{ marginBottom: 20 }}
       >
-        <WizField label="AI Engine" hint="Catalyst AI handles everything. No configuration needed.">
+        <WizFieldStack>
+        <WizField label="AI engine" hint="Catalyst AI handles everything. No configuration needed.">
           <WizardCallout tone="success">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 800, color: T.accent.emerald }}>
@@ -411,12 +410,13 @@ export function PagePass3({
             </div>
           </WizField>
         ) : (
-          <WizField label="AI Model" hint="Free includes Catalyst AI. Upgrade later for Catalyst AI CFO and Boardroom reasoning.">
+          <WizField label="AI model" hint="Free includes Catalyst AI. Upgrade later for Catalyst AI CFO and Boardroom reasoning.">
             <WizardCallout>
             Catalyst AI is enabled automatically on Free. You can unlock Catalyst AI CFO and Boardroom reasoning anytime after setup.
             </WizardCallout>
           </WizField>
         )}
+        </WizFieldStack>
       </WizardSection>
 
       <WizardSection
@@ -424,6 +424,7 @@ export function PagePass3({
         title="Security & Backup"
         description="Lock down your on-device data."
       >
+        <WizFieldStack>
         {!isNative && (
           <WizardCallout tone="warning">
           <div style={{ fontSize: 12, fontWeight: 800, color: T.status.amber, marginBottom: 4 }}>
@@ -459,7 +460,7 @@ export function PagePass3({
                 pattern="[0-9]*"
                 value={security.pin}
                 onChange={v => updateSecurity("pin", v.replace(/\D/g, "").slice(0, 8))}
-                placeholder="e.g. 1234"
+                placeholder="1234"
               />
             </WizField>
             <WizField label="Confirm PIN">
@@ -480,20 +481,18 @@ export function PagePass3({
               )}
             </WizField>
             {isNative && (
-              <div style={{ marginTop: 8, marginBottom: 16 }}>
                 <WizToggle
                   label="Enable Face ID / Touch ID"
                   sub="Use biometrics for faster unlocking"
                   checked={security.useFaceId}
                   onChange={handleFaceIdToggle}
                 />
-              </div>
             )}
           </>
         )}
         {isNative && (
           <WizField
-            label="Encrypted iCloud Auto-Backup"
+            label="Encrypted iCloud auto-backup"
             hint={
               security.pinEnabled
                 ? "Recommended. Uses your private iCloud Drive; Apple Sign-In is not required."
@@ -513,7 +512,7 @@ export function PagePass3({
             />
           </WizField>
         )}
-        <WizField label="Auto-Lock After" hint="How long before the app locks when backgrounded">
+        <WizField label="Auto-lock after" hint="How long before the app locks when backgrounded">
           <WizSelect
             value={security.lockTimeout}
             onChange={v => {
@@ -531,6 +530,7 @@ export function PagePass3({
             ]}
           />
         </WizField>
+        </WizFieldStack>
       </WizardSection>
 
       <NavRow onBack={onBack} onNext={onNext} onSkip={onSkip} nextLabel="Save & Finish →" nextDisabled={!canProceed} />
