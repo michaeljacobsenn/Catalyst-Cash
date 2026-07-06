@@ -9381,6 +9381,75 @@ describe("Household sync hardening", () => {
     });
   });
 
+  it("does not let callers claim legacy household rows that have no stored credential hash", async () => {
+    const requestBody = await buildHouseholdRequest();
+    const env = makeEnv({
+      DB: new FakeD1({
+        householdSync: [
+          {
+            household_id: requestBody.householdId,
+            encrypted_blob: requestBody.encryptedBlob,
+            auth_token_hash: null,
+            integrity_tag: null,
+            version: requestBody.version,
+            last_request_id: requestBody.requestId,
+            last_updated_at: "2026-03-13 12:00:00",
+          },
+        ],
+      }),
+    });
+    const session = await issueSessionFor(env, { "X-Device-ID": "household-null-hash" });
+
+    const fetchResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/household/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({
+          action: "fetch",
+          householdId: requestBody.householdId,
+          authToken: requestBody.authToken,
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(fetchResponse.status).toBe(409);
+    await expect(fetchResponse.json()).resolves.toMatchObject({
+      error: "legacy_household_credential_required",
+    });
+
+    const pushBody = await buildHouseholdRequest({
+      version: 2,
+      requestId: "req-claim",
+      encryptedBlob: {
+        v: 1,
+        salt: "attacker-salt",
+        iv: "attacker-iv",
+        ct: "attacker-ciphertext",
+      },
+    });
+    const pushResponse = await worker.fetch(
+      new Request("https://api.catalystcash.app/api/household/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...session.authorization },
+        body: JSON.stringify({
+          action: "push",
+          ...pushBody,
+        }),
+      }),
+      env,
+      makeCtx()
+    );
+
+    expect(pushResponse.status).toBe(409);
+    expect(env.DB.householdSync[0]).toMatchObject({
+      auth_token_hash: null,
+      version: requestBody.version,
+      encrypted_blob: requestBody.encryptedBlob,
+    });
+  });
+
   it("blocks unauthorized overwrite attempts from a different household credential", async () => {
     const requestBody = await buildHouseholdRequest();
     const env = makeEnv({

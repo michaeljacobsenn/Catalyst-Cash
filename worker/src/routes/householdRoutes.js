@@ -62,15 +62,25 @@ export async function handleHouseholdRoute({
         existing.auth_token_hash === legacyAuthTokenHash &&
         existing.auth_token_hash !== authTokenHash
       );
-      const householdCredentialMatches = !existing?.auth_token_hash ||
+      const householdCredentialMatches = !existing ||
         existing.auth_token_hash === authTokenHash ||
         matchedLegacyCredential;
-      const shouldRefreshStoredCredential = Boolean(!existing?.auth_token_hash || matchedLegacyCredential);
+      const shouldRefreshStoredCredential = Boolean(matchedLegacyCredential);
 
       if (action === "fetch") {
         if (!existing) {
           return new Response(JSON.stringify({ hasData: false }), {
             status: 200,
+            headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+          });
+        }
+
+        if (!existing.auth_token_hash) {
+          return new Response(JSON.stringify({
+            error: "legacy_household_credential_required",
+            message: "This legacy household sync record must be recreated before it can be fetched.",
+          }), {
+            status: 409,
             headers: buildHeaders(cors, { "Content-Type": "application/json" }),
           });
         }
@@ -148,6 +158,16 @@ export async function handleHouseholdRoute({
             }),
             { status: 422, headers: buildHeaders(cors, { "Content-Type": "application/json" }) }
           );
+        }
+
+        if (existing && !existing.auth_token_hash) {
+          return new Response(JSON.stringify({
+            error: "legacy_household_credential_required",
+            message: "This legacy household sync record must be recreated before it can be overwritten.",
+          }), {
+            status: 409,
+            headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+          });
         }
 
         if (!householdCredentialMatches && existing?.auth_token_hash) {
