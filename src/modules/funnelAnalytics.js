@@ -14,7 +14,9 @@
 
 import { Capacitor } from "@capacitor/core";
 import { getBackendUrl } from "./backendUrl.js";
+import { VALID_FUNNEL_EVENTS } from "./funnelEventNames.js";
 import { log } from "./logger.js";
+import { createRepeatableFunnelTrackers } from "./funnelRepeatableEvents.js";
 import { getIntentAttributionForFunnelEvent } from "./onboarding/intentAnalyticsContext.js";
 import { getOrCreateDeviceId } from "./subscription.js";
 import { db } from "./utils.js";
@@ -186,16 +188,6 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "notification_tapped",
   "setup_module_completed",
   "setup_plan_preview_shown", "plan_card_viewed", "plan_card_cta_tapped",
-]);
-
-const REPEATABLE_FUNNEL_EVENTS = new Set([
-  "goals_updated",
-]);
-
-const GOALS_UPDATED_SOURCES = new Set([
-  "dashboard_plan_card",
-  "results_goal_chip",
-  "settings_direct",
 ]);
 
 export const INTERACTION_CONTEXT_KEYS = new Set([
@@ -400,26 +392,6 @@ export async function setTelemetryAnalyticsEnabled(enabled) {
 
 // Funnel milestones — idempotent (first occurrence only)
 
-const VALID_FUNNEL_EVENTS = new Set([
-  "app_opened",
-  "setup_started",
-  "setup_intent_selected",
-  "goals_updated",
-  "setup_completed",
-  "first_audit_completed",
-  "backup_configured",
-  "trial_started",
-  "converted",
-  "churned",
-  "bank_connected",
-  "first_export",
-  "apple_id_linked",
-  "pro_unlocked",
-  "first_reward_offer_created",
-  "first_qualifying_proof",
-  "winback_scheduled",
-]);
-
 function normalizeFunnelEventRecord(record) {
   if (typeof record === "number" && Number.isFinite(record)) {
     return { recordedAt: record };
@@ -520,27 +492,15 @@ export async function trackFunnel(eventName, context = {}) {
   }
 }
 
-export async function trackRepeatableFunnel(eventName, context = {}) {
-  if (!VALID_FUNNEL_EVENTS.has(eventName) || !REPEATABLE_FUNNEL_EVENTS.has(eventName)) return false;
+const repeatableFunnelTrackers = createRepeatableFunnelTrackers({
+  isValidFunnelEvent: (eventName) => VALID_FUNNEL_EVENTS.has(eventName),
+  buildInteractionTelemetryContext,
+  sendFunnelTelemetry,
+  log,
+});
 
-  try {
-    const safeContext = buildInteractionTelemetryContext(context);
-    return await sendFunnelTelemetry(eventName, safeContext, "funnel");
-  } catch (err) {
-    void log.warn("funnel", "Failed to track repeatable funnel event", { event: eventName, error: err?.message });
-    return false;
-  }
-}
-
-export function trackGoalsUpdated(context = {}) {
-  const source = GOALS_UPDATED_SOURCES.has(context?.source) ? context.source : "settings_direct";
-  return trackRepeatableFunnel("goals_updated", {
-    primaryIntent: context?.primaryIntent ?? null,
-    intentCount: context?.intentCount,
-    coverage: context?.coverage,
-    source,
-  });
-}
+export const trackRepeatableFunnel = repeatableFunnelTrackers.trackRepeatableFunnel;
+export const trackGoalsUpdated = repeatableFunnelTrackers.trackGoalsUpdated;
 
 export async function retryUndeliveredFunnelMilestones() {
   try {
