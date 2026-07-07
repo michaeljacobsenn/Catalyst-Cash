@@ -24,9 +24,20 @@ describe("onboarding intent registry", () => {
       expect(definition.promptLine).toBeTruthy();
       expect(definition.notificationCopy.title).toBeTruthy();
       expect(definition.notificationCopy.body).toBeTruthy();
+      expect(definition.notificationCopy.winback.title).toBeTruthy();
+      expect(definition.notificationCopy.winback.body).toBeTruthy();
+      expect(definition.notificationCopy.payday.title).toBeTruthy();
+      expect(definition.notificationCopy.payday.body).toBeTruthy();
+      expect(JSON.stringify(definition.notificationCopy)).not.toMatch(/\$|\d/);
       expect(definition.dashboardPriority.length).toBeGreaterThan(0);
       expect(definition.personalRuleSeed).toBeTruthy();
       expect(definition.planPreview({})).toBeTruthy();
+    }
+  });
+
+  it("keeps the plan card near the front for every goal intent", () => {
+    for (const intent of EXPECTED_INTENTS.filter((id) => id !== "explore")) {
+      expect(INTENTS[intent].dashboardPriority.slice(0, 2)).toContain("yourPlan");
     }
   });
 

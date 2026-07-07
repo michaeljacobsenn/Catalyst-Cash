@@ -242,6 +242,28 @@ afterEach(() => {
 });
 
 describe("ResultsView high-stakes money rendering", () => {
+  it("shows registry-backed goal focus only for non-demo audits with real goals", async () => {
+    mocks.financialConfig = {
+      onboardingProfile: { intents: ["escape_debt", "build_savings"] },
+    };
+    await renderResults();
+    expect(text()).toContain("Focused on: Get out of debt +1 more");
+  });
+
+  it("hides goal focus for explore-only and demo audits", async () => {
+    mocks.financialConfig = { onboardingProfile: { intents: ["explore"] } };
+    await renderResults();
+    expect(text()).not.toContain("Focused on:");
+
+    if (root) act(() => root?.unmount());
+    root = null;
+    container?.remove();
+    container = null;
+    mocks.financialConfig = { onboardingProfile: { intents: ["build_savings"] } };
+    await renderResults(makeAudit({ demoScenarioId: "payday-proof" }));
+    expect(text()).not.toContain("Focused on:");
+  });
+
   it("renders representative audit summary, next action, and move amounts", async () => {
     await renderResults();
 

@@ -15,6 +15,7 @@ import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSecurity } from "../contexts/SecurityContext.js";
 import { useSettings, type ThemeMode } from "../contexts/SettingsContext.js";
+import { createPlanBaseline, PLAN_BASELINE_KEY } from "../dashboard/yourPlanModel.js";
 import { setActiveCurrencyCode } from "../currency.js";
 import { trackFunnel, trackInteraction } from "../funnelAnalytics.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
@@ -459,6 +460,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       };
       const merged = sanitizeManualInvestmentHoldings({ ...existing, ...payload, _fromSetupWizard: true }) as CatalystCashConfig;
       await db.set("financial-config", merged);
+      await db.set(PLAN_BASELINE_KEY, createPlanBaseline({ profile: merged.onboardingProfile, financialConfig: merged, cards, renewals }));
       setFinancialConfig(merged);
       setActiveCurrencyCode(merged.currencyCode || "USD");
       const personalRuleSeed = buildPersonalRuleSeed(merged.onboardingProfile);

@@ -21,6 +21,7 @@ import SafetySnapshotCard from "../dashboard/SafetySnapshotCard.js";
 import SetupChecklistCard, { type DashboardSetupStep } from "../dashboard/SetupChecklistCard.js";
 import { useDashboardChrome } from "../dashboard/useDashboardChrome.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
+import YourPlanCard from "../dashboard/YourPlanCard.js";
 import { DEMO_SCENARIO_ORDER, buildDemoScenario } from "../demoScenario.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { T } from "../constants.js";
@@ -829,6 +830,10 @@ export default memo(function DashboardTab({
     (potentialOpportunities.items.length > 0 || potentialOpportunities.dismissedCount > 0);
   const dashboardSections = orderDashboardSections(
     [
+      {
+        id: "yourPlan",
+        content: <YourPlanCard />,
+      },
       {
         id: "valueProof",
         content: showQualifiedValueProof ? (

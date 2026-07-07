@@ -6,6 +6,7 @@ async function loadWinbackModule({
   permission = "granted",
   storedRecord = null,
   remindersEnabled = null,
+  financialConfig = null,
 } = {}) {
   vi.resetModules();
 
@@ -19,6 +20,7 @@ async function loadWinbackModule({
   const store = new Map();
   if (storedRecord) store.set("winback-scheduled", storedRecord);
   if (remindersEnabled != null) store.set("winback-reminders-enabled", remindersEnabled);
+  if (financialConfig != null) store.set("financial-config", financialConfig);
   const db = {
     get: vi.fn(async (key) => (store.has(key) ? store.get(key) : null)),
     set: vi.fn(async (key, value) => {
@@ -78,6 +80,14 @@ describe("winbackNotifications copy selection", () => {
       expect(JSON.stringify(copy)).not.toMatch(/\$|found money|we found/i);
     }
   });
+
+  it("uses registry win-back copy for a primary goal", async () => {
+    const { mod } = await loadWinbackModule();
+    const copy = mod.buildWinbackCopy(4, "build_savings");
+    expect(copy.day3).toEqual({ title: "Return to your savings plan", body: "Your savings path is ready for a quick progress check." });
+    expect(copy.day7).toEqual(copy.day3);
+    expect(Object.values(copy).flatMap((variant) => [variant.title, variant.body]).join(" ")).not.toMatch(/\$|\d/);
+  });
 });
 
 describe("scheduleWinbackNotifications", () => {
@@ -102,6 +112,16 @@ describe("scheduleWinbackNotifications", () => {
       expect(at.getMinutes()).toBe(30);
     }
     expect(store.get("winback-scheduled")).toMatchObject({ permissionGranted: true });
+  });
+
+  it("schedules goal-flavored registry copy without changing the lifetime flow", async () => {
+    const { mod, LocalNotifications } = await loadWinbackModule({
+      financialConfig: { onboardingProfile: { intents: ["maximize_rewards"] } },
+    });
+    await expect(mod.scheduleWinbackNotifications()).resolves.toBe(true);
+    const { notifications } = LocalNotifications.schedule.mock.calls[0][0];
+    expect(notifications[0]).toMatchObject({ title: "Review your rewards plan", body: "Your card strategy is ready for another quick check." });
+    expect(notifications[1]).toMatchObject({ title: "Review your rewards plan", body: "Your card strategy is ready for another quick check." });
   });
 
   it("does nothing when the remote-config flag is off (amendment 2)", async () => {

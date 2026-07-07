@@ -1122,6 +1122,7 @@ export async function enterFullSetup(page: Page) {
   await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
   await fullSetupButton.click();
   await expect(page.getByRole("heading", { name: "Your Focus" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /^Get out of debt/ }).click();
   await page.getByRole("button", { name: /^Complete setup/ }).click();
   await page.getByRole("button", { name: "Shape my setup" }).click();
   await expect(page.getByRole("heading", { name: "Import Data" })).toBeVisible();

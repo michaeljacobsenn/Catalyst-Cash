@@ -21,6 +21,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { getFlag } from "./appConfig.js";
 import { trackFunnel } from "./funnelAnalytics.js";
 import { log } from "./logger.js";
+import { getPrimaryIntent, INTENTS } from "./onboarding/intents.js";
 import { db } from "./utils.js";
 
 // IDs 4300-4309 reserved for win-back (rewards milestones own 4100-4299).
@@ -47,7 +48,16 @@ function atLocalEvening(baseMs, daysAhead) {
  * Copy is computed from data already on device at schedule time. No dollar
  * amounts, no fabricated claims; counts only when the audit produced them.
  */
-export function buildWinbackCopy(flaggedRecurringCount = 0) {
+export function buildWinbackCopy(flaggedRecurringCount = 0, primaryIntent = null) {
+  const goalCopy = primaryIntent && primaryIntent !== "explore"
+    ? INTENTS[primaryIntent]?.notificationCopy?.winback
+    : null;
+  if (goalCopy) {
+    return {
+      day3: { ...goalCopy },
+      day7: { ...goalCopy },
+    };
+  }
   const count = Math.max(0, Math.floor(Number(flaggedRecurringCount) || 0));
   if (count >= 1) {
     return {
@@ -126,7 +136,8 @@ export async function scheduleWinbackNotifications({ flaggedRecurringCount = 0 }
     if (!permissionGranted) return false;
 
     const now = Date.now();
-    const copy = buildWinbackCopy(flaggedRecurringCount);
+    const financialConfig = await db.get("financial-config").catch(() => null);
+    const copy = buildWinbackCopy(flaggedRecurringCount, getPrimaryIntent(financialConfig?.onboardingProfile));
     await LocalNotifications.schedule({
       notifications: [
         {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Card, CatalystCashConfig, OnboardingProfile, Renewal } from "../../../types/index.js";
-import { getIntentDefinitions, INTENTS, type PlanPreviewItem } from "../../onboarding/intents.js";
+import { buildPreviewItems } from "../../dashboard/yourPlanModel.js";
+import { INTENTS } from "../../onboarding/intents.js";
 import { T } from "../../constants.js";
 import { trackInteraction } from "../../funnelAnalytics.js";
 import { Sparkles } from "../../icons.js";
@@ -16,19 +17,6 @@ interface PagePlanPreviewProps {
   reducedMotion?: boolean;
   onNext: () => void;
   onBack: () => void;
-}
-
-function buildPreviewItems({
-  profile,
-  financialConfig,
-  cards,
-  renewals,
-}: Pick<PagePlanPreviewProps, "profile" | "financialConfig" | "cards" | "renewals">): PlanPreviewItem[] {
-  const definitions = getIntentDefinitions(profile);
-  const sourceDefinitions = definitions.length > 0 ? definitions : [INTENTS.explore];
-  return sourceDefinitions
-    .map((definition) => definition.planPreview({ financialConfig, cards, renewals }))
-    .filter((item): item is PlanPreviewItem => Boolean(item));
 }
 
 export function PagePlanPreview({
@@ -115,4 +103,4 @@ export function PagePlanPreview({
   );
 }
 
-export { buildPreviewItems };
+export { buildPreviewItems } from "../../dashboard/yourPlanModel.js";

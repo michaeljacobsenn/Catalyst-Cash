@@ -15,9 +15,9 @@
 import { Capacitor } from "@capacitor/core";
 import { getBackendUrl } from "./backendUrl.js";
 import { log } from "./logger.js";
+import { getIntentAttributionForFunnelEvent } from "./onboarding/intentAnalyticsContext.js";
 import { getOrCreateDeviceId } from "./subscription.js";
 import { db } from "./utils.js";
-
 const FUNNEL_EVENTS_KEY = "funnel-events";
 const SUPPORT_EVENTS_KEY = "support-risk-events";
 const TELEMETRY_ANALYTICS_ENABLED_KEY = "share-anonymous-usage-analytics";
@@ -186,6 +186,7 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "notification_tapped",
   "setup_module_completed",
   "setup_plan_preview_shown",
+  "plan_card_viewed", "plan_card_cta_tapped",
 ]);
 
 export const INTERACTION_CONTEXT_KEYS = new Set([
@@ -226,7 +227,7 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "coverage",
   "module",
   "intentCount",
-  "numericCards",
+  "numericCards", "primaryIntent",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
@@ -484,10 +485,12 @@ export async function trackFunnel(eventName, context = {}) {
     const now = Date.now();
     let shouldPersist = changed;
     if (!events[eventName]) {
+      const intentAttribution = await getIntentAttributionForFunnelEvent(eventName);
       const gateAttribution = GATE_ATTRIBUTED_FUNNEL_EVENTS.has(eventName)
         ? await getRecentGateAttribution()
         : {};
       const safeContext = buildInteractionTelemetryContext({
+        ...intentAttribution,
         ...context,
         ...gateAttribution,
       });

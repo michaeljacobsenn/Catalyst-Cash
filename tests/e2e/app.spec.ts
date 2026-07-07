@@ -106,6 +106,8 @@ test.describe("Catalyst Cash end-to-end", () => {
     await seedStorage(page, {});
     await completeOnboarding(page);
     await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
+    await expect(page.getByText("Focused on Get out of debt")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start First Audit", exact: true })).toBeVisible();
   });
 

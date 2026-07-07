@@ -3,6 +3,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { Preferences } from "@capacitor/preferences";
 import { getNotificationConfig } from "./appConfig.js";
 import { log } from "./logger.js";
+import { getPrimaryIntent, INTENTS } from "./onboarding/intents.js";
 
 const PAYDAY_REMINDER_ID = 1001;
 const WEEKLY_AUDIT_NUDGE_ID = 1002;
@@ -387,6 +388,25 @@ function buildPaydayReminderBody(payday, paycheckTime) {
   return `Your ${dayName} paycheck is expected today. Open Catalyst Cash to refresh your Money Snapshot.`;
 }
 
+export function buildPaydayReminderCopy(payday, paycheckTime, primaryIntent = null) {
+  const goalCopy = primaryIntent && primaryIntent !== "explore"
+    ? INTENTS[primaryIntent]?.notificationCopy?.payday
+    : null;
+  return goalCopy || {
+    title: "Payday Check-In",
+    body: buildPaydayReminderBody(payday, paycheckTime),
+  };
+}
+
+async function getStoredFinancialConfig() {
+  try {
+    const { value } = await Preferences.get({ key: "financial-config" });
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Cancel any existing payday reminder and schedule a new one.
  * Call this on app start and whenever payday/paycheckTime/toggle changes.
@@ -406,12 +426,14 @@ export async function schedulePaydayReminder(payday, paycheckTime) {
     const fireAt = computeNextReminderDate(payday, paycheckTime);
     if (!fireAt) return false;
 
+    const financialConfig = await getStoredFinancialConfig();
+    const copy = buildPaydayReminderCopy(payday, paycheckTime, getPrimaryIntent(financialConfig?.onboardingProfile));
     await LocalNotifications.schedule({
       notifications: [
         {
           id: PAYDAY_REMINDER_ID,
-          title: "Payday Check-In",
-          body: buildPaydayReminderBody(payday, paycheckTime),
+          title: copy.title,
+          body: copy.body,
           schedule: { at: fireAt, allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",

@@ -45,6 +45,8 @@ import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
+import { isDemoFinancialConfig } from "../demoReset.js";
+import { getIntentDefinitions } from "../onboarding/intents.js";
 
 interface ResultsViewProps {
   audit: AuditRecord | null;
@@ -596,6 +598,9 @@ export default memo(function ResultsView({
       </div>
     );
   const parsed = audit.parsed;
+  const goalDefinitions = getIntentDefinitions(financialConfig?.onboardingProfile).filter((definition) => definition.id !== "explore");
+  const primaryGoalDefinition = goalDefinitions[0] || null;
+  const showGoalFocus = Boolean(primaryGoalDefinition) && !audit.isTest && !audit.isDemoHistory && !audit.demoScenarioId && !isDemoFinancialConfig(financialConfig);
   const sections = parsed.sections;
   const headerCard =
     parsed.structured?.headerCard && typeof parsed.structured.headerCard === "object"
@@ -935,6 +940,23 @@ export default memo(function ResultsView({
         <Mono size={11} color={T.text.dim}>
           {fmtLongDate(audit.date)}
         </Mono>
+        {showGoalFocus && primaryGoalDefinition ? (
+          <span
+            aria-label={`Focused on ${primaryGoalDefinition.label}`}
+            style={{
+              padding: "3px 8px",
+              borderRadius: 6,
+              background: T.accent.primaryDim,
+              color: T.accent.primary,
+              fontSize: 9,
+              fontWeight: 800,
+              letterSpacing: "0.04em",
+              fontFamily: T.font.mono,
+            }}
+          >
+            Focused on: {primaryGoalDefinition.label}{goalDefinitions.length > 1 ? ` +${goalDefinitions.length - 1} more` : ""}
+          </span>
+        ) : null}
         {audit.isTest && <Mono size={11} color={T.status.amber}>test · not saved</Mono>}
         {!isDegraded && auditHandlingNotes.badgeLabel && <Mono size={11} color={T.accent.primary}>{auditHandlingNotes.badgeLabel}</Mono>}
       </div>

@@ -19,6 +19,7 @@ import { Label } from "../ui.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import type { useValueProof } from "../valueProof/useValueProof.js";
+import YourPlanCard from "./YourPlanCard.js";
 
 interface EmptyDashboardProps {
   investmentSnapshot?: unknown;
@@ -313,6 +314,8 @@ export default function EmptyDashboard({
           {primaryCtaLabel} <Activity size={16} />
         </button>
       </section>
+
+      <YourPlanCard />
 
       {showFinancesAtAGlance && (() => {
         // Live summaries share Plaid-aware balance semantics with Portfolio.

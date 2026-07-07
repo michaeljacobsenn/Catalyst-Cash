@@ -105,6 +105,20 @@ describe("funnelAnalytics", () => {
       expect(firstTs).toBe(secondTs);
     });
 
+    it("captures primary intent and setup coverage on attributed milestones only once", async () => {
+      mockDb.store["financial-config"] = {
+        onboardingProfile: { intents: ["build_savings"], allModules: true },
+      };
+      await trackFunnel("first_audit_completed");
+      let state = await getFunnelDeliveryState();
+      expect(state.first_audit_completed.context).toEqual({ primaryIntent: "build_savings", coverage: "complete" });
+
+      mockDb.store["financial-config"].onboardingProfile = { intents: ["escape_debt"], allModules: false };
+      await trackFunnel("first_audit_completed");
+      state = await getFunnelDeliveryState();
+      expect(state.first_audit_completed.context).toEqual({ primaryIntent: "build_savings", coverage: "complete" });
+    });
+
     it("ignores invalid event names", async () => {
       await trackFunnel("invalid_event_xyz");
       const events = await getFunnelEvents();
@@ -247,6 +261,8 @@ describe("funnelAnalytics", () => {
         "freshness_badge_tapped",
         "notification_tapped",
         "paywall_view",
+        "plan_card_cta_tapped",
+        "plan_card_viewed",
         "potential_opportunities_viewed",
         "potential_opportunity_cta_tapped",
         "potential_opportunity_realized",
@@ -298,6 +314,7 @@ describe("funnelAnalytics", () => {
         module: "debts",
         intentCount: 2,
         numericCards: 1,
+        primaryIntent: "escape_debt",
         merchantName: "Sensitive Store",
         amountCents: 12345,
         accountBalance: 1000,

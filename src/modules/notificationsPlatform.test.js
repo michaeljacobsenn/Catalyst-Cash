@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-async function loadNotificationsModule({ native, pluginAvailable = false }) {
+async function loadNotificationsModule({ native, pluginAvailable = false, financialConfig = null }) {
   vi.resetModules();
   const LocalNotifications = {
     requestPermissions: vi.fn(async () => ({ display: "granted" })),
@@ -9,7 +9,7 @@ async function loadNotificationsModule({ native, pluginAvailable = false }) {
     cancel: vi.fn(async () => undefined),
   };
   const Preferences = {
-    get: vi.fn(async () => ({ value: null })),
+    get: vi.fn(async ({ key }) => ({ value: key === "financial-config" && financialConfig ? JSON.stringify(financialConfig) : null })),
     set: vi.fn(async () => undefined),
   };
 
@@ -64,6 +64,19 @@ describe("notifications platform gating", () => {
     expect(LocalNotifications.checkPermissions).toHaveBeenCalledTimes(1);
     expect(LocalNotifications.cancel).toHaveBeenCalledWith({ notifications: [{ id: 3001 }] });
     expect(LocalNotifications.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses privacy-safe registry copy for goal-flavored payday reminders", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 28, 10, 0, 0, 0) });
+    const { mod, LocalNotifications } = await loadNotificationsModule({
+      native: true,
+      pluginAvailable: true,
+      financialConfig: { onboardingProfile: { intents: ["escape_debt"] } },
+    });
+    await expect(mod.schedulePaydayReminder("Wednesday", "18:00")).resolves.toBe(true);
+    const notification = LocalNotifications.schedule.mock.calls[0][0].notifications[0];
+    expect(notification).toMatchObject({ title: "Payday payoff check-in", body: "Open Catalyst to review the safest next move for your debt goal." });
+    expect(`${notification.title} ${notification.body}`).not.toMatch(/\$|\d/);
   });
 
   it("schedules customer-friendly copy without em dashes", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { CatalystCashConfig, HousingType, IncomeType, MoneyFeeling, OnboardingProfile, Payday, PayFrequency, UserIntentId } from "../../types/index.js";
 import { T } from "../constants.js";
 import { Badge, Label, NoticeBanner } from "../ui.js";
@@ -6,6 +6,7 @@ import { ChevronDown, Layers, RefreshCw, Save } from "../icons";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import { IntentSelector } from "../onboarding/IntentSelector.js";
+import { getYourPlanCardVisible, setYourPlanCardVisible } from "../dashboard/yourPlanPreferences.js";
 import { db } from "../utils.js";
 import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
 
@@ -473,6 +474,8 @@ export function FinanceProfileSection({
   setShowPaywall,
   highlightedTarget,
 }: FinanceProfileSectionProps) {
+  const [planCardVisible, setPlanCardVisibleState] = useState(true);
+  const [planCardToggleReady, setPlanCardToggleReady] = useState(false);
   const setNumericField = (field: keyof CatalystCashConfig, raw: string) => {
     const val = String(raw || "").replace(/[^0-9.]/g, "");
     setFinancialConfig((prev: CatalystCashConfig) => ({ ...prev, [field]: val ? parseFloat(val) : 0 }));
@@ -532,6 +535,20 @@ export function FinanceProfileSection({
     { id: "finance-housing", label: "Housing", accent: T.accent.primary },
     { id: "finance-sandbox", label: "What-if", accent: T.status.amber },
   ];
+
+  useEffect(() => {
+    let cancelled = false;
+    void getYourPlanCardVisible()
+      .then((visible) => {
+        if (!cancelled) setPlanCardVisibleState(visible);
+      })
+      .finally(() => {
+        if (!cancelled) setPlanCardToggleReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!highlightedTarget) return;
@@ -644,6 +661,60 @@ export function FinanceProfileSection({
           onIntentsChange={(intents) => updateOnboardingProfile({ intents })}
           onMoneyFeelingChange={(moneyFeeling) => updateOnboardingProfile({ moneyFeeling })}
         />
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 14,
+            marginTop: 14,
+            padding: "12px 0 2px",
+            borderTop: `1px solid ${T.border.subtle}`,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary }}>Show plan card on dashboard</div>
+            <div style={{ marginTop: 3, fontSize: 11, lineHeight: 1.45, color: T.text.secondary }}>
+              Keep your goal-based setup plan visible between audits.
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={planCardVisible}
+            aria-label="Show plan card on dashboard"
+            disabled={!planCardToggleReady}
+            onClick={() => {
+              const nextVisible = !planCardVisible;
+              setPlanCardVisibleState(nextVisible);
+              void setYourPlanCardVisible(nextVisible).catch(() => setPlanCardVisibleState(!nextVisible));
+            }}
+            style={{
+              width: 48,
+              height: 28,
+              borderRadius: 999,
+              border: "none",
+              background: planCardVisible ? T.accent.primary : T.border.strong,
+              padding: 3,
+              cursor: planCardToggleReady ? "pointer" : "default",
+              opacity: planCardToggleReady ? 1 : 0.6,
+              flexShrink: 0,
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                display: "block",
+                width: 22,
+                height: 22,
+                borderRadius: "50%",
+                background: T.text.inverse,
+                transform: planCardVisible ? "translateX(20px)" : "translateX(0)",
+                transition: "transform .16s ease",
+              }}
+            />
+          </button>
+        </div>
       </SectionCard>
 
       <SectionCard

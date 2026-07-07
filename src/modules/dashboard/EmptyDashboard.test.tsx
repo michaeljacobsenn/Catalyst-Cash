@@ -33,6 +33,7 @@ vi.mock("../privacyDisplay.js", () => ({
   usePrivacyMode: () => false,
   maskCurrencyText: (value: string) => value,
 }));
+vi.mock("./YourPlanCard.js", () => ({ default: () => null }));
 
 import EmptyDashboard from "./EmptyDashboard";
 

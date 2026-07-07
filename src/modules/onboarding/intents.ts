@@ -1,23 +1,10 @@
-import type { Card, CatalystCashConfig, MoneyFeeling, OnboardingProfile, Renewal, UserIntentId } from "../../types/index.js";
+import type { CatalystCashConfig, MoneyFeeling, OnboardingProfile, Renewal, UserIntentId } from "../../types/index.js";
+import type { PlanPreviewInputs, PlanPreviewItem } from "../dashboard/yourPlanModel.js";
 import { projectDebtPayoff } from "../engine.js";
 
 export type WizardModuleId = "debts" | "subscriptions" | "cards" | "safety" | "wealth";
 
-export interface PlanPreviewInputs {
-  financialConfig?: Partial<CatalystCashConfig> | null;
-  cards?: Card[];
-  renewals?: Renewal[];
-  today?: string;
-}
-
-export interface PlanPreviewItem {
-  id: UserIntentId;
-  title: string;
-  body: string;
-  metric?: string;
-  footnote?: string;
-  numeric?: boolean;
-}
+export type { PlanPreviewInputs, PlanPreviewItem } from "../dashboard/yourPlanModel.js";
 
 export interface IntentChecklistStep {
   id: string;
@@ -36,7 +23,12 @@ export interface IntentDefinition {
   promptLine: string;
   planPreview: (inputs: PlanPreviewInputs) => PlanPreviewItem | null;
   checklistSteps: IntentChecklistStep[];
-  notificationCopy: { title: string; body: string };
+  notificationCopy: {
+    title: string;
+    body: string;
+    winback: { title: string; body: string };
+    payday: { title: string; body: string };
+  };
   dashboardPriority: string[];
   personalRuleSeed: string;
 }
@@ -162,8 +154,13 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
       };
     },
     checklistSteps: [{ id: "intent-debts", title: "Add your debts", desc: "Balances, APRs, and minimums unlock payoff timing.", doneWhen: "debts" }],
-    notificationCopy: { title: "Keep the payoff plan warm", body: "Catalyst can nudge you before minimums and surplus windows pass." },
-    dashboardPriority: ["freedomScore", "safety", "setupChecklist", "insights"],
+    notificationCopy: {
+      title: "Keep the payoff plan warm",
+      body: "Catalyst can nudge you before minimums and surplus windows pass.",
+      winback: { title: "Return to your payoff plan", body: "Your debt plan is ready for another focused check-in." },
+      payday: { title: "Payday payoff check-in", body: "Open Catalyst to review the safest next move for your debt goal." },
+    },
+    dashboardPriority: ["yourPlan", "freedomScore", "safety", "setupChecklist", "insights"],
     personalRuleSeed: "Prioritize debt payoff after protecting minimum cash and required bills.",
   },
   stop_paycheck_cycle: {
@@ -181,8 +178,13 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
       return { id: "stop_paycheck_cycle", title: "Runway plan", metric: money(protectedCash), body: "Protected cash target set for the weeks between paydays.", footnote: "Estimate - refined by your first audit.", numeric: true };
     },
     checklistSteps: [{ id: "intent-safety", title: "Set a cash buffer", desc: "A floor and buffer make paycheck timing less brittle.", doneWhen: "safety", settingsHighlight: "finance-liquid-cash-floor" }],
-    notificationCopy: { title: "Catch cash pressure early", body: "Catalyst can remind you before bills and payday timing squeeze your buffer." },
-    dashboardPriority: ["safety", "dailyBrief", "setupChecklist", "overview"],
+    notificationCopy: {
+      title: "Catch cash pressure early",
+      body: "Catalyst can remind you before bills and payday timing squeeze your buffer.",
+      winback: { title: "Check your cash runway", body: "Your runway plan is ready for a quick timing check." },
+      payday: { title: "Payday runway check-in", body: "Open Catalyst to protect your buffer before the next bill cycle." },
+    },
+    dashboardPriority: ["yourPlan", "safety", "dailyBrief", "setupChecklist", "overview"],
     personalRuleSeed: "Prioritize paycheck runway, bill timing, and preserving the cash floor before optimization.",
   },
   cut_subscriptions: {
@@ -198,8 +200,13 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
       return { id: "cut_subscriptions", title: "Recurring-cost plan", metric: `${money(monthly)}/mo`, body: `You are tracking about ${money(monthly * 12)}/year of recurring costs.`, footnote: "Estimate - refined by your first audit.", numeric: true };
     },
     checklistSteps: [{ id: "intent-renewals", title: "Add your subscriptions", desc: "Streaming, apps, insurance, and bills reveal recurring-cost leaks.", doneWhen: "renewals" }],
-    notificationCopy: { title: "Do not let bills drift", body: "Catalyst can remind you before renewal dates and price changes sneak by." },
-    dashboardPriority: ["valueProof", "opportunities", "dailyBrief", "setupChecklist"],
+    notificationCopy: {
+      title: "Do not let bills drift",
+      body: "Catalyst can remind you before renewal dates and price changes sneak by.",
+      winback: { title: "Review recurring costs", body: "Your recurring-cost plan is ready for another quick review." },
+      payday: { title: "Payday bill check-in", body: "Open Catalyst to review recurring costs while cash timing is fresh." },
+    },
+    dashboardPriority: ["yourPlan", "valueProof", "opportunities", "dailyBrief", "setupChecklist"],
     personalRuleSeed: "Actively look for recurring-cost leaks, duplicate services, and negotiable bills.",
   },
   maximize_rewards: {
@@ -215,8 +222,13 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
       return { id: "maximize_rewards", title: "Rewards plan", metric: `${count} card${count === 1 ? "" : "s"}`, body: "Your first audit ranks reward gaps, card fit, and annual-fee risk.", numeric: true };
     },
     checklistSteps: [{ id: "intent-cards", title: "Add your cards", desc: "Cards unlock rewards guidance and annual-fee tracking.", doneWhen: "cards" }],
-    notificationCopy: { title: "Catch reward gaps", body: "Catalyst can remind you when a better card or expiring bonus needs attention." },
-    dashboardPriority: ["opportunities", "valueProof", "setupChecklist", "insights"],
+    notificationCopy: {
+      title: "Catch reward gaps",
+      body: "Catalyst can remind you when a better card or expiring bonus needs attention.",
+      winback: { title: "Review your rewards plan", body: "Your card strategy is ready for another quick check." },
+      payday: { title: "Payday rewards check-in", body: "Open Catalyst to review card fit after cash safety checks." },
+    },
+    dashboardPriority: ["yourPlan", "opportunities", "valueProof", "setupChecklist", "insights"],
     personalRuleSeed: "Consider rewards only after cash safety and debt risk are accounted for.",
   },
   build_savings: {
@@ -234,8 +246,13 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
       return { id: "build_savings", title: "Savings plan", metric: `${weeks} week${weeks === 1 ? "" : "s"}`, body: `At the current setup pace, ${money(target)} is the first target.`, footnote: "Estimate - refined by your first audit.", numeric: true };
     },
     checklistSteps: [{ id: "intent-savings-goal", title: "Add a savings goal", desc: "A target turns surplus into a visible plan.", doneWhen: "savingsGoal", settingsHighlight: "finance-liquid-cash-floor" }],
-    notificationCopy: { title: "Keep the savings streak alive", body: "Catalyst can nudge you when surplus is available for your goal." },
-    dashboardPriority: ["safety", "overview", "dailyBrief", "setupChecklist"],
+    notificationCopy: {
+      title: "Keep the savings streak alive",
+      body: "Catalyst can nudge you when surplus is available for your goal.",
+      winback: { title: "Return to your savings plan", body: "Your savings path is ready for a quick progress check." },
+      payday: { title: "Payday savings check-in", body: "Open Catalyst to review safe progress toward your savings goal." },
+    },
+    dashboardPriority: ["yourPlan", "safety", "overview", "dailyBrief", "setupChecklist"],
     personalRuleSeed: "Protect emergency savings and named savings goals before lower-priority spending.",
   },
   grow_wealth: {
@@ -251,8 +268,13 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
       return { id: "grow_wealth", title: "Wealth plan", metric: `${tracked} track${tracked === 1 ? "" : "s"}`, body: "Contribution targets are ready for tax-aware and long-term planning.", numeric: true };
     },
     checklistSteps: [{ id: "intent-wealth", title: "Add wealth targets", desc: "Retirement and income sources improve long-term tradeoffs.", doneWhen: "wealth" }],
-    notificationCopy: { title: "Do not miss compounding windows", body: "Catalyst can remind you when investing capacity appears after safety checks pass." },
-    dashboardPriority: ["overview", "freedomScore", "dailyBrief", "insights"],
+    notificationCopy: {
+      title: "Do not miss compounding windows",
+      body: "Catalyst can remind you when investing capacity appears after safety checks pass.",
+      winback: { title: "Review your wealth plan", body: "Your long-term plan is ready for another focused check-in." },
+      payday: { title: "Payday wealth check-in", body: "Open Catalyst to review investing capacity after safety checks." },
+    },
+    dashboardPriority: ["yourPlan", "overview", "freedomScore", "dailyBrief", "insights"],
     personalRuleSeed: "After safety and debt checks, rank investing moves by tax advantage and compounding value.",
   },
   explore: {
@@ -264,7 +286,12 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     promptLine: "User is exploring and may need lightweight, low-pressure guidance.",
     planPreview: () => ({ id: "explore", title: "Starter plan", body: "Run a first audit, then Catalyst will show which setup detail is worth adding next." }),
     checklistSteps: [],
-    notificationCopy: { title: "Try one helpful check-in", body: "Catalyst can send lightweight reminders while you decide how deep to go." },
+    notificationCopy: {
+      title: "Try one helpful check-in",
+      body: "Catalyst can send lightweight reminders while you decide how deep to go.",
+      winback: { title: "Pick up where you left off", body: "Your saved setup is ready whenever you want another look." },
+      payday: { title: "Payday check-in", body: "Open Catalyst to refresh your Money Snapshot when you are ready." },
+    },
     dashboardPriority: ["setupChecklist", "dailyBrief", "overview"],
     personalRuleSeed: "Keep guidance lightweight, explain tradeoffs plainly, and suggest the smallest useful next step.",
   },
