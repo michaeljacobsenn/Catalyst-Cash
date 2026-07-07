@@ -21,17 +21,6 @@ export interface PaywallPersonalizationHookResult extends PaywallPersonalization
   ready: boolean;
 }
 
-function readLocalProfile() {
-  try {
-    const raw = localStorage.getItem(FINANCIAL_CONFIG_KEY);
-    if (!raw) return null;
-    const config = JSON.parse(raw);
-    return config?.onboardingProfile || null;
-  } catch {
-    return null;
-  }
-}
-
 export function resolvePaywallPersonalization({
   featureOrder,
   profile = null,
@@ -59,8 +48,8 @@ export function usePaywallPersonalization(paywallConfig: {
   paywallIntentOrder?: boolean;
 }): PaywallPersonalizationHookResult {
   const flagEnabled = paywallConfig.paywallIntentOrder === true;
-  const [profile, setProfile] = useState<Pick<OnboardingProfile, "intents" | "allModules"> | null>(() => readLocalProfile());
-  const [ready, setReady] = useState(!flagEnabled || Boolean(profile));
+  const [profile, setProfile] = useState<Pick<OnboardingProfile, "intents" | "allModules"> | null>(null);
+  const [ready, setReady] = useState(!flagEnabled);
 
   useEffect(() => {
     if (!flagEnabled) {
@@ -69,7 +58,7 @@ export function usePaywallPersonalization(paywallConfig: {
     }
 
     let cancelled = false;
-    setReady(Boolean(profile));
+    setReady(false);
     db.get(FINANCIAL_CONFIG_KEY)
       .then((config) => {
         if (cancelled) return;
