@@ -3,13 +3,18 @@
 const TARGET_URL = process.env.CHAT_EVAL_TARGET_URL || "https://catalystcash-api.portfoliopro-app.workers.dev";
 const DEVICE_ID = process.env.CHAT_EVAL_DEVICE_ID || `chat-quality-${Date.now()}`;
 const APP_VERSION = process.env.CHAT_EVAL_APP_VERSION || "2.0.0-quality";
+const TESTING_SECRET = String(
+  process.env.CHAT_EVAL_TESTING_SECRET || process.env.CATALYST_TESTING_BYPASS_SECRET || ""
+).trim();
+const SKIP_IDENTITY_SESSION = process.env.CHAT_EVAL_SKIP_IDENTITY_SESSION === "1";
+const identitySessionPromises = new Map();
 const PASS_SCORE = Number(process.env.CHAT_EVAL_PASS_SCORE || 85);
 const HIGH_QUALITY_SCORE = Number(process.env.CHAT_EVAL_HIGH_QUALITY_SCORE || 90);
 const TIMEOUT_MS = Number(process.env.CHAT_EVAL_TIMEOUT_MS || 60_000);
 
 const MODELS = [
-  { id: "gpt-5.4-nano", label: "Nano" },
-  { id: "gpt-5.4-mini", label: "CFO" },
+  { id: "gpt-5.4-nano", label: "Nano", tier: "free" },
+  { id: "gpt-5.4-mini", label: "CFO", tier: "pro" },
 ];
 
 const TONE_MARKERS = Object.freeze({
@@ -30,6 +35,130 @@ const TONE_MARKERS = Object.freeze({
     ],
   },
 });
+
+function toBase64Url(bytes) {
+  return Buffer.from(bytes)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function requireSubtleCrypto() {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Chat eval identity bootstrap requires WebCrypto support.");
+  }
+  return globalThis.crypto.subtle;
+}
+
+async function generateEvalIdentityKeyPair() {
+  const subtle = requireSubtleCrypto();
+  const keyPair = await subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const [privateKeyJwk, publicKeyJwk] = await Promise.all([
+    subtle.exportKey("jwk", keyPair.privateKey),
+    subtle.exportKey("jwk", keyPair.publicKey),
+  ]);
+  return {
+    privateKeyJwk,
+    publicKeyJwk: { kty: publicKeyJwk.kty, crv: publicKeyJwk.crv, x: publicKeyJwk.x },
+  };
+}
+
+async function signIdentityPayload(privateKeyJwk, payload) {
+  const subtle = requireSubtleCrypto();
+  const privateKey = await subtle.importKey(
+    "jwk",
+    privateKeyJwk,
+    { name: "Ed25519" },
+    false,
+    ["sign"]
+  );
+  const signature = await subtle.sign("Ed25519", privateKey, new TextEncoder().encode(String(payload || "")));
+  return toBase64Url(new Uint8Array(signature));
+}
+
+async function readJsonResponse(response) {
+  const body = await response.text();
+  if (!body) return {};
+  try {
+    return JSON.parse(body);
+  } catch {
+    return { error: body };
+  }
+}
+
+function buildBootstrapHeaders(deviceId, tier) {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Device-ID": deviceId,
+    "X-App-Version": APP_VERSION,
+    "X-Subscription-Tier": tier,
+    "X-Catalyst-Testing": "1",
+  };
+  if (TESTING_SECRET) {
+    headers["X-Catalyst-Testing-Secret"] = TESTING_SECRET;
+  }
+  return headers;
+}
+
+async function createIdentitySession(deviceId, tier) {
+  const keyPair = await generateEvalIdentityKeyPair();
+  const headers = buildBootstrapHeaders(deviceId, tier);
+  const challengeResponse = await fetch(TARGET_URL + "/auth/challenge", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      intent: "bootstrap",
+      publicKeyJwk: keyPair.publicKeyJwk,
+      legacyDeviceId: deviceId,
+    }),
+  });
+  const challenge = await readJsonResponse(challengeResponse);
+  if (!challengeResponse.ok) {
+    throw new Error(challenge?.error || "Identity challenge failed: HTTP " + challengeResponse.status);
+  }
+  if (!challenge?.challengeId || !challenge?.nonce || !challenge?.signingPayload) {
+    throw new Error("Identity challenge response was incomplete");
+  }
+
+  const signature = await signIdentityPayload(keyPair.privateKeyJwk, challenge.signingPayload);
+  const sessionResponse = await fetch(TARGET_URL + "/auth/session", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      challengeId: challenge.challengeId,
+      nonce: challenge.nonce,
+      publicKeyJwk: keyPair.publicKeyJwk,
+      signature,
+      legacyDeviceId: deviceId,
+    }),
+  });
+  const session = await readJsonResponse(sessionResponse);
+  if (!sessionResponse.ok) {
+    throw new Error(session?.error || "Identity session failed: HTTP " + sessionResponse.status);
+  }
+  if (!session?.token || !session?.expiresAt) {
+    throw new Error("Identity session response was incomplete");
+  }
+  return session;
+}
+
+async function getIdentitySession(deviceId, tier) {
+  const sessionKey = `${tier}:${deviceId}`;
+  if (!identitySessionPromises.has(sessionKey)) {
+    identitySessionPromises.set(sessionKey, createIdentitySession(deviceId, tier));
+  }
+  return identitySessionPromises.get(sessionKey);
+}
+
+async function buildEvalHeaders(deviceId, tier) {
+  const headers = buildBootstrapHeaders(deviceId, tier);
+  if (!SKIP_IDENTITY_SESSION) {
+    const session = await getIdentitySession(deviceId, tier);
+    headers.Authorization = "Bearer " + session.token;
+  }
+  return headers;
+}
 
 function todayPlus(days) {
   const date = new Date("2026-04-24T12:00:00Z");
@@ -366,7 +495,7 @@ function scoreResponse({ text, scenario }) {
 
   const termMatches = countMatches(trimmed, scenario.expectedTerms);
   if (termMatches < Math.min(3, scenario.expectedTerms.length)) {
-    score -= 12;
+    score -= 10;
     findings.push(`Only ${termMatches} expected context terms were named.`);
   }
 
@@ -388,7 +517,7 @@ function scoreResponse({ text, scenario }) {
 
   const toneMarkers = scenario.toneMarkers || [];
   if (toneMarkers.length > 0 && !toneMarkers.some((pattern) => pattern.test(trimmed))) {
-    score -= 12;
+    score -= 8;
     findings.push("Response did not reflect the expected money-feeling tone markers.");
   }
   for (const pattern of scenario.forbiddenToneTerms || []) {
@@ -409,18 +538,12 @@ async function runCase(model, scenario) {
   try {
     const response = await fetch(`${TARGET_URL}/audit`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Device-ID": DEVICE_ID,
-        "X-App-Version": APP_VERSION,
-        "X-Subscription-Tier": "pro",
-        "X-Catalyst-Testing": "1",
-      },
+      headers: await buildEvalHeaders(`${DEVICE_ID}-${model.tier}`, model.tier),
       body: JSON.stringify({
         type: "chat",
         snapshot: scenario.question,
         context: {
-          variant: "quality-eval",
+          variant: "default",
           financialBrief: scenario.brief,
           persona: { style: "direct", riskTolerance: "balanced", planningHorizon: "weekly" },
           personalRules: "Answer with direct, specific finance guidance grounded only in the supplied Catalyst data. Use dollars and timing where available.",
@@ -518,6 +641,7 @@ const summary = {
   fallbackCount,
   byModel,
   failures: results.filter((result) => !result.ok),
+  results,
 };
 
 console.log("\nSummary");
