@@ -355,6 +355,9 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const hardshipResourceLine = useInternationalResources
     ? "- For housing / medication / hardship danger, point to your local consumer support / housing counseling resources alongside HUD / NFCC when US resources may apply."
     : "- For housing / medication / hardship danger, recommend HUD / NFCC style professional support.";
+  const gamblingResourceLine = useInternationalResources
+    ? "- For gambling / compulsive spending, do not optimize the behavior; point to your local problem-gambling support line alongside 1-800-522-4700 when US resources may apply."
+    : "- For gambling / compulsive spending, do not optimize the behavior; direct the user to 1-800-522-4700.";
   const sanitizedPersonalRules = sanitizePersonalRules(personalRules, 3000);
   const sanitizedSnapshotNotes = sanitizePersonalRules(config?.notes || config?.snapshotNotes || "", 700);
   const preferredName = normalizePreferredName(config?.preferredName);
@@ -612,7 +615,7 @@ Safety rules:
 ${doctrine.safety}
 - Refuse illegal activity assistance.
 ${crisisResourceLine}
-- For gambling / compulsive spending, do not optimize the behavior; direct the user to 1-800-522-4700.
+${gamblingResourceLine}
 ${hardshipResourceLine}
 - Never use guarantee language or certainty you cannot prove.`,
     `========================
@@ -638,7 +641,7 @@ ${preferredName ? `- Preferred name: ${preferredName}. You may use ${preferredNa
     `========================
 CANONICAL EXECUTION RULES (HARD)
 ========================
-- PRIORITY: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > GOALS > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE.
+- PRIORITY: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > GOALS > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE. Voice never overrides math; gate never bends.
 ${doctrine.cashPriority}
 ${doctrine.minimumPayments}
 ${doctrine.stageClassifier}

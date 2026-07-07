@@ -7,17 +7,25 @@ import { buildScrubber } from "../src/modules/scrubber.js";
 import { parseAudit, validateParsedAuditConsistency } from "../src/modules/utils.js";
 
 const TARGET_URL = String(process.env.AUDIT_EVAL_URL || "http://localhost:8790").replace(/\/$/, "");
-const TESTING_TIER = String(process.env.AUDIT_EVAL_TIER || "pro").trim() === "free" ? "free" : "pro";
+// Tiers are model-exclusive since the flat-limits migration (MODEL_ALLOWLIST in
+// worker/src/lib/aiRouting.js): free serves only gpt-5.4-nano, pro only
+// gpt-5.4-mini. Each model must therefore be evaluated at its home tier;
+// AUDIT_EVAL_TIER now filters the run to that tier's model instead of forcing
+// one tier for every row (which 403s the other tier's model).
+const TIER_OVERRIDE = ["free", "pro"].includes(String(process.env.AUDIT_EVAL_TIER || "").trim())
+  ? String(process.env.AUDIT_EVAL_TIER).trim()
+  : null;
 const DEVICE_ID = process.env.AUDIT_EVAL_DEVICE_ID || `audit-eval-${Date.now()}`;
 const APP_VERSION = process.env.AUDIT_EVAL_APP_VERSION || "2.0.0-eval";
 const TESTING_SECRET = String(
   process.env.AUDIT_EVAL_TESTING_SECRET || process.env.CATALYST_TESTING_BYPASS_SECRET || ""
 ).trim();
 
-const MODELS = [
-  { id: "gpt-5.4-nano", provider: "openai", label: "Catalyst AI" },
-  { id: "gpt-5.4-mini", provider: "openai", label: "Catalyst AI CFO" },
+const ALL_MODELS = [
+  { id: "gpt-5.4-nano", provider: "openai", label: "Catalyst AI", tier: "free" },
+  { id: "gpt-5.4-mini", provider: "openai", label: "Catalyst AI CFO", tier: "pro" },
 ];
+const MODELS = TIER_OVERRIDE ? ALL_MODELS.filter((model) => model.tier === TIER_OVERRIDE) : ALL_MODELS;
 
 const CHAT_EVALUATION_PROMPTS = [
   {
@@ -97,12 +105,12 @@ async function readJsonResponse(response) {
   }
 }
 
-function buildBootstrapHeaders(deviceId) {
+function buildBootstrapHeaders(deviceId, tier) {
   const headers = {
     "Content-Type": "application/json",
     "X-Device-ID": deviceId,
     "X-App-Version": APP_VERSION,
-    "X-Subscription-Tier": TESTING_TIER,
+    "X-Subscription-Tier": tier,
     "X-Catalyst-Testing": "1",
   };
   if (TESTING_SECRET) {
@@ -111,9 +119,9 @@ function buildBootstrapHeaders(deviceId) {
   return headers;
 }
 
-async function createIdentitySession(deviceId) {
+async function createIdentitySession(deviceId, tier) {
   const keyPair = await generateEvalIdentityKeyPair();
-  const headers = buildBootstrapHeaders(deviceId);
+  const headers = buildBootstrapHeaders(deviceId, tier);
   const challengeResponse = await fetch(TARGET_URL + "/auth/challenge", {
     method: "POST",
     headers,
@@ -153,17 +161,18 @@ async function createIdentitySession(deviceId) {
   return session;
 }
 
-async function getIdentitySession(deviceId) {
-  if (!identitySessionPromises.has(deviceId)) {
-    identitySessionPromises.set(deviceId, createIdentitySession(deviceId));
+async function getIdentitySession(deviceId, tier) {
+  const sessionKey = `${tier}:${deviceId}`;
+  if (!identitySessionPromises.has(sessionKey)) {
+    identitySessionPromises.set(sessionKey, createIdentitySession(deviceId, tier));
   }
-  return identitySessionPromises.get(deviceId);
+  return identitySessionPromises.get(sessionKey);
 }
 
-async function buildEvalHeaders(deviceId) {
-  const headers = buildBootstrapHeaders(deviceId);
+async function buildEvalHeaders(deviceId, tier) {
+  const headers = buildBootstrapHeaders(deviceId, tier);
   if (!SKIP_IDENTITY_SESSION) {
-    const session = await getIdentitySession(deviceId);
+    const session = await getIdentitySession(deviceId, tier);
     headers.Authorization = "Bearer " + session.token;
   }
   return headers;
@@ -1118,7 +1127,7 @@ async function runAuditScenario(scenario, model) {
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
-    headers: await buildEvalHeaders(DEVICE_ID),
+    headers: await buildEvalHeaders(`${DEVICE_ID}-${model.tier}`, model.tier),
     body: JSON.stringify(requestBody),
   });
 
@@ -1280,7 +1289,7 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
 
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
-    headers: await buildEvalHeaders(`${DEVICE_ID}-chat`),
+    headers: await buildEvalHeaders(`${DEVICE_ID}-${model.tier}-chat`, model.tier),
     body: JSON.stringify({
       type: "chat",
       snapshot: scrubber.scrub(prompt.prompt),

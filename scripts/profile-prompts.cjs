@@ -14,12 +14,16 @@
 // Net cost on a no-debt early-stage no-retirement returning user:
 //   ~-15 tokens vs pre-rec baseline (gates more than pay for the additions).
 // Lean tier (no debt in profile-prompts fixture, conservative default for compactState=null) shows the #6 savings only.
+// 2026-07-07: audit budgets raised ~60 chars / ~15 tokens for the deliberate
+// doctrine tail "Voice never overrides math; gate never bends." on the
+// PRIORITY line (full + compact variants). Not drift — see branch
+// codex/onboarding-follow-through-audit-hardening.
 const budgets = {
-  leanAudit: { maxChars: 15300, maxTokens: 3825 },
-  medianAudit: { maxChars: 19250, maxTokens: 4825 },
-  collectionAudit: { maxChars: 17600, maxTokens: 4400 },
+  leanAudit: { maxChars: 15360, maxTokens: 3840 },
+  medianAudit: { maxChars: 19310, maxTokens: 4840 },
+  collectionAudit: { maxChars: 17660, maxTokens: 4415 },
   collectionChat: { maxChars: 13000, maxTokens: 3250 },
-  richAudit: { maxChars: 22900, maxTokens: 5725 },
+  richAudit: { maxChars: 22960, maxTokens: 5740 },
   richChat: { maxChars: 14500, maxTokens: 3650 },
 };
 

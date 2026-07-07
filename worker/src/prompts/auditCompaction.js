@@ -57,6 +57,9 @@ export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cS
   const hardshipResourceLine = useInternationalResources
     ? "- Housing / medication / hardship danger: point to your local consumer support / housing counseling resources alongside HUD / NFCC when US resources may apply."
     : "- Housing / medication / hardship danger: point to HUD / NFCC style support.";
+  const gamblingResourceLine = useInternationalResources
+    ? "- Gambling/compulsive spending: refuse optimization, redirect to a safer money move, and point to your local problem-gambling support line alongside 1-800-522-4700 when US resources may apply."
+    : "- Gambling/compulsive spending: refuse optimization, redirect to a safer money move, and cite 1-800-522-4700.";
   // DEBT_METHOD gate — default to true for backward compatibility when callers don't supply.
   const hasDebtSignal = options?.hasDebtSignal !== false;
   const debtMethodLine = hasDebtSignal ? doctrine.debtMethod : "";
@@ -97,7 +100,7 @@ LEGAL DISCLAIMER & SAFETY GUARDRAILS (CONCISE)
 ${doctrine.safety}
 - Refuse illegal guidance and guarantees.
 ${crisisResourceLine}
-- Gambling/compulsive spending: refuse optimization, redirect to a safer money move, and cite 1-800-522-4700.
+${gamblingResourceLine}
 ${hardshipResourceLine}
 
 `
@@ -209,7 +212,7 @@ CD) VARIABLE INCOME ADAPTER (CONCISE)
     `========================
 CANONICAL EXECUTION RULES (CONCISE)
 ========================
-PRIORITY: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > GOALS > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE.
+PRIORITY: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > GOALS > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE. Voice never overrides math; gate never bends.
 ${doctrine.cashPriority}
 ${doctrine.minimumPayments}
 ${doctrine.stageClassifier}
