@@ -1,4 +1,5 @@
 import { applyAuditHistoryRetention } from "./auditPersistence.js";
+import { buildDemoPlanBaseline } from "./demoPlanBaseline.js";
 import { buildDemoScenario, getDefaultDemoScenarioId } from "./demoScenario.js";
 import { generateStrategy } from "./engine.js";
 import { getGradeLetter } from "./mathHelpers.js";
@@ -424,18 +425,23 @@ function buildSyntheticWeeks(scenario, currentScore) {
 }
 
 export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scenarioId = getDefaultDemoScenarioId()) {
-  const scenario = buildDemoScenario(new Date(), scenarioId);
+  const referenceDate = new Date();
+  const scenario = buildDemoScenario(referenceDate, scenarioId);
   const demoCards = scenario.cards;
   const demoBankAccounts = scenario.bankAccounts;
   const demoRenewals = scenario.renewals;
+  const previousConfig = prevConfig && typeof prevConfig === "object" ? { ...prevConfig } : {};
+  delete previousConfig._demoPlanBaseline;
+  const demoPlanBaseline = buildDemoPlanBaseline(referenceDate, scenario.scenarioId);
 
   const demoConfig = {
-    ...prevConfig,
+    ...previousConfig,
     ...scenario.financialConfig,
     plaidInvestments: scenario.financialConfig?.plaidInvestments || [],
     excludedInvestmentSourceIds: scenario.financialConfig?.excludedInvestmentSourceIds || [],
-    _preDemoSnapshot: prevConfig._preDemoSnapshot || { ...prevConfig },
+    _preDemoSnapshot: previousConfig._preDemoSnapshot || { ...previousConfig },
     isDemoConfig: true,
+    ...(demoPlanBaseline ? { _demoPlanBaseline: demoPlanBaseline } : {}),
   };
 
   const computedStrategy = generateStrategy(demoConfig, {

@@ -15,11 +15,13 @@ describe("buildPreDemoFinancialConfigRestoreAction", () => {
     const action = buildPreDemoFinancialConfigRestoreAction({
       isDemoConfig: true,
       _demoStage: "wealth_builder",
+      _demoPlanBaseline: { capturedAt: "2026-07-06T00:00:00.000Z", items: [] },
       _preDemoSnapshot: {
         preferredName: "",
         paycheckStandard: 0,
         isDemoConfig: true,
         _demoStage: "debt_reset",
+        _demoPlanBaseline: { capturedAt: "stale", items: [] },
         _preDemoSnapshot: { stale: true },
         _preDemoPortfolioSnapshot: { cards: [] },
       },
@@ -31,6 +33,7 @@ describe("buildPreDemoFinancialConfigRestoreAction", () => {
     expect(action?.payload).toMatchObject({ preferredName: "", paycheckStandard: 0 });
     expect(action?.payload).not.toHaveProperty("isDemoConfig");
     expect(action?.payload).not.toHaveProperty("_demoStage");
+    expect(action?.payload).not.toHaveProperty("_demoPlanBaseline");
     expect(action?.payload).not.toHaveProperty("_preDemoSnapshot");
     expect(action?.payload).not.toHaveProperty("_preDemoPortfolioSnapshot");
     expect(action?.payload).not.toHaveProperty("demoOnlyFutureKey");

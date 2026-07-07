@@ -44,10 +44,11 @@ const DEMO_PHASE_TOUR = {
     outcome: "Lower balances, a recovering buffer, first Roth seed, and active reward offers to review.",
     highlights: [
       { surface: "Dashboard", label: "Progress check", detail: "Shows lower card pressure while keeping the liquidity guardrail visible." },
+      { surface: "Your Plan", label: "Goal progress", detail: "Tracks movement from John's setup baseline toward the debt and savings goals he picked." },
       { surface: "Bills", label: "Payment routing", detail: "Bills stay linked to cards and checking so cash-flow pressure is clear." },
       { surface: "Budget", label: "Actuals vs plan", detail: "Lower category spend makes the remaining payoff room easier to inspect." },
       { surface: "Rewards", label: "Offer activation", detail: "Welcome bonus progress and Costco/Chipotle offers are seeded." },
-      { surface: "Ask AI", label: "Context-aware coaching", detail: "The assistant can explain why payoff still outranks new investing." },
+      { surface: "Ask AI", label: "Personalized coaching", detail: "Guidance reflects John's payoff goal and treading-water money-feeling tone." },
     ],
   },
   steady_builder: {
@@ -57,6 +58,7 @@ const DEMO_PHASE_TOUR = {
     outcome: "Better liquidity, low card debt, Disney+ added, stronger reward matching, and Roth readiness.",
     highlights: [
       { surface: "Dashboard", label: "Finish-line pressure", detail: "Shows the last high-APR balance while the cash buffer improves." },
+      { surface: "Your Plan", label: "Baseline movement", detail: "Shows how far the plan has moved since John's Month 1 setup baseline." },
       { surface: "Bills", label: "New subscription review", detail: "Disney+ expands the renewal list and keeps stacking/editing paths visible." },
       { surface: "Budget", label: "Category performance", detail: "Drivers and categories show how the budget is trending against audit actuals." },
       { surface: "Rewards", label: "Best-card behavior", detail: "Welcome bonus progress, active offers, and merchant matching are visible." },
@@ -70,8 +72,10 @@ const DEMO_PHASE_TOUR = {
     outcome: "Revolving debt cleared, healthy operating cash, more bills, investments, and a Roth next move.",
     highlights: [
       { surface: "Dashboard", label: "Green operating state", detail: "Debt is cleared and the next move shifts toward measured investing." },
+      { surface: "Your Plan", label: "Goal adjustment", detail: "The plan shifts from payoff pressure toward wealth-building progress for this persona." },
       { surface: "Bills", label: "Full renewal workload", detail: "Apple Music joins the list so active, inactive, and stack controls can be explored." },
       { surface: "Budget", label: "Stable plan", detail: "Audit actuals show a cleaner month with editable budget structure." },
+      { surface: "Ask AI", label: "Tone and goals", detail: "Answers stay tuned to John's stable money feeling and investing-ready goals." },
       { surface: "Rewards", label: "Advanced rewards", detail: "Urgent Apple offer, AMC/Sweetgreen/Shell offers, and near-complete bonus are seeded." },
       { surface: "Portfolio", label: "Net-worth view", detail: "401(k), Roth, brokerage, cash, cards, other assets, and transactions are populated." },
     ],
@@ -84,12 +88,16 @@ export const DEMO_FEATURE_OUTLINE = [
     panels: ["Money Snapshot", "Safe-to-spend", "Next move", "Risk drivers", "Journey trend"],
   },
   {
+    surface: "Your Plan",
+    panels: ["Setup baseline", "Goal progress", "Current plan items", "Primary goal focus"],
+  },
+  {
     surface: "Weekly Briefing",
     panels: ["Audit result", "Move checklist", "Cash/debt/bill reasoning", "Exportable report"],
   },
   {
     surface: "Ask AI",
-    panels: ["Private finance chat", "Snapshot context", "Follow-up coaching", "Clear chat control"],
+    panels: ["Private finance chat", "Goal-aware answers", "Money-feeling tone", "Snapshot context", "Follow-up coaching", "Clear chat control"],
   },
   {
     surface: "Bills",

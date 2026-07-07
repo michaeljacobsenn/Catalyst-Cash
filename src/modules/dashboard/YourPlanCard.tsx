@@ -33,26 +33,33 @@ export default function YourPlanCard() {
   const viewedRef = useRef(false);
   const primaryIntent = getPrimaryIntent(financialConfig?.onboardingProfile);
   const primaryDefinition = primaryIntent && primaryIntent !== "explore" ? INTENTS[primaryIntent] : null;
-  const demoExcluded = isDemoFinancialConfig(financialConfig) || isDemoAuditRecord(current);
-  const hasAudit = Boolean(current?.parsed && !isDemoAuditRecord(current));
+  const isDemo = isDemoFinancialConfig(financialConfig) || isDemoAuditRecord(current);
+  const demoBaseline = useMemo(
+    () => (isDemo ? parsePlanBaseline((financialConfig as { _demoPlanBaseline?: unknown } | null | undefined)?._demoPlanBaseline) : null),
+    [financialConfig, isDemo]
+  );
+  const activeBaseline = isDemo ? demoBaseline : baseline;
+  const hasAudit = isDemo || Boolean(current?.parsed && !isDemoAuditRecord(current));
   const items = useMemo(
-    () => buildYourPlanCardItems({ profile: financialConfig?.onboardingProfile, financialConfig, cards, renewals }, baseline),
-    [baseline, cards, financialConfig, renewals]
+    () => buildYourPlanCardItems({ profile: financialConfig?.onboardingProfile, financialConfig, cards, renewals }, activeBaseline),
+    [activeBaseline, cards, financialConfig, renewals]
   );
   const numericCards = items.filter((item) => item.numeric === true).length;
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([getYourPlanCardVisible(), db.get(PLAN_BASELINE_KEY)])
+    const baselinePromise = isDemo ? Promise.resolve(null) : db.get(PLAN_BASELINE_KEY);
+    void Promise.all([getYourPlanCardVisible(), baselinePromise])
       .then(([nextVisible, storedBaseline]) => {
         if (cancelled) return;
         setVisible(nextVisible);
-        setBaseline(parsePlanBaseline(storedBaseline));
+        setBaseline(isDemo ? null : parsePlanBaseline(storedBaseline));
         setPreferenceReady(true);
       })
       .catch(() => {
         if (!cancelled) {
           setVisible(true);
+          setBaseline(null);
           setPreferenceReady(true);
         }
       });
@@ -65,16 +72,16 @@ export default function YourPlanCard() {
       cancelled = true;
       window.removeEventListener(YOUR_PLAN_CARD_VISIBILITY_EVENT, handleVisibility);
     };
-  }, []);
+  }, [isDemo]);
 
   useEffect(() => {
-    if (!preferenceReady || !visible || demoExcluded || !primaryDefinition || items.length === 0 || viewedRef.current) return;
+    if (!preferenceReady || !visible || !primaryDefinition || items.length === 0 || viewedRef.current) return;
     viewedRef.current = true;
-    void trackInteraction("plan_card_viewed", { primaryIntent: primaryDefinition.id, numericCards });
-  }, [demoExcluded, items.length, numericCards, preferenceReady, primaryDefinition, visible]);
+    void trackInteraction("plan_card_viewed", { primaryIntent: primaryDefinition.id, numericCards, ...(isDemo ? { demo: true } : {}) });
+  }, [isDemo, items.length, numericCards, preferenceReady, primaryDefinition, visible]);
 
   const handleCta = useCallback(() => {
-    if (!primaryDefinition) return;
+    if (!primaryDefinition || isDemo) return;
     haptic.light();
     if (!hasAudit) {
       void trackInteraction("plan_card_cta_tapped", { primaryIntent: primaryDefinition.id, action: "run_audit" });
@@ -99,17 +106,17 @@ export default function YourPlanCard() {
       return;
     }
     navTo("settings", { settingsMenu: "finance", settingsHighlight: "finance-goals" });
-  }, [hasAudit, navTo, primaryDefinition, setSetupReturnTab]);
+  }, [hasAudit, isDemo, navTo, primaryDefinition, setSetupReturnTab]);
 
   const handleAdjustFocus = useCallback(() => {
-    if (!primaryDefinition) return;
+    if (!primaryDefinition || isDemo) return;
     haptic.light();
     void trackInteraction("plan_card_cta_tapped", { primaryIntent: primaryDefinition.id, action: "adjust_focus" });
     setSetupReturnTab("dashboard");
     navTo("settings", { settingsMenu: "finance", settingsHighlight: "finance-goals", settingsGoalSource: "dashboard_plan_card" });
-  }, [navTo, primaryDefinition, setSetupReturnTab]);
+  }, [isDemo, navTo, primaryDefinition, setSetupReturnTab]);
 
-  if (!preferenceReady || !visible || demoExcluded || !primaryDefinition || items.length === 0) return null;
+  if (!preferenceReady || !visible || !primaryDefinition || items.length === 0) return null;
 
   return (
     <section
@@ -155,47 +162,72 @@ export default function YourPlanCard() {
         ))}
       </div>
 
-      <button
-        type="button"
-        onClick={handleCta}
-        style={{
-          width: "100%",
-          minHeight: 42,
-          marginTop: 15,
-          borderRadius: 12,
-          border: `1px solid ${T.accent.primary}45`,
-          background: T.accent.primaryDim,
-          color: T.accent.primary,
-          fontSize: 12,
-          fontWeight: 850,
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 7,
-        }}
-      >
-        {hasAudit ? "Continue your plan" : "Run your first audit"}
-        <ArrowRight size={15} strokeWidth={2.4} />
-      </button>
-      <button
-        type="button"
-        onClick={handleAdjustFocus}
-        style={{
-          width: "100%",
-          minHeight: 34,
-          marginTop: 8,
-          borderRadius: 8,
-          border: "none",
-          background: "transparent",
-          color: T.text.secondary,
-          fontSize: 11,
-          fontWeight: 800,
-          cursor: "pointer",
-        }}
-      >
-        Adjust focus
-      </button>
+      {isDemo ? (
+        <div
+          aria-label="Continue your plan"
+          style={{
+            width: "100%",
+            minHeight: 42,
+            marginTop: 15,
+            borderRadius: 12,
+            border: `1px solid ${T.accent.primary}30`,
+            background: T.accent.primaryDim,
+            color: T.accent.primary,
+            fontSize: 12,
+            fontWeight: 850,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 7,
+          }}
+        >
+          {hasAudit ? "Continue your plan" : "Run your first audit"}
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={handleCta}
+            style={{
+              width: "100%",
+              minHeight: 42,
+              marginTop: 15,
+              borderRadius: 12,
+              border: `1px solid ${T.accent.primary}45`,
+              background: T.accent.primaryDim,
+              color: T.accent.primary,
+              fontSize: 12,
+              fontWeight: 850,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 7,
+            }}
+          >
+            {hasAudit ? "Continue your plan" : "Run your first audit"}
+            <ArrowRight size={15} strokeWidth={2.4} />
+          </button>
+          <button
+            type="button"
+            onClick={handleAdjustFocus}
+            style={{
+              width: "100%",
+              minHeight: 34,
+              marginTop: 8,
+              borderRadius: 8,
+              border: "none",
+              background: "transparent",
+              color: T.text.secondary,
+              fontSize: 11,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            Adjust focus
+          </button>
+        </>
+      )}
     </section>
   );
 }

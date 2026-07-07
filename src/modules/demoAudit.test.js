@@ -76,6 +76,7 @@ describe("demo audit payload", () => {
     expect(payload.demoConfig.nonCardDebts).toEqual(scenario.financialConfig.nonCardDebts);
     expect(payload.demoConfig.nonCardDebts?.[0]).toMatchObject({ type: "collections", collectionStatus: "active" });
     expect(payload.demoConfig.holdings).toEqual(scenario.financialConfig.holdings);
+    expect(payload.demoConfig).not.toHaveProperty("_demoPlanBaseline");
     expect(payload.demoBankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0)).toBe(expectedChecking + expectedVault);
     expect(payload.demoCards.find((card) => card.nickname === "SavorOne")?.balance).toBe(5100);
     expect(payload.demoCards.filter((card) => (Number(card.balance) || 0) > 0)).toHaveLength(1);
@@ -296,6 +297,9 @@ describe("demo audit payload", () => {
     expect(payload.audit.demoScenarioName).toBe("John Smith - Month 5");
     expect(payload.demoScenarioMeta.name).toBe("John Smith - Month 5");
     expect(payload.demoConfig._demoStage).toBe("steady_builder");
+    expect(payload.demoConfig._demoPlanBaseline?.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "escape_debt", numeric: true })])
+    );
     expect(payload.audit.parsed.healthScore?.score).toBe(84);
     expect(payload.demoCards.find((card) => card.nickname === "SavorOne")?.balance).toBe(1800);
     expect(payload.demoBankAccounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0)).toBe(7500);

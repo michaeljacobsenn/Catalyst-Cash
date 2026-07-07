@@ -26,6 +26,7 @@ let demoPersistenceBypassDepth = 0;
 export interface DemoFinancialConfigState extends Partial<CatalystCashConfig> {
   isDemoConfig?: boolean;
   _demoStage?: string;
+  _demoPlanBaseline?: unknown;
   _preDemoSnapshot?: DemoFinancialConfigSnapshot;
   _preDemoPortfolioSnapshot?: unknown;
 }
@@ -33,6 +34,7 @@ export interface DemoFinancialConfigState extends Partial<CatalystCashConfig> {
 const DEMO_ONLY_FINANCIAL_CONFIG_KEYS = [
   "isDemoConfig",
   "_demoStage",
+  "_demoPlanBaseline",
   "_preDemoSnapshot",
   "_preDemoPortfolioSnapshot",
 ] as const;
