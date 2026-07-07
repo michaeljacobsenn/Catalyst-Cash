@@ -8,7 +8,7 @@ import { parseAudit, validateParsedAuditConsistency } from "../src/modules/utils
 
 const TARGET_URL = String(process.env.AUDIT_EVAL_URL || "http://localhost:8790").replace(/\/$/, "");
 const TESTING_TIER = String(process.env.AUDIT_EVAL_TIER || "pro").trim() === "free" ? "free" : "pro";
-const DEVICE_ID = process.env.AUDIT_EVAL_DEVICE_ID || "audit-eval-device";
+const DEVICE_ID = process.env.AUDIT_EVAL_DEVICE_ID || `audit-eval-${Date.now()}`;
 const APP_VERSION = process.env.AUDIT_EVAL_APP_VERSION || "2.0.0-eval";
 const TESTING_SECRET = String(
   process.env.AUDIT_EVAL_TESTING_SECRET || process.env.CATALYST_TESTING_BYPASS_SECRET || ""
