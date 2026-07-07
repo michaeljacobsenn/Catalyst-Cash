@@ -37,7 +37,7 @@ const CATEGORY_DEFS = [
       "**Fallbacks feel more trustworthy.** When the model returns a thinner response, Catalyst rebuilds the important pieces more gracefully.",
       "**Weekly actions are easier to follow.** Next steps and move planning are labeled more clearly and stay easier to read.",
     ],
-    match: (entry) => /worker\/src\/index\.js|audit|resultsview|resultsview\/|auditcontext|auditoutputcontract|evaluate-audit-models|buildsnapshotmessage|utils\.js/i.test(entry),
+    match: (entry) => /worker\/src\/index\.js|(?<!demo)audit|resultsview|resultsview\/|auditcontext|auditoutputcontract|evaluate-audit-models|buildsnapshotmessage|utils\.js/i.test(entry),
   },
   {
     key: "portfolio",
