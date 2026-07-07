@@ -79,13 +79,13 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
 
       <WizardCallout>
         <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, marginBottom: 4 }}>
-          A note from Michael
+          A note from the founder
         </div>
         <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
-          I built Catalyst Cash to make the next money move feel clear, not performative. Start with one audit, keep what helps, and ignore the rest until it earns its place.
+          For years my money was scattered across half a dozen apps, and none of them could see the whole picture or tell me the smartest next move. So I built Catalyst Cash for myself, and it helped enough that I knew it could do the same for you. You've already done the hardest part by setting up. Run your first audit, keep the tools that fit your life, and come back often: the more Catalyst Cash learns, the harder it works for you. Glad you're here.
         </div>
         <div style={{ fontSize: 11, fontWeight: 700, color: T.text.dim, marginTop: 8 }}>
-          Michael, builder of Catalyst Cash
+          Michael, Founder of Catalyst Cash
         </div>
       </WizardCallout>
 
