@@ -10,18 +10,19 @@ import {
   RefreshCw,
   Search,
 } from "../../icons.js";
+import { PRO_DAILY_CHAT_CAP, PRO_MONTHLY_AUDIT_CAP } from "../../planCatalog.js";
 
 export type ProUnlockGroup = "audit" | "negotiation" | "rewards" | "privacy" | "other";
 
 export const PRO_VALUE_PILLARS = [
   {
     title: "Stay current when money changes",
-    detail: "Run up to 20 AI audits per month around paydays, new bills, large purchases, or debt moves.",
+    detail: `Run up to ${PRO_MONTHLY_AUDIT_CAP} AI audits per month around paydays, new bills, large purchases, or debt moves.`,
     icon: Activity,
   },
   {
     title: "Keep asking without getting stuck",
-    detail: "Use 20 Ask AI chats per day for follow-ups that need more depth.",
+    detail: `Use ${PRO_DAILY_CHAT_CAP} Ask AI chats per day for follow-ups that need more depth.`,
     icon: MessageCircle,
   },
   {
@@ -36,13 +37,13 @@ export const PRO_UNLOCKS = [
     id: "audit_capacity",
     group: "audit",
     title: "Audit when the numbers change",
-    detail: "Run up to 20 AI audits per month around paydays, new bills, large purchases, or debt moves.",
+    detail: `Run up to ${PRO_MONTHLY_AUDIT_CAP} AI audits per month around paydays, new bills, large purchases, or debt moves.`,
     icon: Activity,
   },
   {
     id: "ask_ai_capacity",
     group: "other",
-    title: "20 Ask AI chats/day",
+    title: `${PRO_DAILY_CHAT_CAP} Ask AI chats/day`,
     detail: "Ask follow-up questions while you are still in the decision, not after momentum is gone.",
     icon: MessageCircle,
   },
