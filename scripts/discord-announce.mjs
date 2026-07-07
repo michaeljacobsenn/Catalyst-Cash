@@ -60,6 +60,16 @@ const CATEGORY_DEFS = [
     match: (entry) => /recovery|backup|icloud|identity|security|trust|sync/i.test(entry),
   },
   {
+    key: "personalization",
+    headline: "Catalyst now adapts to your goals and how money feels.",
+    highlights: [
+      "**Your Plan tracks real progress.** The dashboard card shows movement from your setup baseline toward the goals you picked.",
+      "**The sample scenario tells the whole story.** The demo tour now walks through goal progress, personalized coaching, and tone-aware Ask AI.",
+      "**Guidance stays personal.** Audits and Ask AI reflect your stated goals and how you feel about money right now.",
+    ],
+    match: (entry) => /demoplanbaseline|demoscenario|demoaudit|demoreset|demotour|yourplan|plan_card|personaliz|moneyfeeling|money feeling|onboardingprofile|your plan/i.test(entry),
+  },
+  {
     key: "ux",
     headline: "Core flows feel smoother and more complete.",
     highlights: [
