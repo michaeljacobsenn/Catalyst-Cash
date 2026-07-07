@@ -228,6 +228,7 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "module",
   "intentCount",
   "numericCards", "primaryIntent",
+  "intentOrderApplied",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
@@ -695,6 +696,7 @@ export async function trackPaywallView(layoutVariant = "feature_led", context = 
   return trackInteraction("paywall_view", {
     ...context,
     ...gateAttribution,
+    intentOrderApplied: context.intentOrderApplied === true,
     layoutVariant,
     surface: "paywall",
   });

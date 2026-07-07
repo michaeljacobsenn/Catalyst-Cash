@@ -41,6 +41,22 @@ describe("onboarding intent registry", () => {
     }
   });
 
+  it("defines paywall personalization for every non-explore goal intent", () => {
+    const expectedGroups = ["audit", "negotiation", "other", "privacy", "rewards"];
+    for (const intent of EXPECTED_INTENTS) {
+      const definition = INTENTS[intent];
+      if (intent === "explore") {
+        expect(definition.paywallGroupOrder).toBeUndefined();
+        expect(definition.paywallHighlight).toBeUndefined();
+        continue;
+      }
+      expect([...definition.paywallGroupOrder || []].sort()).toEqual(expectedGroups);
+      expect(definition.paywallGroupOrder).toHaveLength(expectedGroups.length);
+      expect(definition.paywallHighlight).toBeTruthy();
+      expect(definition.paywallHighlight).not.toMatch(/\$|\d|guarantee/i);
+    }
+  });
+
   it("never fabricates goal prompt lines from complete-setup coverage alone", () => {
     const profile: OnboardingProfile = {
       version: 1,

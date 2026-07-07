@@ -49,6 +49,7 @@ describe("app config OTA", () => {
       configVersion: "remote-1",
       flags: {
         paywallProofLed: { enabled: true, killSwitch: false },
+        paywallIntentOrder: { enabled: false, killSwitch: false },
         freeRewardOfferLimit: { enabled: false, killSwitch: false },
       },
       experiments: {
@@ -237,7 +238,7 @@ describe("app config OTA", () => {
         applyMode: "hot",
         layoutVariant: "proof_led",
         headline: longHeadline,
-        featureOrder: ["rewards", "unknown", "negotiation", "value_proof", "rewards"],
+        featureOrder: ["rewards", "unknown", "negotiation", "value_proof", "other", "rewards"],
         proofThresholds: {
           minRewardsCents: -1,
           minSavingsCents: 2500,
@@ -275,7 +276,7 @@ describe("app config OTA", () => {
     expect(config.paywall).toMatchObject({
       applyMode: "next_app_restart",
       layoutVariant: "proof_led",
-      featureOrder: ["rewards", "negotiation", "value_proof"],
+      featureOrder: ["rewards", "negotiation", "value_proof", "other"],
       proofThresholds: {
         minRewardsCents: 500,
         minSavingsCents: 2500,
@@ -399,13 +400,16 @@ describe("app config OTA", () => {
     });
   });
 
-  it("resolves paywall proof layout only behind the flag and honors kill switches", async () => {
+  it("resolves paywall flags only behind their switches and honors kill switches", async () => {
     const { applyAppConfig, getFlag, getPaywallConfig } = await import("./appConfig.js");
+
+    expect(getPaywallConfig().paywallIntentOrder).toBe(false);
 
     applyAppConfig({
       schemaVersion: 2,
       flags: {
         paywallProofLed: { enabled: false },
+        paywallIntentOrder: { enabled: true, killSwitch: true },
         valueProof: { enabled: true, killSwitch: true },
       },
       paywall: {
@@ -414,12 +418,14 @@ describe("app config OTA", () => {
     });
 
     expect(getPaywallConfig().layoutVariant).toBe("feature_led");
+    expect(getPaywallConfig().paywallIntentOrder).toBe(false);
     expect(getFlag("valueProof", true)).toBe(false);
 
     applyAppConfig({
       schemaVersion: 2,
       flags: {
         paywallProofLed: { enabled: true },
+        paywallIntentOrder: { enabled: true },
       },
       paywall: {
         layoutVariant: "proof_led",
@@ -427,6 +433,7 @@ describe("app config OTA", () => {
     });
 
     expect(getPaywallConfig().layoutVariant).toBe("proof_led");
+    expect(getPaywallConfig().paywallIntentOrder).toBe(true);
   });
 
   it("hot-applies only flags and valueProof while leaving paywall restart-only", async () => {

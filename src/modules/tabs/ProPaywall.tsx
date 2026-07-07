@@ -14,6 +14,7 @@ import { haptic } from "../haptics.js";
 import { log } from "../logger.js";
 import PaywallProofHeader from "./PaywallProofHeader.js";
 import { PAYWALL_CONTEXT, PRO_VALUE_PILLARS, orderUnlocksForDisplay } from "./proPaywall/copy.js";
+import { usePaywallPersonalization } from "./proPaywall/intentOrder.js";
 import {
   buildProPricingPresentation,
   type ProPlanKey,
@@ -84,8 +85,13 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const paywallViewTrackedRef = useRef(false);
   const pricingRequestRef = useRef(0);
   const appWindow = window as Window & { toast?: LocalToastApi };
-  const context = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
+  const baseContext = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
   const paywallConfig = getPaywallConfig();
+  const paywallPersonalization = usePaywallPersonalization(paywallConfig);
+  const context = useMemo(
+    () => paywallPersonalization.highlight ? { ...baseContext, highlight: paywallPersonalization.highlight } : baseContext,
+    [baseContext, paywallPersonalization.highlight]
+  );
   const [paywallExperimentArm, setPaywallExperimentArm] = useState<ExperimentArm | "loading">(
     paywallConfig.layoutVariant === "proof_led" ? "loading" : "off"
   );
@@ -97,8 +103,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   );
   const proofQualifies = requestedVariant === "proof_led" && qualifiesFoundMoneyProof(valueProof, paywallConfig.proofThresholds);
   const effectiveLayoutVariant: PaywallLayoutVariant = proofQualifies ? "proof_led" : "feature_led";
-  const paywallViewReady = !experimentResolving && (requestedVariant !== "proof_led" || !valueProof.loading);
-  const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallConfig.featureOrder), [paywallConfig.featureOrder]);
+  const paywallViewReady = paywallPersonalization.ready && !experimentResolving && (requestedVariant !== "proof_led" || !valueProof.loading);
+  const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallPersonalization.order), [paywallPersonalization.order]);
   const pricingPresentation = useMemo(() => buildProPricingPresentation(purchaseOptions), [purchaseOptions]);
   const availablePlans = useMemo(() => pricingPresentation.plans.map(item => item.plan), [pricingPresentation.plans]);
   const selectedPlanCopy = pricingPresentation.byPlan[plan] || null;
@@ -150,13 +156,14 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
     if (!paywallViewReady || paywallViewTrackedRef.current) return;
     paywallViewTrackedRef.current = true;
     const experimentArm = paywallExperimentArm === "loading" ? "off" : paywallExperimentArm;
+    const personalizationContext = paywallPersonalization.applied ? { source, experimentArm, intentOrderApplied: true } : { source, experimentArm };
     void trackPaywallView(
       effectiveLayoutVariant,
       requestedVariant === effectiveLayoutVariant
-        ? { source, experimentArm }
-        : { source, experimentArm, requestedVariant }
+        ? personalizationContext
+        : { ...personalizationContext, requestedVariant }
     );
-  }, [effectiveLayoutVariant, paywallExperimentArm, paywallViewReady, requestedVariant, source]);
+  }, [effectiveLayoutVariant, paywallExperimentArm, paywallPersonalization.applied, paywallViewReady, requestedVariant, source]);
 
   useEffect(() => {
     void refreshPricing();

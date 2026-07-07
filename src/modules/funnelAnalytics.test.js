@@ -315,6 +315,7 @@ describe("funnelAnalytics", () => {
         intentCount: 2,
         numericCards: 1,
         primaryIntent: "escape_debt",
+        intentOrderApplied: true,
         merchantName: "Sensitive Store",
         amountCents: 12345,
         accountBalance: 1000,
@@ -331,6 +332,7 @@ describe("funnelAnalytics", () => {
       expect(sanitized.intents).toEqual(["escape_debt", "build_savings"]);
       expect(sanitized.moneyFeeling).toBe("stressed");
       expect(sanitized.module).toBe("debts");
+      expect(sanitized.intentOrderApplied).toBe(true);
     });
 
     it("sends potential opportunity events with context only", async () => {
@@ -418,6 +420,8 @@ describe("funnelAnalytics", () => {
         expect(JSON.stringify(payload)).not.toContain("12345");
         expect(JSON.stringify(payload)).not.toContain("Sensitive Store");
       }
+      const paywallPayload = JSON.parse(fetchMock.mock.calls[1][1].body);
+      expect(paywallPayload.context.intentOrderApplied).toBe(false);
     });
 
     it("attributes Rewards paywall views to a blocked Stage 2 reward-offer intent", async () => {

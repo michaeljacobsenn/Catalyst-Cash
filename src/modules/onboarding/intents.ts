@@ -1,5 +1,6 @@
 import type { CatalystCashConfig, MoneyFeeling, OnboardingProfile, Renewal, UserIntentId } from "../../types/index.js";
 import type { PlanPreviewInputs, PlanPreviewItem } from "../dashboard/yourPlanModel.js";
+import type { ProUnlockGroup } from "../tabs/proPaywall/copy.js";
 import {
   INTENT_LABELS as SHARED_INTENT_LABELS,
   MONEY_FEELING_LABELS as SHARED_MONEY_FEELING_LABELS,
@@ -35,6 +36,8 @@ export interface IntentDefinition {
   };
   dashboardPriority: string[];
   personalRuleSeed: string;
+  paywallGroupOrder?: ProUnlockGroup[];
+  paywallHighlight?: string;
 }
 
 export const INTENT_LABELS: Record<UserIntentId, string> = SHARED_INTENT_LABELS;
@@ -163,6 +166,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     },
     dashboardPriority: ["yourPlan", "freedomScore", "safety", "setupChecklist", "insights"],
     personalRuleSeed: "Prioritize debt payoff after protecting minimum cash and required bills.",
+    paywallGroupOrder: ["audit", "negotiation", "privacy", "rewards", "other"],
+    paywallHighlight: "Best if you want Pro to keep debt moves ordered by cash safety first.",
   },
   stop_paycheck_cycle: {
     id: "stop_paycheck_cycle",
@@ -187,6 +192,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     },
     dashboardPriority: ["yourPlan", "safety", "dailyBrief", "setupChecklist", "overview"],
     personalRuleSeed: "Prioritize paycheck runway, bill timing, and preserving the cash floor before optimization.",
+    paywallGroupOrder: ["audit", "negotiation", "privacy", "rewards", "other"],
+    paywallHighlight: "Best if paycheck timing and bill pressure are what you need Pro to watch.",
   },
   cut_subscriptions: {
     id: "cut_subscriptions",
@@ -209,6 +216,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     },
     dashboardPriority: ["yourPlan", "valueProof", "opportunities", "dailyBrief", "setupChecklist"],
     personalRuleSeed: "Actively look for recurring-cost leaks, duplicate services, and negotiable bills.",
+    paywallGroupOrder: ["negotiation", "audit", "rewards", "privacy", "other"],
+    paywallHighlight: "Best if recurring costs are the leak you want Pro to keep attacking.",
   },
   maximize_rewards: {
     id: "maximize_rewards",
@@ -231,6 +240,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     },
     dashboardPriority: ["yourPlan", "opportunities", "valueProof", "setupChecklist", "insights"],
     personalRuleSeed: "Consider rewards only after cash safety and debt risk are accounted for.",
+    paywallGroupOrder: ["rewards", "audit", "negotiation", "privacy", "other"],
+    paywallHighlight: "Best if card fit and missed rewards are what you want Pro to keep ranking.",
   },
   build_savings: {
     id: "build_savings",
@@ -255,6 +266,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     },
     dashboardPriority: ["yourPlan", "safety", "overview", "dailyBrief", "setupChecklist"],
     personalRuleSeed: "Protect emergency savings and named savings goals before lower-priority spending.",
+    paywallGroupOrder: ["audit", "privacy", "negotiation", "rewards", "other"],
+    paywallHighlight: "Best if you want Pro to keep savings goals visible before money drifts.",
   },
   grow_wealth: {
     id: "grow_wealth",
@@ -277,6 +290,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     },
     dashboardPriority: ["yourPlan", "overview", "freedomScore", "dailyBrief", "insights"],
     personalRuleSeed: "After safety and debt checks, rank investing moves by tax advantage and compounding value.",
+    paywallGroupOrder: ["audit", "privacy", "rewards", "negotiation", "other"],
+    paywallHighlight: "Best if you want Pro to weigh growth moves against safety before you act.",
   },
   explore: {
     id: "explore",

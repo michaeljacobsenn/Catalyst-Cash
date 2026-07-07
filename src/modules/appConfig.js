@@ -5,7 +5,7 @@ const MAX_STRING_LENGTH = 220;
 const REMOTE_CONFIG_VERSION_PATTERN = /^remote-config-\d{4}-\d{2}-\d{2}\.\d+$/;
 const ALLOWED_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const ALLOWED_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
-const ALLOWED_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy"]);
+const ALLOWED_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy", "other"]);
 const ALLOWED_NOTIFICATION_ROUTES = new Set([
   "dashboard",
   "cashflow",
@@ -26,6 +26,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
   flags: {
     valueProof: { enabled: true, killSwitch: false },
     paywallProofLed: { enabled: true, killSwitch: false },
+    paywallIntentOrder: { enabled: false, killSwitch: false },
     notificationRules: { enabled: false, killSwitch: false },
     referralOfferCodes: { enabled: false, killSwitch: false },
     freeRewardOfferLimit: { enabled: false, killSwitch: false },
@@ -462,6 +463,7 @@ export function getPaywallConfig() {
   return {
     ...paywall,
     layoutVariant: paywall.layoutVariant === "proof_led" && getFlag("paywallProofLed") ? "proof_led" : "feature_led",
+    paywallIntentOrder: getFlag("paywallIntentOrder"),
   };
 }
 
