@@ -12,14 +12,14 @@ const budgets = {
   cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
   cardWizard: 98246, // +round-2 opportunity and reward-gate UI, confirmed by local/CI perf checks (2026-07-02)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
-  settingsTab: 67350, // +win-back Reminders toggle import stub (toggle UI lazy-loads with Trust Center), confirmed by perf check (2026-07-02)
+  settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
   setupWizard: 45000,
   marketData: 45000,
   spreadsheet: 7000,
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 504000, // Ratcheted 2026-06-12 after WS25 boot split; preserves ~492 kB ceiling.
+  shellBootJs: 518000, // Ratcheted 2026-07-07 for onboarding v3 intent registry/plan model in boot path (prior 504000 ratchet 2026-06-12 after WS25 boot split).
   negotiation: 45000,
   decisionRules: 30000,
   rewardsCatalog: 80500, // +merchant identity coverage used by reward ranking (2026-06-07)

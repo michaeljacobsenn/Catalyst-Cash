@@ -185,8 +185,7 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "potential_opportunity_realized",
   "notification_tapped",
   "setup_module_completed",
-  "setup_plan_preview_shown",
-  "plan_card_viewed", "plan_card_cta_tapped",
+  "setup_plan_preview_shown", "plan_card_viewed", "plan_card_cta_tapped",
 ]);
 
 export const INTERACTION_CONTEXT_KEYS = new Set([
@@ -227,8 +226,7 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "coverage",
   "module",
   "intentCount",
-  "numericCards", "primaryIntent",
-  "intentOrderApplied",
+  "numericCards", "primaryIntent", "intentOrderApplied",
 ]);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
