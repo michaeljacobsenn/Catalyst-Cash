@@ -10,6 +10,7 @@
 import { sanitizePersonalRules } from "./promptBuilders.js";
 import { extractDashboardMetrics, fmt, runRetirementForecast } from "./promptSupport.js";
 import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
+import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
 
 function normalizePreferredName(value) {
   const trimmed = String(value || "").trim().replace(/\s+/g, " ");
@@ -893,6 +894,33 @@ function shouldIncludeBriefSection(chatIntent, section) {
   return config.focus.includes(section);
 }
 
+function buildStatedGoalsBriefSection(profile = {}) {
+  const seen = new Set();
+  const intents = Array.isArray(profile?.intents) ? profile.intents : [];
+  const rankedGoals = intents
+    .filter((intent) => {
+      if (!intent || intent === "explore" || seen.has(intent) || !INTENT_LABELS[intent]) return false;
+      seen.add(intent);
+      return true;
+    })
+    .map((intent) => ({ id: intent, label: INTENT_LABELS[intent] }));
+
+  if (rankedGoals.length === 0) return "";
+
+  const primaryIntent = profile?.primaryIntent && INTENT_LABELS[profile.primaryIntent]
+    ? profile.primaryIntent
+    : rankedGoals[0]?.id;
+  const lines = [
+    "## Stated Goals & Money Feeling",
+    ...rankedGoals.map((goal, index) => `${index + 1}. ${goal.label}${goal.id === primaryIntent ? " (primary)" : ""}`),
+  ];
+  if (profile?.moneyFeeling && MONEY_FEELING_LABELS[profile.moneyFeeling]) {
+    lines.push(`Money Feeling: ${MONEY_FEELING_LABELS[profile.moneyFeeling]}`);
+  }
+  lines.push("Goal weighting rule: after safety, gate, cash, minimums, surplus, and ladder constraints, weight the primary stated goal when it changes emphasis.");
+  return lines.join("\n");
+}
+
 function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
   if (!financialBrief || typeof financialBrief !== "object") return "";
 
@@ -922,6 +950,11 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
 
   if (profile.preferredName) {
     parts.push(`Preferred Name: ${profile.preferredName}`);
+  }
+
+  const statedGoalsBrief = buildStatedGoalsBriefSection(profile);
+  if (statedGoalsBrief) {
+    parts.push(statedGoalsBrief);
   }
 
   if (shouldIncludeBriefSection(chatIntent, "profile") && profile.birthYear) {
