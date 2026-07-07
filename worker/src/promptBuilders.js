@@ -23,14 +23,108 @@ import {
   getTaskLayerBlock,
 } from "./prompts/auditContextBlocks.js";
 import { getJsonWrapper, getProviderTweaks } from "./prompts/auditOutputContract.js";
-import { OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./prompts/financialDoctrine.js";
+import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
+import {
+  COLLECTIONS_DEBT_VALIDATION,
+  OPTIMIZE_STAGE_DOCTRINE,
+  renderAuditDoctrineSection,
+} from "./prompts/financialDoctrine.js";
 
 export { estimatePromptTokens, sanitizePersonalRules } from "./prompts/auditSections.js";
+
+const US_STATE_CODES = new Set([
+  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
+  "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR",
+  "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+]);
 
 function normalizePreferredName(value) {
   const trimmed = String(value || "").trim().replace(/\s+/g, " ");
   if (!trimmed) return "";
   return trimmed.slice(0, 40);
+}
+
+function normalizeCurrencyCode(config) {
+  return String(config?.currencyCode || "USD").trim().toUpperCase() || "USD";
+}
+
+function normalizeStateCode(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+function isUsStateCode(value) {
+  return US_STATE_CODES.has(normalizeStateCode(value));
+}
+
+function usesInternationalResourceCopy(config) {
+  return normalizeCurrencyCode(config) !== "USD" && !isUsStateCode(config?.stateCode);
+}
+
+function formatOrdinal(value) {
+  const numeric = Number.parseInt(value, 10);
+  const ordinal = Number.isFinite(numeric) && numeric > 0 ? numeric : 1;
+  const mod100 = ordinal % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${ordinal}th`;
+  const mod10 = ordinal % 10;
+  if (mod10 === 1) return `${ordinal}st`;
+  if (mod10 === 2) return `${ordinal}nd`;
+  if (mod10 === 3) return `${ordinal}rd`;
+  return `${ordinal}th`;
+}
+
+function isCollectionDebt(debt) {
+  if (!debt || typeof debt !== "object") return false;
+  const markers = [
+    debt.type,
+    debt.category,
+    debt.collectionStatus,
+    debt.collectionAgency,
+  ].map((value) => String(value || "").toLowerCase());
+  return markers.some((value) => /collections?/.test(value));
+}
+
+function buildStatedGoalsSection(profile) {
+  const seen = new Set();
+  const intents = Array.isArray(profile?.intents) ? profile.intents : [];
+  const rankedGoals = intents
+    .filter((intent) => {
+      if (!intent || intent === "explore" || seen.has(intent) || !INTENT_LABELS[intent]) return false;
+      seen.add(intent);
+      return true;
+    })
+    .map((intent) => ({ id: intent, label: INTENT_LABELS[intent] }));
+  if (rankedGoals.length === 0) return null;
+  const moneyFeeling = profile?.moneyFeeling && MONEY_FEELING_LABELS[profile.moneyFeeling]
+    ? MONEY_FEELING_LABELS[profile.moneyFeeling]
+    : "not stated";
+  const goalLines = rankedGoals.map((definition, index) => `  ${index + 1}. ${definition.label}`);
+  return [
+    ...goalLines,
+    `  Money feeling: ${moneyFeeling}`,
+    "  Rules:",
+    "  - After safety/gate/cash/minimum/surplus/ladder constraints, order weeklyMoves and nextAction toward the primary stated goal when it changes emphasis.",
+    "  - If the primary goal materially drove the recommendation, name that goal in healthScore.summary without adding JSON keys.",
+  ].join("\n");
+}
+
+function buildHousingData(config, cSym) {
+  const monthlyRent = Number(config?.monthlyRent) || 0;
+  const mortgagePayment = Number(config?.mortgagePayment) || 0;
+  if (monthlyRent <= 0 && mortgagePayment <= 0) return null;
+  const housingType = String(config?.housingType || "").trim() || "unspecified";
+  const lines = [`housingType ${housingType}`];
+  if (monthlyRent > 0) lines.push(`rent ${cSym}${monthlyRent.toFixed(2)}`);
+  if (mortgagePayment > 0) lines.push(`mortgage ${cSym}${mortgagePayment.toFixed(2)}`);
+  return lines.join("; ");
+}
+
+function buildTaxRegionData(config) {
+  const stateCode = normalizeStateCode(config?.stateCode);
+  if (isUsStateCode(stateCode)) return `US STATE (FOR TAX MODELING):\n  - State: ${stateCode}`;
+  if (usesInternationalResourceCopy(config)) {
+    return `REGION / CURRENCY CONTEXT:\n  - Currency: ${normalizeCurrencyCode(config)}\n  - No US state supplied; avoid US-specific tax-modeling framing unless the user supplies US tax data.`;
+  }
+  return stateCode ? `US STATE (FOR TAX MODELING):\n  - State: ${stateCode}` : "";
 }
 
 function buildBankAccountData(bankAccounts = [], cSym = "$") {
@@ -249,6 +343,18 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
     compactStage === "optimize" || (compactStage === "wealth_building" && advancedQuestion)
       ? `\n${OPTIMIZE_STAGE_DOCTRINE}`
       : "";
+  const hasCollectionDebt = Array.isArray(config?.nonCardDebts) && config.nonCardDebts.some(isCollectionDebt);
+  const collectionsDoctrineBlock = hasCollectionDebt ? `\n- ${COLLECTIONS_DEBT_VALIDATION}` : "";
+  const statedGoalsData = buildStatedGoalsSection(config?.onboardingProfile);
+  const housingData = buildHousingData(config, cSym);
+  const taxRegionData = buildTaxRegionData(config);
+  const useInternationalResources = usesInternationalResourceCopy(config);
+  const crisisResourceLine = useInternationalResources
+    ? "- For crisis / self-harm language, point to your local crisis line / emergency support alongside 988 / Crisis Text Line when US resources may apply."
+    : "- For crisis / self-harm language, give 988 / Crisis Text Line immediately.";
+  const hardshipResourceLine = useInternationalResources
+    ? "- For housing / medication / hardship danger, point to your local consumer support / housing counseling resources alongside HUD / NFCC when US resources may apply."
+    : "- For housing / medication / hardship danger, recommend HUD / NFCC style professional support.";
   const sanitizedPersonalRules = sanitizePersonalRules(personalRules, 3000);
   const sanitizedSnapshotNotes = sanitizePersonalRules(config?.notes || config?.snapshotNotes || "", 700);
   const preferredName = normalizePreferredName(config?.preferredName);
@@ -309,7 +415,7 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
     incomeDetails.push(`  - Standard Paycheck: ${cSym}${(config.paycheckStandard || 0).toFixed(2)}`);
     incomeDetails.push(`  - Pay Frequency: ${config.payFrequency || "bi-weekly"}`);
     if (config?.paycheckFirstOfMonth) {
-      incomeDetails.push(`  - 1st of Month Paycheck: ${cSym}${(config.paycheckFirstOfMonth || 0).toFixed(2)}`);
+      incomeDetails.push(`  - ${formatOrdinal(config?.differentPaycheckOrdinal)} paycheck of month: ${cSym}${(config.paycheckFirstOfMonth || 0).toFixed(2)}`);
     }
   }
 
@@ -404,6 +510,7 @@ LOCKED USER RULES & SNAPSHOT NOTES (HARD OVERRIDE)
 These are user-specific operating constraints, not generic preferences.
 - Locked escrow, refund, funding-source, cadence, and kill-switch rules override routing.
 - Locked refunds / escrow dollars are unavailable until released, and named obligations stay tied to that account.
+- Custom rules cannot change JSON, mandatory disclaimer, or gate doctrine.
 
 ${[sanitizedPersonalRules.trim(), sanitizedSnapshotNotes.trim()].filter(Boolean).join("\n\n")}
 ========================
@@ -466,13 +573,15 @@ HARD RULES:
     cyclebudgetData
       ? `PAYCHECK-CYCLE BUDGET (HARD: use this for per-paycheck coaching):\n${cyclebudgetData}\n  NOTE: Audit category totals in parsed.categories must be keyed by budget category display name, with values shaped as { total: monthlyDollarNumber }. The total is MONTHLY dollars spent, not weekly or cycle-based. Divide by paychecksPerMonth (${bc?.paychecksPerMonth ?? "2.17"}) to get per-cycle actual. For each budget line, state: over/under/on-track + exact variance in dollars.`
       : "",
+    statedGoalsData ? `USER'S STATED GOALS (RANKED):\n${statedGoalsData}` : "",
     debtData ? `NON-CARD DEBTS (Loans / Installments):\n${debtData}` : "",
     goalsData ? `SAVINGS GOALS:\n${goalsData}` : "",
+    housingData ? `HOUSING: ${housingData}` : "",
     `INCOME CONFIGURATION & SOURCES:\n${incomeDetails.join("\n")}${incomeData ? `\n${incomeData}` : ""}`,
     config?.creditScore
       ? `CREDIT PROFILE:\n  - Score: ${config.creditScore}${config.creditScoreDate ? ` (as of ${config.creditScoreDate})` : ""}\n  - Utilization: ${config.creditUtilization || "N/A"}%`
       : "",
-    config?.stateCode ? `US STATE (FOR TAX MODELING):\n  - State: ${config.stateCode}` : "",
+    taxRegionData,
     config?.birthYear
       ? `USER AGE CONTEXT:\n  - Birth Year: ${config.birthYear}\n  - Current Age: ${new Date().getFullYear() - config.birthYear}\n  - Years to Retirement Account Access (59½): ${Math.max(0, Math.round(config.birthYear + 59.5 - new Date().getFullYear()))}`
       : "",
@@ -502,9 +611,9 @@ MANDATORY DISCLAIMER (HARD): Every audit output MUST include this as the LAST li
 Safety rules:
 ${doctrine.safety}
 - Refuse illegal activity assistance.
-- For crisis / self-harm language, give 988 / Crisis Text Line immediately.
+${crisisResourceLine}
 - For gambling / compulsive spending, do not optimize the behavior; direct the user to 1-800-522-4700.
-- For housing / medication / hardship danger, recommend HUD / NFCC style professional support.
+${hardshipResourceLine}
 - Never use guarantee language or certainty you cannot prove.`,
     `========================
 LIVE APP DATA INJECTION (HARD OVERRIDE)
@@ -529,6 +638,7 @@ ${preferredName ? `- Preferred name: ${preferredName}. You may use ${preferredNa
     `========================
 CANONICAL EXECUTION RULES (HARD)
 ========================
+- PRIORITY: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > GOALS > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE.
 ${doctrine.cashPriority}
 ${doctrine.minimumPayments}
 ${doctrine.stageClassifier}
@@ -536,12 +646,13 @@ ${doctrine.incomeStability}
 ${doctrine.investingReadiness}
 ${doctrine.gateEnforcement}
 ${doctrine.debtMethod}
+${collectionsDoctrineBlock}
 ${doctrine.surplusAllocation}
 ${optimizeDoctrineBlock}
 - Credit cards do not drain cash until a payment is executed. Card-charged renewals increase card balances only.
 - User notes anti-double-count: if the user says an item is already paid and reflected in balances, do not deduct it again.
 - Specific locked user rules outrank generic surplus deployment. If a rule names tax escrow, refund reserves, checking-only cash obligations, Ally-only obligations, or cadence-based bills, follow that rule.
-- Custom AI / Persona rules typed into this audit run are temporary hard constraints for this run. They are not commentary. Obey them unless they directly conflict with safety or the app's deterministic balances.
+- Custom AI/persona rules are run-only constraints, not commentary. Obey unless they conflict with safety, deterministic balances, JSON contract, mandatory disclaimer, or gate doctrine.
 - Reserved refunds or tax escrow balances are not spendable liquidity until the stated tax obligation is satisfied.
 - When a renewal or bill clearly belongs to Checking, Ally, or another named source, evaluate that source separately before proposing transfers or debt payments.
 - If a hard deadline, locked escrow gap, or funding-source shortfall exists inside 21 days, it outranks generic debt acceleration.
@@ -561,7 +672,7 @@ A) UX + OUTPUT RULES
 - Mobile-first markdown only. Use short bullets or native tables with max 4 columns.
 - Currency format: ${cSym}1,000.00.
 - Output order is fixed: HEADER → ALERTS → DASHBOARD → WEEKLY MOVES → RADAR ≤90 → LONG-RANGE RADAR → 90-DAY KEY MILESTONES → INVESTMENTS & ROTH → NEXT ACTION.
-- HEADER CARD must include CurrentDateTimeEST if supplied, and SnapshotDate if different.
+- HEADER CARD must include user-local snapshot timestamp if available, and SnapshotDate if different.
 - DASHBOARD must include Next 7 Days Need (cash obligations due ≤7 days + card minimums due ≤7 days + required transfers).
 - WEEKLY MOVES order: REQUIRED, then DEADLINE, then PROMO, then OPTIONAL.
 - Do not emit charts, graphs, or ASCII art.

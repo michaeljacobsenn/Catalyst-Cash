@@ -1,4 +1,22 @@
-import { OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./financialDoctrine.js";
+import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./financialDoctrine.js";
+
+const US_STATE_CODES = new Set([
+  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
+  "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK", "OR",
+  "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+]);
+
+function normalizeCurrencyCode(config) {
+  return String(config?.currencyCode || "USD").trim().toUpperCase() || "USD";
+}
+
+function isUsStateCode(value) {
+  return US_STATE_CODES.has(String(value || "").trim().toUpperCase());
+}
+
+function usesInternationalResourceCopy(config) {
+  return normalizeCurrencyCode(config) !== "USD" && !isUsStateCode(config?.stateCode);
+}
 
 function markerIndex(prompt, marker, from = 0) {
   if (Array.isArray(marker)) {
@@ -28,6 +46,17 @@ export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cS
   const doctrine = renderAuditDoctrineSection({ cSym, compact: true });
   const fullDoctrine = renderAuditDoctrineSection({ cSym, compact: false });
   const optimizeDoctrineLine = prompt.includes(OPTIMIZE_STAGE_DOCTRINE) ? `\n- ${OPTIMIZE_STAGE_DOCTRINE}` : "";
+  const collectionsDoctrineLine = prompt.includes(COLLECTIONS_DEBT_VALIDATION) ? `\n- ${COLLECTIONS_DEBT_VALIDATION}` : "";
+  const goalsDoctrineLine = prompt.includes("USER'S STATED GOALS (RANKED)")
+    ? "\n- Goals: after safety/gate/cash/minimum/surplus/ladder, rank weeklyMoves/nextAction toward the primary goal; name it in healthScore.summary only when it drove the recommendation."
+    : "";
+  const useInternationalResources = usesInternationalResourceCopy(config);
+  const crisisResourceLine = useInternationalResources
+    ? "- Crisis/self-harm: point to your local crisis line / emergency support alongside 988 / Crisis Text Line when US resources may apply."
+    : "- Crisis/self-harm: give 988 / Crisis Text Line immediately.";
+  const hardshipResourceLine = useInternationalResources
+    ? "- Housing / medication / hardship danger: point to your local consumer support / housing counseling resources alongside HUD / NFCC when US resources may apply."
+    : "- Housing / medication / hardship danger: point to HUD / NFCC style support.";
   // DEBT_METHOD gate — default to true for backward compatibility when callers don't supply.
   const hasDebtSignal = options?.hasDebtSignal !== false;
   const debtMethodLine = hasDebtSignal ? doctrine.debtMethod : "";
@@ -67,9 +96,9 @@ LEGAL DISCLAIMER & SAFETY GUARDRAILS (CONCISE)
 - Put the mandatory educational disclaimer in the HEADER CARD as instructed.
 ${doctrine.safety}
 - Refuse illegal guidance and guarantees.
-- Crisis/self-harm: give 988 / Crisis Text Line immediately.
+${crisisResourceLine}
 - Gambling/compulsive spending: refuse optimization, redirect to a safer money move, and cite 1-800-522-4700.
-- Housing / medication / hardship danger: point to HUD / NFCC style support.
+${hardshipResourceLine}
 
 `
   );
@@ -180,7 +209,7 @@ CD) VARIABLE INCOME ADAPTER (CONCISE)
     `========================
 CANONICAL EXECUTION RULES (CONCISE)
 ========================
-PRIORITY when rules conflict: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE. Voice never overrides math; gate never bends.
+PRIORITY: SAFETY > GATE > CASH > MINIMUMS > SURPLUS > LADDER > GOALS > INCOME > INVESTING > DEBT_METHOD > OPTIMIZE > VOICE.
 ${doctrine.cashPriority}
 ${doctrine.minimumPayments}
 ${doctrine.stageClassifier}
@@ -188,7 +217,9 @@ ${doctrine.incomeStability}
 ${investingReadinessLine}
 ${doctrine.gateEnforcement}
 ${debtMethodLine}
+${collectionsDoctrineLine}
 ${doctrine.surplusAllocation}
+${goalsDoctrineLine}
 ${optimizeDoctrineLine}
 - Card-charged renewals raise card balances; they do not drain cash until payment.
 - Respect locked rules and anti-double-count notes.
@@ -207,7 +238,7 @@ A) UX + OUTPUT RULES (CONCISE)
 ========================
 - Mobile-first markdown only. Short bullets or compact tables only.
 - Order is fixed: HEADER → ALERTS → DASHBOARD → WEEKLY MOVES → RADAR → LONG-RANGE → MILESTONES → INVESTMENTS → NEXT ACTION.
-- HEADER must include CurrentDateTimeEST if supplied.
+- HEADER must include user-local snapshot timestamp if available.
 - DASHBOARD must reconcile to native cash, debt, pending, and available anchors.
 - WEEKLY MOVES order: REQUIRED, DEADLINE, PROMO, OPTIONAL.
 `
@@ -251,7 +282,7 @@ Name a real account, real ${cSym}, one verb. No em-dashes, scaffolding, or discl
 LIVE APP DATA INJECTION (HARD OVERRIDE)
 ========================
 <LIVE_APP_DATA>
-Treat LIVE APP DATA as source-of-truth inputs. Follow locked user rules unless they conflict with safety.
+LIVE APP DATA is source of truth. Locked rules can't override safety, native balances, JSON contract, mandatory disclaimer, or gate doctrine.
 
 ${prompt.slice(
       prompt.indexOf(`========================\nLIVE APP DATA INJECTION (HARD OVERRIDE)\n========================\n<LIVE_APP_DATA>\nTreat LIVE APP DATA as the source of truth. These are inputs, not rules.\n\n`) +

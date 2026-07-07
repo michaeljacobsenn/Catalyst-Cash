@@ -1,5 +1,9 @@
 import type { CatalystCashConfig, MoneyFeeling, OnboardingProfile, Renewal, UserIntentId } from "../../types/index.js";
 import type { PlanPreviewInputs, PlanPreviewItem } from "../dashboard/yourPlanModel.js";
+import {
+  INTENT_LABELS as SHARED_INTENT_LABELS,
+  MONEY_FEELING_LABELS as SHARED_MONEY_FEELING_LABELS,
+} from "../../../shared/onboardingIntentLabels.js";
 import { projectDebtPayoff } from "../engine.js";
 
 export type WizardModuleId = "debts" | "subscriptions" | "cards" | "safety" | "wealth";
@@ -33,12 +37,9 @@ export interface IntentDefinition {
   personalRuleSeed: string;
 }
 
-export const MONEY_FEELING_LABELS: Record<MoneyFeeling, string> = {
-  stressed: "Stressed",
-  treading_water: "Treading water",
-  stable: "Stable",
-  optimizing: "Optimizing",
-};
+export const INTENT_LABELS: Record<UserIntentId, string> = SHARED_INTENT_LABELS;
+
+export const MONEY_FEELING_LABELS: Record<MoneyFeeling, string> = SHARED_MONEY_FEELING_LABELS;
 
 export const MONEY_FEELING_RULE_SEEDS: Record<MoneyFeeling, string> = {
   stressed: "Use a calm tone and prioritize safety, minimum viable actions, and small wins before optimization.",
@@ -104,7 +105,7 @@ function monthYear(isoDate?: string | null) {
 export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   escape_debt: {
     id: "escape_debt",
-    label: "Get out of debt",
+    label: INTENT_LABELS.escape_debt,
     sub: "Build a payoff plan that protects cash first.",
     glyph: "📉",
     modules: ["debts"],
@@ -165,7 +166,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   },
   stop_paycheck_cycle: {
     id: "stop_paycheck_cycle",
-    label: "Stop the paycheck cycle",
+    label: INTENT_LABELS.stop_paycheck_cycle,
     sub: "See runway, bills, and buffer before payday pressure hits.",
     glyph: "⏳",
     modules: ["debts", "safety"],
@@ -189,7 +190,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   },
   cut_subscriptions: {
     id: "cut_subscriptions",
-    label: "Cut subscriptions and bills",
+    label: INTENT_LABELS.cut_subscriptions,
     sub: "Track recurring costs and flag leaks in the first audit.",
     glyph: "🔁",
     modules: ["subscriptions"],
@@ -211,7 +212,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   },
   maximize_rewards: {
     id: "maximize_rewards",
-    label: "Maximize card rewards",
+    label: INTENT_LABELS.maximize_rewards,
     sub: "Track cards so audits can rank missed rewards and annual-fee risk.",
     glyph: "💳",
     modules: ["cards"],
@@ -233,7 +234,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   },
   build_savings: {
     id: "build_savings",
-    label: "Build savings",
+    label: INTENT_LABELS.build_savings,
     sub: "Aim at an emergency fund or a named goal.",
     glyph: "🎯",
     modules: ["safety"],
@@ -257,7 +258,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   },
   grow_wealth: {
     id: "grow_wealth",
-    label: "Grow long-term wealth",
+    label: INTENT_LABELS.grow_wealth,
     sub: "Track retirement, side income, and big future purchases.",
     glyph: "📈",
     modules: ["wealth"],
@@ -279,7 +280,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   },
   explore: {
     id: "explore",
-    label: "Just looking around",
+    label: INTENT_LABELS.explore,
     sub: "Keep setup light and learn from the first audit.",
     glyph: "🧭",
     modules: [],
