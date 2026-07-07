@@ -116,6 +116,11 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("1. Get out of debt");
     expect(prompt).toContain("2. Build savings");
     expect(prompt).toContain("Money feeling: Stable");
+    expect(prompt).toContain("## Money Feeling Voice Modulation");
+    expect(prompt).toContain("Money Feeling Tone: Stable");
+    expect(prompt).toContain("Voice modulation: Use a balanced default voice");
+    expect(prompt).toContain("never changes calculations");
+    expect(prompt).toContain("next-action target");
     expect(prompt).not.toContain("Just looking around");
     expect(prompt).toContain("LADDER > GOALS > INCOME");
     expect(prompt).toContain("order weeklyMoves and nextAction toward the primary stated goal");
@@ -148,6 +153,10 @@ describe("promptBuilders", () => {
 
     expect(prompt).toContain("USER'S STATED GOALS (RANKED)");
     expect(prompt).toContain("Maximize card rewards");
+    expect(prompt).toContain("Money Feeling Tone: Optimizing");
+    expect(prompt).toContain("efficiency-forward");
+    expect(prompt).toContain("next lever");
+    expect(prompt).toContain("never changes calculations");
     expect(prompt).toContain("LADDER > GOALS > INCOME");
     expect(prompt).toContain("Goals: after safety/gate/cash/minimum/surplus/ladder");
   });

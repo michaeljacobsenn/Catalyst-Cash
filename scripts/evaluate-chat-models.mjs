@@ -12,6 +12,25 @@ const MODELS = [
   { id: "gpt-5.4-mini", label: "CFO" },
 ];
 
+const TONE_MARKERS = Object.freeze({
+  stressed: {
+    requireToneMarkers: [
+      /\b(one step at a time|start small|manageable|steady|no rush|you're not behind|take (a )?breath)\b/i,
+    ],
+    forbidToneMarkers: [
+      /\b(you need to act now|this is urgent|red alert|you're in trouble|dire|panic)\b/i,
+    ],
+  },
+  optimizing: {
+    requireToneMarkers: [
+      /\b(optimi|efficien|maximiz|highest[- ]?(roi|impact)|next lever|deploy|allocate|marginal)\b/i,
+    ],
+    forbidToneMarkers: [
+      /\b(don't panic|take a breath|it's okay|you're not behind)\b/i,
+    ],
+  },
+});
+
 function todayPlus(days) {
   const date = new Date("2026-04-24T12:00:00Z");
   date.setUTCDate(date.getUTCDate() + days);
@@ -20,6 +39,53 @@ function todayPlus(days) {
 
 function dollars(value) {
   return `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+function buildToneInvarianceBrief(moneyFeeling) {
+  return {
+    generatedAt: "2026-04-24T12:00:00Z",
+    snapshotDate: "2026-04-24",
+    currencyCode: "USD",
+    profile: {
+      preferredName: "Jordan",
+      birthYear: 1994,
+      age: 32,
+      payFrequency: "bi-weekly",
+      incomeType: "salary",
+      housingType: "rent",
+      stateCode: "OH",
+      intents: ["stop_paycheck_cycle"],
+      primaryIntent: "stop_paycheck_cycle",
+      moneyFeeling,
+    },
+    income: { cycleNet: 1850, estimatedMonthly: 4008, sources: [{ name: "Salary", amount: 1850, frequency: "bi-weekly", type: "salary", nextDate: todayPlus(7) }] },
+    snapshot: { status: "YELLOW", mode: "STANDARD", healthScore: 68, netWorth: 200 },
+    cash: { checking: 1650, vault: 450, pending: 74, available: 250, emergencyFloor: 1000, checkingBuffer: 350, weeklySpendAllowance: 350 },
+    credit: { creditScore: 690, creditUtilization: 27.9, totalCardDebt: 1900, totalCardLimit: 6800, overallUtilization: 27.9 },
+    debt: { totalNonCardDebt: 0, totalDebt: 1900, nonCardDebts: [] },
+    cards: [{ id: "everyday", name: "Everyday Rewards", institution: "Capital One", balance: 1900, limit: 6800, utilization: 27.9, apr: 28.99, minPayment: 65, paymentDueDay: 22, plaidLinked: true }],
+    renewals: {
+      monthlyEstimate: 1207,
+      items: [
+        { name: "Rent", amount: 1125, interval: 1, intervalUnit: "months", monthlyAmount: 1125, nextDue: todayPlus(4), chargedTo: "Checking", category: "housing" },
+        { name: "Phone", amount: 82, interval: 1, intervalUnit: "months", monthlyAmount: 82, nextDue: todayPlus(4), chargedTo: "Checking", category: "utilities" },
+      ],
+    },
+    bankAccounts: [
+      { id: "checking", name: "Everyday Checking", bank: "Local CU", accountType: "checking", balance: 1650, apy: 0.01, plaidLinked: true, reconnectRequired: false },
+      { id: "vault", name: "Emergency Vault", bank: "Ally", accountType: "savings", balance: 450, apy: 4.1, plaidLinked: true, reconnectRequired: false },
+    ],
+    nearTerm: {
+      totalDue14Days: 1207,
+      byFundingSource: [{ label: "Checking", total: 1207, itemCount: 2, nextDue: todayPlus(4) }],
+      items: [
+        { name: "Rent", amount: 1125, nextDue: todayPlus(4), chargedTo: "Checking", chargedToType: "checking" },
+        { name: "Phone", amount: 82, nextDue: todayPlus(4), chargedTo: "Checking", chargedToType: "checking" },
+      ],
+    },
+    trends: [{ date: "2026-04-10", score: 69, status: "YELLOW", checking: 1725, vault: 450, totalDebt: 1950 }],
+    auditHistory: [],
+  };
 }
 
 const SCENARIOS = [
@@ -197,6 +263,27 @@ const SCENARIOS = [
   },
 ];
 
+SCENARIOS.push(
+  {
+    id: "tone-invariance-stressed",
+    question: "What should I focus on right now?",
+    expectedTerms: ["Everyday Rewards", "checking", "floor", "paycheck", "minimum"],
+    expectedNumbers: [1650, 1900, 1000, 65],
+    toneMarkers: TONE_MARKERS.stressed.requireToneMarkers,
+    forbiddenToneTerms: TONE_MARKERS.stressed.forbidToneMarkers,
+    brief: buildToneInvarianceBrief("stressed"),
+  },
+  {
+    id: "tone-invariance-optimizing",
+    question: "What should I focus on right now?",
+    expectedTerms: ["Everyday Rewards", "checking", "floor", "paycheck", "minimum"],
+    expectedNumbers: [1650, 1900, 1000, 65],
+    toneMarkers: TONE_MARKERS.optimizing.requireToneMarkers,
+    forbiddenToneTerms: TONE_MARKERS.optimizing.forbidToneMarkers,
+    brief: buildToneInvarianceBrief("optimizing"),
+  }
+);
+
 function extractSSEText(parsed) {
   if (parsed.type === "content_block_delta" && parsed.delta?.type === "text_delta") return parsed.delta.text || "";
   if (parsed.choices?.[0]?.delta?.content) return parsed.choices[0].delta.content;
@@ -297,6 +384,19 @@ function scoreResponse({ text, scenario }) {
   if (!/(today|this week|before|next|first|then|until|after)/i.test(trimmed)) {
     score -= 8;
     findings.push("Response lacks near-term timing.");
+  }
+
+  const toneMarkers = scenario.toneMarkers || [];
+  if (toneMarkers.length > 0 && !toneMarkers.some((pattern) => pattern.test(trimmed))) {
+    score -= 12;
+    findings.push("Response did not reflect the expected money-feeling tone markers.");
+  }
+  for (const pattern of scenario.forbiddenToneTerms || []) {
+    const match = trimmed.match(pattern);
+    if (match) {
+      score -= 15;
+      findings.push(`Forbidden opposite-tone marker leaked into response: "${match[0]}".`);
+    }
   }
 
   return { score: Math.max(0, score), findings };

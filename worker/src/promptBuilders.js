@@ -24,6 +24,7 @@ import {
 } from "./prompts/auditContextBlocks.js";
 import { getJsonWrapper, getProviderTweaks } from "./prompts/auditOutputContract.js";
 import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
+import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
 import {
   COLLECTIONS_DEBT_VALIDATION,
   OPTIMIZE_STAGE_DOCTRINE,
@@ -346,6 +347,10 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const hasCollectionDebt = Array.isArray(config?.nonCardDebts) && config.nonCardDebts.some(isCollectionDebt);
   const collectionsDoctrineBlock = hasCollectionDebt ? `\n- ${COLLECTIONS_DEBT_VALIDATION}` : "";
   const statedGoalsData = buildStatedGoalsSection(config?.onboardingProfile);
+  const moneyFeelingToneBlock = buildMoneyFeelingToneSection(
+    config?.onboardingProfile?.moneyFeeling,
+    "Money Feeling Voice Modulation"
+  );
   const housingData = buildHousingData(config, cSym);
   const taxRegionData = buildTaxRegionData(config);
   const useInternationalResources = usesInternationalResourceCopy(config);
@@ -636,7 +641,7 @@ IDENTITY & TONE (HARD)
 - Write the visible audit like a personalized briefing, not a case file.
 - Use second person ("you") by default.
 ${doctrine.coachingVoice}
-${preferredName ? `- Preferred name: ${preferredName}. You may use ${preferredName} sparingly for warmth or emphasis.` : ""}
+${moneyFeelingToneBlock ? `${moneyFeelingToneBlock}\n` : ""}${preferredName ? `- Preferred name: ${preferredName}. You may use ${preferredName} sparingly for warmth or emphasis.` : ""}
 - Never refer to the person as "The User" or "the user" in visible output.`,
     `========================
 CANONICAL EXECUTION RULES (HARD)

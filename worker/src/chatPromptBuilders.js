@@ -10,6 +10,7 @@
 import { sanitizePersonalRules } from "./promptBuilders.js";
 import { extractDashboardMetrics, fmt, runRetirementForecast } from "./promptSupport.js";
 import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
+import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
 import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
 
 function normalizePreferredName(value) {
@@ -1956,6 +1957,11 @@ This user has **${fc.incomeType === "hourly" ? "hourly" : "variable/freelance"}*
 - Frame budgets around typical pay with explicit downside contingencies.`;
   }
 
+  const moneyFeelingToneBlock = buildMoneyFeelingToneSection(
+    briefProfile.moneyFeeling ?? financialConfig?.onboardingProfile?.moneyFeeling ?? financialConfig?.moneyFeeling,
+    "Money Feeling Voice Modulation"
+  );
+
   const identityPersonalizationBlock = preferredName
     ? `
 ## Personalization
@@ -2001,6 +2007,7 @@ ${phaseBlock}
 ${retirementPhaseBlock}
 ${variableIncomeBlock}
 ${identityPersonalizationBlock}
+${moneyFeelingToneBlock ? `\n${moneyFeelingToneBlock}` : ""}
 ${buildDecisionRulesBlock(decisionRecommendations)}
 ${buildInputRiskBlock(chatInputRisk)}
 ${serverRoutingBlock}

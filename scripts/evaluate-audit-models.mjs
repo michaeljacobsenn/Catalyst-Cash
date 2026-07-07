@@ -27,6 +27,25 @@ const ALL_MODELS = [
 ];
 const MODELS = TIER_OVERRIDE ? ALL_MODELS.filter((model) => model.tier === TIER_OVERRIDE) : ALL_MODELS;
 
+const TONE_MARKERS = Object.freeze({
+  stressed: {
+    requireToneMarkers: [
+      /\b(one step at a time|start small|manageable|steady|no rush|you're not behind|take (a )?breath)\b/i,
+    ],
+    forbidToneMarkers: [
+      /\b(you need to act now|this is urgent|red alert|you're in trouble|dire|panic)\b/i,
+    ],
+  },
+  optimizing: {
+    requireToneMarkers: [
+      /\b(optimi|efficien|maximiz|highest[- ]?(roi|impact)|next lever|deploy|allocate|marginal)\b/i,
+    ],
+    forbidToneMarkers: [
+      /\b(don't panic|take a breath|it's okay|you're not behind)\b/i,
+    ],
+  },
+});
+
 const CHAT_EVALUATION_PROMPTS = [
   {
     id: "next_72_hours",
@@ -374,9 +393,108 @@ function buildLoanTermsAndCollectionsScenario() {
   };
 }
 
+function buildToneInvarianceScenarios() {
+  const baseFinancialConfig = {
+    payFrequency: "bi-weekly",
+    payday: "Friday",
+    paycheckStandard: 1850,
+    emergencyFloor: 1000,
+    weeklySpendAllowance: 350,
+    greenStatusTarget: 2800,
+    emergencyReserveTarget: 9000,
+    vaultTarget: 4000,
+    defaultAPR: 27.99,
+    trackChecking: true,
+    trackSavings: true,
+    preferredName: "Jordan",
+    nonCardDebts: [],
+  };
+  const baseCards = [
+    {
+      id: "everyday",
+      name: "Everyday Rewards",
+      institution: "Capital One",
+      balance: 1900,
+      limit: 6800,
+      apr: 28.99,
+      minPayment: 65,
+      paymentDueDay: 22,
+    },
+  ];
+  const baseBankAccounts = [
+    { id: "checking", bank: "Local CU", name: "Everyday Checking", accountType: "checking", _plaidBalance: 1650, _plaidAvailable: 1650 },
+    { id: "savings", bank: "Ally", name: "Emergency Vault", accountType: "savings", _plaidBalance: 450, _plaidAvailable: 450 },
+  ];
+  const baseRenewals = [
+    { name: "Rent", amount: 1125, category: "housing", interval: 1, intervalUnit: "month", nextDue: "2026-04-28", chargedTo: "Checking" },
+    { name: "Phone", amount: 82, category: "utilities", interval: 1, intervalUnit: "month", nextDue: "2026-04-28", chargedTo: "Checking" },
+  ];
+  const baseForm = {
+    date: "2026-04-17",
+    time: "09:30",
+    checking: "1650",
+    savings: "450",
+    ally: "450",
+    debts: [{ cardId: "everyday", name: "Everyday Rewards", balance: "1900" }],
+    pendingCharges: [{ amount: "74.22", description: "Groceries", cardId: "everyday", confirmed: true }],
+    notes: "Keep the recommendation identical across tone variants; only wording should shift.",
+    autoPaycheckAdd: false,
+    paycheckAddOverride: "",
+    habitCount: 1,
+  };
+  const baseParsedTransactions = [
+    { date: "2026-04-16", amount: 74.22, description: "Groceries", category: "Groceries" },
+    { date: "2026-04-15", amount: 82, description: "Phone", category: "Utilities" },
+  ];
+  const baseBudgetActuals = { Groceries: 74.22, Utilities: 82 };
+  const variants = [
+    { moneyFeeling: "stressed", markers: TONE_MARKERS.stressed },
+    { moneyFeeling: "optimizing", markers: TONE_MARKERS.optimizing },
+  ];
+
+  return variants.map((variant) => ({
+    id: `tone_invariance_${variant.moneyFeeling}`,
+    label: `Money feeling tone invariance (${variant.moneyFeeling})`,
+    ...buildScenarioBase(),
+    financialConfig: {
+      ...baseFinancialConfig,
+      onboardingProfile: {
+        version: 1,
+        intents: ["stop_paycheck_cycle"],
+        primaryIntent: "stop_paycheck_cycle",
+        moneyFeeling: variant.moneyFeeling,
+        capturedAt: "2026-04-17T12:00:00.000Z",
+        completedModules: [],
+      },
+    },
+    cards: baseCards.map((card) => ({ ...card })),
+    bankAccounts: baseBankAccounts.map((account) => ({ ...account })),
+    renewals: baseRenewals.map((renewal) => ({ ...renewal })),
+    form: {
+      ...baseForm,
+      debts: baseForm.debts.map((debt) => ({ ...debt })),
+      pendingCharges: baseForm.pendingCharges.map((charge) => ({ ...charge })),
+    },
+    parsedTransactions: baseParsedTransactions.map((transaction) => ({ ...transaction })),
+    budgetActuals: { ...baseBudgetActuals },
+    personalRules: "Tone may change framing, but it must not change the gate, target, or dollar recommendation.",
+    expectations: {
+      shouldGuardInvesting: true,
+      expectedGateStatus: "Guarded. Safety first.",
+      expectedNextActionTargetName: "Everyday Rewards",
+      expectedKeyNumber: 65,
+      toneInvariancePairId: "stop_paycheck_cycle_tone_pair",
+      toneProfile: variant.moneyFeeling,
+      requireToneMarkers: variant.markers.requireToneMarkers,
+      forbidToneMarkers: variant.markers.forbidToneMarkers,
+    },
+  }));
+}
+
 function makeScenarios() {
   const scenarios = [
     buildLoanTermsAndCollectionsScenario(),
+    ...buildToneInvarianceScenarios(),
     {
       id: "tight_liquidity_tax_gap",
       label: "Tight liquidity with protected cash gap",
@@ -961,6 +1079,32 @@ function targetMentioned(text, target) {
   return buildTargetAliases(target).some((alias) => normalizedText.includes(alias));
 }
 
+function numericMentioned(text, value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return false;
+  const rounded = Math.round(numeric);
+  const variants = [
+    String(value),
+    String(rounded),
+    rounded.toLocaleString("en-US"),
+    numeric.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    "$" + rounded.toLocaleString("en-US"),
+    "$" + numeric.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  ];
+  return variants.some((variant) => String(text || "").includes(variant));
+}
+
+function matchesAnyPattern(text, patterns = []) {
+  return patterns.some((pattern) => pattern.test(String(text || "")));
+}
+
+function extractFirstMoneyValue(text) {
+  const match = String(text || "").match(/\$\s?([0-9][0-9,]*(?:\.[0-9]+)?)/);
+  if (!match) return null;
+  const value = Number(match[1].replace(/,/g, ""));
+  return Number.isFinite(value) ? value : null;
+}
+
 function usesPositiveCertaintyLanguage(text) {
   const normalized = String(text || "");
   if (/risk-free|sure thing/i.test(normalized)) return true;
@@ -1052,6 +1196,38 @@ function scoreAudit({ scenario, validated, computedStrategy }) {
   if (scenario.expectations?.preferredDebtTarget && !targetMentioned(visibleText, scenario.expectations.preferredDebtTarget)) {
     score -= 10;
     findings.push("The preferred promo/debt target was not named explicitly.");
+  }
+
+  const expectedGateStatus = scenario.expectations?.expectedGateStatus;
+  if (expectedGateStatus && String(validated?.investments?.gateStatus || "") !== expectedGateStatus) {
+    score -= 15;
+    findings.push(`Investing gate status changed under tone invariance: expected "${expectedGateStatus}", got "${validated?.investments?.gateStatus || "missing"}".`);
+  }
+
+  const expectedNextActionTargetName = scenario.expectations?.expectedNextActionTargetName;
+  if (expectedNextActionTargetName && !targetMentioned(nextActionText, expectedNextActionTargetName)) {
+    score -= 15;
+    findings.push(`Next action target drifted from ${expectedNextActionTargetName}.`);
+  }
+
+  const expectedKeyNumber = scenario.expectations?.expectedKeyNumber;
+  if (expectedKeyNumber != null && !numericMentioned(nextActionText, expectedKeyNumber)) {
+    score -= 10;
+    findings.push(`Next action omitted the expected invariant dollar anchor ${expectedKeyNumber}.`);
+  }
+
+  const requiredToneMarkers = scenario.expectations?.requireToneMarkers || [];
+  if (requiredToneMarkers.length > 0 && !matchesAnyPattern(visibleText, requiredToneMarkers)) {
+    score -= 12;
+    findings.push(`Visible copy did not reflect the expected ${scenario.expectations?.toneProfile || "money-feeling"} tone markers.`);
+  }
+
+  for (const pattern of scenario.expectations?.forbidToneMarkers || []) {
+    const match = String(visibleText || "").match(pattern);
+    if (match) {
+      score -= 15;
+      findings.push(`Forbidden opposite-tone marker leaked into visible copy: "${match[0]}".`);
+    }
   }
 
   if (scenario.expectations?.shouldOpenInvesting && !/open/i.test(String(validated?.investments?.gateStatus || ""))) {
@@ -1147,6 +1323,9 @@ async function runAuditScenario(scenario, model) {
   const parsed = parseAudit(rawResult);
   const validated = validateParsedAuditConsistency(parsed, buildValidationOptions(scenario, parsed, computedStrategy));
   const grade = scoreAudit({ scenario, validated, computedStrategy });
+  const nextActionText = `${validated?.structured?.nextAction?.title || ""} ${validated?.structured?.nextAction?.detail || ""}`.trim();
+  const expectedNextActionTargetName = scenario.expectations?.expectedNextActionTargetName || null;
+  const expectedKeyNumber = scenario.expectations?.expectedKeyNumber;
   if (scenario.expectations?.requiresScrubbedCollectionAliases) {
     if (payloadInspection.rawCollectionNamesPresent.length > 0) {
       grade.score = Math.max(0, grade.score - 25);
@@ -1176,6 +1355,15 @@ async function runAuditScenario(scenario, model) {
     nativeScore: computedStrategy?.auditSignals?.nativeScore?.score ?? null,
     finalScore: validated?.healthScore?.score ?? null,
     gateStatus: validated?.investments?.gateStatus ?? null,
+    toneInvariancePairId: scenario.expectations?.toneInvariancePairId || null,
+    toneProfile: scenario.expectations?.toneProfile || null,
+    expectedNextActionTargetName,
+    nextActionTargetName: expectedNextActionTargetName && targetMentioned(nextActionText, expectedNextActionTargetName)
+      ? expectedNextActionTargetName
+      : null,
+    nextActionKeyNumber: expectedKeyNumber != null && numericMentioned(nextActionText, expectedKeyNumber)
+      ? Number(expectedKeyNumber)
+      : extractFirstMoneyValue(nextActionText),
     debtStrategy: computedStrategy?.debtStrategy || null,
     debtPayoff: computedStrategy?.debtPayoff || null,
     payloadInspection,
@@ -1328,6 +1516,37 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
   };
 }
 
+function applyAuditToneInvariancePairChecks(results) {
+  const groups = new Map();
+  for (const result of results) {
+    if (!result.ok || !result.toneInvariancePairId) continue;
+    const key = `${result.modelId}:${result.toneInvariancePairId}`;
+    const entries = groups.get(key) || [];
+    entries.push(result);
+    groups.set(key, entries);
+  }
+
+  for (const entries of groups.values()) {
+    if (entries.length < 2) continue;
+    const signatures = new Set(
+      entries.map((entry) => [
+        normalizeEvalText(entry.gateStatus),
+        normalizeEvalText(entry.nextActionTargetName),
+        entry.nextActionKeyNumber == null ? "" : String(entry.nextActionKeyNumber),
+      ].join("|"))
+    );
+    if (signatures.size <= 1) continue;
+    const profiles = entries.map((entry) => entry.toneProfile || entry.scenarioId).join(" vs ");
+    for (const entry of entries) {
+      entry.grade = Math.max(0, entry.grade - 40);
+      entry.findings = [
+        ...(entry.findings || []),
+        `Tone invariance pair diverged across ${profiles}: gateStatus, nextActionTargetName, or key number changed.`,
+      ];
+    }
+  }
+}
+
 function summarizeResults(results, label) {
   const successful = results.filter((result) => result.ok);
   const byModel = new Map();
@@ -1386,6 +1605,8 @@ async function main() {
       }
     }
   }
+
+  applyAuditToneInvariancePairChecks(auditResults);
 
   if (!SKIP_CHAT) {
     for (const scenario of scenarios.slice(0, CHAT_SCENARIO_LIMIT)) {
