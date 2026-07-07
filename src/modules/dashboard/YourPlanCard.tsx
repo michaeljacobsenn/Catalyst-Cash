@@ -101,6 +101,14 @@ export default function YourPlanCard() {
     navTo("settings", { settingsMenu: "finance", settingsHighlight: "finance-goals" });
   }, [hasAudit, navTo, primaryDefinition, setSetupReturnTab]);
 
+  const handleAdjustFocus = useCallback(() => {
+    if (!primaryDefinition) return;
+    haptic.light();
+    void trackInteraction("plan_card_cta_tapped", { primaryIntent: primaryDefinition.id, action: "adjust_focus" });
+    setSetupReturnTab("dashboard");
+    navTo("settings", { settingsMenu: "finance", settingsHighlight: "finance-goals", settingsGoalSource: "dashboard_plan_card" });
+  }, [navTo, primaryDefinition, setSetupReturnTab]);
+
   if (!preferenceReady || !visible || demoExcluded || !primaryDefinition || items.length === 0) return null;
 
   return (
@@ -169,6 +177,24 @@ export default function YourPlanCard() {
       >
         {hasAudit ? "Continue your plan" : "Run your first audit"}
         <ArrowRight size={15} strokeWidth={2.4} />
+      </button>
+      <button
+        type="button"
+        onClick={handleAdjustFocus}
+        style={{
+          width: "100%",
+          minHeight: 34,
+          marginTop: 8,
+          borderRadius: 8,
+          border: "none",
+          background: "transparent",
+          color: T.text.secondary,
+          fontSize: 11,
+          fontWeight: 800,
+          cursor: "pointer",
+        }}
+      >
+        Adjust focus
       </button>
     </section>
   );

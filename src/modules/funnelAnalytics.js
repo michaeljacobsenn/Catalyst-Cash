@@ -188,6 +188,16 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "setup_plan_preview_shown", "plan_card_viewed", "plan_card_cta_tapped",
 ]);
 
+const REPEATABLE_FUNNEL_EVENTS = new Set([
+  "goals_updated",
+]);
+
+const GOALS_UPDATED_SOURCES = new Set([
+  "dashboard_plan_card",
+  "results_goal_chip",
+  "settings_direct",
+]);
+
 export const INTERACTION_CONTEXT_KEYS = new Set([
   "layoutVariant",
   "requestedVariant",
@@ -394,6 +404,7 @@ const VALID_FUNNEL_EVENTS = new Set([
   "app_opened",
   "setup_started",
   "setup_intent_selected",
+  "goals_updated",
   "setup_completed",
   "first_audit_completed",
   "backup_configured",
@@ -507,6 +518,28 @@ export async function trackFunnel(eventName, context = {}) {
     void log.warn("funnel", "Failed to track funnel event", { event: eventName, error: err?.message });
     return false;
   }
+}
+
+export async function trackRepeatableFunnel(eventName, context = {}) {
+  if (!VALID_FUNNEL_EVENTS.has(eventName) || !REPEATABLE_FUNNEL_EVENTS.has(eventName)) return false;
+
+  try {
+    const safeContext = buildInteractionTelemetryContext(context);
+    return await sendFunnelTelemetry(eventName, safeContext, "funnel");
+  } catch (err) {
+    void log.warn("funnel", "Failed to track repeatable funnel event", { event: eventName, error: err?.message });
+    return false;
+  }
+}
+
+export function trackGoalsUpdated(context = {}) {
+  const source = GOALS_UPDATED_SOURCES.has(context?.source) ? context.source : "settings_direct";
+  return trackRepeatableFunnel("goals_updated", {
+    primaryIntent: context?.primaryIntent ?? null,
+    intentCount: context?.intentCount,
+    coverage: context?.coverage,
+    source,
+  });
 }
 
 export async function retryUndeliveredFunnelMilestones() {

@@ -71,10 +71,18 @@ type ProviderModel = (typeof AI_PROVIDERS)[number]["models"][number];
 type ProviderConfig = (typeof AI_PROVIDERS)[number];
 type SettingsActiveSegment = "app";
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
+type GoalsUpdatedSource = "dashboard_plan_card" | "results_goal_chip" | "settings_direct";
 type SettingsSetupTarget = {
   settingsMenu?: SettingsMenu;
   settingsHighlight?: string | null;
+  settingsGoalSource?: GoalsUpdatedSource | null;
 };
+
+const GOALS_UPDATED_SOURCES = new Set<GoalsUpdatedSource>(["dashboard_plan_card", "results_goal_chip", "settings_direct"]);
+
+function normalizeGoalUpdateSource(source?: string | null): GoalsUpdatedSource {
+  return GOALS_UPDATED_SOURCES.has(source as GoalsUpdatedSource) ? source as GoalsUpdatedSource : "settings_direct";
+}
 
 interface PassphraseModalState {
   open: boolean;
@@ -366,6 +374,7 @@ export default function SettingsTab({
   const [activeSegment] = useState<SettingsActiveSegment>("app");
   const [activeMenu, setActiveMenu] = useState<SettingsMenu>(null);
   const [highlightedSettingsTarget, setHighlightedSettingsTarget] = useState<string | null>(null);
+  const [goalUpdateSource, setGoalUpdateSource] = useState<GoalsUpdatedSource>("settings_direct");
   const [rawTierId, setRawTierId] = useState<"free" | "pro">("free");
   const [ppModal, setPpModal] = useState<PassphraseModalState>({ open: false, mode: "export", label: "", resolve: null, value: "" });
   const [setupDismissed, setSetupDismissed] = useState(() => !!localStorage.getItem("setup-progress-dismissed"));
@@ -797,6 +806,7 @@ export default function SettingsTab({
     navDir.current = "forward";
     setActiveMenu(requested.settingsMenu);
     setHighlightedSettingsTarget(requested.settingsHighlight || null);
+    setGoalUpdateSource(normalizeGoalUpdateSource(requested.settingsGoalSource));
     clearNavState();
   }, [clearNavState, navState]);
 
@@ -1143,6 +1153,7 @@ export default function SettingsTab({
       onSelectMenu={(menu) => {
         skipRootTransitionRef.current = false;
         setActiveMenu(menu);
+        setGoalUpdateSource("settings_direct");
         navDir.current = "forward";
         haptic.light();
       }}
@@ -1303,6 +1314,7 @@ export default function SettingsTab({
             setFinancialConfig={setFinancialConfig}
             setShowPaywall={setShowPaywall}
             highlightedTarget={highlightedSettingsTarget}
+            goalUpdateSource={goalUpdateSource}
           />
         </Suspense>
       )}

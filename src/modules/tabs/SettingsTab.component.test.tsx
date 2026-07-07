@@ -10,6 +10,8 @@ import SettingsTab from "./SettingsTab.js";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mocks = vi.hoisted(() => ({
+  clearNavState: vi.fn(),
+  financeProps: null as null | { highlightedTarget?: string | null; goalUpdateSource?: string | null },
   getTelemetryAnalyticsEnabled: vi.fn(async () => true),
   navState: {},
   navTo: vi.fn(),
@@ -56,7 +58,7 @@ vi.mock("../contexts/NavigationContext.js", () => ({
     overlaySourceTab: null,
     lastCenterTab: "settings",
     navState: mocks.navState,
-    clearNavState: vi.fn(),
+    clearNavState: mocks.clearNavState,
   }),
 }));
 
@@ -252,7 +254,10 @@ vi.mock("../settings/BackupSection.js", () => ({
 }));
 
 vi.mock("../settings/FinanceProfileSection.js", () => ({
-  FinanceProfileSection: () => <section>Finance section</section>,
+  FinanceProfileSection: (props: { highlightedTarget?: string | null; goalUpdateSource?: string | null }) => {
+    mocks.financeProps = props;
+    return <section>Finance section</section>;
+  },
 }));
 
 vi.mock("../settings/PlaidSection.js", () => ({
@@ -341,8 +346,10 @@ async function flush() {
 }
 
 beforeEach(() => {
+  mocks.clearNavState.mockClear();
   mocks.getTelemetryAnalyticsEnabled.mockClear();
   mocks.getTelemetryAnalyticsEnabled.mockResolvedValue(true);
+  mocks.financeProps = null;
   mocks.navState = {};
   mocks.navTo.mockClear();
   mocks.onFactoryReset.mockClear();
@@ -429,5 +436,22 @@ describe("SettingsTab component routing", () => {
 
     expect(container?.textContent).toContain("Plaid section");
     expect(container?.textContent).toContain("Bank Connections");
+  });
+
+  it("resolves settings deep links to the finance goals section with goal-update source", async () => {
+    mocks.navState = {
+      settingsMenu: "finance",
+      settingsHighlight: "finance-goals",
+      settingsGoalSource: "dashboard_plan_card",
+    };
+
+    renderSettings();
+    await flush();
+
+    expect(container?.textContent).toContain("Finance section");
+    expect(mocks.financeProps).toMatchObject({
+      highlightedTarget: "finance-goals",
+      goalUpdateSource: "dashboard_plan_card",
+    });
   });
 });

@@ -25,6 +25,8 @@ const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development
 const ALLOWED_FUNNEL_EVENTS = new Set([
   "app_opened",
   "setup_started",
+  "setup_intent_selected",
+  "goals_updated",
   "setup_completed",
   "first_audit_completed",
   "backup_configured",

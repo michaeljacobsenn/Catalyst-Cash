@@ -6,7 +6,9 @@ import { ChevronDown, Layers, RefreshCw, Save } from "../icons";
 import { haptic } from "../haptics.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import { IntentSelector } from "../onboarding/IntentSelector.js";
+import { getIntentDefinitions, getPrimaryIntent } from "../onboarding/intents.js";
 import { getYourPlanCardVisible, setYourPlanCardVisible } from "../dashboard/yourPlanPreferences.js";
+import { trackGoalsUpdated } from "../funnelAnalytics.js";
 import { db } from "../utils.js";
 import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
 
@@ -23,6 +25,7 @@ interface FinanceProfileSectionProps {
   setFinancialConfig: SetFinancialConfig;
   setShowPaywall: (value: boolean) => void;
   highlightedTarget?: string | null;
+  goalUpdateSource?: GoalsUpdatedSource | null;
 }
 
 const SECTION_MARGIN = "0 16px";
@@ -31,6 +34,8 @@ const FIELD_HEIGHT = 52;
 const FIELD_X_PADDING = 14;
 const GUIDED_FOCUS_ACCENT = T.accent.emerald;
 const INCOME_ACCENT = T.accent.emerald;
+type GoalsUpdatedSource = "dashboard_plan_card" | "results_goal_chip" | "settings_direct";
+const GOALS_UPDATED_SOURCES = new Set<GoalsUpdatedSource>(["dashboard_plan_card", "results_goal_chip", "settings_direct"]);
 const fieldCardStyle = {
   borderRadius: T.radius.md,
   border: `1px solid ${T.border.default}`,
@@ -52,6 +57,24 @@ const highlightStyle = (accent: string = GUIDED_FOCUS_ACCENT): CSSProperties => 
   "--setup-target-bg": `${accent}08`,
   "--setup-target-radius": `${T.radius.lg}px`,
 } as CSSProperties);
+
+function sameIntentSelection(left: readonly UserIntentId[] = [], right: readonly UserIntentId[] = []) {
+  if (left.length !== right.length) return false;
+  return left.every((intent, index) => intent === right[index]);
+}
+
+function normalizeGoalUpdateSource(source?: GoalsUpdatedSource | string | null): GoalsUpdatedSource {
+  return GOALS_UPDATED_SOURCES.has(source as GoalsUpdatedSource) ? source as GoalsUpdatedSource : "settings_direct";
+}
+
+function buildGoalsUpdatedContext(profile: OnboardingProfile, source?: GoalsUpdatedSource | string | null) {
+  return {
+    primaryIntent: getPrimaryIntent(profile),
+    intentCount: getIntentDefinitions(profile).filter((definition) => definition.id !== "explore").length,
+    coverage: profile.allModules === true ? "complete" : "focused",
+    source: normalizeGoalUpdateSource(source),
+  };
+}
 
 function SectionCard({
   id,
@@ -473,6 +496,7 @@ export function FinanceProfileSection({
   setFinancialConfig,
   setShowPaywall,
   highlightedTarget,
+  goalUpdateSource,
 }: FinanceProfileSectionProps) {
   const [planCardVisible, setPlanCardVisibleState] = useState(true);
   const [planCardToggleReady, setPlanCardToggleReady] = useState(false);
@@ -497,6 +521,7 @@ export function FinanceProfileSection({
   const housingType = financialConfig?.housingType || "";
   const onboardingProfile = financialConfig?.onboardingProfile ?? null;
   const updateOnboardingProfile = (updates: Partial<Pick<OnboardingProfile, "intents" | "moneyFeeling">>) => {
+    const previousIntents = (onboardingProfile?.intents || []) as UserIntentId[];
     const nextProfile: OnboardingProfile = {
       version: 1,
       intents: [],
@@ -507,6 +532,9 @@ export function FinanceProfileSection({
       ...updates,
     };
     setDirectField("onboardingProfile", nextProfile);
+    if (Array.isArray(updates.intents) && !sameIntentSelection(previousIntents, updates.intents as UserIntentId[])) {
+      void trackGoalsUpdated(buildGoalsUpdatedContext(nextProfile, goalUpdateSource));
+    }
   };
   const { isCompactPhone } = useResponsiveLayout();
   const incomeReady =

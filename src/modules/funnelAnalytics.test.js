@@ -36,6 +36,7 @@ const {
   setTelemetryAnalyticsEnabled,
   getSupportEvents,
   VALID_PLAID_TELEMETRY_EVENTS,
+  VALID_FUNNEL_EVENTS,
   PLAID_TELEMETRY_CONTEXT_KEYS,
   isValidPlaidTelemetryEvent,
   buildPlaidTelemetryContext,
@@ -48,6 +49,7 @@ const {
   trackChatGateHit,
   trackRewardOfferGateHit,
   trackFirstRewardOfferCreated,
+  trackGoalsUpdated,
   trackPaywallView,
   trackPotentialOpportunitiesViewed,
   getPriorRealAuditCountBucket,
@@ -87,6 +89,11 @@ describe("funnelAnalytics", () => {
   });
 
   describe("trackFunnel", () => {
+    it("allowlists setup intent and goal update funnel events", () => {
+      expect(VALID_FUNNEL_EVENTS.has("setup_intent_selected")).toBe(true);
+      expect(VALID_FUNNEL_EVENTS.has("goals_updated")).toBe(true);
+    });
+
     it("records a valid funnel event", async () => {
       await trackFunnel("setup_started");
       const events = await getFunnelEvents();
@@ -131,6 +138,37 @@ describe("funnelAnalytics", () => {
       await trackFunnel("setup_completed");
       const events = await getFunnelEvents();
       expect(Object.keys(events)).toHaveLength(3);
+    });
+
+    it("sends repeatable goals_updated telemetry with safe context", async () => {
+      vi.stubEnv("PROD", true);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await trackGoalsUpdated({
+        primaryIntent: "build_savings",
+        intentCount: 2,
+        coverage: "focused",
+        source: "dashboard_plan_card",
+      });
+      await trackGoalsUpdated({
+        primaryIntent: "escape_debt",
+        intentCount: 1,
+        coverage: "focused",
+        source: "not_allowed",
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const firstPayload = JSON.parse(fetchMock.mock.calls[0][1].body);
+      const secondPayload = JSON.parse(fetchMock.mock.calls[1][1].body);
+      expect(firstPayload.event).toBe("goals_updated");
+      expect(firstPayload.context).toMatchObject({
+        primaryIntent: "build_savings",
+        intentCount: 2,
+        coverage: "focused",
+        source: "dashboard_plan_card",
+      });
+      expect(secondPayload.context.source).toBe("settings_direct");
     });
 
     it("tracks Worker-204 delivery acknowledgements separately from local recording", async () => {

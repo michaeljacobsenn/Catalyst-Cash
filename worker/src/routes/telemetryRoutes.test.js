@@ -231,11 +231,15 @@ describe("telemetry routes", () => {
   it("persists only allowlisted telemetry event names", async () => {
     const env = { DB: new TelemetryD1() };
 
-    const accepted = await route({ event: "setup_completed", type: "funnel" }, env);
+    const accepted = await route({
+      event: "goals_updated",
+      type: "funnel",
+      context: { primaryIntent: "build_savings", intentCount: 1, coverage: "focused", source: "settings_direct" },
+    }, env);
     expect(accepted.status).toBe(204);
     expect(env.DB.telemetryEvents).toHaveLength(1);
     expect(env.DB.telemetryEvents[0]).toMatchObject({
-      event_name: "setup_completed",
+      event_name: "goals_updated",
       event_type: "funnel",
     });
 

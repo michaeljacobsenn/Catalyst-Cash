@@ -59,7 +59,7 @@ interface ResultsViewProps {
 }
 
 interface NavigationApi {
-  navTo: (tab: string, viewState?: AuditRecord | null) => void;
+  navTo: (tab: string, viewState?: AuditRecord | Record<string, unknown> | null) => void;
 }
 
 interface MonoProps {
@@ -601,6 +601,9 @@ export default memo(function ResultsView({
   const goalDefinitions = getIntentDefinitions(financialConfig?.onboardingProfile).filter((definition) => definition.id !== "explore");
   const primaryGoalDefinition = goalDefinitions[0] || null;
   const showGoalFocus = Boolean(primaryGoalDefinition) && !audit.isTest && !audit.isDemoHistory && !audit.demoScenarioId && !isDemoFinancialConfig(financialConfig);
+  const handleAdjustGoalFocus = () => {
+    navTo("settings", { settingsMenu: "finance", settingsHighlight: "finance-goals", settingsGoalSource: "results_goal_chip" });
+  };
   const sections = parsed.sections;
   const headerCard =
     parsed.structured?.headerCard && typeof parsed.structured.headerCard === "object"
@@ -941,21 +944,25 @@ export default memo(function ResultsView({
           {fmtLongDate(audit.date)}
         </Mono>
         {showGoalFocus && primaryGoalDefinition ? (
-          <span
-            aria-label={`Focused on ${primaryGoalDefinition.label}`}
+          <button
+            type="button"
+            onClick={handleAdjustGoalFocus}
+            aria-label={`Adjust focus. Focused on ${primaryGoalDefinition.label}`}
             style={{
               padding: "3px 8px",
               borderRadius: 6,
+              border: "none",
               background: T.accent.primaryDim,
               color: T.accent.primary,
               fontSize: 9,
               fontWeight: 800,
               letterSpacing: "0.04em",
               fontFamily: T.font.mono,
+              cursor: "pointer",
             }}
           >
             Focused on: {primaryGoalDefinition.label}{goalDefinitions.length > 1 ? ` +${goalDefinitions.length - 1} more` : ""}
-          </span>
+          </button>
         ) : null}
         {audit.isTest && <Mono size={11} color={T.status.amber}>test · not saved</Mono>}
         {!isDegraded && auditHandlingNotes.badgeLabel && <Mono size={11} color={T.accent.primary}>{auditHandlingNotes.badgeLabel}</Mono>}

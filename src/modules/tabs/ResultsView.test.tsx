@@ -248,6 +248,13 @@ describe("ResultsView high-stakes money rendering", () => {
     };
     await renderResults();
     expect(text()).toContain("Focused on: Get out of debt +1 more");
+    const focusChip = container?.querySelector<HTMLButtonElement>('button[aria-label="Adjust focus. Focused on Get out of debt"]');
+    await act(async () => focusChip?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(mocks.navTo).toHaveBeenCalledWith("settings", {
+      settingsMenu: "finance",
+      settingsHighlight: "finance-goals",
+      settingsGoalSource: "results_goal_chip",
+    });
   });
 
   it("hides goal focus for explore-only and demo audits", async () => {
