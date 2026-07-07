@@ -1,20 +1,15 @@
-const GOALS_UPDATED_SOURCES = new Set([
-  "dashboard_plan_card",
-  "results_goal_chip",
-  "settings_direct",
-]);
+import { normalizeGoalUpdateSource } from "./goalsUpdatedSource.js";
 
 export const REPEATABLE_FUNNEL_EVENTS = new Set([
   "goals_updated",
 ]);
 
 function normalizeGoalsUpdatedContext(context = {}) {
-  const source = GOALS_UPDATED_SOURCES.has(context?.source) ? context.source : "settings_direct";
   return {
     primaryIntent: context?.primaryIntent ?? null,
     intentCount: context?.intentCount,
     coverage: context?.coverage,
-    source,
+    source: normalizeGoalUpdateSource(context?.source),
   };
 }
 

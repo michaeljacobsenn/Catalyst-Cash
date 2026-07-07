@@ -9,6 +9,7 @@ import { IntentSelector } from "../onboarding/IntentSelector.js";
 import { getIntentDefinitions, getPrimaryIntent } from "../onboarding/intents.js";
 import { getYourPlanCardVisible, setYourPlanCardVisible } from "../dashboard/yourPlanPreferences.js";
 import { trackGoalsUpdated } from "../funnelAnalytics.js";
+import { normalizeGoalUpdateSource, type GoalsUpdatedSource } from "../goalsUpdatedSource.js";
 import { db } from "../utils.js";
 import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
 
@@ -34,8 +35,6 @@ const FIELD_HEIGHT = 52;
 const FIELD_X_PADDING = 14;
 const GUIDED_FOCUS_ACCENT = T.accent.emerald;
 const INCOME_ACCENT = T.accent.emerald;
-type GoalsUpdatedSource = "dashboard_plan_card" | "results_goal_chip" | "settings_direct";
-const GOALS_UPDATED_SOURCES = new Set<GoalsUpdatedSource>(["dashboard_plan_card", "results_goal_chip", "settings_direct"]);
 const fieldCardStyle = {
   borderRadius: T.radius.md,
   border: `1px solid ${T.border.default}`,
@@ -61,10 +60,6 @@ const highlightStyle = (accent: string = GUIDED_FOCUS_ACCENT): CSSProperties => 
 function sameIntentSelection(left: readonly UserIntentId[] = [], right: readonly UserIntentId[] = []) {
   if (left.length !== right.length) return false;
   return left.every((intent, index) => intent === right[index]);
-}
-
-function normalizeGoalUpdateSource(source?: GoalsUpdatedSource | string | null): GoalsUpdatedSource {
-  return GOALS_UPDATED_SOURCES.has(source as GoalsUpdatedSource) ? source as GoalsUpdatedSource : "settings_direct";
 }
 
 function buildGoalsUpdatedContext(profile: OnboardingProfile, source?: GoalsUpdatedSource | string | null) {

@@ -7,6 +7,7 @@
   import { beginBiometricInteraction,endBiometricInteraction,withBiometricPromptTimeout } from "../biometricSession.js";
   import { APP_BUILD,APP_VERSION,T } from "../constants.js";
   import { CURRENCIES } from "../currency.js";
+  import { normalizeGoalUpdateSource, type GoalsUpdatedSource } from "../goalsUpdatedSource.js";
   import {
     ArrowLeft,
   } from "../icons";
@@ -71,18 +72,12 @@ type ProviderModel = (typeof AI_PROVIDERS)[number]["models"][number];
 type ProviderConfig = (typeof AI_PROVIDERS)[number];
 type SettingsActiveSegment = "app";
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
-type GoalsUpdatedSource = "dashboard_plan_card" | "results_goal_chip" | "settings_direct";
 type SettingsSetupTarget = {
   settingsMenu?: SettingsMenu;
   settingsHighlight?: string | null;
   settingsGoalSource?: GoalsUpdatedSource | null;
 };
 
-const GOALS_UPDATED_SOURCES = new Set<GoalsUpdatedSource>(["dashboard_plan_card", "results_goal_chip", "settings_direct"]);
-
-function normalizeGoalUpdateSource(source?: string | null): GoalsUpdatedSource {
-  return GOALS_UPDATED_SOURCES.has(source as GoalsUpdatedSource) ? source as GoalsUpdatedSource : "settings_direct";
-}
 
 interface PassphraseModalState {
   open: boolean;
