@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-03.1",
-  "generatedAt": "2026-07-03T14:44:28.000Z",
-  "reviewedAt": "2026-07-03T14:44:28.000Z",
+  "version": "2026-07-08.1",
+  "generatedAt": "2026-07-08T20:18:39.000Z",
+  "reviewedAt": "2026-07-08T20:18:39.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -2970,7 +2970,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-08",
       "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
       "cardMatchers": [
         {
@@ -2992,7 +2992,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-08",
       "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/flex",
       "cardMatchers": [
         {
@@ -3014,7 +3014,7 @@
       "rewardCurrency": "CHASE_UR",
       "spendRequired": 8000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-08",
       "source": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
       "cardMatchers": [
         {
@@ -3025,6 +3025,31 @@
         }
       ],
       "notes": "Public Chase page showed a 100,000-point new offer after $8,000 in 3 months. Business-card eligibility applies."
+    },
+    {
+      "id": "bonus:chase-prime-visa-150-instant",
+      "issuer": "Chase",
+      "cardName": "Prime Visa",
+      "title": "Prime Visa Amazon Gift Card On Approval",
+      "rewardAmount": 150,
+      "rewardCurrency": "CASH",
+      "spendRequired": 0,
+      "spendWindowDays": 0,
+      "instantOffer": true,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-08",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Prime Visa",
+            "Amazon Prime Rewards Visa",
+            "Amazon Prime Visa"
+          ]
+        }
+      ],
+      "notes": "$150 Amazon gift card loaded on approval with an eligible Prime membership ($50 on the non-Prime Amazon Visa). No spend requirement; amount varies over the year, so check the page before applying."
     },
     {
       "id": "bonus:chase-ink-business-cash-1000-8000-120",
@@ -3186,7 +3211,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-08",
       "source": "https://www.capitalone.com/credit-cards/venture-x/",
       "cardMatchers": [
         {
@@ -3628,6 +3653,28 @@
         }
       ],
       "notes": "Public Amex page showed 100,000 Marriott points after $6,000 plus 50,000 more after an additional $2,000 in 6 months."
+    },
+    {
+      "id": "bonus:citi-strata-premier-60000-4000-90",
+      "issuer": "Citi",
+      "cardName": "Citi Strata Premier Card",
+      "title": "Strata Premier Points Bonus",
+      "rewardAmount": 60000,
+      "rewardCurrency": "CITI_TYP",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-08",
+      "source": "https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi Strata Premier",
+            "Strata Premier"
+          ]
+        }
+      ],
+      "notes": "Citi landing page showed 60,000 ThankYou points after $4,000 in the first 3 months. 48-month Premier/Strata Premier bonus limits apply; offers vary by entry path."
     },
     {
       "id": "bonus:citi-custom-cash-200-1500-180",

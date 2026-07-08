@@ -221,8 +221,16 @@ function validatePublicWelcomeBonuses(bonuses, filePath, errors) {
       assert(typeof bonus[key] === "string" && bonus[key].trim().length > 0, `${field}.${key} is required`, errors);
     }
     assert(Number(bonus.rewardAmount) > 0, `${field}.rewardAmount must be positive`, errors);
-    assert(Number(bonus.spendRequired) > 0, `${field}.spendRequired must be positive`, errors);
-    assert(Number(bonus.spendWindowDays) > 0 && Number(bonus.spendWindowDays) <= 730, `${field}.spendWindowDays is out of range`, errors);
+    if (bonus.instantOffer != null) assert(typeof bonus.instantOffer === "boolean", `${field}.instantOffer must be boolean`, errors);
+    if (bonus.instantOffer === true) {
+      // Granted-on-approval offers (e.g. Prime Visa gift card) have no spend goal;
+      // both fields must be exactly 0 so the tracker never renders a bogus target.
+      assert(Number(bonus.spendRequired) === 0, `${field}.spendRequired must be 0 for instantOffer entries`, errors);
+      assert(Number(bonus.spendWindowDays) === 0, `${field}.spendWindowDays must be 0 for instantOffer entries`, errors);
+    } else {
+      assert(Number(bonus.spendRequired) > 0, `${field}.spendRequired must be positive`, errors);
+      assert(Number(bonus.spendWindowDays) > 0 && Number(bonus.spendWindowDays) <= 730, `${field}.spendWindowDays is out of range`, errors);
+    }
     assert(Boolean(parseIsoDate(bonus.verifiedAt)), `${field}.verifiedAt must be a valid date`, errors);
     assert(isHttpsUrl(bonus.source), `${field}.source must be an https URL`, errors);
     if (bonus.startsAt != null) assert(Boolean(parseIsoDate(bonus.startsAt)), `${field}.startsAt must be a valid date`, errors);

@@ -414,6 +414,11 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
 
   const trackCatalogBonus = (catalogBonus: BrowseablePublicWelcomeBonus) => {
     const catalogFreshness = catalogBonus as Record<string, unknown>;
+    if (catalogFreshness.instantOffer === true) {
+      haptic.warning();
+      toast.warning("This one's granted on approval, so there's no spend to track.");
+      return;
+    }
     if (bonuses.length >= MAX_TRACKED_SIGNUP_BONUSES) {
       haptic.warning();
       toast.warning(`You're tracking the max of ${MAX_TRACKED_SIGNUP_BONUSES} welcome bonuses. Archive or remove one to add another.`);

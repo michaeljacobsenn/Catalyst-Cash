@@ -49,7 +49,12 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
       expect(String(bonus.id)).toMatch(/^bonus:/);
       expect(typeof bonus.issuer).toBe("string");
       expect(Number(bonus.rewardAmount)).toBeGreaterThan(0);
-      expect(Number(bonus.spendRequired)).toBeGreaterThan(0);
+      if (bonus.instantOffer === true) {
+        expect(Number(bonus.spendRequired)).toBe(0);
+        expect(Number(bonus.spendWindowDays)).toBe(0);
+      } else {
+        expect(Number(bonus.spendRequired)).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -123,6 +128,35 @@ describe("publicWelcomeBonusCatalog validation", () => {
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...VALID_BONUS, rewardAmount: 0 }])).valid).toBe(false);
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...VALID_BONUS, spendRequired: -1 }])).valid).toBe(false);
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...VALID_BONUS, spendWindowDays: 999 }])).valid).toBe(false);
+  });
+
+  it("accepts granted-on-approval instant offers with zero spend and rejects non-boolean flags", () => {
+    const instant = { ...VALID_BONUS, id: "bonus:test-instant", instantOffer: true, spendRequired: 0, spendWindowDays: 0 };
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([instant])).valid).toBe(true);
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...instant, instantOffer: "yes" }])).valid).toBe(false);
+  });
+
+  it("bundles the Prime Visa instant offer and the Citi Strata Premier bonus", () => {
+    const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
+    expect(byId.get("bonus:chase-prime-visa-150-instant")).toMatchObject({
+      issuer: "Chase",
+      cardName: "Prime Visa",
+      rewardAmount: 150,
+      rewardCurrency: "CASH",
+      spendRequired: 0,
+      spendWindowDays: 0,
+      instantOffer: true,
+      verifiedAt: "2026-07-08",
+    });
+    expect(byId.get("bonus:citi-strata-premier-60000-4000-90")).toMatchObject({
+      issuer: "Citi",
+      cardName: "Citi Strata Premier Card",
+      rewardAmount: 60000,
+      rewardCurrency: "CITI_TYP",
+      spendRequired: 4000,
+      spendWindowDays: 90,
+      verifiedAt: "2026-07-08",
+    });
   });
 
   it("falls back to bundled bonuses when an envelope is invalid", () => {

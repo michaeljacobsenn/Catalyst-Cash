@@ -8,8 +8,8 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-02.2";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-03T01:31:52.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-08.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-08T20:18:39.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -51,6 +51,7 @@ const TITLE_CASE_OVERRIDES = new Map([
  * @property {number} spendWindowDays Window from account opening.
  * @property {boolean} [isVariableOffer] True for issuer "up to" or preapproved-variable offers.
  * @property {boolean} [limitedTime] True for elevated limited-time promos; the catalog validator requires endsAt when set.
+ * @property {boolean} [instantOffer] True for granted-on-approval offers with no spend goal; spendRequired and spendWindowDays must be 0 and the entry is browse-only (not trackable).
  * @property {string} [startsAt] ISO yyyy-mm-dd if the public offer has a published start.
  * @property {string} [endsAt] ISO yyyy-mm-dd if the public offer has a published end.
  * @property {string} [verifiedAt] ISO date when manually reviewed.
@@ -98,7 +99,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 500,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-07-08",
     source: "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
     cardMatchers: [{ issuer: "Chase", names: ["Freedom Unlimited", "Chase Freedom Unlimited"] }],
     notes: "Public Chase page showed $200 after $500 in 3 months. Verify 24-month product bonus limits.",
@@ -112,7 +113,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 500,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-07-08",
     source: "https://creditcards.chase.com/cash-back-credit-cards/freedom/flex",
     cardMatchers: [{ issuer: "Chase", names: ["Freedom Flex", "Chase Freedom Flex"] }],
     notes: "Public Chase page showed $200 after $500 in 3 months. Verify current offer details.",
@@ -126,10 +127,26 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CHASE_UR",
     spendRequired: 8000,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-07-08",
     source: "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
     cardMatchers: [{ issuer: "Chase", names: ["Ink Business Preferred"] }],
     notes: "Public Chase page showed a 100,000-point new offer after $8,000 in 3 months. Business-card eligibility applies.",
+  },
+  {
+    id: "bonus:chase-prime-visa-150-instant",
+    issuer: "Chase",
+    cardName: "Prime Visa",
+    title: "Prime Visa Amazon gift card on approval",
+    rewardAmount: 150,
+    rewardCurrency: "CASH",
+    spendRequired: 0,
+    spendWindowDays: 0,
+    instantOffer: true,
+    isVariableOffer: true,
+    verifiedAt: "2026-07-08",
+    source: "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
+    cardMatchers: [{ issuer: "Chase", names: ["Prime Visa", "Amazon Prime Rewards Visa", "Amazon Prime Visa"] }],
+    notes: "$150 Amazon gift card loaded on approval with an eligible Prime membership ($50 on the non-Prime Amazon Visa). No spend requirement; amount varies over the year, so check the page before applying.",
   },
   {
     id: "bonus:chase-ink-business-cash-1000-8000-120",
@@ -238,7 +255,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CAPITAL_ONE",
     spendRequired: 4000,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-07-08",
     source: "https://www.capitalone.com/credit-cards/venture-x/",
     cardMatchers: [{ issuer: "Capital One", names: ["Venture X", "Venture X Rewards"] }],
     notes: "Public Capital One page showed 75,000 miles after $4,000 in 3 months. Verify Venture-family 48-month limits.",
@@ -518,6 +535,20 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     source: "https://www.americanexpress.com/us/credit-cards/card/marriott-bonvoy-brilliant/",
     cardMatchers: [{ issuer: "American Express", names: ["Marriott Bonvoy Brilliant", "Bonvoy Brilliant"] }],
     notes: "Public Amex page showed 100,000 Marriott points after $6,000 plus 50,000 more after an additional $2,000 in 6 months.",
+  },
+  {
+    id: "bonus:citi-strata-premier-60000-4000-90",
+    issuer: "Citi",
+    cardName: "Citi Strata Premier Card",
+    title: "Strata Premier points bonus",
+    rewardAmount: 60000,
+    rewardCurrency: "CITI_TYP",
+    spendRequired: 4000,
+    spendWindowDays: 90,
+    verifiedAt: "2026-07-08",
+    source: "https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html",
+    cardMatchers: [{ issuer: "Citi", names: ["Citi Strata Premier", "Strata Premier"] }],
+    notes: "Citi landing page showed 60,000 ThankYou points after $4,000 in the first 3 months. 48-month Premier/Strata Premier bonus limits apply; offers vary by entry path.",
   },
   {
     id: "bonus:citi-custom-cash-200-1500-180",
@@ -956,6 +987,7 @@ function isValidPublicWelcomeBonus(bonus) {
   if (!isIsoDateOrNull(bonus.verifiedAt)) return false;
   if (bonus.isVariableOffer != null && typeof bonus.isVariableOffer !== "boolean") return false;
   if (bonus.limitedTime != null && typeof bonus.limitedTime !== "boolean") return false;
+  if (bonus.instantOffer != null && typeof bonus.instantOffer !== "boolean") return false;
   return true;
 }
 

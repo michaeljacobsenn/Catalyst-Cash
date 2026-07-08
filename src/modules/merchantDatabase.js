@@ -99,6 +99,9 @@ export let MERCHANT_DATABASE = [
   { id: "thredup", name: "ThredUp", category: "online_shopping", color: "#006341" },
   { id: "mercari", name: "Mercari", category: "online_shopping", color: "#4DC3FF" },
   { id: "g2a", name: "G2A", category: "online_shopping", color: "#F05A28" },
+  { id: "fanatics", name: "Fanatics", category: "online_shopping", color: "#09203F" },
+  { id: "goat", name: "GOAT", category: "online_shopping", color: "#000000" },
+  { id: "carhartt", name: "Carhartt", category: "online_shopping", color: "#FCB800" },
 
   // General retail catch-all. Physical stores do not code as online shopping.
   { id: "apple_store", name: "Apple Store", category: "catch-all", color: "#000000" },
@@ -211,6 +214,11 @@ export let MERCHANT_DATABASE = [
   { id: "hertz", name: "Hertz", category: "travel", color: "#FFD700" },
   { id: "avis", name: "Avis", category: "travel", color: "#D50032" },
   { id: "national", name: "National Car Rental", category: "travel", color: "#006400" },
+  { id: "vrbo", name: "Vrbo", category: "travel", color: "#245ABC" },
+  { id: "hopper", name: "Hopper", category: "travel", color: "#FA6866" },
+  { id: "sun_country", name: "Sun Country Airlines", category: "travel", color: "#004885" },
+  { id: "breeze", name: "Breeze Airways", category: "travel", color: "#041C34" },
+  { id: "avelo", name: "Avelo Airlines", category: "travel", color: "#502E90" },
 
   // ── Transit & Rideshare ──
   { id: "uber", name: "Uber", category: "transit", color: "#000000" },
@@ -430,6 +438,8 @@ export let MERCHANT_DATABASE = [
   { id: "viagogo", name: "viagogo", category: "catch-all", color: "#00A88E" },
   { id: "seatgeek", name: "SeatGeek", category: "catch-all", color: "#469B3D" },
   { id: "vivid_seats", name: "Vivid Seats", category: "catch-all", color: "#FF6600" },
+  { id: "axs", name: "AXS", category: "catch-all", color: "#0855A2" },
+  { id: "scheels", name: "Scheels", category: "catch-all", color: "#DA1F33" },
   { id: "six_flags", name: "Six Flags", category: "catch-all", color: "#E31837" },
   { id: "cedar_fair", name: "Cedar Fair", category: "catch-all", color: "#003DA5" },
   { id: "universal", name: "Universal Studios", category: "catch-all", color: "#000000" },
@@ -626,7 +636,7 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-06-07.1";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-08.1";
 const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-06-07T19:59:33.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 

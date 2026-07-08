@@ -1,5 +1,27 @@
 # Rewards Catalog Changelog
 
+## 2026-07-08
+
+- Weekly refresh (catalog version `2026-07-08.1`, merchants payload `2026-07-08.1`). Re-verified against issuer pages with no term changes: Chase Freedom Unlimited and Freedom Flex ($200 / $500 / 3 months), Capital One Venture X (75,000 miles / $4,000 / 3 months), Chase Ink Business Preferred (100,000 points / $8,000 / 3 months); their `verifiedAt` stamps advanced to 2026-07-08. Rotating calendars unchanged: Q3 2026 re-confirmed for all four rotating cards, Q4 2026 still TBA at both issuers (announcements expected September).
+- Added `instantOffer` support for granted-on-approval welcome offers (validator requires `spendRequired`/`spendWindowDays` of exactly 0; browse-only, not trackable) and added the Prime Visa $150 Amazon gift card on-approval offer as the first instant entry.
+- Added Citi Strata Premier welcome bonus: 60,000 ThankYou points after $4,000 in the first 3 months (`CITI_TYP`).
+- Added 10 merchant swatches: Vrbo, Hopper, Sun Country Airlines, Breeze Airways, Avelo Airlines (travel); Fanatics, GOAT, Carhartt (online shopping); AXS, Scheels (catch-all). Colors taken from official logo SVGs or published brand palettes.
+
+Sources reviewed:
+
+- Chase Freedom Unlimited (verified 2026-07-08): https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited
+- Chase Freedom Flex (verified 2026-07-08): https://creditcards.chase.com/cash-back-credit-cards/freedom/flex
+- Capital One Venture X (verified 2026-07-08): https://www.capitalone.com/credit-cards/venture-x/
+- Chase Ink Business Preferred (verified 2026-07-08): https://creditcards.chase.com/business-credit-cards/ink/business-preferred
+- Prime Visa gift-card offer (verified 2026-07-08, cross-checked on amazon.com offer-details page): https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards
+- Citi Strata Premier landing page (verified 2026-07-08): https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html
+- Discover Q4 status (still TBA as of 2026-07-08): https://www.discover.com/credit-cards/cash-back/cashback-calendar.html
+
+Notes:
+
+- Citi Strata Elite (80,000 points / $4,000 / 3 months per citi.com-indexed content) held back pending a direct page verification; Amex Platinum/Gold public pages do not expose offer terms to static fetch and are due a browser re-check before 2026-07-20.
+- U.S. Bank Smartly Visa confirmed to have no spend-based welcome bonus (0% intro APR only); its absence from the bonus list is intentional.
+
 ## 2026-07-02
 
 - Preloaded 2026-Q3 rotating categories (catalog version `2026-07-02.1`) for Chase Freedom Flex and all three Discover rotating cards (Discover it Cash Back, Discover it Student Cash Back, Discover NHL Credit Card), and added explicit `2026-Q4` tba stubs so the manual-entry fallback stays intentional. Categories now switch at the quarter boundary with no push or deploy.
