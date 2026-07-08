@@ -88,6 +88,5 @@ export function buildIdleCashYieldOpportunity({ accounts = [], referenceDate, po
     benchmarkName: benchmark.name,
     benchmarkBank: benchmark.bank,
     asOf: benchmark.asOf,
-    sourceUrl: benchmark.source || null,
   };
 }
