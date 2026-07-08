@@ -24,9 +24,9 @@ function getConstant(filePath, regex, fallback) {
 }
 
 // Extract limits from source of truth (planCatalog.js)
-const proAudits = getConstant(PLAN_CATALOG_PATH, /PRO_MONTHLY_AUDIT_CAP\s*=\s*(\d+);/, "20");
+const proAudits = getConstant(PLAN_CATALOG_PATH, /PRO_MONTHLY_AUDIT_CAP\s*=\s*(\d+);/, "30");
 const freeAudits = getConstant(PLAN_CATALOG_PATH, /FREE_AUDIT_LIMIT\s*=\s*(\d+);/, "2");
-const proChats = getConstant(PLAN_CATALOG_PATH, /PRO_DAILY_CHAT_CAP\s*=\s*(\d+);/, "30");
+const proChats = getConstant(PLAN_CATALOG_PATH, /PRO_DAILY_CHAT_CAP\s*=\s*(\d+);/, "20");
 const freeChats = getConstant(PLAN_CATALOG_PATH, /FREE_CHAT_LIMIT\s*=\s*(\d+);/, "5");
 const freePlaid = getConstant(PLAN_CATALOG_PATH, /INSTITUTION_LIMITS\s*=\s*\{\s*free:\s*(\d+),/, "1");
 const proPlaid = getConstant(PLAN_CATALOG_PATH, /INSTITUTION_LIMITS\s*=\s*\{\s*free:\s*\d+,\s*pro:\s*(\d+),/, "8");
@@ -57,6 +57,12 @@ function updateSiteHtml(filePath) {
   content = content.replace(/<li>\d+ audits\/month \(1\/day\) &amp; \d+ AskAI chats\/day<\/li>/g, `<li>${proAudits} audits/month &amp; ${proChats} AskAI chats/day</li>`);
   content = content.replace(/<li>\d+ audits\/month & \d+ AskAI chats\/day<\/li>/g, `<li>${proAudits} audits/month & ${proChats} AskAI chats/day</li>`);
   content = content.replace(/<li>\d+ audits per month and \d+ AskAI chats per day<\/li>/g, `<li>${proAudits} audits per month and ${proChats} AskAI chats per day</li>`);
+  // Pro monthly-audit / daily-chat list pair (source of truth: planCatalog). Anchor on the
+  // "audits per month" sibling so we only touch the Pro list — Free renders "audits per week"
+  // then "5 Ask AI chats per day", which must NOT be rewritten to the Pro chat cap.
+  content = content.replace(/<li>\d+ audits per month<\/li>(\s*)<li>\d+ Ask AI chats per day<\/li>/g, `<li>${proAudits} audits per month</li>$1<li>${proChats} Ask AI chats per day</li>`);
+  content = content.replace(/depth: \d+ audits per month, \d+ AskAI chats per day/g, `depth: ${proAudits} audits per month, ${proChats} AskAI chats per day`);
+  content = content.replace(/depth: \d+ audits per month, \d+ Ask AI chats per day/g, `depth: ${proAudits} audits per month, ${proChats} Ask AI chats per day`);
   content = content.replace(/up to \d+ Plaid institutions/g, `up to ${proPlaid} Plaid institutions`);
   content = content.replace(/Up to \d+ Plaid institutions/g, `Up to ${proPlaid} Plaid institutions`);
   content = content.replace(/keep all \d+ usable/g, `keep all ${proPlaid} usable`);
