@@ -251,7 +251,7 @@ describe("potential opportunities model", () => {
       id: "idle-cash-yield",
       sourceType: "idle_cash",
       title: "Idle cash yield to review",
-      detail: "Idle cash could earn ~$300/yr at current listed rates (3.40% APY as of 2026-07-08); potential only, not counted yet.",
+      detail: "Idle cash could earn ~$300/yr at a listed 3.40% APY from Marcus (Goldman Sachs), as of 2026-07-08; potential only, not counted yet.",
       amountCents: 30000,
       action: "review_idle_cash",
     });

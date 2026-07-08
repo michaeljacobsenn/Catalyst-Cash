@@ -10,6 +10,7 @@ const buildIdleCashYieldOpportunityForModel = buildIdleCashYieldOpportunity as (
   id: string;
   annualDeltaCents: number;
   benchmarkApy: number;
+  benchmarkBank: string;
   asOf: string;
 } | null;
 
@@ -337,7 +338,7 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
         id: idleCashOpportunity.id,
         sourceType: "idle_cash",
         title: "Idle cash yield to review",
-        detail: `Idle cash could earn ~$${roundedDollar(idleCashOpportunity.annualDeltaCents)}/yr at current listed rates (${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY as of ${idleCashOpportunity.asOf}); potential only, not counted yet.`,
+        detail: `Idle cash could earn ~$${roundedDollar(idleCashOpportunity.annualDeltaCents)}/yr at a listed ${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY from ${idleCashOpportunity.benchmarkBank}, as of ${idleCashOpportunity.asOf}; potential only, not counted yet.`,
         actionLabel: "Review cash accounts",
         action: "review_idle_cash",
         amountCents: idleCashOpportunity.annualDeltaCents,

@@ -274,7 +274,7 @@ export function buildSnapshotMessage({
   });
   if (idleCashOpportunity) {
     headerLines.push(
-      `Idle Cash Yield Context: Potential only; ${idleCashOpportunity.accountCount} tracked cash account${idleCashOpportunity.accountCount === 1 ? "" : "s"} could earn ~$${Math.round(idleCashOpportunity.annualDeltaCents / 100).toLocaleString("en-US")}/yr at a current listed ${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY rate (as of ${idleCashOpportunity.asOf}). Do not count as found money or realized savings.`
+      `Idle Cash Yield Context: Potential only; ${idleCashOpportunity.accountCount} tracked cash account${idleCashOpportunity.accountCount === 1 ? "" : "s"} could earn ~$${Math.round(idleCashOpportunity.annualDeltaCents / 100).toLocaleString("en-US")}/yr at a listed ${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY from ${idleCashOpportunity.benchmarkBank} (as of ${idleCashOpportunity.asOf}). Do not count as found money or realized savings.`
     );
   }
   const cashAccountPromptAlias = (account) => {
