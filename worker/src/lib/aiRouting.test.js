@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_SONNET_TREATMENT_MODEL_ID,
   enforcePromptBudget,
   getAuditStructuredModel,
   getDefaultModelForTier,
   getProviderTimeoutMs,
+  getSonnetExperimentConfig,
   isModelAllowedForTier,
+  isSonnetExperimentEnabled,
+  resolveSonnetExperimentAssignment,
 } from "./aiRouting.js";
 import {
   FREE_MODEL_ID,
@@ -28,8 +32,8 @@ describe("AI routing helpers", () => {
     expect(getDefaultModelForTier("openai", "pro", env)).toBe(PRO_PRIMARY_MODEL_ID);
     expect(getAuditStructuredModel(env, "pro")).toBe(PRO_PRIMARY_MODEL_ID);
     expect(getDefaultModelForTier("openai", "free", env)).toBe(FREE_MODEL_ID);
-    expect(isModelAllowedForTier(PRO_PRIMARY_MODEL_ID, "pro")).toBe(true);
-    expect(isModelAllowedForTier("retired-model", "pro")).toBe(false);
+    expect(isModelAllowedForTier(PRO_PRIMARY_MODEL_ID, "pro", env)).toBe(true);
+    expect(isModelAllowedForTier("retired-model", "pro", env)).toBe(false);
   });
 
   it("falls back to safe models when routing config is malformed or disallowed", () => {
@@ -37,6 +41,115 @@ describe("AI routing helpers", () => {
     expect(getAuditStructuredModel({ AI_ROUTING_JSON: "{" }, "pro")).toBe(PRO_PRIMARY_MODEL_ID);
     expect(getAuditStructuredModel({ AUDIT_MODEL: "not-allowed" }, "pro")).toBe(PRO_PRIMARY_MODEL_ID);
     expect(getDefaultModelForTier("anthropic", "free", {})).toBe(FREE_MODEL_ID);
+  });
+
+  it("keeps the Sonnet model outside the allowlist until every gate input is present", () => {
+    expect(isModelAllowedForTier(DEFAULT_SONNET_TREATMENT_MODEL_ID, "pro", {})).toBe(false);
+    expect(isModelAllowedForTier(DEFAULT_SONNET_TREATMENT_MODEL_ID, "pro", {
+      SONNET_AB_ENABLED: "true",
+    })).toBe(false);
+    expect(isModelAllowedForTier(DEFAULT_SONNET_TREATMENT_MODEL_ID, "pro", {
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+    })).toBe(false);
+    expect(isSonnetExperimentEnabled({
+      SONNET_AB_ENABLED: "true",
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+      SONNET_AB_MODEL: "gpt-5.4-mini",
+    })).toBe(false);
+
+    const enabledEnv = {
+      SONNET_AB_ENABLED: "true",
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+    };
+    expect(isSonnetExperimentEnabled(enabledEnv)).toBe(true);
+    expect(isModelAllowedForTier(DEFAULT_SONNET_TREATMENT_MODEL_ID, "pro", enabledEnv)).toBe(true);
+    expect(isModelAllowedForTier(DEFAULT_SONNET_TREATMENT_MODEL_ID, "free", enabledEnv)).toBe(false);
+  });
+
+  it("accepts the Haiku treatment model but keeps other Anthropic families fail-closed", () => {
+    const base = { SONNET_AB_ENABLED: "true", ANTHROPIC_API_KEY: "test-anthropic-key" };
+
+    // Haiku is the documented lower-COGS alternative — it must actually enable.
+    const haikuEnv = { ...base, SONNET_AB_MODEL: "claude-haiku-4-5" };
+    expect(isSonnetExperimentEnabled(haikuEnv)).toBe(true);
+    expect(isModelAllowedForTier("claude-haiku-4-5", "pro", haikuEnv)).toBe(true);
+
+    // An unrecognized/out-of-scope model keeps the gate closed.
+    expect(isSonnetExperimentEnabled({ ...base, SONNET_AB_MODEL: "claude-opus-4-8" })).toBe(false);
+    expect(isModelAllowedForTier("claude-opus-4-8", "pro", { ...base, SONNET_AB_MODEL: "claude-opus-4-8" })).toBe(false);
+  });
+
+  it("reads the treatment model and clamped ratio from the nested routing block", () => {
+    const env = {
+      AI_ROUTING_JSON: JSON.stringify({
+        aiRouting: {
+          sonnetExperiment: {
+            treatmentModel: "claude-sonnet-5",
+            treatmentRatio: 1.5,
+          },
+        },
+      }),
+    };
+
+    expect(getSonnetExperimentConfig(env)).toEqual({
+      treatmentModel: DEFAULT_SONNET_TREATMENT_MODEL_ID,
+      treatmentRatio: 1,
+    });
+  });
+
+  it("assigns a stable treatment arm only for gated pro structured audits", () => {
+    const env = {
+      SONNET_AB_ENABLED: "true",
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+      AI_ROUTING_JSON: JSON.stringify({ sonnetExperiment: { treatmentRatio: 1 } }),
+    };
+    const eligible = resolveSonnetExperimentAssignment({
+      env,
+      actorId: "actor-stable",
+      tier: "pro",
+      isStructuredAuditRequest: true,
+    });
+    const repeated = resolveSonnetExperimentAssignment({
+      env,
+      actorId: "actor-stable",
+      tier: "pro",
+      isStructuredAuditRequest: true,
+    });
+
+    expect(eligible.arm).toBe("treatment");
+    expect(repeated.bucket).toBe(eligible.bucket);
+    expect(resolveSonnetExperimentAssignment({
+      env,
+      actorId: "actor-stable",
+      tier: "pro",
+      isStructuredAuditRequest: false,
+    })).toMatchObject({ eligible: false, arm: "control", bucket: null });
+    expect(resolveSonnetExperimentAssignment({
+      env,
+      actorId: "actor-stable",
+      tier: "free",
+      isStructuredAuditRequest: true,
+    })).toMatchObject({ eligible: false, arm: "control", bucket: null });
+  });
+
+  it("falls back to the RevenueCat app-user id without assigning when the gate is off", () => {
+    const enabledEnv = {
+      SONNET_AB_ENABLED: "true",
+      ANTHROPIC_API_KEY: "test-anthropic-key",
+      AI_ROUTING_JSON: JSON.stringify({ sonnetExperiment: { treatmentRatio: 1 } }),
+    };
+    expect(resolveSonnetExperimentAssignment({
+      env: enabledEnv,
+      revenueCatAppUserId: "rc-stable",
+      tier: "pro",
+      isStructuredAuditRequest: true,
+    })).toMatchObject({ eligible: true, arm: "treatment" });
+    expect(resolveSonnetExperimentAssignment({
+      env: { ANTHROPIC_API_KEY: "test-anthropic-key" },
+      revenueCatAppUserId: "rc-stable",
+      tier: "pro",
+      isStructuredAuditRequest: true,
+    })).toMatchObject({ gateEnabled: false, eligible: false, arm: "control", bucket: null });
   });
 
   it("trims chat history and snapshot without changing prompt budget constants", () => {

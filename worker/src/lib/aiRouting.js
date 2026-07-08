@@ -8,11 +8,12 @@ import {
   canonicalizeModelId,
 } from "./quota.js";
 
+export const DEFAULT_SONNET_TREATMENT_MODEL_ID = "claude-sonnet-5";
+
 const MODEL_ALLOWLIST = {
   free: new Set([FREE_MODEL_ID]),
   pro: new Set([PRO_PRIMARY_MODEL_ID]),
 };
-
 
 export function logPromptProfile(env, type, provider, prompt) {
   const chars = String(prompt || "").length;
@@ -106,14 +107,102 @@ function getAiRoutingConfig(env) {
   return parsed?.aiRouting && typeof parsed.aiRouting === "object" ? parsed.aiRouting : parsed;
 }
 
+function normalizeTreatmentRatio(value) {
+  const ratio = Number(value);
+  if (!Number.isFinite(ratio)) return 0.5;
+  return Math.max(0, Math.min(1, ratio));
+}
+
+export function getSonnetExperimentConfig(env = {}) {
+  const routing = getAiRoutingConfig(env);
+  const experiment = routing?.sonnetExperiment && typeof routing.sonnetExperiment === "object"
+    ? routing.sonnetExperiment
+    : {};
+  const treatmentModel = canonicalizeModelId(
+    experiment.treatmentModel || experiment.model || env.SONNET_AB_MODEL || DEFAULT_SONNET_TREATMENT_MODEL_ID
+  );
+  return {
+    treatmentModel,
+    treatmentRatio: normalizeTreatmentRatio(
+      experiment.treatmentRatio ?? env.SONNET_AB_TREATMENT_RATIO ?? 0.5
+    ),
+  };
+}
+
+// The experiment may route the pro audit to an approved Anthropic model — Sonnet
+// (the default) or the lower-COGS Haiku alternative. Restrict to these known
+// families so an unrecognized or misconfigured treatment model id keeps the gate
+// closed (fail-closed).
+function isResolvedExperimentModel(model) {
+  return /^claude-(?:sonnet|haiku)-[a-z0-9.-]+$/i.test(String(model || "").trim());
+}
+
+export function isSonnetExperimentEnabled(env = {}) {
+  const config = getSonnetExperimentConfig(env);
+  return String(env?.SONNET_AB_ENABLED || "").trim().toLowerCase() === "true" &&
+    Boolean(String(env?.ANTHROPIC_API_KEY || "").trim()) &&
+    isResolvedExperimentModel(config.treatmentModel);
+}
+
+export function isSonnetTreatmentModel(model, env = {}) {
+  const canonicalModel = canonicalizeModelId(model);
+  return Boolean(canonicalModel) && canonicalModel === getSonnetExperimentConfig(env).treatmentModel;
+}
+
+export function getStableExperimentBucket(value) {
+  const input = String(value || "");
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) / 0x100000000;
+}
+
+export function resolveSonnetExperimentAssignment({
+  env = {},
+  actorId = "",
+  revenueCatAppUserId = "",
+  tier = "free",
+  isStructuredAuditRequest = false,
+  isUtilityCategorization = false,
+} = {}) {
+  const config = getSonnetExperimentConfig(env);
+  const gateEnabled = isSonnetExperimentEnabled(env);
+  const eligible = gateEnabled && tier === "pro" && isStructuredAuditRequest && !isUtilityCategorization;
+  const stableId = String(actorId || revenueCatAppUserId || "").trim();
+  if (!eligible || !stableId) {
+    return {
+      ...config,
+      gateEnabled,
+      eligible,
+      arm: "control",
+      bucket: null,
+    };
+  }
+
+  const bucket = getStableExperimentBucket(stableId);
+  return {
+    ...config,
+    gateEnabled,
+    eligible,
+    arm: bucket < config.treatmentRatio ? "treatment" : "control",
+    bucket,
+  };
+}
+
+function isBaselineModelAllowedForTier(model, tier) {
+  return MODEL_ALLOWLIST[tier]?.has(canonicalizeModelId(model));
+}
+
 function getAllowedConfiguredModel({ env, keys = [], fallback, tier = "pro" }) {
   const routing = getAiRoutingConfig(env);
   for (const key of keys) {
     const model = canonicalizeModelId(routing?.[key] || env?.[key]);
-    if (MODEL_ALLOWLIST[tier]?.has(model)) return model;
+    if (isBaselineModelAllowedForTier(model, tier)) return model;
   }
   const fallbackModel = canonicalizeModelId(fallback);
-  return MODEL_ALLOWLIST[tier]?.has(fallbackModel) ? fallbackModel : FREE_MODEL_ID;
+  return isBaselineModelAllowedForTier(fallbackModel, tier) ? fallbackModel : FREE_MODEL_ID;
 }
 
 export function getDefaultModelForTier(provider, tier, env = {}) {
@@ -142,6 +231,8 @@ export function getAuditStructuredModel(env, tier) {
   });
 }
 
-export function isModelAllowedForTier(model, tier) {
-  return MODEL_ALLOWLIST[tier]?.has(canonicalizeModelId(model));
+export function isModelAllowedForTier(model, tier, env = {}) {
+  const canonicalModel = canonicalizeModelId(model);
+  if (isBaselineModelAllowedForTier(canonicalModel, tier)) return true;
+  return tier === "pro" && isSonnetExperimentEnabled(env) && isSonnetTreatmentModel(canonicalModel, env);
 }

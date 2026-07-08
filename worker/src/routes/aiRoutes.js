@@ -25,7 +25,9 @@ import {
   getDefaultModelForTier,
   getProviderTimeoutMs,
   isModelAllowedForTier,
+  isSonnetTreatmentModel,
   logPromptProfile,
+  resolveSonnetExperimentAssignment,
 } from "../lib/aiRouting.js";
 import {
   VALID_PROVIDERS,
@@ -75,14 +77,12 @@ import {
 import { coerceStructuredJsonResult } from "../lib/auditStructuredJson.js";
 import { forwardToAmplitude } from "../lib/amplitude.js";
 
-function getRequestedStructuredAuditModel(model, tier) {
+function getRequestedStructuredAuditModel(model, tier, env) {
   const requestedModel = canonicalizeModelId(model || "");
   if (!requestedModel) return null;
-  // All currently tier-allowlisted audit models use the OpenAI provider path,
-  // which supports strict json_schema structured output. Keep this tied to the
-  // central tier allowlist so a requested structured audit can only use a
-  // model already approved for billing and quality.
-  return isModelAllowedForTier(requestedModel, tier) ? requestedModel : null;
+  // Keep explicit structured-audit models tied to the central tier allowlist
+  // so only models approved for billing and quality can reach a provider.
+  return isModelAllowedForTier(requestedModel, tier, env) ? requestedModel : null;
 }
 
 function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
@@ -109,15 +109,30 @@ function isUtilityCategorizationContext(context = {}, resolvedType = "") {
   return resolvedType === "chat" && UTILITY_CATEGORIZATION_VARIANTS.has(String(context?.variant || ""));
 }
 
-function emitAiUsageTelemetry({ env, ctx, request, event, tier, model, variant, structured }) {
+function emitAiUsageTelemetry({
+  env,
+  ctx,
+  request,
+  event,
+  tier,
+  provider,
+  model,
+  variant,
+  structured,
+  experimentArm,
+  degraded,
+}) {
   const context = {
     tier,
     environment: isProductionRuntime(env) ? "production" : "development",
     is_internal: !isProductionRuntime(env),
   };
+  if (provider) context.provider = provider;
   if (model) context.model = model;
   if (variant) context.variant = variant;
   if (structured !== undefined) context.structured = Boolean(structured);
+  if (experimentArm) context.sonnet_experiment_arm = experimentArm;
+  if (degraded !== undefined) context.degraded = Boolean(degraded);
 
   forwardToAmplitude(
     env,
@@ -327,18 +342,35 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       });
     }
     const isStructuredAuditRequest = resolvedType !== "chat" && (responseFormat || "json") !== "text";
+    const sonnetExperiment = resolveSonnetExperimentAssignment({
+      env,
+      actorId: requestActor?.actorId,
+      revenueCatAppUserId: requestActor?.revenueCatAppUserId || request.headers.get("X-RC-App-User-ID"),
+      tier: subscriptionTier,
+      isStructuredAuditRequest,
+      isUtilityCategorization,
+    });
     const configuredStructuredAuditModel =
       subscriptionTier === "pro" && isStructuredAuditRequest
         ? getAuditStructuredModel(env, subscriptionTier)
         : null;
     const requestedStructuredAuditModel =
       subscriptionTier === "pro" && isStructuredAuditRequest
-        ? getRequestedStructuredAuditModel(model, subscriptionTier)
+        ? getRequestedStructuredAuditModel(model, subscriptionTier, env)
         : null;
     const selectedStructuredAuditModel = requestedStructuredAuditModel || configuredStructuredAuditModel;
     let selectedProvider = requestedProvider;
     const explicitlyRequestedModel = model ? canonicalizeModelId(model) : null;
-    if (!isUtilityCategorization && subscriptionTier === "pro" && explicitlyRequestedModel && !isModelAllowedForTier(explicitlyRequestedModel, subscriptionTier)) {
+    const explicitlyRequestedSonnetModel =
+      explicitlyRequestedModel && isSonnetTreatmentModel(explicitlyRequestedModel, env);
+    const explicitModelAllowedForPath =
+      !explicitlyRequestedSonnetModel || sonnetExperiment.eligible;
+    if (
+      !isUtilityCategorization &&
+      subscriptionTier === "pro" &&
+      explicitlyRequestedModel &&
+      (!isModelAllowedForTier(explicitlyRequestedModel, subscriptionTier, env) || !explicitModelAllowedForPath)
+    ) {
       return new Response(
         JSON.stringify({
           error: `Model ${explicitlyRequestedModel} is not currently available.`,
@@ -359,6 +391,12 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       : isStructuredAuditRequest
         ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
         : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
+    if (!explicitlyRequestedModel && sonnetExperiment.arm === "treatment") {
+      selectedProvider = "anthropic";
+      resolvedModel = sonnetExperiment.treatmentModel;
+    } else if (isSonnetTreatmentModel(resolvedModel, env) && sonnetExperiment.eligible) {
+      selectedProvider = "anthropic";
+    }
     if (isUtilityCategorization || resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";
     }
@@ -366,7 +404,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       selectedProvider = "openai";
       resolvedModel = FREE_MODEL_ID;
     }
-    if (!isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier)) {
+    if (!isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier, env)) {
       return new Response(
         JSON.stringify({
           error:
@@ -385,6 +423,11 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         }
       );
     }
+    const sonnetExperimentArm = sonnetExperiment.eligible
+      ? isSonnetTreatmentModel(resolvedModel, env)
+        ? "treatment"
+        : "control"
+      : null;
     const { handler, keyName, keyNames = [keyName] } = getProviderHandler(selectedProvider);
 
     const apiKey = keyNames.map((candidate) => env[candidate]).find(Boolean);
@@ -595,9 +638,12 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           request,
           event: isUtilityCategorization ? "utility_categorization_used" : resolvedType === "chat" ? "chat_sent" : "audit_run",
           tier: subscriptionTier,
+          provider: selectedProvider,
           model: isUtilityCategorization ? null : resolvedModel,
           variant: resolvedType === "chat" ? effectiveContext?.variant || "default" : undefined,
           structured: resolvedType === "chat" ? undefined : isStructuredAuditRequest,
+          experimentArm: sonnetExperimentArm,
+          degraded: false,
         });
 
         return new Response(result.body, {
@@ -777,9 +823,12 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         request,
         event: isUtilityCategorization ? "utility_categorization_used" : resolvedType === "chat" ? "chat_sent" : "audit_run",
         tier: subscriptionTier,
+        provider: selectedProvider,
         model: isUtilityCategorization ? null : resolvedModel,
         variant: resolvedType === "chat" ? effectiveContext?.variant || "default" : undefined,
         structured: resolvedType === "chat" ? undefined : isStructuredAuditRequest,
+        experimentArm: sonnetExperimentArm,
+        degraded: hitDegradedFallback,
       });
 
       if (shouldStream) {

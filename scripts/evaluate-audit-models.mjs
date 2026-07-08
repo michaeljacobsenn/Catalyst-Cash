@@ -20,12 +20,28 @@ const APP_VERSION = process.env.AUDIT_EVAL_APP_VERSION || "2.0.0-eval";
 const TESTING_SECRET = String(
   process.env.AUDIT_EVAL_TESTING_SECRET || process.env.CATALYST_TESTING_BYPASS_SECRET || ""
 ).trim();
+const INCLUDE_SONNET_TREATMENT = ["1", "true"].includes(
+  String(process.env.AUDIT_EVAL_INCLUDE_SONNET || "").trim().toLowerCase()
+);
+const SONNET_TREATMENT_MODEL = String(
+  process.env.AUDIT_EVAL_SONNET_MODEL || "claude-sonnet-5"
+).trim();
 
 const ALL_MODELS = [
   { id: "gpt-5.4-nano", provider: "openai", label: "Catalyst AI", tier: "free" },
   { id: "gpt-5.4-mini", provider: "openai", label: "Catalyst AI CFO", tier: "pro" },
+  ...(INCLUDE_SONNET_TREATMENT
+    ? [{
+        id: SONNET_TREATMENT_MODEL,
+        provider: "anthropic",
+        label: "Claude Sonnet treatment",
+        tier: "pro",
+        auditOnly: true,
+      }]
+    : []),
 ];
 const MODELS = TIER_OVERRIDE ? ALL_MODELS.filter((model) => model.tier === TIER_OVERRIDE) : ALL_MODELS;
+const CHAT_MODELS = MODELS.filter((model) => !model.auditOnly);
 
 const TONE_MARKERS = Object.freeze({
   stressed: {
@@ -1611,7 +1627,7 @@ async function main() {
 
   if (!SKIP_CHAT) {
     for (const scenario of scenarios.slice(0, CHAT_SCENARIO_LIMIT)) {
-      for (const model of MODELS) {
+      for (const model of CHAT_MODELS) {
         for (const prompt of CHAT_EVALUATION_PROMPTS) {
           process.stdout.write(`Running Ask AI ${scenario.id}/${prompt.id} on ${model.id}... `);
           const result = await runChatScenario(
@@ -1637,6 +1653,8 @@ async function main() {
     targetUrl: TARGET_URL,
     minimumGrade: MIN_ACCEPTABLE_GRADE,
     prechangeLoanCollectionVariant: PRECHANGE_LOAN_COLLECTION_VARIANT,
+    sonnetTreatmentIncluded: INCLUDE_SONNET_TREATMENT,
+    sonnetTreatmentModel: INCLUDE_SONNET_TREATMENT ? SONNET_TREATMENT_MODEL : null,
     audit: auditSummary,
     askAi: chatSummary,
   };

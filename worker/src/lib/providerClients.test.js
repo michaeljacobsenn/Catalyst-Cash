@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { callOpenAI } from "./providerClients.js";
+import { callClaude, callOpenAI } from "./providerClients.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -77,6 +77,43 @@ describe("provider structured output contracts", () => {
       model: "gpt-5.4-mini",
       stream: false,
       responseFormat: "json",
+    });
+  });
+
+  it("uses Sonnet 5 without unsupported custom sampling and joins text blocks", async () => {
+    const fetchMock = vi.fn(async (input, init) => {
+      expect(String(input)).toBe("https://api.anthropic.com/v1/messages");
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject({
+        model: "claude-sonnet-5",
+        max_tokens: 12000,
+        stream: false,
+      });
+      expect(body).not.toHaveProperty("temperature");
+
+      return new Response(JSON.stringify({
+        content: [
+          { type: "thinking", thinking: "private" },
+          { type: "text", text: '{"headerCard":' },
+          { type: "text", text: '{"status":"GREEN"}}' },
+        ],
+        usage: { input_tokens: 50, output_tokens: 12 },
+      }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await callClaude("test-key", {
+      snapshot: "financial snapshot",
+      systemPrompt: "Build an audit.",
+      history: [],
+      model: "claude-sonnet-5",
+      stream: false,
+      responseFormat: "json",
+    });
+
+    expect(result).toEqual({
+      text: '{"headerCard":{"status":"GREEN"}}',
+      usage: { promptTokens: 50, completionTokens: 12 },
     });
   });
 });

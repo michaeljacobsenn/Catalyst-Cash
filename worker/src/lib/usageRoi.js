@@ -1,6 +1,9 @@
 const DEFAULT_AI_PRICING = Object.freeze({
   "gpt-5.4-nano": { inputPerMillion: 0.2, outputPerMillion: 1.25 },
   "gpt-5.4-mini": { inputPerMillion: 0.75, outputPerMillion: 4.5 },
+  "claude-sonnet-5": { inputPerMillion: 2, outputPerMillion: 10 },
+  "claude-haiku-4-5": { inputPerMillion: 1, outputPerMillion: 5 },
+  "claude-haiku-4-5-20251001": { inputPerMillion: 1, outputPerMillion: 5 },
 });
 
 function toIsoDayKey(value = new Date()) {
@@ -163,10 +166,21 @@ export function summarizeAiUsageRoi({ env = {}, usageRows = [], days = 30 } = {}
     featureTotals.set(feature, featureEntry);
 
     const modelKey = `${provider}:${model}`;
-    const modelEntry = modelTotals.get(modelKey) || { provider, model, requests: 0, promptTokens: 0, completionTokens: 0, estimatedCost: 0 };
+    const modelEntry = modelTotals.get(modelKey) || {
+      provider,
+      model,
+      requests: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      successCount: 0,
+      errorCount: 0,
+      estimatedCost: 0,
+    };
     modelEntry.requests += requestCount;
     modelEntry.promptTokens += promptTokens;
     modelEntry.completionTokens += completionTokens;
+    modelEntry.successCount += successCount;
+    modelEntry.errorCount += errorCount;
     modelEntry.estimatedCost = roundCurrency(modelEntry.estimatedCost + estimatedCost);
     modelTotals.set(modelKey, modelEntry);
 
@@ -189,7 +203,14 @@ export function summarizeAiUsageRoi({ env = {}, usageRows = [], days = 30 } = {}
     },
     usageWindow: totals,
     byFeature: [...featureTotals.values()].sort((a, b) => a.feature.localeCompare(b.feature)),
-    byModel: [...modelTotals.values()].sort((a, b) => `${a.provider}:${a.model}`.localeCompare(`${b.provider}:${b.model}`)),
+    byModel: [...modelTotals.values()]
+      .map((entry) => ({
+        ...entry,
+        successRate: entry.successCount + entry.errorCount > 0
+          ? Math.round((entry.successCount / (entry.successCount + entry.errorCount)) * 10000) / 10000
+          : null,
+      }))
+      .sort((a, b) => `${a.provider}:${a.model}`.localeCompare(`${b.provider}:${b.model}`)),
     topUsers: [...userTotals.values()]
       .sort((a, b) => b.estimatedCost - a.estimatedCost || b.requests - a.requests)
       .slice(0, 25),

@@ -1,6 +1,6 @@
 name: Audit Eval (manual)
 
-# Live-model doctrine eval. Costs real OpenAI spend per run (see
+# Live-model doctrine eval. Costs real provider spend per run (see
 # docs/archive/2026-07-08/ai-proposals/2026-07-02-audit-eval-ci-doctrine-guard.md
 # for the measured cost), so this is manual-dispatch only — never scheduled, never per-push.
 # The deterministic doctrine guard in verify.yml covers every push for free.
@@ -9,6 +9,8 @@ name: Audit Eval (manual)
 #   AUDIT_EVAL_OPENAI_API_KEY
 #   AUDIT_EVAL_TESTING_BYPASS_SECRET
 #   AUDIT_EVAL_IDENTITY_SESSION_SECRET
+# Optional, required only when include_sonnet is selected:
+#   AUDIT_EVAL_ANTHROPIC_API_KEY
 
 on:
   workflow_dispatch:
@@ -21,6 +23,15 @@ on:
         description: "Number of scenarios that also run Ask AI prompts (0-4)"
         required: false
         default: "4"
+      include_sonnet:
+        description: "Add the gated Sonnet treatment to structured-audit scoring only"
+        required: false
+        type: boolean
+        default: false
+      sonnet_model:
+        description: "Anthropic treatment model id"
+        required: false
+        default: "claude-sonnet-5"
 
 jobs:
   audit-eval:
@@ -41,12 +52,25 @@ jobs:
         run: npm ci
 
       - name: Write worker dev vars
+        env:
+          INCLUDE_SONNET: ${{ inputs.include_sonnet }}
+          SONNET_EVAL_API_KEY: ${{ secrets.AUDIT_EVAL_ANTHROPIC_API_KEY }}
         run: |
           cat > worker/.dev.vars <<EOF
           OPENAI_API_KEY=${{ secrets.AUDIT_EVAL_OPENAI_API_KEY }}
           CATALYST_TESTING_BYPASS_SECRET=${{ secrets.AUDIT_EVAL_TESTING_BYPASS_SECRET }}
           IDENTITY_SESSION_SECRET=${{ secrets.AUDIT_EVAL_IDENTITY_SESSION_SECRET }}
           EOF
+          if [ "$INCLUDE_SONNET" = "true" ]; then
+            if [ -z "$SONNET_EVAL_API_KEY" ]; then
+              echo "AUDIT_EVAL_ANTHROPIC_API_KEY is required when include_sonnet is enabled." >&2
+              exit 1
+            fi
+            {
+              echo "ANTHROPIC_API_KEY=$SONNET_EVAL_API_KEY"
+              echo "SONNET_AB_ENABLED=true"
+            } >> worker/.dev.vars
+          fi
 
       - name: Apply D1 migrations (local simulator)
         run: npx wrangler d1 migrations apply DB --local --config worker/wrangler.toml
@@ -72,6 +96,8 @@ jobs:
           AUDIT_EVAL_TESTING_SECRET: ${{ secrets.AUDIT_EVAL_TESTING_BYPASS_SECRET }}
           AUDIT_EVAL_SCENARIO_FILTER: ${{ inputs.scenario_filter }}
           AUDIT_EVAL_CHAT_SCENARIOS: ${{ inputs.chat_scenarios }}
+          AUDIT_EVAL_INCLUDE_SONNET: ${{ inputs.include_sonnet && '1' || '0' }}
+          AUDIT_EVAL_SONNET_MODEL: ${{ inputs.sonnet_model }}
         run: npm run audit:eval | tee audit-eval-report.txt
 
       - name: Stop worker

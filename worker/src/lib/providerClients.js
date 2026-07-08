@@ -320,14 +320,17 @@ Return only the required tool call.`,
 }
 
 export async function callClaude(apiKey, { snapshot, systemPrompt, history, model, stream, responseFormat: _responseFormat, timeoutMs = 240_000 }) {
+  const resolvedModel = model || DEFAULTS.claude;
   const body = {
-    model: model || DEFAULTS.claude,
+    model: resolvedModel,
     max_tokens: 12000,
-    temperature: 0.1,
     stream: stream || false,
     system: systemPrompt,
     messages: [...(history || []), { role: "user", content: snapshot }],
   };
+  if (!resolvedModel.startsWith("claude-sonnet-5")) {
+    body.temperature = 0.1;
+  }
 
   const res = await fetchWithTimeout(
     "https://api.anthropic.com/v1/messages",
@@ -352,7 +355,12 @@ export async function callClaude(apiKey, { snapshot, systemPrompt, history, mode
 
   const data = await res.json();
   return {
-    text: data.content?.[0]?.text || "",
+    text: Array.isArray(data.content)
+      ? data.content
+          .filter((block) => block?.type === "text" && typeof block.text === "string")
+          .map((block) => block.text)
+          .join("")
+      : "",
     usage: buildUsage(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0),
   };
 }
