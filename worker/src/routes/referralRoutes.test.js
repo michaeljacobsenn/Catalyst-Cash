@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { handleReferralRoute } from "./referralRoutes.js";
+import { handleReferralRoute, MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT } from "./referralRoutes.js";
 
 function isoHoursAgo(hours) {
   return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
@@ -89,15 +89,24 @@ class ReferralD1 {
     }
 
     if (sql.includes("FROM referral_rewards")) {
-      const status = sql.includes("status = 'granted'")
-        ? "granted"
-        : sql.includes("status = 'code_issued'")
-          ? "code_issued"
-          : sql.includes("status = 'granting'")
-            ? "granting"
-            : "earned";
+      const inClause = sql.match(/status IN \(([^)]+)\)/);
+      const matchesStatus = inClause
+        ? (() => {
+            const statuses = inClause[1].split(",").map((part) => part.trim().replace(/'/g, ""));
+            return (entry) => statuses.includes(entry.status);
+          })()
+        : (() => {
+            const status = sql.includes("status = 'granted'")
+              ? "granted"
+              : sql.includes("status = 'code_issued'")
+                ? "code_issued"
+                : sql.includes("status = 'granting'")
+                  ? "granting"
+                  : "earned";
+            return (entry) => entry.status === status;
+          })();
       const matches = this.rewards.filter((entry) => {
-        if (entry.status !== status) return false;
+        if (!matchesStatus(entry)) return false;
         const actorId = params[0];
         const revenueCatAppUserId = params[1];
         return Boolean(
@@ -356,6 +365,78 @@ function addOfferCode(db, { code, plan = "monthly", status = "available", actorI
   };
   db.offerCodes.push(row);
   return row;
+}
+
+function activePaidProResponse() {
+  return new Response(JSON.stringify({
+    subscriber: {
+      entitlements: {
+        "Catalyst Cash Pro": {
+          expires_date: "2099-01-01T00:00:00Z",
+          purchase_date: isoHoursAgo(23),
+          product_identifier: "com.catalystcash.pro.monthly.v2",
+        },
+      },
+      subscriptions: {
+        "com.catalystcash.pro.monthly.v2": { store: "app_store" },
+      },
+    },
+  }));
+}
+
+// Seed pre-existing referrer reward rows for a fixed identity, so accrual-cap tests
+// can start with a referrer already at (or near) the ceiling.
+function seedReferrerRewards(db, count, { actorId, revenueCatAppUserId, status = "earned" }) {
+  for (let index = 0; index < count; index += 1) {
+    const seq = 9000 + db.rewards.length;
+    db.rewards.push({
+      id: seq,
+      redemption_id: seq,
+      beneficiary_role: "referrer",
+      beneficiary_actor_id: actorId,
+      beneficiary_revenuecat_app_user_id: revenueCatAppUserId,
+      status,
+    });
+  }
+}
+
+// Register a referrer code, redeem it as a distinct referee, and confirm the referral
+// against an active paid Pro entitlement — driving the full path into queueReferralRewards.
+async function confirmNewReferral(db, {
+  code = "CC-ABC123",
+  referrerDeviceId = "owner-a",
+  referrerActorId = "actor-referrer",
+  referrerRcId = "cc_referrer",
+  refereeDeviceId = "device-referee",
+  refereeActorId = "actor-referee",
+  refereeRcId = "cc_referee",
+  refereeCode = "CC-111111",
+} = {}) {
+  await route(db, "/referral/register", {
+    code,
+    deviceId: referrerDeviceId,
+    actorId: referrerActorId,
+    revenueCatAppUserId: referrerRcId,
+  });
+  await route(db, "/referral/redeem", {
+    code,
+    deviceId: refereeDeviceId,
+    actorId: refereeActorId,
+    revenueCatAppUserId: refereeRcId,
+    refereeCode,
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => activePaidProResponse()));
+  return route(db, "/referral/confirm", {
+    deviceId: refereeDeviceId,
+    actorId: refereeActorId,
+    revenueCatAppUserId: refereeRcId,
+  });
+}
+
+function referrerRewardCount(db, actorId = "actor-referrer") {
+  return db.rewards.filter(
+    (entry) => entry.beneficiary_role === "referrer" && entry.beneficiary_actor_id === actorId
+  ).length;
 }
 
 describe("referral routes", () => {
@@ -1222,5 +1303,75 @@ describe("referral routes", () => {
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.status).toBe("expired");
     expect(db.redemptions[0].status).toBe("expired");
+  });
+
+  it("still mints a referrer reward one below the per-account cap", async () => {
+    const db = new ReferralD1();
+    seedReferrerRewards(db, MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT - 1, {
+      actorId: "actor-referrer",
+      revenueCatAppUserId: "cc_referrer",
+    });
+
+    const confirmed = await confirmNewReferral(db);
+
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.status).toBe("confirmed");
+    expect(referrerRewardCount(db)).toBe(MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT);
+  });
+
+  it("mints no referrer reward at the cap but still rewards the referee", async () => {
+    const db = new ReferralD1();
+    seedReferrerRewards(db, MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT, {
+      actorId: "actor-referrer",
+      revenueCatAppUserId: "cc_referrer",
+    });
+
+    const confirmed = await confirmNewReferral(db);
+
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.status).toBe("confirmed");
+    // Referrer stays pinned at the ceiling; the referee's own reward is unaffected.
+    expect(referrerRewardCount(db)).toBe(MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT);
+    const refereeRewards = db.rewards.filter(
+      (entry) => entry.beneficiary_role === "referee" && entry.beneficiary_actor_id === "actor-referee"
+    );
+    expect(refereeRewards).toHaveLength(1);
+  });
+
+  it("counts the referrer cap across mixed non-void reward statuses", async () => {
+    const db = new ReferralD1();
+    const identity = { actorId: "actor-referrer", revenueCatAppUserId: "cc_referrer" };
+    // granted + code_issued + earned all count toward the ceiling.
+    seedReferrerRewards(db, 1, { ...identity, status: "granted" });
+    seedReferrerRewards(db, 1, { ...identity, status: "code_issued" });
+    seedReferrerRewards(db, MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT - 2, { ...identity, status: "earned" });
+
+    const confirmed = await confirmNewReferral(db);
+
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.status).toBe("confirmed");
+    // No new referrer reward: the mixed-status rows already sum to the cap.
+    expect(referrerRewardCount(db)).toBe(MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT);
+  });
+
+  it("increments totalReferred on a capped confirm without minting a bonus month", async () => {
+    const db = new ReferralD1();
+    seedReferrerRewards(db, MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT, {
+      actorId: "actor-referrer",
+      revenueCatAppUserId: "cc_referrer",
+      status: "earned",
+    });
+
+    const statsQuery = "/referral/stats?deviceId=owner-a&actorId=actor-referrer&revenueCatAppUserId=cc_referrer";
+    const before = await routeGet(db, statsQuery);
+    expect(before.body.totalReferred).toBe(0);
+    expect(before.body.bonusMonthsEarned).toBe(MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT);
+
+    const confirmed = await confirmNewReferral(db);
+    expect(confirmed.body.status).toBe("confirmed");
+
+    const after = await routeGet(db, statsQuery);
+    expect(after.body.totalReferred).toBe(1);
+    expect(after.body.bonusMonthsEarned).toBe(MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT);
   });
 });

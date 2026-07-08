@@ -20,6 +20,11 @@ const DEFAULT_REFERRAL_IP_LIMIT = 50;
 const REFERRAL_APP_STORE_APP_ID = "6759579655";
 const REFERRAL_REDEEM_URL_BASE = `https://apps.apple.com/redeem?ctx=offercodes&id=${REFERRAL_APP_STORE_APP_ID}&code=`;
 const REFERRAL_OFFER_PLANS = new Set(["monthly", "annual"]);
+// Referrer-side lifetime ceiling on minted reward months. 12 × $12.99 ≈ $156 gross
+// (~7× the ~$22 referral CAC) — generous enough that no legitimate referrer hits it
+// in year one, tight enough that a farming loop is bounded. Enforced at accrual in
+// queueReferralRewards; see docs/proposals/2026-07-08-referral-reward-cap.md.
+const MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT = 12;
 
 const REFERRAL_TABLE_INIT = `
   CREATE TABLE IF NOT EXISTS referrals (
@@ -529,10 +534,41 @@ async function processEarnedReward(identity, env, options = {}) {
   }
 }
 
-async function queueReferralRewards(db, redemption, referrer) {
-  await db.prepare(
-    "INSERT OR IGNORE INTO referral_rewards (redemption_id, beneficiary_role, beneficiary_actor_id, beneficiary_revenuecat_app_user_id) VALUES (?, 'referrer', ?, ?)"
-  ).bind(redemption.id, referrer?.owner_actor_id || null, referrer?.owner_revenuecat_app_user_id || null).run();
+async function queueReferralRewards(db, redemption, referrer, env) {
+  const referrerActorId = referrer?.owner_actor_id || null;
+  const referrerRevenueCatAppUserId = referrer?.owner_revenuecat_app_user_id || null;
+
+  // Referrer-side cap, enforced at accrual so liability never banks past the ceiling
+  // (leaves processEarnedReward's grant-time state machine untouched). Counts the
+  // referrer's existing rewards across every non-void status, per identity regardless
+  // of role, using the same actor-or-RC lookup as handleStats. A referrer with both
+  // ids NULL (never re-registered) can't be counted and escapes the cap — a
+  // pre-existing identity gap, unchanged here. NOTE: COUNT + INSERT is not atomic on
+  // D1 (no transaction), so a concurrent confirm can overshoot by one — acceptable at
+  // current volume.
+  let referrerAtCap = false;
+  if (referrerActorId || referrerRevenueCatAppUserId) {
+    const rewardCountRow = await db.prepare(
+      `SELECT COUNT(*) as cnt FROM referral_rewards
+        WHERE status IN ('earned', 'granting', 'code_issued', 'granted')
+          AND (beneficiary_actor_id = ? OR beneficiary_revenuecat_app_user_id = ?)`
+    ).bind(referrerActorId, referrerRevenueCatAppUserId).first();
+    referrerAtCap = Number(rewardCountRow?.cnt || 0) >= MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT;
+  }
+
+  if (referrerAtCap) {
+    workerLog(
+      env,
+      "info",
+      "referral",
+      `Referrer at reward cap (${MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT}); minting referee-only reward for redemption ${redemption.id}`
+    );
+  } else {
+    await db.prepare(
+      "INSERT OR IGNORE INTO referral_rewards (redemption_id, beneficiary_role, beneficiary_actor_id, beneficiary_revenuecat_app_user_id) VALUES (?, 'referrer', ?, ?)"
+    ).bind(redemption.id, referrerActorId, referrerRevenueCatAppUserId).run();
+  }
+
   await db.prepare(
     "INSERT OR IGNORE INTO referral_rewards (redemption_id, beneficiary_role, beneficiary_actor_id, beneficiary_revenuecat_app_user_id) VALUES (?, 'referee', ?, ?)"
   ).bind(redemption.id, redemption.referee_actor_id || null, redemption.referee_revenuecat_app_user_id || null).run();
@@ -746,7 +782,7 @@ async function handleConfirm(request, env, cors, authenticatedActor) {
   const referral = await db.prepare(
     "SELECT owner_device_id, owner_actor_id, owner_revenuecat_app_user_id FROM referrals WHERE code = ?"
   ).bind(redemption.code).first();
-  await queueReferralRewards(db, redemption, referral);
+  await queueReferralRewards(db, redemption, referral, env);
   const referrerId = referral?.owner_device_id || "unknown";
 
   // Build product-aware confirmation message
@@ -943,4 +979,4 @@ export async function handleReferralRoute(request, env, path, cors) {
   return json({ error: "Not found" }, 404, cors);
 }
 
-export { REFERRAL_CONFIRMATION_WINDOW_DAYS };
+export { REFERRAL_CONFIRMATION_WINDOW_DAYS, MAX_REFERRAL_REWARD_MONTHS_PER_ACCOUNT };
