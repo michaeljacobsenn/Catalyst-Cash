@@ -1,0 +1,126 @@
+name: Weekly acquisition review
+
+# Opt-in: set repository variable ACQUISITION_REVIEW_ENABLED=true.
+#
+# Required repository secrets for a fully automated read:
+#   REVENUECAT_SECRET_KEY  RevenueCat v2 key with
+#                          charts_metrics:overview:read and charts_metrics:charts:read.
+#   AMPLITUDE_API_KEY      Dashboard API key for Amplitude project 824118.
+#   AMPLITUDE_SECRET_KEY   Dashboard API secret for Amplitude project 824118.
+#   CLOUDFLARE_API_TOKEN   Account-scoped token with D1 Read for catalyst-cash-db.
+#
+# Optional repository variables:
+#   REVENUECAT_PROJECT_ID  Needed only if the RevenueCat key sees multiple projects.
+#   CLOUDFLARE_ACCOUNT_ID  Useful when Wrangler cannot infer the account.
+#
+# A partial credential set still runs and marks missing sources UNAVAILABLE. If all
+# source credentials are absent, the workflow exits successfully without running.
+# The script performs GET requests and an aggregate SELECT only. Generated docs are
+# uploaded as an artifact and are never committed.
+
+on:
+  schedule:
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      asa_spend:
+        description: "Manual ASA spend for the reviewed week (USD; blank = unavailable)"
+        required: false
+        default: ""
+      asa_installs:
+        description: "Manual ASA installs (blank = unavailable)"
+        required: false
+        default: ""
+      attributable_installs:
+        description: "Manual all-channel attributable installs (blank = ASA installs or unavailable)"
+        required: false
+        default: ""
+      clean_installs:
+        description: "Manual clean installs for Day 60/90 (blank = unavailable)"
+        required: false
+        default: ""
+      repeatable_growth:
+        description: "Manual repeatable channel growth: true, false, or blank"
+        required: false
+        default: ""
+      growth_channel:
+        description: "Channel supporting repeatable growth"
+        required: false
+        default: ""
+      organic_paid_conversions:
+        description: "Manual organic paid conversions for Day 90 (blank = unavailable)"
+        required: false
+        default: ""
+      experiment_start:
+        description: "Experiment start date (YYYY-MM-DD; blank = 2026-07-13)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch' || vars.ACQUISITION_REVIEW_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Check source credentials
+        id: preflight
+        env:
+          REVENUECAT_SECRET_KEY: ${{ secrets.REVENUECAT_SECRET_KEY }}
+          AMPLITUDE_API_KEY: ${{ secrets.AMPLITUDE_API_KEY }}
+          AMPLITUDE_SECRET_KEY: ${{ secrets.AMPLITUDE_SECRET_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$REVENUECAT_SECRET_KEY" && -z "$AMPLITUDE_API_KEY" && -z "$AMPLITUDE_SECRET_KEY" && -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No acquisition-review source secrets are configured; skipping cleanly."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node
+        if: steps.preflight.outputs.run == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.run == 'true'
+        run: npm ci
+
+      - name: Run read-only acquisition review
+        if: steps.preflight.outputs.run == 'true'
+        env:
+          REVENUECAT_SECRET_KEY: ${{ secrets.REVENUECAT_SECRET_KEY }}
+          REVENUECAT_PROJECT_ID: ${{ vars.REVENUECAT_PROJECT_ID }}
+          AMPLITUDE_API_KEY: ${{ secrets.AMPLITUDE_API_KEY }}
+          AMPLITUDE_SECRET_KEY: ${{ secrets.AMPLITUDE_SECRET_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          ASA_SPEND: ${{ inputs.asa_spend }}
+          ASA_INSTALLS: ${{ inputs.asa_installs }}
+          ACQ_ATTRIBUTABLE_INSTALLS: ${{ inputs.attributable_installs }}
+          ACQ_CLEAN_INSTALLS: ${{ inputs.clean_installs }}
+          ACQ_REPEATABLE_GROWTH: ${{ inputs.repeatable_growth }}
+          ACQ_GROWTH_CHANNEL: ${{ inputs.growth_channel }}
+          ACQ_ORGANIC_PAID_CONVERSIONS: ${{ inputs.organic_paid_conversions }}
+          ACQ_EXPERIMENT_START_DATE: ${{ inputs.experiment_start }}
+        run: npm run acq:review
+
+      - name: Upload acquisition review
+        if: steps.preflight.outputs.run == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: weekly-acquisition-review
+          path: |
+            docs/metrics/*-acquisition-review.md
+            docs/metrics/demand-log.md
+          if-no-files-found: error

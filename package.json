@@ -17,6 +17,7 @@
     "lint:fix": "node scripts/run-lint.cjs --fix",
     "quality:scorecard": "node scripts/quality-scorecard.cjs",
     "hygiene:duplicates": "node scripts/check-duplicate-files.cjs",
+    "acq:review": "node scripts/weekly-acquisition-review.mjs",
     "telemetry:summary": "node scripts/telemetry-summary.mjs",
     "telemetry:report": "node scripts/telemetry-summary.mjs --save",
     "audit:eval": "node --experimental-strip-types --loader ./scripts/node-extension-loader.mjs scripts/evaluate-audit-models.mjs",
