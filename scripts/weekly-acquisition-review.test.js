@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   available,
   evaluateKillCriteria,
@@ -9,7 +9,13 @@ import {
   unavailable,
   weekFromEnding,
 } from "./lib/weekly-acquisition-core.mjs";
-import { upsertDemandLog } from "./weekly-acquisition-review.mjs";
+import {
+  amplitudeCollapsedValue,
+  chartTotal,
+  fetchAmplitude,
+  fetchRevenueCat,
+  upsertDemandLog,
+} from "./weekly-acquisition-review.mjs";
 
 const start = "2026-07-13";
 const manual = (value) => available(value, "test", "manual");
@@ -175,5 +181,146 @@ describe("demand-log upsert", () => {
     expect(lines.filter((line) => line.startsWith("| 2026-07-06 → 07-12 |"))).toHaveLength(1);
     expect(lines.at(-1)).toContain("updated row");
     expect(lines.some((line) => line.startsWith("| 2026-06-29 → 07-05 |"))).toBe(true);
+  });
+});
+
+describe("API response parsing and degradation", () => {
+  const week = { start: "2026-06-29", end: "2026-07-05" };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("extracts a RevenueCat chart total from a summary shape", () => {
+    const payload = { summary: { total: { active_delta: 2 } } };
+    expect(chartTotal(payload, ["delta", "movement", "active"], "test")).toBe(2);
+  });
+
+  it("refuses an ambiguous RevenueCat aggregate instead of guessing", () => {
+    const payload = { summary: { totals: { alpha_total: 5, beta_total: 7 } } };
+    expect(() => chartTotal(payload, ["alpha", "beta"], "test")).toThrow("unrecognized aggregate shape");
+  });
+
+  it("extracts a collapsed Amplitude uniques value", () => {
+    expect(amplitudeCollapsedValue({ data: { seriesCollapsed: [[{ value: 4 }]] } }, "app_opened")).toBe(4);
+  });
+
+  it("refuses conflicting Amplitude collapsed values instead of guessing", () => {
+    const payload = { data: { seriesCollapsed: [[{ value: 4 }, { value: 9 }]] } };
+    expect(() => amplitudeCollapsedValue(payload, "app_opened")).toThrow("unrecognized uniques shape");
+  });
+
+  it("marks every Amplitude event UNAVAILABLE when credentials are missing", async () => {
+    vi.stubEnv("AMPLITUDE_API_KEY", "");
+    vi.stubEnv("AMPLITUDE_SECRET_KEY", "");
+    const result = await fetchAmplitude(week);
+    expect(result.app_opened.status).toBe("unavailable");
+    expect(result.app_opened.reason).toContain("AMPLITUDE_API_KEY is missing");
+    expect(Object.keys(result)).toHaveLength(9);
+  });
+
+  it("refuses weeks that end before the clean-data floor", async () => {
+    vi.stubEnv("AMPLITUDE_API_KEY", "key");
+    vi.stubEnv("AMPLITUDE_SECRET_KEY", "secret");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await fetchAmplitude({ start: "2026-06-15", end: "2026-06-21" });
+    expect(result.app_opened.status).toBe("unavailable");
+    expect(result.app_opened.reason).toContain("clean-data floor");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clips the Amplitude query start to the date floor and uses GETs only", async () => {
+    vi.stubEnv("AMPLITUDE_API_KEY", "key");
+    vi.stubEnv("AMPLITUDE_SECRET_KEY", "secret");
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      data: { seriesCollapsed: [[{ value: 4 }]] },
+    })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchAmplitude(week);
+
+    expect(result.app_opened).toMatchObject({ status: "available", value: 4 });
+    expect(result.app_opened.source).toContain("2026-07-03..2026-07-05");
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    for (const [url, options] of fetchMock.mock.calls) {
+      expect(String(url)).toContain("start=20260703");
+      expect(String(url)).toContain("end=20260705");
+      expect(options?.method).toBeUndefined();
+    }
+  });
+
+  it("degrades Amplitude HTTP errors to UNAVAILABLE with the reason", async () => {
+    vi.stubEnv("AMPLITUDE_API_KEY", "key");
+    vi.stubEnv("AMPLITUDE_SECRET_KEY", "secret");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "rate limited" }), { status: 429 })));
+    const result = await fetchAmplitude(week);
+    expect(result.app_opened.status).toBe("unavailable");
+    expect(result.app_opened.reason).toContain("rate limited");
+  });
+
+  it("marks every RevenueCat metric UNAVAILABLE when the key is missing", async () => {
+    vi.stubEnv("REVENUECAT_SECRET_KEY", "");
+    const result = await fetchRevenueCat(week);
+    for (const key of ["activeDelta", "newCustomers", "transactions", "revenue"]) {
+      expect(result[key].status).toBe("unavailable");
+      expect(result[key].reason).toContain("REVENUECAT_SECRET_KEY is missing");
+    }
+  });
+
+  it("parses RevenueCat charts and metrics on the documented shapes with GETs only", async () => {
+    vi.stubEnv("REVENUECAT_SECRET_KEY", "rc-key");
+    vi.stubEnv("REVENUECAT_PROJECT_ID", "proj_test");
+    const fetchMock = vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes("/charts/actives_movement")) {
+        return new Response(JSON.stringify({ summary: { total: { active_delta: 2 } } }));
+      }
+      if (target.includes("/charts/customers_new")) {
+        return new Response(JSON.stringify({ summary: { total: { new_customers: 5 } } }));
+      }
+      if (target.includes("/charts/revenue")) {
+        return new Response(JSON.stringify({ summary: { total: { transactions: 3, revenue: 13 } } }));
+      }
+      if (target.includes("/metrics/revenue")) {
+        return new Response(JSON.stringify({ value: 12.99 }));
+      }
+      throw new Error(`unexpected fetch: ${target}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await fetchRevenueCat(week);
+
+    expect(result.activeDelta).toMatchObject({ status: "available", value: 2 });
+    expect(result.newCustomers).toMatchObject({ status: "available", value: 5 });
+    expect(result.transactions).toMatchObject({ status: "available", value: 3 });
+    expect(result.revenue).toMatchObject({ status: "available", value: 12.99 });
+    for (const [url, options] of fetchMock.mock.calls) {
+      expect(String(url)).toContain("start_date=2026-06-29");
+      expect(options?.method).toBeUndefined();
+    }
+  });
+
+  it("degrades a single failing RevenueCat chart without losing the others", async () => {
+    vi.stubEnv("REVENUECAT_SECRET_KEY", "rc-key");
+    vi.stubEnv("REVENUECAT_PROJECT_ID", "proj_test");
+    vi.stubGlobal("fetch", vi.fn(async (url) => {
+      const target = String(url);
+      if (target.includes("/charts/actives_movement")) {
+        return new Response(JSON.stringify({ message: "boom" }), { status: 500 });
+      }
+      if (target.includes("/charts/")) {
+        return new Response(JSON.stringify({ summary: { total: { new_customers: 5, transactions: 3 } } }));
+      }
+      return new Response(JSON.stringify({ value: 12.99 }));
+    }));
+
+    const result = await fetchRevenueCat(week);
+
+    expect(result.activeDelta.status).toBe("unavailable");
+    expect(result.activeDelta.reason).toContain("boom");
+    expect(result.newCustomers.status).toBe("available");
+    expect(result.revenue).toMatchObject({ status: "available", value: 12.99 });
   });
 });

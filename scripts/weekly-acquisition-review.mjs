@@ -178,7 +178,7 @@ function flattenNumbers(value, prefix = "", output = []) {
   return output;
 }
 
-function chartTotal(payload, terms, label) {
+export function chartTotal(payload, terms, label) {
   const numbers = flattenNumbers(payload?.summary);
   const totalNumbers = numbers.filter((item) => item.path.includes("total"));
   const pool = totalNumbers.length ? totalNumbers : numbers;
@@ -220,7 +220,7 @@ async function revenueCatChart(secretKey, projectId, chartName, week, terms, lab
   return chartTotal(payload, terms, label);
 }
 
-async function fetchRevenueCat(week) {
+export async function fetchRevenueCat(week) {
   const keys = ["activeDelta", "newCustomers", "transactions", "revenue"];
   const secretKey = process.env.REVENUECAT_SECRET_KEY;
   if (!secretKey) return unavailableSet("REVENUECAT_SECRET_KEY is missing", "RevenueCat API v2", keys);
@@ -268,7 +268,7 @@ async function fetchRevenueCat(week) {
   return result;
 }
 
-function amplitudeCollapsedValue(payload, event) {
+export function amplitudeCollapsedValue(payload, event) {
   const values = [];
   const visit = (value) => {
     if (Array.isArray(value)) return value.forEach(visit);
@@ -283,7 +283,7 @@ function amplitudeCollapsedValue(payload, event) {
   return unique[0];
 }
 
-async function fetchAmplitude(week) {
+export async function fetchAmplitude(week) {
   const apiKey = process.env.AMPLITUDE_API_KEY;
   const secretKey = process.env.AMPLITUDE_SECRET_KEY;
   if (!apiKey || !secretKey) {
