@@ -9,7 +9,7 @@ const daysArg = process.argv.find((arg) => arg.startsWith("--days="));
 const outArg = process.argv.find((arg) => arg.startsWith("--out="));
 const saveFlag = process.argv.includes("--save");
 const days = Math.min(Math.max(Number(daysArg ? daysArg.slice(7) : process.argv[2] || 14) || 14, 1), 90);
-const outputPath = outArg ? path.resolve(outArg.slice(6)) : path.resolve("docs/telemetry-summary-latest.md");
+const outputPath = outArg ? path.resolve(outArg.slice(6)) : path.resolve("docs/metrics/telemetry-summary-latest.md");
 
 if (!adminToken) {
   console.error("Missing ADMIN_TOKEN. Usage: ADMIN_TOKEN=... npm run telemetry:summary -- --days=14");

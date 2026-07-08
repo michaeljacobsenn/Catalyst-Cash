@@ -1,8 +1,8 @@
 name: Audit Eval (manual)
 
 # Live-model doctrine eval. Costs real OpenAI spend per run (see
-# docs/ai/proposals/2026-07-02-audit-eval-ci-doctrine-guard.md for the measured
-# cost), so this is manual-dispatch only — never scheduled, never per-push.
+# docs/archive/2026-07-08/ai-proposals/2026-07-02-audit-eval-ci-doctrine-guard.md
+# for the measured cost), so this is manual-dispatch only — never scheduled, never per-push.
 # The deterministic doctrine guard in verify.yml covers every push for free.
 #
 # Required repository secrets (dedicated eval-only values, not production):

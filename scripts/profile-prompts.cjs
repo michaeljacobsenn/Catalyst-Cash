@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Budgets adjusted 2026-05-28 to accommodate prompt-quality improvements from
-// docs/ai/proposals/2026-05-28-audit-prompt-improvements.md:
+// docs/archive/2026-07-08/ai-proposals/2026-05-28-audit-prompt-improvements.md:
 //   #1 voice exemplars (~50 tokens)
 //   #3 doctrine priority preamble (~50 tokens)
 //   #7 situational-specificity rules (~65 tokens) — preferredName usage + named alertsCard
