@@ -1,0 +1,42 @@
+name: Prompt Eval Smoke
+
+on:
+  pull_request:
+    paths:
+      - "worker/src/prompts/**"
+      - "worker/src/lib/chatOutputGuardrails.paraphrase.test.js"
+      - ".github/workflows/prompt-eval-smoke.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "worker/src/prompts/**"
+      - "worker/src/lib/chatOutputGuardrails.paraphrase.test.js"
+      - ".github/workflows/prompt-eval-smoke.yml"
+
+jobs:
+  prompt-eval-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prompt budget smoke
+        run: npm run prompts:check
+
+      - name: Compact doctrine drift smoke
+        run: npm run doctrine:check
+
+      - name: Paraphrase guardrail smoke
+        run: CI=1 node ./node_modules/vitest/vitest.mjs run --reporter=dot worker/src/lib/chatOutputGuardrails.paraphrase.test.js worker/src/lib/subscriptionSavingsGoldenReviewer.test.js
