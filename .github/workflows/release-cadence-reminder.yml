@@ -50,6 +50,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ISSUE_BODY: |
+            Fortnightly release train (prompt-03 Part D). Target: submitted within 7 days.
+
+            - [ ] Cut: merge/land everything riding this train (check pending proposals — consent copy?)
+            - [ ] Gates: full local verify green + CI green on main
+            - [ ] Archive: Xcode archive + upload to App Store Connect
+            - [ ] Metadata: verify subtitle/screenshots/What's New are current before submitting
+            - [ ] Submit for App Review
+            - [ ] After approval: spot-check live listing + app, update docs/handoff/, log in demand-log notes
+            - [ ] Close this issue with the build number it shipped
+
+            Two consecutive ≤1-week trains = Release Execution grade A.
         run: |
           existing=$(gh issue list --label release-train --state open --json number --jq 'length')
           if [[ "$existing" != "0" ]]; then
@@ -60,17 +72,4 @@ jobs:
           gh issue create \
             --title "Release train: cut → archive → submit ($(date -u +%Y-%m-%d))" \
             --label release-train \
-            --body "$(cat <<'BODY'
-Fortnightly release train (prompt-03 Part D). Target: submitted within 7 days.
-
-- [ ] Cut: merge/land everything riding this train (check pending proposals — consent copy?)
-- [ ] Gates: full local verify green + CI green on main
-- [ ] Archive: Xcode archive + upload to App Store Connect
-- [ ] Metadata: verify subtitle/screenshots/What's New are current before submitting
-- [ ] Submit for App Review
-- [ ] After approval: spot-check live listing + app, update docs/handoff/, log in demand-log notes
-- [ ] Close this issue with the build number it shipped
-
-Two consecutive ≤1-week trains = Release Execution grade A.
-BODY
-)"
+            --body "$ISSUE_BODY"
