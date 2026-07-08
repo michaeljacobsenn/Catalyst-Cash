@@ -777,7 +777,7 @@ export default function PageImport({
             onClick: () => fileRef.current?.click(),
           },
           {
-            icon: "📊",
+            icon: "📗",
             title: "Import Spreadsheet",
             sub: "Import your filled-in .xlsx or .csv template",
             onClick: () => csvRef.current?.click(),
