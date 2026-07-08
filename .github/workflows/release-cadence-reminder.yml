@@ -1,0 +1,76 @@
+name: Release cadence reminder
+
+# Prompt-03 Part D: the fortnightly "cut → archive → submit" release train.
+# Two consecutive ≤1-week cut→submit trains moves Release Execution to an A.
+#
+# Fires every second Monday (anchored to 2026-07-13, the first post-build-73
+# Monday) and opens a checklist issue unless one is already open. No secrets
+# required — uses the built-in GITHUB_TOKEN.
+#
+# Disable by setting repository variable RELEASE_CADENCE_REMINDER_DISABLED=true.
+# workflow_dispatch always fires regardless of the fortnight parity.
+
+on:
+  schedule:
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  remind:
+    if: github.event_name == 'workflow_dispatch' || vars.RELEASE_CADENCE_REMINDER_DISABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check fortnight parity
+        id: parity
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          anchor_epoch=$(date -u -d "2026-07-13" +%s)
+          today_epoch=$(date -u -d "$(date -u +%Y-%m-%d)" +%s)
+          days=$(( (today_epoch - anchor_epoch) / 86400 ))
+          if (( days >= 0 && days % 14 == 0 )); then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "due=false" >> "$GITHUB_OUTPUT"
+            echo "Off-cadence Monday (day $days since anchor); skipping."
+          fi
+
+      - name: Open release-train issue unless one is already open
+        if: steps.parity.outputs.due == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          existing=$(gh issue list --label release-train --state open --json number --jq 'length')
+          if [[ "$existing" != "0" ]]; then
+            echo "An open release-train issue already exists; not duplicating."
+            exit 0
+          fi
+          gh label create release-train --description "Fortnightly release train" --color 5319e7 --force
+          gh issue create \
+            --title "Release train: cut → archive → submit ($(date -u +%Y-%m-%d))" \
+            --label release-train \
+            --body "$(cat <<'BODY'
+Fortnightly release train (prompt-03 Part D). Target: submitted within 7 days.
+
+- [ ] Cut: merge/land everything riding this train (check pending proposals — consent copy?)
+- [ ] Gates: full local verify green + CI green on main
+- [ ] Archive: Xcode archive + upload to App Store Connect
+- [ ] Metadata: verify subtitle/screenshots/What's New are current before submitting
+- [ ] Submit for App Review
+- [ ] After approval: spot-check live listing + app, update docs/handoff/, log in demand-log notes
+- [ ] Close this issue with the build number it shipped
+
+Two consecutive ≤1-week trains = Release Execution grade A.
+BODY
+)"
