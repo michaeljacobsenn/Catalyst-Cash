@@ -8,7 +8,7 @@
  */
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-08.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-08.2";
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-08T20:18:39.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -269,7 +269,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CAPITAL_ONE",
     spendRequired: 4000,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-07-08",
     source: "https://www.capitalone.com/credit-cards/venture/",
     cardMatchers: [{ issuer: "Capital One", names: ["Venture Rewards", "Capital One Venture Rewards"] }],
     notes: "Public Capital One page showed 75,000 miles after $4,000 in 3 months. Verify before tracking.",
@@ -373,18 +373,18 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public Capital One page showed 150,000 miles after $30,000 in 3 months. Business-card eligibility applies.",
   },
   {
-    id: "bonus:capital-one-savor-200-500-90",
+    id: "bonus:capital-one-savor-250-500-90",
     issuer: "Capital One",
     cardName: "Savor Cash Rewards",
     title: "Savor cash bonus",
-    rewardAmount: 200,
+    rewardAmount: 250,
     rewardCurrency: "CASH",
     spendRequired: 500,
     spendWindowDays: 90,
-    verifiedAt: "2026-05-27",
+    verifiedAt: "2026-07-08",
     source: "https://www.capitalone.com/credit-cards/savor/",
     cardMatchers: [{ issuer: "Capital One", names: ["Savor Cash Rewards", "Capital One Savor Cash Rewards"] }],
-    notes: "Public Capital One page showed $200 after $500 in 3 months for eligible Savor primary account holders.",
+    notes: "Public Capital One page showed $250 after $500 in 3 months for eligible Savor primary account holders (raised from $200; re-verified 2026-07-08).",
   },
   {
     id: "bonus:capital-one-quicksilver-200-500-90",

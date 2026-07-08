@@ -1,5 +1,5 @@
 {
-  "version": "2026-07-08.1",
+  "version": "2026-07-08.2",
   "generatedAt": "2026-07-08T20:18:39.000Z",
   "reviewedAt": "2026-07-08T20:18:39.000Z",
   "schemaVersion": 2,
@@ -3233,7 +3233,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-08",
       "source": "https://www.capitalone.com/credit-cards/venture/",
       "cardMatchers": [
         {
@@ -3402,15 +3402,15 @@
       "notes": "Public Capital One page showed 150,000 miles after $30,000 in 3 months. Business-card eligibility applies."
     },
     {
-      "id": "bonus:capital-one-savor-200-500-90",
+      "id": "bonus:capital-one-savor-250-500-90",
       "issuer": "Capital One",
       "cardName": "Savor Cash Rewards",
       "title": "Savor Cash Bonus",
-      "rewardAmount": 200,
+      "rewardAmount": 250,
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-08",
       "source": "https://www.capitalone.com/credit-cards/savor/",
       "cardMatchers": [
         {
@@ -3421,7 +3421,7 @@
           ]
         }
       ],
-      "notes": "Public Capital One page showed $200 after $500 in 3 months for eligible Savor primary account holders."
+      "notes": "Public Capital One page showed $250 after $500 in 3 months for eligible Savor primary account holders (raised from $200; re-verified 2026-07-08)."
     },
     {
       "id": "bonus:capital-one-quicksilver-200-500-90",

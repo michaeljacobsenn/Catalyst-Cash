@@ -6,12 +6,15 @@
 - Added `instantOffer` support for granted-on-approval welcome offers (validator requires `spendRequired`/`spendWindowDays` of exactly 0; browse-only, not trackable) and added the Prime Visa $150 Amazon gift card on-approval offer as the first instant entry.
 - Added Citi Strata Premier welcome bonus: 60,000 ThankYou points after $4,000 in the first 3 months (`CITI_TYP`).
 - Added 10 merchant swatches: Vrbo, Hopper, Sun Country Airlines, Breeze Airways, Avelo Airlines (travel); Fanatics, GOAT, Carhartt (online shopping); AXS, Scheels (catch-all). Colors taken from official logo SVGs or published brand palettes.
+- MODIFY (catalog version `2026-07-08.2`): Capital One Savor cash bonus raised $200 -> $250 (same $500 / 3 months), per the live Capital One page; entry id renamed `bonus:capital-one-savor-200-500-90` -> `bonus:capital-one-savor-250-500-90`. Capital One Venture re-verified at 75,000 / $4,000 / 3 months (no change). Quicksilver's $200 amount confirmed but spend terms were not rendered on the public page; it stays on the manual re-check list with the Amex cash cards.
 
 Sources reviewed:
 
 - Chase Freedom Unlimited (verified 2026-07-08): https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited
 - Chase Freedom Flex (verified 2026-07-08): https://creditcards.chase.com/cash-back-credit-cards/freedom/flex
 - Capital One Venture X (verified 2026-07-08): https://www.capitalone.com/credit-cards/venture-x/
+- Capital One Venture (verified 2026-07-08): https://www.capitalone.com/credit-cards/venture/
+- Capital One Savor $250 offer (verified 2026-07-08): https://www.capitalone.com/credit-cards/savor/
 - Chase Ink Business Preferred (verified 2026-07-08): https://creditcards.chase.com/business-credit-cards/ink/business-preferred
 - Prime Visa gift-card offer (verified 2026-07-08, cross-checked on amazon.com offer-details page): https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards
 - Citi Strata Premier landing page (verified 2026-07-08): https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html
