@@ -14,6 +14,7 @@
   import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "./renewalSchedule";
   import { findSavingsGoalAccount, getSavingsGoalMode, resolveGoalCurrentAmount } from "./savingsGoalModel.js";
   import { getOnboardingPromptLines } from "./onboarding/intents.js";
+  import { buildIdleCashYieldOpportunity } from "./idleCashOpportunity.js";
 
 /**
  * Build the weekly snapshot message string for the AI.
@@ -255,6 +256,27 @@ export function buildSnapshotMessage({
     headerLines.push(`Savings Override Active: use $${fmt(savingsTotalUsed)} for this audit even though linked savings/vault currently totals $${fmt(linkedSavingsTotal)}.`);
   }
   const rawBankAccounts = Array.isArray(bankAccounts) ? bankAccounts : [];
+  const cashAccountsForYield = linkedCashAccounts.map((account) => {
+    const identity = String(account?._plaidAccountId || account?.id || "");
+    const matching = rawBankAccounts.find((candidate) => {
+      const candidateIdentity = String(candidate?._plaidAccountId || candidate?.id || "");
+      return identity && candidateIdentity === identity;
+    });
+    return {
+      ...(matching || {}),
+      ...account,
+      apy: account?.apy ?? matching?.apy,
+    };
+  });
+  const idleCashOpportunity = buildIdleCashYieldOpportunity({
+    accounts: cashAccountsForYield,
+    referenceDate: snapshotDate,
+  });
+  if (idleCashOpportunity) {
+    headerLines.push(
+      `Idle Cash Yield Context: Potential only; ${idleCashOpportunity.accountCount} tracked cash account${idleCashOpportunity.accountCount === 1 ? "" : "s"} could earn ~$${Math.round(idleCashOpportunity.annualDeltaCents / 100).toLocaleString("en-US")}/yr at a current listed ${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY rate (as of ${idleCashOpportunity.asOf}). Do not count as found money or realized savings.`
+    );
+  }
   const cashAccountPromptAlias = (account) => {
     if (!account) return "unlinked account";
     const accountType = String(account?.accountType || "account").toLowerCase();

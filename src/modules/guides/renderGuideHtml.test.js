@@ -31,7 +31,7 @@ describe("renderGuideHtml", () => {
     expect(html).not.toContain("$12.99");
     expect(html).not.toContain("$119.99");
     expect(html).not.toContain("$249.99");
-    expect(html).toContain("Catalyst AI CFO-grade planning");
+    expect(html).toContain("Catalyst AI advanced planning");
     expect(html).toContain("500-entry audit archive");
     expect(html).toContain("Tools by job, not by tab");
   });

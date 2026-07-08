@@ -1,17 +1,31 @@
 import type { Renewal } from "../../types/index.js";
+import { buildIdleCashYieldOpportunity } from "../idleCashOpportunity.js";
 import { buildDetectedSubscriptionDraft } from "../tabs/renewals/detectedSubscriptionDraft";
 import { buildNewRenewal } from "../tabs/renewals/helpers";
+
+const buildIdleCashYieldOpportunityForModel = buildIdleCashYieldOpportunity as (input?: {
+  accounts?: unknown[];
+  referenceDate?: string;
+}) => {
+  id: string;
+  annualDeltaCents: number;
+  benchmarkApy: number;
+  asOf: string;
+} | null;
 
 export type PotentialOpportunitySourceType =
   | "missed_rewards"
   | "welcome_bonus"
   | "detected_subscription"
+  | "bnpl_installment"
+  | "idle_cash"
   | "renewal_savings";
 
 export type PotentialOpportunityAction =
   | "review_best_card"
   | "review_bonus_plan"
   | "track_subscription"
+  | "review_idle_cash"
   | "review_renewal_savings"
   | "unlock_detection";
 
@@ -84,6 +98,11 @@ export interface DetectedSubscriptionPotentialInput {
   evidenceLevel?: string | null;
   confidence?: string | number | null;
   nextDue?: string | null;
+  expectedEndDate?: string | null;
+  totalInstallmentCount?: number | string | null;
+  completedInstallmentCount?: number | string | null;
+  remainingInstallmentCount?: number | string | null;
+  remainingAmountCents?: number | string | null;
 }
 
 export interface RenewalSavingsPotentialInput {
@@ -94,11 +113,17 @@ export interface RenewalSavingsPotentialInput {
   annualDeltaCents?: number | string | null;
 }
 
+export interface IdleCashPotentialInput {
+  accounts?: unknown[] | null;
+  referenceDate?: string | null;
+}
+
 export interface BuildPotentialOpportunitiesInput {
   missedRewards?: MissedRewardsPotentialInput | null;
   signupBonusProgress?: WelcomeBonusPotentialInput[] | null;
   detectedSubscriptions?: DetectedSubscriptionPotentialInput[] | null;
   renewalSavingsOpportunities?: RenewalSavingsPotentialInput[] | null;
+  idleCash?: IdleCashPotentialInput | null;
   isPro?: boolean;
   excludeDemo?: boolean;
   maxItems?: number;
@@ -149,11 +174,25 @@ function detectedName(suggestion: DetectedSubscriptionPotentialInput) {
 
 function broadDetectedCategory(suggestion: DetectedSubscriptionPotentialInput) {
   const value = cleanLabel(suggestion.broadCategory || suggestion.category, "recurring").toLowerCase();
+  if (["bnpl", "installment", "installments"].includes(value)) return "installment";
   if (["subs", "subscriptions", "services"].includes(value)) return "subscriptions";
   if (["housing", "telecom", "utilities", "bills"].includes(value)) return "bills";
   if (["transport", "transportation"].includes(value)) return "transportation";
   if (["medical", "health"].includes(value)) return "health";
   return value;
+}
+
+function annualAmountBucketLabel(cents: number) {
+  if (cents < 2500) return "under $25/yr";
+  if (cents < 5000) return "$25-$50/yr";
+  if (cents < 10000) return "$50-$100/yr";
+  if (cents < 25000) return "$100-$250/yr";
+  if (cents < 50000) return "$250-$500/yr";
+  return "$500+/yr";
+}
+
+function roundedDollar(cents: number) {
+  return Math.max(0, Math.round(cents / 100)).toLocaleString("en-US");
 }
 
 function amountBucketLabel(suggestion: DetectedSubscriptionPotentialInput) {
@@ -239,6 +278,26 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
       for (const suggestion of detectedSubscriptions.slice(0, 2)) {
         const name = detectedName(suggestion);
         const possibleAnnual = String(suggestion.evidenceLevel || "").toLowerCase() === "possible_annual";
+        const probableBnpl = String(suggestion.evidenceLevel || "").toLowerCase() === "probable_bnpl";
+        if (probableBnpl) {
+          const remainingCount = cleanCount(suggestion.remainingInstallmentCount);
+          const totalCount = cleanCount(suggestion.totalInstallmentCount) || 4;
+          const completedCount = cleanCount(suggestion.completedInstallmentCount) || Math.max(0, totalCount - remainingCount);
+          const remainingCents = cleanCents(suggestion.remainingAmountCents) || detectedAmountCents(suggestion) * remainingCount;
+          if (remainingCount > 0 && remainingCents > 0) {
+            items.push({
+              id: `bnpl-installment:${suggestion.id || name}`,
+              sourceType: "bnpl_installment",
+              title: `Track BNPL installments: ${name}`,
+              detail: `${completedCount} of ${totalCount} installments recorded; ${remainingCount} left, $${roundedDollar(remainingCents)} remaining${suggestion.expectedEndDate ? ` through ${suggestion.expectedEndDate}` : ""}. Potential only; not counted yet.`,
+              actionLabel: "Track installments",
+              action: "track_subscription",
+              amountCents: remainingCents,
+              ...(suggestion.id ? { suggestionId: suggestion.id } : {}),
+            });
+          }
+          continue;
+        }
         items.push({
           id: `detected-subscription:${suggestion.id || name}`,
           sourceType: "detected_subscription",
@@ -260,6 +319,35 @@ export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesIn
         sourceType: "detected_subscription",
         title: `${visibleCount} ${broadDetectedCategory(first)} charge${visibleCount === 1 ? "" : "s"} spotted`,
         detail: `${amountBucketLabel(first)} potential bucket; exact merchant, amount, cadence, and tracking stay gated until Pro.`,
+        actionLabel: "Unlock detection",
+        action: "unlock_detection",
+        restricted: true,
+      });
+    }
+  }
+
+  const idleCashReferenceDate = input.idleCash?.referenceDate || undefined;
+  const idleCashOpportunity = buildIdleCashYieldOpportunityForModel({
+    accounts: input.idleCash?.accounts || [],
+    ...(idleCashReferenceDate ? { referenceDate: idleCashReferenceDate } : {}),
+  });
+  if (idleCashOpportunity) {
+    if (input.isPro) {
+      items.push({
+        id: idleCashOpportunity.id,
+        sourceType: "idle_cash",
+        title: "Idle cash yield to review",
+        detail: `Idle cash could earn ~$${roundedDollar(idleCashOpportunity.annualDeltaCents)}/yr at current listed rates (${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY as of ${idleCashOpportunity.asOf}); potential only, not counted yet.`,
+        actionLabel: "Review cash accounts",
+        action: "review_idle_cash",
+        amountCents: idleCashOpportunity.annualDeltaCents,
+      });
+    } else {
+      items.push({
+        id: "idle-cash-yield:restricted",
+        sourceType: "idle_cash",
+        title: "Cash yield opportunity spotted",
+        detail: `${annualAmountBucketLabel(idleCashOpportunity.annualDeltaCents)} potential bucket; exact account, amount, and listed rate stay gated until Pro.`,
         actionLabel: "Unlock detection",
         action: "unlock_detection",
         restricted: true,

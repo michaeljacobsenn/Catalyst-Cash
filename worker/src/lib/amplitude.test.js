@@ -147,7 +147,7 @@ describe("forwardToAmplitude", () => {
     const scheduled = forwardToAmplitude(
       { AMPLITUDE_API_KEY: "k" },
       ctx,
-      { event: "paywall_view", type: "funnel", deviceId: "d", context: { environment: "production", is_internal: false } }
+      { event: "paywall_viewed", type: "funnel", deviceId: "d", context: { environment: "production", is_internal: false } }
     );
     expect(scheduled).toBe(true);
     expect(ctx.waitUntil).toHaveBeenCalledTimes(1);

@@ -5,7 +5,7 @@ import {
   trackPotentialOpportunitiesViewed,
   trackPotentialOpportunityCtaTapped,
 } from "../funnelAnalytics.js";
-import { ArrowRight, BadgePercent, Gift, Lock, Repeat, RotateCw, Trash2, TrendingDown, X } from "../icons";
+import { ArrowRight, BadgePercent, Banknote, Gift, Lock, Repeat, RotateCw, Trash2, TrendingDown, X } from "../icons";
 import { maskCurrencyText } from "../privacyDisplay.js";
 import type { PotentialOpportunityItem, PotentialOpportunitySourceType } from "./model.js";
 
@@ -41,6 +41,7 @@ function formatPotentialAmount(cents?: number | null, privacyMode = false) {
 function iconForSource(sourceType: PotentialOpportunitySourceType) {
   if (sourceType === "missed_rewards") return BadgePercent;
   if (sourceType === "welcome_bonus") return Gift;
+  if (sourceType === "idle_cash") return Banknote;
   if (sourceType === "renewal_savings") return TrendingDown;
   return Repeat;
 }

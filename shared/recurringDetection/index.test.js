@@ -85,6 +85,39 @@ describe("recurringDetection", () => {
     });
   });
 
+  it("detects branded biweekly pay-in-4 installments as probable BNPL", () => {
+    const [candidate] = detectRecurringCharges([
+      tx("affirm-1", "Affirm Pay in 4", "2026-01-01", 50),
+      tx("affirm-2", "Affirm Pay in 4", "2026-01-15", 50),
+    ]);
+
+    expect(candidate).toMatchObject({
+      cadence: "biweekly",
+      evidenceLevel: "probable_bnpl",
+      category: "bnpl",
+      broadCategory: "installments",
+      cycleAmountCents: 5000,
+      totalInstallmentCount: 4,
+      completedInstallmentCount: 2,
+      remainingInstallmentCount: 2,
+      remainingAmountCents: 10000,
+      expectedEndDate: "2026-02-12",
+    });
+  });
+
+  it("does not mark ordinary biweekly subscriptions as BNPL", () => {
+    const [candidate] = detectRecurringCharges([
+      tx("fit-1", "Fitness Coaching", "2026-01-02", 75),
+      tx("fit-2", "Fitness Coaching", "2026-01-16", 75),
+      tx("fit-3", "Fitness Coaching", "2026-01-30", 75),
+    ]);
+
+    expect(candidate).toMatchObject({
+      cadence: "biweekly",
+      evidenceLevel: "confirmed_recurring",
+    });
+  });
+
   it("only emits possible annual candidates when explicitly requested", () => {
     const transactions = [tx("a", "Costco Annual Membership", "2026-05-20", 120)];
 

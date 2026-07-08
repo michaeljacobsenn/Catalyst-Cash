@@ -303,7 +303,9 @@ export default function RewardOffersPanel({
   useEffect(() => {
     if (!showOfferForm) return undefined;
     const handle = window.setTimeout(() => {
-      formRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (typeof formRef.current?.scrollIntoView === "function") {
+        formRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
     }, 60);
     return () => window.clearTimeout(handle);
   }, [showOfferForm]);

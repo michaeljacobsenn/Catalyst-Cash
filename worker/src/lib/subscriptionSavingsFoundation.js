@@ -825,6 +825,7 @@ function normalizeTransaction(transaction, options = {}) {
 
 function normalizeClientSubscription(candidate) {
   if (!isPlainObject(candidate)) return null;
+  if (String(candidate.evidenceLevel || "").toLowerCase() === "probable_bnpl") return null;
   const providerName = cleanMerchantDisplayName(
     candidate.providerName ||
       candidate.merchantName ||
@@ -1192,6 +1193,7 @@ function detectRecurringFromTransactions(transactions = []) {
   }
   return detectRecurringCharges(detectorTransactions, { minAmountCents: 200, includePossibleAnnual: false })
     .map((candidate) => {
+      if (candidate.evidenceLevel === "probable_bnpl") return null;
       const latestTransaction = transactionById.get(String(candidate.transactionIds?.[candidate.transactionIds.length - 1] || ""));
       const stackInfo = latestTransaction?._subscriptionSavingsStackInfo || stackInfoForLabel(candidate.displayName || candidate.providerName);
       const providerName = stackInfo?.childName || candidate.displayName || candidate.providerName || "Recurring charge";
@@ -1218,7 +1220,8 @@ function detectRecurringFromTransactions(transactions = []) {
         stackChildStatus: stackInfo?.childStatus || null,
         stackReviewRequired: Boolean(stackInfo?.reviewRequired),
       };
-    });
+    })
+    .filter(Boolean);
 }
 
 function detectRecurringFromManualRenewals(renewals = []) {

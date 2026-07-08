@@ -6,6 +6,7 @@ const NOISE_PATTERN = /(?:\b(?:atm|cash app|venmo|zelle|paypal transfer|ach tran
 const ONE_TIME_PATTERN = /(?:\b(?:one[-\s]?time|single\s+(?:purchase|charge|use)|credit\s+pack|token\s+pack|top[-\s]?up|reload|gift\s+card|event\s+ticket|order\s+#?\d{3,}|receipt\s+#?\d{3,}|usage[-\s]?based|pay[-\s]?as[-\s]?you[-\s]?go|overage|ticketmaster|stubhub|eventbrite|airbnb|vrbo|hotel|resort|airlines?|flight|lyft|uber trip|tax payment|irs|tuition|school fee|medical procedure|urgent care|moving|u-haul|home depot|lowe'?s|best buy|apple store)\b)/i;
 const STREAMING_PATTERN = /(?:netflix|hulu|disney\+?|spotify|youtube|paramount|peacock|max\b|hbo|apple\.com\/bill|apple services|amazon prime|audible|siriusxm|pandora|tidal|patreon|substack|notion|dropbox|icloud|google one|microsoft 365|adobe|canva|github|openai|claude|anthropic|chatgpt|gemini)/i;
 const ANNUAL_PATTERN = /(?:annual|yearly|renewal|membership|domain|registration|insurance premium|property tax|hoa|prime membership|costco membership|sam'?s club)/i;
+const BNPL_PATTERN = /(?:\b(?:affirm|klarna|afterpay|sezzle)\b|paypal\s*(?:pay[-\s]?in[-\s]?4|pay[-\s]?in[-\s]?four|payin4))/i;
 
 const CADENCE_RANGES = [
   { cadence: "weekly", interval: "week", min: 5, max: 9, maxSpread: 3, monthlyMultiplier: 52 / 12, annualMultiplier: 52 },
@@ -47,6 +48,12 @@ function addCadenceDate(date, cadence, daysFallback) {
   } else {
     next.setUTCDate(next.getUTCDate() + Math.round(daysFallback || 30));
   }
+  return dateKey(next);
+}
+
+function addDaysDate(date, days) {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + Math.round(days || 0));
   return dateKey(next);
 }
 
@@ -244,6 +251,16 @@ function amountFields(cycleAmountCents, cadence) {
   };
 }
 
+function shouldPreferRenewalDayLanes(entries) {
+  if (entries.length < 4 || entries.length % 2 !== 0) return false;
+  const monthCounts = new Map();
+  for (const entry of entries) {
+    const key = entry.dateKey.slice(0, 7);
+    monthCounts.set(key, (monthCounts.get(key) || 0) + 1);
+  }
+  return monthCounts.size >= 2 && Array.from(monthCounts.values()).every((count) => count === 2);
+}
+
 function buildCandidate({ entries, cadence, merchantKey, laneKey, evidenceLevel = "confirmed_recurring", amountStabilityLabel = "stable" }) {
   const sorted = entries.slice().sort((a, b) => a.date - b.date || a.id.localeCompare(b.id));
   const latest = sorted[sorted.length - 1];
@@ -277,6 +294,56 @@ function buildCandidate({ entries, cadence, merchantKey, laneKey, evidenceLevel 
     paymentInstrumentType: latest.paymentInstrumentType,
     transactionIds: sorted.map((entry) => entry.id),
     source: "deterministic_recurring_detector",
+  };
+}
+
+function bnplInstallmentCandidate(entries, merchantKey, laneKey) {
+  const sorted = entries.slice().sort((a, b) => a.date - b.date || a.id.localeCompare(b.id));
+  if (sorted.length < 2 || sorted.length >= 4) return null;
+  if (!sorted.some((entry) => BNPL_PATTERN.test(entry.label))) return null;
+  const cadence = cadenceFor(sorted);
+  if (!cadence || cadence.cadence !== "biweekly") return null;
+  const stability = amountStability(sorted);
+  if (!stability.stable) return null;
+  const latest = sorted[sorted.length - 1];
+  const totalInstallmentCount = 4;
+  const completedInstallmentCount = sorted.length;
+  const remainingInstallmentCount = Math.max(0, totalInstallmentCount - completedInstallmentCount);
+  if (remainingInstallmentCount <= 0) return null;
+  const expectedEndDate = addDaysDate(sorted[0].date, cadence.averageGapDays * (totalInstallmentCount - 1));
+  const remainingAmountCents = Math.round(stability.center * remainingInstallmentCount);
+  const idSeed = `${merchantKey}:${laneKey}:probable_bnpl:${Math.round(stability.center)}:${sorted[0].dateKey}`;
+  return {
+    id: `rec_${hashString(idSeed)}`,
+    merchantKey,
+    displayName: latest.label,
+    providerName: latest.label,
+    cadence: "biweekly",
+    interval: "week",
+    intervalUnit: "weeks",
+    cycleAmountCents: Math.round(stability.center),
+    monthlyAmountCents: Math.round(stability.center * (26 / 12)),
+    annualAmountCents: Math.round(stability.center * 26),
+    currency: "USD",
+    nextDue: addCadenceDate(latest.date, "biweekly", cadence.averageGapDays),
+    expectedEndDate,
+    lastSeenAt: latest.dateKey,
+    occurrenceCount: sorted.length,
+    evidenceLevel: "probable_bnpl",
+    confidence: "medium",
+    amountStability: "stable",
+    category: "bnpl",
+    broadCategory: "installments",
+    amountBucketLabel: toAmountBucketLabel(remainingAmountCents),
+    paymentAccountId: latest.accountId,
+    paymentAccountName: latest.accountName,
+    paymentInstrumentType: latest.paymentInstrumentType,
+    transactionIds: sorted.map((entry) => entry.id),
+    source: "deterministic_recurring_detector",
+    totalInstallmentCount,
+    completedInstallmentCount,
+    remainingInstallmentCount,
+    remainingAmountCents,
   };
 }
 
@@ -331,9 +398,28 @@ export function detectRecurringCharges(transactions = [], options = {}) {
   const candidates = [];
   for (const [merchantKey, entries] of groups.entries()) {
     if (entries.length >= 2) {
+      const directCadence = cadenceFor(entries);
+      const bnplBranded = entries.some((entry) => BNPL_PATTERN.test(entry.label));
+      if (directCadence && (directCadence.cadence === "weekly" || directCadence.cadence === "biweekly") && (bnplBranded || !shouldPreferRenewalDayLanes(entries))) {
+        if (bnplBranded) {
+          const bnplCandidate = bnplInstallmentCandidate(entries, merchantKey, "installments");
+          if (bnplCandidate) candidates.push(bnplCandidate);
+          continue;
+        }
+        const stability = amountStability(entries);
+        if (stability.stable) {
+          candidates.push(buildCandidate({ entries, cadence: directCadence, merchantKey, laneKey: "cadence" }));
+          continue;
+        }
+      }
       const lanes = splitRenewalDayLanes(entries);
       for (const lane of lanes) {
         if (lane.entries.length < 2) continue;
+        if (lane.entries.some((entry) => BNPL_PATTERN.test(entry.label))) {
+          const bnplCandidate = bnplInstallmentCandidate(lane.entries, merchantKey, lane.key);
+          if (bnplCandidate) candidates.push(bnplCandidate);
+          continue;
+        }
         const cadence = cadenceFor(lane.entries);
         if (!cadence) continue;
         const stability = amountStability(lane.entries);
@@ -403,6 +489,11 @@ export function toRecurringTransportCandidate(candidate = {}) {
     category: candidate.category,
     broadCategory: candidate.broadCategory,
     amountBucketLabel: candidate.amountBucketLabel || toAmountBucketLabel(amounts.monthlyAmountCents),
+    expectedEndDate: candidate.expectedEndDate,
+    totalInstallmentCount: candidate.totalInstallmentCount,
+    completedInstallmentCount: candidate.completedInstallmentCount,
+    remainingInstallmentCount: candidate.remainingInstallmentCount,
+    remainingAmountCents: candidate.remainingAmountCents,
     ...amounts,
   };
 }

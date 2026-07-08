@@ -215,6 +215,31 @@ describe("subscription savings foundation", () => {
     expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
   });
 
+  it("does not count BNPL installment lanes as subscription-savings spend", () => {
+    const section = runSubscriptionSavingsEngineV1(
+      {
+        transactions: [
+          { transaction_id: "affirm-1", date: "2026-01-01", amount: 50, name: "Affirm Pay in 4" },
+          { transaction_id: "affirm-2", date: "2026-01-15", amount: 50, name: "Affirm Pay in 4" },
+        ],
+        clientDetectedSubscriptions: [
+          {
+            id: "bnpl-client",
+            name: "Affirm Pay in 4",
+            evidenceLevel: "probable_bnpl",
+            cycleAmountCents: 5000,
+            monthlyAmountCents: 10833,
+          },
+        ],
+      },
+      { enabled: true }
+    );
+
+    expect(section.status).toBe("unavailable");
+    expect(section.items).toEqual([]);
+    expect(section.totals.monthlyKnownSpend).toBe(0);
+  });
+
   it("runs from config only when engine, detector, rules, and kill switch state allow it", () => {
     const config = buildSubscriptionSavingsConfig({
       SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({

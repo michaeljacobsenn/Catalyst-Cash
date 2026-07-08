@@ -203,17 +203,24 @@ export function usePotentialOpportunities({ isPro = false } = {}) {
   }, [current, demoExcluded, renewals]);
 
   const result = useMemo(
-    () => buildPotentialOpportunities({
-      ...(rewardContext?.missedRewards ? { missedRewards: rewardContext.missedRewards } : {}),
-      ...(rewardContext?.signupBonusProgress ? { signupBonusProgress: rewardContext.signupBonusProgress } : {}),
-      detectedSubscriptions,
-      renewalSavingsOpportunities,
-      isPro,
-      excludeDemo: demoExcluded,
-      dismissedIds,
-      suppressedIds,
-    }),
-    [demoExcluded, detectedSubscriptions, dismissedIds, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress, suppressedIds]
+    () => {
+      const idleCashReferenceDate = current?.date || current?.form?.date || "";
+      return buildPotentialOpportunities({
+        ...(rewardContext?.missedRewards ? { missedRewards: rewardContext.missedRewards } : {}),
+        ...(rewardContext?.signupBonusProgress ? { signupBonusProgress: rewardContext.signupBonusProgress } : {}),
+        detectedSubscriptions,
+        renewalSavingsOpportunities,
+        idleCash: {
+          accounts: bankAccounts,
+          ...(idleCashReferenceDate ? { referenceDate: idleCashReferenceDate } : {}),
+        },
+        isPro,
+        excludeDemo: demoExcluded,
+        dismissedIds,
+        suppressedIds,
+      });
+    },
+    [bankAccounts, current?.date, current?.form?.date, demoExcluded, detectedSubscriptions, dismissedIds, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress, suppressedIds]
   );
 
   const getDetectedSubscriptionDraft = useCallback(

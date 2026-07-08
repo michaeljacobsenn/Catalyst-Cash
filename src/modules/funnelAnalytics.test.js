@@ -237,7 +237,7 @@ describe("funnelAnalytics", () => {
       await trackFunnel("setup_started");
       await trackSupportEvent("restore_failed", { reason: "corrupt" });
       await trackPlaidTelemetry("plaid_link_started", { tier: "free" });
-      await trackInteraction("paywall_view", { layoutVariant: "feature_led" });
+      await trackInteraction("paywall_viewed", { layoutVariant: "feature_led" });
 
       expect(fetchMock).not.toHaveBeenCalled();
       const events = await getFunnelEvents();
@@ -298,7 +298,7 @@ describe("funnelAnalytics", () => {
         "free_gate_hit",
         "freshness_badge_tapped",
         "notification_tapped",
-        "paywall_view",
+        "paywall_viewed",
         "plan_card_cta_tapped",
         "plan_card_viewed",
         "potential_opportunities_viewed",
@@ -412,11 +412,11 @@ describe("funnelAnalytics", () => {
       const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
       vi.stubGlobal("fetch", fetchMock);
 
-      await expect(trackInteraction("paywall_view", { layoutVariant: "feature_led" })).resolves.toBe(true);
+      await expect(trackInteraction("paywall_viewed", { layoutVariant: "feature_led" })).resolves.toBe(true);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const request = JSON.parse(fetchMock.mock.calls[0][1].body);
       expect(request).toMatchObject({
-        event: "paywall_view",
+        event: "paywall_viewed",
         type: "funnel",
         telemetry: {
           environment: "production",
@@ -479,7 +479,7 @@ describe("funnelAnalytics", () => {
 
       const paywallPayload = JSON.parse(fetchMock.mock.calls[1][1].body);
       expect(paywallPayload).toMatchObject({
-        event: "paywall_view",
+        event: "paywall_viewed",
         context: {
           gate: "reward_offer",
           tier: "free",
@@ -591,7 +591,7 @@ describe("funnelAnalytics", () => {
         build: "999",
         is_internal: true,
       });
-      await expect(trackInteraction("paywall_view", { layoutVariant: "proof_led" })).resolves.toBe(true);
+      await expect(trackInteraction("paywall_viewed", { layoutVariant: "proof_led" })).resolves.toBe(true);
 
       const request = JSON.parse(fetchMock.mock.calls[0][1].body);
       expect(request.telemetry).toEqual({

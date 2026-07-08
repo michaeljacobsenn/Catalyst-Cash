@@ -246,6 +246,26 @@ describe("subscription auto-detection", () => {
     expect(candidates).toHaveLength(0);
   });
 
+  it("surfaces BNPL installments with fixed pay-in-4 metadata", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("affirm-1", "2026-01-01", { description: "AFFIRM PAY IN 4", amount: 50 }),
+        chatGptTxn("affirm-2", "2026-01-15", { description: "AFFIRM PAY IN 4", amount: 50 }),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      evidenceLevel: "probable_bnpl",
+      totalInstallmentCount: 4,
+      completedInstallmentCount: 2,
+      remainingInstallmentCount: 2,
+      remainingAmountCents: 10000,
+      expectedEndDate: "2026-02-12",
+    });
+  });
+
   it("does not drop clear recurring merchants just because the descriptor says payment", () => {
     const candidates = buildDetectedSubscriptionCandidates({
       txns: [

@@ -12,7 +12,7 @@ const FUNNEL_STAGE_ORDER = [
   "setup_started",
   "setup_completed",
   "first_audit_completed",
-  "paywall_view",
+  "paywall_viewed",
   "trial_started",
   "converted",
 ];
@@ -57,6 +57,7 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "plaid_cost_summary_joined_to_conversion",
   "subscription_renewed",
   "paywall_view",
+  "paywall_viewed",
   "free_gate_hit",
   "demo_loaded",
   "demo_exited",

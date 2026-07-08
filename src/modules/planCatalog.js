@@ -39,7 +39,7 @@ export const PLAN_DISPLAY = {
   pro: {
     audits: `${PRO_MONTHLY_AUDIT_CAP} audits per month`,
     chats: `${PRO_DAILY_CHAT_CAP} AskAI per day`,
-    models: "Catalyst AI CFO-grade planning",
+    models: "Catalyst AI advanced planning",
     plaid: `Up to ${INSTITUTION_LIMITS.pro} Plaid institutions`,
     history: "Full audit archive",
   },
@@ -52,7 +52,7 @@ export const PROMO_FACTS = {
   plaid: PLAN_DISPLAY.pro.plaid,
   ledger: "full ledger",
   rewards: "full card ranking",
-  models: "CFO-grade planning",
+  models: "advanced planning",
   renewals: "auto-detect + AI scripts",
 };
 

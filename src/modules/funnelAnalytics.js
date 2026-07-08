@@ -173,7 +173,7 @@ export const PLAID_TELEMETRY_CONTEXT_KEYS = new Set([
 ]);
 
 export const VALID_INTERACTION_EVENTS = new Set([
-  "paywall_view",
+  "paywall_viewed",
   "free_gate_hit",
   "demo_loaded",
   "demo_exited",
@@ -684,7 +684,7 @@ export function trackFirstRewardOfferCreated(context = {}) {
 
 export async function trackPaywallView(layoutVariant = "feature_led", context = {}) {
   const gateAttribution = await getRecentGateAttribution();
-  return trackInteraction("paywall_view", {
+  return trackInteraction("paywall_viewed", {
     ...context,
     ...gateAttribution,
     intentOrderApplied: context.intentOrderApplied === true,

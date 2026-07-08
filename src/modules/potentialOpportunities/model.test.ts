@@ -12,6 +12,7 @@ describe("potential opportunities model", () => {
       signupBonusProgress: [{ rewardValue: 300, remainingSpend: 900, daysLeft: 20, status: "active" }],
       detectedSubscriptions: [{ id: "sub-1", name: "Streaming", amount: 19.99 }],
       renewalSavingsOpportunities: [{ id: "ren-1", name: "Music", cadence: "monthly", annualDeltaCents: 12000 }],
+      idleCash: { referenceDate: "2026-07-08", accounts: [{ id: "cash-1", accountType: "savings", balance: 5000, apy: 0.4 }] },
       isPro: true,
     });
     const realized = buildValueProof({ period: "ytd", referenceDate: "2026-06-22" });
@@ -207,6 +208,104 @@ describe("potential opportunities model", () => {
       action: "track_subscription",
       amountCents: 12000,
     });
+  });
+
+  it("surfaces BNPL installments as remaining-payments potential for Pro", () => {
+    const potential = buildPotentialOpportunities({
+      detectedSubscriptions: [{
+        id: "bnpl-1",
+        name: "Affirm Pay in 4",
+        cycleAmountCents: 5000,
+        monthlyAmountCents: 10833,
+        evidenceLevel: "probable_bnpl",
+        totalInstallmentCount: 4,
+        completedInstallmentCount: 2,
+        remainingInstallmentCount: 2,
+        remainingAmountCents: 10000,
+        expectedEndDate: "2026-02-12",
+        broadCategory: "installments",
+      }],
+      isPro: true,
+    });
+
+    expect(potential.items[0]).toMatchObject({
+      id: "bnpl-installment:bnpl-1",
+      sourceType: "bnpl_installment",
+      title: "Track BNPL installments: Affirm Pay in 4",
+      detail: "2 of 4 installments recorded; 2 left, $100 remaining through 2026-02-12. Potential only; not counted yet.",
+      amountCents: 10000,
+      action: "track_subscription",
+    });
+  });
+
+  it("surfaces idle cash yield without counting it as realized proof", () => {
+    const potential = buildPotentialOpportunities({
+      idleCash: {
+        referenceDate: "2026-07-08",
+        accounts: [{ id: "savings-1", accountType: "savings", balance: 10000, apy: 0.4 }],
+      },
+      isPro: true,
+    });
+
+    expect(potential.items[0]).toMatchObject({
+      id: "idle-cash-yield",
+      sourceType: "idle_cash",
+      title: "Idle cash yield to review",
+      detail: "Idle cash could earn ~$300/yr at current listed rates (3.40% APY as of 2026-07-08); potential only, not counted yet.",
+      amountCents: 30000,
+      action: "review_idle_cash",
+    });
+
+    const realized = buildValueProof({ period: "ytd", referenceDate: "2026-07-08" });
+    expect(realized.totalFoundCents).toBe(0);
+    expect(qualifiesFoundMoneyProof({ display: realized, loading: false, shouldDisplay: true, minDisplayCents: 500 }, getPaywallConfig().proofThresholds)).toBe(false);
+  });
+
+  it("fails idle-cash yield closed for stale rates and below-threshold deltas", () => {
+    const stale = buildPotentialOpportunities({
+      idleCash: {
+        referenceDate: "2026-09-01",
+        accounts: [{ id: "savings-1", accountType: "savings", balance: 10000, apy: 0.4 }],
+      },
+      isPro: true,
+    });
+    expect(stale.items.map((item) => item.sourceType)).not.toContain("idle_cash");
+
+    const belowThreshold = buildPotentialOpportunities({
+      idleCash: {
+        referenceDate: "2026-07-08",
+        accounts: [{ id: "savings-1", accountType: "savings", balance: 960, apy: 0.9 }],
+      },
+      isPro: true,
+    });
+    expect(belowThreshold.items.map((item) => item.sourceType)).not.toContain("idle_cash");
+
+    const atThreshold = buildPotentialOpportunities({
+      idleCash: {
+        referenceDate: "2026-07-08",
+        accounts: [{ id: "savings-1", accountType: "savings", balance: 1000, apy: 0.9 }],
+      },
+      isPro: true,
+    });
+    expect(atThreshold.items[0]).toMatchObject({ sourceType: "idle_cash", amountCents: 2500 });
+  });
+
+  it("redacts idle-cash details for free users", () => {
+    const potential = buildPotentialOpportunities({
+      idleCash: {
+        referenceDate: "2026-07-08",
+        accounts: [{ id: "savings-1", accountType: "savings", balance: 10000, apy: 0.4 }],
+      },
+      isPro: false,
+    });
+
+    expect(potential.items[0]).toMatchObject({
+      sourceType: "idle_cash",
+      title: "Cash yield opportunity spotted",
+      detail: "$250-$500/yr potential bucket; exact account, amount, and listed rate stay gated until Pro.",
+      restricted: true,
+    });
+    expect(potential.items[0].amountCents).toBeUndefined();
   });
 
   it("uses the existing renewal draft shape for detected subscription CTAs", () => {

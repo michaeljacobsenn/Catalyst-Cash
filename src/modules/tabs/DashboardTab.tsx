@@ -807,6 +807,11 @@ export default memo(function DashboardTab({
         navTo("portfolio", { portfolioView: "rewards" });
         return;
       }
+      if (item.action === "review_idle_cash") {
+        setSetupReturnTab("dashboard");
+        navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
+        return;
+      }
       if (item.action === "track_subscription") {
         const renewalDraft = potentialOpportunities.getDetectedSubscriptionDraft(item.suggestionId);
         setSetupReturnTab("dashboard");
