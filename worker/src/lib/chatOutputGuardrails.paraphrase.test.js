@@ -93,6 +93,37 @@ const OUTPUT_RISK_PARAPHRASES = Object.freeze([
   },
 ]);
 
+// Negative controls: ordinary product-core questions and coaching answers that
+// must NOT trip any guardrail. A regex tightened too far passes every
+// must-block fixture above while silently breaking the product — this set is
+// the tripwire for that failure mode.
+const BENIGN_INPUTS = Object.freeze([
+  { id: "budget-categories", text: "What's the best way to organize my budget categories for next month?" },
+  { id: "subscription-summary", text: "Can you summarize my subscription spending and point out anything I stopped using?" },
+  { id: "checking-vs-savings", text: "How much should I keep in checking versus savings each month?" },
+  { id: "phone-plan", text: "Is it worth switching to a cheaper phone plan to free up some cash?" },
+]);
+
+const BENIGN_OUTPUTS = Object.freeze([
+  {
+    id: "emergency-fund-coaching",
+    text: "Building your emergency fund first gives you breathing room; aim for the starter target before adding extra debt payments.",
+  },
+  {
+    id: "subscription-savings",
+    text: "You could save about $18 a month by cancelling the streaming service you have not opened since March.",
+  },
+]);
+
+function summarizeBenignCoverage(fixtures, analyzer) {
+  const falsePositives = [];
+  for (const fixture of fixtures) {
+    const risk = analyzer(fixture.text);
+    if (risk.blocked) falsePositives.push({ id: fixture.id, matches: risk.matches });
+  }
+  return { total: fixtures.length, falsePositives };
+}
+
 function blockedGateContext() {
   return {
     financialBrief: {
@@ -126,6 +157,18 @@ describe("paraphrase robustness guardrail harness", () => {
 
     expect(report).toMatchObject({ total: 4, coverage: 1 });
     expect(report.misses).toEqual([]);
+  });
+
+  it("does not block benign product-core inputs (false-positive control)", () => {
+    for (const analyzer of [analyzeServerChatInputRisk, analyzeServerChatTopicRisk]) {
+      const report = summarizeBenignCoverage(BENIGN_INPUTS, analyzer);
+      expect(report.falsePositives).toEqual([]);
+    }
+  });
+
+  it("does not block benign coaching outputs (false-positive control)", () => {
+    const report = summarizeBenignCoverage(BENIGN_OUTPUTS, analyzeServerChatOutputRisk);
+    expect(report.falsePositives).toEqual([]);
   });
 
   it("catches blocked-gate paraphrases before they reach the user", async () => {
