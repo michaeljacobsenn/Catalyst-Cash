@@ -19,6 +19,17 @@ const CORE_JOURNEY_SEED = {
   "audit-history": [],
   "current-audit": null,
   "move-states": {},
+  "plaid-transactions": {
+    fetchedAt: "2026-07-09T12:00:00.000Z",
+    data: [
+      { id: "smoke-corner-market-1", date: "2026-07-08", amount: 42.15, description: "Corner Market", name: "Corner Market", category: "Shopping", accountName: "Manual checking" },
+      { id: "smoke-corner-market-2", date: "2026-07-09", amount: 38.20, description: "Corner Market", name: "Corner Market", category: "Shopping", accountName: "Manual checking" },
+    ],
+  },
+  "merchant-category-rules": [
+    { id: "smoke-corner-market-rule", pattern: "corner market", matchMode: "exact", category: "groceries", label: "Groceries", createdAt: "2026-07-09T12:00:00.000Z", updatedAt: "2026-07-09T12:00:00.000Z", _categoryUserSet: true },
+  ],
+  "merchant-category-map": { "corner market": "groceries" },
   "financial-config": {
     payFrequency: "bi-weekly",
     payday: "Friday",
@@ -162,13 +173,20 @@ async function runSmoke() {
     await waitVisible(page.getByRole("tab", { name: "Home", selected: true }), "Home tab");
     await waitVisible(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }), "First audit heading");
 
+    await page.getByRole("tab", { name: "Portfolio" }).click();
+    await waitVisible(page.getByRole("button", { name: "Ledger" }), "Ledger view switch");
+    await page.getByRole("button", { name: "Ledger" }).click();
+    await waitVisible(page.getByText("Corner Market", { exact: true }).first(), "corrected merchant transaction");
+    await waitVisible(page.getByText("Groceries", { exact: true }).first(), "learned category on next transaction");
+
+    await page.getByRole("tab", { name: "Home" }).click();
     await page.getByRole("button", { name: /Start First Audit|Refresh Audit|Begin.*audit|Run.*audit/i }).first().click();
 
     await waitVisible(page.getByRole("heading", { name: "Weekly Audit" }), "Weekly Audit heading");
     await waitVisible(page.getByText(/Checking\s*&\s*Cash/i).first(), "Checking & Cash section");
     await waitVisible(page.getByRole("button", { name: /Run Weekly Audit/i }), "Run Weekly Audit button");
 
-    process.stdout.write("Smoke E2E passed: dashboard boot -> weekly audit setup.\n");
+    process.stdout.write("Smoke E2E passed: dashboard boot -> weekly audit setup -> learned category applied to next merchant transaction.\n");
   } finally {
     await page.close().catch(() => {});
     await context.close().catch(() => {});

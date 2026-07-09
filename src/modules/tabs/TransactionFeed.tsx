@@ -348,7 +348,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       const result = normalizeStoredTransactions(
         (await fetchAllTransactions(
           proEnabled ? 395 : 14,
-          proEnabled ? undefined : { maxTransactions: 5, categorizeWithAi: false }
+          proEnabled ? undefined : { maxTransactions: 5 }
         )) as LegacyTransactionResult
       );
       const connections = (await getConnections()) as PlaidConnection[];

@@ -1,6 +1,5 @@
   import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
-  import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
   import BrandMark from "../components/BrandMark.js";
   import InputClearButton from "../components/InputClearButton.js";
@@ -8,7 +7,6 @@
   import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
   import { getPriorRealAuditCountBucket, trackFirstBestCardLookup } from "../funnelAnalytics.js";
-  import { log } from "../logger.js";
   import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
@@ -50,7 +48,6 @@
     TrendingUp,
     X
   } from "../icons";
-  import { extractCategoryByKeywords,MERCHANT_DATABASE } from "../merchantDatabase.js";
   import { getCardMultiplier,getRewardsCatalogMetadata,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
 import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
@@ -92,6 +89,8 @@ import {
   type UsedCaps,
 } from "./cardWizard/persistence.js";
 import type { MerchantOption } from "./cardWizard/persistence.js";
+import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
+import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
 import { BestCardResultSurface } from "./cardWizard/resultSurface.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
@@ -260,7 +259,8 @@ function readRewardsRuntimeStatus() {
 export default function CardWizardTab({ proEnabled = false, embedded = false, privacyMode = false, mode = "best-card", onDemoAudit }: CardWizardTabProps) {
   const { cards } = usePortfolio();
   const { current, history } = useAudit();
-  const { financialConfig, setFinancialConfig, aiConsent, setShowAiConsent } = useSettings();
+  const { financialConfig, setFinancialConfig } = useSettings();
+  const learnedMerchants = useLearnedMerchantPreferences();
 
   const [showPaywall, setShowPaywall] = useState(false);
   const [rewardOfferStage2, setRewardOfferStage2] = useState<FreeRewardOfferStage2Resolution>(FREE_REWARD_OFFER_STAGE2_OFF);
@@ -272,7 +272,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [categorizing, setCategorizing] = useState(false);
   const [resolvedCategory, setResolvedCategory] = useState<string | null>(cachedCategory);
   const [resolvedMerchant, setResolvedMerchant] = useState<MerchantOption | null>(cachedMerchant);
-  const [matchSource, setMatchSource] = useState(""); // "instant" | "keyword" | "ai"
+  const [matchSource, setMatchSource] = useState(""); // "learned" | "instant" | "keyword" | "manual"
   const [error, setError] = useState("");
   const [showValuations, setShowValuations] = useState(false);
   const [spendAmount, setSpendAmount] = useState("");
@@ -462,13 +462,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   };
 
   const filteredMerchants = useMemo(() => {
-    if (!query.trim()) return [];
-    const lower = query.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return (MERCHANT_DATABASE as MerchantOption[]).filter(m => 
-      m.name.toLowerCase().replace(/[^a-z0-9]/g, "").includes(lower) || 
-      m.category.includes(lower)
-    ).slice(0, 5);
-  }, [query]);
+    return getMerchantSuggestions(query, learnedMerchants);
+  }, [learnedMerchants, query]);
 
   useEffect(() => {
     cachedQuery = query;
@@ -814,64 +809,23 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     setIsTyping(false);
     setShowSuggestions(false);
 
-    // 1. Robust Offline Match Check
-    const normalizedQ = q.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const offlineMatch = MERCHANT_DATABASE.find(m => m.name.toLowerCase().replace(/[^a-z0-9]/g, "") === normalizedQ);
-    
-    if (offlineMatch) {
-      setResolvedCategory(offlineMatch.category);
-      setResolvedMerchant({ ...offlineMatch, name: offlineMatch.name }); // Keep original capitalization
-      setMatchSource("instant");
-      recordSearchHistory(offlineMatch);
-      setCategorizing(false);
-      setShowValuations(false);
-      setShowAllRunners(false);
-      haptic.success();
-      trackBestCardLookupOnce(offlineMatch.category, "instant");
-      return;
-    }
-
-    // 2. Ultra-Fast Keyword Heuristic Match
-    const heuristicCategory = extractCategoryByKeywords(q);
-    if (heuristicCategory) {
-      setResolvedCategory(heuristicCategory);
-      const merchant: MerchantOption = { name: query, category: heuristicCategory, color: null };
+    const resolved = resolveMerchantCategorization(q, learnedMerchants);
+    if (resolved) {
+      const { merchant, source } = resolved;
+      setResolvedCategory(merchant.category);
       setResolvedMerchant(merchant);
-      setMatchSource("keyword");
+      setMatchSource(source);
       recordSearchHistory(merchant);
       setCategorizing(false);
       setShowValuations(false);
       setShowAllRunners(false);
       haptic.success();
-      trackBestCardLookupOnce(heuristicCategory, "keyword");
+      trackBestCardLookupOnce(merchant.category, source);
       return;
     }
 
-    // 3. AI Fallback
-    if (!aiConsent) {
-      setShowAiConsent(true);
-      setError("Approve AI Data Consent before sending merchant text to OpenAI, or pick a category below.");
-      setCategorizing(false);
-      return;
-    }
-
-    try {
-      const category = await classifyMerchant(q) as string;
-      setResolvedCategory(category);
-      const merchant: MerchantOption = { name: query, category, color: null };
-      setResolvedMerchant(merchant);
-      setMatchSource("ai");
-      recordSearchHistory(merchant);
-      setShowValuations(false);
-      setShowAllRunners(false);
-      haptic.success();
-      trackBestCardLookupOnce(category, "ai");
-    } catch (err) {
-      void log.warn("card-wizard", "AI categorization failed", { error: err });
-      setError("Pick the closest category below.");
-    } finally {
-      setCategorizing(false);
-    }
+    setError("Pick the closest category below.");
+    setCategorizing(false);
   };
 
   const handleSelectMerchant = (merchant: MerchantOption, source = "instant") => {

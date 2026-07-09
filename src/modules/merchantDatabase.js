@@ -464,6 +464,9 @@ export let MERCHANT_DATABASE = [
   { id: "fubo", name: "FuboTV", category: "streaming", color: "#1BACE4" },
   { id: "sling_tv", name: "Sling TV", category: "streaming", color: "#1C2541" },
   { id: "philo", name: "Philo", category: "streaming", color: "#005DAA" },
+  { id: "siriusxm", name: "SiriusXM", category: "streaming", color: "#111827" },
+  { id: "patreon", name: "Patreon", category: "catch-all", color: "#FF424D" },
+  { id: "substack", name: "Substack", category: "catch-all", color: "#FF6719" },
 
   // ── Cloud & Software Subscriptions ──
   { id: "icloud", name: "iCloud+", category: "catch-all", color: "#3693F5" },
@@ -501,6 +504,12 @@ export let MERCHANT_DATABASE = [
   { id: "roblox", name: "Roblox", category: "catch-all", color: "#111827" },
   { id: "discord", name: "Discord", category: "catch-all", color: "#5865F2" },
   { id: "twitch", name: "Twitch", category: "streaming", color: "#9146FF" },
+  { id: "github", name: "GitHub", category: "catch-all", color: "#181717" },
+  { id: "nordvpn", name: "NordVPN", category: "catch-all", color: "#4687FF" },
+  { id: "expressvpn", name: "ExpressVPN", category: "catch-all", color: "#DA3940" },
+  { id: "duolingo", name: "Duolingo", category: "catch-all", color: "#58CC02" },
+  { id: "headspace", name: "Headspace", category: "catch-all", color: "#F47D31" },
+  { id: "strava", name: "Strava", category: "catch-all", color: "#FC4C02" },
 
   // ── Meal Kits & Food Boxes ──
   { id: "hellofresh", name: "HelloFresh", category: "groceries", color: "#96C93D" },
@@ -636,8 +645,8 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-08.1";
-const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-06-07T19:59:33.000Z";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-09.1";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-07-09T21:45:00.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 
 export function getBundledMerchantPayloadEnvelope() {

@@ -65,6 +65,20 @@ describe("merchant category rules", () => {
     });
   });
 
+  it("never lets a learned merchant rule overwrite an explicit per-transaction category", () => {
+    const transaction = {
+      date: "2026-06-01",
+      amount: 82,
+      category: "personal care",
+      merchantName: "Target Optical",
+      _categoryUserSet: true,
+    };
+
+    expect(applyMerchantCategoryRules([
+      transaction,
+    ], [rule({ pattern: "target optical", category: "health and wellness" })])).toEqual([transaction]);
+  });
+
   it("builds a persisted rule from the best merchant descriptor", () => {
     expect(
       buildMerchantCategoryRuleFromTransaction(

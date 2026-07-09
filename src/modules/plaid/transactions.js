@@ -1,15 +1,12 @@
-import { batchCategorizeTransactions } from "../api.js";
 import { log } from "../logger.js";
 import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
-import { categorizeBatch, learn } from "../merchantMap.js";
+import { categorizeBatch } from "../merchantMap.js";
+import { applyRecurringSeriesCategories } from "../recurringCategoryInheritance.js";
 import { db } from "../utils.js";
 import { getConnections } from "./connectionState.js";
 import { fetchCachedSyncStatus } from "./syncBackend.js";
 
 export const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
-const PLAID_AI_CATEGORIZATION_COOLDOWN_KEY = "plaid-ai-categorization-cooldown-until";
-const PLAID_AI_CATEGORIZATION_FAILURE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-const PLAID_AI_CATEGORIZATION_MAX_BATCH = 40;
 const TRANSACTION_HISTORY_RETENTION_DAYS = 395;
 
 function normalizeTransactionDateKey(value) {
@@ -143,14 +140,13 @@ export function filterTransactionsForConnection(transactions = [], connection = 
 
 /**
  * Fetch transactions for ALL connections and store locally.
- * Includes On-Device AI Categorization Engine pipeline.
+ * Includes the deterministic on-device categorization pipeline.
  * @param {number} [days=30] - How many days back
- * @param {{ maxTransactions?: number, categorizeWithAi?: boolean }} [options]
+ * @param {{ maxTransactions?: number }} [options]
  * @returns {{ transactions: Array, fetchedAt: string }}
  */
 export async function fetchAllTransactions(days = 30, options = {}) {
   const maxTransactions = Number.isFinite(options.maxTransactions) ? Math.max(0, Number(options.maxTransactions)) : Infinity;
-  const categorizeWithAi = options.categorizeWithAi !== false;
   const allowedConnectionIds = new Set(
     Array.from(options.connectionIds || []).map(id => String(id || "").trim()).filter(Boolean)
   );
@@ -184,63 +180,19 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     all = all.slice(0, maxTransactions);
   }
 
-  // --- AI CATEGORIZATION PIPELINE ---
-  
-  // 1. First pass: On-Device fast mapping via merchantMap.js baseline/user history
+  // On-device mapping: learned corrections first, then bundled merchant rules.
   const localMapResult = await categorizeBatch(all.map(t => ({ description: t.description })));
-  
-  const uncategorizedItems = new Map(); // desc -> list of transaction objects
-  
-  for (let t of all) {
+
+  for (const t of all) {
     const desc = t.description;
     const localMatch = localMapResult.get(desc);
     if (localMatch) {
-      t.category = localMatch.category; // overwrite raw Plaid category
-    } else {
-      // It's unknown. Collect it for the AI fallback.
-      if (!uncategorizedItems.has(desc)) {
-        uncategorizedItems.set(desc, []);
-      }
-      uncategorizedItems.get(desc).push(t);
+      t.category = localMatch.category;
+      t._categorySource = localMatch.confidence === "high" ? "local_merchant" : "learned_merchant";
     }
   }
 
-  // 2. Second pass: AI Fallback for unknowns
-  const uniqueUnknowns = Array.from(uncategorizedItems.keys());
-  if (categorizeWithAi && uniqueUnknowns.length > 0) {
-    const storage = typeof localStorage !== "undefined" ? localStorage : null;
-    const cooldownUntil = Number(storage?.getItem(PLAID_AI_CATEGORIZATION_COOLDOWN_KEY) || 0);
-    if (cooldownUntil > Date.now()) {
-      void log.warn("plaid", "AI categorization cooldown active; skipping retry for uncategorized merchants.");
-    } else {
-      const batchedUnknowns = uniqueUnknowns.slice(0, PLAID_AI_CATEGORIZATION_MAX_BATCH);
-      void log.warn("plaid", `Sending ${batchedUnknowns.length} unknown merchants to AI Categorization Engine...`);
-      const aiCategoryMap = await batchCategorizeTransactions(batchedUnknowns);
-      if (!aiCategoryMap || Object.keys(aiCategoryMap).length === 0) {
-        storage?.setItem(
-          PLAID_AI_CATEGORIZATION_COOLDOWN_KEY,
-          String(Date.now() + PLAID_AI_CATEGORIZATION_FAILURE_COOLDOWN_MS)
-        );
-      } else {
-        storage?.removeItem(PLAID_AI_CATEGORIZATION_COOLDOWN_KEY);
-      }
-
-      // 3. Apply AI results and learn them so we never hit the AI again for these
-      for (const [desc, category] of Object.entries(aiCategoryMap)) {
-        if (!category) continue;
-
-        // Update the transaction objects in memory
-        const txnsToUpdate = uncategorizedItems.get(desc) || [];
-        for (const t of txnsToUpdate) {
-          t.category = category;
-        }
-
-        // Learn it locally (saves to IndexedDB)
-        await learn(desc, category);
-      }
-    }
-  }
-  
+  all = applyRecurringSeriesCategories(all);
 
   const stored = { data: all, fetchedAt: new Date().toISOString() };
   const previousStored = await db.get(TRANSACTIONS_STORAGE_KEY);
