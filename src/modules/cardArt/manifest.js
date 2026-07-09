@@ -2,19 +2,19 @@
 export const CARD_ART_MANIFEST = {
   "Chase Freedom Unlimited": {
     "slug": "chase-freedom-unlimited",
-    "path": "/img/card-art/chase-freedom-unlimited.1200d6a577b9.webp",
-    "retinaPath": "/img/card-art/chase-freedom-unlimited.b1346d0d98d8@2x.webp",
+    "path": "/img/card-art/chase-freedom-unlimited.5dc1893eb8b6.webp",
+    "retinaPath": "/img/card-art/chase-freedom-unlimited.5bb9d12c491a@2x.webp",
     "bundled": true,
-    "aspect": 1.597,
+    "aspect": 1.584,
     "orientation": "landscape",
-    "accent": "#23385F",
-    "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
+    "accent": "#174870",
+    "source": "https://www.chase.com/personal/credit-cards/freedom/unlimited",
     "sourcedAt": "2026-07-09"
   },
   "Fidelity Rewards Visa Signature Card": {
     "slug": "fidelity-rewards-visa-signature-card",
-    "path": "/img/card-art/fidelity-rewards-visa-signature-card.820a8a9f7af9.webp",
-    "retinaPath": "/img/card-art/fidelity-rewards-visa-signature-card.e2066d20bc97@2x.webp",
+    "path": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d.webp",
+    "retinaPath": "/img/card-art/fidelity-rewards-visa-signature-card.21000f26df0d@2x.webp",
     "bundled": true,
     "aspect": 1.59,
     "orientation": "landscape",
@@ -24,8 +24,8 @@ export const CARD_ART_MANIFEST = {
   },
   "SavorOne Cash Rewards": {
     "slug": "capital-one-savorone-cash-rewards",
-    "path": "/img/card-art/capital-one-savorone-cash-rewards.c3b4555c7f8d.webp",
-    "retinaPath": "/img/card-art/capital-one-savorone-cash-rewards.5f9ba4a73210@2x.webp",
+    "path": "/img/card-art/capital-one-savorone-cash-rewards.0380bb0ff455.webp",
+    "retinaPath": "/img/card-art/capital-one-savorone-cash-rewards.0380bb0ff455@2x.webp",
     "bundled": true,
     "aspect": 1.596,
     "orientation": "landscape",

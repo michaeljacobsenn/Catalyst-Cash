@@ -39,12 +39,17 @@ async function ensureCleanSlugOutputs(dir, slug) {
   );
 }
 
+// Retina output is 960px on the long edge; sources below RETINA_EDGE ship
+// soft on 2x/3x screens, and sources below BASE_EDGE are soft everywhere.
+const BASE_EDGE = 480;
+const RETINA_EDGE = 960;
+
 async function buildSizedWebp(trimmedBuffer, metadata, longEdge) {
   const resizeOptions = metadata.width >= metadata.height
     ? { width: longEdge }
     : { height: longEdge };
   return sharp(trimmedBuffer)
-    .resize({ ...resizeOptions, fit: "inside" })
+    .resize({ ...resizeOptions, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 82 })
     .toBuffer();
 }
@@ -65,8 +70,8 @@ async function buildEntry(cardName, sourceConfig) {
   await ensureCleanSlugOutputs(SITE_CARD_ART_DIR, sourceConfig.slug);
   await ensureCleanSlugOutputs(PUBLIC_CARD_ART_DIR, sourceConfig.slug);
 
-  const standardBuffer = await buildSizedWebp(trimmedBuffer, metadata, 480);
-  const retinaBuffer = await buildSizedWebp(trimmedBuffer, metadata, 960);
+  const standardBuffer = await buildSizedWebp(trimmedBuffer, metadata, BASE_EDGE);
+  const retinaBuffer = await buildSizedWebp(trimmedBuffer, metadata, RETINA_EDGE);
   const standardFileName = `${sourceConfig.slug}.${contentHash(standardBuffer)}.webp`;
   const retinaFileName = `${sourceConfig.slug}.${contentHash(retinaBuffer)}@2x.webp`;
   await fs.writeFile(path.join(SITE_CARD_ART_DIR, standardFileName), standardBuffer);
@@ -83,7 +88,7 @@ async function buildEntry(cardName, sourceConfig) {
     .toBuffer();
   const aspect = Number((metadata.width / metadata.height).toFixed(3));
 
-  return {
+  const entry = {
     slug: sourceConfig.slug,
     path: `/img/card-art/${standardFileName}`,
     retinaPath: `/img/card-art/${retinaFileName}`,
@@ -94,6 +99,18 @@ async function buildEntry(cardName, sourceConfig) {
     source: sourceConfig.source,
     sourcedAt: sourceConfig.sourcedAt,
   };
+  const sourceLongEdge = Math.max(metadata.width, metadata.height);
+  return { entry, sourceLongEdge };
+}
+
+// iCloud/Finder sync on this repo's Desktop location resurrects deleted files
+// as "name 2.webp" conflict copies during rebuilds; they would ship as site
+// dead weight (Pages uploads all of site/) or app-bundle bloat.
+async function sweepConflictCopies(dir) {
+  const files = await fs.readdir(dir).catch(() => []);
+  const strays = files.filter((file) => / \d+\.webp$/.test(file));
+  await Promise.all(strays.map((file) => fs.rm(path.join(dir, file), { force: true })));
+  return strays.length;
 }
 
 async function writeManifest(manifest) {
@@ -114,23 +131,50 @@ async function writeCatalogPayload(manifest) {
 }
 
 async function main() {
+  const strictRes = process.argv.includes("--strict-res");
   const sourceConfig = JSON.parse(await fs.readFile(SOURCES_PATH, "utf8"));
   const entries = Object.entries(sourceConfig.sources || {});
   if (entries.length === 0) throw new Error("No card art sources configured.");
 
-  const manifestEntries = await Promise.all(
+  const built = await Promise.all(
     entries.map(async ([cardName, config]) => [cardName, await buildEntry(cardName, config)])
   );
-  const manifest = Object.fromEntries(manifestEntries.sort(([a], [b]) => a.localeCompare(b)));
+  const manifest = Object.fromEntries(
+    built.map(([cardName, { entry }]) => [cardName, entry]).sort(([a], [b]) => a.localeCompare(b))
+  );
   const bundledManifest = Object.fromEntries(Object.entries(manifest).filter(([, entry]) => entry.bundled));
 
   await writeManifest(bundledManifest);
   await writeCatalogPayload(manifest);
 
-  console.log(`Built ${manifestEntries.length} card art ${manifestEntries.length === 1 ? "entry" : "entries"}.`);
+  const sweptCount =
+    (await sweepConflictCopies(SITE_CARD_ART_DIR)) + (await sweepConflictCopies(PUBLIC_CARD_ART_DIR));
+  if (sweptCount > 0) {
+    console.log(`Swept ${sweptCount} iCloud/Finder conflict cop${sweptCount === 1 ? "y" : "ies"} (" 2.webp").`);
+  }
+
+  const belowRetina = built
+    .filter(([, { sourceLongEdge }]) => sourceLongEdge < RETINA_EDGE)
+    .sort(([, a], [, b]) => a.sourceLongEdge - b.sourceLongEdge);
+  if (belowRetina.length > 0) {
+    console.log(`\nResolution report (source long edge < ${RETINA_EDGE}px -> soft on retina; never upscaled):`);
+    for (const [cardName, { sourceLongEdge }] of belowRetina) {
+      const severity = sourceLongEdge < BASE_EDGE ? "BELOW-BASE" : "below-retina";
+      console.log(`  ${severity.padEnd(12)} ${String(sourceLongEdge).padStart(4)}px  ${cardName}`);
+    }
+    console.log(`Re-source these at >= ${RETINA_EDGE}px long edge (official issuer assets only).`);
+  }
+
+  console.log(`\nBuilt ${built.length} card art ${built.length === 1 ? "entry" : "entries"}.`);
+  console.log(`Low-res sources -> ${belowRetina.length}`);
   console.log(`Bundled manifest entries -> ${Object.keys(bundledManifest).length}`);
   console.log(`Manifest -> ${asPosixPath(path.relative(ROOT, MANIFEST_PATH))}`);
   console.log(`Catalog payload -> ${asPosixPath(path.relative(ROOT, PUBLIC_CATALOG_PATH))}`);
+
+  if (strictRes && belowRetina.length > 0) {
+    console.error(`\n--strict-res: failing because ${belowRetina.length} source(s) are below ${RETINA_EDGE}px.`);
+    process.exit(1);
+  }
 }
 
 main().catch((error) => {
