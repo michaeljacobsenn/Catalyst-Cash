@@ -2,6 +2,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { buildSeededDemoCategorizationBaseline } from "./categorization-baseline.mjs";
 
 const defaultApiUrl = process.env.CATALYST_API_URL || "https://api.catalystcash.app";
 const adminToken = process.env.ADMIN_TOKEN || "";
@@ -11,18 +12,14 @@ const saveFlag = process.argv.includes("--save");
 const days = Math.min(Math.max(Number(daysArg ? daysArg.slice(7) : process.argv[2] || 14) || 14, 1), 90);
 const outputPath = outArg ? path.resolve(outArg.slice(6)) : path.resolve("docs/metrics/telemetry-summary-latest.md");
 
-if (!adminToken) {
-  console.error("Missing ADMIN_TOKEN. Usage: ADMIN_TOKEN=... npm run telemetry:summary -- --days=14");
-  process.exit(1);
-}
-
 const endpoint = `${defaultApiUrl.replace(/\/$/, "")}/api/admin/telemetry-summary?days=${days}`;
+const categorization = buildSeededDemoCategorizationBaseline();
 
 function formatRate(value) {
   return value == null ? "n/a" : `${(Number(value) * 100).toFixed(1)}%`;
 }
 
-function toMarkdown(payload) {
+function toMarkdown(payload = {}) {
   const lines = [
     `# Telemetry Summary`,
     ``,
@@ -41,6 +38,15 @@ function toMarkdown(payload) {
     ...(payload.insights?.recommendations?.length
       ? payload.insights.recommendations.map((line) => `- ${line}`)
       : [`- No insights available.`]),
+    ``,
+    `## Categorization Quality`,
+    ``,
+    `- Source: ${categorization.source}`,
+    `- Hit rate: ${formatRate(categorization.hitRate)}`,
+    `- Kept: ${categorization.counts.kept}`,
+    `- Corrected: ${categorization.counts.corrected}`,
+    `- Unassigned: ${categorization.counts.unassigned}`,
+    `- Total: ${categorization.total}`,
   ];
 
   if (Array.isArray(payload.progression) && payload.progression.length > 0) {
@@ -66,6 +72,37 @@ function toMarkdown(payload) {
   }
 
   return `${lines.join("\n")}\n`;
+}
+
+function printCategorizationBaseline() {
+  console.log("\nCategorization quality (seeded demo ledger)");
+  console.table([{
+    hitRate: formatRate(categorization.hitRate),
+    kept: categorization.counts.kept,
+    corrected: categorization.counts.corrected,
+    unassigned: categorization.counts.unassigned,
+    total: categorization.total,
+  }]);
+}
+
+async function saveMarkdown(payload = {}) {
+  if (!saveFlag && !outArg) return;
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
+  await fs.writeFile(outputPath, toMarkdown(payload), "utf8");
+  console.log(`\nSaved markdown summary to ${outputPath}`);
+}
+
+if (!adminToken) {
+  console.log("Local telemetry summary (ADMIN_TOKEN not set; remote funnel totals skipped)");
+  printCategorizationBaseline();
+  await saveMarkdown({
+    days,
+    generatedAt: new Date().toISOString(),
+    status: "local-only",
+    totals: {},
+    insights: { recommendations: ["Remote funnel totals unavailable without ADMIN_TOKEN."] },
+  });
+  process.exit(0);
 }
 
 try {
@@ -116,11 +153,9 @@ try {
     console.table(payload.support);
   }
 
-  if (saveFlag || outArg) {
-    await fs.mkdir(path.dirname(outputPath), { recursive: true });
-    await fs.writeFile(outputPath, toMarkdown(payload), "utf8");
-    console.log(`\nSaved markdown summary to ${outputPath}`);
-  }
+  printCategorizationBaseline();
+
+  await saveMarkdown(payload);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);

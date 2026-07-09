@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { haptic } from "../../haptics.js";
+import { trackInteraction } from "../../funnelAnalytics.js";
 import { log } from "../../logger.js";
-import { getCategoryLabel } from "./helpers";
+import { getCategoryLabel, getNormalizedCategoryKey } from "./helpers";
 import {
   MERCHANT_CATEGORY_RULES_UPDATED_EVENT,
   buildMerchantCategoryRuleFromTransaction,
@@ -63,6 +64,11 @@ export function useMerchantCategoryRules({
       const nextRules = await saveMerchantCategoryRule(rule);
       setMerchantCategoryRules(nextRules);
       onRuleSaved?.();
+      void trackInteraction("category_correction_saved", {
+        source: "ledger",
+        matchMode,
+        outcome: getNormalizedCategoryKey(txn.category, txn.description) === rule.category ? "confirmed" : "corrected",
+      });
       haptic.light();
       toast?.success?.(`Saved ${getCategoryLabel(rule.category)} rule`);
     } catch (error) {
