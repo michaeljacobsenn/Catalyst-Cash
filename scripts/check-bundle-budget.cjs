@@ -8,7 +8,7 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 6200, // +Wave 2 local earn-rate override affordance, confirmed by local perf check (2026-07-09)
+  portfolioShell: 6320, // +120 B for the Wave 4 focus-safe clear control across search surfaces (2026-07-09)
   cardPortfolio: 93600, // +Wave 2 local earn-rate override affordance, confirmed by local perf check (2026-07-09)
   cardWizard: 100200, // +card art result face and Best Card result cleanup, confirmed by perf check (2026-07-08)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
@@ -19,7 +19,7 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 519500, // +Wave 2 audit/notification config surfaces, confirmed by local perf check (2026-07-09).
+  shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
   negotiation: 45000,
   decisionRules: 30000,
   rewardsCatalog: 81100, // +Wave 2 local earn-rate override support, confirmed by local perf check (2026-07-09)
