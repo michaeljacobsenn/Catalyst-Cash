@@ -7544,17 +7544,6 @@
       "source": "https://www.citi.com/credit-cards/citi-double-cash-credit-card",
       "sourcedAt": "2026-07-08"
     },
-    "Citi Strata Premier Card": {
-      "slug": "citi-strata-premier-card",
-      "path": "/img/card-art/citi-strata-premier-card.94ce32d7edd3.webp",
-      "retinaPath": "/img/card-art/citi-strata-premier-card.94ce32d7edd3@2x.webp",
-      "bundled": false,
-      "aspect": 1.5,
-      "orientation": "landscape",
-      "accent": "#757479",
-      "source": "https://www.citi.com/credit-cards/citi-strata-premier-credit-card",
-      "sourcedAt": "2026-07-08"
-    },
     "Delta SkyMiles Blue American Express Card": {
       "slug": "delta-skymiles-blue-american-express-card",
       "path": "/img/card-art/delta-skymiles-blue-american-express-card.7646307d3c74.webp",
@@ -7601,24 +7590,24 @@
     },
     "Discover it Cash Back": {
       "slug": "discover-it-cash-back",
-      "path": "/img/card-art/discover-it-cash-back.0295a1f4a291.webp",
-      "retinaPath": "/img/card-art/discover-it-cash-back.f35e9a2b2971@2x.webp",
+      "path": "/img/card-art/discover-it-cash-back.13d063ba4cfc.webp",
+      "retinaPath": "/img/card-art/discover-it-cash-back.2e0518ec6fb2@2x.webp",
       "bundled": false,
-      "aspect": 1.452,
+      "aspect": 1.587,
       "orientation": "landscape",
-      "accent": "#5B9EB9",
-      "source": "https://www.discover.com/credit-cards/cash-back/it-card.html",
+      "accent": "#5FA3BF",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
       "sourcedAt": "2026-07-09"
     },
     "Discover it Chrome": {
       "slug": "discover-it-chrome",
-      "path": "/img/card-art/discover-it-chrome.9f707cf52635.webp",
-      "retinaPath": "/img/card-art/discover-it-chrome.e2bb9b90c78a@2x.webp",
+      "path": "/img/card-art/discover-it-chrome.2b1b54e20169.webp",
+      "retinaPath": "/img/card-art/discover-it-chrome.531eeac38979@2x.webp",
       "bundled": false,
-      "aspect": 1.436,
+      "aspect": 1.587,
       "orientation": "landscape",
-      "accent": "#A6A6A4",
-      "source": "https://www.discover.com/credit-cards/cash-back/chrome.html",
+      "accent": "#A9A8A8",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
       "sourcedAt": "2026-07-09"
     },
     "DoorDash Rewards Mastercard": {

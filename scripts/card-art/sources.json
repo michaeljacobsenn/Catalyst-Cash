@@ -169,28 +169,20 @@
       "sourceImage": "https://aemapi.citi.com/content/dam/cfs/uspb/usmkt/cards/en/static/images/citi-double-cash-credit-card/citi-double-cash-credit-card_306x192.webp?w=194&h=122",
       "sourcedAt": "2026-07-08"
     },
-    "Citi Strata Premier Card": {
-      "slug": "citi-strata-premier-card",
-      "raw": "assets/card-art-raw/citi-strata-premier-card.webp",
-      "bundled": false,
-      "source": "https://www.citi.com/credit-cards/citi-strata-premier-credit-card",
-      "sourceImage": "https://aemapi.citi.com/content/dam/cfs/uspb/usmkt/cards/en/static/images/citi-strata-premier-credit-card/citi-strata-premier-credit-card_306x192.webp?w=194&h=122",
-      "sourcedAt": "2026-07-08"
-    },
     "Discover it Cash Back": {
       "slug": "discover-it-cash-back",
       "raw": "assets/card-art-raw/discover-it-cash-back.png",
       "bundled": false,
-      "source": "https://www.discover.com/credit-cards/cash-back/it-card.html",
-      "sourceImage": "https://ecm.capitalone.com/WCM/dfs-card/products/cardart-cashit-with-shadow.png",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourceImage": "https://www.discover.com/company/images/newsroom/media-downloads/discover-it.png",
       "sourcedAt": "2026-07-09"
     },
     "Discover it Chrome": {
       "slug": "discover-it-chrome",
       "raw": "assets/card-art-raw/discover-it-chrome.png",
       "bundled": false,
-      "source": "https://www.discover.com/credit-cards/cash-back/chrome.html",
-      "sourceImage": "https://ecm.capitalone.com/WCM/dfs-card/products/cardart-cash-chrome-shadow.png",
+      "source": "https://www.discover.com/company/newsroom/media-downloads/",
+      "sourceImage": "https://www.discover.com/company/images/newsroom/media-downloads/discover-it-chrome.png",
       "sourcedAt": "2026-07-09"
     },
     "Bank of America Premium Rewards credit card": {
