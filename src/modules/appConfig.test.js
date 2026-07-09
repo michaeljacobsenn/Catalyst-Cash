@@ -305,6 +305,10 @@ describe("app config OTA", () => {
       daysBefore: 7,
       minAmountCents: 25000,
     });
+    expect(config.notifications.rules.missedRewardsWeekly).toMatchObject({
+      minAmountCents: 200,
+      maxPerWeek: 1,
+    });
     expect(config.extraRootKey).toBeUndefined();
   });
 
@@ -397,6 +401,22 @@ describe("app config OTA", () => {
       enabled: false,
       route: "portfolio",
       daysBefore: 21,
+    });
+    expect(getNotificationRuleConfig("benefitCreditExpiry")).toMatchObject({
+      enabled: false,
+      route: "portfolio",
+      daysBefore: 21,
+    });
+    expect(getNotificationRuleConfig("trackedOfferExpiry")).toMatchObject({
+      enabled: false,
+      route: "portfolio",
+      daysBefore: 21,
+    });
+    expect(getNotificationRuleConfig("missedRewardsWeekly")).toMatchObject({
+      enabled: false,
+      route: "portfolio",
+      minAmountCents: 200,
+      maxPerWeek: 1,
     });
   });
 

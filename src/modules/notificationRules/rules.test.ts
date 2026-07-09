@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   evaluateNotificationRules,
+  evaluateBenefitCreditExpiryRule,
+  evaluateTrackedOfferExpiryRule,
+  evaluateMissedRewardsWeeklyRule,
   evaluateRenewalPriceRiseRule,
   evaluateRewardCapNearingRule,
   evaluateSignupBonusDeadlineRule,
@@ -72,6 +75,67 @@ describe("notification rule evaluators", () => {
         { bonus: { id: "bonus-2", cardId: "card-2", rewardAmount: 500, rewardCurrency: "USD", spendRequired: 3000 }, daysLeft: 5, remainingSpend: 0, status: "completed" } as never,
       ],
     })).toMatchObject({ ruleId: "signupBonusDeadline", dedupeKey: "signup-bonus:bonus-1" });
+  });
+
+  it("selects unused benefit credits before reset or expiry", () => {
+    expect(evaluateBenefitCreditExpiryRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6104, daysBefore: 21 },
+      benefits: [
+        { id: "credit-1", cardName: "Reserve", name: "Travel credit", amount: 300, usedAmount: 250, cadence: "annual", nextReset: "2026-06-20", status: "active" },
+        { id: "credit-2", cardName: "Gold", name: "Dining credit", amount: 10, usedAmount: 10, cadence: "monthly", nextReset: "2026-06-15", status: "active" },
+      ],
+    })).toMatchObject({
+      ruleId: "benefitCreditExpiry",
+      notificationId: 6104,
+      dedupeKey: "benefit-credit:credit-1:2026-06-20",
+    });
+  });
+
+  it("selects tracked offers with remaining value before expiry", () => {
+    expect(evaluateTrackedOfferExpiryRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6105, daysBefore: 21 },
+      offers: [
+        { id: "offer-1", cardId: "card-1", merchantName: "Target", maxReward: 20, usedValue: 5, expiresAt: "2026-06-18" },
+        { id: "offer-2", cardId: "card-2", merchantName: "Used", maxReward: 10, usedValue: 10, expiresAt: "2026-06-15" },
+      ],
+    })).toMatchObject({
+      ruleId: "trackedOfferExpiry",
+      notificationId: 6105,
+      dedupeKey: "tracked-offer:offer-1:2026-06-18",
+    });
+  });
+
+  it("limits missed rewards coaching to one weekly aggregate and uses Pro detail copy only when allowed", () => {
+    const freeCandidate = evaluateMissedRewardsWeeklyRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6106, minAmountCents: 200, maxPerWeek: 1 },
+      missedRewards: {
+        totalMissedValue: 4.25,
+        missedTransactionCount: 2,
+        details: [{ merchantName: "Private Cafe", optimalCard: "Gold Card", delta: 3 }],
+      },
+      proEnabled: false,
+    });
+
+    expect(freeCandidate).toMatchObject({
+      ruleId: "missedRewardsWeekly",
+      notificationId: 6106,
+      dedupeKey: "missed-rewards:2026-06-08",
+    });
+    expect(freeCandidate?.body).not.toContain("Private Cafe");
+
+    expect(evaluateMissedRewardsWeeklyRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6106, minAmountCents: 200, maxPerWeek: 1 },
+      missedRewards: {
+        totalMissedValue: 4.25,
+        missedTransactionCount: 2,
+        details: [{ merchantName: "Private Cafe", optimalCard: "Gold Card", delta: 3 }],
+      },
+      proEnabled: true,
+    })?.body).toContain("Private Cafe");
   });
 
   it("orders candidates by operational priority", () => {

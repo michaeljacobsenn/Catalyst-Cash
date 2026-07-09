@@ -437,6 +437,32 @@ describe("backup utilities", () => {
   });
 
   describe("buildBackupPayload", () => {
+    it("round-trips local reward-rate overrides through portable backups", async () => {
+      dbStore.set("card-portfolio", [
+        { id: "card-1", institution: "Chase", name: "Chase Freedom Unlimited", rewardRateOverrides: { dining: 4.5 } },
+      ]);
+
+      const backup = await buildBackupPayload({ exportedAt: "2026-07-09T12:00:00.000Z" });
+
+      expect(backup.data["card-portfolio"]).toEqual([
+        expect.objectContaining({ id: "card-1", rewardRateOverrides: { dining: 4.5 } }),
+      ]);
+
+      dbStore.clear();
+      await importBackup(
+        {
+          name: "CatalystCash_Backup_2026-07-09.json",
+          type: "application/json",
+          __text: JSON.stringify(backup),
+        },
+        vi.fn()
+      );
+
+      expect(dbStore.get("card-portfolio")).toEqual([
+        expect.objectContaining({ id: "card-1", rewardRateOverrides: { dining: 4.5 } }),
+      ]);
+    });
+
     it("reuses the shared backup payload builder and excludes transient QA flags", async () => {
       dbStore.set("financial-config", { income: 1000 });
       dbStore.set("full-profile-qa-seed-active", true);

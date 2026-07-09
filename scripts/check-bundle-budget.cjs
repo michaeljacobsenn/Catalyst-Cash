@@ -8,8 +8,8 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 6140, // +potential-opportunities surface, confirmed by local/CI perf checks (2026-07-02)
-  cardPortfolio: 93000, // +card art thumbnails with synthetic fallback, confirmed by perf check (2026-07-08)
+  portfolioShell: 6200, // +Wave 2 local earn-rate override affordance, confirmed by local perf check (2026-07-09)
+  cardPortfolio: 93600, // +Wave 2 local earn-rate override affordance, confirmed by local perf check (2026-07-09)
   cardWizard: 100200, // +card art result face and Best Card result cleanup, confirmed by perf check (2026-07-08)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
@@ -19,10 +19,10 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 518000, // Ratcheted 2026-07-07 for onboarding v3 intent registry/plan model in boot path (prior 504000 ratchet 2026-06-12 after WS25 boot split).
+  shellBootJs: 519500, // +Wave 2 audit/notification config surfaces, confirmed by local perf check (2026-07-09).
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 80550, // +exported card-key resolver for card art matching (2026-07-08)
+  rewardsCatalog: 81100, // +Wave 2 local earn-rate override support, confirmed by local perf check (2026-07-09)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,

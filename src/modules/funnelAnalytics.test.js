@@ -297,6 +297,7 @@ describe("funnelAnalytics", () => {
         "first_best_card_lookup",
         "free_gate_hit",
         "freshness_badge_tapped",
+        "missed_rewards_audit_section_generated",
         "notification_tapped",
         "paywall_viewed",
         "plan_card_cta_tapped",
@@ -304,6 +305,7 @@ describe("funnelAnalytics", () => {
         "potential_opportunities_viewed",
         "potential_opportunity_cta_tapped",
         "potential_opportunity_realized",
+        "reward_rate_override_report_queued",
         "savings_outcome_recorded",
         "setup_module_completed",
         "setup_plan_preview_shown",
@@ -349,6 +351,7 @@ describe("funnelAnalytics", () => {
         intents: ["escape_debt", "build_savings", "escape_debt"],
         moneyFeeling: "stressed",
         coverage: "complete",
+        detailCount: 5,
         module: "debts",
         intentCount: 2,
         numericCards: 1,
@@ -369,6 +372,7 @@ describe("funnelAnalytics", () => {
       expect(sanitized.sourceTypes).toEqual(["missed_rewards", "welcome_bonus"]);
       expect(sanitized.intents).toEqual(["escape_debt", "build_savings"]);
       expect(sanitized.moneyFeeling).toBe("stressed");
+      expect(sanitized.detailCount).toBe(5);
       expect(sanitized.module).toBe("debts");
       expect(sanitized.intentOrderApplied).toBe(true);
     });

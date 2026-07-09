@@ -1,5 +1,6 @@
 import { APP_VERSION } from "./constants.js";
 import { extractDashboardMetrics } from "./auditExportMetrics.js";
+import { getAuditMissedRewardsExportItems } from "./auditMissedRewards.js";
 import { SimplePdfDocument } from "./simplePdf.js";
 import { summarizeNextActionForExport } from "./utils/auditModel.js";
 import { fmt } from "./utils/formatting.js";
@@ -430,6 +431,7 @@ export async function buildAuditPdfBase64(audit, dateStr, options = {}) {
   addBulletList("Financial Highlights", dashboardRows);
   addBulletList("Watch Items", normalizeList(parsed?.alertsCard));
   addBulletList("Weekly Moves", normalizeList(parsed?.weeklyMoves));
+  addBulletList("Missed Rewards", getAuditMissedRewardsExportItems(parsed));
   addBulletList("Risk Flags", normalizeList(parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags));
   addBulletList("Priority Actions", normalizeList((parsed?.moveItems || []).map((item) => item?.text || "")));
 

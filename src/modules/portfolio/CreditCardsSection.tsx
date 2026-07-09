@@ -1,5 +1,5 @@
   import type { Dispatch,SetStateAction } from "react";
-  import { useEffect,useMemo,useState } from "react";
+  import { lazy,Suspense,useEffect,useMemo,useState } from "react";
   import type { Card as CardRecord } from "../../types/index.js";
   import { getCardArt } from "../cardArt/index.js";
   import AnimatedCollapse from "../components/AnimatedCollapse.js";
@@ -33,6 +33,14 @@
     vaultSectionFrameStyle,
   } from "./vaultHeaderStyles.js";
 
+const RewardRateOverrideEditor = lazy(() => import("../rewards/RewardRateOverrideEditor.js"));
+
+type RewardRateOverrides = Record<string, number>;
+
+function readRewardRateOverrides(value: unknown): RewardRateOverrides {
+    return value && typeof value === "object" && !Array.isArray(value) ? value as RewardRateOverrides : {};
+}
+
 interface EditCardForm {
     institution: string;
     name: string;
@@ -55,6 +63,7 @@ interface EditCardForm {
     selectedBonusCategories: string[];
     activeRotatingCategories: string[];
     activeHighestSpendCategories: string[];
+    rewardRateOverrides: RewardRateOverrides;
 }
 
 interface CreditCardsSectionProps {
@@ -156,6 +165,7 @@ export default function CreditCardsSection({
         selectedBonusCategories: [],
         activeRotatingCategories: [],
         activeHighestSpendCategories: [],
+        rewardRateOverrides: {},
     });
 
     const sortedCards = useMemo(() =>
@@ -270,12 +280,15 @@ export default function CreditCardsSection({
             selectedBonusCategories: Array.isArray(card.selectedBonusCategories) ? card.selectedBonusCategories : [],
             activeRotatingCategories: Array.isArray(card.activeRotatingCategories) ? card.activeRotatingCategories : [],
             activeHighestSpendCategories: Array.isArray(card.activeHighestSpendCategories) ? card.activeHighestSpendCategories : [],
+            rewardRateOverrides: readRewardRateOverrides(card.rewardRateOverrides),
         });
     };
 
     const saveEdit = async (cardId: string) => {
         const originalCard = cards.find(c => c.id === cardId);
         const nowIso = new Date().toISOString();
+        const rewardRateOverrides = readRewardRateOverrides(editForm.rewardRateOverrides);
+        const overrideCategoryCount = Object.keys(rewardRateOverrides).length;
         if (editForm.isCancelled && originalCard?._plaidAccountId) {
             await detachStoredPlaidAccount({
                 connectionId: originalCard._plaidConnectionId,
@@ -315,7 +328,9 @@ export default function CreditCardsSection({
                     selectedBonusCategories: editForm.selectedBonusCategories,
                     activeRotatingCategories: editForm.activeRotatingCategories,
                     activeHighestSpendCategories: editForm.activeHighestSpendCategories,
+                    ...(overrideCategoryCount > 0 ? { rewardRateOverrides } : {}),
                 };
+                if (overrideCategoryCount === 0) delete nextCard.rewardRateOverrides;
                 const ownedSince = editForm.ownedSince.trim();
                 if (ownedSince) nextCard.ownedSince = ownedSince;
                 else delete nextCard.ownedSince;
@@ -847,6 +862,7 @@ export default function CreditCardsSection({
                                                             selectedBonusCategories: [],
                                                             activeRotatingCategories: [],
                                                             activeHighestSpendCategories: [],
+                                                            rewardRateOverrides: {},
                                                         }))} placeholder="Issuer" options={INSTITUTIONS.map(i => ({ value: i, label: i }))} />
                                                         <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({
                                                             ...p,
@@ -854,6 +870,7 @@ export default function CreditCardsSection({
                                                             selectedBonusCategories: [],
                                                             activeRotatingCategories: [],
                                                             activeHighestSpendCategories: [],
+                                                            rewardRateOverrides: {},
                                                         }))} placeholder="Select Card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
                                                             const list = getIssuerCards(editForm.institution, cardCatalog);
                                                             const pinned = getPinnedForIssuer(editForm.institution, cardCatalog);
@@ -897,6 +914,14 @@ export default function CreditCardsSection({
                                                             activeHighestSpendCategories: next.activeHighestSpendCategories || [],
                                                         }))}
                                                     />
+                                                    <Suspense fallback={null}>
+                                                        <RewardRateOverrideEditor
+                                                            cardName={editForm.name}
+                                                            compact
+                                                            value={editForm.rewardRateOverrides}
+                                                            onChange={(rewardRateOverrides) => setEditForm(p => ({ ...p, rewardRateOverrides }))}
+                                                        />
+                                                    </Suspense>
                                                 </>
                                             )}
 

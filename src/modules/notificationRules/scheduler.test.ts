@@ -32,6 +32,21 @@ function ruleConfig(ruleId: NotificationRuleId) {
   return { ...disabledConfig, id: 6103, route: "portfolio", daysBefore: 21 };
 }
 
+function missedRewardsRuleConfig(ruleId: NotificationRuleId) {
+  if (ruleId === "missedRewardsWeekly") {
+    return {
+      ...config,
+      id: 6106,
+      title: "Rewards Left on the Table",
+      body: "Recent spending may have missed better card rewards. Open Catalyst Cash to tune next week's card choices.",
+      route: "portfolio",
+      maxPerWeek: 1,
+      minAmountCents: 200,
+    };
+  }
+  return { ...disabledConfig, id: ruleId === "benefitCreditExpiry" ? 6104 : ruleId === "trackedOfferExpiry" ? 6105 : 6103, route: "portfolio", daysBefore: 21 };
+}
+
 const candidate: NotificationRuleCandidate = {
   ruleId: "renewalPriceRise",
   notificationId: 6101,
@@ -119,6 +134,44 @@ describe("notification rule scheduler", () => {
       route: "cashflow",
       ruleId: "renewalPriceRise",
     }));
+    expect(writeLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules weekly missed rewards from the shared reward decision context", async () => {
+    const scheduleNotification = vi.fn(async () => true);
+    const writeLedger = vi.fn(async () => true);
+
+    await expect(evaluateAndScheduleNotificationRules({
+      cards: [],
+      financialConfig: {} as never,
+      deps: {
+        getFlagValue: () => true,
+        getRuleConfig: missedRewardsRuleConfig,
+        loadUsedCaps: async () => ({}),
+        loadCardBenefits: async () => [],
+        loadTrackedOffers: async () => [],
+        loadRewardDecisionContext: async () => ({
+          signupBonusProgress: [],
+          missedRewards: {
+            totalMissedValue: 5,
+            missedTransactionCount: 2,
+            details: [{ merchantName: "Private Cafe", optimalCard: "Gold Card", delta: 3 }],
+          },
+        }),
+        isPro: async () => false,
+        scheduleNotification,
+        readLedger: async () => emptyLedger(),
+        writeLedger,
+        now: () => now,
+      },
+    })).resolves.toMatchObject({ scheduled: true, ruleId: "missedRewardsWeekly", dedupeKey: "missed-rewards:2026-06-08" });
+
+    expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
+      id: 6106,
+      route: "portfolio",
+      ruleId: "missedRewardsWeekly",
+    }));
+    expect(scheduleNotification.mock.calls[0]?.[0]?.body).not.toContain("Private Cafe");
     expect(writeLedger).toHaveBeenCalledTimes(1);
   });
 

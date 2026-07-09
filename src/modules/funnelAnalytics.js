@@ -186,6 +186,8 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "potential_opportunity_cta_tapped",
   "potential_opportunity_realized",
   "notification_tapped",
+  "missed_rewards_audit_section_generated",
+  "reward_rate_override_report_queued",
   "setup_module_completed",
   "setup_plan_preview_shown", "plan_card_viewed", "plan_card_cta_tapped",
 ]);
@@ -226,6 +228,7 @@ export const INTERACTION_CONTEXT_KEYS = new Set([
   "intents",
   "moneyFeeling",
   "coverage",
+  "detailCount",
   "module",
   "intentCount",
   "numericCards", "primaryIntent", "intentOrderApplied",

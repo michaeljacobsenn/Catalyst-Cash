@@ -1,7 +1,20 @@
 import type { Card as PortfolioCard, Renewal } from "../../types/index.js";
+import type { CardBenefitCredit } from "../cardBenefits.js";
+import {
+  getEffectiveRewardOfferUsedValue,
+  getRewardOfferUtilizationTarget,
+  type RewardOffer,
+} from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
 
-export const NOTIFICATION_RULE_IDS = ["renewalPriceRise", "rewardCapNearing", "signupBonusDeadline"] as const;
+export const NOTIFICATION_RULE_IDS = [
+  "renewalPriceRise",
+  "rewardCapNearing",
+  "signupBonusDeadline",
+  "benefitCreditExpiry",
+  "trackedOfferExpiry",
+  "missedRewardsWeekly",
+] as const;
 
 export type NotificationRuleId = typeof NOTIFICATION_RULE_IDS[number];
 
@@ -35,6 +48,17 @@ export interface NotificationRuleCandidate {
 
 export type UsedCaps = Record<string, number | string | null | undefined>;
 
+export interface MissedRewardsNotificationInput {
+  totalMissedValue?: number | string | null;
+  missedTransactionCount?: number | string | null;
+  details?: Array<{
+    merchantName?: string | null;
+    optimalCard?: string | null;
+    usedCard?: string | null;
+    delta?: number | string | null;
+  }> | null;
+}
+
 function toDateOnly(value: Date) {
   return value.toISOString().slice(0, 10);
 }
@@ -52,6 +76,13 @@ function daysBetween(left: Date, right: Date) {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
+function weekKey(date: Date) {
+  const copy = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const day = copy.getUTCDay() || 7;
+  copy.setUTCDate(copy.getUTCDate() - day + 1);
+  return copy.toISOString().slice(0, 10);
+}
+
 function toCents(value: unknown) {
   const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);
   return Number.isFinite(number) ? Math.round(number * 100) : 0;
@@ -62,14 +93,44 @@ function toNumber(value: unknown) {
   return Number.isFinite(number) ? number : 0;
 }
 
-function buildCandidate(ruleId: NotificationRuleId, config: NotificationRuleConfig, dedupeKey: string, priority: number): NotificationRuleCandidate {
+function toCount(value: unknown) {
+  return Math.max(0, Math.floor(toNumber(value)));
+}
+
+function cleanText(value: unknown, fallback: string) {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  return text || fallback;
+}
+
+function safeKey(value: unknown, fallback: string) {
+  return String(value || fallback).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || fallback;
+}
+
+function formatMoney(value: unknown) {
+  return (toCents(value) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+function pickSoonestDate(...values: unknown[]) {
+  return values
+    .map(parseIsoDate)
+    .filter(Boolean)
+    .sort((left, right) => (left as Date).getTime() - (right as Date).getTime())[0] || null;
+}
+
+function buildCandidate(
+  ruleId: NotificationRuleId,
+  config: NotificationRuleConfig,
+  dedupeKey: string,
+  priority: number,
+  overrides: Partial<Pick<NotificationRuleCandidate, "title" | "body" | "route" | "iconColor">> = {}
+): NotificationRuleCandidate {
   return {
     ruleId,
     notificationId: config.id,
-    title: config.title,
-    body: config.body,
-    route: config.route,
-    iconColor: config.iconColor,
+    title: overrides.title || config.title,
+    body: overrides.body || config.body,
+    route: overrides.route || config.route,
+    iconColor: overrides.iconColor || config.iconColor,
     minDelayMinutes: config.minDelayMinutes,
     dedupeKey,
     priority,
@@ -104,7 +165,7 @@ export function evaluateRenewalPriceRiseRule({
   if (!matches.length) return null;
   matches.sort((left, right) => left.daysUntilDue - right.daysUntilDue || right.amountCents - left.amountCents);
   const selected = matches[0] as { renewal: Renewal; daysUntilDue: number; amountCents: number };
-  const renewalKey = String(selected.renewal.id || selected.renewal.name || selected.renewal.nextDue || "renewal").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+  const renewalKey = safeKey(selected.renewal.id || selected.renewal.name || selected.renewal.nextDue, "renewal");
   return buildCandidate("renewalPriceRise", config, `renewal:${renewalKey}:${selected.renewal.nextDue}`, 10 + selected.daysUntilDue);
 }
 
@@ -154,8 +215,115 @@ export function evaluateSignupBonusDeadlineRule({
 
   if (!matches.length) return null;
   const selected = matches[0] as SignupBonusProgress;
-  const bonusId = String(selected.bonus?.id || selected.bonus?.cardId || "signup-bonus").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+  const bonusId = safeKey(selected.bonus?.id || selected.bonus?.cardId, "signup-bonus");
   return buildCandidate("signupBonusDeadline", config, `signup-bonus:${bonusId}`, 30 + (selected.daysLeft ?? 0));
+}
+
+export function evaluateBenefitCreditExpiryRule({
+  benefits = [],
+  config,
+  now = new Date(),
+}: {
+  benefits?: CardBenefitCredit[] | null | undefined;
+  config: NotificationRuleConfig;
+  now?: Date;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled) return null;
+  const today = toDateOnly(now);
+  const daysBefore = Math.max(0, Number(config.daysBefore ?? 21));
+  const matches = (Array.isArray(benefits) ? benefits : [])
+    .filter((benefit) => benefit && benefit.status === "active")
+    .map((benefit) => {
+      const deadline = pickSoonestDate(benefit.nextReset, benefit.expiresAt);
+      if (!deadline) return null;
+      const daysUntilDeadline = daysBetween(new Date(`${today}T12:00:00Z`), deadline);
+      const remainingCents = toCents((Number(benefit.amount) || 0) - (Number(benefit.usedAmount) || 0));
+      if (daysUntilDeadline < 0 || daysUntilDeadline > daysBefore || remainingCents <= 0) return null;
+      return { benefit, daysUntilDeadline, remainingCents, deadlineKey: toDateOnly(deadline) };
+    })
+    .filter(Boolean) as Array<{ benefit: CardBenefitCredit; daysUntilDeadline: number; remainingCents: number; deadlineKey: string }>;
+
+  if (!matches.length) return null;
+  matches.sort((left, right) => left.daysUntilDeadline - right.daysUntilDeadline || right.remainingCents - left.remainingCents);
+  const selected = matches[0] as { benefit: CardBenefitCredit; daysUntilDeadline: number; remainingCents: number; deadlineKey: string };
+  return buildCandidate(
+    "benefitCreditExpiry",
+    config,
+    `benefit-credit:${safeKey(selected.benefit.id || selected.benefit.cardId || selected.benefit.name, "credit")}:${selected.deadlineKey}`,
+    35 + selected.daysUntilDeadline
+  );
+}
+
+export function evaluateTrackedOfferExpiryRule({
+  offers = [],
+  config,
+  now = new Date(),
+}: {
+  offers?: RewardOffer[] | null | undefined;
+  config: NotificationRuleConfig;
+  now?: Date;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled) return null;
+  const today = toDateOnly(now);
+  const daysBefore = Math.max(0, Number(config.daysBefore ?? 21));
+  const matches = (Array.isArray(offers) ? offers : [])
+    .map((offer) => {
+      const deadline = pickSoonestDate(offer?.usageWindowEndsAt, offer?.expiresAt);
+      if (!deadline) return null;
+      const daysUntilDeadline = daysBetween(new Date(`${today}T12:00:00Z`), deadline);
+      const targetValue = getRewardOfferUtilizationTarget(offer as RewardOffer);
+      const usedValue = getEffectiveRewardOfferUsedValue(offer as RewardOffer, now);
+      const remainingCents = toCents(Math.max(0, targetValue - usedValue));
+      if (daysUntilDeadline < 0 || daysUntilDeadline > daysBefore || remainingCents <= 0) return null;
+      return { offer: offer as RewardOffer, daysUntilDeadline, remainingCents, deadlineKey: toDateOnly(deadline) };
+    })
+    .filter(Boolean) as Array<{ offer: RewardOffer; daysUntilDeadline: number; remainingCents: number; deadlineKey: string }>;
+
+  if (!matches.length) return null;
+  matches.sort((left, right) => left.daysUntilDeadline - right.daysUntilDeadline || right.remainingCents - left.remainingCents);
+  const selected = matches[0] as { offer: RewardOffer; daysUntilDeadline: number; remainingCents: number; deadlineKey: string };
+  return buildCandidate(
+    "trackedOfferExpiry",
+    config,
+    `tracked-offer:${safeKey(selected.offer.id || selected.offer.cardId || selected.offer.merchantName, "offer")}:${selected.deadlineKey}`,
+    40 + selected.daysUntilDeadline
+  );
+}
+
+export function evaluateMissedRewardsWeeklyRule({
+  missedRewards,
+  config,
+  now = new Date(),
+  proEnabled = false,
+}: {
+  missedRewards?: MissedRewardsNotificationInput | null | undefined;
+  config: NotificationRuleConfig;
+  now?: Date;
+  proEnabled?: boolean;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled) return null;
+  const totalCents = toCents(missedRewards?.totalMissedValue);
+  const minAmountCents = Math.max(0, Number(config.minAmountCents ?? 200));
+  const missedCount = toCount(missedRewards?.missedTransactionCount);
+  if (totalCents < minAmountCents || missedCount <= 0) return null;
+
+  const topDetail = Array.isArray(missedRewards?.details)
+    ? missedRewards.details
+        .filter((detail) => toCents(detail?.delta) > 0)
+        .sort((left, right) => toCents(right?.delta) - toCents(left?.delta))[0] || null
+    : null;
+  const aggregateBody = `${formatMoney(totalCents / 100)} in card rewards may be waiting in recent spending. Open Catalyst Cash to tune next week's card choices.`;
+  const proBody = topDetail && proEnabled
+    ? `${cleanText(topDetail.merchantName, "A recent purchase")} would have done better with ${cleanText(topDetail.optimalCard, "another card")}. Open Catalyst Cash to review this week's card choices.`
+    : aggregateBody;
+
+  return buildCandidate(
+    "missedRewardsWeekly",
+    config,
+    `missed-rewards:${weekKey(now)}`,
+    55,
+    { body: proBody }
+  );
 }
 
 export function evaluateNotificationRules({
@@ -163,6 +331,10 @@ export function evaluateNotificationRules({
   cards,
   usedCaps,
   signupBonusProgress,
+  cardBenefits,
+  trackedOffers,
+  missedRewards,
+  proEnabled = false,
   configs,
   now = new Date(),
 }: {
@@ -170,13 +342,20 @@ export function evaluateNotificationRules({
   cards?: PortfolioCard[] | null | undefined;
   usedCaps?: UsedCaps | null | undefined;
   signupBonusProgress?: SignupBonusProgress[] | null | undefined;
-  configs: Record<NotificationRuleId, NotificationRuleConfig | null>;
+  cardBenefits?: CardBenefitCredit[] | null | undefined;
+  trackedOffers?: RewardOffer[] | null | undefined;
+  missedRewards?: MissedRewardsNotificationInput | null | undefined;
+  proEnabled?: boolean;
+  configs: Partial<Record<NotificationRuleId, NotificationRuleConfig | null>>;
   now?: Date;
 }) {
   const candidates: Array<NotificationRuleCandidate | null> = [];
   if (configs.renewalPriceRise) candidates.push(evaluateRenewalPriceRiseRule({ renewals, config: configs.renewalPriceRise, now }));
   if (configs.rewardCapNearing) candidates.push(evaluateRewardCapNearingRule({ cards, usedCaps, config: configs.rewardCapNearing }));
   if (configs.signupBonusDeadline) candidates.push(evaluateSignupBonusDeadlineRule({ progress: signupBonusProgress, config: configs.signupBonusDeadline }));
+  if (configs.benefitCreditExpiry) candidates.push(evaluateBenefitCreditExpiryRule({ benefits: cardBenefits, config: configs.benefitCreditExpiry, now }));
+  if (configs.trackedOfferExpiry) candidates.push(evaluateTrackedOfferExpiryRule({ offers: trackedOffers, config: configs.trackedOfferExpiry, now }));
+  if (configs.missedRewardsWeekly) candidates.push(evaluateMissedRewardsWeeklyRule({ missedRewards, config: configs.missedRewardsWeekly, now, proEnabled }));
   return candidates
     .filter(Boolean)
     .sort((left, right) => (left as NotificationRuleCandidate).priority - (right as NotificationRuleCandidate).priority) as NotificationRuleCandidate[];

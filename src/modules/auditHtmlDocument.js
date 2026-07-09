@@ -1,4 +1,5 @@
 import { extractDashboardMetrics } from "./auditExportMetrics.js";
+import { getAuditMissedRewardsExportItems } from "./auditMissedRewards.js";
 import { summarizeNextActionForExport } from "./utils/auditModel.js";
 import { fmt } from "./utils/formatting.js";
 
@@ -112,6 +113,7 @@ export function buildAuditHtmlDocument(audit, dateStr) {
   const listSections = [
     ["Watch Items", normalizeList(parsed?.alertsCard)],
     ["Weekly Moves", normalizeList(parsed?.weeklyMoves)],
+    ["Missed Rewards", getAuditMissedRewardsExportItems(parsed)],
     ["Risk Flags", normalizeList(parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags)],
     ["Priority Actions", normalizeList((parsed?.moveItems || []).map((item) => item?.text || ""))],
   ]

@@ -287,6 +287,7 @@ export interface ParsedAuditSections {
   forwardRadar: string;
   investments: string;
   nextAction: string;
+  missedRewards?: string;
   autoUpdates: string;
   qualityScore: string;
 }
@@ -329,6 +330,7 @@ export interface ParsedAudit {
   spendingAnalysis?: SpendingAnalysis | null;
   structured: AuditStructuredResponse;
   sections: ParsedAuditSections;
+  missedRewards?: unknown;
   moveItems: ParsedMoveItem[];
   topMoves?: ParsedMoveItem[];
   categories?: Record<string, { total: number }> | null;
@@ -678,6 +680,7 @@ export interface Card {
   rotatingCategories?: string[];
   activeHighestSpendCategories?: string[];
   highestSpendCategories?: string[];
+  rewardRateOverrides?: Record<string, number>;
   type?: string;
   cardType?: string;
   dueDay?: number;
