@@ -3,10 +3,10 @@
   "sources": {
     "Chase Freedom Unlimited": {
       "slug": "chase-freedom-unlimited",
-      "raw": "assets/card-art-raw/chase-freedom-unlimited.webp",
+      "raw": "assets/card-art-raw/chase-freedom-unlimited.png",
       "bundled": true,
-      "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited",
-      "sourceImage": "https://creditcards.chase.com/bcs/images.ctfassets.net/8qmz0ef3xzub/2zH0guHdbg6u4uyLyym06G/a6b8ea5b333c8e7165d8a1006f1a7209/freedom_unlimited-banner.webp",
+      "source": "https://www.chase.com/personal/credit-cards/freedom/unlimited",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/chase-freedom/freedom-unlimited/card_freedomUtld_V.png",
       "sourcedAt": "2026-07-09"
     },
     "SavorOne Cash Rewards": {
@@ -43,10 +43,10 @@
     },
     "Chase Freedom Flex": {
       "slug": "chase-freedom-flex",
-      "raw": "assets/card-art-raw/chase-freedom-flex.webp",
+      "raw": "assets/card-art-raw/chase-freedom-flex.png",
       "bundled": false,
-      "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/flex",
-      "sourceImage": "https://creditcards.chase.com/bcs/images.ctfassets.net/8qmz0ef3xzub/6DWCGNNoFnlgdwpH1x0jP7/e84cc603c1e3093b6076c384558ce3ca/freedom-flex-card.webp",
+      "source": "https://www.chase.com/personal/credit-cards/freedom/flex",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/chase-freedom/freedom-flex/card_freedomFlex_MC.png",
       "sourcedAt": "2026-07-09"
     },
     "Prime Visa": {
@@ -55,6 +55,22 @@
       "bundled": false,
       "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
       "sourceImage": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/prime_visa_no_banner.png",
+      "sourcedAt": "2026-07-09"
+    },
+    "Chase Freedom Rise": {
+      "slug": "chase-freedom-rise",
+      "raw": "assets/card-art-raw/chase-freedom-rise.png",
+      "bundled": false,
+      "source": "https://www.chase.com/personal/credit-cards/freedom/rise",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/chase-freedom/freedom-rise/card_freedomRise_V.png",
+      "sourcedAt": "2026-07-09"
+    },
+    "Amazon Visa": {
+      "slug": "amazon-visa",
+      "raw": "assets/card-art-raw/amazon-visa.png",
+      "bundled": false,
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
+      "sourceImage": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/amazon_visa.png",
       "sourcedAt": "2026-07-09"
     },
     "American Express Gold Credit Card": {
@@ -215,6 +231,14 @@
       "bundled": false,
       "source": "https://rewards.usbank.com/benefits/card/AltitudeReserveBenefits",
       "sourceImage": "https://rewards.usbank.com/content/dam/usbankrewards/altitude_reverse_card_image_03_23/Altitude_Reserve_Visa_Infinite_107x175.jpg",
+      "sourcedAt": "2026-07-09"
+    },
+    "Apple Card": {
+      "slug": "apple-card",
+      "raw": "assets/card-art-raw/apple-card.png",
+      "bundled": false,
+      "source": "https://support.apple.com/guide/apple-card-web-servicing/welcome/web",
+      "sourceImage": "https://help.apple.com/assets/60ABE3FF34863A2798383601/60ABE40334863A279838360C/en_US/1a01714520928f8f3ddd94b987ebce04.png",
       "sourcedAt": "2026-07-09"
     },
     "DoorDash Rewards Mastercard": {
