@@ -3,6 +3,7 @@
   import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
   import BrandMark from "../components/BrandMark.js";
+  import InputClearButton from "../components/InputClearButton.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
   import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
@@ -265,6 +266,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [rewardOfferStage2, setRewardOfferStage2] = useState<FreeRewardOfferStage2Resolution>(FREE_REWARD_OFFER_STAGE2_OFF);
 
   const [query, setQuery] = useState(cachedQuery);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [categorizing, setCategorizing] = useState(false);
@@ -1622,6 +1624,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
             <Search color={T.text.muted} size={20} />
           </div>
           <input
+            ref={searchInputRef}
             type="text"
             value={query}
             onFocus={() => setShowSuggestions(true)}
@@ -1650,33 +1653,19 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               minHeight: activeSearchHeight
             }}
           />
-          {resolvedCategory && !isTyping ? (
-            <button
-              type="button"
-              onClick={() => {
-                haptic.selection();
-                setQuery("");
-                setResolvedCategory(null);
-                setResolvedMerchant(null);
-              }}
-              className="hover-btn"
-              style={{
-                position: "absolute",
-                top: "50%", 
-                transform: "translateY(-50%)",
-                right: 8,
-                height: 36,
-                width: 36,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                background: "transparent",
-                color: T.text.secondary,
-                borderRadius: 999,
-                border: "none",
-              }}
-            >
-              <X size={16} />
-            </button>
-          ) : (
+          <InputClearButton
+            ariaLabel="Clear rewards search"
+            inputRef={searchInputRef}
+            onClear={() => {
+              haptic.selection();
+              setQuery("");
+              setResolvedCategory(null);
+              setResolvedMerchant(null);
+            }}
+            visible={Boolean(resolvedCategory && !isTyping)}
+            style={{ position: "absolute", top: "50%", right: 10, marginTop: -16, zIndex: 1 }}
+          />
+          {!(resolvedCategory && !isTyping) && (
             <button
               type="submit"
               disabled={!query.trim() || categorizing}

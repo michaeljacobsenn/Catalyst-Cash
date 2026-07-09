@@ -1,8 +1,9 @@
 import type React from "react";
 
-import { Calendar, ChevronDown, CreditCard, Filter, Search, X } from "../../icons";
+import { Calendar, ChevronDown, CreditCard, Filter, Search } from "../../icons";
 import { T } from "../../constants.js";
 import { haptic } from "../../haptics.js";
+import InputClearButton from "../../components/InputClearButton";
 import { getCategoryLabel } from "./helpers";
 import type { TransactionFeedFilterAction, TransactionFeedFilterState, TransactionFeedTimeframeKey } from "./model";
 
@@ -83,11 +84,12 @@ export function FilterControls({
                 onChange={event => dispatchFilterState({ type: "setSearchQuery", value: event.target.value })}
                 style={{ color: T.text.primary }}
               />
-              {searchQuery && (
-                <button type="button" onClick={() => dispatchFilterState({ type: "setSearchQuery", value: "" })} aria-label="Clear transaction search" style={{ background: "transparent", border: "none", borderRadius: 999, cursor: "pointer", padding: 4, display: "flex", color: T.accent.primary, flexShrink: 0 }}>
-                  <X size={13} />
-                </button>
-              )}
+              <InputClearButton
+                ariaLabel="Clear transaction search"
+                inputRef={searchRef}
+                onClear={() => dispatchFilterState({ type: "setSearchQuery", value: "" })}
+                visible={Boolean(searchQuery)}
+              />
             </div>
             <button type="button" onClick={onToggleFilters} aria-label={showFilters ? "Hide transaction filters" : "Show transaction filters"} style={{ width: 36, height: 36, minWidth: 36, minHeight: 36, borderRadius: 999, border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: T.accent.primary, opacity: showFilters || hasFilters ? 1 : 0.72, boxShadow: "none", transition: "transform 0.2s, opacity 0.2s, color 0.2s" }}>
               <Filter size={18} strokeWidth={2.2} />
