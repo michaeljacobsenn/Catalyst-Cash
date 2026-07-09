@@ -18,7 +18,6 @@ import type {
   ParsedAudit,
   TrendContextEntry,
 } from "../../types/index.js";
-import { callAudit, consumeLastAuditLogId, reportAuditLogOutcome, streamAudit } from "../api.js";
 import { applyAuditHistoryRetention, normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
 import { BADGE_DEFINITIONS, evaluateBadges } from "../badges.js";
 import { getActualSpendForLine } from "../budgetEngine.js";
@@ -162,6 +161,12 @@ interface AuditContextValue {
 
 const AuditContext = createContext<AuditContextValue | null>(null);
 const REFERRAL_SHARE_NUDGE_KEY = "referral-share-nudge-ts";
+let auditApiModulePromise: Promise<typeof import("../api.js")> | null = null;
+
+function loadAuditApiModule() {
+  auditApiModulePromise ||= import("../api.js");
+  return auditApiModulePromise;
+}
 
 function buildRetainedAuditHistory(audit: AuditRecord, existingHistory: AuditRecord[]): AuditRecord[] {
   return applyAuditHistoryRetention([audit, ...existingHistory]) as AuditRecord[];
@@ -464,6 +469,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let auditProEnabled = false;
 
       try {
+        const { callAudit, consumeLastAuditLogId, reportAuditLogOutcome, streamAudit } = await loadAuditApiModule();
         // Structured audits are parsed as strict JSON after the call completes.
         // Streaming improves chat UX, but it increases the risk of partial or
         // malformed audit payloads if a provider emits incomplete SSE chunks.

@@ -1,13 +1,18 @@
 import { log } from "../logger.js";
 import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
 import { categorizeBatch } from "../merchantMap.js";
-import { applyRecurringSeriesCategories } from "../recurringCategoryInheritance.js";
 import { db } from "../utils.js";
 import { getConnections } from "./connectionState.js";
 import { fetchCachedSyncStatus } from "./syncBackend.js";
 
 export const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
 const TRANSACTION_HISTORY_RETENTION_DAYS = 395;
+let recurringCategoryInheritanceModulePromise;
+
+function loadRecurringCategoryInheritanceModule() {
+  recurringCategoryInheritanceModulePromise ||= import("../recurringCategoryInheritance.js");
+  return recurringCategoryInheritanceModulePromise;
+}
 
 function normalizeTransactionDateKey(value) {
   const raw = String(value || "").trim();
@@ -192,6 +197,7 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     }
   }
 
+  const { applyRecurringSeriesCategories } = await loadRecurringCategoryInheritanceModule();
   all = applyRecurringSeriesCategories(all);
 
   const stored = { data: all, fetchedAt: new Date().toISOString() };
