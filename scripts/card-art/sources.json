@@ -13,9 +13,9 @@
       "slug": "capital-one-savorone-cash-rewards",
       "raw": "assets/card-art-raw/capital-one-savorone-cash-rewards.png",
       "bundled": true,
-      "source": "https://www.capitalone.com/credit-cards/savor/",
-      "sourceImage": "https://ecm.capitalone.com/WCM/card/products/new-savor-card-art/mobile.png",
-      "sourcedAt": "2026-07-08"
+      "source": "https://www.capitalone.com/credit-cards/savorone/",
+      "sourceImage": "https://ecm.capitalone.com/WCM/digital/reviews-forms/us-card/cardart_prim_1290x812.png",
+      "sourcedAt": "2026-07-09"
     },
     "Fidelity Rewards Visa Signature Card": {
       "slug": "fidelity-rewards-visa-signature-card",
@@ -126,8 +126,8 @@
       "raw": "assets/card-art-raw/venture-rewards.png",
       "bundled": false,
       "source": "https://www.capitalone.com/credit-cards/venture/",
-      "sourceImage": "https://ecm.capitalone.com/WCM/card/products/venture_cardart_prim_323x203-1/mobile.png",
-      "sourcedAt": "2026-07-08"
+      "sourceImage": "https://ecm.capitalone.com/WCM/digital/reviews-forms/us-card/venture-metal-gen-flat-standard.png",
+      "sourcedAt": "2026-07-09"
     },
     "Venture X Rewards": {
       "slug": "venture-x-rewards",
@@ -261,24 +261,24 @@
       "slug": "southwest-rapid-rewards-plus",
       "raw": "assets/card-art-raw/southwest-rapid-rewards-plus.png",
       "bundled": false,
-      "source": "https://creditcards.chase.com/travel-credit-cards/southwest",
-      "sourceImage": "https://creditcards.chase.com/bcs/images.ctfassets.net/8qmz0ef3xzub/5n4Djqtj3sdj4s8IDZD1fp/2d77da5f0e04100ba93dea173daca20f/swa_plus_card_New.png",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/consumer-cards/",
+      "sourceImage": "https://www.southwest.com/swa-resources/images/chase-cards/credit-card-types/CREDIT_CARD__PLUS.png",
       "sourcedAt": "2026-07-09"
     },
     "Southwest Rapid Rewards Priority": {
       "slug": "southwest-rapid-rewards-priority",
       "raw": "assets/card-art-raw/southwest-rapid-rewards-priority.png",
       "bundled": false,
-      "source": "https://creditcards.chase.com/travel-credit-cards/southwest",
-      "sourceImage": "https://creditcards.chase.com/bcs/images.ctfassets.net/8qmz0ef3xzub/6eacBI5fh2a0OJkIzAgFjK/eaed8e381fdcb2c6c04a77d88123c3b9/swa_priority_card-2.png",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/consumer-cards/",
+      "sourceImage": "https://www.southwest.com/swa-resources/images/chase-cards/credit-card-types/CREDIT_CARD__PRIORITY.png",
       "sourcedAt": "2026-07-09"
     },
     "Southwest Rapid Rewards Premier": {
       "slug": "southwest-rapid-rewards-premier",
       "raw": "assets/card-art-raw/southwest-rapid-rewards-premier.png",
       "bundled": false,
-      "source": "https://creditcards.chase.com/travel-credit-cards/southwest",
-      "sourceImage": "https://creditcards.chase.com/bcs/images.ctfassets.net/8qmz0ef3xzub/1yMDXV5i4cAYn66bKoJ9Xw/0d2e7fc2f0819970ef73c51400aa7a87/swa_premier_card.png",
+      "source": "https://www.southwest.com/rapid-rewards/partners/credit-cards/consumer-cards/",
+      "sourceImage": "https://www.southwest.com/swa-resources/images/chase-cards/credit-card-types/CREDIT_CARD__PREMIER.png",
       "sourcedAt": "2026-07-09"
     },
     "United Explorer": {
@@ -333,8 +333,8 @@
       "slug": "ihg-one-rewards-premier",
       "raw": "assets/card-art-raw/ihg-one-rewards-premier.png",
       "bundled": false,
-      "source": "https://creditcards.chase.com/travel-credit-cards/ihg-rewards-club/premier",
-      "sourceImage": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/ihg_premier_card.png",
+      "source": "https://www.ihg.com/onerewards/content/us/en/creditcard",
+      "sourceImage": "https://digital.ihg.com/is/image/ihg/ihg-card-hub-seo-card-img-premier-usen-1500x980?fmt=png-alpha",
       "sourcedAt": "2026-07-09"
     },
     "IHG One Rewards Traveler": {
