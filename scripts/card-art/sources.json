@@ -27,11 +27,11 @@
     },
     "Chase Sapphire Preferred": {
       "slug": "chase-sapphire-preferred",
-      "raw": "assets/card-art-raw/chase-sapphire-preferred.webp",
+      "raw": "assets/card-art-raw/chase-sapphire-preferred.png",
       "bundled": false,
-      "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
-      "sourceImage": "https://creditcards.chase.com/bcs/images.ctfassets.net/8qmz0ef3xzub/7iFzyweepMTrfGn2VrDdL5/74581d943a86bbe5c2e5800760def68f/sapphire_preferred_card.webp",
-      "sourcedAt": "2026-07-08"
+      "source": "https://www.chase.com/sapphire-cards/personal/preferred",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/sapphire-cards/personal/preferred/aaa-bbb-ccc-assets/card_sapphirePref_VS.png",
+      "sourcedAt": "2026-07-09"
     },
     "Chase Sapphire Reserve": {
       "slug": "chase-sapphire-reserve",
@@ -150,8 +150,8 @@
       "raw": "assets/card-art-raw/quicksilver-cash-rewards.png",
       "bundled": false,
       "source": "https://www.capitalone.com/credit-cards/quicksilver/",
-      "sourceImage": "https://ecm.capitalone.com/WCM/card/products/quicksilver_cardart.png",
-      "sourcedAt": "2026-07-08"
+      "sourceImage": "https://ecm.capitalone.com/WCM/card/products/qs_cardart_prim_1290x812.png",
+      "sourcedAt": "2026-07-09"
     },
     "Citi Custom Cash Card": {
       "slug": "citi-custom-cash-card",
@@ -219,10 +219,10 @@
     },
     "U.S. Bank Cash+ Visa Signature Card": {
       "slug": "us-bank-cash-plus-visa-signature-card",
-      "raw": "assets/card-art-raw/us-bank-cash-plus-visa-signature-card.png",
+      "raw": "assets/card-art-raw/us-bank-cash-plus-visa-signature-card.webp",
       "bundled": false,
-      "source": "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
-      "sourceImage": "https://www.usbank.com/content/dam/usbank/en/images/illustrations/card-art/credit-cards/photo-cash-plus-signature-lg.png",
+      "source": "https://www.usbank.com/credit-cards/benefits.html",
+      "sourceImage": "https://www.usbank.com/content/dam/usbank/en/images/illustrations/card-art/credit-cards/photo-cash-plus-signature-lg.webp",
       "sourcedAt": "2026-07-09"
     },
     "U.S. Bank Altitude Reserve Visa Infinite Card": {

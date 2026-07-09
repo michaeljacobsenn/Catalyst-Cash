@@ -7502,14 +7502,14 @@
     },
     "Chase Sapphire Preferred": {
       "slug": "chase-sapphire-preferred",
-      "path": "/img/card-art/chase-sapphire-preferred.3e3a60bbbffb.webp",
-      "retinaPath": "/img/card-art/chase-sapphire-preferred.3e3a60bbbffb@2x.webp",
+      "path": "/img/card-art/chase-sapphire-preferred.d0bf140a985b.webp",
+      "retinaPath": "/img/card-art/chase-sapphire-preferred.26d2744c7836@2x.webp",
       "bundled": false,
-      "aspect": 1.597,
+      "aspect": 1.583,
       "orientation": "landscape",
-      "accent": "#0F355A",
-      "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
-      "sourcedAt": "2026-07-08"
+      "accent": "#0F365A",
+      "source": "https://www.chase.com/sapphire-cards/personal/preferred",
+      "sourcedAt": "2026-07-09"
     },
     "Chase Sapphire Reserve": {
       "slug": "chase-sapphire-reserve",
@@ -7766,14 +7766,14 @@
     },
     "Quicksilver Cash Rewards": {
       "slug": "quicksilver-cash-rewards",
-      "path": "/img/card-art/quicksilver-cash-rewards.d60b9747fb5e.webp",
-      "retinaPath": "/img/card-art/quicksilver-cash-rewards.d60b9747fb5e@2x.webp",
+      "path": "/img/card-art/quicksilver-cash-rewards.1b4da788153d.webp",
+      "retinaPath": "/img/card-art/quicksilver-cash-rewards.837d4784168b@2x.webp",
       "bundled": false,
-      "aspect": 1.587,
+      "aspect": 1.589,
       "orientation": "landscape",
-      "accent": "#798591",
+      "accent": "#788490",
       "source": "https://www.capitalone.com/credit-cards/quicksilver/",
-      "sourcedAt": "2026-07-08"
+      "sourcedAt": "2026-07-09"
     },
     "Savor Cash Rewards": {
       "slug": "savor-cash-rewards",
@@ -7854,13 +7854,13 @@
     },
     "U.S. Bank Cash+ Visa Signature Card": {
       "slug": "us-bank-cash-plus-visa-signature-card",
-      "path": "/img/card-art/us-bank-cash-plus-visa-signature-card.8df85dd24624.webp",
-      "retinaPath": "/img/card-art/us-bank-cash-plus-visa-signature-card.8df85dd24624@2x.webp",
+      "path": "/img/card-art/us-bank-cash-plus-visa-signature-card.cba102f3f44f.webp",
+      "retinaPath": "/img/card-art/us-bank-cash-plus-visa-signature-card.ac04fb38aa06@2x.webp",
       "bundled": false,
       "aspect": 0.631,
       "orientation": "portrait",
       "accent": "#D7D6DC",
-      "source": "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
+      "source": "https://www.usbank.com/credit-cards/benefits.html",
       "sourcedAt": "2026-07-09"
     },
     "United Club Infinite": {
