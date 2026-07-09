@@ -20,6 +20,8 @@ export interface ExplicitSavingsOutcome {
   afterCents: number;
   ts: number | string;
   renewalId?: string | null;
+  endedAt?: number | string | null;
+  label?: string | null;
 }
 
 export interface SignupBonusArchiveEntry {
@@ -99,6 +101,8 @@ const COMPONENT_ORDER: ValueProofComponent[] = [
   "missed_rewards",
 ];
 const MERCHANT_REWARD_BREAKDOWN_LIMIT = 4;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const AVERAGE_MONTH_DAYS = 365.2425 / 12;
 
 function cleanCents(value: number) {
   if (!Number.isFinite(value)) return 0;
@@ -191,6 +195,12 @@ function addLine(componentMap: Map<ValueProofComponent, ValueProofComponentSumma
   summary.lines.push(line);
   if (line.kind === "found") summary.foundCents += line.cents;
   else summary.missedCents += line.cents;
+}
+
+function addUncountedLine(componentMap: Map<ValueProofComponent, ValueProofComponentSummary>, line: ValueProofLineItem) {
+  const summary = componentMap.get(line.component);
+  if (!summary) return;
+  summary.uncountedLines = [...(summary.uncountedLines || []), line];
 }
 
 function pluralizePurchase(count: number) {
@@ -299,6 +309,56 @@ function aggregateRewardComponent(component: ValueProofComponentSummary): ValueP
   };
 }
 
+function isActiveTrackedRenewal(renewal: Renewal | null | undefined) {
+  return Boolean(
+    renewal &&
+      !renewal.isCancelled &&
+      renewal.status !== "cancelled" &&
+      !renewal.archivedAt &&
+      !renewal.isExpired
+  );
+}
+
+function buildTrackedRenewalById(renewals: Renewal[]) {
+  const map = new Map<string, Renewal>();
+  for (const renewal of renewals) {
+    const id = String(renewal?.id || "").trim();
+    if (id) map.set(id, renewal);
+  }
+  return map;
+}
+
+function outcomeLabel(outcome: ExplicitSavingsOutcome, renewal?: Renewal | null) {
+  return sourceLabel(outcome.label || renewal?.name, "Cancelled subscription");
+}
+
+function accruedOutcomeCents({
+  annualDeltaCents,
+  ts,
+  endedAt,
+  period,
+  referenceDate,
+}: {
+  annualDeltaCents: number;
+  ts: number | null;
+  endedAt: number | null;
+  period: ValueProofPeriod;
+  referenceDate: Date;
+}) {
+  if (!ts || annualDeltaCents <= 0) return 0;
+  const referenceMs = referenceDate.getTime();
+  const periodStart = period === "ytd" ? getYearStartMs(referenceDate) : ts;
+  const windowStart = Math.max(ts, periodStart);
+  const windowEnd = Math.min(referenceMs, endedAt || referenceMs);
+  if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd) || windowEnd <= windowStart) return 0;
+
+  const elapsedDays = Math.floor((windowEnd - windowStart) / DAY_MS);
+  const accruedCycles = Math.floor(elapsedDays / AVERAGE_MONTH_DAYS);
+  if (accruedCycles <= 0) return 0;
+  const cycleCents = Math.max(1, Math.round(annualDeltaCents / 12));
+  return cleanCents(Math.min(annualDeltaCents, cycleCents * accruedCycles));
+}
+
 export function getEmptyValueProof(period: ValueProofPeriod = "ytd", excludedDemo = false): ValueProofResult {
   const components = COMPONENT_ORDER.map((component) => ({ component, foundCents: 0, missedCents: 0, lines: [] }));
   return {
@@ -326,6 +386,8 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   const customValuations = input.customValuations || {};
   const activeOffers = Array.isArray(input.activeOffers) ? input.activeOffers : [];
   const merchantCategoryRules = Array.isArray(input.merchantCategoryRules) ? input.merchantCategoryRules : [];
+  const trackedRenewals = Array.isArray(input.trackedRenewals) ? input.trackedRenewals : [];
+  const trackedRenewalById = buildTrackedRenewalById(trackedRenewals);
   const componentMap = new Map<ValueProofComponent, ValueProofComponentSummary>(
     COMPONENT_ORDER.map((component) => [component, { component, foundCents: 0, missedCents: 0, lines: [] }])
   );
@@ -421,7 +483,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       deletedRenewalKeys: input.deletedRenewalKeys,
       deletedRenewalIntents: input.deletedRenewalIntents,
       transactions,
-      trackedRenewals: input.trackedRenewals,
+      trackedRenewals,
       explicitSavingsOutcomes: input.explicitSavingsOutcomes,
       referenceDate,
     }));
@@ -435,17 +497,33 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   for (const outcome of Array.isArray(input.explicitSavingsOutcomes) ? input.explicitSavingsOutcomes : buildEmptySavingsOutcomeProvider()) {
     const beforeCents = cleanCents(Number(outcome.beforeCents));
     const afterCents = cleanCents(Number(outcome.afterCents));
-    const cents = cleanCents(beforeCents - afterCents);
-    if (cents <= 0) continue;
+    const annualDeltaCents = cleanCents(beforeCents - afterCents);
+    if (annualDeltaCents <= 0) continue;
     const ts = parseDateMs(outcome.ts);
-    if (!isInPeriod(ts, period, referenceDate)) continue;
+    const endedAt = parseDateMs(outcome.endedAt);
+    const trackedRenewal = trackedRenewalById.get(String(outcome.renewalId || "").trim()) || null;
+    if (!endedAt && isActiveTrackedRenewal(trackedRenewal)) {
+      addUncountedLine(componentMap, {
+        id: `outcome:uncounted:${outcome.renewalId || outcome.kind}:${ts || annualDeltaCents}`,
+        component: "renewal_savings",
+        kind: "found",
+        cents: annualDeltaCents,
+        label: outcomeLabel(outcome, trackedRenewal),
+        detail: "Subscription is active again; savings outcome needs an ended date",
+        source: "Savings outcome provider",
+        ...(ts ? { ts } : {}),
+      });
+      continue;
+    }
+    const cents = accruedOutcomeCents({ annualDeltaCents, ts, endedAt, period, referenceDate });
+    if (cents <= 0) continue;
     addLine(componentMap, {
       id: `outcome:${outcome.renewalId || outcome.kind}:${ts || cents}`,
       component: "renewal_savings",
       kind: "found",
       cents,
-      label: sourceLabel(outcome.kind, "Confirmed savings"),
-      detail: `${compactCurrency(cents)} confirmed savings outcome`,
+      label: outcomeLabel(outcome, trackedRenewal),
+      detail: `${compactCurrency(cents)} accrued from confirmed savings`,
       source: "Savings outcome provider",
       ...(ts ? { ts } : {}),
     });

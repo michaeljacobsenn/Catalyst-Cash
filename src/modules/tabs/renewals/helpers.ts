@@ -1,13 +1,25 @@
 import { formatInterval } from "../../constants.js";
 import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
 export {
+  appendRenewalPriceHistoryOnEdit,
+  buildPausedRenewal,
   getProjectedRenewalNextDue,
+  getRenewalEffectiveAmount,
+  getRenewalIntroEndDate,
   isRenewalSkipped,
+  isRenewalPaused,
   normalizeRenewalIntervalAmount,
   normalizeRenewalIntervalUnit,
+  reanchorRenewal,
   rolloverRenewalForToday,
 } from "../../renewalSchedule";
-import { getProjectedRenewalNextDue, isRenewalSkipped, normalizeRenewalIntervalUnit } from "../../renewalSchedule";
+import {
+  appendRenewalPriceHistoryOnEdit,
+  getProjectedRenewalNextDue,
+  isRenewalPaused,
+  isRenewalSkipped,
+  normalizeRenewalIntervalUnit,
+} from "../../renewalSchedule";
 
 import type { Renewal } from "../../../types/index.js";
 
@@ -18,7 +30,7 @@ export const DAY_OPTIONS = Array.from({ length: 90 }, (_, i) => i + 1);
 
 export function setRenewalOptional(
   renewal: Renewal,
-  key: "source" | "chargedTo" | "chargedToId" | "chargedToType" | "nextDue" | "category",
+  key: "source" | "chargedTo" | "chargedToId" | "chargedToType" | "nextDue" | "category" | "startedAt" | "introEndsAt",
   value: string | undefined | null,
   options?: { allowClear?: boolean }
 ): Renewal {
@@ -30,6 +42,30 @@ export function setRenewalOptional(
     return next;
   }
   return { ...renewal, [key]: value };
+}
+
+function cleanOptionalNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const number = Number(String(value).replace(/[$,]/g, ""));
+  return Number.isFinite(number) && number >= 0 ? number : undefined;
+}
+
+function applyRenewalScheduleExtras(renewal: Renewal, patch): Renewal {
+  let next = setRenewalOptional(renewal, "startedAt", patch.startedAt, { allowClear: true });
+  next = setRenewalOptional(next, "introEndsAt", patch.introEndsAt, { allowClear: true });
+
+  const introPrice = cleanOptionalNumber(patch.introPrice);
+  if (introPrice === undefined) delete (next as Partial<Renewal>).introPrice;
+  else next.introPrice = introPrice;
+
+  const introCycles = cleanOptionalNumber(patch.introCycles);
+  if (introCycles === undefined) delete (next as Partial<Renewal>).introCycles;
+  else next.introCycles = Math.max(0, Math.floor(introCycles));
+
+  if (patch.freeTrial) next.freeTrial = true;
+  else delete (next as Partial<Renewal>).freeTrial;
+
+  return next;
 }
 
 export function buildRenewalDraft(base: Renewal, patch, fallbackName?: string): Renewal {
@@ -47,7 +83,8 @@ export function buildRenewalDraft(base: Renewal, patch, fallbackName?: string): 
   next = setRenewalOptional(next, "chargedToType", patch.chargedToType, { allowClear: true });
   next = setRenewalOptional(next, "nextDue", patch.nextDue, { allowClear: true });
   next = setRenewalOptional(next, "category", patch.category, { allowClear: true });
-  return next;
+  next = applyRenewalScheduleExtras(next, patch);
+  return appendRenewalPriceHistoryOnEdit(base, next, new Date().toISOString().slice(0, 10));
 }
 
 export function buildNewRenewal(form, chargedToLabel: string): Renewal {
@@ -64,6 +101,7 @@ export function buildNewRenewal(form, chargedToLabel: string): Renewal {
   next = setRenewalOptional(next, "chargedToType", form.chargedToType);
   next = setRenewalOptional(next, "category", form.category);
   next = setRenewalOptional(next, "nextDue", form.nextDue);
+  next = applyRenewalScheduleExtras(next, form);
   return next;
 }
 
@@ -77,6 +115,7 @@ export function toGroupedRenewalItem(renewal: Renewal, originalIndex: number, no
         renewal.nextDue &&
         renewal.nextDue < now &&
         !renewal.isCancelled &&
+        !isRenewalPaused(renewal, now) &&
         !isRenewalSkipped(renewal, now)
     ),
   };

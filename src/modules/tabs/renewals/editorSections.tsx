@@ -272,6 +272,7 @@ export function RenewalScheduleFields({
   onChange,
   formInputStyle,
 }: Pick<SharedRenewalEditorProps, "value" | "onChange" | "formInputStyle">) {
+  const isOneTime = value.intervalUnit === "one-time";
   return (
     <FormGroup>
       <FormRow label="Cycle">
@@ -283,13 +284,13 @@ export function RenewalScheduleFields({
           />
         </div>
       </FormRow>
-      <FormRow label="Next Due Date" isLast>
+      <FormRow label={isOneTime ? "Date" : "Next Due Date"}>
         <DatePickerField
           value={value.nextDue}
           onChange={(nextDue) => onChange({ nextDue })}
-          placeholder="Select due date"
-          ariaLabel="Next due date"
-          title="Select next due date"
+          placeholder={isOneTime ? "Select date" : "Select due date"}
+          ariaLabel={isOneTime ? "Expense date" : "Next due date"}
+          title={isOneTime ? "Select expense date" : "Select next due date"}
           style={{
             ...formInputStyle,
             fontFamily: T.font.sans,
@@ -297,6 +298,106 @@ export function RenewalScheduleFields({
           }}
         />
       </FormRow>
+      {!isOneTime ? (
+        <>
+          <FormRow label="Subscribed since">
+            <DatePickerField
+              value={value.startedAt}
+              onChange={(startedAt) => onChange({ startedAt })}
+              placeholder="Select start date"
+              ariaLabel="Subscribed since"
+              title="Select subscription start date"
+              style={{
+                ...formInputStyle,
+                fontFamily: T.font.sans,
+                color: value.startedAt ? T.text.primary : T.text.muted,
+              }}
+            />
+          </FormRow>
+          <FormRow label="Free trial">
+            <label style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, width: "100%", color: T.text.secondary, fontSize: 12, fontWeight: 800 }}>
+              <input
+                type="checkbox"
+                checked={value.freeTrial}
+                onChange={(event) => onChange({
+                  freeTrial: event.target.checked,
+                  ...(event.target.checked ? { introPrice: "0" } : {}),
+                })}
+                aria-label="Free trial"
+              />
+              $0 intro
+            </label>
+          </FormRow>
+          <FormRow label="Intro price">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, width: "100%" }}>
+              <span aria-hidden="true" style={{ color: T.text.muted, fontSize: 13, fontWeight: 800 }}>$</span>
+              <input
+                data-unstyled="true"
+                type="text"
+                inputMode="decimal"
+                pattern="[0-9]*[.,]?[0-9]*"
+                value={value.introPrice}
+                onChange={(event) => onChange({ introPrice: event.target.value })}
+                placeholder="0.00"
+                aria-label="Intro price"
+                style={{
+                  ...formInputStyle,
+                  maxWidth: 120,
+                  textAlign: "right",
+                  color: value.introPrice ? T.text.primary : T.text.muted,
+                }}
+              />
+            </div>
+          </FormRow>
+          <FormRow label="Intro ends">
+            <DatePickerField
+              value={value.introEndsAt}
+              onChange={(introEndsAt) => onChange({ introEndsAt })}
+              placeholder="Select end date"
+              ariaLabel="Intro ends"
+              title="Select intro end date"
+              style={{
+                ...formInputStyle,
+                fontFamily: T.font.sans,
+                color: value.introEndsAt ? T.text.primary : T.text.muted,
+              }}
+            />
+          </FormRow>
+          <FormRow label="Intro cycles" isLast>
+            <input
+              data-unstyled="true"
+              type="number"
+              min="0"
+              inputMode="numeric"
+              value={value.introCycles}
+              onChange={(event) => onChange({ introCycles: event.target.value })}
+              placeholder="Optional"
+              aria-label="Intro cycles"
+              style={{
+                ...formInputStyle,
+                maxWidth: 120,
+                textAlign: "right",
+                color: value.introCycles ? T.text.primary : T.text.muted,
+              }}
+            />
+          </FormRow>
+        </>
+      ) : (
+        <FormRow label="First charged" isLast>
+          <DatePickerField
+            value={value.startedAt}
+            onChange={(startedAt) => onChange({ startedAt })}
+            placeholder="Optional"
+            ariaLabel="First charged"
+            title="Select first charged date"
+            style={{
+              ...formInputStyle,
+              fontFamily: T.font.sans,
+              color: value.startedAt ? T.text.primary : T.text.muted,
+            }}
+          />
+        </FormRow>
+      )}
     </FormGroup>
   );
 }

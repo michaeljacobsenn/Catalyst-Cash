@@ -314,6 +314,14 @@ function clickMenuItem(label: string) {
   });
 }
 
+function clickButtonContaining(label: string) {
+  const button = Array.from(document.body.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
+  expect(button).toBeTruthy();
+  act(() => {
+    button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
 function getExpenseNameInput() {
   return container?.querySelector('input[aria-label="Expense name"]') as HTMLInputElement | null;
 }
@@ -408,9 +416,40 @@ describe("RenewalsTab redesign", () => {
 
     clickSubscriptionOptions("Old Gym");
     clickMenuItem("Restore Expense");
+    expect(document.body.textContent).toContain("Restart date");
+    clickButtonContaining("Restore");
 
     expect(container?.textContent).toContain("Old Gym");
     expect(container?.textContent).not.toContain("Inactive & History");
+  });
+
+  it("shows paused expenses in inactive history with a resume action", async () => {
+    renewals.push({
+      id: "paused-streaming",
+      name: "Paused Streaming",
+      amount: 20,
+      interval: 1,
+      intervalUnit: "months",
+      category: "subs",
+      nextDue: "2026-06-15",
+      chargedTo: "Prime Visa",
+      status: "paused",
+      pausedAt: "2026-06-01",
+      pausedUntil: "2026-08-01",
+      nextActiveRenewalDate: "2026-08-01",
+    });
+
+    await renderRenewals();
+    expect(container?.textContent).not.toContain("Paused Streaming");
+
+    clickButtonContaining("Show 1 Inactive Item");
+
+    expect(container?.textContent).toContain("Inactive & History");
+    expect(container?.textContent).toContain("Paused Streaming");
+    expect(container?.textContent).toContain("Paused - resumes 08-01-2026");
+
+    clickSubscriptionOptions("Paused Streaming");
+    expect(container?.textContent).toContain("Resume Now");
   });
 
   it("refreshes detected subscriptions from the bills status actions", async () => {

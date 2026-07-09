@@ -309,6 +309,9 @@ describe("app config OTA", () => {
       minAmountCents: 200,
       maxPerWeek: 1,
     });
+    expect(config.notifications.rules.promoEnding).toMatchObject({
+      daysBefore: 7,
+    });
     expect(config.extraRootKey).toBeUndefined();
   });
 
@@ -417,6 +420,11 @@ describe("app config OTA", () => {
       route: "portfolio",
       minAmountCents: 200,
       maxPerWeek: 1,
+    });
+    expect(getNotificationRuleConfig("promoEnding")).toMatchObject({
+      enabled: false,
+      route: "portfolio",
+      daysBefore: 7,
     });
   });
 

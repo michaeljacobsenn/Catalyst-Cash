@@ -5,7 +5,7 @@
   import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
   import { addDays,daysBetween,getNextDateForDayOfMonth,getNextPayday } from "../engine.js";
   import { Lock } from "../icons";
-  import { rolloverRenewalForToday } from "../renewalSchedule";
+  import { getRenewalEffectiveAmount,isRenewalPaused,rolloverRenewalForToday } from "../renewalSchedule";
   import UiGlyph from "../UiGlyph.js";
   import { Card,Label } from "../ui.js";
 
@@ -89,6 +89,7 @@ export default function CashFlowCalendar({ config, cards = [], renewals = [], ch
     renewals.forEach((r) => {
       const effectiveRenewal = rolloverRenewalForToday(r, today).renewal;
       if (effectiveRenewal.isCancelled || effectiveRenewal.archivedAt || effectiveRenewal.isExpired) return;
+      if (isRenewalPaused(effectiveRenewal, today)) return;
       let dueDate = effectiveRenewal.nextDue;
       // Estimate nextDue if missing, based on cadence
       if (!dueDate) {
@@ -105,7 +106,7 @@ export default function CashFlowCalendar({ config, cards = [], renewals = [], ch
       if (dueDate && diff >= 0 && diff <= daysAhead) {
         const isCard = cards.some(c => (c.name || "").toLowerCase() === (effectiveRenewal.chargedTo || "").toLowerCase());
         if (!isCard) {
-          bills.push({ date: dueDate, name: effectiveRenewal.name, amount: effectiveRenewal.amount || 0 });
+          bills.push({ date: dueDate, name: effectiveRenewal.name, amount: getRenewalEffectiveAmount(effectiveRenewal, dueDate) });
         }
       }
     });

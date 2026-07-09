@@ -125,6 +125,34 @@ function textPosition(value: string) {
 }
 
 describe("ValueProofCard breakdown", () => {
+  it("normalizes dashboard copy after amount replacement", () => {
+    const line: ValueProofLineItem = {
+      id: "renewal:copy",
+      component: "renewal_savings",
+      kind: "found",
+      cents: 2000,
+      label: "Hulu",
+      detail: "Billing stopped",
+      source: "Savings outcome provider",
+    };
+
+    render(
+      <ValueProofCard
+        valueProof={{
+          display: valueProofWithLines([line]),
+          ytd: valueProofWithLines([line]),
+          allTime: valueProofWithLines([line]),
+          shouldDisplay: true,
+          loading: false,
+          config: { copyTemplates: { dashboard: "Tracked value identified: {amount}.." } },
+        }}
+      />
+    );
+
+    expect(document.body.textContent).toContain("Tracked value identified: $20.");
+    expect(document.body.textContent).not.toContain("$20..");
+  });
+
   it("expands aggregated merchant rows and paginates large detail lists", () => {
     const appleLine: ValueProofLineItem = {
       id: "found:merchant:apple",

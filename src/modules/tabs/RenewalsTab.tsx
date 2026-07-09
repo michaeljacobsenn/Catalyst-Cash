@@ -47,6 +47,8 @@ import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
 import { clearDeletedRenewal, recordCancelledRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
 import {
+  endSubscriptionSavingsOutcome,
+  getStableRenewalSavingsId,
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
   type SubscriptionSavingsOutcome,
@@ -60,9 +62,15 @@ import type { SignupBonusProgress } from "../signupBonuses.js";
 import ProBanner from "./ProBanner.js";
 import {
   buildNewRenewal,
+  buildPausedRenewal,
   buildRenewalDraft,
   buildRenewalPrimaryActionPlan,
   getCancelUrl,
+  getProjectedRenewalNextDue,
+  getRenewalEffectiveAmount,
+  isRenewalPaused,
+  normalizeRenewalIntervalUnit,
+  reanchorRenewal,
   rolloverRenewalForToday,
   setRenewalOptional,
 } from "./renewals/helpers";
@@ -91,11 +99,12 @@ import {
   detectRenewalSavingsOpportunities,
   type RenewalSavingsOpportunity,
 } from "./renewals/savingsModel";
-import { buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
+import { addRenewalInterval, buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
 import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
 import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
+import RenewalDateActionSheet from "./renewals/RenewalDateActionSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
 import StackOverlays, { type BulkCardEditState, type NewStackState, type StackAssignmentState, type StackCardEditState } from "./renewals/StackOverlays";
 import {
@@ -151,6 +160,13 @@ interface AddToStackTarget {
   parentColor?: string | undefined;
   parentIcon?: string | undefined;
   createdAt?: string | undefined;
+}
+
+interface RenewalDateActionState {
+  mode: "restore" | "pause";
+  item: GroupedRenewalItem;
+  renewalIndex: number;
+  dateValue: string;
 }
 
 type EditRenewalState = RenewalDraftState;
@@ -305,6 +321,7 @@ export default memo(function RenewalsTab({
   const [bulkCardEdit, setBulkCardEdit] = useState<BulkCardEditState | null>(null);
   const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
   const [pendingDetectedSuggestionId, setPendingDetectedSuggestionId] = useState<string | null>(null);
+  const [renewalDateAction, setRenewalDateAction] = useState<RenewalDateActionState | null>(null);
 
   useEffect(() => {
     if (!stackAssignment && !newStack && !stackCardEdit && !bulkCardEdit) return;
@@ -613,6 +630,11 @@ export default memo(function RenewalsTab({
         chargedToType: paymentState.chargedToType,
         nextDue: item.nextDue || "",
         category: item.category || "",
+        startedAt: item.startedAt || "",
+        introPrice: item.introPrice != null ? String(item.introPrice) : "",
+        introEndsAt: item.introEndsAt || "",
+        introCycles: item.introCycles != null ? String(item.introCycles) : "",
+        freeTrial: Boolean(item.freeTrial),
       });
     },
     [bankAccounts, cards]
@@ -692,16 +714,24 @@ export default memo(function RenewalsTab({
     [setRenewals]
   );
 
-  const resumeRenewal = useCallback(
+  const finishSavingsOutcomeForRenewal = useCallback(
+    (renewal: Renewal) => {
+      if (isDemo) return;
+      const renewalId = getStableRenewalSavingsId(renewal);
+      void endSubscriptionSavingsOutcome(renewalId, Date.now())
+        .then((outcomes) => setSavingsOutcomes(outcomes))
+        .catch(() => {});
+    },
+    [isDemo]
+  );
+
+  const resumeSkippedRenewal = useCallback(
     (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
       const nextDue = item.nextActiveRenewalDate || item.originalRenewalDate || item.nextDue || "";
       const restoreDraft = { ...((renewals || [])[renewalIndex] || item), status: "active" as const, isCancelled: false, nextDue };
       delete (restoreDraft as Partial<Renewal>).skipDate;
       delete (restoreDraft as Partial<Renewal>).skippedAt;
-      delete (restoreDraft as Partial<Renewal>).cancelledAt;
-      delete (restoreDraft as Partial<Renewal>).archivedAt;
-      delete (restoreDraft as Partial<Renewal>).isExpired;
       delete (restoreDraft as Partial<Renewal>).originalRenewalDate;
       delete (restoreDraft as Partial<Renewal>).nextActiveRenewalDate;
       void clearDeletedRenewal(restoreDraft);
@@ -716,6 +746,77 @@ export default memo(function RenewalsTab({
     [renewals, setRenewals]
   );
 
+  const isOneTimeExpense = useCallback(
+    (item: Pick<Renewal, "intervalUnit">) => normalizeRenewalIntervalUnit(item.intervalUnit) === "one-time",
+    []
+  );
+
+  const logOneTimeAgain = useCallback(
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (renewalIndex == null || renewalIndex < 0) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const base = (renewals || [])[renewalIndex] || item;
+      const restored = reanchorRenewal(base, today);
+      void clearDeletedRenewal(restored);
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) => (idx === renewalIndex ? { ...renewal, ...restored } : renewal))
+      );
+      haptic.success();
+    },
+    [renewals, setRenewals]
+  );
+
+  const openRestoreRenewal = useCallback(
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (renewalIndex == null || renewalIndex < 0) return;
+      if (isOneTimeExpense(item)) {
+        logOneTimeAgain(item, renewalIndex);
+        return;
+      }
+      setRenewalDateAction({
+        mode: "restore",
+        item,
+        renewalIndex,
+        dateValue: new Date().toISOString().slice(0, 10),
+      });
+    },
+    [isOneTimeExpense, logOneTimeAgain]
+  );
+
+  const openPauseRenewal = useCallback(
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+      if (renewalIndex == null || renewalIndex < 0 || isOneTimeExpense(item)) return;
+      const today = new Date().toISOString().slice(0, 10);
+      const defaultResumeDate = addRenewalInterval(item.nextDue || today, item.interval, item.intervalUnit) || item.nextDue || today;
+      setRenewalDateAction({
+        mode: "pause",
+        item,
+        renewalIndex,
+        dateValue: defaultResumeDate,
+      });
+    },
+    [isOneTimeExpense]
+  );
+
+  const confirmRenewalDateAction = useCallback(() => {
+    if (!renewalDateAction) return;
+    const { item, renewalIndex, mode, dateValue } = renewalDateAction;
+    const today = new Date().toISOString().slice(0, 10);
+    const base = (renewals || [])[renewalIndex] || item;
+    const nextRenewal = mode === "restore"
+      ? reanchorRenewal(base, dateValue || today)
+      : buildPausedRenewal(base, dateValue || today, today);
+    if (mode === "restore") {
+      void clearDeletedRenewal(nextRenewal);
+      finishSavingsOutcomeForRenewal(nextRenewal);
+    }
+    setRenewals((prev) =>
+      (prev || []).map((renewal, idx) => (idx === renewalIndex ? { ...renewal, ...nextRenewal } : renewal))
+    );
+    setRenewalDateAction(null);
+    haptic.success();
+  }, [finishSavingsOutcomeForRenewal, renewalDateAction, renewals, setRenewals]);
+
   const cancelRenewal = useCallback(
     (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
@@ -726,7 +827,8 @@ export default memo(function RenewalsTab({
       const beforeCents = annualizeRenewalCents(amountToCents(renewalToCancel.amount), renewalToCancel.interval, renewalToCancel.intervalUnit);
       recordSavingsOutcome({
         kind: "cancelled",
-        renewalId: String(renewalToCancel.id || renewalIndex),
+        renewalId: getStableRenewalSavingsId(renewalToCancel),
+        label: renewalToCancel.name,
         beforeCents,
         afterCents: 0,
         ts: Date.now(),
@@ -1197,7 +1299,8 @@ export default memo(function RenewalsTab({
       const now = new Date().toISOString();
       recordSavingsOutcome({
         kind: "negotiated",
-        renewalId: String(renewal.id || opportunity.renewalIndex),
+        renewalId: getStableRenewalSavingsId(renewal),
+        label: renewal.name,
         beforeCents,
         afterCents,
         ts: Date.parse(now),
@@ -1544,6 +1647,28 @@ export default memo(function RenewalsTab({
     />
   );
 
+  const renewalDateActionOverlay = renewalDateAction
+    ? createPortal(
+        <RenewalDateActionSheet
+          mode={renewalDateAction.mode}
+          renewal={renewalDateAction.item}
+          dateValue={renewalDateAction.dateValue}
+          previewDate={
+            renewalDateAction.mode === "restore"
+              ? getProjectedRenewalNextDue(
+                  reanchorRenewal((renewals || [])[renewalDateAction.renewalIndex] || renewalDateAction.item, renewalDateAction.dateValue),
+                  renewalDateAction.dateValue
+                ) || renewalDateAction.dateValue
+              : renewalDateAction.dateValue
+          }
+          onDateChange={(dateValue) => setRenewalDateAction((currentValue) => currentValue ? { ...currentValue, dateValue } : currentValue)}
+          onCancel={() => setRenewalDateAction(null)}
+          onConfirm={confirmRenewalDateAction}
+        />,
+        document.body
+      )
+    : null;
+
   return (
     <>
       {useToolbarActions && toolbarSlot && hasRenewalContent ? createPortal(toolbarActionsNode, toolbarSlot) : null}
@@ -1761,7 +1886,10 @@ export default memo(function RenewalsTab({
                         stack.children.map((child) => {
                           const childIndex = child.originalIndex;
                           const childIsUserRenewal = childIndex != null && childIndex >= 0;
+                          const childToday = new Date().toISOString().slice(0, 10);
                           const childSkipped = isSkippedRenewal(child);
+                          const childPaused = isRenewalPaused(child, childToday);
+                          const childEffectiveAmount = getRenewalEffectiveAmount(child, child.nextDue || childToday);
                           const childPaymentState = resolveRenewalPaymentState(child, cards || [], bankAccounts || []);
                           const childPaymentValue = getRenewalPaymentOptionValue(childPaymentState);
                           const childPaymentOption = paymentOptions.find((option) => option.value === childPaymentValue) || null;
@@ -1770,7 +1898,7 @@ export default memo(function RenewalsTab({
                             ? buildBillRewardRecommendation({
                                 bill: {
                                   name: child.name,
-                                  amount: child.amount,
+                                  amount: childEffectiveAmount,
                                   category: child.category || null,
                                   chargedTo: child.chargedTo || null,
                                   chargedToId: child.chargedToId || null,
@@ -1795,26 +1923,36 @@ export default memo(function RenewalsTab({
                             renderRenewalEditForm(childIndex, child.name)
                           ) : (
                           <SubscriptionRow
-	                            variant="flat-child"
+                            variant="flat-child"
                             merchantName={child.name}
-                            amount={child.amount || 0}
+                            amount={childEffectiveAmount}
                             cadence={child.stackReviewRequired ? `${getCompactRenewalCadence(child)} · review` : getCompactRenewalCadence(child)}
                             paymentMethod={childPaymentLabel || "No payment method"}
                             nextRenewalDate={child.nextDue ? formatRenewalDueDate(child.nextDue) : "No date"}
-                            {...(childSkipped ? { signal: { severity: "warning" as SignalSeverity, title: "Skipped renewal", description: buildSkippedLabel(child) } } : {})}
+                            {...(childPaused ? {
+                              signal: {
+                                severity: "warning" as SignalSeverity,
+                                title: "Paused",
+                                description: child.pausedUntil || child.nextActiveRenewalDate
+                                  ? `Paused - resumes ${formatRenewalDueDate(child.pausedUntil || child.nextActiveRenewalDate || "")}`
+                                  : "Paused renewal",
+                              },
+                            } : childSkipped ? { signal: { severity: "warning" as SignalSeverity, title: "Skipped renewal", description: buildSkippedLabel(child) } } : {})}
                             {...(childRecommendation?.reasoning ? { recommendationReasoning: childRecommendation.reasoning } : {})}
                             {...(childRecommendation ? { recommendationTone: childRecommendation.tone } : {})}
                             {...(childRecommendation?.bestCardCallout ? { bestCardCallout: childRecommendation.bestCardCallout } : {})}
                             onEdit={() => startEdit(child, childIndex)}
-                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onSkip: () => {
-                              if (childSkipped) resumeRenewal(child, childIndex);
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired && !childPaused && !isOneTimeExpense(child) ? { onSkip: () => {
+                              if (childSkipped) resumeSkippedRenewal(child, childIndex);
                               else skipRenewal(child, childIndex);
                             } } : {})}
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired && !childSkipped && !childPaused && !isOneTimeExpense(child) ? { onPause: () => openPauseRenewal(child, childIndex) } : {})}
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onChangeStack: () => removeFromStack(childIndex) } : {})}
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onCancel: () => cancelRenewal(child, childIndex) } : {})}
                             {...(childIsUserRenewal && !child.isCardAF ? { onDelete: () => { void removeItem(child, childIndex); } } : {})}
                             overflowLabels={{
                               skip: childSkipped ? "Resume Now" : "Skip This Renewal",
+                              pause: "Pause Until",
                               changeStack: "Remove From Stack",
                               restore: "Restore Expense",
                               cancel: "Cancel Subscription",
@@ -1898,6 +2036,11 @@ export default memo(function RenewalsTab({
                     : `${item.name || "item"}-${item.nextDue || ""}-${item.amount || 0}-${i}`;
                   const itemExpansionKey = getRenewalExpansionKey(item);
 
+                  const today = new Date().toISOString().slice(0, 10);
+                  const skipped = isSkippedRenewal(item);
+                  const paused = isRenewalPaused(item, today);
+                  const oneTimeExpense = isOneTimeExpense(item);
+                  const effectiveAmount = getRenewalEffectiveAmount(item, item.nextDue || today);
                   const cancelUrl = item.isCancelled || item.isExpired ? null : getCancelUrl(item.name);
                   const negotiableMerchant = item.isCancelled || item.isExpired || item.isCardAF ? null : getNegotiableMerchant(item.name);
                   const primaryAction = buildRenewalPrimaryActionPlan({
@@ -1919,7 +2062,7 @@ export default memo(function RenewalsTab({
                     ? buildBillRewardRecommendation({
                         bill: {
                           name: item.name,
-                          amount: item.amount,
+                          amount: effectiveAmount,
                           category: item.category || null,
                           chargedTo: item.chargedTo || null,
                           chargedToId: item.chargedToId || null,
@@ -1934,8 +2077,16 @@ export default memo(function RenewalsTab({
                   const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);
                   const rowSignalKeys = itemSignalKeys(item);
                   const rowSignals = rowSignalKeys.flatMap((key) => rowSignalsByKey.get(key) || []);
-                  const skipped = isSkippedRenewal(item);
-                  const rowSignal = skipped
+                  const rowSignal = paused
+                    ? {
+                        severity: "warning" as SignalSeverity,
+                        title: "Paused",
+                        description: item.pausedUntil || item.nextActiveRenewalDate
+                          ? `Paused - resumes ${formatRenewalDueDate(item.pausedUntil || item.nextActiveRenewalDate || "")}`
+                          : "Paused renewal",
+                        kind: "paused",
+                      }
+                    : skipped
                     ? {
                         severity: "warning" as SignalSeverity,
                         title: "Skipped renewal",
@@ -1963,7 +2114,7 @@ export default memo(function RenewalsTab({
                     }
                     window.open(cancelUrl, "_blank", "noopener,noreferrer");
                   };
-                  const showStackControls = rowExpanded && isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired;
+                  const showStackControls = rowExpanded && isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !paused;
                   const rowDetail = (
                     <div style={{ display: "grid", gap: T.spacing.sm }}>
                       {skipped ? (
@@ -1971,7 +2122,17 @@ export default memo(function RenewalsTab({
                           <span style={{ color: T.status.amber, fontSize: T.type.sm.fontSize, fontWeight: 850 }}>
                             {buildSkippedLabel(item)}
                           </span>
-                          <Button variant="tertiary" size="small" onClick={() => resumeRenewal(item, renewalIndex)}>
+                          <Button variant="tertiary" size="small" onClick={() => resumeSkippedRenewal(item, renewalIndex)}>
+                            Resume now
+                          </Button>
+                        </div>
+                      ) : null}
+                      {paused ? (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.sm, flexWrap: "wrap" }}>
+                          <span style={{ color: T.status.amber, fontSize: T.type.sm.fontSize, fontWeight: 850 }}>
+                            {item.pausedUntil || item.nextActiveRenewalDate ? `Paused - resumes ${formatRenewalDueDate(item.pausedUntil || item.nextActiveRenewalDate || "")}` : "Paused renewal"}
+                          </span>
+                          <Button variant="tertiary" size="small" onClick={() => openRestoreRenewal(item, renewalIndex)}>
                             Resume now
                           </Button>
                         </div>
@@ -2013,7 +2174,7 @@ export default memo(function RenewalsTab({
                       style={{
                         padding: T.spacing.sm,
                         borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
-                        opacity: skipped ? 0.72 : 1,
+                        opacity: skipped || paused ? 0.72 : 1,
                         // 'backwards' (not 'both') fill: a forwards-filling
                         // transform animation leaves this wrapper a permanent
                         // stacking context in Chrome, which traps the row's
@@ -2026,7 +2187,7 @@ export default memo(function RenewalsTab({
                       ) : (
                         <SubscriptionRow
                           merchantName={item.name}
-                          amount={item.amount || 0}
+                          amount={effectiveAmount}
                           cadence={getCompactRenewalCadence(item)}
                           paymentMethod={compactPaymentDisplayLabel || itemPaymentDisplayLabel || "No payment method"}
                           nextRenewalDate={item.nextDue ? formatRenewalDueDate(item.nextDue) : "No date"}
@@ -2041,25 +2202,27 @@ export default memo(function RenewalsTab({
                           onEdit={() => startEdit(item, renewalIndex)}
                           overflowLabels={{
                             skip: skipped ? "Resume Now" : "Skip This Renewal",
+                            pause: "Pause Until",
                             manage: "Manage subscription",
                             changeStack: "Change Stack",
-                            restore: "Restore Expense",
+                            restore: paused ? "Resume Now" : oneTimeExpense && item.isExpired ? "Log Again" : "Restore Expense",
                             cancel: "Cancel Subscription",
-                            delete: "Delete Subscription",
+                            delete: oneTimeExpense ? "Delete Expense" : "Delete Subscription",
                           }}
-                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onSkip: () => {
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !paused && !oneTimeExpense ? { onSkip: () => {
                             if (skipped) {
-                              resumeRenewal(item, renewalIndex);
+                              resumeSkippedRenewal(item, renewalIndex);
                             } else {
                               skipRenewal(item, renewalIndex);
                             }
                           } } : {})}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !skipped && !paused && !oneTimeExpense ? { onPause: () => openPauseRenewal(item, renewalIndex) } : {})}
                           {...(showSubscriptionAction ? { onManage: openManageAction } : {})}
-                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onChangeStack: () => openStackAssignment(item, renewalIndex) } : {})}
-                          {...(isUserRenewal && !item.isCardAF && item.isCancelled ? { onRestore: () => resumeRenewal(item, renewalIndex) } : {})}
-                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired ? { onCancel: () => cancelRenewal(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !paused ? { onChangeStack: () => openStackAssignment(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF && (paused || item.isCancelled || item.archivedAt || item.isExpired) ? { onRestore: () => openRestoreRenewal(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !oneTimeExpense ? { onCancel: () => cancelRenewal(item, renewalIndex) } : {})}
                           {...(isUserRenewal && !item.isCardAF ? { onDelete: () => { void removeItem(item, renewalIndex); } } : {})}
-	                          {...(skipped ? { style: { opacity: 0.8 } } : {})}
+	                          {...(skipped || paused ? { style: { opacity: 0.8 } } : {})}
 	                        >
                           {rowDetail}
                         </SubscriptionRow>
@@ -2105,6 +2268,7 @@ export default memo(function RenewalsTab({
       </div>
 
       {stackOverlays}
+      {renewalDateActionOverlay}
       {negotiateSheetOverlay}
     </>
   );

@@ -44,6 +44,11 @@ describe("renewals model", () => {
       chargedToType: "",
       category: "",
       nextDue: "",
+      startedAt: "",
+      introPrice: "",
+      introEndsAt: "",
+      introCycles: "",
+      freeTrial: false,
     });
   });
 

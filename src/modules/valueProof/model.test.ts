@@ -407,27 +407,55 @@ describe("value proof model", () => {
       referenceDate: "2026-06-11",
       deletedRenewalKeys: ["merchant:gym membership|amount:4500", "id:ren-gym"],
       trackedRenewals: [cancelledGym],
-      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym" }],
+      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym", label: "Gym Membership" }],
     });
 
     expect(withoutOutcome.totalFoundCents).toBe(4500);
-    expect(withOutcome.totalFoundCents).toBe(54000);
+    expect(withOutcome.totalFoundCents).toBe(4500);
     expect(withOutcome.components.find((component) => component.component === "renewal_savings")?.lines.map((line) => line.source)).toEqual([
       "Savings outcome provider",
     ]);
+    expect(withOutcome.foundLines[0]).toMatchObject({
+      label: "Gym Membership",
+      detail: "$45 accrued from confirmed savings",
+    });
   });
 
-  it("counts explicit savings outcome deltas without counting negative or zero deltas", () => {
+  it("counts accrued explicit savings outcome cycles without counting negative or zero deltas", () => {
     const result = buildValueProof({
       period: "ytd",
-      referenceDate: "2026-06-11",
+      referenceDate: "2026-04-15",
       explicitSavingsOutcomes: [
-        { kind: "renewal", beforeCents: 2500, afterCents: 1000, ts: "2026-04-01T00:00:00Z", renewalId: "ren-1" },
+        { kind: "renewal", beforeCents: 12000, afterCents: 0, ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan" },
         { kind: "renewal", beforeCents: 1000, afterCents: 1000, ts: "2026-04-02T00:00:00Z", renewalId: "ren-2" },
         { kind: "renewal", beforeCents: 500, afterCents: 1000, ts: "2026-04-03T00:00:00Z", renewalId: "ren-3" },
       ],
     });
 
-    expect(result.totalFoundCents).toBe(1500);
+    expect(result.totalFoundCents).toBe(3000);
+    expect(result.foundLines[0]).toMatchObject({
+      label: "Plan",
+      detail: "$30 accrued from confirmed savings",
+    });
+  });
+
+  it("demotes active-again legacy outcomes without endedAt to uncounted renewal rows", () => {
+    const result = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-06-11",
+      trackedRenewals: [{ id: "ren-active", name: "Streaming Plus", amount: 15, interval: 1, intervalUnit: "months" }],
+      explicitSavingsOutcomes: [
+        { kind: "cancelled", beforeCents: 18000, afterCents: 0, ts: "2026-01-01T00:00:00Z", renewalId: "ren-active" },
+      ],
+    });
+
+    const renewalComponent = result.components.find((component) => component.component === "renewal_savings");
+    expect(result.totalFoundCents).toBe(0);
+    expect(renewalComponent?.uncountedLines).toEqual([
+      expect.objectContaining({
+        label: "Streaming Plus",
+        detail: "Subscription is active again; savings outcome needs an ended date",
+      }),
+    ]);
   });
 });

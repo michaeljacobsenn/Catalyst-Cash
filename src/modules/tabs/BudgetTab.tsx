@@ -11,6 +11,7 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useResponsiveLayout } from "../hooks/useResponsiveLayout.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { useSpendingForecast } from "../forecast/useSpendingForecast.js";
+import { isRenewalPaused } from "../renewalSchedule.js";
 import { haptic } from "../haptics.js";
 import {
   AlertTriangle,
@@ -97,6 +98,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
     () =>
       (Array.isArray(renewals) ? renewals : []).filter((renewal) => {
         if (!renewal || renewal.isCancelled || renewal.archivedAt || renewal.isWaived) return false;
+        if (isRenewalPaused(renewal, new Date().toISOString().slice(0, 10))) return false;
         if (renewal.isAnnualFee || renewal.isCardAF) return false;
         return (Number(renewal.amount) || 0) > 0;
       }),

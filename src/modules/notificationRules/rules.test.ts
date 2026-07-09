@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateNotificationRules,
   evaluateBenefitCreditExpiryRule,
+  evaluatePromoEndingRule,
   evaluateTrackedOfferExpiryRule,
   evaluateMissedRewardsWeeklyRule,
   evaluateRenewalPriceRiseRule,
@@ -51,6 +52,24 @@ describe("notification rule evaluators", () => {
       config: { ...baseConfig, daysBefore: 7, minAmountCents: 25000 },
       renewals: [{ name: "Annual", amount: 500, interval: 1, intervalUnit: "years", nextDue: "2026-06-30" }],
     })).toBeNull();
+  });
+
+  it("selects intro pricing and free-trial endings without leaking provider details", () => {
+    const candidate = evaluatePromoEndingRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6107, daysBefore: 7 },
+      renewals: [
+        { id: "trial", name: "Private Trial", amount: 12, introPrice: 0, freeTrial: true, introEndsAt: "2026-06-16", interval: 1, intervalUnit: "months" },
+      ],
+    });
+
+    expect(candidate).toMatchObject({
+      ruleId: "promoEnding",
+      notificationId: 6107,
+      dedupeKey: "promo-ending:trial:2026-06-16",
+    });
+    expect(candidate?.title).not.toContain("Private Trial");
+    expect(candidate?.body).not.toContain("Private Trial");
   });
 
   it("selects a reward cap only when persisted cap usage is near but not over the limit", () => {

@@ -23,6 +23,8 @@ vi.mock("./funnelAnalytics.js", () => ({
 
 import {
   SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY,
+  endSubscriptionSavingsOutcome,
+  getStableRenewalSavingsId,
   loadExplicitSavingsOutcomeProvider,
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
@@ -43,6 +45,7 @@ describe("subscription savings outcomes", () => {
       beforeCents: 18000,
       afterCents: 0,
       ts: "2026-06-11T12:00:00Z",
+      label: "Streaming Plus",
     });
 
     expect(dbMock.set).toHaveBeenCalledWith(SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY, [
@@ -51,6 +54,7 @@ describe("subscription savings outcomes", () => {
         renewalId: "streaming-plus",
         beforeCents: 18000,
         afterCents: 0,
+        label: "Streaming Plus",
       }),
     ]);
     expect(await loadSubscriptionSavingsOutcomes()).toEqual([
@@ -84,5 +88,33 @@ describe("subscription savings outcomes", () => {
     expect(dbMock.set).not.toHaveBeenCalled();
     expect(telemetryMock.trackPotentialOpportunityRealized).not.toHaveBeenCalled();
     expect(await loadSubscriptionSavingsOutcomes()).toEqual([]);
+  });
+
+  it("ends outcomes by stable renewal id without removing the historical record", async () => {
+    const renewalId = getStableRenewalSavingsId({
+      name: "Streaming Plus",
+      amount: 15,
+      interval: 1,
+      intervalUnit: "months",
+      nextDue: "2026-06-15",
+    });
+    await recordSubscriptionSavingsOutcome({
+      kind: "cancelled",
+      renewalId,
+      beforeCents: 18000,
+      afterCents: 0,
+      ts: "2026-06-11T12:00:00Z",
+      label: "Streaming Plus",
+    });
+
+    await endSubscriptionSavingsOutcome(renewalId, "2026-07-12T12:00:00Z");
+
+    expect(await loadSubscriptionSavingsOutcomes()).toEqual([
+      expect.objectContaining({
+        renewalId,
+        label: "Streaming Plus",
+        endedAt: Date.parse("2026-07-12T12:00:00Z"),
+      }),
+    ]);
   });
 });

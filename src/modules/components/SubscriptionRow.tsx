@@ -13,11 +13,12 @@ import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 
 export type SubscriptionRowVariant = "default" | "expanded" | "edit-mode" | "child" | "flat" | "flat-child";
 export type SubscriptionRowInset = "default" | "flush";
-type SubscriptionRowOverflowKey = "skip" | "manage" | "addToStack" | "editCard" | "changeStack" | "restore" | "cancel" | "delete";
+type SubscriptionRowOverflowKey = "skip" | "pause" | "manage" | "addToStack" | "editCard" | "changeStack" | "restore" | "cancel" | "delete";
 export type SubscriptionRowOverflowLabels = Partial<Record<SubscriptionRowOverflowKey, string>>;
 
 export interface SubscriptionRowOverflowActions {
   onSkip?: () => void;
+  onPause?: () => void;
   onManage?: () => void;
   onAddToStack?: () => void;
   onEditCard?: () => void;
@@ -194,6 +195,7 @@ export function SubscriptionRow({
   onSwitchCard,
   switchCardLabel = "Switch card",
   onSkip,
+  onPause,
   onManage,
   onAddToStack,
   onEditCard,
@@ -223,6 +225,7 @@ export function SubscriptionRow({
   const hasRecommendation = Boolean(recommendationReasoning || bestCardCallout);
   const labels: Record<SubscriptionRowOverflowKey, string> = {
     skip: overflowLabels?.skip || "Skip Renewal",
+    pause: overflowLabels?.pause || "Pause",
     manage: overflowLabels?.manage || "Manage",
     addToStack: overflowLabels?.addToStack || "Add Subscription",
     editCard: overflowLabels?.editCard || "Edit Associated Card",
@@ -234,6 +237,7 @@ export function SubscriptionRow({
   const overflowActions = [
     ...(showEditAction ? [{ label: "Edit", onClick: onEdit }] : []),
     { label: labels.skip, onClick: onSkip },
+    { label: labels.pause, onClick: onPause },
     { label: labels.manage, onClick: onManage },
     { label: labels.addToStack, onClick: onAddToStack },
     { label: labels.editCard, onClick: onEditCard },

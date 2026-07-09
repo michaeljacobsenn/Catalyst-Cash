@@ -9,6 +9,8 @@ export type RenewalSavingsOpportunitySource = "local" | "worker";
 export interface RenewalPriceHistoryPoint {
   amount?: number | string | null;
   date?: string | null;
+  effectiveAt?: string | null;
+  source?: string | null;
 }
 
 export interface AuditSavingsPriceHikeSignal {
@@ -53,7 +55,7 @@ export interface RenewalSavingsOpportunity {
   serviceCount?: number;
 }
 
-interface RenewalSavingsInput extends Renewal {
+interface RenewalSavingsInput extends Omit<Renewal, "priceHistory"> {
   originalIndex?: number;
   priceHistory?: RenewalPriceHistoryPoint[];
   amountHistory?: RenewalPriceHistoryPoint[];
@@ -151,7 +153,8 @@ function readPriceHistory(renewal: RenewalSavingsInput) {
   return raw
     .map((point, index) => ({
       amountCents: amountToCents(point?.amount),
-      date: String(point?.date || ""),
+      date: String(point?.date || point?.effectiveAt || ""),
+      source: String(point?.source || ""),
       index,
     }))
     .filter((point) => point.amountCents > 0)
@@ -206,6 +209,7 @@ function detectLocalPriceHike(renewal: RenewalSavingsInput, thresholdPct: number
     const history = readPriceHistory(renewal);
     const latest = history.at(-1);
     const prior = latest ? history.slice(0, -1).map((point) => point.amountCents) : [];
+    if (latest?.source === "intro_step_up") return null;
     if (latest) {
       previousCycleCents = median(prior);
     }
@@ -287,8 +291,9 @@ export function detectRenewalSavingsOpportunities(input: DetectRenewalSavingsInp
   return opportunities.sort((left, right) => right.annualDeltaCents - left.annualDeltaCents || left.name.localeCompare(right.name));
 }
 
-export function sumConfirmedAnnualSavingsCents(outcomes: Array<{ beforeCents?: number; afterCents?: number }> = []): number {
+export function sumConfirmedAnnualSavingsCents(outcomes: Array<{ beforeCents?: number; afterCents?: number; endedAt?: number | string | null }> = []): number {
   return outcomes.reduce((sum, outcome) => {
+    if (outcome.endedAt) return sum;
     const beforeCents = Math.max(0, Math.round(Number(outcome.beforeCents) || 0));
     const afterCents = Math.max(0, Math.round(Number(outcome.afterCents) || 0));
     return sum + Math.max(0, beforeCents - afterCents);

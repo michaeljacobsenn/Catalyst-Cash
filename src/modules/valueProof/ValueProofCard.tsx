@@ -160,6 +160,16 @@ function sectionSourceNote(component: ValueProofComponentSummary) {
   return "";
 }
 
+function renderDashboardHeadline(template: string, amount: string) {
+  const copy = (template || "Tracked value identified: {amount}.").includes("{amount}")
+    ? template.replace("{amount}", amount)
+    : `${template} ${amount}`;
+  return copy
+    .replace(/\s+/g, " ")
+    .replace(/([.!?]){2,}$/g, "$1")
+    .trim();
+}
+
 export default function ValueProofCard({ valueProof, privacyMode = false }: ValueProofCardProps) {
   const [open, setOpen] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Record<string, number>>({});
@@ -173,7 +183,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
   const usingAllTimeFallback = ytd.period === "ytd" && display.period !== "ytd";
   const amount = displayMoney(display.totalFoundCents, privacyMode);
   const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}.";
-  const headline = isDemo ? "Demo value excluded" : dashboardCopy.replace("{amount}", amount);
+  const headline = isDemo ? "Demo value excluded" : renderDashboardHeadline(dashboardCopy, amount);
   const periodLabel = display.period === "ytd" ? "YTD" : "All-time";
   const foundLines = display.foundLines.slice(0, 8);
   const missedLines = display.missedLines.slice(0, 4);

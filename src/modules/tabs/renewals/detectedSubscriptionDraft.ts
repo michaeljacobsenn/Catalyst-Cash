@@ -71,5 +71,10 @@ export function buildDetectedSubscriptionDraft(
     chargedToType: paymentState.chargedToType || cleanText(suggestion.chargedToType),
     category: cleanText(suggestion.category) || "subs",
     nextDue: cleanText(suggestion.nextDue),
+    startedAt: "",
+    introPrice: "",
+    introEndsAt: "",
+    introCycles: "",
+    freeTrial: false,
   };
 }

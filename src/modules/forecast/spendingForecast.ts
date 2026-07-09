@@ -1,6 +1,11 @@
 import type { Renewal } from "../../types/index.js";
 import { getActualSpendForLines, inferBucketFromRenewal, paychecksPerMonth } from "../budgetEngine.js";
-import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit } from "../renewalSchedule.js";
+import {
+  getRenewalEffectiveAmount,
+  isRenewalPaused,
+  normalizeRenewalIntervalAmount,
+  normalizeRenewalIntervalUnit,
+} from "../renewalSchedule.js";
 import type { BudgetLine } from "../contexts/BudgetContext.js";
 import type { TransactionRecord } from "../tabs/transactionFeed/types.js";
 
@@ -155,10 +160,18 @@ function isForecastableRenewal(renewal: Renewal) {
 
 function getUpcomingRenewalOccurrences(renewal: Renewal, asOfDate: string, periodEnd: string) {
   if (!isForecastableRenewal(renewal)) return [];
-  const amount = roundMoney(Math.max(0, Number(renewal.amount) || 0));
   const occurrences: Array<{ date: string; amount: number }> = [];
   const intervalUnit = normalizeRenewalIntervalUnit(renewal.intervalUnit);
   let nextDue = normalizeDateKey(renewal.nextDue);
+  const resumeDate = typeof renewal.pausedUntil === "string" && /^\d{4}-\d{2}-\d{2}/.test(renewal.pausedUntil)
+    ? normalizeDateKey(renewal.pausedUntil)
+    : typeof renewal.nextActiveRenewalDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(renewal.nextActiveRenewalDate)
+      ? normalizeDateKey(renewal.nextActiveRenewalDate)
+      : "";
+  if (isRenewalPaused(renewal, asOfDate)) {
+    if (!resumeDate || resumeDate > periodEnd) return [];
+    if (!nextDue || nextDue < resumeDate) nextDue = resumeDate;
+  }
   let guard = 0;
 
   while (nextDue && nextDue < asOfDate && intervalUnit !== "one-time" && guard < 36) {
@@ -169,6 +182,7 @@ function getUpcomingRenewalOccurrences(renewal: Renewal, asOfDate: string, perio
   }
 
   while (nextDue && nextDue >= asOfDate && nextDue <= periodEnd && guard < 36) {
+    const amount = roundMoney(getRenewalEffectiveAmount(renewal, nextDue));
     occurrences.push({ date: nextDue, amount });
     if (intervalUnit === "one-time") break;
     const advanced = addInterval(nextDue, renewal.interval, renewal.intervalUnit);

@@ -6,6 +6,7 @@ import {
   type RewardOffer,
 } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
+import { getRenewalIntroEndDate } from "../renewalSchedule.js";
 
 export const NOTIFICATION_RULE_IDS = [
   "renewalPriceRise",
@@ -14,6 +15,7 @@ export const NOTIFICATION_RULE_IDS = [
   "benefitCreditExpiry",
   "trackedOfferExpiry",
   "missedRewardsWeekly",
+  "promoEnding",
 ] as const;
 
 export type NotificationRuleId = typeof NOTIFICATION_RULE_IDS[number];
@@ -167,6 +169,37 @@ export function evaluateRenewalPriceRiseRule({
   const selected = matches[0] as { renewal: Renewal; daysUntilDue: number; amountCents: number };
   const renewalKey = safeKey(selected.renewal.id || selected.renewal.name || selected.renewal.nextDue, "renewal");
   return buildCandidate("renewalPriceRise", config, `renewal:${renewalKey}:${selected.renewal.nextDue}`, 10 + selected.daysUntilDue);
+}
+
+export function evaluatePromoEndingRule({
+  renewals = [],
+  config,
+  now = new Date(),
+}: {
+  renewals?: Renewal[] | null | undefined;
+  config: NotificationRuleConfig;
+  now?: Date;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled) return null;
+  const today = toDateOnly(now);
+  const daysBefore = Math.max(0, Number(config.daysBefore ?? 7));
+  const matches = (Array.isArray(renewals) ? renewals : [])
+    .filter((renewal) => renewal && !renewal.isCancelled && !renewal.archivedAt && renewal.status !== "cancelled")
+    .map((renewal) => {
+      const introEndDate = getRenewalIntroEndDate(renewal);
+      const endDate = parseIsoDate(introEndDate);
+      if (!endDate) return null;
+      const daysUntilEnd = daysBetween(new Date(`${today}T12:00:00Z`), endDate);
+      if (daysUntilEnd < 0 || daysUntilEnd > daysBefore) return null;
+      return { renewal, introEndDate: introEndDate as string, daysUntilEnd };
+    })
+    .filter(Boolean) as Array<{ renewal: Renewal; introEndDate: string; daysUntilEnd: number }>;
+
+  if (!matches.length) return null;
+  matches.sort((left, right) => left.daysUntilEnd - right.daysUntilEnd);
+  const selected = matches[0] as { renewal: Renewal; introEndDate: string; daysUntilEnd: number };
+  const renewalKey = safeKey(selected.renewal.id || selected.renewal.name || selected.introEndDate, "renewal");
+  return buildCandidate("promoEnding", config, `promo-ending:${renewalKey}:${selected.introEndDate}`, 15 + selected.daysUntilEnd);
 }
 
 export function evaluateRewardCapNearingRule({
@@ -351,6 +384,7 @@ export function evaluateNotificationRules({
 }) {
   const candidates: Array<NotificationRuleCandidate | null> = [];
   if (configs.renewalPriceRise) candidates.push(evaluateRenewalPriceRiseRule({ renewals, config: configs.renewalPriceRise, now }));
+  if (configs.promoEnding) candidates.push(evaluatePromoEndingRule({ renewals, config: configs.promoEnding, now }));
   if (configs.rewardCapNearing) candidates.push(evaluateRewardCapNearingRule({ cards, usedCaps, config: configs.rewardCapNearing }));
   if (configs.signupBonusDeadline) candidates.push(evaluateSignupBonusDeadlineRule({ progress: signupBonusProgress, config: configs.signupBonusDeadline }));
   if (configs.benefitCreditExpiry) candidates.push(evaluateBenefitCreditExpiryRule({ benefits: cardBenefits, config: configs.benefitCreditExpiry, now }));

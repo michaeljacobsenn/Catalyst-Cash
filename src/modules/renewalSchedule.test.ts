@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildPausedRenewal,
   buildSkippedRenewal,
   buildSkippedRenewalFromVisibleDue,
+  getRenewalEffectiveAmount,
+  getRenewalIntroEndDate,
   getProjectedRenewalNextDue,
+  isRenewalPaused,
+  reanchorRenewal,
   rolloverRenewalForToday,
 } from "./renewalSchedule";
 
@@ -176,5 +181,92 @@ describe("renewal schedule rollover", () => {
     expect(result.changed).toBe(false);
     expect(result.renewal.status).toBe("cancelled");
     expect(result.renewal.skipDate).toBe("2026-05-14");
+  });
+
+  it.each([
+    ["monthly", { interval: 1, intervalUnit: "months" }, "2026-07-09"],
+    ["weekly", { interval: 2, intervalUnit: "weeks" }, "2026-07-09"],
+    ["yearly", { interval: 1, intervalUnit: "years" }, "2026-07-09"],
+    ["custom quarterly", { interval: 3, intervalUnit: "months" }, "2026-07-09"],
+    ["past restart", { interval: 1, intervalUnit: "months" }, "2026-01-31"],
+    ["today restart", { interval: 1, intervalUnit: "months" }, "2026-07-09"],
+    ["one-time", { interval: 1, intervalUnit: "one-time" }, "2026-07-09"],
+  ])("reanchors a restored %s renewal to the chosen restart date", (_label, cadence, restartDate) => {
+    const restored = reanchorRenewal(
+      {
+        name: "Restored",
+        amount: 20,
+        ...cadence,
+        nextDue: "2026-05-01",
+        status: "cancelled",
+        isCancelled: true,
+        cancelledAt: "2026-05-01",
+        archivedAt: "2026-05-02",
+        isExpired: true,
+      },
+      restartDate
+    );
+
+    expect(restored).toMatchObject({
+      status: "active",
+      isCancelled: false,
+      nextDue: restartDate,
+    });
+    expect(restored.cancelledAt).toBeUndefined();
+    expect(restored.archivedAt).toBeUndefined();
+    expect(restored.isExpired).toBeUndefined();
+  });
+
+  it("preserves the restart phase when a reanchored renewal rolls forward", () => {
+    const restored = reanchorRenewal(
+      { name: "Month End", amount: 20, interval: 1, intervalUnit: "months", nextDue: "2026-01-15" },
+      "2026-01-31"
+    );
+
+    expect(getProjectedRenewalNextDue(restored, "2026-02-01")).toBe("2026-02-28");
+  });
+
+  it("pauses renewals until a target resume date and reactivates on rollover", () => {
+    const paused = buildPausedRenewal(
+      { name: "Streaming", amount: 20, interval: 1, intervalUnit: "months", nextDue: "2026-06-15" },
+      "2026-08-01",
+      "2026-06-10"
+    );
+
+    expect(isRenewalPaused(paused, "2026-07-31")).toBe(true);
+    expect(rolloverRenewalForToday(paused, "2026-07-31")).toMatchObject({ changed: false });
+
+    const reactivated = rolloverRenewalForToday(paused, "2026-08-01");
+    expect(reactivated.changed).toBe(true);
+    expect(reactivated.renewal).toMatchObject({
+      status: "active",
+      nextDue: "2026-08-01",
+    });
+    expect(reactivated.renewal.pausedUntil).toBeUndefined();
+  });
+
+  it("uses intro pricing until the promo end date and records expected step-up history once", () => {
+    const renewal = {
+      name: "Trial Service",
+      amount: 12,
+      interval: 1,
+      intervalUnit: "months",
+      nextDue: "2026-06-10",
+      startedAt: "2026-06-01",
+      introPrice: 0,
+      freeTrial: true,
+      introCycles: 1,
+    };
+
+    expect(getRenewalIntroEndDate(renewal)).toBe("2026-07-01");
+    expect(getRenewalEffectiveAmount(renewal, "2026-06-30")).toBe(0);
+    expect(getRenewalEffectiveAmount(renewal, "2026-07-01")).toBe(12);
+
+    const steppedUp = rolloverRenewalForToday(renewal, "2026-07-02").renewal;
+    expect(steppedUp.priceHistory).toEqual([
+      { amount: 0, effectiveAt: "2026-06-01", source: "manual" },
+      { amount: 12, effectiveAt: "2026-07-01", source: "intro_step_up" },
+    ]);
+    expect(rolloverRenewalForToday(steppedUp, "2026-07-03").renewal.priceHistory).toEqual(steppedUp.priceHistory);
   });
 });

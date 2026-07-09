@@ -741,11 +741,23 @@ export interface Renewal {
   cancelledAt?: string;
   negotiatedAt?: string;
   savingsOutcomeKind?: "negotiated";
-  status?: "active" | "skipped" | "cancelled";
+  status?: "active" | "skipped" | "cancelled" | "paused";
   skipDate?: string;
   skippedAt?: string;
+  pausedAt?: string;
+  pausedUntil?: string;
   originalRenewalDate?: string;
   nextActiveRenewalDate?: string;
+  startedAt?: string;
+  introPrice?: number;
+  introEndsAt?: string;
+  introCycles?: number;
+  freeTrial?: boolean;
+  priceHistory?: Array<{
+    amount: number;
+    effectiveAt: string;
+    source?: "manual" | "intro_step_up" | "detected";
+  }>;
   stackParentId?: string;
   stackParentMerchant?: string;
   stackParentName?: string;

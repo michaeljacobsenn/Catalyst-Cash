@@ -12,6 +12,8 @@ export interface SubscriptionSavingsOutcome extends ExplicitSavingsOutcome {
   afterCents: number;
   ts: number;
   renewalId: string;
+  endedAt?: number;
+  label?: string;
 }
 
 export interface RecordSubscriptionSavingsOutcomeOptions {
@@ -40,6 +42,30 @@ function cleanRenewalId(value: unknown) {
   return String(value || "").trim().slice(0, 120);
 }
 
+function cleanLabel(value: unknown) {
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+export function getStableRenewalSavingsId(renewal: Partial<Pick<SubscriptionSavingsOutcome, "renewalId">> & {
+  id?: unknown;
+  name?: unknown;
+  amount?: unknown;
+  interval?: unknown;
+  intervalUnit?: unknown;
+  nextDue?: unknown;
+}) {
+  const explicit = cleanRenewalId(renewal?.renewalId || renewal?.id);
+  if (explicit) return explicit;
+  const parts = [
+    cleanLabel(renewal?.name).toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    Math.round(Number(renewal?.amount) * 100) || 0,
+    Number(renewal?.interval) || 1,
+    cleanLabel(renewal?.intervalUnit || "months").toLowerCase(),
+    cleanLabel(renewal?.nextDue),
+  ].filter((part) => String(part).trim());
+  return `renewal-${parts.join("-")}`.replace(/-+/g, "-").slice(0, 120);
+}
+
 export function normalizeSubscriptionSavingsOutcome(value: unknown): SubscriptionSavingsOutcome | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Partial<SubscriptionSavingsOutcome>;
@@ -55,6 +81,8 @@ export function normalizeSubscriptionSavingsOutcome(value: unknown): Subscriptio
     beforeCents,
     afterCents,
     ts: cleanTimestamp(record.ts),
+    ...(record.endedAt ? { endedAt: cleanTimestamp(record.endedAt) } : {}),
+    ...(cleanLabel(record.label) ? { label: cleanLabel(record.label) } : {}),
   };
 }
 
@@ -89,6 +117,25 @@ export async function recordSubscriptionSavingsOutcome(
     realizedKind: normalized.kind,
   });
   return normalized;
+}
+
+export async function endSubscriptionSavingsOutcome(
+  renewalId: string,
+  endedAt: number | string | Date = Date.now()
+): Promise<SubscriptionSavingsOutcome[]> {
+  const normalizedRenewalId = cleanRenewalId(renewalId);
+  if (!normalizedRenewalId) return loadSubscriptionSavingsOutcomes();
+  const endedAtValue = endedAt instanceof Date ? endedAt.getTime() : endedAt;
+  const endedAtTs = cleanTimestamp(endedAtValue);
+  const existing = await loadSubscriptionSavingsOutcomes();
+  let changed = false;
+  const next = existing.map((entry) => {
+    if (entry.renewalId !== normalizedRenewalId || entry.endedAt) return entry;
+    changed = true;
+    return { ...entry, endedAt: endedAtTs };
+  });
+  if (changed) await db.set(SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY, next);
+  return next;
 }
 
 export async function loadExplicitSavingsOutcomeProvider(): Promise<ExplicitSavingsOutcome[]> {

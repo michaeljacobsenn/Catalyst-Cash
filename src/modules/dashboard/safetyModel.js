@@ -12,7 +12,12 @@
  * @property {string} [todayStr]
  */
 
-import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../renewalSchedule";
+import {
+  getProjectedRenewalNextDue,
+  getRenewalEffectiveAmount,
+  isRenewalPaused,
+  normalizeRenewalIntervalUnit,
+} from "../renewalSchedule";
 
 function toNumber(value) {
   const num = Number(value);
@@ -58,9 +63,11 @@ function sumUpcomingRenewals(renewals = [], windowDays = 30, todayStr) {
     ) {
       return sum;
     }
-    const amount = toNumber(renewal.amount);
+    if (isRenewalPaused(renewal, todayStr)) return sum;
+    const projectedDue = getProjectedRenewalNextDue(renewal, todayStr) || renewal.nextDue;
+    const amount = getRenewalEffectiveAmount(renewal, projectedDue || todayStr);
     if (amount <= 0) return sum;
-    const dueInDays = daysUntil(getProjectedRenewalNextDue(renewal, todayStr) || renewal.nextDue, todayStr);
+    const dueInDays = daysUntil(projectedDue, todayStr);
     if (dueInDays == null || dueInDays < 0 || dueInDays > windowDays) return sum;
     return sum + amount;
   }, 0);

@@ -1,7 +1,7 @@
 import type { Renewal } from "../../../types/index.js";
 
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
-import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, toGroupedRenewalItem } from "./helpers";
+import { getRenewalEffectiveAmount, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, toGroupedRenewalItem } from "./helpers";
 
 export interface RenewalDraftState {
   name: string;
@@ -14,6 +14,11 @@ export interface RenewalDraftState {
   chargedToType: string;
   nextDue: string;
   category: string;
+  startedAt: string;
+  introPrice: string;
+  introEndsAt: string;
+  introCycles: string;
+  freeTrial: boolean;
 }
 
 export interface GroupedRenewalItem extends Renewal {
@@ -136,12 +141,17 @@ export function createEmptyRenewalFormState(): RenewalDraftState {
     chargedToType: "",
     category: "",
     nextDue: "",
+    startedAt: "",
+    introPrice: "",
+    introEndsAt: "",
+    introCycles: "",
+    freeTrial: false,
   };
 }
 
-export function isInactiveRenewal(item: Pick<Renewal, "isCancelled" | "isExpired" | "archivedAt" | "interval">) {
+export function isInactiveRenewal(item: Pick<Renewal, "isCancelled" | "isExpired" | "archivedAt" | "interval" | "status">) {
   const interval = Number(item.interval);
-  return Boolean(item.isCancelled || item.isExpired || item.archivedAt || (Number.isFinite(interval) && interval <= 0));
+  return Boolean(item.isCancelled || item.isExpired || item.archivedAt || item.status === "paused" || (Number.isFinite(interval) && interval <= 0));
 }
 
 export function isSkippedRenewal(item: Pick<Renewal, "status">) {
@@ -310,17 +320,19 @@ export function buildRenewalGroups(
 
 export function calculateMonthlyRenewalTotal(items: GroupedRenewalItem[] = []) {
   let total = 0;
+  const today = todayIsoDate();
 
   for (const item of items) {
     if (isInactiveRenewal(item) || isSkippedRenewal(item)) continue;
 
     const interval = normalizeRenewalIntervalAmount(item.interval, item.intervalUnit);
     const unit = normalizeRenewalIntervalUnit(item.intervalUnit);
+    const amount = getRenewalEffectiveAmount(item, item.nextDue || today);
 
-    if (unit === "days") total += (item.amount / interval) * 30.436875;
-    else if (unit === "weeks") total += (item.amount / interval) * (52.1775 / 12);
-    else if (unit === "months") total += item.amount / interval;
-    else if (unit === "years") total += item.amount / (interval * 12);
+    if (unit === "days") total += (amount / interval) * 30.436875;
+    else if (unit === "weeks") total += (amount / interval) * (52.1775 / 12);
+    else if (unit === "months") total += amount / interval;
+    else if (unit === "years") total += amount / (interval * 12);
   }
 
   return total;
