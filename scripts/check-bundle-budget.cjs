@@ -22,7 +22,7 @@ const budgets = {
   shellBootJs: 518000, // Ratcheted 2026-07-07 for onboarding v3 intent registry/plan model in boot path (prior 504000 ratchet 2026-06-12 after WS25 boot split).
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 80550, // +exported card-key resolver for card art matching (2026-07-08)
+  rewardsCatalog: 80700, // +Claude merchant identity aliases, confirmed by perf:check at 80617 B (2026-07-09; prior 80550 card-key resolver ratchet 2026-07-08)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,

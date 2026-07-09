@@ -1,5 +1,12 @@
 # Rewards Catalog Changelog
 
+## 2026-07-09
+
+- ADD merchant swatch + brand identity for Claude (Anthropic AI subscription): `claude` in MERCHANT_DATABASE (catch-all, #D97757 sourced from the official Claude logo SVG on Wikimedia Commons), name aliases (claude/claude pro/claude max/anthropic) in shared/merchantIdentity.js, claude.ai domain in the brand registry, and an official simple-icons brand icon. Merchants payload `2026-07-08.1` -> `2026-07-09.1`. Gap reported by Michael (Claude subscription rendered with no image); ChatGPT was already covered, Claude was not.
+
+Sources reviewed: https://upload.wikimedia.org/wikipedia/commons/8/8a/Claude_AI_logo.svg (logo fill #d97757), https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/claude.svg (icon path, CC0).
+Notes: catalog.json untouched (no offer/bonus/rewards changes); merchants payload only.
+
 ## 2026-07-08
 
 - Weekly refresh (catalog version `2026-07-08.1`, merchants payload `2026-07-08.1`). Re-verified against issuer pages with no term changes: Chase Freedom Unlimited and Freedom Flex ($200 / $500 / 3 months), Capital One Venture X (75,000 miles / $4,000 / 3 months), Chase Ink Business Preferred (100,000 points / $8,000 / 3 months); their `verifiedAt` stamps advanced to 2026-07-08. Rotating calendars unchanged: Q3 2026 re-confirmed for all four rotating cards, Q4 2026 still TBA at both issuers (announcements expected September).

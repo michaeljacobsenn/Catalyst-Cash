@@ -475,6 +475,7 @@ export let MERCHANT_DATABASE = [
   { id: "notion", name: "Notion", category: "catch-all", color: "#000000" },
   { id: "canva", name: "Canva", category: "catch-all", color: "#00C4CC" },
   { id: "chatgpt_plus", name: "ChatGPT Plus", category: "catch-all", color: "#10A37F" },
+  { id: "claude", name: "Claude", category: "catch-all", color: "#D97757" },
   { id: "ziprecruiter", name: "ZipRecruiter", category: "catch-all", color: "#2F80ED" },
   { id: "linkedin", name: "LinkedIn", category: "catch-all", color: "#0A66C2" },
   { id: "zoom", name: "Zoom", category: "catch-all", color: "#2D8CFF" },
@@ -636,8 +637,8 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-08.1";
-const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-06-07T19:59:33.000Z";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-09.1";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-07-09T20:32:36.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 
 export function getBundledMerchantPayloadEnvelope() {

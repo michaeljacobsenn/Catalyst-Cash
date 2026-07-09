@@ -27,6 +27,7 @@ const MERCHANT_DOMAINS: Record<string, string> = {
   gemini: "gemini.google.com",
   openai: "openai.com",
   chatgpt: "chatgpt.com",
+  claude: "claude.ai",
   disneyplus: "disneyplus.com",
   hulu: "hulu.com",
   max: "max.com",

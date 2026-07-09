@@ -1,6 +1,6 @@
 {
-  "version": "2026-07-08.1",
-  "generatedAt": "2026-07-08T20:18:39.000Z",
+  "version": "2026-07-09.1",
+  "generatedAt": "2026-07-09T20:32:36.000Z",
   "MERCHANT_DATABASE": [
     {
       "id": "mcdonalds",
@@ -2539,6 +2539,12 @@
       "name": "ChatGPT Plus",
       "category": "catch-all",
       "color": "#10A37F"
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "category": "catch-all",
+      "color": "#D97757"
     },
     {
       "id": "ziprecruiter",
