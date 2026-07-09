@@ -163,11 +163,6 @@ export function useSimulatedGeofenceNotification(
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const showPreview = (notification: SimulatedNotification) => {
-      setSimulatedNotification(notification);
-      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-      dismissTimerRef.current = setTimeout(() => setSimulatedNotification(null), 6000);
-    };
     const handleSimulate = (event: Event) => {
       const detail = (event as CustomEvent<{ store?: string }>).detail;
       const store = detail?.store || "Store";
@@ -199,26 +194,19 @@ export function useSimulatedGeofenceNotification(
           return;
         }
 
-        showPreview({
+        setSimulatedNotification({
           title: "Nearby Card Match",
           body: recommendation,
           store,
         });
+        if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = setTimeout(() => setSimulatedNotification(null), 6000);
       })();
-    };
-    const handleNotificationPreview = (event: Event) => {
-      const detail = (event as CustomEvent<Partial<SimulatedNotification>>).detail;
-      const title = String(detail?.title || "Catalyst Cash").trim().slice(0, 80);
-      const body = String(detail?.body || "Open Catalyst Cash to review your plan.").trim().slice(0, 220);
-      const store = String(detail?.store || "Notification preview").trim().slice(0, 80);
-      showPreview({ title, body, store });
     };
 
     window.addEventListener("simulate-geo-fence", handleSimulate);
-    window.addEventListener("simulate-local-notification", handleNotificationPreview);
     return () => {
       window.removeEventListener("simulate-geo-fence", handleSimulate);
-      window.removeEventListener("simulate-local-notification", handleNotificationPreview);
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
     };
   }, [cards, valuations]);
@@ -883,7 +871,7 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
  * When a user taps a notification, navigates to the tab specified
  * in extra.route (e.g., "audit", "dashboard", "budget", "cashflow").
  */
-export function useNotificationDeepLinks(navTo: (tab: AppTab, viewState?: { portfolioView?: "rewards" } | null) => void) {
+export function useNotificationDeepLinks(navTo: (tab: AppTab) => void) {
   const navToRef = useRef(navTo);
   useEffect(() => { navToRef.current = navTo; }, [navTo]);
 
@@ -905,11 +893,7 @@ export function useNotificationDeepLinks(navTo: (tab: AppTab, viewState?: { port
           settings: "settings",
           history: "history",
         };
-        if (route === "rewards") {
-          navToRef.current("portfolio", { portfolioView: "rewards" });
-        } else {
-          navToRef.current(TAB_MAP[route] ?? "dashboard");
-        }
+        navToRef.current(TAB_MAP[route] ?? "dashboard");
       }
     };
 

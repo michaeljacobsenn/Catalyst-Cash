@@ -428,7 +428,7 @@ describe("app config OTA", () => {
     });
     expect(getNotificationRuleConfig("loyaltyExpiry")).toMatchObject({
       enabled: false,
-      route: "rewards",
+      route: "portfolio",
       daysBefore: 30,
     });
   });

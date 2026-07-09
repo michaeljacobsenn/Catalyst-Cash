@@ -17,7 +17,7 @@ describe("Worker app config builder", () => {
     expect(buildAppConfig({}).notifications.rules.loyaltyExpiry).toMatchObject({
       enabled: false,
       id: 6108,
-      route: "rewards",
+      route: "portfolio",
       daysBefore: 30,
     });
   });

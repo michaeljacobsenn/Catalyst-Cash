@@ -129,9 +129,9 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       loyaltyExpiry: {
         enabled: false,
         id: 6108,
-        title: "Loyalty Points Expiring",
-        body: "A tracked loyalty balance may expire soon. Open Catalyst Cash to review it.",
-        route: "rewards",
+        title: "Points Expiring",
+        body: "A loyalty balance may expire soon. Review in Catalyst Cash.",
+        route: "portfolio",
         iconColor: "#7B69D8",
         minDelayMinutes: 5,
         minQuietHours: 24,
@@ -176,7 +176,7 @@ const DEFAULT_BACKEND_POLICY = Object.freeze({
     overrideEnvKeys: ["BRAND_DOMAIN_OVERRIDES", "BRAND_DOMAIN_MAP"],
   },
 });
-const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "rewards", "input"]);
+const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "input"]);
 const APP_CONFIG_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const APP_CONFIG_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
 const APP_CONFIG_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy"]);

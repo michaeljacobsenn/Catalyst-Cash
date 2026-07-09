@@ -22,7 +22,7 @@ vi.mock("../utils.js", () => ({
 }));
 vi.mock("../Toast.js", () => ({ useToast: () => toast }));
 vi.mock("../subscription.js", () => ({ shouldShowGating: () => true }));
-vi.mock("../funnelAnalytics.js", () => ({
+vi.mock("../loyaltyAnalytics.js", () => ({
   trackLoyaltyProgramAdded: trackAdded,
   trackLoyaltyBalanceUpdated: trackUpdated,
 }));

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { CustomValuations } from "../../types/index.js";
 import { Button } from "../components/Button.js";
 import { T } from "../constants.js";
-import { trackLoyaltyBalanceUpdated, trackLoyaltyProgramAdded } from "../funnelAnalytics.js";
+import { trackLoyaltyBalanceUpdated, trackLoyaltyProgramAdded } from "../loyaltyAnalytics.js";
 import { CalendarClock, Edit3, Gift, Plus, Trash2 } from "../icons";
 import { getActiveLoyaltyProgramCatalog } from "../loyaltyProgramCatalog.js";
 import {
@@ -111,6 +111,7 @@ export default function LoyaltyProgramsPanel({
   const [form, setForm] = useState(EMPTY_FORM);
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
   const [quickBalance, setQuickBalance] = useState("");
+  const [notificationPreview, setNotificationPreview] = useState<{ title: string; body: string; store: string } | null>(null);
   const isDemo = Array.isArray(demoPrograms);
   const gateProEnabled = !shouldShowGating() || proEnabled || isDemo;
 
@@ -131,6 +132,17 @@ export default function LoyaltyProgramsPanel({
       cancelled = true;
     };
   }, [demoPrograms, isDemo]);
+
+  useEffect(() => {
+    const preview = (event: Event) => {
+      const detail = (event as CustomEvent<{ title?: string; body?: string; store?: string }>).detail;
+      if (detail?.title && detail.body) {
+        setNotificationPreview({ title: detail.title, body: detail.body, store: detail.store || "Loyalty program" });
+      }
+    };
+    window.addEventListener("simulate-local-notification", preview);
+    return () => window.removeEventListener("simulate-local-notification", preview);
+  }, []);
 
   const summary = useMemo(
     () => summarizeLoyaltyPrograms(programs, customValuations),
@@ -251,6 +263,35 @@ export default function LoyaltyProgramsPanel({
 
   return (
     <section data-loyalty-programs-panel="true" style={rewardsOpenSectionStyle(T.accent.primary, { gap: 14, padding: "16px 0 0" })}>
+      {notificationPreview && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          onClick={() => setNotificationPreview(null)}
+          style={{
+            position: "fixed",
+            top: "calc(env(safe-area-inset-top, 44px) + 8px)",
+            left: 12,
+            right: 12,
+            zIndex: 9999,
+            display: "flex",
+            gap: 12,
+            alignItems: "center",
+            padding: "14px 16px",
+            borderRadius: 20,
+            border: `1px solid ${T.border.subtle}`,
+            background: T.bg.card,
+            boxShadow: T.shadow.elevated,
+            cursor: "pointer",
+          }}
+        >
+          <div style={{ color: T.accent.primary, flexShrink: 0 }}><Gift size={24} /></div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: T.text.primary, fontWeight: 900 }}>{notificationPreview.title}</div>
+            <div style={{ color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>{notificationPreview.body}</div>
+          </div>
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "grid", gap: 4 }}>
           <div style={rewardsEyebrowStyle()}>Loyalty balances</div>

@@ -72,9 +72,11 @@ export function aggregateReviewMerchants(
 export async function loadRewardDecisionContext({
   cards,
   customValuations = {},
+  includeLoyaltyPointsEstimate = false,
 }: {
   cards?: PortfolioCard[] | null;
   customValuations?: CustomValuations | null;
+  includeLoyaltyPointsEstimate?: boolean;
 }) {
   const [storedOffers, storedBonuses, storedTransactions, storedProgressCache, merchantCategoryRules] = await Promise.all([
     db.get(ACTIVE_OFFERS_KEY),
@@ -123,10 +125,14 @@ export async function loadRewardDecisionContext({
 
   const reviewMerchants = aggregateReviewMerchants(missedTransactions);
   const totalMissedValue = money(missedTransactions.reduce((sum, transaction) => sum + transaction.delta, 0));
+  const loyaltyEstimate = includeLoyaltyPointsEstimate
+    ? await (await import("./loyaltyPrograms.js")).loadLoyaltyProgramsEstimatedValue(db, customValuations || {})
+    : 0;
 
   return {
     activeOffers,
     signupBonusProgress,
+    loyaltyEstimate,
     missedRewards: {
       lookbackDays: 90,
       totalMissedValue,

@@ -9,7 +9,7 @@ export interface NetWorthSnapshot {
   debts: number;
   cash: number;
   investments: number;
-  loyaltyPointsEstimate: number;
+  loyaltyEstimate: number;
   source: "audit";
 }
 
@@ -23,7 +23,7 @@ interface NetWorthSnapshotInput {
   investments?: unknown;
   debts?: unknown;
   assets?: unknown;
-  loyaltyPointsEstimate?: unknown;
+  loyaltyEstimate?: unknown;
 }
 
 interface AppendNetWorthSnapshotOptions {
@@ -60,7 +60,7 @@ function normalizeSnapshot(value: unknown): NetWorthSnapshot | null {
     debts: roundMoney(money(snapshot.debts)),
     cash: roundMoney(money(snapshot.cash)),
     investments: roundMoney(money(snapshot.investments)),
-    loyaltyPointsEstimate: roundMoney(money(snapshot.loyaltyPointsEstimate)),
+    loyaltyEstimate: roundMoney(money(snapshot.loyaltyEstimate)),
     source: "audit",
   };
 }
@@ -79,27 +79,25 @@ export function buildNetWorthSnapshot({
   investments,
   debts,
   assets,
-  loyaltyPointsEstimate,
+  loyaltyEstimate,
 }: NetWorthSnapshotInput): NetWorthSnapshot {
   const normalizedCash = cash == null ? money(checking) + money(vault) : money(cash);
   const normalizedInvestments = money(investments);
   const normalizedDebts = money(debts);
-  const normalizedLoyaltyPointsEstimate = money(loyaltyPointsEstimate);
-  const normalizedAssets = (assets == null ? normalizedCash + normalizedInvestments : money(assets)) + normalizedLoyaltyPointsEstimate;
+  const normalizedLoyaltyPointsEstimate = money(loyaltyEstimate);
+  const normalizedAssets = assets == null ? normalizedCash + normalizedInvestments : money(assets);
   const preferredNetWorth = toFiniteNumber(parsedNetWorth);
-  const netWorth = preferredNetWorth == null
-    ? normalizedAssets - normalizedDebts
-    : preferredNetWorth + normalizedLoyaltyPointsEstimate;
+  const netWorth = (preferredNetWorth ?? normalizedAssets - normalizedDebts) + normalizedLoyaltyPointsEstimate;
 
   return {
     ts: String(ts),
     date,
     netWorth: roundMoney(netWorth),
-    assets: roundMoney(normalizedAssets),
+    assets: roundMoney(normalizedAssets + normalizedLoyaltyPointsEstimate),
     debts: roundMoney(normalizedDebts),
     cash: roundMoney(normalizedCash),
     investments: roundMoney(normalizedInvestments),
-    loyaltyPointsEstimate: roundMoney(normalizedLoyaltyPointsEstimate),
+    loyaltyEstimate: roundMoney(normalizedLoyaltyPointsEstimate),
     source: "audit",
   };
 }

@@ -740,19 +740,10 @@ export function trackPotentialOpportunityRealized(context = {}) {
 }
 
 export function trackNotificationTapped(ruleId) {
-  const generic = trackInteraction("notification_tapped", { ruleId });
-  if (ruleId === "loyaltyExpiry") {
-    void trackInteraction("loyalty_expiry_notification_opened", { ruleId, surface: "notification" });
-  }
-  return generic;
-}
-
-export function trackLoyaltyProgramAdded(context = {}) {
-  return trackInteraction("loyalty_program_added", context);
-}
-
-export function trackLoyaltyBalanceUpdated(context = {}) {
-  return trackInteraction("loyalty_balance_updated", context);
+  return trackInteraction(
+    ruleId === "loyaltyExpiry" ? "loyalty_expiry_notification_opened" : "notification_tapped",
+    { ruleId }
+  );
 }
 
 // Telemetry dispatch

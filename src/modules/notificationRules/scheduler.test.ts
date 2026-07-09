@@ -52,8 +52,8 @@ function loyaltyRuleConfig(ruleId: NotificationRuleId) {
     return {
       ...config,
       id: 6108,
-      title: "Loyalty Points Expiring",
-      route: "rewards",
+      title: "Points Expiring",
+      route: "portfolio",
       daysBefore: 30,
     };
   }
@@ -219,7 +219,7 @@ describe("notification rule scheduler", () => {
 
     expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
       id: 6108,
-      route: "rewards",
+      route: "portfolio",
       ruleId: "loyaltyExpiry",
     }));
   });

@@ -187,6 +187,16 @@ export function summarizeLoyaltyPrograms(
   };
 }
 
+export async function loadLoyaltyProgramsEstimatedValue(
+  store: { get: (key: string) => Promise<unknown> },
+  customValuations: CustomValuations = {}
+) {
+  return summarizeLoyaltyPrograms(
+    await store.get(LOYALTY_PROGRAMS_KEY),
+    customValuations
+  ).estimatedValue;
+}
+
 export function getLoyaltyProgramGateDecision({
   currentCount,
   proEnabled,
