@@ -24,14 +24,14 @@ export const CARD_ART_MANIFEST = {
   },
   "SavorOne Cash Rewards": {
     "slug": "capital-one-savorone-cash-rewards",
-    "path": "/img/card-art/capital-one-savorone-cash-rewards.0380bb0ff455.webp",
-    "retinaPath": "/img/card-art/capital-one-savorone-cash-rewards.0380bb0ff455@2x.webp",
+    "path": "/img/card-art/capital-one-savorone-cash-rewards.462919e158bf.webp",
+    "retinaPath": "/img/card-art/capital-one-savorone-cash-rewards.6d20a109f169@2x.webp",
     "bundled": true,
-    "aspect": 1.596,
+    "aspect": 1.586,
     "orientation": "landscape",
-    "accent": "#A04833",
-    "source": "https://www.capitalone.com/credit-cards/savor/",
-    "sourcedAt": "2026-07-08"
+    "accent": "#A04933",
+    "source": "https://www.capitalone.com/credit-cards/savorone/",
+    "sourcedAt": "2026-07-09"
   }
 };
 export default CARD_ART_MANIFEST;
