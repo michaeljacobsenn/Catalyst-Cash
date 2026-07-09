@@ -1,6 +1,7 @@
 import type { ExplicitSavingsOutcome } from "./valueProof/model.js";
 
 import { trackPotentialOpportunityRealized } from "./funnelAnalytics.js";
+import { getRenewalTombstoneKeys } from "./renewalTombstones.js";
 import { db } from "./utils.js";
 
 export const SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY = "subscription-savings-outcomes-v1";
@@ -46,24 +47,47 @@ function cleanLabel(value: unknown) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-export function getStableRenewalSavingsId(renewal: Partial<Pick<SubscriptionSavingsOutcome, "renewalId">> & {
+type RenewalSavingsIdentityInput = Partial<Pick<SubscriptionSavingsOutcome, "renewalId">> & {
   id?: unknown;
   name?: unknown;
   amount?: unknown;
   interval?: unknown;
   intervalUnit?: unknown;
-  nextDue?: unknown;
-}) {
-  const explicit = cleanRenewalId(renewal?.renewalId || renewal?.id);
-  if (explicit) return explicit;
+};
+
+export function getContentBasedRenewalSavingsId(renewal: RenewalSavingsIdentityInput) {
+  const cadenceKey = getRenewalTombstoneKeys(renewal).find((key) => key.includes("|cadence:"));
+  if (cadenceKey) {
+    return `renewal-${cadenceKey
+      .replace(/^merchant:/, "")
+      .replace("|amount:", "-")
+      .replace("|cadence:", "-")
+      .replace(":", "-")
+      .replace(/\s+/g, "-")}`
+      .replace(/-+/g, "-")
+      .slice(0, 120);
+  }
   const parts = [
     cleanLabel(renewal?.name).toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     Math.round(Number(renewal?.amount) * 100) || 0,
     Number(renewal?.interval) || 1,
     cleanLabel(renewal?.intervalUnit || "months").toLowerCase(),
-    cleanLabel(renewal?.nextDue),
   ].filter((part) => String(part).trim());
   return `renewal-${parts.join("-")}`.replace(/-+/g, "-").slice(0, 120);
+}
+
+export function getStableRenewalSavingsId(renewal: RenewalSavingsIdentityInput) {
+  const explicit = cleanRenewalId(renewal?.renewalId || renewal?.id);
+  return explicit || getContentBasedRenewalSavingsId(renewal);
+}
+
+export function doesSavingsOutcomeMatchRenewal(renewalId: unknown, renewal: RenewalSavingsIdentityInput) {
+  const target = cleanRenewalId(renewalId);
+  if (!target) return false;
+  const explicit = cleanRenewalId(renewal?.renewalId || renewal?.id);
+  if (explicit && target === explicit) return true;
+  const contentId = getContentBasedRenewalSavingsId(renewal);
+  return target === contentId || target.startsWith(`${contentId}-`);
 }
 
 export function normalizeSubscriptionSavingsOutcome(value: unknown): SubscriptionSavingsOutcome | null {
@@ -131,6 +155,23 @@ export async function endSubscriptionSavingsOutcome(
   let changed = false;
   const next = existing.map((entry) => {
     if (entry.renewalId !== normalizedRenewalId || entry.endedAt) return entry;
+    changed = true;
+    return { ...entry, endedAt: endedAtTs };
+  });
+  if (changed) await db.set(SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY, next);
+  return next;
+}
+
+export async function endSubscriptionSavingsOutcomeForRenewal(
+  renewal: RenewalSavingsIdentityInput,
+  endedAt: number | string | Date = Date.now()
+): Promise<SubscriptionSavingsOutcome[]> {
+  const endedAtValue = endedAt instanceof Date ? endedAt.getTime() : endedAt;
+  const endedAtTs = cleanTimestamp(endedAtValue);
+  const existing = await loadSubscriptionSavingsOutcomes();
+  let changed = false;
+  const next = existing.map((entry) => {
+    if (entry.endedAt || !doesSavingsOutcomeMatchRenewal(entry.renewalId, renewal)) return entry;
     changed = true;
     return { ...entry, endedAt: endedAtTs };
   });

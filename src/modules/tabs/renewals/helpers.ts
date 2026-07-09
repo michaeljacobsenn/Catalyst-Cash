@@ -89,6 +89,7 @@ export function buildRenewalDraft(base: Renewal, patch, fallbackName?: string): 
 
 export function buildNewRenewal(form, chargedToLabel: string): Renewal {
   let next: Renewal = {
+    id: `renewal-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`,
     name: form.name.trim(),
     amount: parseFloat(form.amount) || 0,
     interval: Number(form.interval) || 1,

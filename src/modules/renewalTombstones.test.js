@@ -77,6 +77,7 @@ describe("renewal tombstones", () => {
     await recordDeletedRenewal(renewal, { intent: "cancelled" });
 
     const intents = await getDeletedRenewalIntents();
+    expect(await getDeletedRenewalKeys()).toContain("id:manual-hulu");
     expect([...intents.values()]).toContain("cancelled");
     expect(Object.values(dbStore.get(DELETED_RENEWAL_INTENTS_STORAGE_KEY))).toContain("cancelled");
 

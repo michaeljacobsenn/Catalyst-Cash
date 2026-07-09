@@ -182,6 +182,9 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "value_proof_breakdown_opened",
   "freshness_badge_tapped",
   "savings_outcome_recorded",
+  "renewal_restored_with_date",
+  "renewal_paused",
+  "renewal_trial_flag_used",
   "potential_opportunities_viewed",
   "potential_opportunity_cta_tapped",
   "potential_opportunity_realized",
@@ -722,6 +725,18 @@ export function trackFreshnessBadgeTapped(context = {}) {
 
 export function trackSavingsOutcomeRecorded(context = {}) {
   return trackInteraction("savings_outcome_recorded", context);
+}
+
+export function trackRenewalRestoredWithDate(context = {}) {
+  return trackInteraction("renewal_restored_with_date", context);
+}
+
+export function trackRenewalPaused(context = {}) {
+  return trackInteraction("renewal_paused", context);
+}
+
+export function trackRenewalTrialFlagUsed(context = {}) {
+  return trackInteraction("renewal_trial_flag_used", context);
 }
 
 export function trackPotentialOpportunitiesViewed(context = {}) {

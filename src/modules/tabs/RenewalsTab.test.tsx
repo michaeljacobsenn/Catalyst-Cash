@@ -16,6 +16,12 @@ const settingsFinancialConfig = {
 };
 const demoCards = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
 const demoBankAccounts = [];
+const renewalTelemetryMock = vi.hoisted(() => ({
+  restored: vi.fn(),
+  paused: vi.fn(),
+  trialFlag: vi.fn(),
+}));
+
 const subscriptionHookMock = vi.hoisted(() => ({
   detected: [] as any[],
   dismissSuggestion: vi.fn(),
@@ -109,6 +115,16 @@ let auditSavingsSignals = {
     },
   ],
 };
+
+vi.mock("../funnelAnalytics.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../funnelAnalytics.js")>();
+  return {
+    ...actual,
+    trackRenewalRestoredWithDate: renewalTelemetryMock.restored,
+    trackRenewalPaused: renewalTelemetryMock.paused,
+    trackRenewalTrialFlagUsed: renewalTelemetryMock.trialFlag,
+  };
+});
 
 vi.mock("../contexts/AuditContext.js", () => ({
   useAudit: () => ({
@@ -278,6 +294,9 @@ beforeEach(() => {
   subscriptionHookMock.dismissSuggestion.mockClear();
   subscriptionHookMock.refreshSuggestions.mockClear();
   subscriptionHookMock.loading = false;
+  renewalTelemetryMock.restored.mockClear();
+  renewalTelemetryMock.paused.mockClear();
+  renewalTelemetryMock.trialFlag.mockClear();
   window.confirm = vi.fn(() => true);
   window.open = vi.fn();
 });
@@ -337,6 +356,19 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("$32.98/mo");
     expect(container?.textContent).toContain("across 3 subscriptions");
     expect(container?.textContent).toContain("Add Bills");
+  });
+
+  it("opens spend detail and routes the missing-start prompt to the schedule editor", async () => {
+    await renderRenewals();
+
+    const expand = container?.querySelector('button[aria-label="Expand NETFLIX.COM details"]');
+    act(() => {
+      expand?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Since when? Set a start date to see lifetime spend");
+    clickButtonContaining("Set start date");
+    expect(container?.querySelector('button[aria-label="Subscribed since"]')).toBeTruthy();
   });
 
   it("opens detected subscriptions in the add form for review before saving", async () => {
@@ -419,8 +451,39 @@ describe("RenewalsTab redesign", () => {
     expect(document.body.textContent).toContain("Restart date");
     clickButtonContaining("Restore");
 
+    expect(renewalTelemetryMock.restored).toHaveBeenCalledWith({
+      surface: "expenses",
+      demo: true,
+    });
     expect(container?.textContent).toContain("Old Gym");
     expect(container?.textContent).not.toContain("Inactive & History");
+  });
+
+  it("fires pause and trial-flag events from their confirm handlers", async () => {
+    await renderRenewals();
+
+    clickSubscriptionOptions("Netflix");
+    clickMenuItem("Pause Until");
+    expect(document.body.querySelector('[aria-label="Pause expense"]')).toBeTruthy();
+    clickButtonContaining("Pause");
+    expect(renewalTelemetryMock.paused).toHaveBeenCalledWith({
+      surface: "expenses",
+      demo: true,
+    });
+
+    clickSubscriptionOptions("Spotify");
+    clickMenuItem("Edit");
+    clickButtonContaining("Schedule");
+    const freeTrial = container?.querySelector('input[aria-label="Free trial"]') as HTMLInputElement | null;
+    act(() => {
+      freeTrial?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    clickButtonContaining("Save");
+    expect(renewalTelemetryMock.trialFlag).toHaveBeenCalledWith({
+      surface: "expenses",
+      source: "edit",
+      demo: true,
+    });
   });
 
   it("shows paused expenses in inactive history with a resume action", async () => {

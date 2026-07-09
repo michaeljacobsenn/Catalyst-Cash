@@ -149,6 +149,27 @@ describe("mergeHouseholdState", () => {
     expect(dbStore.has("household-last-conflict")).toBe(false);
   });
 
+  it("round-trips renewal identity and spend-history fields through household sync", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+    const renewal = {
+      id: "renewal-cloud-plan",
+      name: "Cloud Plan",
+      amount: 20,
+      interval: 1,
+      intervalUnit: "months",
+      startedAt: "2024-03-01",
+      priceHistory: [{ amount: 10, effectiveAt: "2024-03-01", source: "manual" }],
+    };
+
+    await mergeHouseholdState(
+      { data: { renewals: [renewal] }, timestamp: 200 },
+      2
+    );
+
+    expect(dbStore.get("renewals")).toEqual([renewal]);
+  });
+
   it("does not restore tombstoned Plaid portfolio records from household sync", async () => {
     dbStore.set("household-last-sync-ts", 100);
     dbStore.set("household-sync-version", 1);

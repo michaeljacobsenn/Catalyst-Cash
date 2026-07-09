@@ -160,14 +160,18 @@ function sectionSourceNote(component: ValueProofComponentSummary) {
   return "";
 }
 
-function renderDashboardHeadline(template: string, amount: string) {
-  const copy = (template || "Tracked value identified: {amount}.").includes("{amount}")
+export function renderDashboardHeadline(template: string, amount: string) {
+  const copy = (template || "Tracked value identified: {amount}").includes("{amount}")
     ? template.replace("{amount}", amount)
     : `${template} ${amount}`;
-  return copy
+  const normalized = copy
     .replace(/\s+/g, " ")
     .replace(/([.!?]){2,}$/g, "$1")
     .trim();
+  if (/[0-9]$/.test(amount) && [".", "!", "?"].some((punctuation) => normalized.endsWith(`${amount}${punctuation}`))) {
+    return normalized.slice(0, -1);
+  }
+  return normalized;
 }
 
 export default function ValueProofCard({ valueProof, privacyMode = false }: ValueProofCardProps) {
@@ -182,7 +186,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
   const isDemo = display.excludedDemo;
   const usingAllTimeFallback = ytd.period === "ytd" && display.period !== "ytd";
   const amount = displayMoney(display.totalFoundCents, privacyMode);
-  const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}.";
+  const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}";
   const headline = isDemo ? "Demo value excluded" : renderDashboardHeadline(dashboardCopy, amount);
   const periodLabel = display.period === "ytd" ? "YTD" : "All-time";
   const foundLines = display.foundLines.slice(0, 8);

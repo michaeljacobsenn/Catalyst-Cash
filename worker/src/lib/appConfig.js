@@ -42,9 +42,9 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     enabled: true,
     minDisplayCents: 100,
     copyTemplates: {
-      dashboard: "Tracked value identified: {amount}.",
+      dashboard: "Tracked value identified: {amount}",
       paywall: "Your tracked value: {amount}.",
-      results: "Tracked value identified: {amount}.",
+      results: "Tracked value identified: {amount}",
     },
   },
   education: {

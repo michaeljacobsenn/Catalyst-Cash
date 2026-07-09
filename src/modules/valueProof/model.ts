@@ -5,6 +5,7 @@ import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { toCents } from "../moneyMath.js";
+import { doesSavingsOutcomeMatchRenewal } from "../subscriptionSavingsOutcomes.js";
 import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
 import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
 import { compactCurrency, formatEffectiveYield } from "./format";
@@ -319,13 +320,8 @@ function isActiveTrackedRenewal(renewal: Renewal | null | undefined) {
   );
 }
 
-function buildTrackedRenewalById(renewals: Renewal[]) {
-  const map = new Map<string, Renewal>();
-  for (const renewal of renewals) {
-    const id = String(renewal?.id || "").trim();
-    if (id) map.set(id, renewal);
-  }
-  return map;
+function findTrackedRenewalForOutcome(renewals: Renewal[], renewalId: unknown) {
+  return renewals.find((renewal) => doesSavingsOutcomeMatchRenewal(renewalId, renewal)) || null;
 }
 
 function outcomeLabel(outcome: ExplicitSavingsOutcome, renewal?: Renewal | null) {
@@ -387,7 +383,6 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   const activeOffers = Array.isArray(input.activeOffers) ? input.activeOffers : [];
   const merchantCategoryRules = Array.isArray(input.merchantCategoryRules) ? input.merchantCategoryRules : [];
   const trackedRenewals = Array.isArray(input.trackedRenewals) ? input.trackedRenewals : [];
-  const trackedRenewalById = buildTrackedRenewalById(trackedRenewals);
   const componentMap = new Map<ValueProofComponent, ValueProofComponentSummary>(
     COMPONENT_ORDER.map((component) => [component, { component, foundCents: 0, missedCents: 0, lines: [] }])
   );
@@ -501,7 +496,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     if (annualDeltaCents <= 0) continue;
     const ts = parseDateMs(outcome.ts);
     const endedAt = parseDateMs(outcome.endedAt);
-    const trackedRenewal = trackedRenewalById.get(String(outcome.renewalId || "").trim()) || null;
+    const trackedRenewal = findTrackedRenewalForOutcome(trackedRenewals, outcome.renewalId);
     if (!endedAt && isActiveTrackedRenewal(trackedRenewal)) {
       addUncountedLine(componentMap, {
         id: `outcome:uncounted:${outcome.renewalId || outcome.kind}:${ts || annualDeltaCents}`,

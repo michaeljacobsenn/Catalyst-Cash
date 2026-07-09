@@ -36,7 +36,15 @@ vi.mock("../utils.js", () => ({
 }));
 
 vi.mock("../cards.js", () => ({
-  ensureCardIds: vi.fn((cards) => ({ cards, changed: false })),
+  ensureCardIds: vi.fn((cards) => {
+    let changed = false;
+    const normalizedCards = cards.map((card: { id?: string }, index: number) => {
+      if (card?.id) return card;
+      changed = true;
+      return { ...card, id: `renewal-test-${index}` };
+    });
+    return { cards: normalizedCards, changed };
+  }),
   getCardLabel: vi.fn(card => card?.nickname || card?.name || "Card"),
 }));
 
@@ -195,6 +203,31 @@ describe("PortfolioProvider launch hydration", () => {
       });
       mounted.container.remove();
     }
+  });
+
+  it("backfills and persists stable ids for legacy stored renewals", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbStore.set("renewals", [
+      {
+        name: "Legacy Cloud Plan",
+        amount: 20,
+        interval: 1,
+        intervalUnit: "months",
+        nextDue: "2026-07-22",
+      },
+    ]);
+
+    const snapshots: Array<{ ready: boolean; cards: number; banks: number; renewals: number }> = [];
+    renderInDom(
+      <PortfolioProvider>
+        <Probe onSnapshot={snapshot => snapshots.push(snapshot)} />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => {
+      const stored = dbStore.get("renewals") as Array<{ id?: string }>;
+      expect(stored[0]?.id).toMatch(/^renewal-test-/);
+    });
   });
 
   it("publishes cached portfolio rows before Plaid maintenance completes", async () => {

@@ -321,13 +321,13 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       if (activeRenewals.length !== renewalCountBeforeTombstones) renewalsChanged = true;
 
       activeRenewals = activeRenewals.map((renewal: Renewal) => {
-        const result = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
-        if (result.changed) {
-          renewalsChanged = true;
-          return result.renewal;
-        }
-        return renewal;
+        const rollover = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
+        if (rollover.changed) renewalsChanged = true;
+        return rollover.renewal;
       });
+      const renewalIds = ensureCardIds(activeRenewals) as { cards: Renewal[]; changed: boolean };
+      activeRenewals = renewalIds.cards;
+      renewalsChanged ||= renewalIds.changed;
 
       let activeCards: Card[] = cp || [];
       let activeBankAccounts: BankAccount[] = ba || [];
@@ -455,14 +455,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         return card;
       });
 
-      const { cards: normalizedCards, changed: idChanged } = ensureCardIds(activeCards) as {
-        cards: Card[];
-        changed: boolean;
-      };
-      if (idChanged) {
-        cardsChanged = true;
-        activeCards = normalizedCards;
-      }
+      const cardIds = ensureCardIds(activeCards) as { cards: Card[]; changed: boolean };
+      activeCards = cardIds.cards;
+      cardsChanged ||= cardIds.changed;
       const reconnectIds = (plaidConnections || [])
         .filter(connection => connection?._needsReconnect)
         .map(connection => String(connection.id || "").trim())

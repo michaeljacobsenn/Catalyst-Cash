@@ -28,7 +28,12 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
-import { trackSavingsOutcomeRecorded } from "../funnelAnalytics.js";
+import {
+  trackRenewalPaused,
+  trackRenewalRestoredWithDate,
+  trackRenewalTrialFlagUsed,
+  trackSavingsOutcomeRecorded,
+} from "../funnelAnalytics.js";
 import {
   Check,
   Plus,
@@ -47,7 +52,7 @@ import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
 import { clearDeletedRenewal, recordCancelledRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
 import {
-  endSubscriptionSavingsOutcome,
+  endSubscriptionSavingsOutcomeForRenewal,
   getStableRenewalSavingsId,
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
@@ -92,7 +97,9 @@ import {
   type RenewalDraftState,
   type SortMode,
 } from "./renewals/model";
+import RenewalSpendDetail from "./renewals/RenewalSpendDetail";
 import SavingsSection from "./renewals/SavingsSection";
+import { useRenewalLedgerTransactions } from "./renewals/useRenewalLedgerTransactions";
 import {
   amountToCents,
   annualizeRenewalCents,
@@ -230,7 +237,6 @@ export default memo(function RenewalsTab({
 }: RenewalsTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
-  void privacyMode;
   const { current } = useAudit();
   const portfolioContext = usePortfolio();
   const { navTo } = useNavigation();
@@ -247,6 +253,7 @@ export default memo(function RenewalsTab({
     } | null;
   }>({ activeOffers: [], signupBonusProgress: [], missedRewards: null });
   const [savingsOutcomes, setSavingsOutcomes] = useState<SubscriptionSavingsOutcome[]>([]);
+  const ledgerTransactions = useRenewalLedgerTransactions();
 
   const isDemo = !!current?.isTest;
 
@@ -614,10 +621,10 @@ export default memo(function RenewalsTab({
   );
 
   const startEdit = useCallback(
-    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+    (item: GroupedRenewalItem, renewalIndex: number | null | undefined, initialStep = 0) => {
       if (renewalIndex == null || renewalIndex < 0) return;
       setEditing(renewalIndex);
-      setEditStep(0);
+      setEditStep(initialStep);
       const paymentState = resolveRenewalPaymentState(item, cards || [], bankAccounts || []);
       setEditVal({
         name: item.name,
@@ -643,6 +650,10 @@ export default memo(function RenewalsTab({
     (renewalIndex: number | null | undefined, fallbackName: string | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
       const paymentState = resolveRenewalPaymentState(editVal, cards || [], bankAccounts || []);
+      const previousRenewal = (renewals || [])[renewalIndex];
+      if (editVal.freeTrial && !previousRenewal?.freeTrial) {
+        void trackRenewalTrialFlagUsed({ surface: "expenses", source: "edit", demo: isDemo });
+      }
       setRenewals((prev) =>
         (prev || []).map((r, idx) =>
           idx === renewalIndex ? buildRenewalDraft(r, { ...editVal, ...paymentState }, fallbackName) : r
@@ -650,7 +661,7 @@ export default memo(function RenewalsTab({
       );
       setEditing(null);
     },
-    [bankAccounts, cards, editVal, setRenewals]
+    [bankAccounts, cards, editVal, isDemo, renewals, setRenewals]
   );
   const renderRenewalEditForm = useCallback(
     (renewalIndex: number | null | undefined, fallbackName: string | undefined) => {
@@ -717,8 +728,7 @@ export default memo(function RenewalsTab({
   const finishSavingsOutcomeForRenewal = useCallback(
     (renewal: Renewal) => {
       if (isDemo) return;
-      const renewalId = getStableRenewalSavingsId(renewal);
-      void endSubscriptionSavingsOutcome(renewalId, Date.now())
+      void endSubscriptionSavingsOutcomeForRenewal(renewal, Date.now())
         .then((outcomes) => setSavingsOutcomes(outcomes))
         .catch(() => {});
     },
@@ -809,13 +819,16 @@ export default memo(function RenewalsTab({
     if (mode === "restore") {
       void clearDeletedRenewal(nextRenewal);
       finishSavingsOutcomeForRenewal(nextRenewal);
+      void trackRenewalRestoredWithDate({ surface: "expenses", demo: isDemo });
+    } else {
+      void trackRenewalPaused({ surface: "expenses", demo: isDemo });
     }
     setRenewals((prev) =>
       (prev || []).map((renewal, idx) => (idx === renewalIndex ? { ...renewal, ...nextRenewal } : renewal))
     );
     setRenewalDateAction(null);
     haptic.success();
-  }, [finishSavingsOutcomeForRenewal, renewalDateAction, renewals, setRenewals]);
+  }, [finishSavingsOutcomeForRenewal, isDemo, renewalDateAction, renewals, setRenewals]);
 
   const cancelRenewal = useCallback(
     (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
@@ -1079,6 +1092,9 @@ export default memo(function RenewalsTab({
     const paymentState = resolveRenewalPaymentState(addForm, cards || [], bankAccounts || []);
     const label = paymentState.chargedTo;
     let newItem = buildNewRenewal({ ...addForm, ...paymentState }, label);
+    if (addForm.freeTrial) {
+      void trackRenewalTrialFlagUsed({ surface: "expenses", source: "add", demo: isDemo });
+    }
     if (addToStackTarget?.parentType === "custom") {
       newItem = assignRenewalToCustomStack(newItem, {
         id: addToStackTarget.id,
@@ -1941,6 +1957,13 @@ export default memo(function RenewalsTab({
                             {...(childRecommendation?.reasoning ? { recommendationReasoning: childRecommendation.reasoning } : {})}
                             {...(childRecommendation ? { recommendationTone: childRecommendation.tone } : {})}
                             {...(childRecommendation?.bestCardCallout ? { bestCardCallout: childRecommendation.bestCardCallout } : {})}
+                            collapsible
+                            expanded={Boolean(expandedSignalRows[getRenewalExpansionKey(child)])}
+                            onToggleExpanded={() => setExpandedSignalRows((currentValue) => ({
+                              ...currentValue,
+                              [getRenewalExpansionKey(child)]: !currentValue[getRenewalExpansionKey(child)],
+                            }))}
+                            toggleLabel={`${expandedSignalRows[getRenewalExpansionKey(child)] ? "Collapse" : "Expand"} ${child.name} details`}
                             onEdit={() => startEdit(child, childIndex)}
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired && !childPaused && !isOneTimeExpense(child) ? { onSkip: () => {
                               if (childSkipped) resumeSkippedRenewal(child, childIndex);
@@ -1958,7 +1981,16 @@ export default memo(function RenewalsTab({
                               cancel: "Cancel Subscription",
                               delete: "Delete Subscription",
                             }}
-	                          />
+                          >
+                            {expandedSignalRows[getRenewalExpansionKey(child)] ? (
+                              <RenewalSpendDetail
+                                renewal={child}
+                                transactions={ledgerTransactions}
+                                privacyMode={privacyMode}
+                                onSetStartDate={() => startEdit(child, childIndex, 1)}
+                              />
+                            ) : null}
+                          </SubscriptionRow>
                           )}
                           </div>
                           );
@@ -2165,6 +2197,14 @@ export default memo(function RenewalsTab({
                           {item.source}
                         </div>
                       ) : null}
+                      {rowExpanded ? (
+                        <RenewalSpendDetail
+                          renewal={item}
+                          transactions={ledgerTransactions}
+                          privacyMode={privacyMode}
+                          onSetStartDate={() => startEdit(item, renewalIndex, 1)}
+                        />
+                      ) : null}
                     </div>
                   );
 
@@ -2196,6 +2236,15 @@ export default memo(function RenewalsTab({
                           {...(visibleRecommendation?.reasoning ? { recommendationReasoning: visibleRecommendation.reasoning } : {})}
                           {...(visibleRecommendation ? { recommendationTone: visibleRecommendation.tone } : {})}
                           {...(visibleRecommendation?.bestCardCallout ? { bestCardCallout: visibleRecommendation.bestCardCallout } : {})}
+	                          collapsible
+	                          expanded={rowExpanded}
+	                          onToggleExpanded={() => setExpandedSignalRows((currentValue) => {
+	                            const nextValue = { ...currentValue };
+	                            for (const key of rowSignalKeys) delete nextValue[key];
+	                            nextValue[itemExpansionKey] = !rowExpanded;
+	                            return nextValue;
+	                          })}
+	                          toggleLabel={`${rowExpanded ? "Collapse" : "Expand"} ${item.name} details`}
 	                          variant="flat"
 	                          divider="none"
 	                          inset="flush"

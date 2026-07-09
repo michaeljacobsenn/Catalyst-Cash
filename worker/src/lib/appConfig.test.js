@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { buildAppConfig } from "./appConfig.js";
 
 describe("Worker app config builder", () => {
+  it("serves punctuation-free dashboard and results value-proof templates", () => {
+    expect(buildAppConfig({}).valueProof.copyTemplates).toMatchObject({
+      dashboard: "Tracked value identified: {amount}",
+      results: "Tracked value identified: {amount}",
+      paywall: "Your tracked value: {amount}.",
+    });
+  });
+
   it("includes referralOfferCodes (default off) in the baked flags", () => {
     expect(buildAppConfig({}).flags).toMatchObject({
       valueProof: { enabled: true, killSwitch: false },

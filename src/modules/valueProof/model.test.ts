@@ -443,9 +443,15 @@ describe("value proof model", () => {
     const result = buildValueProof({
       period: "all_time",
       referenceDate: "2026-06-11",
-      trackedRenewals: [{ id: "ren-active", name: "Streaming Plus", amount: 15, interval: 1, intervalUnit: "months" }],
+      trackedRenewals: [{ name: "Streaming Plus", amount: 15, interval: 1, intervalUnit: "months", nextDue: "2026-07-15" }],
       explicitSavingsOutcomes: [
-        { kind: "cancelled", beforeCents: 18000, afterCents: 0, ts: "2026-01-01T00:00:00Z", renewalId: "ren-active" },
+        {
+          kind: "cancelled",
+          beforeCents: 18000,
+          afterCents: 0,
+          ts: "2026-01-01T00:00:00Z",
+          renewalId: "renewal-streaming-plus-1500-1-months-2026-03-15",
+        },
       ],
     });
 

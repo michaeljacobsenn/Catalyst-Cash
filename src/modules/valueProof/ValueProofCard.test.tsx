@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import ValueProofCard from "./ValueProofCard";
+import ValueProofCard, { renderDashboardHeadline } from "./ValueProofCard";
 import type { ValueProofLineItem, ValueProofResult, ValueProofTransactionDetail } from "./model";
 
 vi.mock("../funnelAnalytics.js", () => ({
@@ -125,7 +125,7 @@ function textPosition(value: string) {
 }
 
 describe("ValueProofCard breakdown", () => {
-  it("normalizes dashboard copy after amount replacement", () => {
+  it("removes production worker punctuation immediately after the rendered amount", () => {
     const line: ValueProofLineItem = {
       id: "renewal:copy",
       component: "renewal_savings",
@@ -144,13 +144,20 @@ describe("ValueProofCard breakdown", () => {
           allTime: valueProofWithLines([line]),
           shouldDisplay: true,
           loading: false,
-          config: { copyTemplates: { dashboard: "Tracked value identified: {amount}.." } },
+          config: { copyTemplates: { dashboard: "Tracked value identified: {amount}." } },
         }}
       />
     );
 
-    expect(document.body.textContent).toContain("Tracked value identified: $20.");
-    expect(document.body.textContent).not.toContain("$20..");
+    expect(document.body.textContent).toContain("Tracked value identified: $20");
+    expect(document.body.textContent).not.toContain("Tracked value identified: $20.");
+  });
+
+  it("preserves legitimate sentence punctuation when the template ends in a word", () => {
+    expect(renderDashboardHeadline(
+      "Tracked value identified: {amount}. Details remain private.",
+      "$287.20"
+    )).toBe("Tracked value identified: $287.20. Details remain private.");
   });
 
   it("expands aggregated merchant rows and paginates large detail lists", () => {
