@@ -9,6 +9,7 @@ export interface NetWorthSnapshot {
   debts: number;
   cash: number;
   investments: number;
+  loyaltyPointsEstimate: number;
   source: "audit";
 }
 
@@ -22,6 +23,7 @@ interface NetWorthSnapshotInput {
   investments?: unknown;
   debts?: unknown;
   assets?: unknown;
+  loyaltyPointsEstimate?: unknown;
 }
 
 interface AppendNetWorthSnapshotOptions {
@@ -58,6 +60,7 @@ function normalizeSnapshot(value: unknown): NetWorthSnapshot | null {
     debts: roundMoney(money(snapshot.debts)),
     cash: roundMoney(money(snapshot.cash)),
     investments: roundMoney(money(snapshot.investments)),
+    loyaltyPointsEstimate: roundMoney(money(snapshot.loyaltyPointsEstimate)),
     source: "audit",
   };
 }
@@ -76,13 +79,17 @@ export function buildNetWorthSnapshot({
   investments,
   debts,
   assets,
+  loyaltyPointsEstimate,
 }: NetWorthSnapshotInput): NetWorthSnapshot {
   const normalizedCash = cash == null ? money(checking) + money(vault) : money(cash);
   const normalizedInvestments = money(investments);
   const normalizedDebts = money(debts);
-  const normalizedAssets = assets == null ? normalizedCash + normalizedInvestments : money(assets);
+  const normalizedLoyaltyPointsEstimate = money(loyaltyPointsEstimate);
+  const normalizedAssets = (assets == null ? normalizedCash + normalizedInvestments : money(assets)) + normalizedLoyaltyPointsEstimate;
   const preferredNetWorth = toFiniteNumber(parsedNetWorth);
-  const netWorth = preferredNetWorth ?? normalizedAssets - normalizedDebts;
+  const netWorth = preferredNetWorth == null
+    ? normalizedAssets - normalizedDebts
+    : preferredNetWorth + normalizedLoyaltyPointsEstimate;
 
   return {
     ts: String(ts),
@@ -92,6 +99,7 @@ export function buildNetWorthSnapshot({
     debts: roundMoney(normalizedDebts),
     cash: roundMoney(normalizedCash),
     investments: roundMoney(normalizedInvestments),
+    loyaltyPointsEstimate: roundMoney(normalizedLoyaltyPointsEstimate),
     source: "audit",
   };
 }

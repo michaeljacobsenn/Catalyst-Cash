@@ -26,6 +26,7 @@ import { computeStreak, getISOWeekNum } from "../dateHelpers.js";
 import { generateStrategy, mergeSnapshotDebts } from "../engine.js";
 import { haptic } from "../haptics.js";
 import { log } from "../logger.js";
+import { LOYALTY_PROGRAMS_KEY, summarizeLoyaltyPrograms } from "../loyaltyPrograms.js";
 import { addMilestones, extractAuditMilestones, getMemoryBlock, loadMemory } from "../memory.js";
 import {
   appendNetWorthSnapshot,
@@ -931,6 +932,12 @@ export function AuditProvider({ children }: AuditProviderProps) {
 
           if (shouldCaptureNetWorthSnapshot(testMode)) {
             try {
+              const loyaltyPointsEstimate = financialConfig?.includeLoyaltyPointsInNetWorth
+                ? summarizeLoyaltyPrograms(
+                    await db.get(LOYALTY_PROGRAMS_KEY),
+                    financialConfig.customValuations || {}
+                  ).estimatedValue
+                : 0;
               const snapshot = buildNetWorthSnapshot({
                 ts: auditSessionTs,
                 date: formData.date,
@@ -939,6 +946,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 vault: dashboardAnchors.vault,
                 investments: investmentAnchorBalance,
                 debts: dashboardAnchors.debts,
+                loyaltyPointsEstimate,
               });
               const existingSnapshots = await db.get(NET_WORTH_SNAPSHOTS_KEY);
               await db.set(

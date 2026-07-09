@@ -2,6 +2,7 @@ import type { Card as PortfolioCard, CatalystCashConfig, Renewal } from "../../t
 import { getFlag, getNotificationRuleConfig } from "../appConfig.js";
 import { CARD_BENEFITS_KEY, normalizeCardBenefitCredits } from "../cardBenefits.js";
 import { isDemoFinancialConfig } from "../demoReset.js";
+import { LOYALTY_PROGRAMS_KEY, normalizeLoyaltyPrograms } from "../loyaltyPrograms.js";
 import { log } from "../logger.js";
 import { scheduleNotificationRuleNotification } from "../notifications.js";
 import { normalizeRewardOffers } from "../rewardOffers.js";
@@ -46,6 +47,7 @@ interface SchedulerDependencies {
   loadSignupBonusProgress?: () => Promise<unknown[] | null>;
   loadCardBenefits?: () => Promise<unknown[] | null>;
   loadTrackedOffers?: () => Promise<unknown[] | null>;
+  loadLoyaltyPrograms?: () => Promise<unknown[] | null>;
   loadRewardDecisionContext?: () => Promise<{ signupBonusProgress?: unknown[]; missedRewards?: unknown } | null>;
   loadMissedRewards?: () => Promise<unknown | null>;
   isPro?: () => Promise<boolean>;
@@ -163,6 +165,11 @@ async function defaultLoadTrackedOffers() {
   return normalizeRewardOffers(value);
 }
 
+async function defaultLoadLoyaltyPrograms() {
+  const value = await db.get(LOYALTY_PROGRAMS_KEY).catch(() => null);
+  return normalizeLoyaltyPrograms(value);
+}
+
 function getConfigs(deps: SchedulerDependencies = {}) {
   const getRuleConfig = deps.getRuleConfig || getNotificationRuleConfig;
   return Object.fromEntries(
@@ -193,10 +200,11 @@ export async function evaluateAndScheduleNotificationRules({
   if (!anyRuleEnabled) return { scheduled: false, reason: "rules_disabled" as const };
 
   const normalizedCards = Array.isArray(cards) ? cards : [];
-  const [usedCaps, cardBenefits, trackedOffers, rewardDecisionContext, proEnabled] = await Promise.all([
+  const [usedCaps, cardBenefits, trackedOffers, loyaltyPrograms, rewardDecisionContext, proEnabled] = await Promise.all([
     (deps.loadUsedCaps || defaultLoadUsedCaps)(),
     (deps.loadCardBenefits || defaultLoadCardBenefits)(),
     (deps.loadTrackedOffers || defaultLoadTrackedOffers)(),
+    (deps.loadLoyaltyPrograms || defaultLoadLoyaltyPrograms)(),
     deps.loadRewardDecisionContext ? deps.loadRewardDecisionContext() : defaultLoadRewardDecisionContext(normalizedCards, financialConfig).catch((error) => {
       log.warn("notification-rules", "Failed to load reward decision context", { error });
       return null;
@@ -218,6 +226,7 @@ export async function evaluateAndScheduleNotificationRules({
     signupBonusProgress: signupBonusProgress as never[],
     cardBenefits: cardBenefits as never[],
     trackedOffers: trackedOffers as never[],
+    loyaltyPrograms: loyaltyPrograms as never[],
     missedRewards: missedRewards as never,
     proEnabled,
     configs,

@@ -250,6 +250,7 @@ export const DEFAULT_FINANCIAL_CONFIG: CatalystCashConfig = {
   monthlyRent: 0,
   mortgagePayment: 0,
   customValuations: {},
+  includeLoyaltyPointsInNetWorth: false,
 };
 
 function financialConfigReducer(

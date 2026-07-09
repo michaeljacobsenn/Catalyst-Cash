@@ -14,6 +14,7 @@ import {
 } from "./merchantDatabase.js";
 import { resetPublicOffersToBundled } from "./publicOffersCatalog.js";
 import { resetPublicWelcomeBonusesToBundled } from "./publicWelcomeBonusCatalog.js";
+import { resetLoyaltyProgramCatalogToBundled } from "./loyaltyProgramCatalog.js";
 
 const storage = new Map();
 
@@ -81,6 +82,9 @@ const TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD = [
     cardMatchers: [{ issuer: "Chase", names: ["Freedom Unlimited"] }],
   },
 ];
+const TEST_LOYALTY_PROGRAMS_PAYLOAD = [
+  { id: "test-program", name: "Test Program", type: "other", currency: "TEST_POINTS", defaultCentsPerPoint: 1.2 },
+];
 
 function cloneValidSignedEnvelope(overrides = {}) {
   return {
@@ -125,6 +129,11 @@ describe("signed OTA catalog envelope validation", () => {
         payload: { PUBLIC_WELCOME_BONUSES: [] },
       }), { now: VALID_SIGNED_CATALOG_NOW }).reason
     ).not.toBe("payload_empty");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        payload: { LOYALTY_PROGRAMS: {} },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("loyalty_programs_payload_not_array");
   });
 
   it("rejects invalid, stale, and far-future generated timestamps", () => {
@@ -241,6 +250,7 @@ describe("OTA rewards catalog sync", () => {
     resetMerchantDatabaseToBundled();
     resetPublicOffersToBundled();
     resetPublicWelcomeBonusesToBundled();
+    resetLoyaltyProgramCatalogToBundled();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -367,7 +377,7 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
-  it("caches public offers and welcome bonuses when the catalog envelope is valid", async () => {
+  it("caches public offers, welcome bonuses, and loyalty programs when the catalog envelope is valid", async () => {
     const generatedAt = new Date().toISOString();
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -379,6 +389,7 @@ describe("OTA rewards catalog sync", () => {
             reviewedAt: generatedAt,
             PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
             PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            LOYALTY_PROGRAMS: TEST_LOYALTY_PROGRAMS_PAYLOAD,
             signature: {
               algorithm: "Ed25519",
               keyId: "catalog-key-2026-05",
@@ -398,6 +409,7 @@ describe("OTA rewards catalog sync", () => {
 
     expect(JSON.parse(localStorage.getItem("ota_public_offers"))).toEqual(TEST_PUBLIC_OFFERS_PAYLOAD);
     expect(JSON.parse(localStorage.getItem("ota_public_welcome_bonuses"))).toEqual(TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD);
+    expect(JSON.parse(localStorage.getItem("ota_loyalty_programs"))).toEqual(TEST_LOYALTY_PROGRAMS_PAYLOAD);
   });
 
   it("does not cache public offers or welcome bonuses when catalog signature metadata is invalid", async () => {

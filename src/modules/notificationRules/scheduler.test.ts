@@ -47,6 +47,19 @@ function missedRewardsRuleConfig(ruleId: NotificationRuleId) {
   return { ...disabledConfig, id: ruleId === "benefitCreditExpiry" ? 6104 : ruleId === "trackedOfferExpiry" ? 6105 : 6103, route: "portfolio", daysBefore: 21 };
 }
 
+function loyaltyRuleConfig(ruleId: NotificationRuleId) {
+  if (ruleId === "loyaltyExpiry") {
+    return {
+      ...config,
+      id: 6108,
+      title: "Loyalty Points Expiring",
+      route: "rewards",
+      daysBefore: 30,
+    };
+  }
+  return { ...disabledConfig, id: 6199, route: "portfolio", daysBefore: 21 };
+}
+
 const candidate: NotificationRuleCandidate = {
   ruleId: "renewalPriceRise",
   notificationId: 6101,
@@ -173,6 +186,42 @@ describe("notification rule scheduler", () => {
     }));
     expect(scheduleNotification.mock.calls[0]?.[0]?.body).not.toContain("Private Cafe");
     expect(writeLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads local loyalty balances and schedules the expiry rule", async () => {
+    const scheduleNotification = vi.fn(async () => true);
+
+    await expect(evaluateAndScheduleNotificationRules({
+      cards: [],
+      financialConfig: {} as never,
+      deps: {
+        getFlagValue: () => true,
+        getRuleConfig: loyaltyRuleConfig,
+        loadUsedCaps: async () => ({}),
+        loadCardBenefits: async () => [],
+        loadTrackedOffers: async () => [],
+        loadLoyaltyPrograms: async () => [{
+          id: "hotel",
+          name: "Hotel Points",
+          balance: 12000,
+          status: "active",
+          expirationMode: "fixed",
+          expiresAt: "2026-06-20",
+        }],
+        loadRewardDecisionContext: async () => ({ signupBonusProgress: [], missedRewards: null }),
+        isPro: async () => false,
+        scheduleNotification,
+        readLedger: async () => emptyLedger(),
+        writeLedger: async () => true,
+        now: () => now,
+      },
+    })).resolves.toMatchObject({ scheduled: true, ruleId: "loyaltyExpiry" });
+
+    expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
+      id: 6108,
+      route: "rewards",
+      ruleId: "loyaltyExpiry",
+    }));
   });
 
   it("does not write the ledger when native scheduling declines permission or platform", async () => {

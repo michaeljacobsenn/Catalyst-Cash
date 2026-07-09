@@ -6,8 +6,8 @@ import {
 
 const DEFAULT_APP_CONFIG = Object.freeze({
   schemaVersion: 2,
-  configVersion: "worker-2026-06-20.1",
-  generatedAt: "2026-06-20T00:00:00.000Z",
+  configVersion: "worker-2026-07-09.1",
+  generatedAt: "2026-07-09T21:42:00.000Z",
   applyMode: "next_app_restart",
   flags: {
     valueProof: { enabled: true, killSwitch: false },
@@ -126,6 +126,19 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         maxPerWeek: 5,
         daysBefore: 21,
       },
+      loyaltyExpiry: {
+        enabled: false,
+        id: 6108,
+        title: "Loyalty Points Expiring",
+        body: "A tracked loyalty balance may expire soon. Open Catalyst Cash to review it.",
+        route: "rewards",
+        iconColor: "#7B69D8",
+        minDelayMinutes: 5,
+        minQuietHours: 24,
+        maxPerDay: 1,
+        maxPerWeek: 5,
+        daysBefore: 30,
+      },
     },
   },
 });
@@ -163,7 +176,7 @@ const DEFAULT_BACKEND_POLICY = Object.freeze({
     overrideEnvKeys: ["BRAND_DOMAIN_OVERRIDES", "BRAND_DOMAIN_MAP"],
   },
 });
-const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "input"]);
+const APP_CONFIG_ROUTES = new Set(["dashboard", "cashflow", "audit", "portfolio", "chat", "settings", "history", "results", "rewards", "input"]);
 const APP_CONFIG_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const APP_CONFIG_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
 const APP_CONFIG_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy"]);

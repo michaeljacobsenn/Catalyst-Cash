@@ -30,6 +30,7 @@ const ALLOWED_NOTIFICATION_ROUTES = new Set([
   "settings",
   "history",
   "results",
+  "rewards",
   "input",
 ]);
 
@@ -163,6 +164,13 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         "Promo ending soon.",
         "#E0A84D",
         { daysBefore: 7 }
+      ),
+      loyaltyExpiry: disabledPortfolioRule(
+        6108,
+        "Loyalty Points Expiring",
+        "A tracked loyalty balance may expire soon. Open Catalyst Cash to review it.",
+        "#7B69D8",
+        { daysBefore: 30, route: "rewards" }
       ),
     },
   },

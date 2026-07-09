@@ -1,5 +1,6 @@
 import type { Card as PortfolioCard, Renewal } from "../../types/index.js";
 import type { CardBenefitCredit } from "../cardBenefits.js";
+import { getLoyaltyProgramDaysUntilRisk, getLoyaltyProgramRiskDate, type LoyaltyProgram } from "../loyaltyPrograms.js";
 import {
   getEffectiveRewardOfferUsedValue,
   getRewardOfferUtilizationTarget,
@@ -14,6 +15,7 @@ export const NOTIFICATION_RULE_IDS = [
   "signupBonusDeadline",
   "benefitCreditExpiry",
   "trackedOfferExpiry",
+  "loyaltyExpiry",
   "missedRewardsWeekly",
   "promoEnding",
 ] as const;
@@ -323,6 +325,43 @@ export function evaluateTrackedOfferExpiryRule({
   );
 }
 
+export function evaluateLoyaltyExpiryRule({
+  programs = [],
+  config,
+  now = new Date(),
+  proEnabled = false,
+}: {
+  programs?: LoyaltyProgram[] | null | undefined;
+  config: NotificationRuleConfig;
+  now?: Date;
+  proEnabled?: boolean;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled) return null;
+  const daysBefore = Math.max(0, Number(config.daysBefore ?? 30));
+  const matches = (Array.isArray(programs) ? programs : [])
+    .filter((program) => program && program.status === "active")
+    .filter((program) => program.expirationMode !== "inactivity" || proEnabled)
+    .map((program) => ({ program, daysUntilRisk: getLoyaltyProgramDaysUntilRisk(program, now) }))
+    .filter((item): item is { program: LoyaltyProgram; daysUntilRisk: number } =>
+      item.daysUntilRisk != null && item.daysUntilRisk >= 0 && item.daysUntilRisk <= daysBefore
+    )
+    .sort((left, right) => left.daysUntilRisk - right.daysUntilRisk || right.program.balance - left.program.balance);
+
+  if (!matches.length) return null;
+  const selected = matches[0];
+  const riskDate = selected ? getLoyaltyProgramRiskDate(selected.program) : null;
+  if (!selected || !riskDate) return null;
+  return buildCandidate(
+    "loyaltyExpiry",
+    config,
+    `loyalty-expiry:${safeKey(selected.program.id, "program")}:${riskDate}`,
+    45 + selected.daysUntilRisk,
+    {
+      body: `${cleanText(selected.program.name, "A loyalty balance")} may expire soon. Open Catalyst Cash to review the estimate and activity date.`,
+    }
+  );
+}
+
 export function evaluateMissedRewardsWeeklyRule({
   missedRewards,
   config,
@@ -366,6 +405,7 @@ export function evaluateNotificationRules({
   signupBonusProgress,
   cardBenefits,
   trackedOffers,
+  loyaltyPrograms,
   missedRewards,
   proEnabled = false,
   configs,
@@ -377,6 +417,7 @@ export function evaluateNotificationRules({
   signupBonusProgress?: SignupBonusProgress[] | null | undefined;
   cardBenefits?: CardBenefitCredit[] | null | undefined;
   trackedOffers?: RewardOffer[] | null | undefined;
+  loyaltyPrograms?: LoyaltyProgram[] | null | undefined;
   missedRewards?: MissedRewardsNotificationInput | null | undefined;
   proEnabled?: boolean;
   configs: Partial<Record<NotificationRuleId, NotificationRuleConfig | null>>;
@@ -389,6 +430,7 @@ export function evaluateNotificationRules({
   if (configs.signupBonusDeadline) candidates.push(evaluateSignupBonusDeadlineRule({ progress: signupBonusProgress, config: configs.signupBonusDeadline }));
   if (configs.benefitCreditExpiry) candidates.push(evaluateBenefitCreditExpiryRule({ benefits: cardBenefits, config: configs.benefitCreditExpiry, now }));
   if (configs.trackedOfferExpiry) candidates.push(evaluateTrackedOfferExpiryRule({ offers: trackedOffers, config: configs.trackedOfferExpiry, now }));
+  if (configs.loyaltyExpiry) candidates.push(evaluateLoyaltyExpiryRule({ programs: loyaltyPrograms, config: configs.loyaltyExpiry, now, proEnabled }));
   if (configs.missedRewardsWeekly) candidates.push(evaluateMissedRewardsWeeklyRule({ missedRewards, config: configs.missedRewardsWeekly, now, proEnabled }));
   return candidates
     .filter(Boolean)

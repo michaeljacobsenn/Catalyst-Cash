@@ -901,6 +901,7 @@ export interface CatalystCashConfigCore {
   bigTicketItems: BigTicketItem[];
   plaidInvestments: PlaidInvestmentAccount[];
   customValuations: CustomValuations;
+  includeLoyaltyPointsInNetWorth?: boolean;
   currencyCode: string;
   stateCode: string;
   birthYear: number | null;

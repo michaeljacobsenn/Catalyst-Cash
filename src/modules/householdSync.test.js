@@ -231,6 +231,28 @@ describe("mergeHouseholdState", () => {
     ]);
   });
 
+  it("round-trips loyalty balances through household sync state", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+
+    const programs = [{
+      id: "loyalty-1",
+      catalogId: "marriott-bonvoy",
+      name: "Marriott Bonvoy",
+      type: "hotel",
+      balance: 48000,
+      expirationMode: "none",
+      status: "active",
+    }];
+    const result = await mergeHouseholdState(
+      { data: { "loyalty-programs": programs }, timestamp: 200 },
+      2
+    );
+
+    expect(result).toMatchObject({ merged: true, conflict: true, overwrittenKeys: ["loyalty-programs"] });
+    expect(dbStore.get("loyalty-programs")).toEqual(programs);
+  });
+
   it("does not merge security-sensitive keys from household sync", async () => {
     dbStore.set("household-last-sync-ts", 100);
     dbStore.set("household-sync-version", 1);

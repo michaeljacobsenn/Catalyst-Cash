@@ -13,6 +13,15 @@ describe("Worker app config builder", () => {
     });
   });
 
+  it("publishes a default-off loyalty expiry rule that deep-links to Rewards", () => {
+    expect(buildAppConfig({}).notifications.rules.loyaltyExpiry).toMatchObject({
+      enabled: false,
+      id: 6108,
+      route: "rewards",
+      daysBefore: 30,
+    });
+  });
+
   it("lets a remote referralOfferCodes enable survive sanitization", () => {
     const config = buildAppConfig({
       APP_CONFIG_JSON: JSON.stringify({

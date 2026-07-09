@@ -186,6 +186,9 @@ export const VALID_INTERACTION_EVENTS = new Set([
   "potential_opportunity_cta_tapped",
   "potential_opportunity_realized",
   "notification_tapped",
+  "loyalty_program_added",
+  "loyalty_balance_updated",
+  "loyalty_expiry_notification_opened",
   "missed_rewards_audit_section_generated",
   "reward_rate_override_report_queued",
   "setup_module_completed",
@@ -737,7 +740,19 @@ export function trackPotentialOpportunityRealized(context = {}) {
 }
 
 export function trackNotificationTapped(ruleId) {
-  return trackInteraction("notification_tapped", { ruleId });
+  const generic = trackInteraction("notification_tapped", { ruleId });
+  if (ruleId === "loyaltyExpiry") {
+    void trackInteraction("loyalty_expiry_notification_opened", { ruleId, surface: "notification" });
+  }
+  return generic;
+}
+
+export function trackLoyaltyProgramAdded(context = {}) {
+  return trackInteraction("loyalty_program_added", context);
+}
+
+export function trackLoyaltyBalanceUpdated(context = {}) {
+  return trackInteraction("loyalty_balance_updated", context);
 }
 
 // Telemetry dispatch
