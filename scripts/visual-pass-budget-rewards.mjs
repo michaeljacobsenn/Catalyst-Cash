@@ -833,9 +833,10 @@ async function captureRewardsState(page, outputDir) {
       },
     }));
   });
-  await page.getByRole("alert").waitFor({ state: "visible", timeout: 5000 });
+  const loyaltyReminder = page.getByRole("alert");
+  await loyaltyReminder.waitFor({ state: "visible", timeout: 5000 });
   const loyaltyReminderPath = path.join(outputDir, "loyalty-fired-reminder.png");
-  await screenshotSection(page, loyaltyReminderPath);
+  await loyaltyReminder.screenshot({ path: loyaltyReminderPath });
   await page.getByRole("alert").click();
 
   await page.getByRole("button", { name: "Ledger", exact: true }).click();
