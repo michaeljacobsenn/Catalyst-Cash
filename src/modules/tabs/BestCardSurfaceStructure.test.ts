@@ -13,6 +13,10 @@ async function readBestCardComponentsSource() {
   return readFile("src/modules/tabs/cardWizard/components.tsx", "utf8");
 }
 
+async function readBestCardResultSurfaceSource() {
+  return readFile("src/modules/tabs/cardWizard/resultSurface.tsx", "utf8");
+}
+
 async function readBestCardStylesSource() {
   return readFile("src/modules/tabs/cardWizard/styles.ts", "utf8");
 }
@@ -28,28 +32,36 @@ function functionBody(source: string, name: string) {
 }
 
 describe("Best Card surface structure", () => {
-  it("consolidates the result around HeroMetric winnerValueLabel and three flat metric cells", async () => {
+  it("consolidates the result around a percentage HeroMetric and three distinct metric cells", async () => {
     const source = await readBestCardSource();
-    const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
-    const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
-    const resultSource = source.slice(resultStart, resultEnd);
+    const resultSource = await readBestCardResultSurfaceSource();
 
+    expect(source).toContain("<BestCardResultSurface");
     expect(resultSource).toContain("<HeroMetric");
-    expect(resultSource).toContain('value={winnerReturn ? `$${winnerReturn}` : winnerValueLabel}');
-    expect(resultSource).toContain("winnerRateDetail");
+    expect(resultSource).toContain('label="Expected value"');
+    expect(resultSource).toContain("value={winnerValueLabel}");
+    expect(resultSource).toContain("buildHeroSupport");
+    expect(resultSource).toContain("data-best-card-estimated-return-cell");
     expect(resultSource).not.toContain("<StatCard");
     expect(resultSource).toContain("sectionMetricCellStyle");
     expect(resultSource).toContain("Lead over backup");
     expect(resultSource).toContain("Estimated return");
-    expect(resultSource).toContain("Effective yield");
+    expect(resultSource).toContain("+${winnerEdge.toFixed(1)} pts");
+    expect(resultSource).toContain("per $100 spent, add an amount below for exact dollars.");
+    expect(resultSource).toContain("Bonus impact");
+    expect(resultSource).toContain("Cap status");
+    expect(resultSource).toContain("No caps");
+    expect(resultSource).not.toContain("Effective yield");
+    expect(resultSource).not.toContain("Add spend");
+    expect(resultSource).not.toContain("Bonus-adjusted value");
+    expect(resultSource).not.toContain("winner.effectiveYield * 12");
+    expect(source).not.toContain("+${rewardGap} vs backup");
+    expect(source).not.toContain("Best card earns");
   });
 
   it("keeps a BrandMark winner icon and one real card face inside the consolidated result", async () => {
-    const source = await readBestCardSource();
     const componentSource = await readBestCardComponentsSource();
-    const resultStart = source.indexOf('data-best-card-consolidated-result="true"');
-    const resultEnd = source.indexOf("{/* Controversial Merchant Warning */}", resultStart);
-    const resultSource = source.slice(resultStart, resultEnd);
+    const resultSource = await readBestCardResultSurfaceSource();
 
     expect(resultSource).toContain("<BestCardFace");
     expect(resultSource).not.toContain("<CardBrandVisual");

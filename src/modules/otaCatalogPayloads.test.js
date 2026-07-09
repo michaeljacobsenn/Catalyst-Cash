@@ -24,6 +24,11 @@ import {
   injectOTACancellationLinks,
   resetCancellationLinksToBundled,
 } from "./tabs/renewals/helpers.ts";
+import {
+  getActiveCardArtManifest,
+  injectOTACardArt,
+  resetCardArtToBundled,
+} from "./cardArt/index.ts";
 
 // Loads the actually-published catalog so the embedded CANCELLATION_LINKS and
 // NEGOTIATION_TEMPLATES payloads are verified end-to-end against the real OTA
@@ -36,6 +41,7 @@ afterEach(() => {
   resetNegotiationTemplatesToBundled();
   resetPublicOffersToBundled();
   resetPublicWelcomeBonusesToBundled();
+  resetCardArtToBundled();
 });
 
 describe("published catalog.json embedded OTA payloads", () => {
@@ -45,10 +51,12 @@ describe("published catalog.json embedded OTA payloads", () => {
     expect(Array.isArray(catalog.NEGOTIATION_TEMPLATES)).toBe(true);
     expect(Array.isArray(catalog.PUBLIC_OFFERS)).toBe(true);
     expect(Array.isArray(catalog.PUBLIC_WELCOME_BONUSES)).toBe(true);
+    expect(catalog.CARD_ART && typeof catalog.CARD_ART === "object").toBe(true);
     expect(Object.keys(catalog.CANCELLATION_LINKS).length).toBeGreaterThan(0);
     expect(catalog.NEGOTIATION_TEMPLATES.length).toBeGreaterThan(0);
     expect(catalog.PUBLIC_OFFERS.length).toBeGreaterThan(0);
     expect(catalog.PUBLIC_WELCOME_BONUSES.length).toBeGreaterThan(0);
+    expect(Object.keys(catalog.CARD_ART).length).toBeGreaterThan(0);
   });
 
   it("CANCELLATION_LINKS payload is accepted by injectOTACancellationLinks and resolves via getCancelUrl", () => {
@@ -83,5 +91,12 @@ describe("published catalog.json embedded OTA payloads", () => {
     const applied = injectOTAPublicWelcomeBonuses(catalog.PUBLIC_WELCOME_BONUSES);
     expect(applied).toBe(true);
     expect(getActivePublicWelcomeBonuses()).toHaveLength(catalog.PUBLIC_WELCOME_BONUSES.length);
+  });
+
+  it("CARD_ART payload is accepted by injectOTACardArt", () => {
+    const applied = injectOTACardArt(catalog.CARD_ART);
+    expect(applied).toBe(true);
+    expect(Object.keys(getActiveCardArtManifest()).length).toBe(Object.keys(catalog.CARD_ART).length);
+    expect(getActiveCardArtManifest()["Chase Freedom Unlimited"]?.path).toContain("/img/card-art/");
   });
 });

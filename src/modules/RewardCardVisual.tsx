@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import type { Card } from "../types/index.js";
+import { getCardArt } from "./cardArt/index.js";
+import CardArtImage from "./components/CardArtImage.js";
 import { ISSUER_COLORS, T } from "./constants.js";
 import { getIssuerCardProductTheme } from "./issuerCards.js";
 
@@ -169,9 +171,6 @@ export default function RewardCardVisual({
   size = "compact",
   style,
 }: RewardCardVisualProps) {
-  const theme = getRewardCardSurfaceTheme(card);
-  const lastFourDigits = getLastFourDigits(card);
-
   const sizeConfig = {
     mini: {
       height: 36,
@@ -192,6 +191,39 @@ export default function RewardCardVisual({
       radius: 20,
     },
   }[size];
+  const art = getCardArt(card);
+  const [failedArtPath, setFailedArtPath] = useState<string | null>(null);
+  const handleArtError = useCallback(() => {
+    setFailedArtPath(art?.path || null);
+  }, [art?.path]);
+
+  useEffect(() => {
+    setFailedArtPath(null);
+  }, [art?.path]);
+
+  if (art && failedArtPath !== art.path) {
+    return (
+      <CardArtImage
+        art={art}
+        imageLoading={size === "mini" ? "lazy" : "eager"}
+        onError={handleArtError}
+        style={{
+          height: sizeConfig.height,
+          width: "100%",
+          aspectRatio: "3.375 / 2.125",
+          minWidth: 0,
+          borderRadius: sizeConfig.radius,
+          border: "none",
+          background: "transparent",
+          boxShadow: "none",
+          ...style,
+        }}
+      />
+    );
+  }
+
+  const theme = getRewardCardSurfaceTheme(card);
+  const lastFourDigits = getLastFourDigits(card);
 
   return (
     <div

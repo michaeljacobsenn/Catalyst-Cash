@@ -1,5 +1,6 @@
   import { injectOTAMerchants } from "./merchantDatabase.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
+  import { injectCardArtPayload, validateCardArtPayload } from "./cardArt/otaPayload.js";
   import { getBackendUrl } from "./backendUrl.js";
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
@@ -32,6 +33,7 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "NEGOTIATION_TEMPLATES",
   "PUBLIC_OFFERS",
   "PUBLIC_WELCOME_BONUSES",
+  "CARD_ART",
 ];
 
 async function injectCancellationLinksPayload(payload) {
@@ -89,6 +91,7 @@ function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
     localStorage.removeItem("ota_catalog");
     localStorage.removeItem("ota_valuations");
     localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
+    localStorage.removeItem("ota_card_art");
     localStorage.removeItem("ota_catalog_version");
     localStorage.removeItem("ota_catalog_reviewed_at");
     localStorage.removeItem("ota_catalog_synced_at");
@@ -218,7 +221,10 @@ export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
   if (payload.PUBLIC_WELCOME_BONUSES != null && !Array.isArray(payload.PUBLIC_WELCOME_BONUSES)) {
     return signedCatalogValidationFailure("public_welcome_bonuses_payload_not_array");
   }
-  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES) {
+  if (payload.CARD_ART != null && !isPlainObject(payload.CARD_ART)) {
+    return signedCatalogValidationFailure("card_art_payload_not_object");
+  }
+  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.CARD_ART) {
     return signedCatalogValidationFailure("payload_empty");
   }
 
@@ -428,6 +434,10 @@ function validateCatalogEnvelope(payload) {
     log.warn("ota", "Remote valuations metadata failed validation. Not caching.");
     return false;
   }
+  if (payload.CARD_ART && !validateCardArtPayload(payload.CARD_ART)) {
+    log.warn("ota", "Remote card art failed validation. Not caching.");
+    return false;
+  }
   return true;
 }
 
@@ -591,6 +601,28 @@ export function injectCachedOTA() {
           log.warn("ota", "Failed to inject cached Public Welcome Bonuses.", { error: error?.message || String(error) });
         });
     }
+
+    const cachedCardArt = localStorage.getItem("ota_card_art");
+    if (cachedCardArt) {
+      const parsedCardArt = JSON.parse(cachedCardArt);
+      if (validateCardArtPayload(parsedCardArt)) {
+        void injectCardArtPayload(parsedCardArt)
+          .then((applied) => {
+            if (applied) {
+              log.info("ota", "Injected cached Card Art.");
+              return;
+            }
+            log.warn("ota", "Cached card art failed validation. Using built-in defaults.");
+            localStorage.removeItem("ota_card_art");
+          })
+          .catch((error) => {
+            log.warn("ota", "Failed to inject cached Card Art.", { error: error?.message || String(error) });
+          });
+      } else {
+        log.warn("ota", "Cached card art failed validation. Using built-in defaults.");
+        localStorage.removeItem("ota_card_art");
+      }
+    }
   } catch (e) {
     log.error("ota", "Failed to inject cached OTA payloads", { error: e?.message || String(e) });
   }
@@ -699,6 +731,15 @@ export async function syncOTAData() {
           log.info("ota", "Cached + applied latest Public Welcome Bonuses payload.");
         } else {
           log.warn("ota", "Remote public welcome bonuses failed validation. Not caching.");
+        }
+      }
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.CARD_ART != null) {
+        if (validateCardArtPayload(payload.CARD_ART) && await injectCardArtPayload(payload.CARD_ART)) {
+          localStorage.setItem("ota_card_art", JSON.stringify(payload.CARD_ART));
+          hotAppliedCatalog = true;
+          log.info("ota", "Cached + applied latest Card Art payload.");
+        } else {
+          log.warn("ota", "Remote card art failed validation. Not caching.");
         }
       }
     }

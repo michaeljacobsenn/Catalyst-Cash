@@ -9,8 +9,8 @@ const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
   portfolioShell: 6140, // +potential-opportunities surface, confirmed by local/CI perf checks (2026-07-02)
-  cardPortfolio: 92000, // +merchant BrandMark/domain coverage (2026-06-07)
-  cardWizard: 98246, // +round-2 opportunity and reward-gate UI, confirmed by local/CI perf checks (2026-07-02)
+  cardPortfolio: 93000, // +card art thumbnails with synthetic fallback, confirmed by perf check (2026-07-08)
+  cardWizard: 100200, // +card art result face and Best Card result cleanup, confirmed by perf check (2026-07-08)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
   setupWizard: 45000,
@@ -22,7 +22,7 @@ const budgets = {
   shellBootJs: 518000, // Ratcheted 2026-07-07 for onboarding v3 intent registry/plan model in boot path (prior 504000 ratchet 2026-06-12 after WS25 boot split).
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 80500, // +merchant identity coverage used by reward ranking (2026-06-07)
+  rewardsCatalog: 80550, // +exported card-key resolver for card art matching (2026-07-08)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,

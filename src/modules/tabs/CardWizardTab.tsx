@@ -2,11 +2,9 @@
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { classifyMerchant } from "../api.js";
   import { getShortCardLabel } from "../cards.js";
-  import { DynamicFitText } from "../components/DynamicFitText.js";
   import BrandMark from "../components/BrandMark.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
   import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
-  import { HeroMetric } from "../components/HeroMetric.js";
   import { T } from "../constants.js";
   import { getPriorRealAuditCountBucket, trackFirstBestCardLookup } from "../funnelAnalytics.js";
   import { log } from "../logger.js";
@@ -32,10 +30,9 @@
   import { getPaywallConfig } from "../appConfig.js";
   import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
   import { useValueProof } from "../valueProof/useValueProof.js";
-  import CatalogFreshnessPill from "../rewards/CatalogFreshnessPill.js";
+  import CatalogFreshnessPill, { formatFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
   import {
     AlertCircle,
-    Check,
     ChevronDown,
     Clock,
     CreditCard,
@@ -53,15 +50,15 @@
     X
   } from "../icons";
   import { extractCategoryByKeywords,MERCHANT_DATABASE } from "../merchantDatabase.js";
-  import { getCardMultiplier,VALUATIONS } from "../rewardsCatalog.js";
+  import { getCardMultiplier,getRewardsCatalogMetadata,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
 import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
   import { Badge,Card,InlineTooltip,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
-import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../sectionFrame.js";
-import { BestCardFace, RewardsTrackerHeader } from "./cardWizard/components.js";
+import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { RewardsTrackerHeader } from "./cardWizard/components.js";
 import { QUICK_CATEGORIES } from "./cardWizard/constants.js";
 import {
   buildDemoRewardArtifactsForConfig,
@@ -73,10 +70,8 @@ import {
   formatCatalogDateLabel,
   formatCompactCurrency,
   formatLatestCatalogDateLabel,
-  formatMatchSourceLabel,
   formatMerchantSurfaceLabel,
   formatRewardCategoryLabel,
-  formatRewardNumber,
   formatRewardRate,
   formatRewardRateShort,
   formatTightCardLabel,
@@ -96,6 +91,7 @@ import {
   type UsedCaps,
 } from "./cardWizard/persistence.js";
 import type { MerchantOption } from "./cardWizard/persistence.js";
+import { BestCardResultSurface } from "./cardWizard/resultSurface.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
 export { USED_CAPS_KEY };
@@ -142,6 +138,7 @@ type Recommendation = Omit<PortfolioCard, "notes"> & {
   baseMultiplier: number;
   currency: string;
   cap: number | null;
+  capPeriod?: string | null;
   usedCap: number;
   blendedMsg: string | null;
   isCappedOut: boolean;
@@ -285,6 +282,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [rateReportSavedAt, setRateReportSavedAt] = useState<string | null>(null);
   const [valuationDrafts, setValuationDrafts] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const spendInputRef = useRef<HTMLInputElement | null>(null);
   const bestCardLookupTrackedRef = useRef(false);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window === "undefined" ? 390 : window.innerWidth,
@@ -1211,6 +1209,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         baseMultiplier: rewardInfo.base,
         currency: rewardInfo.currency,
         cap: rewardInfo.cap,
+        capPeriod: rewardInfo.capPeriod || null,
         usedCap: usedCapValue,
         blendedMsg,
         isCappedOut,
@@ -1270,10 +1269,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const winnerLabel = winner ? formatTightCardLabel(getShortCardLabel(activeCreditCards, winner) || winner.name) : "";
   const runnerUpLabel = runnerUp ? formatTightCardLabel(getShortCardLabel(activeCreditCards, runnerUp) || runnerUp.name) : "";
   const resolvedCategoryLabel = formatRewardCategoryLabel(winner?.effectiveCategory || resolvedCategory);
-  const winnerValueLabel = winner ? `${formatRewardNumber(winner.effectiveYield)}%` : "";
-  const winnerRateDetail = winner
-    ? `${formatRewardRate(winner.currentMultiplier, winner.currency)} on ${formatRewardCategoryLabel(winner.effectiveCategory || resolvedCategory)}`
-    : "";
   const resolvedMerchantLabel = formatMerchantSurfaceLabel(resolvedMerchant?.name, resolvedCategory);
   useEffect(() => {
     setRateReportSavedAt(null);
@@ -1359,10 +1354,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
   const runnersToShow = showAllRunners ? recommendations.slice(1) : recommendations.slice(1, 4);
   const spendAmountValue = parseFloat(spendAmount) || 0;
-  const winnerEdge = winner && runnerUp ? Math.max(0, winner.effectiveYield - runnerUp.effectiveYield) : 0;
-  const winnerReturn = winner && spendAmountValue > 0 ? ((spendAmountValue * winner.effectiveYield) / 100).toFixed(2) : null;
-  const runnerUpReturn = runnerUp && spendAmountValue > 0 ? ((spendAmountValue * runnerUp.effectiveYield) / 100).toFixed(2) : null;
-  const rewardGap = winnerReturn && runnerUpReturn ? (Number(winnerReturn) - Number(runnerUpReturn)).toFixed(2) : null;
+  // Same reviewed-at source as CatalogFreshnessPill so the accuracy line can
+  // never drift from the "Rates verified" pill above it.
+  const catalogCheckedLabel = formatFreshnessDate(getRewardsCatalogMetadata(new Date(), { cards }).reviewedAt);
   const hasSearchContext = Boolean(query.trim() || resolvedCategory || categorizing);
   const compactRewardsHeader = hasSearchContext;
   const activePageGap = compactRewardsHeader ? Math.max(12, pageGap - 8) : pageGap;
@@ -2256,157 +2250,22 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         {!rewardsTrackerOnly && resolvedCategory && recommendations.length > 0 && winner && !isTyping && !categorizing && (
           <div className="stagger-container" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-            <Card
-              style={{
-                border: "none",
-                borderRadius: 0,
-                marginBottom: T.spacing.md,
-                ...sectionOpenStyle(SECTION_TONES.primary, { gap: 16, padding: "18px 0 0" }),
-              }}
-            >
-              <div data-best-card-consolidated-result="true" style={{ display: "grid", gap: 16 }}>
-              <div style={{ display: "grid", gap: 14, alignItems: "start" }}>
-                <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
-                        Best match
-                      </div>
-                      <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1.15 }}>
-                        {resolvedMerchantLabel || "Selected category"}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
-                        Matched to <span style={{ color: T.text.primary, fontWeight: 800 }}>{resolvedCategoryLabel}</span> and ranked by expected return.
-                      </div>
-                      {showYtdRewardsContext ? (
-                        <div style={{ fontSize: 11, color: T.accent.emerald, lineHeight: 1.45, marginTop: 6, fontWeight: 750 }}>
-                          Catalyst has tracked {displayYtdRewardsLabel} in YTD known-card rewards.
-                        </div>
-                      ) : null}
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-                      <CatalogFreshnessPill cards={cards} compact />
-                      <Badge variant="purple">{formatMatchSourceLabel(matchSource)}</Badge>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "grid", alignItems: "center", gap: 12 }}>
-                    <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 11, alignItems: "center" }}>
-                      <BrandMark
-                        identifier={winner.issuer || winner.institution || winner.name}
-                        kind="issuer"
-                        size="md"
-                        fallback={winner.institution || winner.name}
-                        imageFit="contain"
-                        imageLoading="eager"
-                        imagePadding={0}
-                        style={{
-                          width: isNarrowPhone ? 38 : 40,
-                          height: isNarrowPhone ? 38 : 40,
-                          minWidth: isNarrowPhone ? 38 : 40,
-                          minHeight: isNarrowPhone ? 38 : 40,
-                          borderRadius: T.radius.sm,
-                          border: "none",
-                          background: "transparent",
-                          boxShadow: "none",
-                        }}
-                      />
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <span style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
-                          {winner.institution || "Credit Card"}
-                        </span>
-                        <Badge variant="teal" size="sm">
-                          <Check size={10} style={{ marginRight: 4 }} />
-                          Best pick
-                        </Badge>
-                        <DynamicFitText
-                          dataRole="best-card-name"
-                          steps={[{ fontSize: isNarrowPhone ? 22 : 24, lineHeight: 1.05 }, T.type.xl, T.type.lg, T.type.base]}
-                          style={{ flexBasis: "100%", marginTop: 0, fontWeight: 950, color: T.text.primary, letterSpacing: 0, fontFamily: T.font.display }}
-                        >
-                          {winnerLabel || winner.name}
-                        </DynamicFitText>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 132px" : "minmax(0, 1fr) 164px", alignItems: "center", gap: 12 }}>
-                  <HeroMetric
-                    label={winner.signupBonusYield ? "Bonus-adjusted value" : "Expected value"}
-                    value={winnerReturn ? `$${winnerReturn}` : winnerValueLabel}
-                    support={
-                      <>
-                        {winnerRateDetail}
-                        {winner.cpp !== 1.0 ? ` (${formatRewardNumber(winner.currentMultiplier * winner.cpp)}% value)` : ""}
-                        {winner.issuerCategory && winner.issuerCategory !== resolvedCategory ? `, coded as ${formatRewardCategoryLabel(winner.issuerCategory)} at ${winner.institution}` : ""}
-                      </>
-                    }
-                    pill={winner.signupBonusYield ? "Bonus included" : null}
-                    pillVariant={winner.signupBonusYield ? "purple" : "outline"}
-                    size={isNarrowPhone ? "md" : "lg"}
-                    gradient
-                    emphasis="high"
-                  />
-                  <BestCardFace card={winner} label={winnerLabel || winner.name} compact={isNarrowPhone} />
-                </div>
-              </div>
-
-              <div data-best-card-result-stats="true" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-                <div
-                  style={{
-                    ...sectionMetricCellStyle(winnerEdge > 0 ? SECTION_TONES.cash : SECTION_TONES.neutral),
-                    borderTop: `1px solid ${winnerEdge > 0 ? T.status.green : T.border.subtle}`,
-                  }}
-                >
-                  <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
-                    Lead over backup
-                  </div>
-                  <div style={{ marginTop: 6, color: winnerEdge > 0 ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                    {runnerUp ? `${winnerEdge.toFixed(1)}%` : "Only option"}
-                  </div>
-                  <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
-                    {runnerUp ? rewardGap ? `About $${rewardGap} more than ${runnerUpLabel || runnerUp.name}.` : `${runnerUpLabel || runnerUp.name} is next in line.` : "No second card in this wallet."}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    ...sectionMetricCellStyle(winnerReturn ? SECTION_TONES.primary : SECTION_TONES.neutral),
-                    borderTop: `1px solid ${winnerReturn ? T.accent.primary : T.border.subtle}`,
-                  }}
-                >
-                  <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
-                    Estimated return
-                  </div>
-                  <div style={{ marginTop: 6, color: winnerReturn ? T.accent.primary : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                    {winnerReturn ? `$${winnerReturn}` : "Add spend"}
-                  </div>
-                  <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
-                    {winnerReturn ? `On a ${formatCompactCurrency(spendAmountValue)} purchase.` : "Add an amount for dollar estimates."}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    ...sectionMetricCellStyle(winner.signupBonusYield ? SECTION_TONES.primary : SECTION_TONES.cash),
-                    borderTop: `1px solid ${winner.signupBonusYield ? T.accent.primary : T.status.green}`,
-                  }}
-                >
-                  <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
-                    Effective yield
-                  </div>
-                  <div style={{ marginTop: 6, color: winner.signupBonusYield ? T.accent.primary : T.status.green, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-                    {`${formatRewardNumber(winner.effectiveYield)}%`}
-                  </div>
-                  <div aria-hidden="true" style={{ marginTop: 7, height: 4, borderRadius: 999, background: T.bg.surface, overflow: "hidden" }}>
-                    <div style={{ width: `${Math.min(100, Math.max(6, winner.effectiveYield * 12))}%`, height: "100%", borderRadius: 999, background: T.accent.gradient }} />
-                  </div>
-                  <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
-                    {winner.signupBonusYield ? "Includes bonus value" : formatRewardRate(winner.currentMultiplier, winner.currency)}
-                  </div>
-                </div>
-              </div>
-              </div>
-            </Card>
+            <BestCardResultSurface
+              cards={cards}
+              displayYtdRewardsLabel={displayYtdRewardsLabel}
+              isNarrowPhone={isNarrowPhone}
+              matchSource={matchSource}
+              resolvedCategory={resolvedCategory}
+              resolvedCategoryLabel={resolvedCategoryLabel}
+              resolvedMerchantLabel={resolvedMerchantLabel}
+              runnerUp={runnerUp}
+              runnerUpLabel={runnerUpLabel}
+              showYtdRewardsContext={showYtdRewardsContext}
+              spendAmountValue={spendAmountValue}
+              spendInputRef={spendInputRef}
+              winner={winner}
+              winnerLabel={winnerLabel}
+            />
 
             {/* Controversial Merchant Warning */}
             {(() => {
@@ -2438,17 +2297,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                     Amount is optional, but it unlocks dollar estimates and shows how much the winning card beats your backup on this exact purchase.
                   </div>
                 </div>
-                {rewardGap ? (
-                  <Badge variant="outline" style={{ color: T.status.green, borderColor: `${T.status.green}35`, background: `${T.status.green}12` }}>
-                    +${rewardGap} vs backup
-                  </Badge>
-                ) : null}
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1fr) auto", gap: 10, alignItems: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 4px" }}>
                   <DollarSign size={16} color={T.text.dim} />
                   <input
+                    ref={spendInputRef}
                     type="text"
                     inputMode="decimal"
                     pattern="[0-9]*[.]?[0-9]*"
@@ -2471,19 +2326,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                     </button>
                   )}
                 </div>
-                {winnerReturn ? (
-                  <div style={{ padding: "11px 0", borderRadius: 0, borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, background: "transparent", minWidth: 0 }}>
-                    <div style={eyebrowStyle()}>
-                      Best card earns
-                    </div>
-                    <div style={{ fontSize: 17, fontWeight: 900, color: T.accent.primary, marginTop: 5, letterSpacing: 0 }}>
-                      ${winnerReturn}
-                    </div>
-                    <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
-                      {runnerUpReturn ? `${runnerUpLabel || runnerUp?.name} earns $${runnerUpReturn}.` : "No backup card to compare."}
-                    </div>
-                  </div>
-                ) : null}
               </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -2564,7 +2406,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                         Rewards accuracy
                       </div>
                       <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
-                        Catalog checked May 25, 2026. This result uses {formatRewardRate(winner.currentMultiplier, winner.currency)}
+                        {catalogCheckedLabel ? `Catalog checked ${catalogCheckedLabel}. ` : ""}This result uses {formatRewardRate(winner.currentMultiplier, winner.currency)}
                         {winner.cpp !== 1.0 ? ` at ${winner.cpp.toFixed(1)}¢ per point` : ""}; report only if the issuer rate or merchant coding looks off.
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>

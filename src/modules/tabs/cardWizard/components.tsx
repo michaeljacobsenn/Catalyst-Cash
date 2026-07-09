@@ -1,5 +1,8 @@
+import { useCallback, useEffect, useState } from "react";
 import type { Card as PortfolioCard } from "../../../types/index.js";
+import { getCardArt } from "../../cardArt/index.js";
 import BrandMark from "../../components/BrandMark.js";
+import CardArtImage from "../../components/CardArtImage.js";
 import { DynamicFitText } from "../../components/DynamicFitText.js";
 import { T } from "../../constants.js";
 import type { RewardsOperationalSummaryMetric } from "./operationalSummary.js";
@@ -72,6 +75,51 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
   const cardFaceAccent = getCardAccent(card);
   const winnerLastFour = String(card.last4 || card.mask || "").replace(/\D/g, "").slice(-4);
   const cardIssuer = card.issuer || card.institution || card.name;
+  const cardArt = getCardArt(card);
+  const [failedArtPath, setFailedArtPath] = useState<string | null>(null);
+  const handleArtError = useCallback(() => {
+    setFailedArtPath(cardArt?.path || null);
+  }, [cardArt?.path]);
+
+  useEffect(() => {
+    setFailedArtPath(null);
+  }, [cardArt?.path]);
+
+  if (cardArt && failedArtPath !== cardArt.path) {
+    return (
+      <div
+        data-best-card-result-card-face="true"
+        data-card-art-card-face="true"
+        aria-hidden="true"
+        style={{
+          justifySelf: "end",
+          alignSelf: "center",
+          width: compact ? 132 : 164,
+          display: "grid",
+          gap: 6,
+          minWidth: 0,
+        }}
+      >
+        <CardArtImage
+          art={cardArt}
+          imageLoading="eager"
+          onError={handleArtError}
+          style={{
+            borderRadius: T.radius.lg,
+            border: "none",
+            background: "transparent",
+            boxShadow: "none",
+          }}
+        />
+        {winnerLastFour.length === 4 ? (
+          <span style={{ justifySelf: "end", color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>
+            •••• {winnerLastFour}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div
       data-best-card-result-card-face="true"

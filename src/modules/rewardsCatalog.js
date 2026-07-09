@@ -1853,7 +1853,7 @@ function normalizeCatalogCardName(value) {
     .trim();
 }
 
-function resolveCatalogCardKey(name) {
+export function resolveCatalogCardKey(name) {
   if (REWARDS_CATALOG[name]) return name;
 
   const normalizedName = normalizeCatalogCardName(name);

@@ -1,6 +1,7 @@
   import type { Dispatch,SetStateAction } from "react";
   import { useEffect,useMemo,useState } from "react";
   import type { Card as CardRecord } from "../../types/index.js";
+  import { getCardArt } from "../cardArt/index.js";
   import AnimatedCollapse from "../components/AnimatedCollapse.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
@@ -21,6 +22,7 @@
   import { SECTION_TONES } from "../sectionFrame.js";
   import { getVisibleCardBalance } from "./cardBalances.js";
   import { formatPortfolioMoney } from "./display.js";
+  import CardArtThumbnail from "./CardArtThumbnail.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
@@ -568,9 +570,10 @@ export default function CreditCardsSection({
                                         hasLinkedPlaidBalance ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
                                         hasLinkedPlaidBalance ? "Linked balance" : null,
                                     ].filter(Boolean) as string[];
-	                                const cardTitle = (
+	                                const cardArt = getCardArt(card);
+	                                const cardTitleCopy = (
 	                                    <div
-                                            data-card-title-stack="true"
+                                            data-card-title-copy="true"
 	                                        style={{
 	                                            display: "grid",
 	                                            gap: 5,
@@ -625,6 +628,21 @@ export default function CreditCardsSection({
                                                     ))}
                                                 </div>
 	                                        ) : null}
+	                                    </div>
+	                                );
+	                                const cardTitle = (
+	                                    <div
+                                            data-card-title-stack="true"
+	                                        style={{
+	                                            display: "grid",
+	                                            gridTemplateColumns: cardArt ? "44px minmax(0, 1fr)" : "minmax(0, 1fr)",
+	                                            alignItems: "center",
+	                                            gap: cardArt ? 8 : 5,
+	                                            minWidth: 0,
+	                                        }}
+	                                    >
+                                            {cardArt ? <CardArtThumbnail art={cardArt} card={card} /> : null}
+	                                        {cardTitleCopy}
 	                                    </div>
 	                                );
 	                                const cardValue = (

@@ -295,6 +295,12 @@ export default function SecuritySection({
           <NoticeBanner
             tone="info"
             compact
+            title="Card designs"
+            message="Card designs and issuer marks are the property of their respective issuers and are shown for identification only."
+          />
+          <NoticeBanner
+            tone="info"
+            compact
             title="Privacy"
             message="Core financial data stays on-device. Chat history is encrypted at rest, auto-expires after 24 hours, and AI requests are scrubbed before leaving the device."
           />

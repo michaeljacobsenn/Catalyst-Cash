@@ -41,6 +41,14 @@ const savorOneCard: Pick<Card, "institution" | "issuer" | "last4" | "mask" | "na
   mask: "•••• 1184",
 };
 
+const syntheticFallbackCard: Pick<Card, "institution" | "issuer" | "last4" | "mask" | "name"> = {
+  institution: "Capital One",
+  issuer: "Capital One",
+  name: "Internal Test Card",
+  last4: "1184",
+  mask: "•••• 1184",
+};
+
 describe("CardBrandVisual", () => {
   it("renders at the 40x40 Vault tile size", () => {
     render(<CardBrandVisual card={savorOneCard} />);
@@ -53,7 +61,7 @@ describe("CardBrandVisual", () => {
   });
 
   it("uses a RewardCardVisual gradient while the issuer logo is pending", () => {
-    render(<CardBrandVisual card={savorOneCard} />);
+    render(<CardBrandVisual card={syntheticFallbackCard} />);
 
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
     expect(container?.querySelector("[data-brand-pending-fallback='custom']")).toBeTruthy();
@@ -62,7 +70,7 @@ describe("CardBrandVisual", () => {
   });
 
   it("uses a RewardCardVisual gradient after all issuer logo sources fail", () => {
-    render(<CardBrandVisual card={savorOneCard} />);
+    render(<CardBrandVisual card={syntheticFallbackCard} />);
 
     act(() => {
       container?.querySelector("img")?.dispatchEvent(new Event("error", { bubbles: true }));
@@ -77,7 +85,7 @@ describe("CardBrandVisual", () => {
   });
 
   it("passes contain fit, eager loading, and zero extra padding to BrandMark", () => {
-    render(<CardBrandVisual card={savorOneCard} />);
+    render(<CardBrandVisual card={syntheticFallbackCard} />);
 
     const image = container?.querySelector("img") as HTMLImageElement | null;
     expect(image?.style.objectFit).toBe("contain");
