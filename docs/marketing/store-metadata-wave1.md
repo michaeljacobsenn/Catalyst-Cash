@@ -14,7 +14,7 @@ Rationale: 22 characters including spaces. Leads with the core safe-to-spend pro
 
 ## Proposed promotional text
 
-Know what's safe to spend, which card to use, and what move matters this week. Local-first budgeting, bills, rewards, audits, and Ask AI in one iPhone app.
+Know what's safe to spend, which card to use, and what move matters this week. Local-first budgeting, bills, rewards, audits, and Ask AI in one iPhone app. Eligible new users can try Pro for 7 days with no card and no auto-renew.
 
 ## Proposed keyword field
 
@@ -31,6 +31,7 @@ Catalyst Cash is the private iPhone money app that answers the two questions you
 ## Review checklist before submission
 
 - Confirm screenshots match the card-art release build.
+- Confirm the 7-day no-card, no-auto-renew Pro trial is live before using that sentence in App Store promotional text.
 - Confirm any visible Pro facts still match src/modules/planCatalog.js and App Store Connect pricing.
 - Keep privacy wording precise: local-first, Plaid optional, no data selling. Do not claim fully on-device.
 - Leave final submission to Michael.

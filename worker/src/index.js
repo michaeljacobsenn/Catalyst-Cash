@@ -52,6 +52,7 @@ import { handleMarketRoute } from "./routes/marketRoutes.js";
 import { handleBrandAssetRoute } from "./routes/brandAssetRoutes.js";
 import { handleSystemRoute } from "./routes/systemRoutes.js";
 import { handleTelemetryRoute, loadTelemetrySummary } from "./routes/telemetryRoutes.js";
+import { handleTrialRoute } from "./routes/trialRoutes.js";
 import { handleReferralRoute } from "./routes/referralRoutes.js";
 import { handleDiscordRoute } from "./routes/discordRoutes.js";
 import { handleRevenueCatWebhookRoute } from "./routes/revenueCatWebhookRoutes.js";
@@ -152,6 +153,17 @@ export default {
       workerLog,
     });
     if (systemResponse) return systemResponse;
+
+    const trialResponse = await handleTrialRoute({
+      request,
+      url,
+      env,
+      cors,
+      buildHeaders,
+      fetchWithTimeout,
+      resolveActor: resolveAuthenticatedActor,
+    });
+    if (trialResponse) return trialResponse;
 
     // ─── Referral Endpoints ──────────────────────────────────────
     if (url.pathname.startsWith("/referral/")) {

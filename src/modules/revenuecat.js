@@ -315,10 +315,6 @@ async function openReferralOfferRedeemUrl(url) {
   }
 }
 
-function getEntitlementInfo(customerInfo) {
-  return customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
-}
-
 function cacheRevenueCatIdentity(customerInfo, explicitAppUserId = null) {
   const explicit = String(explicitAppUserId || "").trim();
   if (explicit) {
@@ -392,10 +388,10 @@ async function refreshProtectedIdentityAfterEntitlement() {
   return entitlementIdentityRefreshPromise;
 }
 
-async function applyCustomerInfo(customerInfo) {
+export async function applyCustomerInfo(customerInfo) {
   const normalizedCustomerInfo = unwrapCustomerInfo(customerInfo);
   cacheRevenueCatIdentity(normalizedCustomerInfo);
-  const entitlement = getEntitlementInfo(normalizedCustomerInfo);
+  const entitlement = normalizedCustomerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
   if (entitlement?.verification === RC_VERIFICATION_FAILED) {
     log.warn("revenuecat", "Entitlement verification failed");
   }
@@ -524,6 +520,7 @@ export async function syncRevenueCatIdentityWithActor(identitySession) {
   }
 }
 
+const syncTrialLifecycle = (customerInfo) => void import("./subscription/trial.js").then((mod) => mod.syncTrialLifecycle(customerInfo)).catch(() => {});
 /**
  * Sync local state with RevenueCat's latest entitlement status
  */
@@ -538,7 +535,9 @@ export async function syncProStatus() {
       "RevenueCat getCustomerInfo"
     );
     await getRevenueCatAppUserId();
-    return applyCustomerInfo(customerInfo);
+    const active = await applyCustomerInfo(customerInfo);
+    syncTrialLifecycle(customerInfo);
+    return active;
   } catch {
     log.error("revenuecat", "Error syncing Pro status");
     return false;
@@ -597,6 +596,7 @@ export async function initRevenueCat() {
     }
     customerInfoListenerId = await Purchases.addCustomerInfoUpdateListener(async customerInfo => {
       await applyCustomerInfo(customerInfo);
+      syncTrialLifecycle(customerInfo);
     });
 
     // Sync state on boot

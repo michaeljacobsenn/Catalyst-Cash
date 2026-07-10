@@ -67,7 +67,7 @@ describe("Pro paywall pricing presentation", () => {
     expect(formatIntroDuration("P1M", 3)).toEqual({ count: 3, unit: "month", label: "3 months" });
   });
 
-  it("builds eligible free-trial, renewal, savings, and lifetime copy from product metadata", () => {
+  it("suppresses transitional StoreKit intro metadata while preserving renewal and lifetime copy", () => {
     const result = buildProPricingPresentation([
       purchaseOption("monthly"),
       purchaseOption("yearly", { introEligibilityStatus: "eligible", introPrice: FREE_WEEK }),
@@ -80,12 +80,12 @@ describe("Pro paywall pricing presentation", () => {
       periodLabel: "per year",
       monthlyEquivalent: "≈ $10.00/month",
       savingsLabel: "Save $35.89/yr vs monthly",
-      introLabel: "1 week free trial",
-      cta: "Start 1 week Free Trial, then $119.99/year",
-      selectedMeta: "1 week free · then $119.99/year",
+      introLabel: null,
+      cta: "Subscribe for $119.99 per year",
+      selectedMeta: "Annual access",
     });
     expect(result.byPlan.yearly?.legal).toBe(
-      "Catalyst Cash Pro Annual includes 1 week free, then renews at $119.99 per year. Payment is charged to your Apple ID after the free trial. Subscription auto-renews unless cancelled at least 24 hours before the end of the trial or current period.",
+      "Catalyst Cash Pro Annual is $119.99 per year. Payment is charged to your Apple ID. Subscription auto-renews at $119.99 per year unless cancelled at least 24 hours before the end of the current period.",
     );
     expect(result.byPlan.lifetime).toMatchObject({
       comparisonLabel: "≈ 19 months of monthly",
@@ -108,7 +108,7 @@ describe("Pro paywall pricing presentation", () => {
     },
   );
 
-  it("builds paid introductory terms only for an eligible product", () => {
+  it("suppresses paid introductory terms returned during the migration window", () => {
     const result = buildProPricingPresentation([
       purchaseOption("yearly", {
         introEligibilityStatus: "eligible",
@@ -117,10 +117,10 @@ describe("Pro paywall pricing presentation", () => {
     ]);
 
     expect(result.byPlan.yearly).toMatchObject({
-      introLabel: "$4.99 for 3 months",
-      cta: "Start for $4.99 for 3 months, then $119.99/year",
+      introLabel: null,
+      cta: "Subscribe for $119.99 per year",
     });
-    expect(result.byPlan.yearly?.legal).toContain("is $4.99 for 3 months, then renews at $119.99 per year");
+    expect(result.byPlan.yearly?.legal).not.toContain("$4.99");
   });
 
   it("preserves localized strings while suppressing unlike-currency comparisons and proof math", () => {

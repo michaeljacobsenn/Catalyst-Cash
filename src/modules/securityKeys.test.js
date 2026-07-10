@@ -6,6 +6,7 @@ describe("security key guards", () => {
     expect(isSecuritySensitiveKey("app-passcode")).toBe(true);
     expect(isSecuritySensitiveKey("secure:app-passcode")).toBe(true);
     expect(isSecuritySensitiveKey("subscription-state")).toBe(true);
+    expect(isSecuritySensitiveKey("trial-lifecycle-local-v1")).toBe(true);
     expect(isSecuritySensitiveKey("device-id")).toBe(true);
     expect(isSecuritySensitiveKey("api-key-openai")).toBe(true);
   });

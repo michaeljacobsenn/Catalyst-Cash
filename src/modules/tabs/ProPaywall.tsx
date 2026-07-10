@@ -20,6 +20,11 @@ import {
   type ProPlanKey,
   type ResolvedProPurchaseOption,
 } from "./proPaywall/pricing.js";
+import {
+  TrialExpiryProofSummary,
+  TrialOfferCard,
+  useTrialExpiryProof,
+} from "./proPaywall/TrialExperience.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import { Card } from "../ui.js";
@@ -96,14 +101,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
     paywallConfig.layoutVariant === "proof_led" ? "loading" : "off"
   );
   const valueProof = useValueProof();
+  const trialExpiryProof = useTrialExpiryProof(valueProof.display, valueProof.loading);
   const experimentResolving = paywallConfig.layoutVariant === "proof_led" && paywallExperimentArm === "loading";
   // Variant resolution order: kill switch in getPaywallConfig -> explicit feature_led -> experiment bucket -> proof qualification.
   const requestedVariant = resolveRequestedVariant(
     paywallConfig.layoutVariant === "proof_led" && paywallExperimentArm !== "control" && !experimentResolving ? "proof_led" : "feature_led"
   );
   const proofQualifies = requestedVariant === "proof_led" && qualifiesFoundMoneyProof(valueProof, paywallConfig.proofThresholds);
-  const effectiveLayoutVariant: PaywallLayoutVariant = proofQualifies ? "proof_led" : "feature_led";
-  const paywallViewReady = paywallPersonalization.ready && !experimentResolving && (requestedVariant !== "proof_led" || !valueProof.loading);
+  const effectiveLayoutVariant: PaywallLayoutVariant = trialExpiryProof || proofQualifies ? "proof_led" : "feature_led";
+  const paywallViewReady = paywallPersonalization.ready && !experimentResolving && !valueProof.loading && trialExpiryProof !== undefined;
   const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallPersonalization.order), [paywallPersonalization.order]);
   const pricingPresentation = useMemo(() => buildProPricingPresentation(purchaseOptions), [purchaseOptions]);
   const availablePlans = useMemo(() => pricingPresentation.plans.map(item => item.plan), [pricingPresentation.plans]);
@@ -267,11 +273,8 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
       });
       if (result === true) {
         appWindow.toast?.success?.("Welcome to Catalyst Cash Pro!");
-        if (plan === "yearly") {
-          void trackFunnel("trial_started");
-        } else {
-          void trackFunnel("converted");
-        }
+        void trackFunnel("converted", { source, plan });
+        void import("../subscription/trial.js").then((mod) => mod.trackTrialConversion(source));
         if (source === "ledger") {
           void trackLedgerPreviewUpgrade(plan);
         }
@@ -408,12 +411,15 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         </button>
 
         {effectiveLayoutVariant === "proof_led" ? (
-          <PaywallProofHeader
-            display={valueProof.display}
-            headlineTemplates={[paywallConfig.headline, valueProof.config?.copyTemplates?.paywall]}
-            subheadline={paywallConfig.subheadline}
-            annualPrice={pricingPresentation.annualProofPrice}
-          />
+          <>
+            <PaywallProofHeader
+              display={trialExpiryProof?.display || valueProof.display}
+              headlineTemplates={[paywallConfig.headline, valueProof.config?.copyTemplates?.paywall]}
+              subheadline={paywallConfig.subheadline}
+              annualPrice={pricingPresentation.annualProofPrice}
+            />
+            {trialExpiryProof ? <TrialExpiryProofSummary proof={trialExpiryProof} /> : null}
+          </>
         ) : (
           <>
         {/* Hero */}
@@ -529,6 +535,17 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         </div>
           </>
         )}
+
+        {!trialExpiryProof ? (
+          <TrialOfferCard
+            source={source}
+            valueProof={valueProof.display}
+            onStarted={() => {
+              appWindow.toast?.success?.("Your 7-day Pro trial is active. No card, no auto-renew.");
+              onClose();
+            }}
+          />
+        ) : null}
 
         {pricingStatus !== "ready" || !selectedPlanCopy ? (
           <Card

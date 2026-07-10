@@ -3,6 +3,7 @@ import {
   PRO_PRIMARY_MODEL_ID,
   canonicalizeModelId,
 } from "./quota.js";
+import { COMPETITIVE_NOTIFICATION_RULES } from "./competitiveNotificationRules.js";
 
 const DEFAULT_APP_CONFIG = Object.freeze({
   schemaVersion: 2,
@@ -126,6 +127,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         maxPerWeek: 5,
         daysBefore: 21,
       },
+      ...COMPETITIVE_NOTIFICATION_RULES,
     },
   },
 });

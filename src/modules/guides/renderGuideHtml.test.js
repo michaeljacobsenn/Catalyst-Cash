@@ -27,7 +27,7 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("30 audits per month");
     expect(html).toContain("20 AskAI per day");
     expect(html).toContain("Up to 8 Plaid institutions");
-    expect(html).toContain("Current localized pricing and any eligible introductory offer are shown in the iOS paywall and Apple confirmation sheet.");
+    expect(html).toContain("Eligible fresh users can try Pro for 7 days with no card and no auto-renewal.");
     expect(html).not.toContain("$12.99");
     expect(html).not.toContain("$119.99");
     expect(html).not.toContain("$249.99");

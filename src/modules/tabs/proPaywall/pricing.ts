@@ -153,14 +153,6 @@ function hasCompleteProduct(option: ResolvedProPurchaseOption) {
   return isSubscription && duration?.count === expectedDuration.count && duration.unit === expectedDuration.unit;
 }
 
-function resolveIntro(option: ResolvedProPurchaseOption) {
-  const introPrice = option.product.introPrice;
-  if (option.introEligibilityStatus !== "eligible" || !introPrice) return null;
-  const duration = formatIntroDuration(introPrice.period, introPrice.cycles);
-  if (!duration || !introPrice.priceString || !Number.isFinite(introPrice.price) || introPrice.price < 0) return null;
-  return { introPrice, duration, isFree: introPrice.price === 0 };
-}
-
 function buildSubscriptionPresentation(option: ResolvedProPurchaseOption, derived: {
   monthlyEquivalent: string | null;
   savingsLabel: string | null;
@@ -170,23 +162,12 @@ function buildSubscriptionPresentation(option: ResolvedProPurchaseOption, derive
   if (!duration) return null;
   const copy = PLAN_COPY[option.plan];
   const billingPeriod = formatBillingPeriod(duration);
-  const intro = resolveIntro(option);
-  let introLabel: string | null = null;
-  let cta = `Subscribe for ${product.priceString} ${billingPeriod}`;
-  let legal = `${product.title} is ${product.priceString} ${billingPeriod}. Payment is charged to your Apple ID. Subscription auto-renews at ${product.priceString} ${billingPeriod} unless cancelled at least 24 hours before the end of the current period.`;
-  let selectedMeta = copy.selectedMeta;
-
-  if (intro?.isFree) {
-    introLabel = `${intro.duration.label} free trial`;
-    cta = `Start ${intro.duration.label} Free Trial, then ${product.priceString}/${duration.unit}`;
-    legal = `${product.title} includes ${intro.duration.label} free, then renews at ${product.priceString} ${billingPeriod}. Payment is charged to your Apple ID after the free trial. Subscription auto-renews unless cancelled at least 24 hours before the end of the trial or current period.`;
-    selectedMeta = `${intro.duration.label} free · then ${product.priceString}/${duration.unit}`;
-  } else if (intro) {
-    introLabel = `${intro.introPrice.priceString} for ${intro.duration.label}`;
-    cta = `Start for ${intro.introPrice.priceString} for ${intro.duration.label}, then ${product.priceString}/${duration.unit}`;
-    legal = `${product.title} is ${intro.introPrice.priceString} for ${intro.duration.label}, then renews at ${product.priceString} ${billingPeriod}. Payment is charged to your Apple ID. Subscription auto-renews unless cancelled at least 24 hours before the end of the current period.`;
-    selectedMeta = `${intro.introPrice.priceString} for ${intro.duration.label} · then ${product.priceString}/${duration.unit}`;
-  }
+  // Promotional trials are granted outside StoreKit. Ignore transitional intro
+  // metadata so the paywall can never show an auto-renew offer beside it.
+  const introLabel: string | null = null;
+  const cta = `Subscribe for ${product.priceString} ${billingPeriod}`;
+  const legal = `${product.title} is ${product.priceString} ${billingPeriod}. Payment is charged to your Apple ID. Subscription auto-renews at ${product.priceString} ${billingPeriod} unless cancelled at least 24 hours before the end of the current period.`;
+  const selectedMeta = copy.selectedMeta;
 
   return {
     plan: option.plan,

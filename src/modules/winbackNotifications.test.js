@@ -5,6 +5,7 @@ async function loadWinbackModule({
   flagEnabled = true,
   permission = "granted",
   storedRecord = null,
+  trialExpiryRecord = null,
   remindersEnabled = null,
   financialConfig = null,
 } = {}) {
@@ -19,6 +20,7 @@ async function loadWinbackModule({
 
   const store = new Map();
   if (storedRecord) store.set("winback-scheduled", storedRecord);
+  if (trialExpiryRecord) store.set("trial-expiry-winback-scheduled", trialExpiryRecord);
   if (remindersEnabled != null) store.set("winback-reminders-enabled", remindersEnabled);
   if (financialConfig != null) store.set("financial-config", financialConfig);
   const db = {
@@ -177,7 +179,7 @@ describe("cancel-on-open and opt-out", () => {
 
     await expect(mod.handleWinbackAppOpen()).resolves.toBe(true);
     expect(LocalNotifications.cancel).toHaveBeenCalledWith({
-      notifications: [{ id: 4300 }, { id: 4301 }],
+      notifications: [{ id: 4300 }, { id: 4301 }, { id: 4302 }],
     });
   });
 
@@ -191,5 +193,35 @@ describe("cancel-on-open and opt-out", () => {
     await expect(mod.setWinbackRemindersEnabled(true)).resolves.toBe(true);
     expect(store.get("winback-reminders-enabled")).toBe(true);
     expect(LocalNotifications.cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("post-trial win-back", () => {
+  it("schedules one post-expiry touch through the shared policy and caps repeats", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 6, 16, 10, 0, 0, 0) });
+    const { mod, LocalNotifications, store, trackFunnel } = await loadWinbackModule();
+
+    await expect(mod.scheduleTrialExpiryWinback({ expiredAt: "2026-07-16T09:00:00.000Z" })).resolves.toBe(true);
+    expect(LocalNotifications.schedule).toHaveBeenCalledWith({
+      notifications: [expect.objectContaining({
+        id: 4302,
+        title: "Your free plan is still here",
+        extra: { route: "dashboard", ruleId: "trial_expiry_winback" },
+      })],
+    });
+    expect(store.get("trial-expiry-winback-scheduled")).toMatchObject({ permissionGranted: true });
+    expect(trackFunnel).toHaveBeenCalledWith("winback_scheduled", { permissionGranted: true, source: "trial_expiry" });
+    await expect(mod.scheduleTrialExpiryWinback()).resolves.toBe(false);
+    expect(LocalNotifications.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("respects the global kill switch and Reminders opt-out", async () => {
+    const disabled = await loadWinbackModule({ flagEnabled: false });
+    await expect(disabled.mod.scheduleTrialExpiryWinback()).resolves.toBe(false);
+    expect(disabled.LocalNotifications.schedule).not.toHaveBeenCalled();
+
+    const optedOut = await loadWinbackModule({ remindersEnabled: false });
+    await expect(optedOut.mod.scheduleTrialExpiryWinback()).resolves.toBe(false);
+    expect(optedOut.LocalNotifications.schedule).not.toHaveBeenCalled();
   });
 });

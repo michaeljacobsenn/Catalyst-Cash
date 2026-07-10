@@ -1385,6 +1385,7 @@ function makeEnv(overrides = {}) {
     OPENAI_API_KEY: "openai-test-key",
     CATALOG_SIGNING_SECRET: "catalog-signing-secret",
     REVENUECAT_SECRET_KEY: "revenuecat-secret-key",
+    RC_API_KEY: "revenuecat-v1-secret-key",
     REVENUECAT_WEBHOOK_AUTH_TOKEN: "revenuecat-webhook-token",
     PLAID_CLIENT_ID: "plaid-client-id",
     PLAID_SECRET: "plaid-secret",

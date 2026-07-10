@@ -13,7 +13,11 @@ const FUNNEL_STAGE_ORDER = [
   "setup_completed",
   "first_audit_completed",
   "paywall_viewed",
+  "trial_offer_seen",
   "trial_started",
+  "trial_value_notification",
+  "trial_expired",
+  "trial_converted",
   "converted",
 ];
 const MAX_CONTEXT_STRING_LENGTH = 200;
@@ -30,7 +34,11 @@ const ALLOWED_FUNNEL_EVENTS = new Set([
   "setup_completed",
   "first_audit_completed",
   "backup_configured",
+  "trial_offer_seen",
   "trial_started",
+  "trial_value_notification",
+  "trial_expired",
+  "trial_converted",
   "converted",
   "churned",
   "bank_connected",

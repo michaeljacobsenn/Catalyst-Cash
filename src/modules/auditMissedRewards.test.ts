@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   attachMissedRewardsToParsedAudit,
   formatAuditMissedRewardsSection,
+  getAuditMissedRewardsSection,
   getAuditMissedRewardsExportItems,
   normalizeAuditMissedRewardsSection,
 } from "./auditMissedRewards";
@@ -137,5 +138,20 @@ describe("audit missed rewards section", () => {
     // details are still present at normalize time).
     expect(items[0]).toContain("$6.74 in missed rewards across 4 purchases");
     expect(items).toHaveLength(1);
+  });
+
+  it("grandfathers stored Pro-era audit detail after subscription downgrade", () => {
+    const persistedWhilePro = attachMissedRewardsToParsedAudit(
+      { structured: {}, sections: {} },
+      engineOutput,
+      { proEnabled: true }
+    );
+
+    // The current tier is deliberately not an input when re-reading history:
+    // the persisted proDetailsIncluded marker is the downgrade doctrine.
+    const afterDowngrade = getAuditMissedRewardsSection(persistedWhilePro);
+    expect(afterDowngrade?.proDetailsIncluded).toBe(true);
+    expect(afterDowngrade?.details[0]).toMatchObject({ merchantName: "DoorDash", delta: 2.38 });
+    expect(formatAuditMissedRewardsSection(afterDowngrade)).toContain("Use Chase Freedom Flex instead of 360 Checking");
   });
 });

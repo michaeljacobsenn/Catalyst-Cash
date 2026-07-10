@@ -95,7 +95,7 @@ describe("GuideModal", () => {
     const guideHtml = await readFile("public/CatalystCash-Guide-Pro.html", "utf8");
 
     expect(iframe?.getAttribute("src")).toContain("CatalystCash-Guide-Pro.html");
-    expect(guideHtml).toContain("Current localized pricing and any eligible introductory offer are shown in the iOS paywall and Apple confirmation sheet.");
+    expect(guideHtml).toContain("Eligible fresh users can try Pro for 7 days with no card and no auto-renewal.");
     expect(guideHtml).not.toContain("$12.99");
     expect(guideHtml).not.toContain("$119.99");
     expect(guideHtml).not.toContain("$249.99");

@@ -40,7 +40,7 @@ export const PLAN_FACTS = {
 
 export const PRICING_FACTS = {
   guidance:
-    "Monthly, annual, and lifetime options are available. Current localized pricing and any eligible introductory offer are shown in the iOS paywall and Apple confirmation sheet.",
+    "Eligible fresh users can try Pro for 7 days with no card and no auto-renewal. Monthly, annual, and lifetime paid options remain separate; current localized prices and terms are shown in the iOS paywall and Apple confirmation sheet.",
 };
 
 export const PAYWALL_FEATURES = [

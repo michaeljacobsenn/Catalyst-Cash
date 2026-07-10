@@ -11,6 +11,11 @@ describe("Worker app config builder", () => {
       referralOfferCodes: { enabled: false, killSwitch: false },
       freeRewardOfferLimit: { enabled: false, killSwitch: false },
     });
+    expect(buildAppConfig({}).notifications.rules.trialValueSummary).toMatchObject({
+      enabled: true,
+      id: 6108,
+      maxPerWeek: 1,
+    });
   });
 
   it("lets a remote referralOfferCodes enable survive sanitization", () => {

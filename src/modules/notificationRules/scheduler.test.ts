@@ -47,6 +47,13 @@ function missedRewardsRuleConfig(ruleId: NotificationRuleId) {
   return { ...disabledConfig, id: ruleId === "benefitCreditExpiry" ? 6104 : ruleId === "trackedOfferExpiry" ? 6105 : 6103, route: "portfolio", daysBefore: 21 };
 }
 
+function trialValueRuleConfig(ruleId: NotificationRuleId) {
+  if (ruleId === "trialValueSummary") {
+    return { ...config, id: 6108, title: "Your Trial Results", route: "portfolio", maxPerWeek: 1 };
+  }
+  return { ...disabledConfig, id: 6199, route: "portfolio" };
+}
+
 const candidate: NotificationRuleCandidate = {
   ruleId: "renewalPriceRise",
   notificationId: 6101,
@@ -173,6 +180,42 @@ describe("notification rule scheduler", () => {
     }));
     expect(scheduleNotification.mock.calls[0]?.[0]?.body).not.toContain("Private Cafe");
     expect(writeLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules and marks the day-5 trial value notification once", async () => {
+    const scheduleNotification = vi.fn(async () => true);
+    const markTrialValueNotification = vi.fn(async () => true);
+    const trialNow = new Date("2026-07-14T12:00:00.000Z");
+
+    await expect(evaluateAndScheduleNotificationRules({
+      cards: [],
+      financialConfig: {} as never,
+      deps: {
+        getFlagValue: () => true,
+        getRuleConfig: trialValueRuleConfig,
+        loadUsedCaps: async () => ({}),
+        loadCardBenefits: async () => [],
+        loadTrackedOffers: async () => [],
+        loadRewardDecisionContext: async () => ({ signupBonusProgress: [], missedRewards: null }),
+        loadTrialValue: async () => ({
+          startedAt: "2026-07-09T12:00:00.000Z",
+          expiresAt: "2026-07-16T12:00:00.000Z",
+          valueCents: 2475,
+        }),
+        markTrialValueNotification,
+        scheduleNotification,
+        readLedger: async () => emptyLedger(),
+        writeLedger: async () => true,
+        now: () => trialNow,
+      },
+    })).resolves.toMatchObject({ scheduled: true, ruleId: "trialValueSummary" });
+
+    expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
+      id: 6108,
+      body: "Your trial found $24.75 so far. Open Catalyst Cash to review your 7-day results.",
+      ruleId: "trialValueSummary",
+    }));
+    expect(markTrialValueNotification).toHaveBeenCalledTimes(1);
   });
 
   it("does not write the ledger when native scheduling declines permission or platform", async () => {
