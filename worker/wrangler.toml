@@ -1,6 +1,8 @@
 name = "catalystcash-api"
 main = "src/index.js"
 compatibility_date = "2024-12-01"
+workers_dev = true
+preview_urls = true
 
 [vars]
 ALLOWED_ORIGIN = "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev"
