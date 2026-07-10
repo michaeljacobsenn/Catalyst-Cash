@@ -121,8 +121,11 @@ describe("OtherAssetsSection row layout", () => {
     expect(assetTitleLine?.textContent).toContain("$8,500.00");
     expect(assetTitleLine?.textContent).not.toContain("ILLIQUID");
     expect(assetValueAction?.textContent).toContain("$8,500.00");
-    expect(assetEdit?.style.width).toBe("22px");
-    expect(assetEdit?.style.borderStyle).toBe("none");
+    // Explicit min sizing beats the global 44px button floor, which otherwise
+    // inflates the title line into a phantom blank row.
+    expect(assetEdit?.style.width).toBe("28px");
+    expect(assetEdit?.style.minHeight).toBe("28px");
+    expect(assetEdit?.style.maxHeight).toBe("28px");
     expect(assetChipLine?.textContent).toContain("ILLIQUID");
     expect(assetChipLine?.textContent).toContain("Excluded");
     expect(assetChipLine?.textContent).toContain("Include");
@@ -138,8 +141,9 @@ describe("OtherAssetsSection row layout", () => {
     expect(debtTitleLine?.textContent).toContain("$760.00");
     expect(debtTitleLine?.textContent).not.toContain("COLLECTIONS");
     expect(debtValueAction?.textContent).toContain("$760.00");
-    expect(debtEdit?.style.width).toBe("22px");
-    expect(debtEdit?.style.borderStyle).toBe("none");
+    expect(debtEdit?.style.width).toBe("28px");
+    expect(debtEdit?.style.minHeight).toBe("28px");
+    expect(debtEdit?.style.maxHeight).toBe("28px");
     expect(debtChipLine?.textContent).toContain("COLLECTIONS");
     expect(debtChipLine?.textContent).toContain("ACTIVE");
     expect(debtChipLine?.textContent).toContain("Excluded");
@@ -160,8 +164,9 @@ describe("OtherAssetsSection row layout", () => {
     const goalEdit = goalRow?.querySelector<HTMLButtonElement>('button[aria-label^="Edit"]');
     expect(goalTitle?.textContent).toContain("Home Down Payment With A Long Planning Name");
     expect((goalRow as HTMLElement | null)?.style.gap).toBe("0px");
-    expect(goalEdit?.style.width).toBe("22px");
-    expect(goalEdit?.style.borderStyle).toBe("none");
+    expect(goalEdit?.style.width).toBe("28px");
+    expect(goalEdit?.style.minHeight).toBe("28px");
+    expect(goalEdit?.style.maxHeight).toBe("28px");
     expect(goalMeta?.textContent).toContain("Target: 2027-03-17");
     expect(goalProgress?.textContent).toContain("$450 / $12,000");
     expect(goalProgress?.textContent).toContain("4%");

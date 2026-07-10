@@ -28,9 +28,8 @@
   import { CategoryRow } from "./CategoryRow.js";
   import {
     vaultBalanceTone,
-    vaultColorAlpha,
     vaultEntityIconStyle,
-    vaultEntityRowStyle,
+    vaultInstitutionBannerStyle,
     vaultLeafEditorStyle,
     vaultTitleMetaTokenStyle,
     vaultLeafRowStyle,
@@ -518,10 +517,7 @@ export default function CreditCardsSection({
                                     <button
                                         type="button"
                                         onClick={() => setCollapsedIssuerGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                                        style={{
-                                            ...vaultEntityRowStyle(),
-                                            background: vaultColorAlpha(T.text.primary, "08"),
-                                        }}
+                                        style={vaultInstitutionBannerStyle(T.accent.primary)}
                                     >
                                         <BrandMark
                                             identifier={group.issuer}

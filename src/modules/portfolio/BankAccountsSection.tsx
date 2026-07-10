@@ -19,7 +19,7 @@
   import { CategoryRow } from "./CategoryRow.js";
   import {
     vaultEntityIconStyle,
-    vaultEntityRowStyle,
+    vaultInstitutionBannerStyle,
     vaultLeafEditorStyle,
     vaultLeafRowStyle,
     vaultSectionFrameStyle,
@@ -434,6 +434,7 @@ export default function BankAccountsSection({
                                         }}
                                         style={{
                                             height: 34,
+                                            minHeight: 34,
                                             borderRadius: T.radius.md,
                                             border: `1px solid ${selected ? sectionColor : T.border.default}`,
                                             background: selected ? `${sectionColor}18` : T.bg.elevated,
@@ -517,7 +518,7 @@ export default function BankAccountsSection({
                 <button
                     type="button"
                     onClick={() => setCollapsedInstitutionGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                    style={vaultEntityRowStyle()}
+                    style={vaultInstitutionBannerStyle(T.accent.primary)}
                 >
                     <BrandMark
                         identifier={group.institution}

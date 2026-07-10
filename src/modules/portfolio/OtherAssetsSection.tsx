@@ -73,18 +73,29 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     const privacyMode = usePrivacyMode();
     const assetHeaderAccent = vaultAssetHeaderAccent();
     const debtHeaderAccent = vaultDebtHeaderAccent();
+    // Explicit min/max sizing so the global 44px button floor can't inflate
+    // the title line into a phantom blank row (matches the 28px edit-button
+    // idiom in CreditCardsSection/BankAccountsSection).
     const rowEditIconButtonStyle = {
-        width: 22,
-        height: 22,
-        border: "none",
+        width: 28,
+        minWidth: 28,
+        maxWidth: 28,
+        height: 28,
+        minHeight: 28,
+        maxHeight: 28,
+        aspectRatio: "1 / 1",
+        padding: 0,
+        boxSizing: "border-box",
+        borderRadius: 8,
+        border: `1px solid ${T.border.subtle}`,
         background: "transparent",
         color: T.text.muted,
         cursor: "pointer",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
+        lineHeight: 0,
         flexShrink: 0,
-        padding: 0,
     } as const;
 
     // ── DEBTS ──
@@ -408,6 +419,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     style={{
                                                                         width: 32,
                                                                         height: 32,
+                                                                        minHeight: 32,
+                                                                        minWidth: 32,
                                                                         borderRadius: T.radius.sm,
                                                                         border: `1px solid ${T.status.red}2E`,
                                                                         background: `${T.status.red}10`,
@@ -890,6 +903,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 style={{
                                                                     width: 32,
                                                                     height: 32,
+                                                                    minHeight: 32,
+                                                                    minWidth: 32,
                                                                     borderRadius: T.radius.sm,
                                                                     border: `1px solid ${asset.liquid ? T.accent.emerald : T.border.default}`,
                                                                     background: asset.liquid ? `${T.accent.emerald}15` : T.bg.elevated,
@@ -916,6 +931,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                 style={{
                                                                     width: 32,
                                                                     height: 32,
+                                                                    minHeight: 32,
+                                                                    minWidth: 32,
                                                                     borderRadius: T.radius.sm,
                                                                     border: "none",
                                                                     background: "transparent",

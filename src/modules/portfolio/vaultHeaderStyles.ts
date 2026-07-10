@@ -87,6 +87,14 @@ export function vaultIconTileStyle(color: string): CSSProperties {
   };
 }
 
+export function vaultInstitutionBannerStyle(accent: string): CSSProperties {
+  return {
+    ...vaultEntityRowStyle(),
+    background: `linear-gradient(90deg, ${vaultColorAlpha(T.text.primary, "0E")}, ${vaultColorAlpha(T.text.primary, "05")} 55%, transparent)`,
+    boxShadow: `inset 3px 0 0 ${vaultColorAlpha(accent, "8C")}`,
+  };
+}
+
 export function vaultEntityRowStyle(): CSSProperties {
   return {
     width: "100%",

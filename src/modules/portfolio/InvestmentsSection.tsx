@@ -183,6 +183,7 @@ function InvestmentAllocationChart({
                         aria-expanded={expanded}
                         style={{
                             height: 24,
+                            minHeight: 24,
                             border: "none",
                             borderTop: `1px solid ${vaultColorAlpha(accent, "32")}`,
                             borderBottom: `1px solid ${vaultColorAlpha(accent, "32")}`,
@@ -1042,6 +1043,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             style={{
                                                                                 width: 24,
                                                                                 height: 24,
+                                                                                minHeight: 24,
+                                                                                minWidth: 24,
                                                                                 borderRadius: T.radius.md,
                                                                                 border: "none",
                                                                                 background: "transparent",
@@ -1074,6 +1077,8 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                             style={{
                                                                                 width: 24,
                                                                                 height: 24,
+                                                                                minHeight: 24,
+                                                                                minWidth: 24,
                                                                                 borderRadius: T.radius.md,
                                                                                 border: "none",
                                                                                 background: "transparent",

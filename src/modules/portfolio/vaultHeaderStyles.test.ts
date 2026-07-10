@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { T } from "../constants.js";
-import { VAULT_PAGE_GUTTER, vaultBalanceTone, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
+import { VAULT_PAGE_GUTTER, vaultBalanceTone, vaultInstitutionBannerStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
 
 describe("vaultHeaderStyles", () => {
   it("extends category frames through the shared page gutter", () => {
@@ -15,6 +15,17 @@ describe("vaultHeaderStyles", () => {
     expect(vaultBalanceTone(0, debtTone)).toBe(T.text.muted);
     expect(vaultBalanceTone(0.004, debtTone)).toBe(T.text.muted);
     expect(vaultBalanceTone(-35, debtTone)).toBe(T.accent.emerald);
+  });
+
+  it("marks institution banners with an accent bar and a left-anchored wash", () => {
+    const accent = "#a78bfa";
+    const banner = vaultInstitutionBannerStyle(accent);
+    expect(banner.boxShadow).toBe(`inset 3px 0 0 ${accent}8C`);
+    expect(banner.background).toContain("linear-gradient(90deg");
+    expect(banner.background).toContain("transparent");
+    // Inherits the entity-row grid so banner content stays aligned with rows.
+    expect(banner.display).toBe("grid");
+    expect(banner.minHeight).toBe(46);
   });
 
   it("keeps sync meta tokens quiet unless the sync is stale", () => {
