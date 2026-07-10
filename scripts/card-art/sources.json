@@ -1421,6 +1421,33 @@
       "sourceImage": "https://offeroptimist.com/images/penfed/platinum-rewards.webp",
       "sourceNote": "Offeroptimist mirror visually matches PenFed's current official flat face (official asset: https://www.penfed.org/content/dam/penfed/en/products/credit-cards/cards/platinum-rewards.webp). The official CDN returned HTTP 403 to the sourcing client, so the 500x315 mirror is retained.",
       "sourcedAt": "2026-07-10"
+    },
+    "American Express Platinum Card for Schwab": {
+      "slug": "american-express-platinum-card-for-schwab",
+      "raw": "assets/card-art-raw/american-express-platinum-card-for-schwab.webp",
+      "bundled": false,
+      "source": "https://www.schwab.com/credit-cards/platinum-card",
+      "sourceImage": "https://offeroptimist.com/images/amex/platinum-schwab.webp",
+      "sourceNote": "Offeroptimist mirror of the clean current 480x304 face, verified against Schwab's current issuer-partner product page.",
+      "sourcedAt": "2026-07-10"
+    },
+    "Morgan Stanley Platinum Card from American Express": {
+      "slug": "morgan-stanley-platinum-card-from-american-express",
+      "raw": "assets/card-art-raw/morgan-stanley-platinum-card-from-american-express.webp",
+      "bundled": false,
+      "source": "https://global.americanexpress.com/card-benefits/view-all/morgan-stanley-platinum-card",
+      "sourceImage": "https://offeroptimist.com/images/amex/platinum-morgan-stanley.webp",
+      "sourceNote": "Offeroptimist mirror of the clean current 480x304 face, verified against American Express's current Morgan Stanley product-benefits page.",
+      "sourcedAt": "2026-07-10"
+    },
+    "Verizon Visa Card": {
+      "slug": "verizon-visa-card",
+      "raw": "assets/card-art-raw/verizon-visa-card.png",
+      "bundled": false,
+      "source": "https://www.verizon.com/products-perks/banking-cards/",
+      "sourceImage": "https://offeroptimist.com/images/synchrony/verizon-visa.png",
+      "sourceNote": "Offeroptimist mirror of the clean current 505x317 black face, visually verified against Verizon's live card tile.",
+      "sourcedAt": "2026-07-10"
     }
   },
   "priorityTodo": [

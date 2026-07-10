@@ -152,6 +152,19 @@ function getLastFourDigits(card: Pick<Card, "last4" | "mask">) {
   return digits;
 }
 
+export function getCardFallbackMonogram(card: Pick<Card, "institution" | "name">) {
+  const product = String(card.name || "").trim();
+  const issuer = String(card.institution || "").trim();
+  const source = product || issuer || "Card";
+  const meaningfulWords = source
+    .replace(/[^a-z0-9]+/gi, " ")
+    .trim()
+    .split(/\s+/)
+    .filter((word) => !/^(the|card|credit|visa|mastercard|american|express)$/i.test(word));
+  const words = meaningfulWords.length > 0 ? meaningfulWords : source.split(/\s+/);
+  return words.slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "CC";
+}
+
 export default function RewardCardVisual({
   card,
   size = "compact",
@@ -210,6 +223,9 @@ export default function RewardCardVisual({
 
   const theme = getRewardCardSurfaceTheme(card);
   const lastFourDigits = getLastFourDigits(card);
+  const fallbackName = String(card.name || "Card").trim();
+  const fallbackIssuer = String(card.institution || "Card").trim();
+  const fallbackMonogram = getCardFallbackMonogram(card);
 
   return (
     <div
@@ -227,6 +243,7 @@ export default function RewardCardVisual({
         overflow: "visible",
         ...style,
       }}
+      data-card-art-fallback="true"
     >
       <div
         style={{
@@ -237,26 +254,62 @@ export default function RewardCardVisual({
           pointerEvents: "none",
         }}
       />
-      {lastFourDigits ? (
-        <div style={{ position: "relative", zIndex: 1, height: "100%" }}>
-          <div
-            style={{
-              position: "absolute",
-              right: sizeConfig.padding,
-              bottom: sizeConfig.padding,
-              fontSize: sizeConfig.footerSize,
-              color: theme.text,
-              fontWeight: 800,
-              letterSpacing: 0,
-              fontFamily: T.font.mono,
-              textTransform: "uppercase",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {lastFourDigits}
+      {size === "mini" ? (
+        lastFourDigits ? (
+          <div style={{ position: "relative", zIndex: 1, height: "100%" }}>
+            <div
+              style={{
+                position: "absolute",
+                right: sizeConfig.padding,
+                bottom: sizeConfig.padding,
+                fontSize: sizeConfig.footerSize,
+                color: theme.text,
+                fontWeight: 800,
+                fontFamily: T.font.mono,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {lastFourDigits}
+            </div>
+          </div>
+        ) : null
+      ) : (
+        <div style={{ position: "relative", zIndex: 1, height: "100%", display: "grid", alignContent: "space-between", gap: 8, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
+            <span
+              style={{
+                display: "grid",
+                placeItems: "center",
+                width: size === "hero" ? 28 : 24,
+                height: size === "hero" ? 28 : 24,
+                borderRadius: size === "hero" ? 9 : 8,
+                background: theme.badgeBg,
+                color: theme.badgeText,
+                fontFamily: T.font.mono,
+                fontSize: size === "hero" ? 10 : 9,
+                fontWeight: 900,
+                letterSpacing: 0.2,
+                flex: "0 0 auto",
+              }}
+            >
+              {fallbackMonogram}
+            </span>
+            <span style={{ color: theme.secondaryText, fontFamily: T.font.mono, fontSize: size === "hero" ? 8.5 : 7.5, fontWeight: 850, textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {fallbackIssuer}
+            </span>
+          </div>
+          <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
+            <span style={{ color: theme.text, fontSize: size === "hero" ? 11 : 9.5, fontWeight: 900, lineHeight: 1.08, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {fallbackName}
+            </span>
+            {lastFourDigits ? (
+              <span style={{ color: theme.secondaryText, fontFamily: T.font.mono, fontSize: sizeConfig.footerSize, fontWeight: 850, whiteSpace: "nowrap", flex: "0 0 auto" }}>
+                •••• {lastFourDigits}
+              </span>
+            ) : null}
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

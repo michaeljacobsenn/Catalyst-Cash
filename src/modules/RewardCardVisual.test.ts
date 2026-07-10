@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INSTITUTIONS, ISSUER_COLORS } from "./constants.js";
-import { getRewardCardSurfaceTheme, resolveIssuerPalette } from "./RewardCardVisual.js";
+import { getCardFallbackMonogram, getRewardCardSurfaceTheme, resolveIssuerPalette } from "./RewardCardVisual.js";
 
 describe("resolveIssuerPalette", () => {
   it("covers every supported institution shown by the app", () => {
@@ -55,5 +55,34 @@ describe("getRewardCardSurfaceTheme", () => {
     expect(venture.gradient).toContain("#8C2334");
     expect(savor.gradient).toBe(venture.gradient);
     expect(quicksilver.gradient).not.toBe(venture.gradient);
+  });
+
+  it("uses merchant-family colors for synthetic co-brand faces across issuers", () => {
+    const costco = getRewardCardSurfaceTheme({ institution: "Citi", name: "Costco Anywhere Visa Card by Citi" });
+    const target = getRewardCardSurfaceTheme({ institution: "TD Bank", name: "Target Circle Credit Card" });
+    const lowes = getRewardCardSurfaceTheme({ institution: "American Express", name: "Lowe's Business Credit Card" });
+    const wayfair = getRewardCardSurfaceTheme({ institution: "Citi", name: "Wayfair's Credit Cards" });
+
+    expect(costco.gradient).toContain("#005DAA");
+    expect(target.gradient).toContain("#CC001F");
+    expect(lowes.gradient).toContain("#004990");
+    expect(wayfair.gradient).toContain("#7B2CBF");
+    expect(new Set([costco.gradient, target.gradient, lowes.gradient, wayfair.gradient]).size).toBe(4);
+  });
+
+  it("keeps issuer colors for synthetic faces without a recognized co-brand", () => {
+    const citi = getRewardCardSurfaceTheme({ institution: "Citi", name: "Citi Simplicity Card" });
+    expect(citi.accent).toBe(ISSUER_COLORS.Citi.accent);
+  });
+});
+
+describe("getCardFallbackMonogram", () => {
+  it("uses meaningful product words before generic payment terms", () => {
+    expect(getCardFallbackMonogram({ institution: "Citi", name: "Costco Anywhere Visa Card by Citi" })).toBe("CA");
+    expect(getCardFallbackMonogram({ institution: "TD Bank", name: "Target Circle Credit Card" })).toBe("TC");
+  });
+
+  it("falls back to the issuer when the product name is absent", () => {
+    expect(getCardFallbackMonogram({ institution: "PNC Bank", name: "" })).toBe("PB");
   });
 });

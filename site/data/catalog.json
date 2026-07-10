@@ -7639,6 +7639,17 @@
       "source": "https://www.americanexpress.com/us/credit-cards/card/green/",
       "sourcedAt": "2026-07-08"
     },
+    "American Express Platinum Card for Schwab": {
+      "slug": "american-express-platinum-card-for-schwab",
+      "path": "/img/card-art/american-express-platinum-card-for-schwab.63b62bf4d745.webp",
+      "retinaPath": "/img/card-art/american-express-platinum-card-for-schwab.63b62bf4d745@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#BEC0C2",
+      "source": "https://www.schwab.com/credit-cards/platinum-card",
+      "sourcedAt": "2026-07-10"
+    },
     "Apple Card": {
       "slug": "apple-card",
       "path": "/img/card-art/apple-card.211b2be41253.webp",
@@ -8607,6 +8618,17 @@
       "source": "https://www.navyfederal.org/loans-cards/credit-cards.html",
       "sourcedAt": "2026-07-09"
     },
+    "Morgan Stanley Platinum Card from American Express": {
+      "slug": "morgan-stanley-platinum-card-from-american-express",
+      "path": "/img/card-art/morgan-stanley-platinum-card-from-american-express.63b62bf4d745.webp",
+      "retinaPath": "/img/card-art/morgan-stanley-platinum-card-from-american-express.63b62bf4d745@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#BEC0C2",
+      "source": "https://global.americanexpress.com/card-benefits/view-all/morgan-stanley-platinum-card",
+      "sourcedAt": "2026-07-10"
+    },
     "My Best Buy Credit Cards": {
       "slug": "my-best-buy-credit-cards",
       "path": "/img/card-art/my-best-buy-credit-cards.e56853166fc5.webp",
@@ -9288,6 +9310,17 @@
       "accent": "#0B3D76",
       "source": "https://www.capitalone.com/credit-cards/ventureone/",
       "sourcedAt": "2026-07-09"
+    },
+    "Verizon Visa Card": {
+      "slug": "verizon-visa-card",
+      "path": "/img/card-art/verizon-visa-card.c985bdd086bf.webp",
+      "retinaPath": "/img/card-art/verizon-visa-card.cf772f83950f@2x.webp",
+      "bundled": false,
+      "aspect": 1.593,
+      "orientation": "landscape",
+      "accent": "#131316",
+      "source": "https://www.verizon.com/products-perks/banking-cards/",
+      "sourcedAt": "2026-07-10"
     },
     "Visa Signature Flagship Rewards Credit Card": {
       "slug": "navy-federal-visa-signature-flagship-rewards-credit-card",
