@@ -15,7 +15,7 @@
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
-  import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
+  import RewardCategoryPreferenceEditor, { IssuerBoostTierPicker } from "../rewards/RewardCategoryPreferenceEditor.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import { getVaultSyncTone } from "./plaidStatus.js";
   import UiGlyph from "../UiGlyph.js";
@@ -75,7 +75,6 @@ interface PlaidConnectionLike {
     id?: string;
     _needsReconnect?: boolean;
 }
-
 const compactInputStyle = {
     width: "100%",
     minHeight: 42,
@@ -906,6 +905,7 @@ export default function CreditCardsSection({
                                                             activeHighestSpendCategories: next.activeHighestSpendCategories || [],
                                                         }))}
                                                     />
+                                                    <IssuerBoostTierPicker cardName={editForm.name} institution={editForm.institution} compact />
                                                 </>
                                             )}
 

@@ -28,6 +28,7 @@ vi.mock("../contexts/PortfolioContext.js", () => ({
 
 vi.mock("../contexts/SettingsContext.js", () => ({
   useSettings: () => mockState.settings,
+  useOptionalSettings: () => mockState.settings,
 }));
 
 vi.mock("../plaid/accountLifecycle.js", () => ({

@@ -9,6 +9,7 @@
 
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
+import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
@@ -1918,6 +1919,8 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     let rotatingApplied = false;
     let choiceBonusApplied = false;
     let highestSpendApplied = false;
+    let issuerBoost = null;
+    let rateOverrideApplied = false;
 
     if (cardRules.rotating && catalogKey) {
       const activeCategories = getActiveRotatingCategories(options?.card, catalogKey, options);
@@ -1987,6 +1990,27 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       }
     }
 
+    const rawOverride = options?.card?.rewardRateOverrides?.[normalizedCategory] ?? options?.card?.rewardRateOverrides?.["catch-all"];
+    const parsedOverride = Number(rawOverride);
+    if (Number.isFinite(parsedOverride) && parsedOverride > 0) {
+      multiplier = parsedOverride;
+      rateOverrideApplied = true;
+    } else {
+      issuerBoost = resolveIssuerBoost({
+        cardName: catalogKey,
+        category: normalizedCategory,
+        merchantProfile,
+        settings: options?.issuerBoosts || getActiveIssuerBoosts(),
+      });
+      if (issuerBoost) {
+        multiplier = parseFloat((multiplier * issuerBoost.factor).toFixed(4));
+        if (issuerBoost.cap != null) {
+          capDetails = { cap: issuerBoost.cap, capPeriod: issuerBoost.capPeriod };
+          capKey = issuerBoost.capKey;
+        }
+      }
+    }
+
     // Calculate effective yield based on point valuation
     const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : (VALUATIONS[currency] || 1.0);
     const effectiveYield = parseFloat((multiplier * activeCPP).toFixed(2));
@@ -2010,6 +2034,10 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       merchantBrand: merchantProfile.merchantBrand,
       merchantType: merchantProfile.merchantType,
       travelPortalBrand: merchantProfile.travelPortalBrand,
+      issuerBoostApplied: Boolean(issuerBoost),
+      issuerBoostTier: issuerBoost?.tierLabel || null,
+      rateAttribution: formatIssuerBoostAttribution(effectiveYield, issuerBoost),
+      rateOverrideApplied,
     };
   };
 
@@ -2122,6 +2150,8 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       rewardOfferValue: offerBoost.value,
       rewardOfferYieldBoost: offerBoost.yieldBoost,
       rewardReasoning,
+      rateAttribution: rewardInfo.rateAttribution,
+      issuerBoostApplied: rewardInfo.issuerBoostApplied,
       rewardCap: rewardInfo.cap,
       capPeriod: rewardInfo.capPeriod,
       capKey: rewardInfo.capKey,

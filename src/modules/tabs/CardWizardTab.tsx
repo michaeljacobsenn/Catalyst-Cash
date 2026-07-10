@@ -120,6 +120,7 @@ interface RewardInfo {
   base: number;
   currency: string;
   cap: number | null;
+  capKey?: string | null;
   capPeriod?: string | null;
   cpp: number;
   notes: string | null;
@@ -127,6 +128,7 @@ interface RewardInfo {
   choiceBonus?: number | null;
   highestSpendActive?: boolean;
   mobileWallet: number | null;
+  rateAttribution?: string | null;
 }
 
 type Recommendation = Omit<PortfolioCard, "notes"> & {
@@ -154,6 +156,7 @@ type Recommendation = Omit<PortfolioCard, "notes"> & {
   rewardOfferYieldBoost?: number;
   signupBonusProgress?: SignupBonusProgress | null;
   signupBonusYield?: number;
+  rateAttribution?: string | null;
 };
 
 interface RewardSnapshotSummary {
@@ -1156,7 +1159,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         spendAmount: spend,
       });
       const signupProgress = proEnabled ? activeSignupBonusByCard.get(String(card.id)) || null : null;
-      const autoTrackedCap = statementCycleSpend[String(card.id)]?.[effectiveCategory] || 0;
+      const autoTrackedCap = statementCycleSpend[String(card.id)]?.[rewardInfo.capKey || effectiveCategory] || 0;
       const usedCapValue = usedCaps[card.id] === "" || usedCaps[card.id] == null
         ? autoTrackedCap
         : parseFloat(String(usedCaps[card.id] ?? 0)) || 0;
@@ -1222,6 +1225,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         rewardOfferYieldBoost: offerBoost.yieldBoost,
         signupBonusProgress: signupProgress,
         signupBonusYield,
+        rateAttribution: finalYield === rewardInfo.effectiveYield ? rewardInfo.rateAttribution ?? null : null,
         // Issuer-specific category scoring
         issuerCategory: issuerCategory || null,
         effectiveCategory,

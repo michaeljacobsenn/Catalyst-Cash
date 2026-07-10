@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards } from "./rewardsCatalog.js";
+import { setActiveIssuerBoosts } from "./issuerBoosts.js";
+
+afterEach(() => setActiveIssuerBoosts({}));
 
 const storage = new Map();
 
@@ -360,6 +363,56 @@ describe("rewards catalog metadata", () => {
 });
 
 describe("getOptimalCard", () => {
+  it("applies verified relationship tiers and lets explicit card overrides win", () => {
+    const card = {
+      id: "bofa-customized",
+      name: "Bank of America Customized Cash Rewards credit card",
+      selectedBonusCategories: ["dining"],
+    };
+    const platinumHonors = {
+      bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" },
+    };
+
+    expect(getCardMultiplier(card.name, "dining", {}, { card }).effectiveYield).toBe(3);
+    expect(getCardMultiplier(card.name, "dining", {}, { card, issuerBoosts: platinumHonors })).toMatchObject({
+      multiplier: 5.25,
+      effectiveYield: 5.25,
+      rateAttribution: "5.25% with Platinum Honors",
+      issuerBoostApplied: true,
+    });
+    expect(getCardMultiplier(card.name, "groceries", {}, { card, issuerBoosts: platinumHonors }).effectiveYield).toBe(3.5);
+
+    const overridden = getCardMultiplier(card.name, "dining", {}, {
+      card: { ...card, rewardRateOverrides: { dining: 4.25 } },
+      issuerBoosts: platinumHonors,
+    });
+    expect(overridden).toMatchObject({ multiplier: 4.25, effectiveYield: 4.25, rateOverrideApplied: true, issuerBoostApplied: false });
+  });
+
+  it("flips Best Card when a selected 3% category becomes 5.25%", () => {
+    const cards = [
+      { id: "bofa", name: "Bank of America Customized Cash Rewards credit card", selectedBonusCategories: ["dining"] },
+      { id: "altitude", name: "U.S. Bank Altitude Go Visa Signature Card" },
+    ];
+    expect(getOptimalCard(cards, "dining")?.id).toBe("altitude");
+    expect(getOptimalCard(cards, "dining", {}, {
+      issuerBoosts: { bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" } },
+    })?.id).toBe("bofa");
+  });
+
+  it("returns the Smartly relationship cap only for eligible purchases", () => {
+    const options = {
+      issuerBoosts: { us_bank: { program: "us_bank_smartly", tier: "balance_100k" } },
+    };
+    expect(getCardMultiplier("U.S. Bank Smartly Visa Signature Card", "dining", {}, options)).toMatchObject({
+      effectiveYield: 4,
+      cap: 10000,
+      capPeriod: "statement",
+      capKey: "issuer-boost",
+    });
+    expect(getCardMultiplier("U.S. Bank Smartly Visa Signature Card", "tax", {}, options)).toMatchObject({ effectiveYield: 2, cap: null });
+  });
+
   it("falls back to base earnings for capped cards when cap usage is unknown in conservative mode", () => {
     const best = getOptimalCard(
       [

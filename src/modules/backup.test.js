@@ -230,6 +230,20 @@ describe("backup utilities", () => {
     });
   });
 
+  it("round-trips issuer relationship tiers through portable backup restore", async () => {
+    const issuerBoosts = {
+      bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" },
+      us_bank: { program: "us_bank_smartly", tier: "balance_50k" },
+    };
+    dbStore.set("financial-config", { preferredName: "Taylor", issuerBoosts });
+
+    const backup = await buildBackupPayload({ exportedAt: "2026-07-10T12:00:00.000Z" });
+    dbStore.clear();
+    await restoreBackupPayload(backup);
+
+    expect(dbStore.get("financial-config")).toEqual(expect.objectContaining({ preferredName: "Taylor", issuerBoosts }));
+  });
+
   describe("isSupportedBackupFile", () => {
     it("accepts encrypted and json backup files", () => {
       expect(isSupportedBackupFile({ name: "backup.enc", type: "application/octet-stream" })).toBe(true);
