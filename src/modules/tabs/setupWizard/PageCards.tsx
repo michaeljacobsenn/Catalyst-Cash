@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { Card } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { DEFAULT_CATALOG, getIssuerCards } from "../../issuerCards.js";
+import { getCardCatalogDefaults } from "../../rewardsCatalog.js";
 import { currencySymbol, NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizFieldRow, WizFieldStack, WizInput, WizSelect } from "./primitives.js";
 
 interface PageCardsProps {
@@ -26,7 +27,7 @@ function newCard(issuer: string, name: string): Card {
     limit: null,
     apr: null,
     minPayment: null,
-    annualFee: null,
+    annualFee: getCardCatalogDefaults(name).annualFee,
   };
 }
 

@@ -11,6 +11,7 @@ import { haptic } from "../haptics.js";
 import { ArrowLeft } from "../icons";
 import { getIssuerCards, getPinnedForIssuer } from "../issuerCards.js";
 import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
+import { getCardCatalogDefaults } from "../rewardsCatalog.js";
 import { getTickerOptions } from "../tickerCatalog.js";
 import UiGlyph from "../UiGlyph.js";
 import { FormGroup, FormRow } from "../ui.js";
@@ -314,6 +315,7 @@ export default function AddAccountSheet({
                               onChange={v => setAddForm(p => ({
                                 ...p,
                                 cardChoice: v,
+                                annualFee: getCardCatalogDefaults(v).annualFee?.toString() || "",
                                 selectedBonusCategories: [],
                                 activeRotatingCategories: [],
                                 activeHighestSpendCategories: [],

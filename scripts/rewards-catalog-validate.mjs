@@ -274,9 +274,13 @@ function validateCatalog(filePath) {
       assert(rules && typeof rules === "object" && !Array.isArray(rules), `${cardName} rules must be an object`, errors);
       if (!rules || typeof rules !== "object" || Array.isArray(rules)) continue;
 
-      assert(typeof rules.currency === "string" && rules.currency.trim().length > 0, `${cardName} is missing currency`, errors);
+      if (rules.variantOf != null) {
+        assert(typeof rules.variantOf === "string" && Boolean(catalog[rules.variantOf]), `${cardName}.variantOf must name a catalog parent`, errors);
+      }
+      const effectiveRules = rules.variantOf && catalog[rules.variantOf] ? { ...catalog[rules.variantOf], ...rules } : rules;
+      assert(typeof effectiveRules.currency === "string" && effectiveRules.currency.trim().length > 0, `${cardName} is missing currency`, errors);
       let hasRewardCategory = false;
-      for (const [key, value] of Object.entries(rules)) {
+      for (const [key, value] of Object.entries(effectiveRules)) {
         if (!CATEGORY_KEYS.has(key)) continue;
         const multiplier = Number(value);
         assert(Number.isFinite(multiplier) && multiplier >= 0 && multiplier <= 25, `${cardName}.${key} multiplier is out of range`, errors);

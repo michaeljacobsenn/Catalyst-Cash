@@ -12,6 +12,7 @@ import { trackGoalsUpdated } from "../funnelAnalytics.js";
 import { normalizeGoalUpdateSource, type GoalsUpdatedSource } from "../goalsUpdatedSource.js";
 import { db } from "../utils.js";
 import type { SetFinancialConfig } from "../contexts/SettingsContext.js";
+import IssuerBoostTierPicker from "../rewards/IssuerBoostTierPicker.js";
 
 interface FinanceSummaryItem {
   label: string;
@@ -553,6 +554,7 @@ export function FinanceProfileSection({
   const profileNavItems = [
     { id: "finance-goals", label: "Goals", accent: T.accent.primary },
     { id: "finance-context", label: "Context", accent: T.accent.emerald },
+    { id: "finance-rewards", label: "Rewards", accent: T.accent.primary },
     { id: "finance-income", label: "Income", accent: INCOME_ACCENT },
     { id: "finance-liquidity", label: "Cash floor", accent: T.accent.emerald },
     { id: "finance-housing", label: "Housing", accent: T.accent.primary },
@@ -738,6 +740,15 @@ export function FinanceProfileSection({
             />
           </button>
         </div>
+      </SectionCard>
+
+      <SectionCard
+        id="finance-rewards"
+        eyebrow="Rewards intelligence"
+        title="Issuer relationship boosts"
+        description="Choose a relationship tier once so Best Card and missed-rewards math use the same boosted rate everywhere."
+      >
+        <IssuerBoostTierPicker financialConfig={financialConfig} setFinancialConfig={setFinancialConfig} />
       </SectionCard>
 
       <SectionCard

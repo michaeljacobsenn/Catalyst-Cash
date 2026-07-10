@@ -16,6 +16,7 @@ import {
   import type { CatalystCashConfig } from "../../types/index.js";
   import { setActiveCurrencyCode } from "../currency.js";
   import { isDemoFinancialConfig } from "../demoReset.js";
+  import { sanitizeIssuerBoosts,setActiveIssuerBoosts } from "../issuerBoosts.js";
   import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { log } from "../logger.js";
   import { cancelPaydayReminder,getNotificationPermission,requestNotificationPermission,schedulePaydayReminder } from "../notifications.js";
@@ -250,6 +251,7 @@ export const DEFAULT_FINANCIAL_CONFIG: CatalystCashConfig = {
   monthlyRent: 0,
   mortgagePayment: 0,
   customValuations: {},
+  issuerBoosts: {},
 };
 
 function financialConfigReducer(
@@ -258,6 +260,7 @@ function financialConfigReducer(
 ): CatalystCashConfig {
   const normalizeConfig = (next: CatalystCashConfig) => ({
     ...sanitizeManualInvestmentHoldings(next),
+    issuerBoosts: sanitizeIssuerBoosts(next?.issuerBoosts),
     acknowledgedDuplicateKeys: normalizeAcknowledgedDuplicateKeys(next?.acknowledgedDuplicateKeys),
   }) as CatalystCashConfig;
   if (!action) return state;
@@ -313,6 +316,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   useEffect(() => {
     financialConfigRef.current = financialConfig;
+    setActiveIssuerBoosts(financialConfig.issuerBoosts);
   }, [financialConfig]);
 
   const persistFinancialConfig = useCallback((nextConfig: CatalystCashConfig) => {
@@ -683,3 +687,5 @@ export const useSettings = (): SettingsContextValue => {
   if (!context) throw new Error("useSettings must be used within a SettingsProvider");
   return context;
 };
+
+export const useOptionalSettings = (): SettingsContextValue | null => useContext(SettingsContext);

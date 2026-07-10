@@ -24,6 +24,7 @@ export type BestCardResultCard = Omit<PortfolioCard, "notes"> & {
   multiplier: number;
   currentMultiplier: number;
   effectiveYield: number;
+  rateAttribution?: string | null;
   isFlexible: boolean;
   potentialMax: number | null;
   baseMultiplier: number;
@@ -86,7 +87,8 @@ function formatCapPeriod(value: string | null | undefined) {
   return value || "cycle";
 }
 
-function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: string | null) {
+export function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: string | null) {
+  if (winner.rateAttribution) return winner.rateAttribution;
   const earnDetail = winner.currency === "CASH"
     ? "Cash back, no conversion needed"
     : `${formatRewardRate(winner.currentMultiplier, winner.currency)} at ${formatRewardNumber(winner.cpp)}¢/pt`;

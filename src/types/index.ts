@@ -678,6 +678,7 @@ export interface Card {
   rotatingCategories?: string[];
   activeHighestSpendCategories?: string[];
   highestSpendCategories?: string[];
+  rewardRateOverrides?: Record<string, number>;
   type?: string;
   cardType?: string;
   dueDay?: number;
@@ -889,6 +890,7 @@ export interface CatalystCashConfigCore {
   bigTicketItems: BigTicketItem[];
   plaidInvestments: PlaidInvestmentAccount[];
   customValuations: CustomValuations;
+  issuerBoosts?: import("../modules/issuerBoosts.js").IssuerBoostSettings;
   currencyCode: string;
   stateCode: string;
   birthYear: number | null;

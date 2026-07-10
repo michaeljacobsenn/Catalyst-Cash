@@ -2,6 +2,8 @@ import { useMemo,useState,type CSSProperties } from "react";
 import { T } from "../constants.js";
 import { getRewardCategoryPreferenceConfig } from "../rewardsCatalog.js";
 
+export { default as IssuerBoostTierPicker } from "./IssuerBoostTierPicker.js";
+
 type RewardCategoryField =
   | "selectedBonusCategories"
   | "activeRotatingCategories"

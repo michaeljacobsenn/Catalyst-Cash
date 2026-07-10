@@ -6,6 +6,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrandAssetKind } from "../brandAssets/index.js";
 
+vi.mock("../hooks/usePersistentImageSource.js", () => ({
+  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false }),
+}));
+
 vi.mock("../brandAssets/index.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../brandAssets/index.js")>();
   return {

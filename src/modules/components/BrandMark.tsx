@@ -71,6 +71,8 @@ import {
   type LucideIcon,
 } from "../icons.js";
 import { getRewardCardSurfaceTheme, hexToRgba } from "../RewardCardVisual.js";
+import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
+import { isRemoteImageUrl } from "../imageBlobCache.js";
 
 type BrandMarkSize = "sm" | "md" | "lg";
 
@@ -349,6 +351,9 @@ export function BrandMark({
     : !officialIcon && backendBrandAssetSrc && !failedBackendBrandAsset
     ? backendBrandAssetSrc
     : null;
+  const shouldPersistRemoteImage = Boolean(src && (kind === "institution" || kind === "issuer") && isRemoteImageUrl(src));
+  const persistentSource = usePersistentImageSource(src, shouldPersistRemoteImage);
+  const renderedSrc = persistentSource.src;
   const label = fallback || identifier || normalizedIdentifier || "Brand";
   const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
   const brandGlyph = allowBrandGlyphs && kind === "merchant" && !officialIcon && !src ? getBrandGlyphTheme(normalizedIdentifier) : null;
@@ -366,7 +371,7 @@ export function BrandMark({
     : terminalFallback ? "terminal-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
   const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getMonogram(label, normalizedIdentifier);
-  const imageLoaded = Boolean(src && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
+  const imageLoaded = Boolean(src && renderedSrc && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && !imageLoaded);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
   const pendingAssetPlaceholder = pendingRemoteImage && kind === "asset" && src === backendBrandAssetSrc;
@@ -391,9 +396,9 @@ export function BrandMark({
   };
 
   useEffect(() => {
-    if (!src || loadedSrc === src) return;
+    if (!src || !renderedSrc || loadedSrc === src) return;
     const image = imageRef.current;
-    if (!image || image.src !== src) return;
+    if (!image || (image.currentSrc || image.src) !== renderedSrc) return;
     if (image.naturalWidth > 0) {
       markImageSourceLoaded(src);
       return;
@@ -404,16 +409,16 @@ export function BrandMark({
     }
     let cancelled = false;
     image.decode().then(() => {
-      if (cancelled || imageRef.current !== image || image.src !== src) return;
+      if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== renderedSrc) return;
       if (image.naturalWidth > 0) markImageSourceLoaded(src);
     }).catch(() => {
-      if (cancelled || imageRef.current !== image || image.src !== src) return;
+      if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== renderedSrc) return;
       if (image.complete && image.naturalWidth <= 0) markImageSourceFailed(src);
     });
     return () => {
       cancelled = true;
     };
-  }, [backendBrandAssetSrc, bundledSrc, loadedSrc, src]);
+  }, [backendBrandAssetSrc, bundledSrc, loadedSrc, renderedSrc, src]);
 
   const institutionTheme = kind === "institution"
     ? getRewardCardSurfaceTheme({
@@ -641,13 +646,14 @@ export function BrandMark({
           ) : null}
           <img
             ref={imageRef}
-            src={src}
+            src={renderedSrc || undefined}
             alt=""
             loading={imageLoading}
             decoding="async"
             width={sizePx}
             height={sizePx}
             onError={() => {
+              if (persistentSource.fallBackToNetwork()) return;
               markImageSourceFailed(src);
             }}
             onLoad={() => {

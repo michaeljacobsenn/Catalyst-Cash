@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getCatalogArtCoverageKeys } from "./coverageModel.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, "../..");
@@ -22,7 +23,7 @@ async function main() {
   const sourceConfig = JSON.parse(await fs.readFile(SOURCES_PATH, "utf8"));
   const rewardsCatalog = catalog.REWARDS_CATALOG || {};
   const cardArt = catalog.CARD_ART || {};
-  const catalogKeys = Object.keys(rewardsCatalog).sort((a, b) => a.localeCompare(b));
+  const catalogKeys = getCatalogArtCoverageKeys(rewardsCatalog);
   const artKeys = Object.keys(cardArt).sort((a, b) => a.localeCompare(b));
   const missing = catalogKeys.filter((key) => !cardArt[key]);
   const dangling = artKeys.filter((key) => !rewardsCatalog[key]);

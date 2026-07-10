@@ -208,6 +208,8 @@ export const DEFAULT_CATALOG = {
     "American Express": {
       personal: [
         "The Platinum Card from American Express",
+        "American Express Platinum Card for Schwab",
+        "Morgan Stanley Platinum Card from American Express",
         "American Express Gold Credit Card",
         "American Express Green Card",
         "American Express Blue Cash Everyday Card",
@@ -260,6 +262,7 @@ export const DEFAULT_CATALOG = {
         "Marriott Bonvoy Boundless",
         "Marriott Bonvoy Bountiful",
         "Marriott Bonvoy Bold",
+        "The Ritz-Carlton Credit Card",
         "IHG One Rewards Premier",
         "IHG One Rewards Traveler",
         "Disney Inspire Visa",

@@ -9,6 +9,7 @@
 
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
+import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
@@ -398,7 +399,7 @@ export function getNextRewardQuarter(referenceDate = new Date()) {
 }
 
 function getCurrentRotatingCalendarEntry(catalogKey, referenceDate = new Date()) {
-  const cardRules = catalogKey ? REWARDS_CATALOG[catalogKey] : null;
+  const cardRules = catalogKey ? resolveCatalogRulesByKey(catalogKey) : null;
   const quarter = getCurrentRewardQuarter(referenceDate);
   const entry = cardRules?.rotatingCalendar?.[quarter] || null;
   return entry && typeof entry === "object" ? entry : null;
@@ -508,7 +509,7 @@ function getRotatingCategoryChoices(card, catalogKey, options = {}) {
 export function getRewardCategoryPreferenceConfig(cardName, options = {}) {
   const catalogKey = resolveCatalogCardKey(cardName);
   if (!catalogKey) return null;
-  const cardRules = REWARDS_CATALOG[catalogKey];
+  const cardRules = resolveCatalogRulesByKey(catalogKey);
   if (!cardRules || typeof cardRules !== "object") return null;
 
   const groups = [];
@@ -751,6 +752,25 @@ export let REWARDS_CATALOG = {
       directHotelBonus("marriott", 3),
     ]
   },
+  "Chase Marriott premium co-brand family": {
+    abstract: true,
+    currency: "MARRIOTT_BONVOY",
+    dining: 3,
+    "catch-all": 2,
+    bonusRules: [
+      directHotelBonus("marriott", 6),
+      directAirlineBonus([], 3),
+      travelTypeBonus("rental_car", 3),
+    ],
+  },
+  // Source: https://marriott.chase.com/ritz-carlton
+  // The $450 fee and earning structure are for existing cardmembers; new applications are unavailable.
+  "The Ritz-Carlton Credit Card": {
+    variantOf: "Chase Marriott premium co-brand family",
+    aliases: ["Ritz-Carlton Rewards Credit Card", "J.P. Morgan Ritz-Carlton Credit Card", "Ritz Carlton Credit Card"],
+    annualFee: 450,
+    availability: "grandfathered",
+  },
   // IHG
   "IHG One Rewards Premier": {
     currency: "IHG_POINTS",
@@ -895,6 +915,22 @@ export let REWARDS_CATALOG = {
       travelPortalBonus("hotel", "amex_travel", 5),
     ],
     notes: "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel."
+  },
+  // Source: https://www.schwab.com/credit-cards/platinum-card
+  // Invest with Rewards deposits 1.1 cents per Membership Rewards point; current annual fee is $895.
+  "American Express Platinum Card for Schwab": {
+    variantOf: "The Platinum Card from American Express",
+    aliases: ["Schwab Platinum Card", "Charles Schwab Platinum Card", "American Express Platinum Card from Schwab"],
+    annualFee: 895,
+    pointValuation: 1.1,
+  },
+  // Source: https://apply.americanexpress.com/amex-morgan-stanley-credit-cards/
+  // Eligible deposits redeem 50,000 Membership Rewards points for $500; current annual fee is $895.
+  "Morgan Stanley Platinum Card from American Express": {
+    variantOf: "The Platinum Card from American Express",
+    aliases: ["Morgan Stanley Platinum Card", "Platinum Card from American Express Exclusively for Morgan Stanley"],
+    annualFee: 895,
+    pointValuation: 1,
   },
   "American Express Green Card": {
     currency: "AMEX_MR",
@@ -1854,7 +1890,7 @@ function normalizeCatalogCardName(value) {
 }
 
 export function resolveCatalogCardKey(name) {
-  if (REWARDS_CATALOG[name]) return name;
+  if (REWARDS_CATALOG[name] && !REWARDS_CATALOG[name]?.abstract) return name;
 
   const normalizedName = normalizeCatalogCardName(name);
   if (!normalizedName) return null;
@@ -1862,9 +1898,15 @@ export function resolveCatalogCardKey(name) {
   const alias = CARD_CATALOG_ALIASES[normalizedName];
   if (alias && REWARDS_CATALOG[alias]) return alias;
 
-  const catalogKeys = Object.keys(REWARDS_CATALOG);
+  const catalogKeys = Object.keys(REWARDS_CATALOG).filter((key) => !REWARDS_CATALOG[key]?.abstract);
   const exactNormalized = catalogKeys.find((key) => normalizeCatalogCardName(key) === normalizedName);
   if (exactNormalized) return exactNormalized;
+
+  const variantAlias = catalogKeys.find((key) =>
+    Array.isArray(REWARDS_CATALOG[key]?.aliases) &&
+    REWARDS_CATALOG[key].aliases.some((candidate) => normalizeCatalogCardName(candidate) === normalizedName)
+  );
+  if (variantAlias) return variantAlias;
 
   const partialMatches = catalogKeys
     .map((key) => ({ key, normalizedKey: normalizeCatalogCardName(key) }))
@@ -1882,9 +1924,52 @@ export function resolveCatalogCardKey(name) {
   return partialMatches[0]?.key || null;
 }
 
+function resolveCatalogRulesByKey(catalogKey, visited = new Set()) {
+  if (!catalogKey || visited.has(catalogKey)) return null;
+  const rules = REWARDS_CATALOG[catalogKey];
+  if (!rules || typeof rules !== "object") return null;
+  visited.add(catalogKey);
+  if (!rules.variantOf) return { ...rules };
+  const parentKey = REWARDS_CATALOG[rules.variantOf] ? rules.variantOf : resolveCatalogCardKey(rules.variantOf);
+  const parentRules = resolveCatalogRulesByKey(parentKey, visited);
+  return parentRules ? { ...parentRules, ...rules } : { ...rules };
+}
+
+export function getResolvedCatalogCard(cardNameOrKey) {
+  const cardKey = resolveCatalogCardKey(cardNameOrKey);
+  if (!cardKey) return null;
+  const rules = resolveCatalogRulesByKey(cardKey);
+  return rules ? { cardKey, rules } : null;
+}
+
+export function getCardCatalogDefaults(cardNameOrKey) {
+  const resolved = getResolvedCatalogCard(cardNameOrKey);
+  if (!resolved) return { annualFee: null, pointValuation: null, variantOf: null };
+  return {
+    annualFee: Number.isFinite(Number(resolved.rules.annualFee)) ? Number(resolved.rules.annualFee) : null,
+    pointValuation: Number.isFinite(Number(resolved.rules.pointValuation)) ? Number(resolved.rules.pointValuation) : null,
+    variantOf: resolved.rules.variantOf || null,
+  };
+}
+
+export function getCatalogCardInheritanceKeys(cardNameOrKey) {
+  const cardKey = resolveCatalogCardKey(cardNameOrKey);
+  if (!cardKey) return [];
+  const keys = [];
+  const visited = new Set();
+  let currentKey = cardKey;
+  while (currentKey && !visited.has(currentKey)) {
+    visited.add(currentKey);
+    keys.push(currentKey);
+    const rules = REWARDS_CATALOG[currentKey];
+    const next = rules?.artFallback || rules?.variantOf;
+    currentKey = next && REWARDS_CATALOG[next] ? next : null;
+  }
+  return keys;
+}
+
 export function isRewardsCatalogCardDiscontinued(name) {
-  const match = resolveCatalogCardKey(name);
-  return Boolean(match && REWARDS_CATALOG[match]?.cardStatus === "discontinued");
+  return getResolvedCatalogCard(name)?.rules?.cardStatus === "discontinued";
 }
 
 /**
@@ -1918,6 +2003,8 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     let rotatingApplied = false;
     let choiceBonusApplied = false;
     let highestSpendApplied = false;
+    let issuerBoost = null;
+    let rateOverrideApplied = false;
 
     if (cardRules.rotating && catalogKey) {
       const activeCategories = getActiveRotatingCategories(options?.card, catalogKey, options);
@@ -1987,8 +2074,29 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       }
     }
 
+    const rawOverride = options?.card?.rewardRateOverrides?.[normalizedCategory] ?? options?.card?.rewardRateOverrides?.["catch-all"];
+    const parsedOverride = Number(rawOverride);
+    if (Number.isFinite(parsedOverride) && parsedOverride > 0) {
+      multiplier = parsedOverride;
+      rateOverrideApplied = true;
+    } else {
+      issuerBoost = resolveIssuerBoost({
+        cardName: catalogKey,
+        category: normalizedCategory,
+        merchantProfile,
+        settings: options?.issuerBoosts || getActiveIssuerBoosts(),
+      });
+      if (issuerBoost) {
+        multiplier = parseFloat((multiplier * issuerBoost.factor).toFixed(4));
+        if (issuerBoost.cap != null) {
+          capDetails = { cap: issuerBoost.cap, capPeriod: issuerBoost.capPeriod };
+          capKey = issuerBoost.capKey;
+        }
+      }
+    }
+
     // Calculate effective yield based on point valuation
-    const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : (VALUATIONS[currency] || 1.0);
+    const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : (cardRules.pointValuation ?? VALUATIONS[currency] ?? 1.0);
     const effectiveYield = parseFloat((multiplier * activeCPP).toFixed(2));
 
     return {
@@ -2010,12 +2118,16 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       merchantBrand: merchantProfile.merchantBrand,
       merchantType: merchantProfile.merchantType,
       travelPortalBrand: merchantProfile.travelPortalBrand,
+      issuerBoostApplied: Boolean(issuerBoost),
+      issuerBoostTier: issuerBoost?.tierLabel || null,
+      rateAttribution: formatIssuerBoostAttribution(effectiveYield, issuerBoost),
+      rateOverrideApplied,
     };
   };
 
   const match = resolveCatalogCardKey(name);
   if (match) {
-    return resolveMultiplier(REWARDS_CATALOG[match], resolvedCategory, match);
+    return resolveMultiplier(resolveCatalogRulesByKey(match), resolvedCategory, match);
   }
 
   // Flat-rate fallback heuristics — flat cards earn their rate on ALL categories
@@ -2122,6 +2234,8 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       rewardOfferValue: offerBoost.value,
       rewardOfferYieldBoost: offerBoost.yieldBoost,
       rewardReasoning,
+      rateAttribution: rewardInfo.rateAttribution,
+      issuerBoostApplied: rewardInfo.issuerBoostApplied,
       rewardCap: rewardInfo.cap,
       capPeriod: rewardInfo.capPeriod,
       capKey: rewardInfo.capKey,
@@ -2196,7 +2310,7 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
     const cardName = typeof card === "string" ? card : card?.name;
     const catalogKey = resolveCatalogCardKey(cardName);
     if (!catalogKey) continue;
-    const rules = REWARDS_CATALOG[catalogKey];
+    const rules = resolveCatalogRulesByKey(catalogKey);
     if (!rules?.rotating || rules.cardStatus === "discontinued") continue;
     const calendarCategories = getCurrentRotatingCalendarCategorySet(catalogKey, referenceDate);
     if (calendarCategories.size === 0) missing.add(catalogKey);
