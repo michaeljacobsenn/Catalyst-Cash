@@ -8,9 +8,9 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 6360, // +issuer-boost bridge + Wave 2 override affordance + Wave 4 focus-safe clear control, merged waves (2026-07-10)
-  cardPortfolio: 93600, // +card art thumbnails + Wave 2 earn-rate override affordance, merged waves (2026-07-10)
-  cardWizard: 100400, // +issuer-boost attribution atop redesigned result surface, merged waves (2026-07-10)
+  portfolioShell: 6500, // +boost bridge + Wave 2 override + Wave 4 clear control, confirmed at 6381 B merged (2026-07-10)
+  cardPortfolio: 94100, // +card art thumbnails + Wave 2 override affordance, confirmed at 93777 B merged (2026-07-10)
+  cardWizard: 100800, // +issuer-boost attribution atop redesigned result, confirmed at 100404 B merged (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
   setupWizard: 45000,
@@ -22,7 +22,7 @@ const budgets = {
   shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 86150, // +card variants/resolver + Wave 2 earn-rate override support, merged waves (2026-07-10)
+  rewardsCatalog: 86800, // +card variants/resolver + Wave 2 override support, confirmed at 86435 B merged (2026-07-10)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,
