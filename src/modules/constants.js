@@ -198,7 +198,10 @@ export function cloneThemeTokens(mode = "dark") {
 // Mutable compatibility shim for legacy imports. ThemeProvider keeps it in sync.
 export const T = cloneThemeTokens("dark");
 
-export const INSTITUTIONS = [
+// Single source of truth for every issuer picker (manual add + vault editor).
+// Sorted at module load so new names can be appended anywhere and every
+// dropdown stays alphabetical; "Other" always renders last.
+const INSTITUTION_NAMES = [
   "American Express",
   "Bank of America",
   "Barclays",
@@ -216,8 +219,20 @@ export const INSTITUTIONS = [
   "US Bank",
   "USAA",
   "Wells Fargo",
-  "Other",
+  "Citizens Bank",
+  "Elan Financial",
+  "Fifth Third Bank",
+  "PNC Bank",
+  "Truist",
+  "Alliant Credit Union",
+  "BECU",
+  "First Tech FCU",
+  "SchoolsFirst FCU",
+  "State Employees' CU",
+  "Bread Financial",
 ];
+
+export const INSTITUTIONS = [...INSTITUTION_NAMES].sort((a, b) => a.localeCompare(b)).concat("Other");
 
 // Issuer brand colors
 export const ISSUER_COLORS = {
