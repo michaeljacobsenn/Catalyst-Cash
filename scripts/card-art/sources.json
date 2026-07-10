@@ -1385,6 +1385,42 @@
       "source": "https://x1creditcard.com/",
       "sourceImage": "https://cardright.com/wp-content/uploads/2023/05/x1-card.png",
       "sourcedAt": "2026-07-10"
+    },
+    "Amazon Business Card": {
+      "slug": "amazon-business-card",
+      "raw": "assets/card-art-raw/amazon-business-card.avif",
+      "bundled": false,
+      "source": "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
+      "sourceImage": "https://offeroptimist.com/images/amex/amazon-business.avif",
+      "sourceNote": "Offeroptimist mirror of the current flat Amazon Business American Express face. Amex's product page now redirects during the announced U.S. Bank transition, while the official transition notice confirms this Amex product remains active until August 14, 2026.",
+      "sourcedAt": "2026-07-10"
+    },
+    "Bank of America Customized Cash Rewards credit card": {
+      "slug": "bank-of-america-customized-cash-rewards-credit-card",
+      "raw": "assets/card-art-raw/bank-of-america-customized-cash-rewards-credit-card.jpg",
+      "bundled": false,
+      "source": "https://www.bankofamerica.com/credit-cards/products/customized-cash-rewards-credit-card/",
+      "sourceImage": "https://offeroptimist.com/images/bankofamerica/customized-cash-rewards.jpg",
+      "sourceNote": "Offeroptimist mirror of the clean current red issuer face at 500x315. Bank of America's current application art still adds a promotional NEW OFFER ribbon; the issuer's clean base asset remains below the 480px floor.",
+      "sourcedAt": "2026-07-10"
+    },
+    "Brex Card": {
+      "slug": "brex-card",
+      "raw": "assets/card-art-raw/brex-card.png",
+      "bundled": false,
+      "source": "https://www.brex.com/product",
+      "sourceImage": "https://offeroptimist.com/images/brex/brex.png",
+      "sourceNote": "Offeroptimist-hosted 500x315 flat export of the current black Brex Mastercard face, verified against Brex's current product and card-support pages.",
+      "sourcedAt": "2026-07-10"
+    },
+    "PenFed Platinum Rewards Visa Signature": {
+      "slug": "penfed-platinum-rewards-visa-signature",
+      "raw": "assets/card-art-raw/penfed-platinum-rewards-visa-signature.webp",
+      "bundled": false,
+      "source": "https://www.penfed.org/credit-cards/platinum-rewards-visa",
+      "sourceImage": "https://offeroptimist.com/images/penfed/platinum-rewards.webp",
+      "sourceNote": "Offeroptimist mirror visually matches PenFed's current official flat face (official asset: https://www.penfed.org/content/dam/penfed/en/products/credit-cards/cards/platinum-rewards.webp). The official CDN returned HTTP 403 to the sourcing client, so the 500x315 mirror is retained.",
+      "sourcedAt": "2026-07-10"
     }
   },
   "priorityTodo": [

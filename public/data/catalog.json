@@ -4569,29 +4569,47 @@
       "catch-all": 2,
       "bonusRules": [
         {
-          "categories": ["travel"],
-          "merchantBrands": ["marriott"],
-          "merchantTypes": ["hotel"],
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "marriott"
+          ],
+          "merchantTypes": [
+            "hotel"
+          ],
           "directOnly": true,
           "multiplier": 6
         },
         {
-          "categories": ["travel"],
+          "categories": [
+            "travel"
+          ],
           "merchantBrands": [],
-          "merchantTypes": ["airline"],
+          "merchantTypes": [
+            "airline"
+          ],
           "directOnly": true,
           "multiplier": 3
         },
         {
-          "categories": ["travel"],
-          "merchantTypes": ["rental_car"],
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "rental_car"
+          ],
           "multiplier": 3
         }
       ]
     },
     "The Ritz-Carlton Credit Card": {
       "variantOf": "Chase Marriott premium co-brand family",
-      "aliases": ["Ritz-Carlton Rewards Credit Card", "J.P. Morgan Ritz-Carlton Credit Card", "Ritz Carlton Credit Card"],
+      "aliases": [
+        "Ritz-Carlton Rewards Credit Card",
+        "J.P. Morgan Ritz-Carlton Credit Card",
+        "Ritz Carlton Credit Card"
+      ],
       "annualFee": 450,
       "availability": "grandfathered",
       "source": "https://marriott.chase.com/ritz-carlton"
@@ -5042,14 +5060,21 @@
     },
     "American Express Platinum Card for Schwab": {
       "variantOf": "The Platinum Card from American Express",
-      "aliases": ["Schwab Platinum Card", "Charles Schwab Platinum Card", "American Express Platinum Card from Schwab"],
+      "aliases": [
+        "Schwab Platinum Card",
+        "Charles Schwab Platinum Card",
+        "American Express Platinum Card from Schwab"
+      ],
       "annualFee": 895,
       "pointValuation": 1.1,
       "source": "https://www.schwab.com/credit-cards/platinum-card"
     },
     "Morgan Stanley Platinum Card from American Express": {
       "variantOf": "The Platinum Card from American Express",
-      "aliases": ["Morgan Stanley Platinum Card", "Platinum Card from American Express Exclusively for Morgan Stanley"],
+      "aliases": [
+        "Morgan Stanley Platinum Card",
+        "Platinum Card from American Express Exclusively for Morgan Stanley"
+      ],
       "annualFee": 895,
       "pointValuation": 1,
       "source": "https://apply.americanexpress.com/amex-morgan-stanley-credit-cards/"
@@ -7504,6 +7529,17 @@
       "source": "https://www.alaskaair.com/atmosrewards/content/credit-cards/visa-ascent",
       "sourcedAt": "2026-07-09"
     },
+    "Amazon Business Card": {
+      "slug": "amazon-business-card",
+      "path": "/img/card-art/amazon-business-card.3c7e75e2ff9f.webp",
+      "retinaPath": "/img/card-art/amazon-business-card.3c7e75e2ff9f@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#63798B",
+      "source": "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
+      "sourcedAt": "2026-07-10"
+    },
     "Amazon Store Card": {
       "slug": "amazon-store-card",
       "path": "/img/card-art/amazon-store-card.bd9f607b3ce3.webp",
@@ -7625,6 +7661,17 @@
       "source": "https://about.att.com/blogs/2026/att-points-plus-card.html",
       "sourcedAt": "2026-07-09"
     },
+    "Bank of America Customized Cash Rewards credit card": {
+      "slug": "bank-of-america-customized-cash-rewards-credit-card",
+      "path": "/img/card-art/bank-of-america-customized-cash-rewards-credit-card.52e2e713f9d6.webp",
+      "retinaPath": "/img/card-art/bank-of-america-customized-cash-rewards-credit-card.f17165629bff@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#B92139",
+      "source": "https://www.bankofamerica.com/credit-cards/products/customized-cash-rewards-credit-card/",
+      "sourcedAt": "2026-07-10"
+    },
     "Bank of America Premium Rewards credit card": {
       "slug": "bank-of-america-premium-rewards-credit-card",
       "path": "/img/card-art/bank-of-america-premium-rewards-credit-card.cbbdb5e151ab.webp",
@@ -7667,6 +7714,17 @@
       "orientation": "portrait",
       "accent": "#4B95AB",
       "source": "https://www.americanexpress.com/en-us/network/breadfinancial/credit-cards/",
+      "sourcedAt": "2026-07-10"
+    },
+    "Brex Card": {
+      "slug": "brex-card",
+      "path": "/img/card-art/brex-card.86e69c17ef18.webp",
+      "retinaPath": "/img/card-art/brex-card.8619c4da4f1e@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#1F1D21",
+      "source": "https://www.brex.com/product",
       "sourcedAt": "2026-07-10"
     },
     "British Airways Visa Signature": {
@@ -8603,6 +8661,17 @@
       "accent": "#313132",
       "source": "https://www.expedia.com/one-key-cards",
       "sourcedAt": "2026-07-09"
+    },
+    "PenFed Platinum Rewards Visa Signature": {
+      "slug": "penfed-platinum-rewards-visa-signature",
+      "path": "/img/card-art/penfed-platinum-rewards-visa-signature.c80519692a1f.webp",
+      "retinaPath": "/img/card-art/penfed-platinum-rewards-visa-signature.69b1aaad870c@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#A5B2C7",
+      "source": "https://www.penfed.org/credit-cards/platinum-rewards-visa",
+      "sourcedAt": "2026-07-10"
     },
     "Platinum Credit Card": {
       "slug": "navy-federal-platinum-credit-card",
