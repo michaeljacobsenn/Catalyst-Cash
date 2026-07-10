@@ -3,8 +3,16 @@ import type { CSSProperties } from "react";
 
 import type { ResolvedCardArt } from "../cardArt/index.js";
 import { T } from "../constants.js";
+import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
+import { isRemoteImageUrl } from "../imageBlobCache.js";
 
 const loadedCardArtSrcs = new Set<string>();
+
+function getPreferredCardArtSource(art: ResolvedCardArt) {
+  if (typeof window === "undefined" || window.devicePixelRatio < 1.5 || !art.srcSet) return art.src;
+  const retina = art.srcSet.split(",").map((candidate) => candidate.trim().split(/\s+/)[0]).filter(Boolean).at(-1);
+  return retina || art.src;
+}
 
 interface CardArtImageProps {
   art: ResolvedCardArt;
@@ -22,50 +30,54 @@ export default function CardArtImage({
   style,
 }: CardArtImageProps) {
   const imageRef = useRef<HTMLImageElement | null>(null);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (loadedCardArtSrcs.has(art.src) ? art.src : null));
+  const preferredSrc = getPreferredCardArtSource(art);
+  const { src: persistentSrc, fallBackToNetwork } = usePersistentImageSource(preferredSrc, isRemoteImageUrl(preferredSrc));
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (loadedCardArtSrcs.has(preferredSrc) ? preferredSrc : null));
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const imageLoaded = loadedSrc === art.src || loadedCardArtSrcs.has(art.src);
-  const imageFailed = failedSrc === art.src;
+  const imageLoaded = loadedSrc === preferredSrc || loadedCardArtSrcs.has(preferredSrc);
+  const imageFailed = failedSrc === preferredSrc;
 
   useEffect(() => {
-    setLoadedSrc(loadedCardArtSrcs.has(art.src) ? art.src : null);
+    setLoadedSrc(loadedCardArtSrcs.has(preferredSrc) ? preferredSrc : null);
     setFailedSrc(null);
-  }, [art.src]);
+  }, [preferredSrc]);
 
   useEffect(() => {
-    if (!art.src || loadedSrc === art.src || imageFailed) return;
+    if (!preferredSrc || !persistentSrc || loadedSrc === preferredSrc || imageFailed) return;
     const image = imageRef.current;
-    if (!image || image.src !== art.src) return;
+    if (!image || (image.currentSrc || image.src) !== persistentSrc) return;
     if (image.naturalWidth > 0) {
-      loadedCardArtSrcs.add(art.src);
-      setLoadedSrc(art.src);
+      loadedCardArtSrcs.add(preferredSrc);
+      setLoadedSrc(preferredSrc);
       return;
     }
     if (typeof image.decode !== "function") {
       if (image.complete && image.naturalWidth <= 0) {
-        setFailedSrc(art.src);
+        if (fallBackToNetwork()) return;
+        setFailedSrc(preferredSrc);
         onError?.();
       }
       return;
     }
     let cancelled = false;
     image.decode().then(() => {
-      if (cancelled || imageRef.current !== image || image.src !== art.src) return;
+      if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== persistentSrc) return;
       if (image.naturalWidth > 0) {
-        loadedCardArtSrcs.add(art.src);
-        setLoadedSrc(art.src);
+        loadedCardArtSrcs.add(preferredSrc);
+        setLoadedSrc(preferredSrc);
       }
     }).catch(() => {
-      if (cancelled || imageRef.current !== image || image.src !== art.src) return;
+      if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== persistentSrc) return;
       if (image.complete && image.naturalWidth <= 0) {
-        setFailedSrc(art.src);
+        if (fallBackToNetwork()) return;
+        setFailedSrc(preferredSrc);
         onError?.();
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [art.src, imageFailed, loadedSrc, onError]);
+  }, [fallBackToNetwork, imageFailed, loadedSrc, onError, persistentSrc, preferredSrc]);
 
   if (imageFailed) return null;
 
@@ -103,19 +115,19 @@ export default function CardArtImage({
       ) : null}
       <img
         ref={imageRef}
-        src={art.src}
-        srcSet={art.srcSet}
+        src={persistentSrc || undefined}
         loading={imageLoading}
         decoding="async"
         alt=""
         draggable={false}
         onError={() => {
-          setFailedSrc(art.src);
+          if (fallBackToNetwork()) return;
+          setFailedSrc(preferredSrc);
           onError?.();
         }}
         onLoad={() => {
-          loadedCardArtSrcs.add(art.src);
-          setLoadedSrc(art.src);
+          loadedCardArtSrcs.add(preferredSrc);
+          setLoadedSrc(preferredSrc);
         }}
         style={{
           width: "100%",

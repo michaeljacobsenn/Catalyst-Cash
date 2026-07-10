@@ -4,6 +4,11 @@ import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../hooks/usePersistentImageSource.js", () => ({
+  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false }),
+}));
+
 import { BrandMark, getBackendBrandAssetImageUrl, getLogoDevImageUrl } from "./BrandMark";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
