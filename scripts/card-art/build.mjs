@@ -12,6 +12,7 @@ const SITE_CARD_ART_DIR = path.join(ROOT, "site/img/card-art");
 const PUBLIC_CARD_ART_DIR = path.join(ROOT, "public/assets/card-art");
 const MANIFEST_PATH = path.join(ROOT, "src/modules/cardArt/manifest.js");
 const PUBLIC_CATALOG_PATH = path.join(ROOT, "public/data/catalog.json");
+const SITE_CATALOG_PATH = path.join(ROOT, "site/data/catalog.json");
 
 function asPosixPath(value) {
   return value.split(path.sep).join("/");
@@ -127,7 +128,11 @@ async function writeManifest(manifest) {
 async function writeCatalogPayload(manifest) {
   const catalog = JSON.parse(await fs.readFile(PUBLIC_CATALOG_PATH, "utf8"));
   catalog.CARD_ART = manifest;
-  await fs.writeFile(PUBLIC_CATALOG_PATH, `${JSON.stringify(catalog, null, 2)}\n`);
+  const payload = `${JSON.stringify(catalog, null, 2)}\n`;
+  await Promise.all([
+    fs.writeFile(PUBLIC_CATALOG_PATH, payload),
+    fs.writeFile(SITE_CATALOG_PATH, payload),
+  ]);
 }
 
 async function main() {
@@ -170,6 +175,7 @@ async function main() {
   console.log(`Bundled manifest entries -> ${Object.keys(bundledManifest).length}`);
   console.log(`Manifest -> ${asPosixPath(path.relative(ROOT, MANIFEST_PATH))}`);
   console.log(`Catalog payload -> ${asPosixPath(path.relative(ROOT, PUBLIC_CATALOG_PATH))}`);
+  console.log(`Catalog mirror -> ${asPosixPath(path.relative(ROOT, SITE_CATALOG_PATH))}`);
 
   if (strictRes && belowRetina.length > 0) {
     console.error(`\n--strict-res: failing because ${belowRetina.length} source(s) are below ${RETINA_EDGE}px.`);

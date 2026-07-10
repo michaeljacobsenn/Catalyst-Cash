@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Card as PortfolioCard } from "../../../types/index.js";
+import { getRewardCardSurfaceTheme } from "../../RewardCardVisual.js";
 import { getCardArt } from "../../cardArt/index.js";
 import BrandMark from "../../components/BrandMark.js";
 import CardArtImage from "../../components/CardArtImage.js";
 import { DynamicFitText } from "../../components/DynamicFitText.js";
 import { T } from "../../constants.js";
 import type { RewardsOperationalSummaryMetric } from "./operationalSummary.js";
-import { eyebrowStyle, getCardAccent } from "./styles.js";
+import { eyebrowStyle } from "./styles.js";
 
 interface RewardsTrackerHeaderProps {
   denseEmbedded?: boolean;
@@ -72,9 +73,10 @@ export function RewardsTrackerHeader({
 }
 
 export function BestCardFace({ card, label, compact }: { card: PortfolioCard; label: string; compact: boolean }) {
-  const cardFaceAccent = getCardAccent(card);
   const winnerLastFour = String(card.last4 || card.mask || "").replace(/\D/g, "").slice(-4);
   const cardIssuer = card.issuer || card.institution || card.name;
+  const fallbackTheme = getRewardCardSurfaceTheme({ institution: cardIssuer, name: label || card.name });
+  const cardFaceAccent = fallbackTheme.accent;
   const cardArt = getCardArt(card);
   const [failedArtPath, setFailedArtPath] = useState<string | null>(null);
   const handleArtError = useCallback(() => {
@@ -133,9 +135,9 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
         height: "auto",
         minHeight: compact ? 82 : 98,
         borderRadius: T.radius.lg,
-        border: `1px solid ${cardFaceAccent}30`,
-        background: `linear-gradient(135deg, ${cardFaceAccent}20, ${T.bg.surface} 54%, ${cardFaceAccent}10)`,
-        boxShadow: "none",
+        border: `1px solid ${fallbackTheme.border}`,
+        background: fallbackTheme.gradient,
+        boxShadow: fallbackTheme.shadow,
         overflow: "hidden",
         position: "relative",
       }}
@@ -162,7 +164,7 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
               boxShadow: "none",
             }}
           />
-          <span style={{ color: cardFaceAccent, fontSize: 8.5, fontWeight: 900, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
+          <span style={{ color: fallbackTheme.badgeText, fontSize: 8.5, fontWeight: 900, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
             Card
           </span>
         </div>
@@ -177,7 +179,7 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
               { fontSize: compact ? 7.5 : 8.5, lineHeight: 1.08 },
             ]}
             style={{
-              color: T.text.primary,
+              color: fallbackTheme.text,
               fontWeight: 900,
               letterSpacing: 0,
               overflow: "hidden",
@@ -192,7 +194,7 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ width: 34, height: 3, borderRadius: 999, background: `${cardFaceAccent}38` }} />
             {winnerLastFour.length === 4 ? (
-              <span style={{ color: T.text.secondary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ color: fallbackTheme.secondaryText, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
                 •••• {winnerLastFour}
               </span>
             ) : null}

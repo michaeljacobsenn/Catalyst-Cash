@@ -5,7 +5,92 @@ const CACHE_KEY = "issuer-cards-cache";
 const CACHE_TS_KEY = "issuer-cards-updated";
 const THIRTY_DAYS_MS = 1000 * 60 * 60 * 24 * 30;
 
+function createCoBrandCardTheme(base, mid, accent, text = "#F8FBFF") {
+  return {
+    gradient: `linear-gradient(135deg, ${base} 0%, ${mid} 54%, ${accent} 100%)`,
+    border: `${accent}70`,
+    text,
+    secondaryText: `${text}C2`,
+    badgeBg: `${text}1F`,
+    badgeText: text,
+    accent,
+    shadow: `0 18px 38px ${base}52`,
+  };
+}
+
 export const CARD_PRODUCT_VISUAL_THEMES = [
+  {
+    key: "cobrand-american-airlines",
+    issuer: /.*/,
+    product: /\b(aadvantage|aviator)\b/i,
+    theme: createCoBrandCardTheme("#071B33", "#164A76", "#D71920"),
+  },
+  {
+    key: "cobrand-costco",
+    issuer: /.*/,
+    product: /\bcostco\b/i,
+    theme: createCoBrandCardTheme("#052B53", "#005DAA", "#E31837"),
+  },
+  {
+    key: "cobrand-target",
+    issuer: /.*/,
+    product: /\btarget(?: circle)?\b/i,
+    theme: createCoBrandCardTheme("#7A0614", "#CC001F", "#FF5368"),
+  },
+  {
+    key: "retail-lowes",
+    issuer: /.*/,
+    product: /\blowe'?s\b/i,
+    theme: createCoBrandCardTheme("#071F3F", "#004990", "#4E91CF"),
+  },
+  {
+    key: "cobrand-home-depot",
+    issuer: /.*/,
+    product: /\b(home depot|pro xtra)\b/i,
+    theme: createCoBrandCardTheme("#6B2300", "#F05A23", "#FF9A52"),
+  },
+  {
+    key: "cobrand-macys-bloomingdales",
+    issuer: /.*/,
+    product: /\b(macy'?s|bloomingdale'?s)\b/i,
+    theme: createCoBrandCardTheme("#17171B", "#3A343A", "#D71920"),
+  },
+  {
+    key: "cobrand-wayfair",
+    issuer: /.*/,
+    product: /\bwayfair\b/i,
+    theme: createCoBrandCardTheme("#35105F", "#7B2CBF", "#B96EFF"),
+  },
+  {
+    key: "cobrand-kroger",
+    issuer: /.*/,
+    product: /\b(kroger|ralphs)\b/i,
+    theme: createCoBrandCardTheme("#052D60", "#0A5DAA", "#5AB7E8"),
+  },
+  {
+    key: "cobrand-paypal",
+    issuer: /.*/,
+    product: /\bpaypal\b/i,
+    theme: createCoBrandCardTheme("#041E42", "#003087", "#009CDE"),
+  },
+  {
+    key: "cobrand-verizon",
+    issuer: /.*/,
+    product: /\bverizon\b/i,
+    theme: createCoBrandCardTheme("#08090A", "#202327", "#EE0000"),
+  },
+  {
+    key: "cobrand-fintech-green",
+    issuer: /.*/,
+    product: /\b(chime|robinhood)\b/i,
+    theme: createCoBrandCardTheme("#052E27", "#087A60", "#69F0AE"),
+  },
+  {
+    key: "cobrand-crypto",
+    issuer: /.*/,
+    product: /\b(blockfi|coinbase|crypto\.com|nexo|gemini)\b/i,
+    theme: createCoBrandCardTheme("#071429", "#123B68", "#35C5D9"),
+  },
   {
     key: "chase-sapphire",
     issuer: /\bchase\b/i,
@@ -38,7 +123,7 @@ export const CARD_PRODUCT_VISUAL_THEMES = [
   },
   {
     key: "chase-amazon",
-    issuer: /\bchase\b/i,
+    issuer: /.*/,
     product: /\b(amazon|prime)\b/i,
     theme: {
       gradient: "linear-gradient(135deg, #EEF7FF 0%, #9FD3FF 56%, #2C75B8 100%)",
@@ -192,6 +277,19 @@ export function getIssuerCardProductTheme(institution = "", name = "") {
   const issuerText = String(institution || "").trim();
   const productText = String(name || "").trim();
   const productPriority = {
+    "cobrand-american-airlines": 30,
+    "cobrand-costco": 30,
+    "cobrand-target": 30,
+    "retail-lowes": 30,
+    "cobrand-home-depot": 30,
+    "cobrand-macys-bloomingdales": 30,
+    "cobrand-wayfair": 30,
+    "cobrand-kroger": 30,
+    "cobrand-paypal": 30,
+    "cobrand-verizon": 30,
+    "cobrand-fintech-green": 30,
+    "cobrand-crypto": 30,
+    "chase-amazon": 30,
     "amex-delta": 20,
     "amex-bonvoy": 20,
     "amex-blue-cash": 18,
