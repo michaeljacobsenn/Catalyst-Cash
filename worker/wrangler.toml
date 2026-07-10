@@ -19,6 +19,10 @@ PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json"
 # Primary web traffic should use api.catalystcash.app; native and loopback builds keep
 # using the workers.dev hostname directly to avoid local-network and certificate drift.
 
+[[routes]]
+pattern = "api.catalystcash.app"
+custom_domain = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "catalyst-cash-db"
