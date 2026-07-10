@@ -170,6 +170,7 @@ export function applyMerchantCategoryRules(
 ): TransactionRecord[] {
   if (!transactions.length || !rules.length) return transactions;
   return transactions.map((transaction) => {
+    if (transaction._categoryUserSet && !transaction.categoryRuleId) return transaction;
     const rule = findMatchingMerchantCategoryRule(transaction, rules);
     if (!rule) return transaction;
     if (transaction.category === rule.category && transaction._categoryUserSet && transaction.categoryRuleId === rule.id) {

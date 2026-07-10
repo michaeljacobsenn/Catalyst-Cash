@@ -80,6 +80,40 @@ describe("mergeHouseholdState", () => {
     });
   });
 
+  it("round-trips learned categorization preferences and aggregate measurements", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+
+    const result = await mergeHouseholdState(
+      {
+        data: {
+          "merchant-category-rules": [
+            { id: "rule_1", pattern: "corner market", matchMode: "contains", category: "groceries", _categoryUserSet: true },
+          ],
+          "merchant-category-map": { "corner market": "groceries" },
+          "categorization-quality-metrics": {
+            version: 1,
+            counts: { kept: 7, corrected: 2, unassigned: 1 },
+            total: 10,
+            hitRate: 0.7,
+          },
+        },
+        timestamp: 200,
+      },
+      2
+    );
+
+    expect(result).toMatchObject({ merged: true, conflict: true });
+    expect(dbStore.get("merchant-category-rules")).toEqual([
+      expect.objectContaining({ pattern: "corner market", category: "groceries" }),
+    ]);
+    expect(dbStore.get("merchant-category-map")).toEqual({ "corner market": "groceries" });
+    expect(dbStore.get("categorization-quality-metrics")).toMatchObject({
+      counts: { kept: 7, corrected: 2, unassigned: 1 },
+      hitRate: 0.7,
+    });
+  });
+
   it("ignores older remote state", async () => {
     dbStore.set("household-last-sync-ts", 200);
     dbStore.set("household-sync-version", 3);

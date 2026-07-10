@@ -183,6 +183,41 @@ describe("transaction feed render components", () => {
     expect(onOpenRules).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the ledger search focused and reserves its clear-button slot", () => {
+    const dispatchFilterState = vi.fn<React.Dispatch<TransactionFeedFilterAction>>();
+    const searchRef = React.createRef<HTMLInputElement>();
+    render(
+      <FilterControls
+        filterState={createTransactionFeedFilterState({ searchQuery: "target" })}
+        dispatchFilterState={dispatchFilterState}
+        searchRef={searchRef}
+        showFilters={false}
+        hasFilters={false}
+        hasDateFilter={false}
+        labels={{ category: "All Categories", account: "All Accounts", timeframe: "All Available" }}
+        counts={{ categories: 2, accounts: 1, rules: 0 }}
+        availableHistoryLabel="Available history"
+        availableTimeframeOptions={[{ key: "all", label: "All Available", months: null }]}
+        availableDateRange={{ min: "", max: "" }}
+        formatAccountLabel={value => value}
+        clampCustomDate={value => value}
+        onToggleFilters={vi.fn()}
+        onClearFilters={vi.fn()}
+        onOpenPicker={vi.fn()}
+        onOpenRules={vi.fn()}
+      />
+    );
+
+    const input = container?.querySelector(".txn-search-input") as HTMLInputElement;
+    const clearButton = container?.querySelector('button[aria-label="Clear transaction search"]') as HTMLButtonElement;
+    input.focus();
+    act(() => clearButton.click());
+
+    expect(document.activeElement).toBe(input);
+    expect(dispatchFilterState).toHaveBeenCalledWith({ type: "setSearchQuery", value: "" });
+    expect(clearButton.dataset.visible).toBe("true");
+  });
+
   it("dispatches category selection from the filter picker drawer", () => {
     const dispatchFilterState = vi.fn<React.Dispatch<TransactionFeedFilterAction>>();
     const onClose = vi.fn();

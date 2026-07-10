@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { T } from "./constants.js";
 import { ChevronDown, Search, X } from "./icons";
+import InputClearButton from "./components/InputClearButton";
 
 interface SearchableOption {
   value: string;
@@ -427,29 +428,12 @@ export default function SearchableSelect({
             boxSizing: "border-box",
           }}
         />
-        {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setQuery("")}
-            style={{
-              width: 28,
-              minWidth: 28,
-              height: 28,
-              minHeight: 28,
-              borderRadius: 999,
-              border: `1px solid ${T.border.subtle}`,
-              background: T.bg.card,
-              color: T.text.muted,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 0,
-            }}
-          >
-            <X size={14} />
-          </button>
-        )}
+        <InputClearButton
+          ariaLabel="Clear search"
+          inputRef={inputRef}
+          onClear={() => setQuery("")}
+          visible={Boolean(query)}
+        />
       </div>
     </div>
   );

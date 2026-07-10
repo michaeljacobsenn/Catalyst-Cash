@@ -370,6 +370,12 @@ export async function categorize(description) {
   if (!description || typeof description !== "string") return null;
   await ensureLoaded();
 
+  return categorizeLoadedDescription(description);
+}
+
+function categorizeLoadedDescription(description) {
+  if (!description || typeof description !== "string") return null;
+
   const lower = description.toLowerCase().trim();
 
   // 1. Exact user override (highest priority)
@@ -399,10 +405,11 @@ export async function categorize(description) {
  * Returns a Map<description, {category, confidence}>.
  */
 export async function categorizeBatch(items) {
+  await ensureLoaded();
   const results = new Map();
   for (const item of items) {
     const desc = item.description || item.name || item.memo || "";
-    const result = await categorize(desc);
+    const result = categorizeLoadedDescription(desc);
     if (result) results.set(desc, result);
   }
   return results;
@@ -417,6 +424,17 @@ export async function learn(description, category) {
   await ensureLoaded();
   const key = description.toLowerCase().trim();
   userOverrides[key] = category;
+  await db.set(USER_MAP_KEY, userOverrides);
+}
+
+export async function forget(description) {
+  if (!description) return;
+  await ensureLoaded();
+  const key = description.toLowerCase().trim();
+  if (!key || !Object.prototype.hasOwnProperty.call(userOverrides, key)) return;
+  const next = { ...userOverrides };
+  delete next[key];
+  userOverrides = next;
   await db.set(USER_MAP_KEY, userOverrides);
 }
 

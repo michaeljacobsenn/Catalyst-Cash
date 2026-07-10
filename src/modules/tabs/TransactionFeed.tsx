@@ -80,6 +80,7 @@ import type {
   TransactionRecord,
 } from "./transactionFeed/types";
 import { useMerchantCategoryRules } from "./transactionFeed/useMerchantCategoryRules";
+import { useCategorizationMetrics } from "./transactionFeed/useCategorizationMetrics";
 import { useTransactionFeedGestures } from "./transactionFeed/useTransactionFeedGestures";
 
 const ACTIVE_OFFERS_KEY = "cw-active-offers";
@@ -347,7 +348,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
       const result = normalizeStoredTransactions(
         (await fetchAllTransactions(
           proEnabled ? 395 : 14,
-          proEnabled ? undefined : { maxTransactions: 5, categorizeWithAi: false }
+          proEnabled ? undefined : { maxTransactions: 5 }
         )) as LegacyTransactionResult
       );
       const connections = (await getConnections()) as PlaidConnection[];
@@ -438,6 +439,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     () => applyMerchantCategoryRules(hydratedTransactions, merchantCategoryRules),
     [hydratedTransactions, merchantCategoryRules]
   );
+  useCategorizationMetrics(hydratedTransactions, categorizedTransactions);
   const categories = useMemo(() => buildTransactionCategories(categorizedTransactions), [categorizedTransactions]);
   const ruleCategoryOptions = useMemo(
     () => Array.from(new Set([...getKnownTransactionCategoryKeys(), ...categories, ...merchantCategoryRules.flatMap(rule => isPotentialExclusionRule(rule) ? [] : [rule.category])])).sort(),

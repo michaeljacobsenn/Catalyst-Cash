@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { haptic } from "../../haptics.js";
+import { trackInteraction } from "../../funnelAnalytics.js";
 import { log } from "../../logger.js";
-import { getCategoryLabel } from "./helpers";
+import { forget, learn } from "../../merchantMap.js";
+import { getCategoryLabel, getNormalizedCategoryKey } from "./helpers";
 import {
   MERCHANT_CATEGORY_RULES_UPDATED_EVENT,
   buildMerchantCategoryRuleFromTransaction,
   deleteMerchantCategoryRule,
+  isPotentialExclusionRule,
   loadMerchantCategoryRules,
   saveMerchantCategoryRule,
   type MerchantCategoryRule,
@@ -61,8 +64,14 @@ export function useMerchantCategoryRules({
     }
     try {
       const nextRules = await saveMerchantCategoryRule(rule);
+      await learn(rule.pattern, rule.category);
       setMerchantCategoryRules(nextRules);
       onRuleSaved?.();
+      void trackInteraction("category_correction_saved", {
+        source: "ledger",
+        matchMode,
+        outcome: getNormalizedCategoryKey(txn.category, txn.description) === rule.category ? "confirmed" : "corrected",
+      });
       haptic.light();
       toast?.success?.(`Saved ${getCategoryLabel(rule.category)} rule`);
     } catch (error) {
@@ -75,7 +84,9 @@ export function useMerchantCategoryRules({
 
   const handleDeleteMerchantCategoryRule = useCallback(async (ruleId: string) => {
     try {
+      const deletedRule = merchantCategoryRules.find(rule => rule.id === ruleId);
       const nextRules = await deleteMerchantCategoryRule(ruleId);
+      if (deletedRule && !isPotentialExclusionRule(deletedRule)) await forget(deletedRule.pattern);
       setMerchantCategoryRules(nextRules);
       haptic.light();
       toast?.success?.("Category rule deleted");
@@ -85,7 +96,7 @@ export function useMerchantCategoryRules({
       });
       toast?.error?.("Could not delete that category rule");
     }
-  }, [toast]);
+  }, [merchantCategoryRules, toast]);
 
   return {
     merchantCategoryRules,

@@ -225,14 +225,6 @@
       "sourceImage": "https://help.apple.com/assets/60ABE3FF34863A2798383601/60ABE40334863A279838360C/en_US/1a01714520928f8f3ddd94b987ebce04.png",
       "sourcedAt": "2026-07-09"
     },
-    "Apple Card": {
-      "slug": "apple-card",
-      "raw": "assets/card-art-raw/apple-card.png",
-      "bundled": false,
-      "source": "https://support.apple.com/guide/apple-card-web-servicing/welcome/web",
-      "sourceImage": "https://help.apple.com/assets/60ABE3FF34863A2798383601/60ABE40334863A279838360C/en_US/1a01714520928f8f3ddd94b987ebce04.png",
-      "sourcedAt": "2026-07-09"
-    },
     "DoorDash Rewards Mastercard": {
       "slug": "doordash-rewards-mastercard",
       "raw": "assets/card-art-raw/doordash-rewards-mastercard.png",

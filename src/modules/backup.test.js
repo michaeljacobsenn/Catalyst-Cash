@@ -313,6 +313,13 @@ describe("backup utilities", () => {
       dbStore.set("merchant-category-rules", [
         { id: "rule_1", pattern: "target", matchMode: "contains", category: "shopping", _categoryUserSet: true },
       ]);
+      dbStore.set("merchant-category-map", { target: "shopping" });
+      dbStore.set("categorization-quality-metrics", {
+        version: 1,
+        counts: { kept: 8, corrected: 1, unassigned: 1 },
+        total: 10,
+        hitRate: 0.8,
+      });
       dbStore.set("api-key-openai", "secret");
       dbStore.set("household-id-protected", "protected");
       dbStore.set("household-last-sync-ts", 1234567890);
@@ -349,6 +356,11 @@ describe("backup utilities", () => {
       expect(backup.data["merchant-category-rules"]).toEqual([
         expect.objectContaining({ id: "rule_1", pattern: "target", category: "shopping", _categoryUserSet: true }),
       ]);
+      expect(backup.data["merchant-category-map"]).toEqual({ target: "shopping" });
+      expect(backup.data["categorization-quality-metrics"]).toMatchObject({
+        counts: { kept: 8, corrected: 1, unassigned: 1 },
+        hitRate: 0.8,
+      });
       expect(backup.data["api-key-openai"]).toBeUndefined();
       expect(backup.data["household-id-protected"]).toBeUndefined();
       expect(backup.data["household-last-sync-ts"]).toBeUndefined();
@@ -863,6 +875,13 @@ describe("backup utilities", () => {
           "merchant-category-rules": [
             { id: "rule_1", pattern: "target", matchMode: "contains", category: "shopping", _categoryUserSet: true },
           ],
+          "merchant-category-map": { target: "shopping" },
+          "categorization-quality-metrics": {
+            version: 1,
+            counts: { kept: 8, corrected: 1, unassigned: 1 },
+            total: 10,
+            hitRate: 0.8,
+          },
           "household-id-protected": "should-not-import",
           "plaid-connections-sanitized": [
             { id: "existing", institutionName: "Existing Bank", accounts: [] },
@@ -881,7 +900,7 @@ describe("backup utilities", () => {
       );
 
       expect(result).toEqual({
-        count: 3,
+        count: 5,
         exportedAt: "2026-03-15T15:00:00.000Z",
         plaidReconnectCount: 1,
       });
@@ -894,6 +913,11 @@ describe("backup utilities", () => {
       expect(dbStore.get("merchant-category-rules")).toEqual([
         expect.objectContaining({ id: "rule_1", pattern: "target", category: "shopping", _categoryUserSet: true }),
       ]);
+      expect(dbStore.get("merchant-category-map")).toEqual({ target: "shopping" });
+      expect(dbStore.get("categorization-quality-metrics")).toMatchObject({
+        counts: { kept: 8, corrected: 1, unassigned: 1 },
+        hitRate: 0.8,
+      });
       expect(dbStore.get("household-id-protected")).toBeUndefined();
       expect(dbStore.get("plaid-connections")).toEqual([
         { id: "existing", institutionName: "Existing Bank", accounts: [] },

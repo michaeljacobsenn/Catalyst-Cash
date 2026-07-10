@@ -8,7 +8,7 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 6240, // +issuer-boost settings bridge + Wave 2 earn-rate override affordance, merged waves (2026-07-10)
+  portfolioShell: 6360, // +issuer-boost bridge + Wave 2 override affordance + Wave 4 focus-safe clear control, merged waves (2026-07-10)
   cardPortfolio: 93600, // +card art thumbnails + Wave 2 earn-rate override affordance, merged waves (2026-07-10)
   cardWizard: 100400, // +issuer-boost attribution atop redesigned result surface, merged waves (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
@@ -19,7 +19,7 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 519500, // +Wave 2 audit/notification config surfaces, confirmed by local perf check (2026-07-09).
+  shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
   negotiation: 45000,
   decisionRules: 30000,
   rewardsCatalog: 86150, // +card variants/resolver + Wave 2 earn-rate override support, merged waves (2026-07-10)

@@ -294,6 +294,7 @@ describe("funnelAnalytics", () => {
       expect(Array.from(VALID_INTERACTION_EVENTS).sort()).toEqual([
         "demo_exited",
         "demo_loaded",
+        "category_correction_saved",
         "first_best_card_lookup",
         "free_gate_hit",
         "freshness_badge_tapped",
@@ -331,6 +332,7 @@ describe("funnelAnalytics", () => {
         mode: "best-card",
         category: "groceries",
         matchSource: "keyword",
+        matchMode: "contains",
         hasAmount: true,
         healthy: true,
         demo: false,
