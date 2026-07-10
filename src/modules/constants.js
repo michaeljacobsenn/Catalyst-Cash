@@ -234,16 +234,28 @@ const INSTITUTION_NAMES = [
 
 export const INSTITUTIONS = [...INSTITUTION_NAMES].sort((a, b) => a.localeCompare(b)).concat("Other");
 
-// Issuer brand colors
+// Financial-institution brand colors. Keep every institution exposed by the
+// app's issuer picker represented here; the same palette also drives Vault
+// grouping for supported banking and investment providers.
 export const ISSUER_COLORS = {
   Ally: { bg: "rgba(140,96,255,0.12)", border: "rgba(140,96,255,0.28)", text: "#B59AFF", accent: "#8C60FF" },
+  "Alliant Credit Union": { bg: "rgba(0,133,62,0.10)", border: "rgba(0,133,62,0.20)", text: "#49B779", accent: "#00853E" },
   "American Express": { bg: "rgba(0,111,191,0.10)", border: "rgba(0,111,191,0.20)", text: "#4DA3E8", accent: "#006FBF" },
   "Bank of America": { bg: "rgba(220,30,50,0.10)", border: "rgba(220,30,50,0.20)", text: "#E85060", accent: "#DC1E32" },
   Barclays: { bg: "rgba(0,175,215,0.10)", border: "rgba(0,175,215,0.20)", text: "#3CC0E0", accent: "#00AFD7" },
+  BECU: { bg: "rgba(0,105,78,0.10)", border: "rgba(0,105,78,0.20)", text: "#48A98C", accent: "#00694E" },
+  "Bread Financial": { bg: "rgba(108,55,218,0.10)", border: "rgba(108,55,218,0.20)", text: "#9D7BE8", accent: "#6C37DA" },
   "Capital One": { bg: "rgba(213,0,50,0.10)", border: "rgba(213,0,50,0.20)", text: "#F05060", accent: "#D50032" },
+  "Charles Schwab": { bg: "rgba(0,160,223,0.10)", border: "rgba(0,160,223,0.20)", text: "#49BDE9", accent: "#00A0DF" },
   Chase: { bg: "rgba(60,80,180,0.10)", border: "rgba(60,80,180,0.20)", text: "#7080D0", accent: "#3C50B4" },
   Citi: { bg: "rgba(42,184,255,0.14)", border: "rgba(42,184,255,0.30)", text: "#7EDCFF", accent: "#2AB8FF" },
+  "Citizens Bank": { bg: "rgba(0,166,81,0.10)", border: "rgba(0,166,81,0.20)", text: "#48C47F", accent: "#00A651" },
   Discover: { bg: "rgba(255,96,0,0.10)", border: "rgba(255,96,0,0.20)", text: "#FF8040", accent: "#FF6000" },
+  "Elan Financial": { bg: "rgba(0,94,184,0.10)", border: "rgba(0,94,184,0.20)", text: "#4C91D1", accent: "#005EB8" },
+  "E*TRADE": { bg: "rgba(102,45,145,0.10)", border: "rgba(102,45,145,0.20)", text: "#9B72BA", accent: "#662D91" },
+  Fidelity: { bg: "rgba(54,135,39,0.10)", border: "rgba(54,135,39,0.20)", text: "#71B763", accent: "#368727" },
+  "Fifth Third Bank": { bg: "rgba(29,79,145,0.10)", border: "rgba(29,79,145,0.20)", text: "#638DBC", accent: "#1D4F91" },
+  "First Tech FCU": { bg: "rgba(0,82,155,0.10)", border: "rgba(0,82,155,0.20)", text: "#4D87BD", accent: "#00529B" },
   FNBO: { bg: "rgba(0,100,60,0.10)", border: "rgba(0,100,60,0.20)", text: "#4DAF80", accent: "#00643C" },
   "Goldman Sachs": {
     bg: "rgba(110,130,160,0.10)",
@@ -251,15 +263,59 @@ export const ISSUER_COLORS = {
     text: "#8AA0C0",
     accent: "#6E82A0",
   },
+  HealthEquity: { bg: "rgba(0,143,122,0.10)", border: "rgba(0,143,122,0.20)", text: "#48B5A3", accent: "#008F7A" },
   HSBC: { bg: "rgba(219,0,17,0.10)", border: "rgba(219,0,17,0.20)", text: "#E85050", accent: "#DB0011" },
+  "HSA Bank": { bg: "rgba(0,101,168,0.10)", border: "rgba(0,101,168,0.20)", text: "#4C96C7", accent: "#0065A8" },
+  "Merrill Lynch": { bg: "rgba(0,102,179,0.10)", border: "rgba(0,102,179,0.20)", text: "#4A99CE", accent: "#0066B3" },
+  "Morgan Stanley": { bg: "rgba(0,43,92,0.10)", border: "rgba(0,43,92,0.20)", text: "#54779D", accent: "#002B5C" },
   "Navy Federal": { bg: "rgba(0,52,120,0.10)", border: "rgba(0,52,120,0.20)", text: "#4D78B0", accent: "#003478" },
+  "Optum Bank": { bg: "rgba(0,112,112,0.10)", border: "rgba(0,112,112,0.20)", text: "#4CA0A0", accent: "#007070" },
   PenFed: { bg: "rgba(0,60,110,0.10)", border: "rgba(0,60,110,0.20)", text: "#4D80B0", accent: "#003C6E" },
+  "PNC Bank": { bg: "rgba(245,128,37,0.10)", border: "rgba(245,128,37,0.20)", text: "#F5A261", accent: "#F58025" },
+  Robinhood: { bg: "rgba(0,170,82,0.10)", border: "rgba(0,170,82,0.20)", text: "#49C481", accent: "#00AA52" },
+  "SchoolsFirst FCU": { bg: "rgba(0,93,170,0.10)", border: "rgba(0,93,170,0.20)", text: "#4D91C8", accent: "#005DAA" },
+  SoFi: { bg: "rgba(0,162,199,0.10)", border: "rgba(0,162,199,0.20)", text: "#49BDD5", accent: "#00A2C7" },
+  "State Employees' CU": { bg: "rgba(0,122,77,0.10)", border: "rgba(0,122,77,0.20)", text: "#4CAB83", accent: "#007A4D" },
   Synchrony: { bg: "rgba(0,140,120,0.10)", border: "rgba(0,140,120,0.20)", text: "#40B0A0", accent: "#008C78" },
   "TD Bank": { bg: "rgba(52,168,83,0.10)", border: "rgba(52,168,83,0.20)", text: "#50C070", accent: "#34A853" },
+  Truist: { bg: "rgba(46,26,71,0.10)", border: "rgba(46,26,71,0.20)", text: "#806B99", accent: "#2E1A47" },
   "US Bank": { bg: "rgba(200,25,30,0.10)", border: "rgba(200,25,30,0.20)", text: "#E05050", accent: "#C8191E" },
   USAA: { bg: "rgba(0,47,108,0.10)", border: "rgba(0,47,108,0.20)", text: "#4D70A0", accent: "#002F6C" },
+  Vanguard: { bg: "rgba(157,28,32,0.10)", border: "rgba(157,28,32,0.20)", text: "#C26467", accent: "#9D1C20" },
   "Wells Fargo": { bg: "rgba(208,18,27,0.10)", border: "rgba(208,18,27,0.20)", text: "#E05050", accent: "#D0121B" },
 };
+
+export function resolveIssuerPalette(institution) {
+  const raw = String(institution || "").trim();
+  if (!raw) return null;
+  const normalizeKey = value => value.toLowerCase().replace(/[.'’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const normalized = normalizeKey(raw);
+  const exactKey = Object.keys(ISSUER_COLORS).find(key => normalizeKey(key) === normalized);
+  if (exactKey) return ISSUER_COLORS[exactKey];
+  const aliases = [
+    [/\b(?:american express|amex)\b/, "American Express"],
+    [/\b(?:bank of america|bofa|merrill(?: edge| lynch)?)\b/, normalized.includes("merrill") ? "Merrill Lynch" : "Bank of America"],
+    [/\bcapital one(?: 360)?\b/, "Capital One"],
+    [/\b(?:charles )?schwab\b/, "Charles Schwab"],
+    [/\b(?:citibank|citi)\b/, "Citi"],
+    [/\b(?:fidelity|fidelity investments)\b/, "Fidelity"],
+    [/\b(?:first national bank of omaha|fnbo)\b/, "FNBO"],
+    [/\b(?:goldman sachs|marcus)\b/, "Goldman Sachs"],
+    [/\b(?:health equity|healthequity)\b/, "HealthEquity"],
+    [/\b(?:jpmorgan chase|jp morgan chase|chase)\b/, "Chase"],
+    [/\bmorgan stanley\b/, "Morgan Stanley"],
+    [/\bnavy federal(?: credit union)?\b/, "Navy Federal"],
+    [/\b(?:pentagon federal|penfed)(?: credit union)?\b/, "PenFed"],
+    [/\bpnc(?: bank)?\b/, "PNC Bank"],
+    [/\bschoolsfirst(?: fcu)?\b/, "SchoolsFirst FCU"],
+    [/\b(?:state employees credit union|state employees cu|secu)\b/, "State Employees' CU"],
+    [/\btd bank\b/, "TD Bank"],
+    [/\b(?:u s|us) bank\b/, "US Bank"],
+    [/\bwells fargo\b/, "Wells Fargo"],
+  ];
+  const alias = aliases.find(([pattern]) => pattern.test(normalized));
+  return alias ? ISSUER_COLORS[alias[1]] : null;
+}
 
 // DEFAULT CARD PORTFOLIO — Public v1 ships empty (fresh install)
 export const DEFAULT_CARD_PORTFOLIO = [];

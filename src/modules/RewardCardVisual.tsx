@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { Card } from "../types/index.js";
 import { getCardArt } from "./cardArt/index.js";
 import CardArtImage from "./components/CardArtImage.js";
-import { ISSUER_COLORS, T } from "./constants.js";
+import { resolveIssuerPalette, T } from "./constants.js";
 import { getIssuerCardProductTheme } from "./issuerCards.js";
+
+export { resolveIssuerPalette } from "./constants.js";
 
 type RewardCardVisualSize = "mini" | "compact" | "hero";
 
@@ -42,22 +44,6 @@ export function hexToRgba(hex: string, alpha: number) {
   const g = (value >> 8) & 255;
   const b = value & 255;
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-export function resolveIssuerPalette(institution: string) {
-  const raw = String(institution || "").trim();
-  if (!raw) return null;
-  const normalized = raw.toLowerCase();
-  const exactKey = Object.keys(ISSUER_COLORS).find((key) => key.toLowerCase() === normalized);
-  if (exactKey) return ISSUER_COLORS[exactKey as keyof typeof ISSUER_COLORS];
-  if (normalized === "amex" || normalized.includes("american express")) {
-    return ISSUER_COLORS["American Express"];
-  }
-  if (normalized.includes("capital one")) return ISSUER_COLORS["Capital One"];
-  if (normalized.includes("wells")) return ISSUER_COLORS["Wells Fargo"];
-  if (normalized.includes("us bank")) return ISSUER_COLORS["US Bank"];
-  if (normalized.includes("td")) return ISSUER_COLORS["TD Bank"];
-  return null;
 }
 
 export function getRewardCardSurfaceTheme(card: Pick<Card, "institution" | "name">): CardTheme {

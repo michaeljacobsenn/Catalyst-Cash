@@ -6,7 +6,7 @@
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import SearchableSelect from "../SearchableSelect.js";
-  import { INSTITUTIONS,T } from "../constants.js";
+  import { INSTITUTIONS,resolveIssuerPalette,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
@@ -513,12 +513,15 @@ export default function CreditCardsSection({
                         {issuerGroups.map((group) => {
                             const groupCollapsed = collapsedIssuerGroups[group.key] ?? true;
                             const groupTotalTone = vaultBalanceTone(group.total, creditHeaderAccent);
+                            // Brand-coordinate the container rail/border with the issuer;
+                            // unknown issuers keep the app accent so the treatment stays uniform.
+                            const groupAccent = resolveIssuerPalette(group.issuer)?.accent || T.accent.primary;
                             return (
-                                <div key={group.key} style={vaultInstitutionGroupStyle(T.accent.primary)}>
+                                <div key={group.key} style={vaultInstitutionGroupStyle(groupAccent)}>
                                     <button
                                         type="button"
                                         onClick={() => setCollapsedIssuerGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                                        style={vaultInstitutionBannerStyle(T.accent.primary, { expanded: !groupCollapsed })}
+                                        style={vaultInstitutionBannerStyle(groupAccent, { expanded: !groupCollapsed })}
                                     >
                                         <BrandMark
                                             identifier={group.issuer}

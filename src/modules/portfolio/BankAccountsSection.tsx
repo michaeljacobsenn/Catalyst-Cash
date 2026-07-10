@@ -4,7 +4,7 @@
   import AnimatedCollapse from "../components/AnimatedCollapse.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
-  import { T } from "../constants.js";
+  import { resolveIssuerPalette,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { Check,ChevronDown,Edit3,Landmark,Vault } from "../icons";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
@@ -514,12 +514,15 @@ export default function BankAccountsSection({
         sectionColor: string,
     ) => {
         const groupCollapsed = collapsedInstitutionGroups[group.key] ?? true;
+        // Brand-coordinate the container rail/border with the institution;
+        // unknown institutions keep the app accent so the treatment stays uniform.
+        const groupAccent = resolveIssuerPalette(group.institution)?.accent || T.accent.primary;
         return (
-            <div key={group.key} style={vaultInstitutionGroupStyle(T.accent.primary)}>
+            <div key={group.key} style={vaultInstitutionGroupStyle(groupAccent)}>
                 <button
                     type="button"
                     onClick={() => setCollapsedInstitutionGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                    style={vaultInstitutionBannerStyle(T.accent.primary, { expanded: !groupCollapsed })}
+                    style={vaultInstitutionBannerStyle(groupAccent, { expanded: !groupCollapsed })}
                 >
                     <BrandMark
                         identifier={group.institution}

@@ -176,6 +176,19 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-card-brand-visual='true']")).toBeNull();
   });
 
+  it("coordinates Vault group rails with supported institution colors", () => {
+    mockState.portfolio.cards = [
+      { id: "card-1", institution: "Fidelity Investments", issuer: "Fidelity Investments", name: "Fidelity Rewards Visa", balance: 0, limit: 9000 },
+    ];
+
+    renderCreditCards();
+
+    const group = Array.from(container?.querySelectorAll("button") || [])
+      .find((button) => button.textContent?.includes("Fidelity Investments"))
+      ?.parentElement;
+    expect(group?.style.borderLeftColor).toBe("rgba(54, 135, 39, 0.55)");
+  });
+
   it("renders linked credit card metadata inline under the card name", () => {
     mockState.portfolio.cards = [
       {

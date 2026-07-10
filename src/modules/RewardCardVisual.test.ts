@@ -1,5 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { getRewardCardSurfaceTheme } from "./RewardCardVisual.js";
+import { INSTITUTIONS, ISSUER_COLORS } from "./constants.js";
+import { getRewardCardSurfaceTheme, resolveIssuerPalette } from "./RewardCardVisual.js";
+
+describe("resolveIssuerPalette", () => {
+  it("covers every supported institution shown by the app", () => {
+    for (const institution of INSTITUTIONS.filter((name) => name !== "Other")) {
+      expect(resolveIssuerPalette(institution), institution).not.toBeNull();
+    }
+  });
+
+  it("uses supported banking and investment brand colors across common aliases", () => {
+    expect(resolveIssuerPalette("Fidelity Investments")?.accent).toBe(ISSUER_COLORS.Fidelity.accent);
+    expect(resolveIssuerPalette("Charles Schwab Bank")?.accent).toBe(ISSUER_COLORS["Charles Schwab"].accent);
+    expect(resolveIssuerPalette("Merrill Edge")?.accent).toBe(ISSUER_COLORS["Merrill Lynch"].accent);
+    expect(resolveIssuerPalette("Capital One 360")?.accent).toBe(ISSUER_COLORS["Capital One"].accent);
+  });
+
+  it("leaves unknown institutions available for the Catalyst fallback", () => {
+    expect(resolveIssuerPalette("Neighborhood Community Bank")).toBeNull();
+  });
+});
 
 describe("getRewardCardSurfaceTheme", () => {
   it("differentiates Chase product families", () => {
