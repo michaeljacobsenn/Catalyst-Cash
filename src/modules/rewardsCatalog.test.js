@@ -31,6 +31,39 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     ).toBe(4);
   });
 
+  it("lets local earn-rate overrides beat catalog multipliers", () => {
+    const result = getCardMultiplier("Chase Freedom Unlimited", "dining", {}, {
+      card: { id: "cfu", name: "Chase Freedom Unlimited", rewardRateOverrides: { dining: 4.5 } },
+    });
+
+    expect(result.multiplier).toBe(4.5);
+    expect(result.effectiveYield).toBe(6.75);
+  });
+
+  it("keeps catalog rates unchanged when no local override is set", () => {
+    const baseline = getCardMultiplier("Chase Freedom Unlimited", "dining");
+    const withCard = getCardMultiplier("Chase Freedom Unlimited", "dining", {}, {
+      card: { id: "cfu", name: "Chase Freedom Unlimited" },
+    });
+
+    expect(withCard.multiplier).toBe(baseline.multiplier);
+    expect(withCard.effectiveYield).toBe(baseline.effectiveYield);
+  });
+
+  it("clamps absurd local earn-rate overrides before ranking", () => {
+    const ranked = rankOptimalCards(
+      [
+        { id: "cfu", name: "Chase Freedom Unlimited", rewardRateOverrides: { dining: 999 } },
+        { id: "flat", name: "Citi Double Cash Credit Card" },
+      ],
+      "dining",
+      {},
+      { spendAmount: 100 }
+    );
+
+    expect(ranked?.[0]).toMatchObject({ id: "cfu", multiplier: 20 });
+  });
+
   it("does not overstate Marriott hotel cards on generic travel", () => {
     expect(getCardMultiplier("Marriott Bonvoy Boundless", "travel").multiplier).toBe(2);
     expect(

@@ -1990,6 +1990,20 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     website: options?.merchantWebsite,
   });
   const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantProfile);
+  const applyRateOverride = (rewardInfo, normalizedCategory) => {
+    const rawOverride = options?.card?.rewardRateOverrides?.[normalizedCategory] ?? options?.card?.rewardRateOverrides?.["catch-all"];
+    const parsedOverride = Number(rawOverride);
+    if (!Number.isFinite(parsedOverride)) return rewardInfo;
+    const overrideMultiplier = Math.round(Math.max(0, Math.min(20, parsedOverride)) * 100) / 100;
+    const effectiveYield = parseFloat((overrideMultiplier * rewardInfo.cpp).toFixed(2));
+    return {
+      ...rewardInfo,
+      multiplier: overrideMultiplier,
+      effectiveYield,
+      cap: null,
+      capPeriod: null,
+    };
+  };
 
   const resolveMultiplier = (cardRules, cat, catalogKey) => {
     const normalizedCategory = normalizeRewardCategory(cat);
@@ -2099,7 +2113,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     const activeCPP = customValuations[currency] !== undefined ? customValuations[currency] : (cardRules.pointValuation ?? VALUATIONS[currency] ?? 1.0);
     const effectiveYield = parseFloat((multiplier * activeCPP).toFixed(2));
 
-    return {
+    return applyRateOverride({
       multiplier,
       effectiveYield,
       isFlexible,
@@ -2122,7 +2136,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       issuerBoostTier: issuerBoost?.tierLabel || null,
       rateAttribution: formatIssuerBoostAttribution(effectiveYield, issuerBoost),
       rateOverrideApplied,
-    };
+    }, normalizedCategory);
   };
 
   const match = resolveCatalogCardKey(name);
@@ -2133,14 +2147,14 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   // Flat-rate fallback heuristics — flat cards earn their rate on ALL categories
   const lowerName = name.toLowerCase();
   if (lowerName.includes("double") || lowerName.includes("active cash") || lowerName.includes("fidelity") || lowerName.includes("apple")) {
-    return { multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
+    return applyRateOverride({ multiplier: 2, effectiveYield: 2.0, isFlexible: false, potentialMax: null, base: 2, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null }, resolvedCategory);
   }
   if (lowerName.includes("quicksilver") || lowerName.includes("unlimited") || lowerName.includes("freedom") || lowerName.includes("everyday")) {
-    return { multiplier: 1.5, effectiveYield: 1.5, isFlexible: false, potentialMax: null, base: 1.5, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
+    return applyRateOverride({ multiplier: 1.5, effectiveYield: 1.5, isFlexible: false, potentialMax: null, base: 1.5, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: null, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null }, resolvedCategory);
   }
 
   // Global floor is 1%
-  return { multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null };
+  return applyRateOverride({ multiplier: 1, effectiveYield: 1.0, isFlexible: false, potentialMax: null, base: 1, currency: "CASH", cap: null, capPeriod: null, capKey: resolvedCategory, cpp: 1.0, notes: UNKNOWN_CARD_REWARDS_NOTE, rotating: null, choiceBonus: null, highestSpendActive: false, mobileWallet: null }, resolvedCategory);
 }
 
 /**

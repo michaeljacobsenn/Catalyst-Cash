@@ -50,6 +50,45 @@ describe("OTA cancellation link injection", () => {
   });
 });
 
+function renewalForm(overrides = {}) {
+  return {
+    name: "Cloud Plan",
+    amount: "20",
+    interval: 1,
+    intervalUnit: "months",
+    source: "",
+    chargedToId: "",
+    chargedToType: "",
+    category: "subs",
+    nextDue: "2026-07-15",
+    startedAt: "",
+    introPrice: "",
+    introEndsAt: "",
+    introCycles: "",
+    freeTrial: false,
+    ...overrides,
+  };
+}
+
+describe("renewal identity and start-date editing", () => {
+  it("assigns collision-resistant ids through the real creation path", () => {
+    const first = buildNewRenewal(renewalForm(), "Checking");
+    const second = buildNewRenewal(renewalForm(), "Checking");
+
+    expect(first.id).toMatch(/^renewal-/);
+    expect(second.id).toMatch(/^renewal-/);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  it("sets a start date without shifting the next due date", () => {
+    const original = buildNewRenewal(renewalForm(), "Checking");
+    const edited = buildRenewalDraft(original, renewalForm({ startedAt: "2024-03-01" }), original.name);
+
+    expect(edited.startedAt).toBe("2024-03-01");
+    expect(edited.nextDue).toBe("2026-07-15");
+  });
+});
+
 describe("renewals helpers", () => {
   it("buildRenewalDraft preserves optional fields and recomputes cadence", () => {
     const result = buildRenewalDraft(

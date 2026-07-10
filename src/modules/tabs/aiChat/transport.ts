@@ -1,6 +1,13 @@
 import { scrubPromptContext } from "../../contexts/auditHelpers";
 import { getDebtSourceId } from "../../assetSourceIds.js";
-import { isRenewalSkipped, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "../../renewalSchedule";
+import {
+  getRenewalEffectiveAmount,
+  isRenewalPaused,
+  isRenewalSkipped,
+  normalizeRenewalIntervalAmount,
+  normalizeRenewalIntervalUnit,
+  rolloverRenewalForToday,
+} from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
 import { detectRecurringCharges, toRecurringTransportCandidate } from "../../../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
@@ -321,9 +328,9 @@ function estimateMonthlyIncome(financialConfig: CatalystCashConfig | null | unde
   return roundMoney(cycleIncome * getMonthlyPayPeriods(financialConfig.payFrequency));
 }
 
-function monthlyRenewalAmount(renewal: Renewal): number {
-  if (isRenewalSkipped(renewal)) return 0;
-  const amount = Math.max(0, Number(renewal?.amount) || 0);
+function monthlyRenewalAmount(renewal: Renewal, todayStr = new Date().toISOString().slice(0, 10)): number {
+  if (isRenewalSkipped(renewal, todayStr) || isRenewalPaused(renewal, todayStr)) return 0;
+  const amount = getRenewalEffectiveAmount(renewal, renewal.nextDue || todayStr);
   const intervalUnit = normalizeRenewalIntervalUnit(renewal?.intervalUnit);
   const interval = Math.max(1, normalizeRenewalIntervalAmount(Number(renewal?.interval) || 1, renewal?.intervalUnit));
   if (intervalUnit === "one-time") return 0;
@@ -413,10 +420,10 @@ function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = ne
   const items = normalizedRenewals
     .map((renewal) => ({
       name: String(renewal?.name || "Recurring charge"),
-      amount: roundMoney(renewal?.amount),
+      amount: roundMoney(getRenewalEffectiveAmount(renewal, renewal?.nextDue || todayStr)),
       interval: Math.max(1, Number(renewal?.interval) || 1),
       intervalUnit: String(renewal?.intervalUnit || "months"),
-      monthlyAmount: monthlyRenewalAmount(renewal),
+      monthlyAmount: monthlyRenewalAmount(renewal, todayStr),
       nextDue: renewal?.nextDue ? String(renewal.nextDue) : null,
       chargedTo: renewal?.chargedTo ? String(renewal.chargedTo) : null,
       category: renewal?.category ? String(renewal.category) : null,
@@ -446,13 +453,15 @@ function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = ne
       children: [],
     };
     const skipped = isRenewalSkipped(renewal, todayStr);
+    const paused = isRenewalPaused(renewal, todayStr);
     group.childCount += 1;
-    if (!skipped) group.total += roundMoney(renewal.amount);
+    if (!skipped && !paused) group.total += roundMoney(getRenewalEffectiveAmount(renewal, renewal.nextDue || todayStr));
     if (skipped) group.flags.add("skipped");
+    if (paused) group.flags.add("paused");
     if (renewal.stackReviewRequired || renewal.stackChildStatus === "unidentified") group.flags.add("review");
     group.children.push({
       name: String(renewal.name || "Recurring charge"),
-      amount: roundMoney(renewal.amount),
+      amount: roundMoney(getRenewalEffectiveAmount(renewal, renewal.nextDue || todayStr)),
       nextDue: renewal.nextDue ? String(renewal.nextDue) : null,
       status: String(renewal.status || "active"),
       reviewRequired: Boolean(renewal.stackReviewRequired || renewal.stackChildStatus === "unidentified"),
@@ -496,10 +505,10 @@ function summarizeBankAccounts(bankAccounts: BankAccount[] | null | undefined) {
 function summarizeNearTermFunding(renewals: Renewal[] | null | undefined, todayStr = new Date().toISOString().slice(0, 10)) {
   const items = (Array.isArray(renewals) ? renewals : [])
     .map((renewal) => rolloverRenewalForToday(renewal, todayStr).renewal)
-    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.nextDue && !isRenewalSkipped(renewal, todayStr))
+    .filter((renewal) => renewal && renewal.isCancelled !== true && renewal.archivedAt == null && renewal.nextDue && !isRenewalSkipped(renewal, todayStr) && !isRenewalPaused(renewal, todayStr))
     .map((renewal) => ({
       name: String(renewal?.name || "Recurring charge"),
-      amount: roundMoney(renewal?.amount),
+      amount: roundMoney(getRenewalEffectiveAmount(renewal, renewal?.nextDue || todayStr)),
       nextDue: renewal?.nextDue ? String(renewal.nextDue) : null,
       chargedTo: renewal?.chargedTo ? String(renewal.chargedTo) : null,
       chargedToType: renewal?.chargedToType ? String(renewal.chargedToType) : null,

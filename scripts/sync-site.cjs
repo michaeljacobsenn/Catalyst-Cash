@@ -89,12 +89,19 @@ updateSiteHtml(SITE_GUIDE_HTM_PATH);
 const cleanUrlPages = [
   ["about.html", "about/index.html"],
   ["compare.html", "compare/index.html"],
+  ["compare/cardpointers.html", "compare/cardpointers/index.html"],
+  ["compare/maxrewards.html", "compare/maxrewards/index.html"],
+  ["compare/rocket-money.html", "compare/rocket-money/index.html"],
+  ["compare/ynab.html", "compare/ynab/index.html"],
   ["faq.html", "faq/index.html"],
   ["guide.html", "guide/index.html"],
   ["privacy.html", "privacy/index.html"],
   ["security.html", "security/index.html"],
+  ["trust.html", "trust/index.html"],
   ["terms.html", "terms/index.html"],
   ["ref.html", "ref/index.html"],
+  ["simple-safe-to-spend-replacement.html", "simple-safe-to-spend-replacement/index.html"],
+  ["budget-without-linking-your-bank.html", "budget-without-linking-your-bank/index.html"],
 ];
 
 for (const [source, destination] of cleanUrlPages) {

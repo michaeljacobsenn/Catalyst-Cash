@@ -1,8 +1,12 @@
 import type { Card as PortfolioCard, CatalystCashConfig, Renewal } from "../../types/index.js";
 import { getFlag, getNotificationRuleConfig } from "../appConfig.js";
+import { CARD_BENEFITS_KEY, normalizeCardBenefitCredits } from "../cardBenefits.js";
 import { isDemoFinancialConfig } from "../demoReset.js";
 import { log } from "../logger.js";
 import { scheduleNotificationRuleNotification } from "../notifications.js";
+import { normalizeRewardOffers } from "../rewardOffers.js";
+import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
+import { hasPaidProAccess } from "../subscription.js";
 import { db } from "../utils.js";
 import {
   NOTIFICATION_RULE_IDS,
@@ -40,6 +44,11 @@ interface SchedulerDependencies {
   getRuleConfig?: typeof getNotificationRuleConfig;
   loadUsedCaps?: () => Promise<UsedCaps | null>;
   loadSignupBonusProgress?: () => Promise<unknown[] | null>;
+  loadCardBenefits?: () => Promise<unknown[] | null>;
+  loadTrackedOffers?: () => Promise<unknown[] | null>;
+  loadRewardDecisionContext?: () => Promise<{ signupBonusProgress?: unknown[]; missedRewards?: unknown } | null>;
+  loadMissedRewards?: () => Promise<unknown | null>;
+  isPro?: () => Promise<boolean>;
   scheduleNotification?: (payload: RuleSchedulePayload) => Promise<boolean>;
   readLedger?: () => Promise<NotificationRuleLedger | null>;
   writeLedger?: (ledger: NotificationRuleLedger) => Promise<unknown>;
@@ -133,13 +142,25 @@ async function defaultLoadUsedCaps() {
   return value && typeof value === "object" && !Array.isArray(value) ? value as UsedCaps : {};
 }
 
-async function defaultLoadSignupBonusProgress(cards: PortfolioCard[], financialConfig: CatalystCashConfig | null | undefined) {
+async function defaultLoadRewardDecisionContext(cards: PortfolioCard[], financialConfig: CatalystCashConfig | null | undefined) {
   const { loadRewardDecisionContext } = await import("../rewardsDecisionContext.js");
-  const context = await loadRewardDecisionContext({
+  return await loadRewardDecisionContext({
     cards,
-    customValuations: (financialConfig as { valuations?: Record<string, number> } | null | undefined)?.valuations || {},
+    customValuations:
+      financialConfig?.customValuations ||
+      (financialConfig as { valuations?: Record<string, number> } | null | undefined)?.valuations ||
+      {},
   });
-  return Array.isArray(context.signupBonusProgress) ? context.signupBonusProgress : [];
+}
+
+async function defaultLoadCardBenefits() {
+  const value = await db.get(CARD_BENEFITS_KEY).catch(() => null);
+  return normalizeCardBenefitCredits(value);
+}
+
+async function defaultLoadTrackedOffers() {
+  const value = await db.get(ACTIVE_OFFERS_KEY).catch(() => null);
+  return normalizeRewardOffers(value);
 }
 
 function getConfigs(deps: SchedulerDependencies = {}) {
@@ -172,15 +193,33 @@ export async function evaluateAndScheduleNotificationRules({
   if (!anyRuleEnabled) return { scheduled: false, reason: "rules_disabled" as const };
 
   const normalizedCards = Array.isArray(cards) ? cards : [];
-  const [usedCaps, signupBonusProgress] = await Promise.all([
+  const [usedCaps, cardBenefits, trackedOffers, rewardDecisionContext, proEnabled] = await Promise.all([
     (deps.loadUsedCaps || defaultLoadUsedCaps)(),
-    deps.loadSignupBonusProgress ? deps.loadSignupBonusProgress() : defaultLoadSignupBonusProgress(normalizedCards, financialConfig),
+    (deps.loadCardBenefits || defaultLoadCardBenefits)(),
+    (deps.loadTrackedOffers || defaultLoadTrackedOffers)(),
+    deps.loadRewardDecisionContext ? deps.loadRewardDecisionContext() : defaultLoadRewardDecisionContext(normalizedCards, financialConfig).catch((error) => {
+      log.warn("notification-rules", "Failed to load reward decision context", { error });
+      return null;
+    }),
+    deps.isPro ? deps.isPro() : hasPaidProAccess().catch(() => false),
+  ]);
+  const [signupBonusProgress, missedRewards] = await Promise.all([
+    deps.loadSignupBonusProgress
+      ? deps.loadSignupBonusProgress()
+      : Promise.resolve(Array.isArray(rewardDecisionContext?.signupBonusProgress) ? rewardDecisionContext.signupBonusProgress : []),
+    deps.loadMissedRewards
+      ? deps.loadMissedRewards()
+      : Promise.resolve(rewardDecisionContext?.missedRewards || null),
   ]);
   const candidates = evaluateNotificationRules({
     renewals,
     cards: normalizedCards,
     usedCaps,
     signupBonusProgress: signupBonusProgress as never[],
+    cardBenefits: cardBenefits as never[],
+    trackedOffers: trackedOffers as never[],
+    missedRewards: missedRewards as never,
+    proEnabled,
     configs,
     now,
   });

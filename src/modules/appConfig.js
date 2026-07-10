@@ -6,6 +6,21 @@ const REMOTE_CONFIG_VERSION_PATTERN = /^remote-config-\d{4}-\d{2}-\d{2}\.\d+$/;
 const ALLOWED_APPLY_MODES = new Set(["next_app_restart", "hot"]);
 const ALLOWED_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
 const ALLOWED_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy", "other"]);
+const TRACKED_VALUE_COPY = "Tracked value identified: {amount}";
+const PAYWALL_VALUE_COPY = "Your tracked value: {amount}.";
+const disabledPortfolioRule = (id, title, body, iconColor, extra = {}) => ({
+  enabled: false,
+  id,
+  title,
+  body,
+  route: "portfolio",
+  iconColor,
+  minDelayMinutes: 5,
+  minQuietHours: 24,
+  maxPerDay: 1,
+  maxPerWeek: 5,
+  ...extra,
+});
 const ALLOWED_NOTIFICATION_ROUTES = new Set([
   "dashboard",
   "cashflow",
@@ -44,7 +59,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
   paywall: {
     applyMode: "next_app_restart",
     layoutVariant: "proof_led",
-    headline: "Your tracked value: {amount}.",
+    headline: PAYWALL_VALUE_COPY,
     subheadline: "See what Catalyst identified, then decide whether Pro’s extra audit, rewards, and planning capacity is worth it.",
     featureOrder: ["audit", "negotiation", "rewards", "privacy"],
     proofThresholds: {
@@ -57,9 +72,9 @@ const DEFAULT_APP_CONFIG = Object.freeze({
     enabled: true,
     minDisplayCents: 100,
     copyTemplates: {
-      dashboard: "Tracked value identified: {amount}.",
-      paywall: "Your tracked value: {amount}.",
-      results: "Tracked value identified: {amount}.",
+      dashboard: TRACKED_VALUE_COPY,
+      paywall: PAYWALL_VALUE_COPY,
+      results: TRACKED_VALUE_COPY,
     },
   },
   education: null,
@@ -121,6 +136,34 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         maxPerWeek: 5,
         daysBefore: 21,
       },
+      benefitCreditExpiry: disabledPortfolioRule(
+        6104,
+        "Card Credit Expiring",
+        "A tracked card benefit credit is expiring soon. Open Catalyst Cash to use it before the reset.",
+        "#E0A84D",
+        { daysBefore: 21 }
+      ),
+      trackedOfferExpiry: disabledPortfolioRule(
+        6105,
+        "Tracked Offer Expiring",
+        "A tracked card offer still has value left. Open Catalyst Cash to review it before it expires.",
+        "#2ECC71",
+        { daysBefore: 21 }
+      ),
+      missedRewardsWeekly: disabledPortfolioRule(
+        6106,
+        "Rewards Left on the Table",
+        "Recent spending may have missed better card rewards. Open Catalyst Cash to tune next week's card choices.",
+        "#7B69D8",
+        { maxPerWeek: 1, minAmountCents: 200 }
+      ),
+      promoEnding: disabledPortfolioRule(
+        6107,
+        "Promo",
+        "Promo ending soon.",
+        "#E0A84D",
+        { daysBefore: 7 }
+      ),
     },
   },
 });

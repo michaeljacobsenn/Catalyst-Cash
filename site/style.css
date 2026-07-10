@@ -1397,6 +1397,24 @@ body.nav-open {
     color: var(--dim);
 }
 
+.comp-card-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.comp-card-link:hover .comp-name,
+.comp-card-link:focus-visible .comp-name {
+    color: var(--green-2);
+}
+
+.hero-proofline {
+    margin: -2px 0 0;
+    color: var(--green-2);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
 /* decision table */
 .d-table-wrap {
     overflow-x: auto;
@@ -1442,6 +1460,22 @@ body.nav-open {
     font-weight: 600;
     color: var(--text);
     white-space: nowrap;
+}
+
+.source-table a {
+    color: var(--green-2);
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.source-date {
+    display: inline-block;
+    margin-top: 4px;
+    color: var(--dim);
+    font-family: var(--font-m);
+    font-size: 11px;
+    line-height: 1.35;
 }
 
 /* --------------------------------------------------------------- footer */

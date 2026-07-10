@@ -16,6 +16,12 @@ const settingsFinancialConfig = {
 };
 const demoCards = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
 const demoBankAccounts = [];
+const renewalTelemetryMock = vi.hoisted(() => ({
+  restored: vi.fn(),
+  paused: vi.fn(),
+  trialFlag: vi.fn(),
+}));
+
 const subscriptionHookMock = vi.hoisted(() => ({
   detected: [] as any[],
   dismissSuggestion: vi.fn(),
@@ -109,6 +115,16 @@ let auditSavingsSignals = {
     },
   ],
 };
+
+vi.mock("../funnelAnalytics.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../funnelAnalytics.js")>();
+  return {
+    ...actual,
+    trackRenewalRestoredWithDate: renewalTelemetryMock.restored,
+    trackRenewalPaused: renewalTelemetryMock.paused,
+    trackRenewalTrialFlagUsed: renewalTelemetryMock.trialFlag,
+  };
+});
 
 vi.mock("../contexts/AuditContext.js", () => ({
   useAudit: () => ({
@@ -284,6 +300,9 @@ beforeEach(() => {
   subscriptionHookMock.dismissSuggestion.mockClear();
   subscriptionHookMock.refreshSuggestions.mockClear();
   subscriptionHookMock.loading = false;
+  renewalTelemetryMock.restored.mockClear();
+  renewalTelemetryMock.paused.mockClear();
+  renewalTelemetryMock.trialFlag.mockClear();
   window.confirm = vi.fn(() => true);
   window.open = vi.fn();
 });
@@ -320,6 +339,14 @@ function clickMenuItem(label: string) {
   });
 }
 
+function clickButtonContaining(label: string) {
+  const button = Array.from(document.body.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
+  expect(button).toBeTruthy();
+  act(() => {
+    button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
 function getExpenseNameInput() {
   return container?.querySelector('input[aria-label="Expense name"]') as HTMLInputElement | null;
 }
@@ -335,6 +362,19 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("$32.98/mo");
     expect(container?.textContent).toContain("across 3 subscriptions");
     expect(container?.textContent).toContain("Add Bills");
+  });
+
+  it("opens spend detail and routes the missing-start prompt to the schedule editor", async () => {
+    await renderRenewals();
+
+    const expand = container?.querySelector('button[aria-label="Expand NETFLIX.COM details"]');
+    act(() => {
+      expand?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).toContain("Since when? Set a start date to see lifetime spend");
+    clickButtonContaining("Set start date");
+    expect(container?.querySelector('button[aria-label="Subscribed since"]')).toBeTruthy();
   });
 
   it("opens detected subscriptions in the add form for review before saving", async () => {
@@ -414,9 +454,71 @@ describe("RenewalsTab redesign", () => {
 
     clickSubscriptionOptions("Old Gym");
     clickMenuItem("Restore Expense");
+    expect(document.body.textContent).toContain("Restart date");
+    clickButtonContaining("Restore");
 
+    expect(renewalTelemetryMock.restored).toHaveBeenCalledWith({
+      surface: "expenses",
+      demo: true,
+    });
     expect(container?.textContent).toContain("Old Gym");
     expect(container?.textContent).not.toContain("Inactive & History");
+  });
+
+  it("fires pause and trial-flag events from their confirm handlers", async () => {
+    await renderRenewals();
+
+    clickSubscriptionOptions("Netflix");
+    clickMenuItem("Pause Until");
+    expect(document.body.querySelector('[aria-label="Pause expense"]')).toBeTruthy();
+    clickButtonContaining("Pause");
+    expect(renewalTelemetryMock.paused).toHaveBeenCalledWith({
+      surface: "expenses",
+      demo: true,
+    });
+
+    clickSubscriptionOptions("Spotify");
+    clickMenuItem("Edit");
+    clickButtonContaining("Schedule");
+    const freeTrial = container?.querySelector('input[aria-label="Free trial"]') as HTMLInputElement | null;
+    act(() => {
+      freeTrial?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    clickButtonContaining("Save");
+    expect(renewalTelemetryMock.trialFlag).toHaveBeenCalledWith({
+      surface: "expenses",
+      source: "edit",
+      demo: true,
+    });
+  });
+
+  it("shows paused expenses in inactive history with a resume action", async () => {
+    renewals.push({
+      id: "paused-streaming",
+      name: "Paused Streaming",
+      amount: 20,
+      interval: 1,
+      intervalUnit: "months",
+      category: "subs",
+      nextDue: "2026-06-15",
+      chargedTo: "Prime Visa",
+      status: "paused",
+      pausedAt: "2026-06-01",
+      pausedUntil: "2026-08-01",
+      nextActiveRenewalDate: "2026-08-01",
+    });
+
+    await renderRenewals();
+    expect(container?.textContent).not.toContain("Paused Streaming");
+
+    clickButtonContaining("Show 1 Inactive Item");
+
+    expect(container?.textContent).toContain("Inactive & History");
+    expect(container?.textContent).toContain("Paused Streaming");
+    expect(container?.textContent).toContain("Paused - resumes 08-01-2026");
+
+    clickSubscriptionOptions("Paused Streaming");
+    expect(container?.textContent).toContain("Resume Now");
   });
 
   it("refreshes detected subscriptions from the bills status actions", async () => {

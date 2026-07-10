@@ -42,7 +42,6 @@ import { buildScrubber } from "../scrubber.js";
 import { getHistoryLimit, getOrCreateDeviceId, hasPaidProAccess, recordAuditUsage } from "../subscription.js";
 import { buildDegradedParsedAudit, cyrb53, db, detectAuditDrift, parseAudit, parseCurrency, validateParsedAuditConsistency } from "../utils.js";
 import { scheduleOverrunNotification } from "../notifications.js";
-import { trackFunnel } from "../funnelAnalytics.js";
 import { useToast, type ToastApi } from "../Toast.js";
 import { useNavigation } from "./NavigationContext.js";
 import { usePortfolio } from "./PortfolioContext.js";
@@ -62,6 +61,23 @@ import {
 
 interface AuditProviderProps {
   children: ReactNode;
+}
+
+function trackMissedRewardsAuditSection(
+  parsed: ParsedAudit,
+  proEnabled: boolean,
+  testMode: boolean,
+  getAuditMissedRewardsSection: (parsed: unknown) => { totalMissedValue: number; details: unknown[] } | null
+) {
+  if (testMode) return;
+  const section = getAuditMissedRewardsSection(parsed as unknown as Record<string, unknown>);
+  if (!section || section.totalMissedValue <= 0) return;
+  void import("../funnelAnalytics.js").then(({ trackInteraction }) => trackInteraction("missed_rewards_audit_section_generated", {
+    surface: "weekly_audit",
+    tier: proEnabled ? "pro" : "free",
+    hasAmount: true,
+    detailCount: section.details.length,
+  })).catch(() => false);
 }
 
 interface PromptChatContext {
@@ -439,6 +455,13 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let resolvedAuditModel = aiModel;
       let availabilityFallbackModel: string | null = null;
       let rewardDecisionPromptContext: unknown = null;
+      let rewardDecisionContext: Awaited<ReturnType<typeof import("../rewardsDecisionContext.js").loadRewardDecisionContext>> | null = null;
+      let auditMissedRewardsHelpers: Awaited<typeof import("../auditMissedRewards.js")> | null = null;
+      const loadAuditMissedRewardsHelpers = async () => {
+        auditMissedRewardsHelpers = auditMissedRewardsHelpers || await import("../auditMissedRewards.js");
+        return auditMissedRewardsHelpers;
+      };
+      let auditProEnabled = false;
 
       try {
         // Structured audits are parsed as strict JSON after the call completes.
@@ -485,15 +508,17 @@ export function AuditProvider({ children }: AuditProviderProps) {
           };
           const memBlock = getMemoryBlock(memory);
           const { buildRewardDecisionPromptContext, loadRewardDecisionContext } = await import("../rewardsDecisionContext.js");
-          rewardDecisionPromptContext = await loadRewardDecisionContext({
+          rewardDecisionContext = await loadRewardDecisionContext({
             cards: strategyCards,
             customValuations: financialConfig?.customValuations || {},
           })
-            .then(buildRewardDecisionPromptContext)
             .catch((error) => {
               log.warn("audit", "Failed to load rewards decision context", { error });
               return null;
             });
+          rewardDecisionPromptContext = rewardDecisionContext
+            ? buildRewardDecisionPromptContext(rewardDecisionContext)
+            : null;
 
           const activeScrubber = scrubber;
           const historyKey = `api-history-${aiProvider || "gemini"}`;
@@ -609,7 +634,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
           };
 
           deviceId = await getOrCreateDeviceId();
-          const canUseAlternateModel = await hasPaidProAccess().catch(() => false);
+          auditProEnabled = await hasPaidProAccess().catch(() => false);
+          const canUseAlternateModel = auditProEnabled;
 
           try {
             const primaryResult = await executeAuditRequest(aiModel);
@@ -828,6 +854,11 @@ export function AuditProvider({ children }: AuditProviderProps) {
             }
           ) as ParsedAudit;
         }
+        const { attachMissedRewardsToParsedAudit, getAuditMissedRewardsSection } = await loadAuditMissedRewardsHelpers();
+        parsed = attachMissedRewardsToParsedAudit(parsed as unknown as Record<string, unknown>, rewardDecisionContext?.missedRewards, {
+          proEnabled: auditProEnabled,
+        }) as unknown as ParsedAudit;
+        trackMissedRewardsAuditSection(parsed, auditProEnabled, testMode, getAuditMissedRewardsSection);
         const previousComparableAudit = history.find((audit) => {
           if (!audit?.ts || audit.isTest) return false;
           const ageMs = Date.now() - Date.parse(audit.ts);
@@ -937,7 +968,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           // Fire App Store rating prompt after 3rd real audit (ratePrompt handles cooldown)
           const realAuditCount = nextHistory.filter((a) => !a.isTest).length;
           if (realAuditCount === 1) {
-            void trackFunnel("first_audit_completed");
+            void import("../funnelAnalytics.js").then(({ trackFunnel }) => trackFunnel("first_audit_completed")).catch(() => false);
           }
           import("../ratePrompt.js")
             .then(({ maybeRequestReview }) => maybeRequestReview(realAuditCount))
@@ -1109,7 +1140,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   pickInvestmentAnchor("crypto", investmentSnapshot?.cryptoValue, "crypto", 0),
                 ].reduce((sum, value) => sum + value, 0);
 
-              const degradedParsed = validateParsedAuditConsistency(
+              let degradedParsed = validateParsedAuditConsistency(
                 buildDegradedParsedAudit({
                   raw,
                   reason: failure.userMessage,
@@ -1137,10 +1168,15 @@ export function AuditProvider({ children }: AuditProviderProps) {
                         asOf: formData?.date || financialConfig?.investmentsAsOfDate || null,
                         gateStatus: null,
                         netWorth: null,
-                      }
+                  }
                     : null,
                 }
               ) as ParsedAudit;
+              const { attachMissedRewardsToParsedAudit, getAuditMissedRewardsSection } = await loadAuditMissedRewardsHelpers();
+              degradedParsed = attachMissedRewardsToParsedAudit(degradedParsed as unknown as Record<string, unknown>, rewardDecisionContext?.missedRewards, {
+                proEnabled: auditProEnabled,
+              }) as unknown as ParsedAudit;
+              trackMissedRewardsAuditSection(degradedParsed, auditProEnabled, testMode, getAuditMissedRewardsSection);
 
               const degradedAudit = normalizeAuditRecordNextAction({
                 date: formData.date,

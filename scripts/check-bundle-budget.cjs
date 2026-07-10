@@ -8,9 +8,9 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 6240, // +active issuer-boost settings bridge, confirmed at 6179 B (2026-07-10)
-  cardPortfolio: 93000, // +card art thumbnails with synthetic fallback, confirmed by perf check (2026-07-08)
-  cardWizard: 100400, // +issuer-boost attribution atop redesigned result surface, merged waves (2026-07-10; prior 100200 result cleanup 2026-07-08)
+  portfolioShell: 6240, // +issuer-boost settings bridge + Wave 2 earn-rate override affordance, merged waves (2026-07-10)
+  cardPortfolio: 93600, // +card art thumbnails + Wave 2 earn-rate override affordance, merged waves (2026-07-10)
+  cardWizard: 100400, // +issuer-boost attribution atop redesigned result surface, merged waves (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
   setupWizard: 45000,
@@ -19,10 +19,10 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 518000, // Ratcheted 2026-07-07 for onboarding v3 intent registry/plan model in boot path (prior 504000 ratchet 2026-06-12 after WS25 boot split).
+  shellBootJs: 519500, // +Wave 2 audit/notification config surfaces, confirmed by local perf check (2026-07-09).
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 86150, // +three inherited card variants and resolver, confirmed at 85998 B (2026-07-10)
+  rewardsCatalog: 86150, // +card variants/resolver + Wave 2 earn-rate override support, merged waves (2026-07-10)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,

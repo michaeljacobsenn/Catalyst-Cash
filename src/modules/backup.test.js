@@ -451,6 +451,56 @@ describe("backup utilities", () => {
   });
 
   describe("buildBackupPayload", () => {
+    it("round-trips renewal identity and spend history through portable backups", async () => {
+      const renewal = {
+        id: "renewal-cloud-plan",
+        name: "Cloud Plan",
+        amount: 20,
+        interval: 1,
+        intervalUnit: "months",
+        startedAt: "2024-03-01",
+        priceHistory: [
+          { amount: 10, effectiveAt: "2024-03-01", source: "manual" },
+          { amount: 20, effectiveAt: "2025-03-01", source: "manual" },
+        ],
+      };
+      dbStore.set("renewals", [renewal]);
+
+      const backup = await buildBackupPayload({ exportedAt: "2026-07-09T12:00:00.000Z" });
+      expect(backup.data.renewals).toEqual([renewal]);
+
+      dbStore.clear();
+      await restoreBackupPayload(backup);
+
+      expect(dbStore.get("renewals")).toEqual([renewal]);
+    });
+
+    it("round-trips local reward-rate overrides through portable backups", async () => {
+      dbStore.set("card-portfolio", [
+        { id: "card-1", institution: "Chase", name: "Chase Freedom Unlimited", rewardRateOverrides: { dining: 4.5 } },
+      ]);
+
+      const backup = await buildBackupPayload({ exportedAt: "2026-07-09T12:00:00.000Z" });
+
+      expect(backup.data["card-portfolio"]).toEqual([
+        expect.objectContaining({ id: "card-1", rewardRateOverrides: { dining: 4.5 } }),
+      ]);
+
+      dbStore.clear();
+      await importBackup(
+        {
+          name: "CatalystCash_Backup_2026-07-09.json",
+          type: "application/json",
+          __text: JSON.stringify(backup),
+        },
+        vi.fn()
+      );
+
+      expect(dbStore.get("card-portfolio")).toEqual([
+        expect.objectContaining({ id: "card-1", rewardRateOverrides: { dining: 4.5 } }),
+      ]);
+    });
+
     it("reuses the shared backup payload builder and excludes transient QA flags", async () => {
       dbStore.set("financial-config", { income: 1000 });
       dbStore.set("full-profile-qa-seed-active", true);
@@ -1217,12 +1267,26 @@ describe("backup utilities", () => {
       const result = sanitizeBackupPortfolioData({
         cards: [{ id: "demo-everyday-momentum-card-1" }, { id: "live-card-1" }],
         bankAccounts: [{ id: "demo-chk-1" }, { id: "bank-1" }],
-        renewals: [{ id: "demo-everyday-momentum-ren-1", chargedTo: "Checking" }, { id: "ren-1", chargedTo: "Checking" }],
+        renewals: [
+          { id: "demo-everyday-momentum-ren-1", chargedTo: "Checking" },
+          {
+            id: "ren-1",
+            chargedTo: "Checking",
+            startedAt: "2024-03-01",
+            priceHistory: [{ amount: 10, effectiveAt: "2024-03-01", source: "manual" }],
+          },
+        ],
       });
 
       expect(result.cards).toEqual([{ id: "live-card-1" }]);
       expect(result.bankAccounts).toEqual([{ id: "bank-1" }]);
-      expect(result.renewals).toEqual([{ id: "ren-1", chargedTo: "Checking", chargedToType: "checking" }]);
+      expect(result.renewals).toEqual([{
+        id: "ren-1",
+        chargedTo: "Checking",
+        chargedToType: "checking",
+        startedAt: "2024-03-01",
+        priceHistory: [{ amount: 10, effectiveAt: "2024-03-01", source: "manual" }],
+      }]);
     });
   });
 });

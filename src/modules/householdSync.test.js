@@ -149,6 +149,27 @@ describe("mergeHouseholdState", () => {
     expect(dbStore.has("household-last-conflict")).toBe(false);
   });
 
+  it("round-trips renewal identity and spend-history fields through household sync", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+    const renewal = {
+      id: "renewal-cloud-plan",
+      name: "Cloud Plan",
+      amount: 20,
+      interval: 1,
+      intervalUnit: "months",
+      startedAt: "2024-03-01",
+      priceHistory: [{ amount: 10, effectiveAt: "2024-03-01", source: "manual" }],
+    };
+
+    await mergeHouseholdState(
+      { data: { renewals: [renewal] }, timestamp: 200 },
+      2
+    );
+
+    expect(dbStore.get("renewals")).toEqual([renewal]);
+  });
+
   it("does not restore tombstoned Plaid portfolio records from household sync", async () => {
     dbStore.set("household-last-sync-ts", 100);
     dbStore.set("household-sync-version", 1);
@@ -206,6 +227,29 @@ describe("mergeHouseholdState", () => {
       nonCardDebts: [{ id: "manual_debt", name: "Manual Personal Loan", balance: 2500 }],
     });
     expect(dbStore.has("plaid-connections-sanitized")).toBe(false);
+  });
+
+  it("merges local reward-rate overrides through household card portfolios", async () => {
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+    dbStore.set("card-portfolio", []);
+
+    const result = await mergeHouseholdState(
+      {
+        data: {
+          "card-portfolio": [
+            { id: "card-1", name: "Chase Freedom Unlimited", rewardRateOverrides: { dining: 4.5 } },
+          ],
+        },
+        timestamp: 200,
+      },
+      2
+    );
+
+    expect(result).toMatchObject({ merged: true, conflict: true, overwrittenKeys: ["card-portfolio"] });
+    expect(dbStore.get("card-portfolio")).toEqual([
+      expect.objectContaining({ id: "card-1", rewardRateOverrides: { dining: 4.5 } }),
+    ]);
   });
 
   it("does not merge security-sensitive keys from household sync", async () => {

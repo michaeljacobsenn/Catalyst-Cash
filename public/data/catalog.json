@@ -9398,6 +9398,17 @@
       "accent": "#D0D0D0",
       "source": "https://x1creditcard.com/",
       "sourcedAt": "2026-07-10"
+    },
+    "U.S. Bank Altitude Reserve Visa Infinite Card": {
+      "slug": "us-bank-altitude-reserve-visa-infinite-card",
+      "path": "/img/card-art/us-bank-altitude-reserve-visa-infinite-card.ecfad4875071.webp",
+      "retinaPath": "/img/card-art/us-bank-altitude-reserve-visa-infinite-card.ecfad4875071@2x.webp",
+      "bundled": false,
+      "aspect": 0.629,
+      "orientation": "portrait",
+      "accent": "#76777B",
+      "source": "https://rewards.usbank.com/benefits/card/AltitudeReserveBenefits",
+      "sourcedAt": "2026-07-09"
     }
   }
 }

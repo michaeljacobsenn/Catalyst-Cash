@@ -23,10 +23,17 @@ vi.mock("./funnelAnalytics.js", () => ({
 
 import {
   SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY,
+  endSubscriptionSavingsOutcome,
+  endSubscriptionSavingsOutcomeForRenewal,
+  getStableRenewalSavingsId,
   loadExplicitSavingsOutcomeProvider,
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
 } from "./subscriptionSavingsOutcomes";
+import { reanchorRenewal } from "./renewalSchedule";
+import { buildNewRenewal } from "./tabs/renewals/helpers";
+import { sumConfirmedAnnualSavingsCents } from "./tabs/renewals/savingsModel";
+import { buildValueProof } from "./valueProof/model";
 
 describe("subscription savings outcomes", () => {
   beforeEach(() => {
@@ -43,6 +50,7 @@ describe("subscription savings outcomes", () => {
       beforeCents: 18000,
       afterCents: 0,
       ts: "2026-06-11T12:00:00Z",
+      label: "Streaming Plus",
     });
 
     expect(dbMock.set).toHaveBeenCalledWith(SUBSCRIPTION_SAVINGS_OUTCOMES_STORAGE_KEY, [
@@ -51,6 +59,7 @@ describe("subscription savings outcomes", () => {
         renewalId: "streaming-plus",
         beforeCents: 18000,
         afterCents: 0,
+        label: "Streaming Plus",
       }),
     ]);
     expect(await loadSubscriptionSavingsOutcomes()).toEqual([
@@ -84,5 +93,78 @@ describe("subscription savings outcomes", () => {
     expect(dbMock.set).not.toHaveBeenCalled();
     expect(telemetryMock.trackPotentialOpportunityRealized).not.toHaveBeenCalled();
     expect(await loadSubscriptionSavingsOutcomes()).toEqual([]);
+  });
+
+  it("ends a real-created cancellation on restore and removes it from both savings surfaces", async () => {
+    const created = buildNewRenewal({
+      name: "Google AI",
+      amount: "21.76",
+      interval: 1,
+      intervalUnit: "months",
+      source: "",
+      chargedToId: "",
+      chargedToType: "",
+      category: "subs",
+      nextDue: "2026-03-12",
+      startedAt: "",
+      introPrice: "",
+      introEndsAt: "",
+      introCycles: "",
+      freeTrial: false,
+    }, "Checking");
+    expect(created.id).toMatch(/^renewal-/);
+
+    await recordSubscriptionSavingsOutcome({
+      kind: "cancelled",
+      renewalId: getStableRenewalSavingsId(created),
+      beforeCents: 26112,
+      afterCents: 0,
+      ts: "2026-07-09T12:00:00Z",
+      label: created.name,
+    });
+    const restored = reanchorRenewal(
+      { ...created, status: "cancelled", isCancelled: true, cancelledAt: "2026-07-09" },
+      "2026-07-09"
+    );
+    const outcomes = await endSubscriptionSavingsOutcomeForRenewal(restored, "2026-07-09T12:05:00Z");
+    const valueProof = buildValueProof({
+      period: "all_time",
+      referenceDate: "2026-07-09T18:00:00Z",
+      trackedRenewals: [restored],
+      explicitSavingsOutcomes: outcomes,
+    });
+
+    expect(outcomes[0]).toMatchObject({ endedAt: Date.parse("2026-07-09T12:05:00Z") });
+    expect(valueProof.foundLines).toEqual([]);
+    expect(sumConfirmedAnnualSavingsCents(outcomes)).toBe(0);
+  });
+
+  it("ends outcomes by stable renewal id without removing the historical record", async () => {
+    const renewalId = getStableRenewalSavingsId({
+      name: "Streaming Plus",
+      amount: 15,
+      interval: 1,
+      intervalUnit: "months",
+      nextDue: "2026-06-15",
+    });
+    expect(renewalId).toBe("renewal-streaming-plus-1500-1-months");
+    await recordSubscriptionSavingsOutcome({
+      kind: "cancelled",
+      renewalId,
+      beforeCents: 18000,
+      afterCents: 0,
+      ts: "2026-06-11T12:00:00Z",
+      label: "Streaming Plus",
+    });
+
+    await endSubscriptionSavingsOutcome(renewalId, "2026-07-12T12:00:00Z");
+
+    expect(await loadSubscriptionSavingsOutcomes()).toEqual([
+      expect.objectContaining({
+        renewalId,
+        label: "Streaming Plus",
+        endedAt: Date.parse("2026-07-12T12:00:00Z"),
+      }),
+    ]);
   });
 });

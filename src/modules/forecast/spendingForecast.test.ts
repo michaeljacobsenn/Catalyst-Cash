@@ -117,4 +117,51 @@ describe("computeSpendingForecast", () => {
     expect(forecast.linesById.groceries.upcomingRecurring).toBe(100);
     expect(forecast.recurringItemCount).toBe(4);
   });
+
+  it("excludes paused renewals until the resume date", () => {
+    const beforeResume = computeSpendingForecast({
+      lines: budgetLines,
+      transactions: [],
+      renewals: [renewal({ id: "paused", name: "Streaming", status: "paused", pausedUntil: "2026-04-05", nextActiveRenewalDate: "2026-04-05", nextDue: "2026-03-20" })],
+      payFrequency: "monthly",
+      asOfDate: "2026-03-10",
+    });
+    const resumeMonth = computeSpendingForecast({
+      lines: budgetLines,
+      transactions: [],
+      renewals: [renewal({ id: "paused", name: "Streaming", status: "paused", pausedUntil: "2026-04-05", nextActiveRenewalDate: "2026-04-05", nextDue: "2026-03-20" })],
+      payFrequency: "monthly",
+      asOfDate: "2026-04-01",
+    });
+
+    expect(beforeResume.recurringItemCount).toBe(0);
+    expect(beforeResume.linesById.streaming.upcomingRecurring).toBe(0);
+    expect(resumeMonth.recurringItemCount).toBe(1);
+    expect(resumeMonth.linesById.streaming.upcomingRecurring).toBe(18);
+  });
+
+  it("uses intro pricing until the step-up date inside projections", () => {
+    const forecast = computeSpendingForecast({
+      lines: budgetLines,
+      transactions: [],
+      renewals: [
+        renewal({
+          id: "weekly-trial",
+          name: "Groceries",
+          amount: 25,
+          category: "essentials",
+          interval: 1,
+          intervalUnit: "weeks",
+          nextDue: "2026-03-10",
+          introPrice: 5,
+          introEndsAt: "2026-03-24",
+        }),
+      ],
+      payFrequency: "monthly",
+      asOfDate: "2026-03-10",
+    });
+
+    expect(forecast.recurringItemCount).toBe(4);
+    expect(forecast.linesById.groceries.upcomingRecurring).toBe(60);
+  });
 });

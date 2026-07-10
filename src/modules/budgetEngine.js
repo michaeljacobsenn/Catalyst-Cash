@@ -1,4 +1,5 @@
 import { BUDGET_BUCKET_CONFIG } from "./budgetBuckets.js";
+import { getRenewalEffectiveAmount, isRenewalPaused } from "./renewalSchedule.js";
 
 /** @param {import("../../types/index.js").PayFrequency} freq */
 export function paychecksPerMonth(freq) {
@@ -318,7 +319,9 @@ function normalizeRenewalIntervalUnit(value) {
 }
 
 function estimateMonthlyRenewalAmount(item) {
-  const amount = Math.max(0, Number(item?.amount) || 0);
+  const today = new Date().toISOString().slice(0, 10);
+  if (isRenewalPaused(item, today)) return 0;
+  const amount = getRenewalEffectiveAmount(item, item?.nextDue || today);
   const interval = Math.max(1, Number.parseInt(item?.interval, 10) || 1);
   const unit = normalizeRenewalIntervalUnit(item?.intervalUnit);
   if (amount <= 0 || unit === "one-time") return 0;

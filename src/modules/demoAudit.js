@@ -1,4 +1,5 @@
 import { applyAuditHistoryRetention } from "./auditPersistence.js";
+import { attachMissedRewardsToParsedAudit } from "./auditMissedRewards.js";
 import { buildDemoPlanBaseline } from "./demoPlanBaseline.js";
 import { buildDemoScenario, getDefaultDemoScenarioId } from "./demoScenario.js";
 import { generateStrategy } from "./engine.js";
@@ -56,6 +57,74 @@ function buildValidationOptions({ form, renewals, cards, financialConfig, comput
     financialConfig,
     computedStrategy,
     personalRules,
+  };
+}
+
+function shiftDateKey(date, days) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next.toISOString().slice(0, 10);
+}
+
+function buildDemoMissedRewards({ scenario, cards }) {
+  const firstCard = cards.find((card) => !card.isCancelled) || cards[0] || {};
+  const secondCard = cards.find((card) => card.id !== firstCard.id && !card.isCancelled) || firstCard;
+  const diningSpend = Number(scenario?.budgetActuals?.Dining || 0) || 86;
+  const groceriesSpend = Number(scenario?.budgetActuals?.Groceries || 0) || 142;
+  const shoppingSpend = Number(scenario?.budgetActuals?.Shopping || 0) || 64;
+  const details = [
+    {
+      id: "demo-missed-dining",
+      date: shiftDateKey(scenario.today, -4),
+      merchantName: "Riverside Cafe",
+      amount: Math.round(diningSpend * 100) / 100,
+      usedCard: secondCard?.nickname || secondCard?.name || "Everyday card",
+      actualRewardValue: Math.round(diningSpend * 0.01 * 100) / 100,
+      optimalCard: firstCard?.nickname || firstCard?.name || "Dining rewards card",
+      optimalRewardValue: Math.round(diningSpend * 0.04 * 100) / 100,
+      delta: Math.round(diningSpend * 0.03 * 100) / 100,
+      reasoning: "Dining spend could have used the higher restaurant category rate.",
+    },
+    {
+      id: "demo-missed-grocery",
+      date: shiftDateKey(scenario.today, -11),
+      merchantName: "Neighborhood Market",
+      amount: Math.round(groceriesSpend * 100) / 100,
+      usedCard: secondCard?.nickname || secondCard?.name || "Everyday card",
+      actualRewardValue: Math.round(groceriesSpend * 0.01 * 100) / 100,
+      optimalCard: firstCard?.nickname || firstCard?.name || "Grocery rewards card",
+      optimalRewardValue: Math.round(groceriesSpend * 0.03 * 100) / 100,
+      delta: Math.round(groceriesSpend * 0.02 * 100) / 100,
+      reasoning: "Grocery spend was eligible for a stronger category rate.",
+    },
+    {
+      id: "demo-missed-shopping",
+      date: shiftDateKey(scenario.today, -19),
+      merchantName: "Online Store",
+      amount: Math.round(shoppingSpend * 100) / 100,
+      usedCard: secondCard?.nickname || secondCard?.name || "Everyday card",
+      actualRewardValue: Math.round(shoppingSpend * 0.01 * 100) / 100,
+      optimalCard: firstCard?.nickname || firstCard?.name || "Online rewards card",
+      optimalRewardValue: Math.round(shoppingSpend * 0.025 * 100) / 100,
+      delta: Math.round(shoppingSpend * 0.015 * 100) / 100,
+      reasoning: "Online shopping could have used the better online category rate.",
+    },
+  ].filter((item) => item.delta > 0);
+  const totalMissedValue = Math.round(details.reduce((sum, item) => sum + item.delta, 0) * 100) / 100;
+
+  return {
+    lookbackDays: 90,
+    totalMissedValue,
+    totalTransactionsEvaluated: 18,
+    missedTransactionCount: details.length,
+    reviewMerchantCount: details.length,
+    topReviewMerchants: details.map((item) => ({
+      merchantName: item.merchantName,
+      totalDelta: item.delta,
+      txnCount: 1,
+    })),
+    monthlyTotals: [{ month: scenario.todayStr.slice(0, 7), missedValue: totalMissedValue }],
+    details,
   };
 }
 
@@ -478,7 +547,8 @@ export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scena
     })
   );
 
-  const parsed = validateParsedAuditConsistency(
+  const demoMissedRewards = buildDemoMissedRewards({ scenario, cards: demoCards });
+  let parsed = validateParsedAuditConsistency(
     parseAudit(raw),
     buildValidationOptions({
       form: scenario.form,
@@ -492,6 +562,7 @@ export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scena
       personalRules: scenario.personalRules,
     })
   );
+  parsed = attachMissedRewardsToParsedAudit(parsed, demoMissedRewards, { proEnabled: true });
 
   const demoPortfolio = { bankAccounts: demoBankAccounts, cards: demoCards, renewals: demoRenewals };
 

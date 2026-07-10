@@ -1,6 +1,7 @@
 import { APP_VERSION } from "./constants.js";
 import { log } from "./logger.js";
 import { extractDashboardMetrics } from "./auditExportMetrics.js";
+import { getAuditMissedRewardsExportItems } from "./auditMissedRewards.js";
 import { nativeExport } from "./nativeExport.js";
 import { summarizeNextActionForExport } from "./utils/auditModel.js";
 
@@ -78,6 +79,7 @@ function buildSingleAuditCsv(audit) {
   pushAuditExportRow(rows, "Review Summary", "Watch Items", parsed?.alertsCard || []);
   pushAuditExportRow(rows, "Review Summary", "Weekly Moves", parsed?.weeklyMoves || []);
   pushAuditExportRow(rows, "Review Summary", "Risk Flags", parsed?.structured?.riskFlags || parsed?.degraded?.riskFlags || []);
+  pushAuditExportRow(rows, "Rewards", "Missed Rewards", getAuditMissedRewardsExportItems(parsed));
   pushAuditExportRow(
     rows,
     "Review Summary",
