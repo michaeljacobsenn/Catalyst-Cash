@@ -288,7 +288,7 @@ export function BestCardResultSurface({
               display: "grid",
               gridTemplateColumns: isNarrowPhone ? "132px minmax(0, 1fr)" : "164px minmax(0, 210px)",
               alignItems: "center",
-              justifyContent: "start",
+              justifyContent: "center",
               columnGap: isNarrowPhone ? 16 : 28,
             }}
           >

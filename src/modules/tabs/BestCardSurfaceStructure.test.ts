@@ -84,7 +84,7 @@ describe("Best Card surface structure", () => {
 
     expect(pairStart).toBeGreaterThanOrEqual(0);
     expect(pairSource.indexOf("<BestCardFace")).toBeLessThan(pairSource.indexOf("<HeroMetric"));
-    expect(pairSource).toContain('justifyContent: "start"');
+    expect(pairSource).toContain('justifyContent: "center"');
     expect(pairSource).toContain("columnGap: isNarrowPhone ? 16 : 28");
     expect(pairSource).toContain('"164px minmax(0, 210px)"');
   });
