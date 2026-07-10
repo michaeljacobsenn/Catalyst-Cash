@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getISOWeekNum, getISOWeek, computeStreak } from "./dateHelpers.js";
+import { getISOWeekNum, getISOWeek, computeStreak, localIsoDate } from "./dateHelpers.js";
 
 describe("getISOWeekNum", () => {
   it("returns week 1 for Jan 1 of a year starting on Thursday", () => {
@@ -82,5 +82,17 @@ describe("computeStreak", () => {
     ];
     const streak = computeStreak(audits);
     expect(streak).toBeLessThanOrEqual(2); // Gap should break the streak
+  });
+});
+
+describe("localIsoDate", () => {
+  it("formats the local calendar day, not the UTC day", () => {
+    // 11:30 PM local on July 9 - west-of-UTC zones have already crossed
+    // UTC midnight, so a toISOString()-based implementation returns 07-10.
+    expect(localIsoDate(new Date(2026, 6, 9, 23, 30))).toBe("2026-07-09");
+  });
+
+  it("pads single-digit months and days", () => {
+    expect(localIsoDate(new Date(2026, 0, 5, 12, 0))).toBe("2026-01-05");
   });
 });

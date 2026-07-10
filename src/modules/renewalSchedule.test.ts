@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildPausedRenewal,
@@ -268,5 +268,22 @@ describe("renewal schedule rollover", () => {
       { amount: 12, effectiveAt: "2026-07-01", source: "intro_step_up" },
     ]);
     expect(rolloverRenewalForToday(steppedUp, "2026-07-03").renewal.priceHistory).toEqual(steppedUp.priceHistory);
+  });
+});
+
+describe("today resolution at the UTC date boundary", () => {
+  it("falls back to the local calendar day, not the UTC day", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 11:30 PM Eastern on 2026-07-09 - already 2026-07-10 in UTC.
+    vi.setSystemTime(new Date("2026-07-10T03:30:00Z"));
+    try {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const localToday = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const renewal = { id: "r1", name: "Sub", amount: 10, interval: 1, intervalUnit: "months", nextDue: "2026-06-01" };
+      expect(reanchorRenewal(renewal as never, "").nextDue).toBe(localToday);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

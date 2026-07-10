@@ -1,4 +1,5 @@
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
+import { localIsoDate } from "../../dateHelpers.js";
 import type { Renewal } from "../../../types/index.js";
 import {
   addRenewalInterval,
@@ -113,7 +114,7 @@ function amountForCycle(renewal: Renewal, date: string, history: ReturnType<type
 export function calculateRenewalLifetimeSpend(
   renewal: Renewal,
   transactions: RenewalLedgerTransaction[] = [],
-  referenceDate: string = new Date().toISOString().slice(0, 10)
+  referenceDate: string = localIsoDate()
 ): RenewalLifetimeSpend | null {
   const referenceKey = normalizeIsoDate(referenceDate);
   if (!referenceKey) return null;

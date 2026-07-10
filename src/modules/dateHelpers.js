@@ -56,3 +56,16 @@ export function computeStreak(history) {
 
   return streak;
 }
+
+/**
+ * Format a date as its LOCAL calendar day (YYYY-MM-DD).
+ * new Date().toISOString() yields the UTC day, which for US users is
+ * tomorrow every evening after UTC midnight - anything representing
+ * "today" in the UI must use the local day.
+ * @param {Date} [date] - Date to format. Defaults to now.
+ * @returns {string} Local calendar date as YYYY-MM-DD
+ */
+export function localIsoDate(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

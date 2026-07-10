@@ -1,6 +1,7 @@
 import type { Renewal } from "../../../types/index.js";
 
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
+import { localIsoDate } from "../../dateHelpers.js";
 import { getRenewalEffectiveAmount, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, toGroupedRenewalItem } from "./helpers";
 
 export interface RenewalDraftState {
@@ -104,7 +105,7 @@ const RENEWAL_CATEGORY_ORDER = [
 ] as const;
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 function intervalToMonths(interval?: number, unit?: string) {

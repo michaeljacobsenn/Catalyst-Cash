@@ -1,4 +1,5 @@
 import { formatInterval } from "../../constants.js";
+import { localIsoDate } from "../../dateHelpers.js";
 import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
 export {
   appendRenewalPriceHistoryOnEdit,
@@ -84,7 +85,7 @@ export function buildRenewalDraft(base: Renewal, patch, fallbackName?: string): 
   next = setRenewalOptional(next, "nextDue", patch.nextDue, { allowClear: true });
   next = setRenewalOptional(next, "category", patch.category, { allowClear: true });
   next = applyRenewalScheduleExtras(next, patch);
-  return appendRenewalPriceHistoryOnEdit(base, next, new Date().toISOString().slice(0, 10));
+  return appendRenewalPriceHistoryOnEdit(base, next, localIsoDate());
 }
 
 export function buildNewRenewal(form, chargedToLabel: string): Renewal {

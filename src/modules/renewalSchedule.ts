@@ -1,5 +1,6 @@
 import type { Renewal } from "../types/index.js";
 
+import { localIsoDate } from "./dateHelpers.js";
 import { advanceExpiredDate } from "./utils/formatting.js";
 
 export function normalizeRenewalIntervalUnit(unit?: string): "days" | "weeks" | "months" | "years" | "one-time" {
@@ -51,7 +52,7 @@ export function addRenewalInterval(date: string, interval?: number, unit?: strin
 }
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 export function isRenewalSkipped(renewal: Renewal, today?: string): boolean {
@@ -69,7 +70,7 @@ export function isRenewalPaused(renewal: Renewal, today?: string): boolean {
 }
 
 export function buildSkippedRenewal(renewal: Renewal, skipDate: string): Renewal {
-  const skipKey = normalizeIsoDate(skipDate) || new Date().toISOString().slice(0, 10);
+  const skipKey = normalizeIsoDate(skipDate) || todayIsoDate();
   const originalRenewalDate = normalizeIsoDate(renewal.nextDue) || skipKey;
   const nextActiveRenewalDate = addRenewalInterval(originalRenewalDate, renewal.interval, renewal.intervalUnit) || originalRenewalDate;
   return {
