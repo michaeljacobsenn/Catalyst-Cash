@@ -22,13 +22,15 @@ vi.mock("../utils.js", () => ({
 }));
 
 import {
+  buildDemoLedgerTransactions,
+  shouldUseDemoLedger,
+} from "./TransactionFeed.js";
+import {
   LEDGER_PREVIEW_TELEMETRY_KEY,
   bucketLedgerCachedAge,
   bucketLedgerTransactionCount,
-  buildDemoLedgerTransactions,
-  shouldUseDemoLedger,
   trackLedgerPreviewOpened,
-} from "./TransactionFeed.js";
+} from "./transactionFeed/ledgerPreviewTelemetry.js";
 import { trackLedgerPreviewUpgrade } from "./ProPaywall.js";
 import { buildPreDemoFinancialConfigRestoreAction } from "../demoReset.js";
 import { buildDemoTransactions } from "../demoScenario.js";

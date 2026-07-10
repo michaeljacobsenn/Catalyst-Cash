@@ -7,6 +7,7 @@ import type { PointerEvent, TouchEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../constants.js";
+import { LEDGER_PREVIEW_TELEMETRY_KEY } from "./transactionFeed/ledgerPreviewTelemetry.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { type ExperimentArm, getExperimentArm } from "../experiments.js";
 import { Check, Shield, Sparkles } from "../icons.js";
@@ -34,7 +35,6 @@ import { useValueProof } from "../valueProof/useValueProof.js";
 const loadRevenueCat = () => import("../revenuecat.js");
 import { trackFunnel, trackPaywallView, trackPlaidTelemetry } from "../funnelAnalytics.js";
 
-const LEDGER_PREVIEW_TELEMETRY_KEY = "plaid-ledger-preview-telemetry";
 
 interface ProPaywallProps {
   onClose: () => void;

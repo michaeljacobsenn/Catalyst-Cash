@@ -15,9 +15,13 @@ const THRESHOLDS = {
   // biometric unlock, and renewals feature growth. Keep maxFilesOver1500 fixed.
   // Ratchet updated 2026-07-01 for approved round-2/finalization growth in
   // ProPaywall, value proof, Plaid link attempts, and expanded worker tests.
-  maxFilesOver500: 123,
-  maxFilesOver800: 60,
-  maxFilesOver1000: 41,
+  // Ratchet updated 2026-07-10 for the merged competitive waves 1-6 (each
+  // wave passed alone; the union grew appConfig, valueProof, funnelAnalytics,
+  // ota, CreditCardsSection, and RenewalsTab tests). maxFilesOver1500 stays
+  // fixed - ledger preview telemetry was extracted from TransactionFeed.
+  maxFilesOver500: 129,
+  maxFilesOver800: 62,
+  maxFilesOver1000: 43,
   maxFilesOver1500: 15,
   // Corrected 2026-06-18: this now counts TypeScript `any` syntax only, not
   // prose in JSX text, string literals, or comments.
