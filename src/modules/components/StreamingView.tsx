@@ -198,6 +198,7 @@ export default function StreamingView({
               aria-label="Cancel audit"
               style={{
                 height: 38,
+                minHeight: 38,
                 padding: "0 14px",
                 borderRadius: 13,
                 border: `1px solid ${showCancelProminent ? `${T.status.amber}55` : T.border.default}`,

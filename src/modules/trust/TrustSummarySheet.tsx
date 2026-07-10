@@ -128,7 +128,9 @@ export default function TrustSummarySheet({ surface = "settings", compact = fals
               onClick={() => setOpen(false)}
               style={{
                 width: 32,
+                minWidth: 32,
                 height: 32,
+                minHeight: 32,
                 borderRadius: T.radius.sm,
                 border: `1px solid ${T.border.subtle}`,
                 background: T.bg.card,

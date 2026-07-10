@@ -138,7 +138,9 @@ export function AiConsentModal({ open, onCancel, onConfirm }: ConsentModalProps)
               aria-label="Close AI Data Consent"
               style={{
                 width: 34,
+                minWidth: 34,
                 height: 34,
+                minHeight: 34,
                 borderRadius: 12,
                 border: `1px solid ${T.border.subtle}`,
                 background: "rgba(255,255,255,0.02)",

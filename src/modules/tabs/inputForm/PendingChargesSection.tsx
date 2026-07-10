@@ -251,7 +251,9 @@ export function PendingChargesSection({
               onClick={() => onRemoveCharge(index)}
               style={{
                 width: 28,
+                minWidth: 28,
                 height: 28,
+                minHeight: 28,
                 borderRadius: 0,
                 border: "none",
                 background: "transparent",

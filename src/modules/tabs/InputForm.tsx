@@ -337,7 +337,9 @@ function AuditContextItemsSection({
                 }}
                 style={{
                   width: 34,
+                  minWidth: 34,
                   height: 34,
+                  minHeight: 34,
                   borderRadius: 0,
                   border: "none",
                   background: "transparent",
@@ -1792,7 +1794,9 @@ export default function InputForm({
                       }}
                       style={{
                         width: 40,
+                        minWidth: 40,
                         height: 40,
+                        minHeight: 40,
                         borderRadius: T.radius.md,
                         border: `1.5px solid ${T.border.default}`,
                         background: T.bg.elevated,

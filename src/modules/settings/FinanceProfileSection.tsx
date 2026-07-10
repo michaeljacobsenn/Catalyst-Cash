@@ -717,6 +717,7 @@ export function FinanceProfileSection({
             style={{
               width: 48,
               height: 28,
+              minHeight: 28,
               borderRadius: 999,
               border: "none",
               background: planCardVisible ? T.accent.primary : T.border.strong,

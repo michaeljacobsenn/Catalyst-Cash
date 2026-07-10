@@ -57,6 +57,13 @@ describe("RecentMerchantChips", () => {
     expect(merchantLabel?.style.textOverflow).toBe("ellipsis");
     expect(merchantLabel?.style.whiteSpace).toBe("nowrap");
     expect(merchantLabel?.textContent).toBe("The Stone House Clove Road");
+    // Explicit min sizing beats the global 44px button floor, which otherwise
+    // inflates the compact remove control and stretches the chip row.
+    const removeButton = container?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove The Stone House Clove Road from recent searches"]',
+    );
+    expect(removeButton?.style.minWidth).toBe("22px");
+    expect(removeButton?.style.minHeight).toBe("34px");
 
     act(() => {
       container?.querySelector<HTMLButtonElement>('[data-best-card-clear-recents="true"]')?.click();

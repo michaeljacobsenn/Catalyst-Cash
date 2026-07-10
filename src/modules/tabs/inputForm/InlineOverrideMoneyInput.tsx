@@ -75,7 +75,9 @@ export function InlineOverrideMoneyInput({
             aria-label={`Reset ${label} to live value`}
             style={{
               width: 24,
+              minWidth: 24,
               height: 24,
+              minHeight: 24,
               borderRadius: 0,
               border: "none",
               background: "transparent",
@@ -143,7 +145,9 @@ export function InlineOverrideMoneyInput({
           aria-label={`Reset ${label} to live value`}
           style={{
             width: 24,
+            minWidth: 24,
             height: 30,
+            minHeight: 30,
             borderRadius: 0,
             border: "none",
             background: "transparent",

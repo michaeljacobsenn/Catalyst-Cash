@@ -190,7 +190,9 @@ const Toast: FC<ToastProps> = ({ toast, onRemove }) => {
         onClick={onRemove}
         style={{
           width: 24,
+          minWidth: 24,
           height: 24,
+          minHeight: 24,
           borderRadius: 6,
           border: "none",
           background: "transparent",

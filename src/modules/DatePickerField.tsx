@@ -195,6 +195,7 @@ export default function DatePickerField({
                 onClick={() => pickDate(date)}
                 style={{
                   height: 38,
+                  minHeight: 38,
                   borderRadius: 12,
                   border: `1px solid ${selected ? T.accent.primary : today ? `${T.accent.primary}44` : "transparent"}`,
                   background: selected ? T.accent.primary : today ? `${T.accent.primary}14` : "transparent",
@@ -268,7 +269,9 @@ export default function DatePickerField({
 
 const calendarNavButtonStyle: CSSProperties = {
   width: 32,
+  minWidth: 32,
   height: 32,
+  minHeight: 32,
   borderRadius: 10,
   border: `1px solid ${T.border.subtle}`,
   background: T.bg.surface,

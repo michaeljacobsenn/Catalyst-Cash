@@ -148,6 +148,7 @@ function IconActionButton({
       onMouseLeave={() => setHovered(false)}
       style={{
         width: 32,
+        minWidth: 32,
         height: 32,
         minHeight: 32,
         padding: 0,

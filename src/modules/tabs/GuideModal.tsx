@@ -283,7 +283,9 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
               onMouseDown={(event) => event.stopPropagation()}
               style={{
                 width: compactGuideHeader ? 36 : 40,
+                minWidth: compactGuideHeader ? 36 : 40,
                 height: compactGuideHeader ? 36 : 40,
+                minHeight: compactGuideHeader ? 36 : 40,
                 borderRadius: 999,
                 border: "none",
                 background: "transparent",

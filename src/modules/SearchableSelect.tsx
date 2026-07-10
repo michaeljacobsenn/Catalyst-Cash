@@ -434,7 +434,9 @@ export default function SearchableSelect({
             onClick={() => setQuery("")}
             style={{
               width: 28,
+              minWidth: 28,
               height: 28,
+              minHeight: 28,
               borderRadius: 999,
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.card,
@@ -603,7 +605,9 @@ export default function SearchableSelect({
                   onClick={close}
                   style={{
                     width: 42,
+                    minWidth: 42,
                     height: 42,
+                    minHeight: 42,
                     borderRadius: 14,
                     border: `1px solid ${T.border.default}`,
                     background: T.bg.surface,

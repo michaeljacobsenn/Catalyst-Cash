@@ -749,7 +749,9 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 className="hover-btn"
                 style={{
                   width: 32,
+                  minWidth: 32,
                   height: 32,
+                  minHeight: 32,
                   borderRadius: 0,
                   background: "transparent",
                   border: "none",
@@ -772,7 +774,9 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
                 className="hover-btn"
                 style={{
                   width: 32,
+                  minWidth: 32,
                   height: 32,
+                  minHeight: 32,
                   borderRadius: 0,
                   background: "transparent",
                   border: "none",

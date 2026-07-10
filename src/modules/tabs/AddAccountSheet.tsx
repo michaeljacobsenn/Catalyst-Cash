@@ -205,7 +205,9 @@ export default function AddAccountSheet({
               onClick={() => onSetStep(null)}
               style={{
                 width: 32,
+                minWidth: 32,
                 height: 32,
+                minHeight: 32,
                 borderRadius: 10,
                 border: "none",
                 background: T.bg.card,

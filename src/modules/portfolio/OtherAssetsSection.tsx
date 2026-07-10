@@ -277,6 +277,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
     const inclusionButtonStyle = (color: string, excluded = false) => ({
         height: 20,
         minHeight: 20,
+        maxHeight: 20,
+        minWidth: 56,
         borderRadius: 999,
         border: `1px solid ${excluded ? `${color}38` : `${T.border.subtle}`}`,
         background: excluded ? `${color}12` : `${T.bg.elevated}72`,

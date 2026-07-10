@@ -912,7 +912,9 @@ export default memo(function ResultsView({
           className="hover-btn"
           style={{
             width: 40,
+            minWidth: 40,
             height: 40,
+            minHeight: 40,
             borderRadius: 999,
             border: "none",
             background: "transparent",

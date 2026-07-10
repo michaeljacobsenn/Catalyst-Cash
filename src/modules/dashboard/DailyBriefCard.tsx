@@ -257,7 +257,9 @@ export default function DailyBriefCard({
                   onClick={spendCheckPrompt}
                   style={{
                     width: 40,
+                    minWidth: 40,
                     height: 40,
+                    minHeight: 40,
                     borderRadius: 16,
                     border: `1px solid ${decisionColor}30`,
                     background: `linear-gradient(145deg, ${decisionColor}20, ${decisionColor}0d)`,
@@ -320,6 +322,7 @@ export default function DailyBriefCard({
                     style={{
                       minWidth: compactLayout ? 0 : 42,
                       height: compactLayout ? 38 : 40,
+                      minHeight: compactLayout ? 38 : 40,
                       borderRadius: 15,
                       border: `1px solid ${theme.glassBorder}`,
                       background: theme.chipBg,

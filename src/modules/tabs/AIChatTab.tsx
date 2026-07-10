@@ -1574,7 +1574,9 @@ export default memo(function AIChatTab({
             right: 16,
             zIndex: 10,
             width: 36,
+            minWidth: 36,
             height: 36,
+            minHeight: 36,
             borderRadius: 18,
             background: T.bg.glass,
             backdropFilter: "blur(12px)",
@@ -1803,7 +1805,9 @@ export default memo(function AIChatTab({
                 onMouseOut={e => e.currentTarget.style.transform = "scale(1)"}
                 style={{
                 width: compactEmbedded ? 32 : 34,
+                minWidth: compactEmbedded ? 32 : 34,
                 height: compactEmbedded ? 32 : 34,
+                minHeight: compactEmbedded ? 32 : 34,
                   borderRadius: 8,
                   flexShrink: 0,
                   border: `1px solid ${T.status.red}44`,
@@ -1832,7 +1836,9 @@ export default memo(function AIChatTab({
                 title="Send message"
                 style={{
                   width: compactEmbedded ? 32 : 34,
+                  minWidth: compactEmbedded ? 32 : 34,
                   height: compactEmbedded ? 32 : 34,
+                  minHeight: compactEmbedded ? 32 : 34,
                   borderRadius: 8,
                   flexShrink: 0,
                   border: `1px solid ${input.trim() && online ? `${T.accent.primary}44` : "transparent"}`,

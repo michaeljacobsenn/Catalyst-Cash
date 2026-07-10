@@ -148,6 +148,7 @@ export function TrustCenterSection({
           style={{
             width: 48,
             height: 28,
+            minHeight: 28,
             borderRadius: 999,
             border: "none",
             background: shareUsageAnalytics ? T.accent.primary : T.border.strong,
@@ -203,6 +204,7 @@ export function TrustCenterSection({
           style={{
             width: 48,
             height: 28,
+            minHeight: 28,
             borderRadius: 999,
             border: "none",
             background: remindersEnabled ? T.accent.primary : T.border.strong,

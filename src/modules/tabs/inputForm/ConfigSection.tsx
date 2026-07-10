@@ -459,6 +459,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                     style={{
                       minWidth: 54,
                       height: 32,
+                      minHeight: 32,
                       padding: "0 14px",
                       borderRadius: 0,
                       border: "none",
@@ -554,7 +555,9 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
                   }}
                   style={{
                     width: 42,
+                    minWidth: 42,
                     height: 24,
+                    minHeight: 24,
                     borderRadius: 999,
                     border: `1px solid ${paycheckPlan.enabled ? `${T.accent.primary}80` : T.border.default}`,
                     background: paycheckPlan.enabled ? T.accent.primaryDim : T.bg.card,

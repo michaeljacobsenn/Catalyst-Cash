@@ -129,6 +129,12 @@ describe("OtherAssetsSection row layout", () => {
     expect(assetChipLine?.textContent).toContain("ILLIQUID");
     expect(assetChipLine?.textContent).toContain("Excluded");
     expect(assetChipLine?.textContent).toContain("Include");
+    // The Include/Exclude pill mirrors investmentActionButtonStyle: pinned to
+    // the 20px chip line with a uniform 56px floor instead of the global 44px.
+    const assetInclusion = assetChipLine?.querySelector<HTMLButtonElement>("button");
+    expect(assetInclusion?.style.minHeight).toBe("20px");
+    expect(assetInclusion?.style.maxHeight).toBe("20px");
+    expect(assetInclusion?.style.minWidth).toBe("56px");
     expect((assetChipLine as HTMLElement | null)?.style.marginTop).toBe("0px");
     expect((assetTitleLine?.parentElement as HTMLElement | null)?.style.gap).toBe("0px");
 

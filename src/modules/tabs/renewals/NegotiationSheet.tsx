@@ -120,7 +120,7 @@ export default function NegotiationSheet({
           <button type="button"
             onClick={closeLightly}
             style={{
-              width: 32, height: 32, borderRadius: "50%",
+              width: 32, minWidth: 32, height: 32, minHeight: 32, borderRadius: "50%",
               background: T.bg.elevated, border: `1px solid ${T.border.default}`,
               display: "flex", alignItems: "center", justifyContent: "center",
               cursor: "pointer", color: T.text.dim,

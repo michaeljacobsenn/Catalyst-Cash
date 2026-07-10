@@ -972,6 +972,7 @@ export default function PlaidSection({
                                 style={{
                                   padding: "0 12px",
                                   height: 36,
+                                  minHeight: 36,
                                   borderRadius: T.radius.sm,
                                   border: `1px solid ${T.accent.emerald}35`,
                                   background: `${T.accent.emerald}12`,
@@ -997,6 +998,7 @@ export default function PlaidSection({
                                 style={{
                                   padding: "0 12px",
                                   height: 36,
+                                  minHeight: 36,
                                   borderRadius: T.radius.sm,
                                   border: `1px solid ${T.accent.primary}35`,
                                   background: `${T.accent.primary}14`,
@@ -1023,7 +1025,9 @@ export default function PlaidSection({
                               aria-label={`Disconnect ${conn.institutionName || "bank"}`}
                               style={{
                                 width: 36,
+                                minWidth: 36,
                                 height: 36,
+                                minHeight: 36,
                                 borderRadius: T.radius.sm,
                                 border: "none",
                                 background: T.status.redDim,

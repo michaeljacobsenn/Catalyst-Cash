@@ -134,7 +134,9 @@ export default function RecentMerchantChips({
               onClick={() => onRemove(merchant)}
               style={{
                 width: 22,
+                minWidth: 22,
                 height: 34,
+                minHeight: 34,
                 marginRight: 3,
                 border: "none",
                 borderRadius: 999,

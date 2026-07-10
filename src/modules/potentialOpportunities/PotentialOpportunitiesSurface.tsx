@@ -80,7 +80,9 @@ function DismissedOpportunitiesReview({
             onClick={() => setExpanded(false)}
             style={{
               width: 30,
+              minWidth: 30,
               height: 30,
+              minHeight: 30,
               border: "none",
               background: "transparent",
               color: T.text.dim,

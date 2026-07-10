@@ -218,7 +218,9 @@ export function BestCardResultSurface({
                   onClick={onDismiss}
                   style={{
                     width: 32,
+                    minWidth: 32,
                     height: 32,
+                    minHeight: 32,
                     border: "none",
                     borderTop: `1px solid ${T.border.subtle}`,
                     borderBottom: `1px solid ${T.border.subtle}`,

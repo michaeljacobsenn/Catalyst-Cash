@@ -322,7 +322,9 @@ export function BudgetLineRow({ line, actualSpend, forecast, onUpdate, onDelete,
               aria-label="Save budget amount"
               style={{
                 width: 34,
+                minWidth: 34,
                 height: 34,
+                minHeight: 34,
                 borderRadius: 999,
                 border: "none",
                 background: "transparent",
@@ -378,7 +380,9 @@ export function BudgetLineRow({ line, actualSpend, forecast, onUpdate, onDelete,
           aria-label={`Delete ${displayName}`}
           style={{
             width: 34,
+            minWidth: 34,
             height: 34,
+            minHeight: 34,
             borderRadius: 999,
             border: "none",
             background: "transparent",
