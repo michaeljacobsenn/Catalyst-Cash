@@ -1,5 +1,5 @@
 import type { Card as PortfolioCard } from "../../types/index.js";
-import { resolveCatalogCardKey } from "../rewardsCatalog.js";
+import { getCatalogCardInheritanceKeys } from "../rewardsCatalog.js";
 import bundledManifest from "./manifest.js";
 
 export const CARD_ART_REMOTE_BASE = "https://catalystcash.app";
@@ -101,15 +101,15 @@ export function getActiveCardArtManifest() {
 
 export function getCardArt(card: Pick<PortfolioCard, "name" | "nickname" | "institution"> | string | null | undefined): ResolvedCardArt | null {
   for (const candidate of getCardNameCandidates(card)) {
-    const cardKey = resolveCatalogCardKey(candidate);
-    if (!cardKey) continue;
-    const entry = activeCardArtManifest[cardKey];
-    if (!entry) continue;
-    return {
-      ...entry,
-      cardKey,
-      ...resolveEntrySrc(entry),
-    };
+    for (const cardKey of getCatalogCardInheritanceKeys(candidate)) {
+      const entry = activeCardArtManifest[cardKey];
+      if (!entry) continue;
+      return {
+        ...entry,
+        cardKey,
+        ...resolveEntrySrc(entry),
+      };
+    }
   }
   return null;
 }

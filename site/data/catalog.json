@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-08.2",
-  "generatedAt": "2026-07-08T20:18:39.000Z",
-  "reviewedAt": "2026-07-08T20:18:39.000Z",
+  "version": "2026-07-10.1",
+  "generatedAt": "2026-07-10T16:00:00.000Z",
+  "reviewedAt": "2026-07-10T16:00:00.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -4562,6 +4562,40 @@
         }
       ]
     },
+    "Chase Marriott premium co-brand family": {
+      "abstract": true,
+      "currency": "MARRIOTT_BONVOY",
+      "dining": 3,
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": ["travel"],
+          "merchantBrands": ["marriott"],
+          "merchantTypes": ["hotel"],
+          "directOnly": true,
+          "multiplier": 6
+        },
+        {
+          "categories": ["travel"],
+          "merchantBrands": [],
+          "merchantTypes": ["airline"],
+          "directOnly": true,
+          "multiplier": 3
+        },
+        {
+          "categories": ["travel"],
+          "merchantTypes": ["rental_car"],
+          "multiplier": 3
+        }
+      ]
+    },
+    "The Ritz-Carlton Credit Card": {
+      "variantOf": "Chase Marriott premium co-brand family",
+      "aliases": ["Ritz-Carlton Rewards Credit Card", "J.P. Morgan Ritz-Carlton Credit Card", "Ritz Carlton Credit Card"],
+      "annualFee": 450,
+      "availability": "grandfathered",
+      "source": "https://marriott.chase.com/ritz-carlton"
+    },
     "IHG One Rewards Premier": {
       "currency": "IHG_POINTS",
       "travel": 5,
@@ -5005,6 +5039,20 @@
         }
       ],
       "notes": "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel."
+    },
+    "American Express Platinum Card for Schwab": {
+      "variantOf": "The Platinum Card from American Express",
+      "aliases": ["Schwab Platinum Card", "Charles Schwab Platinum Card", "American Express Platinum Card from Schwab"],
+      "annualFee": 895,
+      "pointValuation": 1.1,
+      "source": "https://www.schwab.com/credit-cards/platinum-card"
+    },
+    "Morgan Stanley Platinum Card from American Express": {
+      "variantOf": "The Platinum Card from American Express",
+      "aliases": ["Morgan Stanley Platinum Card", "Platinum Card from American Express Exclusively for Morgan Stanley"],
+      "annualFee": 895,
+      "pointValuation": 1,
+      "source": "https://apply.americanexpress.com/amex-morgan-stanley-credit-cards/"
     },
     "American Express Green Card": {
       "currency": "AMEX_MR",

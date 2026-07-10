@@ -1,6 +1,7 @@
 // Plaid portfolio matching, link repair, and balance application.
 
 import { getIssuerCards } from "../issuerCards.js";
+import { getCardCatalogDefaults, resolveCatalogCardKey } from "../rewardsCatalog.js";
 import { log } from "../logger.js";
 import {
   findLikelyBankDuplicates,
@@ -737,6 +738,10 @@ export function fuzzyMatchCardName(plaidName, catalogNames) {
   const exact = catalogNames.find(c => c.toLowerCase() === plaidName.toLowerCase());
   if (exact) return exact;
 
+  const catalogKey = resolveCatalogCardKey(plaidName);
+  const variantOrAlias = catalogKey && catalogNames.find(c => c.toLowerCase() === catalogKey.toLowerCase());
+  if (variantOrAlias) return variantOrAlias;
+
   // Tokenize based on alphanumeric chars
   const getTokens = str =>
     str
@@ -861,7 +866,7 @@ export function autoMatchAccounts(
           limit: plaidBalance.limit,
           mask: acct.mask || null,
           last4: acctLast4,
-          annualFee: null,
+          annualFee: getCardCatalogDefaults(bestName).annualFee,
           annualFeeDue: "",
           annualFeeWaived: false,
           notes: `Auto-imported from Plaid (···${acct.mask || "?"})${reviewReasons.length > 0 ? ". Review card name and rewards before relying on Best Card rankings." : ""}`,
