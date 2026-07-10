@@ -164,11 +164,11 @@ describe("notification rule evaluators", () => {
       expiresAt: "2026-07-16T12:00:00.000Z",
       valueCents: 2475,
     };
-    const config = { ...baseConfig, id: 6108, maxPerWeek: 1 };
+    const config = { ...baseConfig, id: 6109, maxPerWeek: 1 };
 
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-14T12:00:00.000Z") })).toMatchObject({
       ruleId: "trialValueSummary",
-      notificationId: 6108,
+      notificationId: 6109,
       body: "Your trial found $24.75 so far. Open Catalyst Cash to review your 7-day results.",
     });
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-13T23:59:59.000Z") })).toBeNull();

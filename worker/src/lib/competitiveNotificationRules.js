@@ -35,7 +35,7 @@ export const COMPETITIVE_NOTIFICATION_RULES = Object.freeze({
     { maxPerWeek: 1, minAmountCents: 200 }
   ),
   trialValueSummary: portfolioRule(
-    6108,
+    6109,
     "Your Trial Results",
     "Your trial found value so far. Open Catalyst Cash to review your 7-day results.",
     "#7B69D8",

@@ -49,7 +49,7 @@ function missedRewardsRuleConfig(ruleId: NotificationRuleId) {
 
 function trialValueRuleConfig(ruleId: NotificationRuleId) {
   if (ruleId === "trialValueSummary") {
-    return { ...config, id: 6108, title: "Your Trial Results", route: "portfolio", maxPerWeek: 1 };
+    return { ...config, id: 6109, title: "Your Trial Results", route: "portfolio", maxPerWeek: 1 };
   }
   return { ...disabledConfig, id: 6199, route: "portfolio" };
 }
@@ -211,7 +211,7 @@ describe("notification rule scheduler", () => {
     })).resolves.toMatchObject({ scheduled: true, ruleId: "trialValueSummary" });
 
     expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
-      id: 6108,
+      id: 6109,
       body: "Your trial found $24.75 so far. Open Catalyst Cash to review your 7-day results.",
       ruleId: "trialValueSummary",
     }));

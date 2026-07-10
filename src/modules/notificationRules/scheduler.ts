@@ -42,7 +42,7 @@ interface RuleSchedulePayload {
 
 const TRIAL_VALUE_SUMMARY_CONFIG = {
   enabled: true,
-  id: 6108,
+  id: 6109,
   title: "Your Trial Results",
   body: "Open Catalyst Cash for your 7-day results.",
   route: "portfolio",

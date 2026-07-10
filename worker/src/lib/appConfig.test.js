@@ -13,7 +13,7 @@ describe("Worker app config builder", () => {
     });
     expect(buildAppConfig({}).notifications.rules.trialValueSummary).toMatchObject({
       enabled: true,
-      id: 6108,
+      id: 6109,
       maxPerWeek: 1,
     });
   });
