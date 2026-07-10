@@ -1,4 +1,4 @@
-import type { CSSProperties, InputHTMLAttributes } from "react";
+import type { CSSProperties, InputHTMLAttributes, ReactNode } from "react";
 
 import { T } from "../../constants.js";
 import { haptic } from "../../haptics.js";
@@ -44,24 +44,23 @@ interface SegmentedControlProps {
 export function SegmentedControl({ steps, currentStep, onStepChange, color = T.accent.primary }: SegmentedControlProps) {
   return (
     <div
+      data-manual-add-step-control="true"
       style={{
         display: "flex",
-        borderRadius: T.radius.md,
-        background: T.bg.card,
-        border: `1px solid ${T.border.default}`,
-        padding: 2,
+        background: "transparent",
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
         position: "relative",
       }}
     >
       <div
         style={{
           position: "absolute",
-          top: 2,
-          left: `calc(${currentStep * (100 / steps.length)}% + 2px)`,
-          width: `calc(${100 / steps.length}% - 4px)`,
-          height: "calc(100% - 4px)",
-          borderRadius: T.radius.sm,
-          background: `${color}20`,
+          bottom: -1,
+          left: `${currentStep * (100 / steps.length)}%`,
+          width: `${100 / steps.length}%`,
+          height: 2,
+          background: color,
           transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
           zIndex: 0,
         }}
@@ -76,11 +75,11 @@ export function SegmentedControl({ steps, currentStep, onStepChange, color = T.a
           }}
           style={{
             flex: 1,
-            padding: "7px 0",
+            padding: "10px 0 9px",
             border: "none",
             background: "transparent",
             color: currentStep === idx ? color : T.text.dim,
-            fontSize: 10,
+            fontSize: 10.5,
             fontWeight: currentStep === idx ? 800 : 600,
             cursor: "pointer",
             fontFamily: T.font.mono,
@@ -98,6 +97,119 @@ export function SegmentedControl({ steps, currentStep, onStepChange, color = T.a
         </button>
       ))}
     </div>
+  );
+}
+
+interface ChoiceControlOption {
+  value: string;
+  label: string;
+  icon?: ReactNode;
+}
+
+interface ChoiceControlProps {
+  ariaLabel: string;
+  value: string;
+  options: ChoiceControlOption[];
+  onChange: (value: string) => void;
+  color?: string;
+  columns?: number;
+}
+
+export function ChoiceControl({
+  ariaLabel,
+  value,
+  options,
+  onChange,
+  color = T.accent.primary,
+  columns = options.length,
+}: ChoiceControlProps) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      data-manual-add-choice-control="true"
+      style={{
+        display: "grid",
+        gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))`,
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+      }}
+    >
+      {options.map((option, index) => {
+        const selected = value === option.value;
+        return (
+          <button
+            type="button"
+            key={option.value}
+            aria-pressed={selected}
+            onClick={() => {
+              haptic.selection();
+              onChange(option.value);
+            }}
+            style={{
+              minHeight: 38,
+              padding: "8px 10px",
+              border: "none",
+              borderLeft: index % columns === 0 ? "none" : `1px solid ${T.border.subtle}`,
+              borderRadius: 0,
+              background: selected ? `${color}12` : "transparent",
+              color: selected ? color : T.text.secondary,
+              fontSize: 11,
+              fontWeight: selected ? 850 : 700,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              textTransform: "none",
+            }}
+          >
+            {option.icon}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+interface PrimaryActionButtonProps {
+  children: ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+  color?: string;
+}
+
+export function PrimaryActionButton({
+  children,
+  disabled = false,
+  onClick,
+  color = T.accent.primary,
+}: PrimaryActionButtonProps) {
+  return (
+    <button
+      type="button"
+      className="hover-btn"
+      onClick={onClick}
+      disabled={disabled}
+      data-manual-add-primary-action="true"
+      style={{
+        width: "100%",
+        minHeight: 44,
+        padding: "12px 16px",
+        borderRadius: 0,
+        border: "none",
+        borderTop: `1px solid ${disabled ? T.border.subtle : `${color}70`}`,
+        borderBottom: `1px solid ${disabled ? T.border.subtle : `${color}70`}`,
+        background: disabled ? "transparent" : `${color}10`,
+        color: disabled ? T.text.muted : color,
+        fontSize: 12,
+        fontWeight: 850,
+        cursor: disabled ? "not-allowed" : "pointer",
+      }}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -123,7 +235,7 @@ export function NavButtons({
   color = T.accent.primary,
 }: NavButtonsProps) {
   return (
-    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+    <div data-manual-add-navigation="true" style={{ display: "flex", gap: 8, marginTop: 4 }}>
       {step > 0 && (
         <button
           type="button"
@@ -131,8 +243,10 @@ export function NavButtons({
           style={{
             flex: 0.6,
             padding: 12,
-            borderRadius: T.radius.sm,
-            border: `1px solid ${T.border.default}`,
+            borderRadius: 0,
+            border: "none",
+            borderTop: `1px solid ${T.border.subtle}`,
+            borderBottom: `1px solid ${T.border.subtle}`,
             background: "transparent",
             color: T.text.dim,
             fontSize: 11,
@@ -151,10 +265,12 @@ export function NavButtons({
         style={{
           flex: 1,
           padding: 12,
-          borderRadius: T.radius.sm,
+          borderRadius: 0,
           border: "none",
-          background: canSubmit ? color : T.bg.card,
-          color: canSubmit ? "#fff" : T.text.muted,
+          borderTop: `1px solid ${canSubmit ? color : T.border.subtle}`,
+          borderBottom: `1px solid ${canSubmit ? color : T.border.subtle}`,
+          background: canSubmit ? `${color}12` : "transparent",
+          color: canSubmit ? color : T.text.muted,
           fontSize: 12,
           fontWeight: 800,
           cursor: canSubmit ? "pointer" : "not-allowed",
@@ -173,10 +289,12 @@ export function NavButtons({
           style={{
             flex: 0.6,
             padding: 12,
-            borderRadius: T.radius.sm,
-            border: `1px solid ${T.border.default}`,
-            background: "transparent",
-            color: T.text.primary,
+            borderRadius: 0,
+            border: "none",
+            borderTop: `1px solid ${color}70`,
+            borderBottom: `1px solid ${color}70`,
+            background: `${color}10`,
+            color,
             fontSize: 11,
             fontWeight: 700,
             cursor: "pointer",

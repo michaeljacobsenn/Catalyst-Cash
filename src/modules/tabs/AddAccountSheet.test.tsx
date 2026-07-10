@@ -185,7 +185,7 @@ describe("AddAccountSheet manual bank accounts", () => {
     const props = renderSheet();
 
     selectByLabel("Select Bank…", "Chase");
-    clickButton("savings");
+    clickButton("Savings");
     selectByLabel("Select Product…", "Chase Savings");
     clickButton("Add Account");
 
@@ -194,5 +194,49 @@ describe("AddAccountSheet manual bank accounts", () => {
       accountType: "savings",
       name: "Chase Savings",
     }));
+  });
+});
+
+describe("AddAccountSheet presentation system", () => {
+  it("uses one flat account-type control instead of rounded bank pills", () => {
+    renderSheet();
+
+    const group = document.body.querySelector('[role="group"][aria-label="Account type"]');
+    const buttons = Array.from(group?.querySelectorAll("button") || []) as HTMLButtonElement[];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Checking", "Savings"]);
+    expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
+    expect(buttons.every((button) => button.style.borderRadius === "0px")).toBe(true);
+  });
+
+  it("keeps the three multi-step sheets on the shared navigation system", () => {
+    (["card", "bank", "debt"] as const).forEach((step) => {
+      const { unmount } = (() => {
+        renderSheet({ step });
+        return { unmount: () => {
+          act(() => root?.unmount());
+          root = null;
+          container?.remove();
+          container = null;
+          document.body.innerHTML = "";
+        } };
+      })();
+      expect(document.body.querySelector('[data-manual-add-step-control="true"]')).toBeTruthy();
+      expect(document.body.querySelector('[data-manual-add-navigation="true"]')).toBeTruthy();
+      unmount();
+    });
+  });
+
+  it("uses the shared flat primary action on each single-step sheet", () => {
+    (["invest", "goal", "asset"] as const).forEach((step) => {
+      renderSheet({ step });
+      const action = document.body.querySelector<HTMLButtonElement>('[data-manual-add-primary-action="true"]');
+      expect(action, step).toBeTruthy();
+      expect(action?.style.borderRadius).toBe("0px");
+      act(() => root?.unmount());
+      root = null;
+      container?.remove();
+      container = null;
+      document.body.innerHTML = "";
+    });
   });
 });

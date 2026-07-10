@@ -763,6 +763,9 @@ export interface PlaidInvestmentAccount {
   institution: string;
   name: string;
   bucket: InvestmentBucket;
+  accountType?: InvestmentBucket | string;
+  subtype?: string;
+  type?: string;
   notes?: string;
   holdings?: PlaidInvestmentHolding[];
   _plaidBalance: number;

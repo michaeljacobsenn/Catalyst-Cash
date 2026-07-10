@@ -8,7 +8,7 @@ import { T } from "../../constants.js";
 import CatalogFreshnessPill from "../../rewards/CatalogFreshnessPill.js";
 import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { Badge, Card } from "../../ui.js";
-import { Check } from "../../icons";
+import { Check, X } from "../../icons";
 import { BestCardFace } from "./components.js";
 import {
   formatCompactCurrency,
@@ -48,6 +48,7 @@ interface BestCardResultSurfaceProps {
   displayYtdRewardsLabel: string;
   isNarrowPhone: boolean;
   matchSource: string;
+  onDismiss: () => void;
   resolvedCategory: string | null;
   resolvedCategoryLabel: string;
   resolvedMerchantLabel: string;
@@ -146,6 +147,7 @@ export function BestCardResultSurface({
   displayYtdRewardsLabel,
   isNarrowPhone,
   matchSource,
+  onDismiss,
   resolvedCategory,
   resolvedCategoryLabel,
   resolvedMerchantLabel,
@@ -178,27 +180,62 @@ export function BestCardResultSurface({
       <div data-best-card-consolidated-result="true" style={{ display: "grid", gap: 16 }}>
         <div style={{ display: "grid", gap: 14, alignItems: "start" }}>
           <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
-                  Best match
+                  Best card for
                 </div>
-                <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary, letterSpacing: 0, lineHeight: 1.15 }}>
-                  {resolvedMerchantLabel || "Selected category"}
+                <div
+                  data-best-card-result-category="true"
+                  style={{
+                    fontSize: isNarrowPhone ? 30 : 36,
+                    fontWeight: 950,
+                    color: T.text.primary,
+                    fontFamily: T.font.display,
+                    letterSpacing: "-0.02em",
+                    lineHeight: 1,
+                  }}
+                >
+                  {resolvedCategoryLabel || "Selected category"}
                 </div>
-                <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 6 }}>
-                  Matched to <span style={{ color: T.text.primary, fontWeight: 800 }}>{resolvedCategoryLabel}</span> and ranked by expected return.
-                </div>
+                {resolvedMerchantLabel && resolvedMerchantLabel !== resolvedCategoryLabel ? (
+                  <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 7 }}>
+                    Based on {resolvedMerchantLabel}
+                  </div>
+                ) : null}
                 {showYtdRewardsContext ? (
                   <div style={{ fontSize: 11, color: T.accent.emerald, lineHeight: 1.45, marginTop: 6, fontWeight: 750 }}>
                     Catalyst has tracked {displayYtdRewardsLabel} in YTD known-card rewards.
                   </div>
                 ) : null}
               </div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ flexShrink: 0 }}>
+                <button
+                  type="button"
+                  aria-label="Dismiss best card result"
+                  onClick={onDismiss}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    border: "none",
+                    borderTop: `1px solid ${T.border.subtle}`,
+                    borderBottom: `1px solid ${T.border.subtle}`,
+                    borderRadius: 0,
+                    background: "transparent",
+                    color: T.text.secondary,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                  }}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <CatalogFreshnessPill cards={cards} compact />
                 <Badge variant="purple">{formatMatchSourceLabel(matchSource)}</Badge>
-              </div>
             </div>
 
             <div style={{ display: "grid", alignItems: "center", gap: 12 }}>

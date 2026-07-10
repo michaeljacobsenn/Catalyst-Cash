@@ -127,6 +127,7 @@ describe("OtherAssetsSection row layout", () => {
     expect(assetChipLine?.textContent).toContain("Excluded");
     expect(assetChipLine?.textContent).toContain("Include");
     expect((assetChipLine as HTMLElement | null)?.style.marginTop).toBe("0px");
+    expect((assetTitleLine?.parentElement as HTMLElement | null)?.style.gap).toBe("0px");
 
     const debtTitleLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-title-line="true"]');
     const debtChipLine = container?.querySelector('[data-variant="vault-debt"] [data-vault-row-chip-line="true"]');
@@ -158,7 +159,7 @@ describe("OtherAssetsSection row layout", () => {
     const goalProgress = goalRow?.querySelector('[data-vault-row-progress="true"]');
     const goalEdit = goalRow?.querySelector<HTMLButtonElement>('button[aria-label^="Edit"]');
     expect(goalTitle?.textContent).toContain("Home Down Payment With A Long Planning Name");
-    expect((goalRow as HTMLElement | null)?.style.gap).toBe("3px");
+    expect((goalRow as HTMLElement | null)?.style.gap).toBe("0px");
     expect(goalEdit?.style.width).toBe("22px");
     expect(goalEdit?.style.borderStyle).toBe("none");
     expect(goalMeta?.textContent).toContain("Target: 2027-03-17");

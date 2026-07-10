@@ -303,6 +303,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         marginTop: 0,
     };
     const rowSummaryStackStyle = { display: "grid", gap: 3, minWidth: 0 };
+    const compactRowSummaryStackStyle = { ...rowSummaryStackStyle, gap: 0 };
     const rowTitleLineStyle = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 8, minWidth: 0 };
     const rowValueActionStyle = { display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 8, minWidth: 0, flexShrink: 0 };
     const rowMetaLineStyle = {
@@ -604,7 +605,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                             </button>
                                                         </div>
                                                     ) : (
-                                                        <div data-vault-row="savings-goal" style={rowSummaryStackStyle}>
+                                                        <div data-vault-row="savings-goal" style={compactRowSummaryStackStyle}>
                                                             <div
                                                                 data-vault-row-title-line="true"
                                                                 style={rowTitleLineStyle}
@@ -745,7 +746,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         const equity = getLinkedAssetDebtEquity(asset, linkedDebt);
                                         if (editingAssetIndex !== i) {
                                             const assetTitle = (
-                                                <div data-vault-row="other-asset" style={rowSummaryStackStyle}>
+                                                <div data-vault-row="other-asset" style={compactRowSummaryStackStyle}>
                                                     <div data-vault-row-title-line="true" style={rowTitleLineStyle}>
                                                         <span data-vault-row-title="true" style={rowTitleTextStyle(13)}>
                                                             {asset.name || "Unnamed"}

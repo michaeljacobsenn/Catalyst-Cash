@@ -16,7 +16,14 @@ import UiGlyph from "../UiGlyph.js";
 import { FormGroup, FormRow } from "../ui.js";
 import { AddAccountMenu } from "./addAccount/AddAccountMenu.js";
 import { INSTITUTIONS, SHEET_DISMISS_ANIMATION_MS, SHEET_DISMISS_THRESHOLD_PX } from "./addAccount/constants.js";
-import { DollarInput, NavButtons, SegmentedControl, formInputStyle } from "./addAccount/controls.js";
+import {
+  ChoiceControl,
+  DollarInput,
+  NavButtons,
+  PrimaryActionButton,
+  SegmentedControl,
+  formInputStyle,
+} from "./addAccount/controls.js";
 import {
   buildBankPayload,
   canSubmitBankForm,
@@ -93,18 +100,6 @@ export default function AddAccountSheet({
 
   const isCollectionDebtForm = isCollectionsDebtType(debtForm.type);
 
-  const submitBtnStyle = (enabled, color) => ({
-    padding: "14px",
-    borderRadius: T.radius.md,
-    border: "none",
-    background: enabled ? color : T.bg.card,
-    color: enabled ? "#fff" : T.text.muted,
-    fontSize: 14,
-    fontWeight: 800,
-    cursor: enabled ? "pointer" : "not-allowed",
-    transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
-  });
-
   const dismissSheet = () => {
     if (sheetDismissing) return;
     setSheetDismissing(true);
@@ -175,7 +170,7 @@ export default function AddAccountSheet({
           left: 0,
           right: 0,
           background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
-          borderRadius: "24px 24px 0 0",
+          borderRadius: `${T.radius.lg}px ${T.radius.lg}px 0 0`,
           borderTop: `1px solid ${T.border.subtle}`,
           zIndex: 501,
           animation: sheetDragY > 0 || sheetDismissing ? "none" : "sheetSlideUp .32s cubic-bezier(0.34,1.56,0.64,1) both",
@@ -601,7 +596,7 @@ export default function AddAccountSheet({
                     }}
                     submitLabel="Add Card"
                     canSubmit={canAdd}
-                    color={T.accent.gradient}
+                    color={T.accent.primary}
                   />
                 </div>
               );
@@ -639,32 +634,17 @@ export default function AddAccountSheet({
                           />
                         </div>
                       </FormRow>
-                      <div style={{ padding: "14px 24px", borderBottom: `1px solid ${T.border.subtle}` }}>
-                        <div style={{ display: "flex", background: T.bg.card, borderRadius: T.radius.sm, padding: 3 }}>
-                          {["checking", "savings"].map(t => (
-                            <button type="button"
-                              key={t}
-                              onClick={() => {
-                                haptic.selection();
-                                setAddBankForm(p => ({ ...p, accountType: t, productName: "", customName: "" }));
-                              }}
-                              style={{
-                                flex: 1,
-                                padding: "11px",
-                                border: "none",
-                                borderRadius: T.radius.sm,
-                                background: addBankForm.accountType === t ? T.status.blue : T.bg.card,
-                                color: addBankForm.accountType === t ? "#fff" : T.text.secondary,
-                                fontSize: 13,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                                textTransform: "capitalize",
-                              }}
-                            >
-                              {t}
-                            </button>
-                          ))}
-                        </div>
+                      <div style={{ padding: "10px 24px", borderBottom: `1px solid ${T.border.subtle}` }}>
+                        <ChoiceControl
+                          ariaLabel="Account type"
+                          value={addBankForm.accountType}
+                          options={[
+                            { value: "checking", label: "Checking" },
+                            { value: "savings", label: "Savings" },
+                          ]}
+                          color={T.status.blue}
+                          onChange={(accountType) => setAddBankForm(p => ({ ...p, accountType, productName: "", customName: "" }))}
+                        />
                       </div>
                       {addBankForm.bank && bList.length > 0 && (
                         <FormRow label="Account" isLast={addBankForm.productName !== "__other__"}>
@@ -742,7 +722,7 @@ export default function AddAccountSheet({
                     }}
                     submitLabel="Add Account"
                     canSubmit={canAdd}
-                    color={`linear-gradient(135deg, ${T.status.blue}, #1a56db)`}
+                    color={T.status.blue}
                   />
                 </div>
               );
@@ -751,32 +731,20 @@ export default function AddAccountSheet({
           {/* ── INVESTMENT FORM ── */}
           {step === "invest" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-                {[
-                  { key: "roth", label: "Roth IRA", color: T.accent.primary },
-                  { key: "k401", label: "401(k)", color: T.status.blue },
-                  { key: "brokerage", label: "Brokerage", color: T.accent.emerald },
-                  { key: "hsa", label: "HSA", color: "#06B6D4" },
-                  { key: "crypto", label: "Crypto", color: T.status.amber },
-                ].map(o => (
-                  <button type="button"
-                    key={o.key}
-                    onClick={() => setInvestKey(o.key)}
-                    style={{
-                      padding: "7px 14px",
-                      borderRadius: 99,
-                      border: `1.5px solid ${investKey === o.key ? o.color : T.border.default}`,
-                      background: investKey === o.key ? `${o.color}18` : "transparent",
-                      color: investKey === o.key ? o.color : T.text.secondary,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {o.label}
-                  </button>
-                ))}
-              </div>
+              <ChoiceControl
+                ariaLabel="Investment account type"
+                value={investKey}
+                options={[
+                  { value: "roth", label: "Roth IRA" },
+                  { value: "k401", label: "401(k)" },
+                  { value: "brokerage", label: "Brokerage" },
+                  { value: "hsa", label: "HSA" },
+                  { value: "crypto", label: "Crypto" },
+                ]}
+                columns={3}
+                color={T.accent.emerald}
+                onChange={setInvestKey}
+              />
 
               <FormGroup label="Holding Details">
                 <FormRow label="Asset / Ticker">
@@ -827,8 +795,7 @@ export default function AddAccountSheet({
                 </FormRow>
               </FormGroup>
 
-              <button type="button"
-                className="hover-btn"
+              <PrimaryActionButton
                 onClick={() => {
                   const hasTypedValue = investValue !== "" && Number(investValue) >= 0;
                   const canAdd = !!(investSym?.trim() && (Number(investShares) > 0 || hasTypedValue));
@@ -848,13 +815,10 @@ export default function AddAccountSheet({
                   onClose();
                 }}
                 disabled={!(investSym?.trim() && (Number(investShares) > 0 || (investValue !== "" && Number(investValue) >= 0)))}
-                style={submitBtnStyle(
-                  !!(investSym?.trim() && (Number(investShares) > 0 || (investValue !== "" && Number(investValue) >= 0))),
-                  `linear-gradient(135deg, ${T.accent.emerald}, #0ca678)`
-                )}
+                color={T.accent.emerald}
               >
                 Add Holding
-              </button>
+              </PrimaryActionButton>
             </div>
           )}
 
@@ -901,8 +865,7 @@ export default function AddAccountSheet({
                 </FormRow>
               </FormGroup>
 
-              <button type="button"
-                className="hover-btn"
+              <PrimaryActionButton
                 onClick={() => {
                   if (!goalForm.name.trim()) return;
                   haptic.success();
@@ -916,10 +879,10 @@ export default function AddAccountSheet({
                   onClose();
                 }}
                 disabled={!goalForm.name.trim()}
-                style={submitBtnStyle(!!goalForm.name.trim(), T.accent.gradient)}
+                color={T.accent.primary}
               >
                 Add Goal
-              </button>
+              </PrimaryActionButton>
             </div>
           )}
 
@@ -947,29 +910,15 @@ export default function AddAccountSheet({
                       style={formInputStyle}
                     />
                   </FormRow>
-                  <div style={{ padding: "14px 24px" }}>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      {DEBT_TYPE_OPTIONS.map(t => (
-                        <button type="button"
-                          key={t.key}
-                          onClick={() => setDebtForm(p => ({ ...p, type: t.key }))}
-                          style={{
-                            flex: "1 0 30%",
-                            padding: "8px 0",
-                            borderRadius: T.radius.sm,
-                            border: `1px solid ${debtForm.type === t.key ? T.status.amber : T.border.default}`,
-                            background: debtForm.type === t.key ? `${T.status.amber}18` : T.bg.card,
-                            color: debtForm.type === t.key ? T.status.amber : T.text.secondary,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            cursor: "pointer",
-                            boxSizing: "border-box",
-                          }}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
+                  <div style={{ padding: "10px 24px" }}>
+                    <ChoiceControl
+                      ariaLabel="Debt type"
+                      value={debtForm.type}
+                      options={DEBT_TYPE_OPTIONS.map((option) => ({ value: option.key, label: option.label }))}
+                      columns={3}
+                      color={T.status.amber}
+                      onChange={(type) => setDebtForm(p => ({ ...p, type }))}
+                    />
                   </div>
                   {isCollectionDebtForm && (
                     <>
@@ -1075,7 +1024,7 @@ export default function AddAccountSheet({
                 }}
                 submitLabel="Add Debt"
                 canSubmit={!!debtForm.name.trim()}
-                color={`linear-gradient(135deg, ${T.status.amber}, #d35400)`}
+                color={T.status.amber}
               />
             </div>
           )}
@@ -1103,32 +1052,22 @@ export default function AddAccountSheet({
                   />
                 </FormRow>
                 <FormRow label="Liquidity" isLast>
-                  <button type="button"
-                    onClick={() => {
-                      haptic.selection();
-                      setAssetForm(p => ({ ...p, liquid: !p.liquid }));
+                  <ChoiceControl
+                    ariaLabel="Asset liquidity"
+                    value={assetForm.liquid ? "liquid" : "illiquid"}
+                    options={[
+                      { value: "liquid", label: "Liquid", icon: <UiGlyph glyph="💧" size={12} color={T.accent.emerald} /> },
+                      { value: "illiquid", label: "Illiquid", icon: <UiGlyph glyph="🔒" size={12} color={T.text.secondary} /> },
+                    ]}
+                    color={T.accent.emerald}
+                    onChange={(value) => {
+                      setAssetForm(p => ({ ...p, liquid: value === "liquid" }));
                     }}
-                    style={{
-                      padding: "6px 12px",
-                      borderRadius: 99,
-                      border: `1.5px solid ${assetForm.liquid ? T.accent.emerald : T.border.default}`,
-                      background: assetForm.liquid ? `${T.accent.emerald}18` : T.bg.card,
-                      color: assetForm.liquid ? T.accent.emerald : T.text.secondary,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <UiGlyph glyph={assetForm.liquid ? "💧" : "🔒"} size={12} color={assetForm.liquid ? T.accent.emerald : T.text.secondary} />
-                      {assetForm.liquid ? "Liquid" : "Illiquid"}
-                    </span>
-                  </button>
+                  />
                 </FormRow>
               </FormGroup>
 
-              <button type="button"
-                className="hover-btn"
+              <PrimaryActionButton
                 onClick={() => {
                   if (!assetForm.name.trim()) return;
                   haptic.success();
@@ -1141,10 +1080,10 @@ export default function AddAccountSheet({
                   onClose();
                 }}
                 disabled={!assetForm.name.trim()}
-                style={submitBtnStyle(!!assetForm.name.trim(), `linear-gradient(135deg, ${T.accent.copper}, #e67e22)`)}
+                color={T.accent.copper}
               >
                 Add Asset
-              </button>
+              </PrimaryActionButton>
             </div>
           )}
         </div>
