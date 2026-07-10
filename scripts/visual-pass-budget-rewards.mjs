@@ -761,7 +761,7 @@ async function captureRewardsState(page, outputDir) {
   const searchBox = page.getByPlaceholder("Amazon, Uber, Starbucks");
   await searchBox.fill("Amazon");
   await searchBox.press("Enter");
-  await page.getByText("Best match").waitFor({ state: "visible", timeout: 15000 });
+  await page.locator('[data-best-card-consolidated-result="true"]').waitFor({ state: "visible", timeout: 15000 });
   await page.getByPlaceholder("Spend amount (optional)").fill("125");
   await page.waitForTimeout(350);
 

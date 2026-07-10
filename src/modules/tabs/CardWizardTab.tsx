@@ -1535,6 +1535,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       </div>
     );
   };
+  const showDedicatedResult = Boolean(
+    resolvedCategory && recommendations.length > 0 && winner && !isTyping && !categorizing
+  );
+  const dismissResult = () => {
+    setQuery("");
+    setResolvedCategory(null);
+    setResolvedMerchant(null);
+  };
   return (
     <div ref={scrollRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1 }}>
       <div className="page-body" style={{ maxWidth: maxContentWidth, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: activePageGap }}>
@@ -1549,7 +1557,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         {!rewardsTrackerOnly ? (
           <>
         {/* Header */}
-        <div className="fade-in" style={{ marginTop: embedded ? 0 : compactRewardsHeader ? 2 : 8, display: "grid", gap: compactRewardsHeader ? 6 : 12 }}>
+        {!showDedicatedResult && <div className="fade-in" style={{ marginTop: embedded ? 0 : compactRewardsHeader ? 2 : 8, display: "grid", gap: compactRewardsHeader ? 6 : 12 }}>
           {compactRewardsHeader ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
               <div style={{ minWidth: 0, display: "grid", gap: 2 }}>
@@ -1611,13 +1619,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
-        {!rewardsTrackerOnly && showValuations && !categorizing && renderPointValuesPanel()}
-        {!rewardsTrackerOnly && renderLocationPanel()}
+        {!rewardsTrackerOnly && !showDedicatedResult && showValuations && !categorizing && renderPointValuesPanel()}
+        {!rewardsTrackerOnly && !showDedicatedResult && renderLocationPanel()}
 
         {/* Search Bar */}
-        <form data-best-card-command-area="true" onSubmit={handleSearch} className="scale-in" style={{ position: "relative", zIndex: 20 }}>
+        {!showDedicatedResult && <form data-best-card-command-area="true" onSubmit={handleSearch} className="scale-in" style={{ position: "relative", zIndex: 20 }}>
           <div style={{ position: "absolute", top: "50%", transform: "translateY(-50%)", left: 16, pointerEvents: "none", display: "flex", alignItems: "center" }}>
             <Search color={T.text.muted} size={20} />
           </div>
@@ -1754,9 +1762,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               ))}
             </div>
           )}
-        </form>
+        </form>}
 
-        {showRecentMerchantRow && (
+        {!showDedicatedResult && showRecentMerchantRow && (
           <Suspense fallback={null}>
             <LazyRecentMerchantChips
               merchants={recentMerchantChips}
@@ -2247,7 +2255,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         )}
 
         {/* ═══ RESULTS ═══ */}
-        {!rewardsTrackerOnly && resolvedCategory && recommendations.length > 0 && winner && !isTyping && !categorizing && (
+        {!rewardsTrackerOnly && showDedicatedResult && winner && (
           <div className="stagger-container" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
             <BestCardResultSurface
@@ -2255,6 +2263,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               displayYtdRewardsLabel={displayYtdRewardsLabel}
               isNarrowPhone={isNarrowPhone}
               matchSource={matchSource}
+              onDismiss={dismissResult}
               resolvedCategory={resolvedCategory}
               resolvedCategoryLabel={resolvedCategoryLabel}
               resolvedMerchantLabel={resolvedMerchantLabel}

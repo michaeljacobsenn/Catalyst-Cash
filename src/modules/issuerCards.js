@@ -519,6 +519,41 @@ export const DEFAULT_CATALOG = {
       personal: ["Truist Enjoy Cash", "Truist Enjoy Travel", "Truist Enjoy Beyond", "Truist Future"],
       business: ["Truist Business Cash Rewards"],
     },
+    "Alliant Credit Union": {
+      personal: [
+        "Alliant Cashback Visa Signature Credit Card",
+        "Alliant Visa Platinum Rewards Credit Card",
+        "Alliant Visa Platinum Credit Card",
+      ],
+      business: [],
+    },
+    BECU: {
+      personal: ["BECU Cash Back Credit Card", "BECU Low Rate Credit Card", "BECU Secured Credit Card"],
+      business: [],
+    },
+    "First Tech FCU": {
+      personal: [
+        "Odyssey Rewards World Elite Mastercard",
+        "Choice Rewards World Mastercard",
+        "Platinum Rewards Mastercard",
+        "Platinum Mastercard",
+        "Platinum Secured Mastercard",
+      ],
+      business: [],
+    },
+    "SchoolsFirst FCU": {
+      personal: [
+        "SchoolsFirst FCU Inspire Mastercard",
+        "SchoolsFirst FCU Rewards Mastercard",
+        "School Employee Mastercard",
+        "SchoolsFirst FCU Share-Secured Mastercard",
+      ],
+      business: [],
+    },
+    "State Employees' CU": {
+      personal: ["SECU Cash Rewards Visa", "SECU Points Rewards Visa", "SECU Classic Visa"],
+      business: [],
+    },
     Other: {
       personal: [
         "Fidelity Rewards Visa Signature Card",

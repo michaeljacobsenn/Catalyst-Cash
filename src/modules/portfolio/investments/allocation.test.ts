@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { buildInvestmentAllocation, buildInvestmentSourceIds, formatAllocationPercent, getInvestmentTotalValue } from "./model.js";
+import {
+  buildInvestmentAllocation,
+  buildInvestmentSourceIds,
+  formatAllocationPercent,
+  getInvestmentTotalValue,
+  getPlaidInvestmentBucket,
+} from "./model.js";
 
 const sections = [
   { key: "roth", label: "Roth IRA", enabled: true, color: "#1" },
@@ -18,6 +24,20 @@ describe("investment allocation helpers", () => {
       { key: "brokerage", label: "Brokerage", color: "#2", value: 120 },
     ]);
     expect(getInvestmentTotalValue(allocation)).toBe(200);
+  });
+
+  it("builds a linked-only allocation from Plaid account types when legacy bucket fields are absent", () => {
+    const linkedOnly = [
+      { id: "p-roth", name: "Retirement account", subtype: "ira", _plaidBalance: 7200 },
+      { id: "p-brokerage", name: "Taxable account", subtype: "brokerage", _plaidBalance: 4800 },
+    ] as never;
+
+    expect(getPlaidInvestmentBucket(linkedOnly[0])).toBe("roth");
+    expect(getPlaidInvestmentBucket(linkedOnly[1])).toBe("brokerage");
+    expect(buildInvestmentAllocation(sections as never, {}, linkedOnly)).toEqual([
+      { key: "roth", label: "Roth IRA", color: "#1", value: 7200 },
+      { key: "brokerage", label: "Brokerage", color: "#2", value: 4800 },
+    ]);
   });
 
   it("builds source ids and allocation percentages for display", () => {

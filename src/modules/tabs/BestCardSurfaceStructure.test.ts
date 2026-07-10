@@ -51,6 +51,11 @@ describe("Best Card surface structure", () => {
     expect(resultSource).toContain("Bonus impact");
     expect(resultSource).toContain("Cap status");
     expect(resultSource).toContain("No caps");
+    expect(resultSource).toContain('data-best-card-result-category="true"');
+    expect(resultSource).toContain('aria-label="Dismiss best card result"');
+    expect(resultSource).not.toContain("Matched to");
+    expect(source).toContain("!showDedicatedResult && <form data-best-card-command-area");
+    expect(source).toContain("!showDedicatedResult && showValuations");
     expect(resultSource).not.toContain("Effective yield");
     expect(resultSource).not.toContain("Add spend");
     expect(resultSource).not.toContain("Bonus-adjusted value");

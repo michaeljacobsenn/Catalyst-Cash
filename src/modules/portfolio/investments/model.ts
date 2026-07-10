@@ -16,6 +16,18 @@ export interface InvestmentAllocationEntry {
   value: number;
 }
 
+const INVESTMENT_BUCKETS = new Set<InvestmentBucket>(["roth", "k401", "brokerage", "hsa", "crypto"]);
+
+export function getPlaidInvestmentBucket(account: PlaidInvestmentAccount): InvestmentBucket | null {
+  const candidates = [account?.bucket, account?.accountType, account?.subtype, account?.type, account?.name];
+  for (const candidate of candidates) {
+    const normalized = normalizeInvestmentBucket(candidate);
+    if (INVESTMENT_BUCKETS.has(normalized as InvestmentBucket)) return normalized as InvestmentBucket;
+    if (normalized === "ira" || normalized.includes("individualretirement")) return "roth";
+  }
+  return null;
+}
+
 export function getPlaidHoldingValue(holding: PlaidInvestmentHolding) {
   const value = Number(holding?.value);
   if (Number.isFinite(value)) return value;
@@ -93,7 +105,7 @@ export function buildInvestmentSourceIds(
       if (holding) ids.add(getManualHoldingSourceId(section.key, holding));
     });
     plaidInvestments.forEach((account) => {
-      if (normalizeInvestmentBucket(account?.bucket) === section.key) ids.add(getPlaidInvestmentSourceId(account));
+      if (getPlaidInvestmentBucket(account) === section.key) ids.add(getPlaidInvestmentSourceId(account));
     });
   });
   return [...ids];
@@ -110,7 +122,7 @@ export function buildInvestmentAllocation(
       const items = holdings[section.key] || [];
       const manualValue = items.reduce((bucketSum, holding) => bucketSum + getManualHoldingValue(holding, investPrices), 0);
       const plaidValue = plaidInvestments
-        .filter((account) => normalizeInvestmentBucket(account?.bucket) === section.key)
+        .filter((account) => getPlaidInvestmentBucket(account) === section.key)
         .reduce((bucketSum, account) => bucketSum + getPlaidInvestmentAccountValue(account), 0);
       return { key: section.key, label: section.label, color: section.color, value: manualValue + plaidValue };
     })

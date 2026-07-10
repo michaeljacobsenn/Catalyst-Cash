@@ -48,7 +48,7 @@ export function AddAccountMenu({
           style={{
             width: "100%",
             padding: "14px",
-            borderRadius: T.radius.md,
+            borderRadius: T.radius.sm,
             border: "none",
             cursor: plaidLoading ? "wait" : "pointer",
             background: plaidLoading ? T.bg.card : "linear-gradient(135deg, #1a7cda 0%, #12b886 100%)",
@@ -205,9 +205,9 @@ export function AddAccountMenu({
               alignItems: "center",
               gap: 12,
               padding: "14px 16px",
-              borderRadius: T.radius.lg,
-              border: `1.5px solid ${color}25`,
-              background: `${color}08`,
+              borderRadius: T.radius.sm,
+              border: `1px solid ${T.border.subtle}`,
+              background: T.bg.surface,
               cursor: "pointer",
               textAlign: "left",
               transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
@@ -217,13 +217,13 @@ export function AddAccountMenu({
               style={{
                 width: 34,
                 height: 34,
-                borderRadius: 10,
-                background: `${color}18`,
+                borderRadius: T.radius.sm,
+                background: `${color}10`,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
-                border: `1px solid ${color}30`,
+                border: `1px solid ${color}24`,
               }}
             >
               <Icon size={16} color={color} />
