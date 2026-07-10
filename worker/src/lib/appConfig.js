@@ -6,8 +6,8 @@ import {
 
 const DEFAULT_APP_CONFIG = Object.freeze({
   schemaVersion: 2,
-  configVersion: "worker-2026-06-20.1",
-  generatedAt: "2026-06-20T00:00:00.000Z",
+  configVersion: "worker-2026-07-09.1",
+  generatedAt: "2026-07-09T21:42:00.000Z",
   applyMode: "next_app_restart",
   flags: {
     valueProof: { enabled: true, killSwitch: false },
@@ -125,6 +125,19 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         maxPerDay: 1,
         maxPerWeek: 5,
         daysBefore: 21,
+      },
+      loyaltyExpiry: {
+        enabled: false,
+        id: 6108,
+        title: "Points Expiring",
+        body: "A loyalty balance may expire soon. Review in Catalyst Cash.",
+        route: "portfolio",
+        iconColor: "#7B69D8",
+        minDelayMinutes: 5,
+        minQuietHours: 24,
+        maxPerDay: 1,
+        maxPerWeek: 5,
+        daysBefore: 30,
       },
     },
   },

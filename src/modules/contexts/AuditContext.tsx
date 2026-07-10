@@ -511,6 +511,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           rewardDecisionContext = await loadRewardDecisionContext({
             cards: strategyCards,
             customValuations: financialConfig?.customValuations || {},
+            includeLoyaltyPointsEstimate: Boolean(financialConfig?.includeLoyaltyPointsInNetWorth),
           })
             .catch((error) => {
               log.warn("audit", "Failed to load rewards decision context", { error });
@@ -939,6 +940,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 vault: dashboardAnchors.vault,
                 investments: investmentAnchorBalance,
                 debts: dashboardAnchors.debts,
+                loyaltyEstimate: rewardDecisionContext?.loyaltyEstimate,
               });
               const existingSnapshots = await db.get(NET_WORTH_SNAPSHOTS_KEY);
               await db.set(

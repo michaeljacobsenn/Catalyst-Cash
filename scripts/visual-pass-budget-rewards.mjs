@@ -326,6 +326,46 @@ const SEEDED_STORAGE = {
     },
   },
   "card-portfolio": SEEDED_CARDS,
+  "loyalty-programs": [
+    {
+      id: "visual-loyalty-hyatt",
+      catalogId: "world-of-hyatt",
+      name: "World of Hyatt",
+      type: "hotel",
+      balance: 24500,
+      rewardCurrency: "HYATT_POINTS",
+      eliteTier: "Discoverist",
+      expirationMode: "fixed",
+      expiresAt: "2026-08-02",
+      status: "active",
+      notes: "Visual QA fixed-expiration balance.",
+    },
+    {
+      id: "visual-loyalty-delta",
+      catalogId: "delta-skymiles",
+      name: "Delta SkyMiles",
+      type: "airline",
+      balance: 38000,
+      rewardCurrency: "DELTA_SKYMILES",
+      expirationMode: "none",
+      status: "active",
+      notes: "Visual QA airline balance.",
+    },
+    {
+      id: "visual-loyalty-marriott",
+      catalogId: "marriott-bonvoy",
+      name: "Marriott Bonvoy",
+      type: "hotel",
+      balance: 52000,
+      rewardCurrency: "MARRIOTT_BONVOY",
+      eliteTier: "Silver Elite",
+      expirationMode: "inactivity",
+      inactivityMonths: 24,
+      lastActivityDate: "2024-08-01",
+      status: "active",
+      notes: "Visual QA inactivity-window balance.",
+    },
+  ],
   "bank-accounts": SEEDED_BANKS,
   renewals: SEEDED_RENEWALS,
   "budget-lines-v2": SEEDED_BUDGET_LINES,
@@ -771,6 +811,34 @@ async function captureRewardsState(page, outputDir) {
   await page.getByText("Bonuses and activated offers").waitFor({ state: "visible", timeout: 15000 });
   const tracker = await captureSamples(page, outputDir, "rewards-tracker", { rootSelector: MAIN_PAGE_SELECTOR });
 
+  const loyaltyPanel = page.locator('[data-loyalty-programs-panel="true"]');
+  await loyaltyPanel.waitFor({ state: "visible", timeout: 15000 });
+  await loyaltyPanel.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(250);
+  const loyaltyListPath = path.join(outputDir, "loyalty-list.png");
+  await loyaltyPanel.screenshot({ path: loyaltyListPath });
+
+  await page.getByRole("button", { name: "Add program", exact: true }).click();
+  await page.locator('[data-loyalty-program-form="true"]').waitFor({ state: "visible", timeout: 5000 });
+  const loyaltyAddPath = path.join(outputDir, "loyalty-add-flow.png");
+  await loyaltyPanel.screenshot({ path: loyaltyAddPath });
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent("simulate-local-notification", {
+      detail: {
+        title: "Loyalty Points Expiring",
+        body: "World of Hyatt may expire soon. Open Catalyst Cash to review the estimate and activity date.",
+        store: "World of Hyatt",
+      },
+    }));
+  });
+  const loyaltyReminder = page.getByRole("alert");
+  await loyaltyReminder.waitFor({ state: "visible", timeout: 5000 });
+  const loyaltyReminderPath = path.join(outputDir, "loyalty-fired-reminder.png");
+  await loyaltyReminder.screenshot({ path: loyaltyReminderPath });
+  await page.getByRole("alert").click();
+
   await page.getByRole("button", { name: "Ledger", exact: true }).click();
   await page.waitForFunction(
     () => /Sample transactions from the demo household|Ledger preview|Full Ledger|No Ledger Preview Yet|Sweetgreen/i.test(document.body.innerText || ""),
@@ -811,7 +879,17 @@ async function captureRewardsState(page, outputDir) {
   ).catch(() => {});
   const ledger = await captureSamples(page, outputDir, "ledger", { rootSelector: MAIN_PAGE_SELECTOR });
 
-  return { home, result, tracker, ledger };
+  return {
+    home,
+    result,
+    tracker,
+    loyalty: {
+      list: loyaltyListPath,
+      addFlow: loyaltyAddPath,
+      firedReminder: loyaltyReminderPath,
+    },
+    ledger,
+  };
 }
 
 async function captureChatState(page, outputDir) {

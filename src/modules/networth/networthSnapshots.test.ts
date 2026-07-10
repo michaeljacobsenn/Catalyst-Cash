@@ -26,7 +26,25 @@ describe("net worth snapshots", () => {
       debts: 9500,
       cash: 2000,
       investments: 50000,
+      loyaltyEstimate: 0,
       source: "audit",
+    });
+  });
+
+  it("adds an explicitly enabled loyalty estimate to assets and net worth as a separate line", () => {
+    const snapshot = buildNetWorthSnapshot({
+      ts: "2026-06-15T10:00:00.000Z",
+      date: "2026-06-15",
+      parsedNetWorth: 10000,
+      checking: 2000,
+      investments: 8000,
+      loyaltyEstimate: 275.5,
+    });
+
+    expect(snapshot).toMatchObject({
+      netWorth: 10275.5,
+      assets: 10275.5,
+      loyaltyEstimate: 275.5,
     });
   });
 
@@ -53,6 +71,7 @@ describe("net worth snapshots", () => {
       debts: 2000,
       cash: 2000,
       investments: 10000,
+      loyaltyEstimate: 0,
       source: "audit",
     };
     const duplicate: NetWorthSnapshot = { ...first, ts: "2026-06-14T20:00:00.000Z" };

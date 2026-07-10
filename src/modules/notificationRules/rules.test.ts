@@ -6,6 +6,7 @@ import {
   evaluatePromoEndingRule,
   evaluateTrackedOfferExpiryRule,
   evaluateMissedRewardsWeeklyRule,
+  evaluateLoyaltyExpiryRule,
   evaluateRenewalPriceRiseRule,
   evaluateRewardCapNearingRule,
   evaluateSignupBonusDeadlineRule,
@@ -124,6 +125,49 @@ describe("notification rule evaluators", () => {
       notificationId: 6105,
       dedupeKey: "tracked-offer:offer-1:2026-06-18",
     });
+  });
+
+  it("selects fixed loyalty expirations for everyone and inactivity risks only for Pro", () => {
+    const fixed = {
+      id: "fixed",
+      name: "Hotel Points",
+      balance: 12000,
+      status: "active",
+      expirationMode: "fixed",
+      expiresAt: "2026-06-20",
+    } as never;
+    expect(evaluateLoyaltyExpiryRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6108, daysBefore: 30 },
+      programs: [fixed],
+    })).toMatchObject({ ruleId: "loyaltyExpiry" });
+    expect(evaluateLoyaltyExpiryRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6108, daysBefore: 30 },
+      programs: [fixed],
+    })?.dedupeKey.split(":" )).toEqual(["loyalty-expiry", "fixed", "2026-06-20"]);
+
+    const inactivity = {
+      id: "inactive",
+      name: "Airline Miles",
+      balance: 20000,
+      status: "active",
+      expirationMode: "inactivity",
+      lastActivityDate: "2025-06-20",
+      inactivityMonths: 12,
+    } as never;
+    expect(evaluateLoyaltyExpiryRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6108, daysBefore: 30 },
+      programs: [inactivity],
+      proEnabled: false,
+    })).toBeNull();
+    expect(evaluateLoyaltyExpiryRule({
+      now: new Date("2026-06-11T12:00:00Z"),
+      config: { ...baseConfig, id: 6108, daysBefore: 30 },
+      programs: [inactivity],
+      proEnabled: true,
+    })?.ruleId).toBe("loyaltyExpiry");
   });
 
   it("limits missed rewards coaching to one weekly aggregate and uses Pro detail copy only when allowed", () => {

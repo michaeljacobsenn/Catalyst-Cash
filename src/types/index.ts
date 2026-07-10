@@ -905,6 +905,7 @@ export interface CatalystCashConfigCore {
   plaidInvestments: PlaidInvestmentAccount[];
   customValuations: CustomValuations;
   issuerBoosts?: import("../modules/issuerBoosts.js").IssuerBoostSettings;
+  includeLoyaltyPointsInNetWorth?: boolean;
   currencyCode: string;
   stateCode: string;
   birthYear: number | null;

@@ -546,9 +546,51 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
   const offerDate = (days) => addDays(referenceDate, days);
   const bonusId = (suffix) => `demo-${scenarioTag(scenarioId)}-bonus-${suffix}`;
   const offerId = (suffix) => `demo-${scenarioTag(scenarioId)}-offer-${suffix}`;
+  const loyaltyPrograms = [
+    {
+      id: `demo-${scenarioTag(scenarioId)}-loyalty-hyatt`,
+      catalogId: "world-of-hyatt",
+      name: "World of Hyatt",
+      type: "hotel",
+      balance: 18000 + stageIndex * 1500,
+      rewardCurrency: "HYATT_POINTS",
+      eliteTier: stageIndex >= 3 ? "Discoverist" : null,
+      expirationMode: "fixed",
+      expiresAt: offerDate(stageIndex >= 4 ? 18 : 72),
+      status: "active",
+      notes: "Demo loyalty balance with a manually tracked expiration date.",
+    },
+    {
+      id: `demo-${scenarioTag(scenarioId)}-loyalty-delta`,
+      catalogId: "delta-skymiles",
+      name: "Delta SkyMiles",
+      type: "airline",
+      balance: 32000 + stageIndex * 2000,
+      rewardCurrency: "DELTA_SKYMILES",
+      eliteTier: null,
+      expirationMode: "none",
+      expiresAt: null,
+      status: "active",
+      notes: "Demo airline balance maintained manually without credentials.",
+    },
+    ...(stageIndex >= 2 ? [{
+      id: `demo-${scenarioTag(scenarioId)}-loyalty-marriott`,
+      catalogId: "marriott-bonvoy",
+      name: "Marriott Bonvoy",
+      type: "hotel",
+      balance: 44000 + stageIndex * 1000,
+      rewardCurrency: "MARRIOTT_BONVOY",
+      eliteTier: "Silver Elite",
+      expirationMode: "inactivity",
+      inactivityMonths: 24,
+      lastActivityDate: offerDate(-690),
+      status: "active",
+      notes: "Demo Pro inactivity reminder based on the last manually entered activity date.",
+    }] : []),
+  ];
 
   if (stageIndex === 1) {
-    return { signupBonuses: [], activeOffers: [], usedCaps: {} };
+    return { signupBonuses: [], activeOffers: [], usedCaps: {}, loyaltyPrograms };
   }
 
   if (stageIndex === 2) {
@@ -592,6 +634,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
         },
       ],
       usedCaps: chase?.id ? { [chase.id]: 120 } : {},
+      loyaltyPrograms,
     };
   }
 
@@ -647,6 +690,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
         },
       ],
       usedCaps: chase?.id ? { [chase.id]: 975 } : {},
+      loyaltyPrograms,
     };
   }
 
@@ -712,6 +756,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
       },
     ],
     usedCaps: chase?.id ? { [chase.id]: 1475 } : {},
+    loyaltyPrograms,
   };
 }
 

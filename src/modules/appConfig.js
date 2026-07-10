@@ -8,6 +8,7 @@ const ALLOWED_PAYWALL_LAYOUTS = new Set(["feature_led", "proof_led"]);
 const ALLOWED_PAYWALL_FEATURES = new Set(["value_proof", "audit", "negotiation", "rewards", "privacy", "other"]);
 const TRACKED_VALUE_COPY = "Tracked value identified: {amount}";
 const PAYWALL_VALUE_COPY = "Your tracked value: {amount}.";
+const DISABLED_FLAG = { enabled: false, killSwitch: false };
 const disabledPortfolioRule = (id, title, body, iconColor, extra = {}) => ({
   enabled: false,
   id,
@@ -41,11 +42,11 @@ const DEFAULT_APP_CONFIG = Object.freeze({
   flags: {
     valueProof: { enabled: true, killSwitch: false },
     paywallProofLed: { enabled: true, killSwitch: false },
-    paywallIntentOrder: { enabled: false, killSwitch: false },
-    notificationRules: { enabled: false, killSwitch: false },
-    referralOfferCodes: { enabled: false, killSwitch: false },
-    freeRewardOfferLimit: { enabled: false, killSwitch: false },
-    winbackNotifications: { enabled: false, killSwitch: false },
+    paywallIntentOrder: DISABLED_FLAG,
+    notificationRules: DISABLED_FLAG,
+    referralOfferCodes: DISABLED_FLAG,
+    freeRewardOfferLimit: DISABLED_FLAG,
+    winbackNotifications: DISABLED_FLAG,
   },
   experiments: {
     paywallProofLed: { enabled: true, rolloutPct: 100, salt: "proof-led-2026-06-14" },
@@ -96,46 +97,27 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         maxPerDay: 1,
         maxPerWeek: 5,
       },
-      renewalPriceRise: {
-        enabled: false,
-        id: 6101,
-        title: "Bill Change Coming Up",
-        body: "A tracked bill is coming up soon. Open Catalyst Cash to review your cash plan.",
-        route: "cashflow",
-        iconColor: "#E0A84D",
-        minDelayMinutes: 5,
-        minQuietHours: 24,
-        maxPerDay: 1,
-        maxPerWeek: 5,
-        daysBefore: 7,
-        minAmountCents: 25000,
-      },
-      rewardCapNearing: {
-        enabled: false,
-        id: 6102,
-        title: "Reward Cap Nearly Used",
-        body: "A tracked card reward cap is nearing its limit. Open Catalyst Cash to check your card plan.",
-        route: "portfolio",
-        iconColor: "#2ECC71",
-        minDelayMinutes: 5,
-        minQuietHours: 24,
-        maxPerDay: 1,
-        maxPerWeek: 5,
-        thresholdPct: 85,
-      },
-      signupBonusDeadline: {
-        enabled: false,
-        id: 6103,
-        title: "Signup Bonus Deadline",
-        body: "A tracked signup bonus deadline is coming up. Open Catalyst Cash to review progress.",
-        route: "portfolio",
-        iconColor: "#4F8DF7",
-        minDelayMinutes: 5,
-        minQuietHours: 24,
-        maxPerDay: 1,
-        maxPerWeek: 5,
-        daysBefore: 21,
-      },
+      renewalPriceRise: disabledPortfolioRule(
+        6101,
+        "Bill Change Coming Up",
+        "A tracked bill is coming up soon. Open Catalyst Cash to review your cash plan.",
+        "#E0A84D",
+        { route: "cashflow", daysBefore: 7, minAmountCents: 25000 }
+      ),
+      rewardCapNearing: disabledPortfolioRule(
+        6102,
+        "Reward Cap Nearly Used",
+        "A tracked card reward cap is nearing its limit. Open Catalyst Cash to check your card plan.",
+        "#2ECC71",
+        { thresholdPct: 85 }
+      ),
+      signupBonusDeadline: disabledPortfolioRule(
+        6103,
+        "Signup Bonus Deadline",
+        "A tracked signup bonus deadline is coming up. Open Catalyst Cash to review progress.",
+        "#4F8DF7",
+        { daysBefore: 21 }
+      ),
       benefitCreditExpiry: disabledPortfolioRule(
         6104,
         "Card Credit Expiring",
@@ -163,6 +145,13 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         "Promo ending soon.",
         "#E0A84D",
         { daysBefore: 7 }
+      ),
+      loyaltyExpiry: disabledPortfolioRule(
+        6108,
+        "Points Expiring",
+        "A loyalty balance may expire soon. Review in Catalyst Cash.",
+        "#7B69D8",
+        { daysBefore: 30 }
       ),
     },
   },

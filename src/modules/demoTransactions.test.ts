@@ -263,6 +263,11 @@ describe("centralized demo transactions", () => {
     expect(buildDemoRewardArtifactsForConfig({ ...scenario.financialConfig, isDemoConfig: true }, referenceDate)).toMatchObject({
       activeOffers: expect.arrayContaining([expect.objectContaining({ merchantName: "Apple Store" })]),
       signupBonuses: expect.arrayContaining([expect.objectContaining({ manualSpent: 475 })]),
+      loyaltyPrograms: expect.arrayContaining([
+        expect.objectContaining({ name: "World of Hyatt" }),
+        expect.objectContaining({ name: "Delta SkyMiles" }),
+        expect.objectContaining({ name: "Marriott Bonvoy", expirationMode: "inactivity" }),
+      ]),
     });
     expect(buildDemoRewardArtifactsForConfig({ isDemoConfig: false }, referenceDate)).toBeNull();
   });

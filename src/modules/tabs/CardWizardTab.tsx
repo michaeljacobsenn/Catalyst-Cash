@@ -100,6 +100,7 @@ export { RewardsTrackerHeader };
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyProBanner = lazy(() => import("./ProBanner.js"));
 const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
+const LazyLoyaltyProgramsPanel = lazy(() => import("./LoyaltyProgramsPanel.js"));
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 const LazyRecentMerchantChips = lazy(() => import("./cardWizard/RecentMerchantChips.js"));
@@ -1802,6 +1803,22 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               customValuations={customValuations}
               proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
               onChange={persistSignupBonuses}
+              onUpgrade={() => setShowPaywall(true)}
+            />
+          </Suspense>
+        )}
+
+        {rewardsTrackerOnly && (
+          <Suspense fallback={null}>
+            <LazyLoyaltyProgramsPanel
+              customValuations={customValuations}
+              proEnabled={proEnabled}
+              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
+              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
+              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
+                ...current,
+                includeLoyaltyPointsInNetWorth: enabled,
+              }))}
               onUpgrade={() => setShowPaywall(true)}
             />
           </Suspense>

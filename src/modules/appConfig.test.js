@@ -426,6 +426,11 @@ describe("app config OTA", () => {
       route: "portfolio",
       daysBefore: 7,
     });
+    expect(getNotificationRuleConfig("loyaltyExpiry")).toMatchObject({
+      enabled: false,
+      route: "portfolio",
+      daysBefore: 30,
+    });
   });
 
   it("resolves paywall flags only behind their switches and honors kill switches", async () => {

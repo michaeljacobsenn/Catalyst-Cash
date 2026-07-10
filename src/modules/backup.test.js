@@ -501,6 +501,29 @@ describe("backup utilities", () => {
       ]);
     });
 
+    it("round-trips loyalty balances through portable backups", async () => {
+      const programs = [
+        {
+          id: "loyalty-1",
+          catalogId: "world-of-hyatt",
+          name: "World of Hyatt",
+          type: "hotel",
+          balance: 24000,
+          expirationMode: "fixed",
+          expiresAt: "2027-02-10",
+          status: "active",
+        },
+      ];
+      dbStore.set("loyalty-programs", programs);
+
+      const backup = await buildBackupPayload({ exportedAt: "2026-07-09T12:00:00.000Z" });
+      expect(backup.data["loyalty-programs"]).toEqual(programs);
+
+      dbStore.clear();
+      await restoreBackupPayload(backup);
+      expect(dbStore.get("loyalty-programs")).toEqual(programs);
+    });
+
     it("reuses the shared backup payload builder and excludes transient QA flags", async () => {
       dbStore.set("financial-config", { income: 1000 });
       dbStore.set("full-profile-qa-seed-active", true);
