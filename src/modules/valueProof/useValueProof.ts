@@ -149,6 +149,11 @@ export function useValueProof() {
   const shouldDisplay = enabled && (display.excludedDemo || display.totalFoundCents >= minDisplayCents);
 
   useEffect(() => {
+    if (state.loading || display.excludedDemo) return;
+    void import("./notificationSnapshot.js").then((mod) => mod.writeValueProofNotificationSnapshot(display));
+  }, [display, state.loading]);
+
+  useEffect(() => {
     if (!shouldDisplay || display.excludedDemo || state.loading) return;
     void trackValueProofViewed({ surface: "dashboard", status: display.period });
   }, [display.excludedDemo, display.period, shouldDisplay, state.loading]);

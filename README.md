@@ -38,6 +38,8 @@ Catalyst Cash is not financial, tax, legal, or investment advice. AI-assisted ou
 
 Do not weaken these boundaries when changing finance, AI, Plaid, backup, or subscription code.
 
+Subscription downgrade doctrine: access re-gates immediately from the current entitlement, but local data is never clawed back. In particular, an audit created with `proDetailsIncluded: true` keeps those stored Pro-era details after downgrade; Free limits control new access and archive visibility, not destructive rewriting of prior audits.
+
 ## Stack
 
 - React 18

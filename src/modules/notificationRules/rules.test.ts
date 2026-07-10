@@ -10,6 +10,7 @@ import {
   evaluateRenewalPriceRiseRule,
   evaluateRewardCapNearingRule,
   evaluateSignupBonusDeadlineRule,
+  evaluateTrialValueSummaryRule,
   type NotificationRuleConfig,
 } from "./rules";
 
@@ -199,6 +200,24 @@ describe("notification rule evaluators", () => {
       },
       proEnabled: true,
     })?.body).toContain("Private Cafe");
+  });
+
+  it("sends one deterministic value summary on days 5–7 and never before day 5", () => {
+    const trial = {
+      startedAt: "2026-07-09T12:00:00.000Z",
+      expiresAt: "2026-07-16T12:00:00.000Z",
+      valueCents: 2475,
+    };
+    const config = { ...baseConfig, id: 6109, maxPerWeek: 1 };
+
+    expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-14T12:00:00.000Z") })).toMatchObject({
+      ruleId: "trialValueSummary",
+      notificationId: 6109,
+      body: "Your trial found $24.75 so far. Open Catalyst Cash to review your 7-day results.",
+    });
+    expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-13T23:59:59.000Z") })).toBeNull();
+    expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-16T12:00:00.000Z") })).toBeNull();
+    expect(evaluateTrialValueSummaryRule({ trial: { ...trial, alreadySent: true }, config, now: new Date("2026-07-14T12:00:00.000Z") })).toBeNull();
   });
 
   it("orders candidates by operational priority", () => {

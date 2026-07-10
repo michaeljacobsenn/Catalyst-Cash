@@ -1,0 +1,219 @@
+import { fetchJson } from "../api.js";
+import { trackFunnel, trackRepeatableFunnel } from "../funnelAnalytics.js";
+import { refreshRevenueCatCustomerInfo } from "./revenueCatCustomerInfo.js";
+import { db } from "../utils.js";
+import type { ValueProofComponent, ValueProofResult } from "../valueProof/model.js";
+
+export const TRIAL_LIFECYCLE_KEY = "trial-lifecycle-local-v1";
+export const TRIAL_LENGTH_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PRO_ENTITLEMENT_ID = "Catalyst Cash Pro";
+
+type TrialStatus = "never" | "active" | "expired" | "paid_pro";
+
+export interface TrialState {
+  status: TrialStatus;
+  daysRemaining: number;
+  expiresAt: string | null;
+}
+
+export interface TrialProofSnapshot {
+  totalFoundCents: number;
+  missedRewardsCents: number;
+  renewalSavingsCents: number;
+  auditCount: number;
+}
+
+export interface TrialLifecycleRecord {
+  startedAt: string;
+  expiresAt: string;
+  startProof: TrialProofSnapshot;
+  expiredAt?: string | null;
+  convertedAt?: string | null;
+  valueNotificationAt?: string | null;
+  winbackScheduledAt?: string | null;
+}
+
+type CustomerInfo = Record<string, unknown> | null | undefined;
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function parseDate(value: unknown) {
+  const time = Date.parse(String(value || ""));
+  return Number.isFinite(time) ? time : null;
+}
+
+function getEntitlementMaps(customerInfo: CustomerInfo) {
+  const entitlements = asRecord(asRecord(customerInfo)?.entitlements);
+  return {
+    active: asRecord(entitlements?.active) || {},
+    all: asRecord(entitlements?.all) || {},
+  };
+}
+
+function getProEntitlement(map: Record<string, unknown>) {
+  return asRecord(map[PRO_ENTITLEMENT_ID]);
+}
+
+function isPromotionalEntitlement(entitlement: Record<string, unknown> | null) {
+  if (!entitlement) return false;
+  const productId = String(entitlement.productIdentifier || entitlement.product_identifier || "").toLowerCase();
+  const store = String(entitlement.store || "").toLowerCase();
+  const periodType = String(entitlement.periodType || entitlement.period_type || "").toLowerCase();
+  return productId.startsWith("rc_promo_") || store === "promotional" || periodType === "promotional";
+}
+
+function getExpiration(entitlement: Record<string, unknown> | null) {
+  const value = entitlement?.expirationDate || entitlement?.expiration_date || null;
+  const time = parseDate(value);
+  return time == null ? null : { time, iso: new Date(time).toISOString() };
+}
+
+export function getTrialStateFromCustomerInfo(customerInfo: CustomerInfo, now = new Date()): TrialState {
+  const { active, all } = getEntitlementMaps(customerInfo);
+  const activePro = getProEntitlement(active);
+  const allPro = getProEntitlement(all) || activePro;
+  const activeExpiration = getExpiration(activePro);
+
+  if (activePro && !isPromotionalEntitlement(activePro)) {
+    return { status: "paid_pro", daysRemaining: 0, expiresAt: activeExpiration?.iso || null };
+  }
+  if (activePro && isPromotionalEntitlement(activePro) && activeExpiration && activeExpiration.time > now.getTime()) {
+    return {
+      status: "active",
+      daysRemaining: Math.max(1, Math.ceil((activeExpiration.time - now.getTime()) / DAY_MS)),
+      expiresAt: activeExpiration.iso,
+    };
+  }
+  if (allPro && !isPromotionalEntitlement(allPro)) {
+    return { status: "paid_pro", daysRemaining: 0, expiresAt: getExpiration(allPro)?.iso || null };
+  }
+  if (allPro && isPromotionalEntitlement(allPro)) {
+    return { status: "expired", daysRemaining: 0, expiresAt: getExpiration(allPro)?.iso || null };
+  }
+  return { status: "never", daysRemaining: 0, expiresAt: null };
+}
+
+function getComponentCents(result: ValueProofResult | null | undefined, component: ValueProofComponent, field: "foundCents" | "missedCents") {
+  const summary = result?.components?.find((item) => item.component === component);
+  return Math.max(0, Math.round(Number(summary?.[field]) || 0));
+}
+
+export async function captureTrialProofSnapshot(valueProof?: ValueProofResult | null): Promise<TrialProofSnapshot> {
+  const history = await db.get("audit-history").catch(() => []);
+  return {
+    totalFoundCents: Math.max(0, Math.round(Number(valueProof?.totalFoundCents) || 0)),
+    missedRewardsCents: getComponentCents(valueProof, "missed_rewards", "missedCents"),
+    renewalSavingsCents: getComponentCents(valueProof, "renewal_savings", "foundCents"),
+    auditCount: Array.isArray(history) ? history.length : 0,
+  };
+}
+
+export async function readTrialLifecycle(): Promise<TrialLifecycleRecord | null> {
+  const value = await db.get(TRIAL_LIFECYCLE_KEY).catch(() => null);
+  return asRecord(value) as unknown as TrialLifecycleRecord | null;
+}
+
+async function writeTrialLifecycle(record: TrialLifecycleRecord) {
+  await db.set(TRIAL_LIFECYCLE_KEY, record);
+  return record;
+}
+
+export async function getTrialEligibility() {
+  const customerInfo = await refreshRevenueCatCustomerInfo();
+  const state = getTrialStateFromCustomerInfo(customerInfo);
+  if (state.status !== "never") return { eligible: false, reason: state.status, state };
+  const response = await fetchJson("/api/trial/start", {
+    method: "POST",
+    body: JSON.stringify({ action: "status" }),
+  });
+  return { eligible: response?.eligible === true, reason: response?.reason || null, state };
+}
+
+export async function trackTrialOfferSeen(source: string) {
+  return trackRepeatableFunnel("trial_offer_seen", { source });
+}
+
+export async function startTrial({ source, valueProof }: { source: string; valueProof?: ValueProofResult | null }) {
+  const startProof = await captureTrialProofSnapshot(valueProof);
+  const response = await fetchJson("/api/trial/start", {
+    method: "POST",
+    body: JSON.stringify({ action: "start" }),
+  });
+  if (!response?.started) return { started: false, reason: response?.reason || "ineligible" };
+
+  const customerInfo = await refreshRevenueCatCustomerInfo();
+  const state = getTrialStateFromCustomerInfo(customerInfo);
+  const expiresAt = state.expiresAt || String(response.trialEndsAt || "");
+  if (!expiresAt) return { started: false, reason: "entitlement_refresh_pending" };
+  await writeTrialLifecycle({
+    startedAt: new Date().toISOString(),
+    expiresAt,
+    startProof,
+  });
+  await trackFunnel("trial_started", { source });
+  return { started: true, state: state.status === "active" ? state : { ...state, expiresAt } };
+}
+
+export async function syncTrialLifecycle(customerInfo: CustomerInfo, valueProof?: ValueProofResult | null) {
+  const state = getTrialStateFromCustomerInfo(customerInfo);
+  let lifecycle = await readTrialLifecycle();
+
+  if (state.status === "active" && state.expiresAt && !lifecycle) {
+    const startProof = await captureTrialProofSnapshot(valueProof);
+    lifecycle = await readTrialLifecycle();
+    if (!lifecycle) {
+      lifecycle = await writeTrialLifecycle({
+        startedAt: new Date().toISOString(),
+        expiresAt: state.expiresAt,
+        startProof,
+      });
+    }
+  }
+  if (state.status === "expired" && lifecycle && !lifecycle.expiredAt) {
+    const expiredAt = new Date().toISOString();
+    lifecycle = await writeTrialLifecycle({ ...lifecycle, expiredAt });
+    await trackFunnel("trial_expired", { source: "revenuecat_refresh" });
+    const { scheduleTrialExpiryWinback } = await import("../winbackNotifications.js");
+    const scheduled = await scheduleTrialExpiryWinback({ expiredAt }).catch(() => false);
+    if (scheduled) lifecycle = await writeTrialLifecycle({ ...lifecycle, winbackScheduledAt: expiredAt });
+  }
+  if (state.status === "paid_pro" && lifecycle && !lifecycle.convertedAt) {
+    const convertedAt = new Date().toISOString();
+    lifecycle = await writeTrialLifecycle({ ...lifecycle, convertedAt });
+    await trackFunnel("trial_converted", { source: lifecycle.expiredAt ? "post_trial" : "during_trial" });
+  }
+  return { state, lifecycle };
+}
+
+export async function markTrialValueNotificationSent() {
+  const lifecycle = await readTrialLifecycle();
+  if (!lifecycle || lifecycle.valueNotificationAt) return false;
+  const valueNotificationAt = new Date().toISOString();
+  await writeTrialLifecycle({ ...lifecycle, valueNotificationAt });
+  await trackFunnel("trial_value_notification", { source: "local_notification" });
+  return true;
+}
+
+export async function trackTrialConversion(source: string) {
+  const lifecycle = await readTrialLifecycle();
+  if (!lifecycle) return false;
+  if (!lifecycle.convertedAt) {
+    await writeTrialLifecycle({ ...lifecycle, convertedAt: new Date().toISOString() });
+  }
+  return trackFunnel("trial_converted", { source });
+}
+
+export async function getTrialPeriodProof(valueProof: ValueProofResult | null | undefined) {
+  const lifecycle = await readTrialLifecycle();
+  if (!lifecycle?.expiredAt) return null;
+  const current = await captureTrialProofSnapshot(valueProof);
+  return {
+    foundCents: Math.max(0, current.totalFoundCents - lifecycle.startProof.totalFoundCents),
+    missedRewardsCents: Math.max(0, current.missedRewardsCents - lifecycle.startProof.missedRewardsCents),
+    renewalSavingsCents: Math.max(0, current.renewalSavingsCents - lifecycle.startProof.renewalSavingsCents),
+    auditCount: Math.max(0, current.auditCount - lifecycle.startProof.auditCount),
+  };
+}

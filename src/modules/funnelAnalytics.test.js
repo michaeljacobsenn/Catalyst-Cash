@@ -92,6 +92,15 @@ describe("funnelAnalytics", () => {
     it("allowlists setup intent and goal update funnel events", () => {
       expect(VALID_FUNNEL_EVENTS.has("setup_intent_selected")).toBe(true);
       expect(VALID_FUNNEL_EVENTS.has("goals_updated")).toBe(true);
+      for (const eventName of [
+        "trial_offer_seen",
+        "trial_started",
+        "trial_value_notification",
+        "trial_expired",
+        "trial_converted",
+      ]) {
+        expect(VALID_FUNNEL_EVENTS.has(eventName)).toBe(true);
+      }
     });
 
     it("records a valid funnel event", async () => {

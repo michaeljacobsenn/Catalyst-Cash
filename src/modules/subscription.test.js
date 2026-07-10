@@ -267,7 +267,8 @@ describe("Subscription State", () => {
     expect(state.expiresAt).toBe("2027-04-15T09:30:00.000Z");
   });
 
-  it("deactivatePro resets to free", async () => {
+  it("deactivatePro immediately re-gates Pro features and history to Free", async () => {
+    __setGatingModeForTests("live");
     await activatePro(IAP_PRODUCTS.monthly, 30);
     await deactivatePro();
     // Verify state directly so we do not couple this check to the current gating mode.
@@ -279,6 +280,9 @@ describe("Subscription State", () => {
     expect(state.purchaseDate).toBeNull();
     expect(state.purchaseAnchorDay).toBeNull();
     expect(state.billingCycleKey).toBeNull();
+    expect(await isPro()).toBe(false);
+    expect(await hasFeature("premium_models")).toBe(false);
+    expect(await getHistoryLimit()).toBe(FREE_HISTORY_LIMIT);
   });
 
   it("broadcasts entitlement changes so the app shell can drop gating without a reload", async () => {

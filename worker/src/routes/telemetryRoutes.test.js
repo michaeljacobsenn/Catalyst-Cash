@@ -6,7 +6,7 @@ vi.mock("../lib/identitySession.js", () => ({
   },
 }));
 
-const { handleTelemetryRoute } = await import("./telemetryRoutes.js");
+const { __telemetryRouteInternals, handleTelemetryRoute } = await import("./telemetryRoutes.js");
 
 const cors = { "Access-Control-Allow-Origin": "*" };
 const buildHeaders = (base, extra = {}) => ({ ...base, ...extra });
@@ -169,6 +169,18 @@ async function routeWithCtx(body, env, ctx, headers = {}) {
 describe("telemetry routes", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("accepts the full no-commitment trial lifecycle", () => {
+    for (const eventName of [
+      "trial_offer_seen",
+      "trial_started",
+      "trial_value_notification",
+      "trial_expired",
+      "trial_converted",
+    ]) {
+      expect(__telemetryRouteInternals.ALLOWED_FUNNEL_EVENTS.has(eventName)).toBe(true);
+    }
   });
 
   it("forwards a valid funnel event to Amplitude when AMPLITUDE_API_KEY is set", async () => {

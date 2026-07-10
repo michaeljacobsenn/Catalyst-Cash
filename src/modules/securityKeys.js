@@ -7,6 +7,7 @@ const EXACT_SECURITY_KEYS = new Set([
   "apple-linked-id",
   "device-id",
   "subscription-state",
+  "trial-lifecycle-local-v1",
   "cc-device-id",
   "cc-audit-state",
   "plaid-connections", // Handled via sanitizePlaidForBackup() — never raw-exported

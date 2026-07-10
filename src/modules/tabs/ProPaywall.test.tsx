@@ -39,6 +39,12 @@ vi.mock("../valueProof/useValueProof.js", () => ({
   useValueProof: useValueProofMock,
 }));
 
+vi.mock("./proPaywall/TrialExperience.js", () => ({
+  TrialOfferCard: () => null,
+  TrialExpiryProofSummary: () => "Your 7-day trial results",
+  useTrialExpiryProof: () => null,
+}));
+
 vi.mock("../funnelAnalytics.js", () => ({
   trackFunnel: trackFunnelMock,
   trackPaywallView: trackPaywallViewMock,
@@ -237,7 +243,8 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).toContain("Stay current when money changes");
     expect(bodyText()).toContain("Why trust Catalyst?");
     expect(bodyText()).toContain("Restore Purchases");
-    expect(bodyText()).toContain("Catalyst Cash Pro Annual includes 1 week free, then renews at $119.99 per year");
+    expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 per year");
+    expect(bodyText()).not.toContain("1 week free");
     expect(bodyText()).toContain("Terms of Service");
     expect(bodyText()).toContain("Privacy Policy");
     expect(bodyText()).not.toContain("PROOF FROM YOUR TRACKED ACTIVITY");
@@ -333,7 +340,7 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).toContain("Your tracked value: $250.");
     expect(bodyText()).toContain("Tracked value is 2× the annual Pro price");
     expect(bodyText()).toContain("Why trust Catalyst?");
-    expect(bodyText()).toContain("Catalyst Cash Pro Annual includes 1 week free, then renews at $119.99 per year");
+    expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 per year");
     expect(bodyText()).not.toContain("Keep more of the value Catalyst identifies");
     expect(bodyText()).not.toContain("Potential opportunities");
     expect(bodyText()).not.toContain("not counted yet");
@@ -429,7 +436,7 @@ describe("ProPaywall proof-led variant", () => {
   it("keeps purchase and restore calls on the existing RevenueCat functions", async () => {
     await renderPaywall("settings");
 
-    await clickButtonContaining("Free Trial");
+    await clickButtonContaining("Subscribe for $119.99");
     expect(purchaseProPlanMock).toHaveBeenCalledWith({
       plan: "yearly",
       purchaseToken: "token-yearly",
@@ -440,11 +447,11 @@ describe("ProPaywall proof-led variant", () => {
     expect(restorePurchasesMock).toHaveBeenCalled();
   });
 
-  it("tracks trial_started only after a successful annual purchase", async () => {
+  it("tracks a standard conversion after a successful annual purchase", async () => {
     purchaseProPlanMock.mockResolvedValueOnce(true);
     const { onClose } = await renderPaywall("settings");
 
-    await clickButtonContaining("Free Trial");
+    await clickButtonContaining("Subscribe for $119.99");
 
     expect(purchaseProPlanMock).toHaveBeenCalledWith({
       plan: "yearly",
@@ -452,8 +459,8 @@ describe("ProPaywall proof-led variant", () => {
       productId: "com.catalystcash.pro.yearly",
     });
     expect((window as Window & { toast?: { success?: ReturnType<typeof vi.fn> } }).toast?.success).toHaveBeenCalledWith("Welcome to Catalyst Cash Pro!");
-    expect(trackFunnelMock).toHaveBeenCalledWith("trial_started");
-    expect(trackFunnelMock).not.toHaveBeenCalledWith("converted");
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "yearly" });
+    expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
     expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalled();
@@ -471,7 +478,7 @@ describe("ProPaywall proof-led variant", () => {
       purchaseToken: "token-monthly",
       productId: "com.catalystcash.pro.monthly",
     });
-    expect(trackFunnelMock).toHaveBeenCalledWith("converted");
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "monthly" });
     expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
     expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
@@ -490,7 +497,7 @@ describe("ProPaywall proof-led variant", () => {
       purchaseToken: "token-lifetime",
       productId: "com.catalystcash.pro.lifetime",
     });
-    expect(trackFunnelMock).toHaveBeenCalledWith("converted");
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "lifetime" });
     expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
     expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
@@ -501,7 +508,7 @@ describe("ProPaywall proof-led variant", () => {
     purchaseProPlanMock.mockResolvedValueOnce(false);
     const { onClose } = await renderPaywall("settings");
 
-    await clickButtonContaining("Free Trial");
+    await clickButtonContaining("Subscribe for $119.99");
 
     expect(purchaseProPlanMock).toHaveBeenCalledWith({
       plan: "yearly",
@@ -516,7 +523,7 @@ describe("ProPaywall proof-led variant", () => {
     purchaseProPlanMock.mockResolvedValueOnce({ status: "pricing_changed" });
     const { onClose } = await renderPaywall("settings");
 
-    await clickButtonContaining("Free Trial");
+    await clickButtonContaining("Subscribe for $119.99");
     await flushPricing();
 
     expect(getProPurchaseOptionsMock).toHaveBeenCalledTimes(2);

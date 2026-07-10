@@ -17,6 +17,7 @@ export const NOTIFICATION_RULE_IDS = [
   "trackedOfferExpiry",
   "loyaltyExpiry",
   "missedRewardsWeekly",
+  "trialValueSummary",
   "promoEnding",
 ] as const;
 
@@ -61,6 +62,13 @@ export interface MissedRewardsNotificationInput {
     usedCard?: string | null;
     delta?: number | string | null;
   }> | null;
+}
+
+export interface TrialValueNotificationInput {
+  startedAt: string;
+  expiresAt: string;
+  valueCents: number;
+  alreadySent?: boolean;
 }
 
 function toDateOnly(value: Date) {
@@ -398,6 +406,31 @@ export function evaluateMissedRewardsWeeklyRule({
   );
 }
 
+export function evaluateTrialValueSummaryRule({
+  trial,
+  config,
+  now = new Date(),
+}: {
+  trial?: TrialValueNotificationInput | null;
+  config: NotificationRuleConfig;
+  now?: Date;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled || !trial || trial.alreadySent) return null;
+  const startedAt = new Date(trial.startedAt).getTime();
+  const expiresAt = new Date(trial.expiresAt).getTime();
+  if (!Number.isFinite(startedAt) || !Number.isFinite(expiresAt)) return null;
+  const elapsedDays = Math.floor((now.getTime() - startedAt) / 86400000);
+  if (elapsedDays < 5 || now.getTime() >= expiresAt) return null;
+  const valueCents = Math.max(0, Math.round(Number(trial.valueCents) || 0));
+  return buildCandidate(
+    "trialValueSummary",
+    config,
+    `trial-value:${safeKey(trial.startedAt, "started")}`,
+    50,
+    { body: `Your trial found ${formatMoney(valueCents / 100)} so far. Open Catalyst Cash to review your 7-day results.` }
+  );
+}
+
 export function evaluateNotificationRules({
   renewals,
   cards,
@@ -407,6 +440,7 @@ export function evaluateNotificationRules({
   trackedOffers,
   loyaltyPrograms,
   missedRewards,
+  trialValue,
   proEnabled = false,
   configs,
   now = new Date(),
@@ -419,6 +453,7 @@ export function evaluateNotificationRules({
   trackedOffers?: RewardOffer[] | null | undefined;
   loyaltyPrograms?: LoyaltyProgram[] | null | undefined;
   missedRewards?: MissedRewardsNotificationInput | null | undefined;
+  trialValue?: TrialValueNotificationInput | null | undefined;
   proEnabled?: boolean;
   configs: Partial<Record<NotificationRuleId, NotificationRuleConfig | null>>;
   now?: Date;
@@ -432,6 +467,7 @@ export function evaluateNotificationRules({
   if (configs.trackedOfferExpiry) candidates.push(evaluateTrackedOfferExpiryRule({ offers: trackedOffers, config: configs.trackedOfferExpiry, now }));
   if (configs.loyaltyExpiry) candidates.push(evaluateLoyaltyExpiryRule({ programs: loyaltyPrograms, config: configs.loyaltyExpiry, now, proEnabled }));
   if (configs.missedRewardsWeekly) candidates.push(evaluateMissedRewardsWeeklyRule({ missedRewards, config: configs.missedRewardsWeekly, now, proEnabled }));
+  if (configs.trialValueSummary) candidates.push(evaluateTrialValueSummaryRule({ trial: trialValue || null, config: configs.trialValueSummary, now }));
   return candidates
     .filter(Boolean)
     .sort((left, right) => (left as NotificationRuleCandidate).priority - (right as NotificationRuleCandidate).priority) as NotificationRuleCandidate[];

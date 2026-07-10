@@ -15,6 +15,7 @@ import {
   type NotificationRuleCandidate,
   type NotificationRuleConfig,
   type NotificationRuleId,
+  type TrialValueNotificationInput,
   type UsedCaps,
 } from "./rules.js";
 
@@ -40,6 +41,19 @@ interface RuleSchedulePayload {
   ruleId?: string;
 }
 
+const TRIAL_VALUE_SUMMARY_CONFIG = {
+  enabled: true,
+  id: 6109,
+  title: "Your Trial Results",
+  body: "Open Catalyst Cash for your 7-day results.",
+  route: "portfolio",
+  iconColor: "#7B69D8",
+  minDelayMinutes: 5,
+  minQuietHours: 24,
+  maxPerDay: 1,
+  maxPerWeek: 1,
+} satisfies NotificationRuleConfig;
+
 interface SchedulerDependencies {
   getFlagValue?: typeof getFlag;
   getRuleConfig?: typeof getNotificationRuleConfig;
@@ -50,6 +64,8 @@ interface SchedulerDependencies {
   loadLoyaltyPrograms?: () => Promise<unknown[] | null>;
   loadRewardDecisionContext?: () => Promise<{ signupBonusProgress?: unknown[]; missedRewards?: unknown } | null>;
   loadMissedRewards?: () => Promise<unknown | null>;
+  loadTrialValue?: () => Promise<TrialValueNotificationInput | null>;
+  markTrialValueNotification?: () => Promise<boolean>;
   isPro?: () => Promise<boolean>;
   scheduleNotification?: (payload: RuleSchedulePayload) => Promise<boolean>;
   readLedger?: () => Promise<NotificationRuleLedger | null>;
@@ -170,10 +186,33 @@ async function defaultLoadLoyaltyPrograms() {
   return normalizeLoyaltyPrograms(value);
 }
 
+async function defaultLoadTrialValue(): Promise<TrialValueNotificationInput | null> {
+  const [trial, snapshot] = await Promise.all([
+    import("../subscription/trial.js"),
+    import("../valueProof/notificationSnapshot.js"),
+  ]);
+  const [lifecycle, current] = await Promise.all([
+    trial.readTrialLifecycle(),
+    snapshot.readValueProofNotificationSnapshot(),
+  ]);
+  if (!lifecycle || !current) return null;
+  const baseline = lifecycle.startProof.totalFoundCents + lifecycle.startProof.missedRewardsCents;
+  return {
+    startedAt: lifecycle.startedAt,
+    expiresAt: lifecycle.expiresAt,
+    valueCents: Math.max(0, current.totalFoundCents + current.totalMissedCents - baseline),
+    alreadySent: Boolean(lifecycle.valueNotificationAt),
+  };
+}
+
 function getConfigs(deps: SchedulerDependencies = {}) {
   const getRuleConfig = deps.getRuleConfig || getNotificationRuleConfig;
   return Object.fromEntries(
-    NOTIFICATION_RULE_IDS.map((ruleId) => [ruleId, getRuleConfig(ruleId) as NotificationRuleConfig | null])
+    NOTIFICATION_RULE_IDS.map((ruleId) => {
+      const configured = getRuleConfig(ruleId) as NotificationRuleConfig | null;
+      if (configured || ruleId !== "trialValueSummary") return [ruleId, configured];
+      return [ruleId, TRIAL_VALUE_SUMMARY_CONFIG];
+    })
   ) as Record<NotificationRuleId, NotificationRuleConfig | null>;
 }
 
@@ -211,13 +250,14 @@ export async function evaluateAndScheduleNotificationRules({
     }),
     deps.isPro ? deps.isPro() : hasPaidProAccess().catch(() => false),
   ]);
-  const [signupBonusProgress, missedRewards] = await Promise.all([
+  const [signupBonusProgress, missedRewards, trialValue] = await Promise.all([
     deps.loadSignupBonusProgress
       ? deps.loadSignupBonusProgress()
       : Promise.resolve(Array.isArray(rewardDecisionContext?.signupBonusProgress) ? rewardDecisionContext.signupBonusProgress : []),
     deps.loadMissedRewards
       ? deps.loadMissedRewards()
       : Promise.resolve(rewardDecisionContext?.missedRewards || null),
+    (deps.loadTrialValue || defaultLoadTrialValue)().catch(() => null),
   ]);
   const candidates = evaluateNotificationRules({
     renewals,
@@ -228,6 +268,7 @@ export async function evaluateAndScheduleNotificationRules({
     trackedOffers: trackedOffers as never[],
     loyaltyPrograms: loyaltyPrograms as never[],
     missedRewards: missedRewards as never,
+    trialValue,
     proEnabled,
     configs,
     now,
@@ -254,6 +295,13 @@ export async function evaluateAndScheduleNotificationRules({
     });
     if (!scheduled) return { scheduled: false, reason: "permission_or_platform" as const };
     await writeLedger(recordNotificationRuleDelivery({ candidate, ledger, now }));
+    if (candidate.ruleId === "trialValueSummary") {
+      const markDelivered = deps.markTrialValueNotification || (async () => {
+        const trial = await import("../subscription/trial.js");
+        return trial.markTrialValueNotificationSent();
+      });
+      await markDelivered().catch(() => false);
+    }
     return { scheduled: true, ruleId: candidate.ruleId, dedupeKey: candidate.dedupeKey };
   }
 

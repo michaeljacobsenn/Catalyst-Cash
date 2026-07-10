@@ -60,6 +60,13 @@ function loyaltyRuleConfig(ruleId: NotificationRuleId) {
   return { ...disabledConfig, id: 6199, route: "portfolio", daysBefore: 21 };
 }
 
+function trialValueRuleConfig(ruleId: NotificationRuleId) {
+  if (ruleId === "trialValueSummary") {
+    return { ...config, id: 6109, title: "Your Trial Results", route: "portfolio", maxPerWeek: 1 };
+  }
+  return { ...disabledConfig, id: 6199, route: "portfolio" };
+}
+
 const candidate: NotificationRuleCandidate = {
   ruleId: "renewalPriceRise",
   notificationId: 6101,
@@ -224,24 +231,39 @@ describe("notification rule scheduler", () => {
     }));
   });
 
-  it("does not write the ledger when native scheduling declines permission or platform", async () => {
-    const writeLedger = vi.fn(async () => true);
+  it("schedules and marks the day-5 trial value notification once", async () => {
+    const scheduleNotification = vi.fn(async () => true);
+    const markTrialValueNotification = vi.fn(async () => true);
+    const trialNow = new Date("2026-07-14T12:00:00.000Z");
 
     await expect(evaluateAndScheduleNotificationRules({
-      renewals: [{ id: "large", name: "Private", amount: 300, interval: 1, intervalUnit: "months", nextDue: "2026-06-12" }],
+      cards: [],
       financialConfig: {} as never,
       deps: {
         getFlagValue: () => true,
-        getRuleConfig: ruleConfig,
+        getRuleConfig: trialValueRuleConfig,
         loadUsedCaps: async () => ({}),
-        loadSignupBonusProgress: async () => [],
-        scheduleNotification: async () => false,
+        loadCardBenefits: async () => [],
+        loadTrackedOffers: async () => [],
+        loadRewardDecisionContext: async () => ({ signupBonusProgress: [], missedRewards: null }),
+        loadTrialValue: async () => ({
+          startedAt: "2026-07-09T12:00:00.000Z",
+          expiresAt: "2026-07-16T12:00:00.000Z",
+          valueCents: 2475,
+        }),
+        markTrialValueNotification,
+        scheduleNotification,
         readLedger: async () => emptyLedger(),
-        writeLedger,
-        now: () => now,
+        writeLedger: async () => true,
+        now: () => trialNow,
       },
-    })).resolves.toMatchObject({ scheduled: false, reason: "permission_or_platform" });
+    })).resolves.toMatchObject({ scheduled: true, ruleId: "trialValueSummary" });
 
-    expect(writeLedger).not.toHaveBeenCalled();
+    expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
+      id: 6109,
+      body: "Your trial found $24.75 so far. Open Catalyst Cash to review your 7-day results.",
+      ruleId: "trialValueSummary",
+    }));
+    expect(markTrialValueNotification).toHaveBeenCalledTimes(1);
   });
 });

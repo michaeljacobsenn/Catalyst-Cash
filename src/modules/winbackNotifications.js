@@ -25,8 +25,9 @@ import { getPrimaryIntent, INTENTS } from "./onboarding/intents.js";
 import { db } from "./utils.js";
 
 // IDs 4300-4309 reserved for win-back (rewards milestones own 4100-4299).
-export const WINBACK_NOTIFICATION_IDS = { day3: 4300, day7: 4301 };
+export const WINBACK_NOTIFICATION_IDS = { day3: 4300, day7: 4301, trialExpiry: 4302 };
 const WINBACK_SCHEDULED_KEY = "winback-scheduled";
+const TRIAL_EXPIRY_WINBACK_SCHEDULED_KEY = "trial-expiry-winback-scheduled";
 const WINBACK_REMINDERS_ENABLED_KEY = "winback-reminders-enabled";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -107,11 +108,54 @@ export async function cancelPendingWinbackNotifications() {
   if (!supportsLocalNotifications()) return false;
   try {
     await LocalNotifications.cancel({
-      notifications: [{ id: WINBACK_NOTIFICATION_IDS.day3 }, { id: WINBACK_NOTIFICATION_IDS.day7 }],
+      notifications: [
+        { id: WINBACK_NOTIFICATION_IDS.day3 },
+        { id: WINBACK_NOTIFICATION_IDS.day7 },
+        { id: WINBACK_NOTIFICATION_IDS.trialExpiry },
+      ],
     });
     return true;
   } catch (err) {
     void log.warn("notifications", "cancelPendingWinbackNotifications failed", { error: err });
+    return false;
+  }
+}
+
+/**
+ * One capped post-expiry touch. It shares the global kill switch, Reminders
+ * opt-out, permission policy, cancel-on-open behavior, and reserved ID range.
+ */
+export async function scheduleTrialExpiryWinback({ expiredAt = new Date().toISOString() } = {}) {
+  if (!getFlag("winbackNotifications")) return false;
+  if (!supportsLocalNotifications()) return false;
+  try {
+    if (!(await getWinbackRemindersEnabled())) return false;
+    const prior = await db.get(TRIAL_EXPIRY_WINBACK_SCHEDULED_KEY);
+    if (prior?.recordedAt) return false;
+
+    const { display } = await LocalNotifications.checkPermissions();
+    const permissionGranted = display === "granted";
+    await db.set(TRIAL_EXPIRY_WINBACK_SCHEDULED_KEY, { recordedAt: Date.now(), permissionGranted });
+    void trackFunnel("winback_scheduled", { permissionGranted, source: "trial_expiry" });
+    if (!permissionGranted) return false;
+
+    const expiredTime = new Date(expiredAt).getTime();
+    const baseTime = Number.isFinite(expiredTime) ? Math.max(Date.now(), expiredTime) : Date.now();
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: WINBACK_NOTIFICATION_IDS.trialExpiry,
+        title: "Your free plan is still here",
+        body: "Your 7-day Pro trial ended without a charge. Review what Catalyst found whenever you're ready.",
+        schedule: { at: atLocalEvening(baseTime, 2), allowWhileIdle: true },
+        sound: "default",
+        smallIcon: "ic_stat_icon_config_sample",
+        iconColor: "#7B69D8",
+        extra: { route: "dashboard", ruleId: "trial_expiry_winback" },
+      }],
+    });
+    return true;
+  } catch (err) {
+    void log.warn("notifications", "scheduleTrialExpiryWinback failed", { error: err });
     return false;
   }
 }

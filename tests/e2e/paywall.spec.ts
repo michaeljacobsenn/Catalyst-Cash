@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
 import {
   CORE_JOURNEY_SEED,
   installMockRevenueCat,
@@ -76,5 +78,29 @@ test.describe("Paywall purchase journey", () => {
     await expect.poll(() => readAppStorage(page, "subscription-state"), { timeout: 5000 }).toMatchObject({
       tier: "pro",
     });
+  });
+
+  test("shows the no-card promotional trial without rendering a StoreKit intro offer", async ({ page }) => {
+    await page.route("**/api/trial/start", async (route) => {
+      const body = route.request().postDataJSON() as { action?: string } | null;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body?.action === "status" ? { ok: true, eligible: true } : { ok: true, started: true }),
+      });
+    });
+    await installMockRevenueCat(page, "success");
+    await openSettingsPaywall(page);
+
+    await expect(page.getByRole("button", { name: "Start 7-day free trial — no card, no auto-renew" })).toBeVisible();
+    await expect(page.getByText("At day 7, you keep the free plan; your data never leaves.")).toBeVisible();
+    await expect(page.getByText(/includes 1 week free|Start 1 week Free Trial/)).toHaveCount(0);
+
+    const outputDir = path.resolve("output/playwright/wave-6-trial-and-conversion");
+    fs.mkdirSync(outputDir, { recursive: true });
+    await page.screenshot({ path: path.join(outputDir, "trial-offer-settings.png"), fullPage: true });
+    const trialCard = page.getByRole("region", { name: "7-day Pro trial" });
+    await trialCard.scrollIntoViewIfNeeded();
+    await trialCard.screenshot({ path: path.join(outputDir, "trial-offer-card.png") });
   });
 });

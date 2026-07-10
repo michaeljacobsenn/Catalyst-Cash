@@ -19,6 +19,11 @@ describe("Worker app config builder", () => {
       referralOfferCodes: { enabled: false, killSwitch: false },
       freeRewardOfferLimit: { enabled: false, killSwitch: false },
     });
+    expect(buildAppConfig({}).notifications.rules.trialValueSummary).toMatchObject({
+      enabled: true,
+      id: 6109,
+      maxPerWeek: 1,
+    });
   });
 
   it("publishes a default-off loyalty expiry rule that deep-links to Rewards", () => {
