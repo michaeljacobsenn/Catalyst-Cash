@@ -183,9 +183,15 @@ afterEach(() => {
   container?.remove();
   container = null;
   document.body.innerHTML = "";
+  vi.useRealTimers();
 });
 
 beforeEach(() => {
+  // Fixtures use absolute 2026 dates (e.g. the skipped Prime Visa sub resumes
+  // 2026-07-10), so the suite drifts as the real clock passes those dates.
+  // Pin Date only - real timers stay available for act()/waitFor.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-07-09T20:00:00Z"));
   window.localStorage.clear();
   auditSavingsSignals = {
     priceHikes: [
