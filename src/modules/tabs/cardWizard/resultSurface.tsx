@@ -283,7 +283,16 @@ export function BestCardResultSurface({
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr) 132px" : "minmax(0, 1fr) 164px", alignItems: "center", gap: 12 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: isNarrowPhone ? "132px minmax(0, 1fr)" : "164px minmax(0, 210px)",
+              alignItems: "center",
+              justifyContent: "start",
+              columnGap: isNarrowPhone ? 16 : 28,
+            }}
+          >
+            <BestCardFace card={winner} label={displayWinnerLabel} compact={isNarrowPhone} />
             <HeroMetric
               label="Expected value"
               value={winnerValueLabel}
@@ -294,7 +303,6 @@ export function BestCardResultSurface({
               gradient
               emphasis="high"
             />
-            <BestCardFace card={winner} label={displayWinnerLabel} compact={isNarrowPhone} />
           </div>
         </div>
 

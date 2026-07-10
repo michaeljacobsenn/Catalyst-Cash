@@ -76,6 +76,19 @@ describe("Best Card surface structure", () => {
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
+  it("places the card face before a tightly paired expected-value metric", async () => {
+    const resultSource = await readBestCardResultSurfaceSource();
+    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "132px minmax(0, 1fr)"');
+    const pairEnd = resultSource.indexOf("data-best-card-result-stats", pairStart);
+    const pairSource = resultSource.slice(pairStart, pairEnd);
+
+    expect(pairStart).toBeGreaterThanOrEqual(0);
+    expect(pairSource.indexOf("<BestCardFace")).toBeLessThan(pairSource.indexOf("<HeroMetric"));
+    expect(pairSource).toContain('justifyContent: "start"');
+    expect(pairSource).toContain("columnGap: isNarrowPhone ? 16 : 28");
+    expect(pairSource).toContain('"164px minmax(0, 210px)"');
+  });
+
   it("keeps modernFrameStyle as pass-through and eliminates modernInsetStyle", async () => {
     const source = await readBestCardStylesSource();
     const frameBody = functionBody(source, "modernFrameStyle");
