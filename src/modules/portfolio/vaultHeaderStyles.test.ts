@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { T } from "../constants.js";
-import { VAULT_PAGE_GUTTER, vaultBalanceTone, vaultInstitutionBannerStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
+import { VAULT_PAGE_GUTTER, vaultBalanceTone, vaultInstitutionBannerStyle, vaultInstitutionGroupStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
 
 describe("vaultHeaderStyles", () => {
   it("extends category frames through the shared page gutter", () => {
@@ -17,15 +17,31 @@ describe("vaultHeaderStyles", () => {
     expect(vaultBalanceTone(-35, debtTone)).toBe(T.accent.emerald);
   });
 
-  it("marks institution banners with an accent bar and a left-anchored wash", () => {
+  it("wraps each institution group in one accent-railed container", () => {
     const accent = "#a78bfa";
-    const banner = vaultInstitutionBannerStyle(accent);
-    expect(banner.boxShadow).toBe(`inset 3px 0 0 ${accent}8C`);
-    expect(banner.background).toContain("linear-gradient(90deg");
-    expect(banner.background).toContain("transparent");
+    const group = vaultInstitutionGroupStyle(accent);
+    expect(group.borderLeft).toBe(`3px solid ${accent}8C`);
+    expect(group.border).toBe(`1px solid ${accent}1F`);
+    expect(group.borderRadius).toBe(10);
+    // Inset from the full-bleed rows so banner AND child rows sit inside the
+    // same container — that shared edge is what makes rows read as children.
+    expect(group.marginInline).toBe(10);
+    // The rounded corners must clip the tinted banner band.
+    expect(group.overflow).toBe("hidden");
+  });
+
+  it("renders institution banners as the group's header band", () => {
+    const accent = "#a78bfa";
+    const collapsed = vaultInstitutionBannerStyle(accent);
+    // The container owns the border and radius; the banner is flush inside it.
+    expect(collapsed.borderBottom).toBe("none");
+    expect(collapsed.borderRadius).toBeUndefined();
+    expect(collapsed.marginInline).toBeUndefined();
+    const expanded = vaultInstitutionBannerStyle(accent, { expanded: true });
+    expect(expanded.borderBottom).toBe(`1px solid ${accent}1F`);
     // Inherits the entity-row grid so banner content stays aligned with rows.
-    expect(banner.display).toBe("grid");
-    expect(banner.minHeight).toBe(46);
+    expect(expanded.display).toBe("grid");
+    expect(expanded.minHeight).toBe(46);
   });
 
   it("keeps sync meta tokens quiet unless the sync is stale", () => {

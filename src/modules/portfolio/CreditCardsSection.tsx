@@ -30,6 +30,7 @@
     vaultBalanceTone,
     vaultEntityIconStyle,
     vaultInstitutionBannerStyle,
+    vaultInstitutionGroupStyle,
     vaultLeafEditorStyle,
     vaultTitleMetaTokenStyle,
     vaultLeafRowStyle,
@@ -513,11 +514,11 @@ export default function CreditCardsSection({
                             const groupCollapsed = collapsedIssuerGroups[group.key] ?? true;
                             const groupTotalTone = vaultBalanceTone(group.total, creditHeaderAccent);
                             return (
-                                <div key={group.key} style={{ borderTop: `1px solid ${T.border.subtle}` }}>
+                                <div key={group.key} style={vaultInstitutionGroupStyle(T.accent.primary)}>
                                     <button
                                         type="button"
                                         onClick={() => setCollapsedIssuerGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                                        style={vaultInstitutionBannerStyle(T.accent.primary)}
+                                        style={vaultInstitutionBannerStyle(T.accent.primary, { expanded: !groupCollapsed })}
                                     >
                                         <BrandMark
                                             identifier={group.issuer}

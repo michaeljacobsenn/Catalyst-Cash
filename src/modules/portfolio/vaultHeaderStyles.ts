@@ -87,11 +87,33 @@ export function vaultIconTileStyle(color: string): CSSProperties {
   };
 }
 
-export function vaultInstitutionBannerStyle(accent: string): CSSProperties {
+// One contained unit per institution: the rounded, accent-railed container
+// wraps the banner AND its child rows, so accounts read as children of the
+// institution instead of siblings stacked at equal depth. (A styled banner
+// alone fails: rows render full-bleed below an inset band, i.e. wider than
+// their "parent", and group boundaries stay ambiguous.)
+export function vaultInstitutionGroupStyle(accent: string): CSSProperties {
+  return {
+    marginInline: 10,
+    marginBlock: 6,
+    borderRadius: 10,
+    border: `1px solid ${vaultColorAlpha(accent, "1F")}`,
+    borderLeft: `3px solid ${vaultColorAlpha(accent, "8C")}`,
+    background: vaultColorAlpha(T.text.primary, "04"),
+    overflow: "hidden",
+  };
+}
+
+// Header band inside the group container: tinted above the container body so
+// it reads as the group's header, handing off to child rows via a divider.
+export function vaultInstitutionBannerStyle(accent: string, options: { expanded?: boolean } = {}): CSSProperties {
   return {
     ...vaultEntityRowStyle(),
-    background: `linear-gradient(90deg, ${vaultColorAlpha(T.text.primary, "0E")}, ${vaultColorAlpha(T.text.primary, "05")} 55%, transparent)`,
-    boxShadow: `inset 3px 0 0 ${vaultColorAlpha(accent, "8C")}`,
+    // Replace the whole shorthand rather than layering a paddingLeft longhand
+    // on top — mixing the two trips React's conflicting-style warning.
+    padding: "7px 12px 7px 14px",
+    background: vaultColorAlpha(T.text.primary, "0A"),
+    borderBottom: options.expanded ? `1px solid ${vaultColorAlpha(accent, "1F")}` : "none",
   };
 }
 

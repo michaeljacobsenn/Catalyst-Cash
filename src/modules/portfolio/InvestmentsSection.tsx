@@ -1,5 +1,5 @@
   import type { Dispatch,SetStateAction } from "react";
-  import { useCallback,useEffect,useMemo,useState } from "react";
+  import { Fragment,useCallback,useEffect,useMemo,useState } from "react";
   import { Cell,Pie,PieChart,ResponsiveContainer } from "recharts";
   import type { CatalystCashConfig,InvestmentBucket,InvestmentHolding,InvestmentHoldings,MarketPriceMap,PlaidInvestmentAccount } from "../../types/index.js";
   import BrandMark from "../components/BrandMark.js";
@@ -48,14 +48,26 @@
 const loadMarketData = () => import("../marketData.js");
 
 function getAllocationPalette() {
+    // Fixed categorical order, CVD-validated on the dark card surface
+    // (worst adjacent-pair deutan ΔE 20.8). status.purple is excluded: it is
+    // the same hex as accent.primary, so a 5-bucket portfolio would repeat
+    // slice colors.
     return [
         T.accent.primary,
         T.accent.emerald,
-        T.accent.teal,
         T.status.amber,
-        T.status.purple,
+        T.accent.teal,
         T.status.red,
+        T.status.blue,
     ];
+}
+
+// The exact total lives in the section-header pill beside the chart, so the
+// donut hole shows a compact figure that always fits the 68px hole.
+function formatCompactInvestedTotal(value: number, privacyMode: boolean) {
+    if (privacyMode) return "$••••";
+    if (value >= 100000) return `$${Math.round(value / 1000)}k`;
+    return `$${Math.round(value).toLocaleString("en-US")}`;
 }
 
 /**
@@ -66,12 +78,10 @@ function getAllocationPalette() {
 function InvestmentAllocationChart({
     allocation,
     total,
-    accent,
     privacyMode,
 }: {
     allocation: InvestmentAllocationEntry[];
     total: number;
-    accent: string;
     privacyMode: boolean;
 }) {
     const [expanded, setExpanded] = useState(false);
@@ -89,52 +99,46 @@ function InvestmentAllocationChart({
         },
         [allocation, total, T._mode]
     );
-    const topSlice = slices[0] || null;
     const visibleSlices = expanded ? slices : slices.slice(0, 3);
+
+    const trackColor = vaultColorAlpha(T.text.secondary, T._mode === "light" ? "1C" : "14");
 
     return (
         <div
             data-vault-allocation-chart="investments"
             style={{
                 display: "flex",
-                alignItems: "stretch",
+                alignItems: "center",
                 gap: 14,
-                margin: "12px 14px 14px",
-                padding: 14,
-                borderRadius: 8,
-                border: `1px solid ${vaultColorAlpha(accent, "26")}`,
-                background: T._mode === "light"
-                    ? `linear-gradient(135deg, ${vaultColorAlpha(accent, "10")} 0%, ${T.bg.card} 48%, ${vaultColorAlpha(T.accent.primary, "08")} 100%)`
-                    : `radial-gradient(circle at 14% 12%, ${vaultColorAlpha(T.accent.primary, "28")}, transparent 32%), radial-gradient(circle at 90% 8%, ${vaultColorAlpha(T.accent.emerald, "1C")}, transparent 30%), linear-gradient(145deg, ${vaultColorAlpha(T.bg.surface, "A8")}, ${vaultColorAlpha(T.bg.card, "F2")})`,
-                boxShadow: T._mode === "light"
-                    ? "0 12px 24px rgba(15,23,42,0.05), inset 0 1px 0 rgba(255,255,255,0.82)"
-                    : "0 16px 34px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.045)",
-                flexWrap: "wrap",
+                margin: "10px 14px 12px",
+                padding: "12px 14px",
+                borderRadius: 10,
+                border: `1px solid ${vaultColorAlpha(T.border.subtle, "8C")}`,
+                background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(T.bg.surface, "55"),
             }}
         >
-            <div style={{ position: "relative", width: 132, height: 132, flexShrink: 0, margin: "auto 0" }}>
+            <div style={{ position: "relative", width: 88, height: 88, flexShrink: 0 }} aria-hidden="true">
                 <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                         <Pie
                             data={[{ key: "track", value: 1 }]}
                             dataKey="value"
-                            innerRadius={43}
-                            outerRadius={61}
+                            innerRadius={34}
+                            outerRadius={43}
                             stroke="none"
                             isAnimationActive={false}
                         >
-                            <Cell fill={vaultColorAlpha(T.text.secondary, T._mode === "light" ? "20" : "18")} />
+                            <Cell fill={trackColor} />
                         </Pie>
                         <Pie
                             data={slices}
                             dataKey="value"
                             nameKey="label"
-                            innerRadius={44}
-                            outerRadius={62}
+                            innerRadius={34}
+                            outerRadius={43}
                             paddingAngle={slices.length > 1 ? 3 : 0}
-                            cornerRadius={5}
-                            stroke={T.bg.card}
-                            strokeWidth={2}
+                            cornerRadius={3}
+                            stroke="none"
                             isAnimationActive={false}
                         >
                             {slices.map((slice) => (
@@ -146,11 +150,7 @@ function InvestmentAllocationChart({
                 <div
                     style={{
                         position: "absolute",
-                        inset: 15,
-                        borderRadius: "50%",
-                        background: T._mode === "light" ? "rgba(255,255,255,0.82)" : "rgba(5,8,18,0.72)",
-                        border: `1px solid ${vaultColorAlpha(accent, "18")}`,
-                        boxShadow: `0 0 0 7px ${vaultColorAlpha(T.bg.card, T._mode === "light" ? "80" : "5E")}`,
+                        inset: 0,
                         display: "flex",
                         flexDirection: "column",
                         alignItems: "center",
@@ -158,105 +158,97 @@ function InvestmentAllocationChart({
                         pointerEvents: "none",
                     }}
                 >
-                    <div style={{ fontSize: 8, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                    <div style={{ fontSize: 7, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
                         Invested
                     </div>
-                    <div style={{ fontFamily: T.font.mono, fontSize: 14, fontWeight: 950, color: accent, lineHeight: 1.05, marginTop: 2 }}>
-                        {formatPortfolioMoney(Math.round(total), privacyMode)}
+                    <div style={{ fontFamily: T.font.mono, fontSize: 11.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.1, marginTop: 1, fontVariantNumeric: "tabular-nums" }}>
+                        {formatCompactInvestedTotal(total, privacyMode)}
                     </div>
                 </div>
             </div>
 
-            <div style={{ flex: "1 1 220px", minWidth: 190, display: "grid", gap: 9, alignContent: "center" }}>
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                    <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 12.5, fontWeight: 900, color: T.text.primary, lineHeight: 1.1 }}>Allocation</div>
-                        {topSlice ? (
-                            <div style={{ marginTop: 4, fontSize: 9.5, color: T.text.dim, fontWeight: 750, lineHeight: 1.3 }}>
-                                Largest position: <span style={{ color: topSlice.fill, fontWeight: 900 }}>{topSlice.label}</span>
-                            </div>
-                        ) : null}
+            <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 7, alignContent: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                    <div style={{ fontSize: 9.5, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                        Allocation
                     </div>
                     <button
                         type="button"
                         onClick={() => setExpanded((prev) => !prev)}
                         aria-expanded={expanded}
                         style={{
-                            height: 24,
-                            minHeight: 24,
+                            height: 20,
+                            minHeight: 20,
                             border: "none",
-                            borderTop: `1px solid ${vaultColorAlpha(accent, "32")}`,
-                            borderBottom: `1px solid ${vaultColorAlpha(accent, "32")}`,
                             borderRadius: 0,
                             background: "transparent",
-                            color: T.text.secondary,
-                            fontSize: 9.5,
+                            color: T.text.dim,
+                            fontSize: 9,
                             fontWeight: 850,
                             cursor: "pointer",
                             display: "inline-flex",
                             alignItems: "center",
-                            gap: 4,
-                            padding: "0 8px",
+                            gap: 3,
+                            padding: 0,
                             fontFamily: T.font.mono,
                             textTransform: "uppercase",
-                            letterSpacing: "0.04em",
+                            letterSpacing: "0.05em",
                         }}
                     >
                         {expanded ? "Less" : "More"}
-                        <ChevronDown size={12} style={{ transform: expanded ? "rotate(180deg)" : "none", transition: "transform 120ms ease" }} />
+                        <ChevronDown size={11} style={{ transform: expanded ? "rotate(180deg)" : "none", transition: "transform 120ms ease" }} />
                     </button>
                 </div>
-                <div style={{ display: "grid", gap: 8 }}>
+                {/* One shared grid so the label, bar, and percent columns align
+                    across every row (per-row grids would stagger the bars). */}
+                <div
+                    style={{
+                        display: "grid",
+                        gridTemplateColumns: expanded ? "8px auto minmax(24px, 1fr) auto minmax(58px, auto)" : "8px auto minmax(24px, 1fr) auto",
+                        columnGap: 8,
+                        rowGap: 6,
+                        alignItems: "center",
+                    }}
+                >
                     {visibleSlices.map((slice) => (
-                        <div key={slice.key} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8, alignItems: "center" }}>
-                            <div style={{ minWidth: 0, display: "grid", gap: 5 }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                                    <span
-                                        style={{
-                                            width: 9,
-                                            height: 9,
-                                            borderRadius: 999,
-                                            background: slice.fill,
-                                            boxShadow: `0 0 0 3px ${vaultColorAlpha(slice.fill, "17")}`,
-                                            flexShrink: 0,
-                                        }}
-                                    />
-                                    <span style={{ flex: 1, minWidth: 0, color: T.text.secondary, fontSize: 11.5, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                        {slice.label}
-                                    </span>
-                                </div>
-                                <div style={{ height: 3, borderRadius: 999, overflow: "hidden", background: vaultColorAlpha(T.text.secondary, T._mode === "light" ? "20" : "17") }}>
-                                    <div
-                                        style={{
-                                            width: `${Math.max(2, Math.min(100, slice.pct))}%`,
-                                            height: "100%",
-                                            borderRadius: 999,
-                                            background: slice.fill,
-                                        }}
-                                    />
-                                </div>
-                            </div>
-                            <div style={{ minWidth: expanded ? 116 : 40, display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: 8 }}>
-                                <span style={{ fontWeight: 900, color: T.text.primary, fontVariantNumeric: "tabular-nums", fontSize: 12 }}>
-                                    {formatAllocationPercent(slice.pct)}
+                        <Fragment key={slice.key}>
+                            <span
+                                style={{
+                                    width: 8,
+                                    height: 8,
+                                    borderRadius: 999,
+                                    background: slice.fill,
+                                    flexShrink: 0,
+                                }}
+                            />
+                            <span style={{ minWidth: 0, maxWidth: 104, color: T.text.secondary, fontSize: 11.5, fontWeight: 750, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                {slice.label}
+                            </span>
+                            <span style={{ minWidth: 24, height: 3, borderRadius: 999, overflow: "hidden", background: trackColor }}>
+                                <span
+                                    style={{
+                                        display: "block",
+                                        width: `${Math.max(2, Math.min(100, slice.pct))}%`,
+                                        height: "100%",
+                                        borderRadius: 999,
+                                        background: slice.fill,
+                                    }}
+                                />
+                            </span>
+                            <span style={{ fontWeight: 900, color: T.text.primary, fontVariantNumeric: "tabular-nums", fontSize: 11.5, textAlign: "right", minWidth: 34 }}>
+                                {formatAllocationPercent(slice.pct)}
+                            </span>
+                            {expanded ? (
+                                <span style={{ color: T.text.dim, fontVariantNumeric: "tabular-nums", textAlign: "right", fontFamily: T.font.mono, fontSize: 10, fontWeight: 760 }}>
+                                    {formatPortfolioMoney(Math.round(slice.value), privacyMode)}
                                 </span>
-                                {expanded ? (
-                                    <span style={{ color: T.text.dim, fontVariantNumeric: "tabular-nums", minWidth: 62, textAlign: "right", fontFamily: T.font.mono, fontSize: 10, fontWeight: 760 }}>
-                                        {formatPortfolioMoney(Math.round(slice.value), privacyMode)}
-                                    </span>
-                                ) : null}
-                            </div>
-                        </div>
+                            ) : null}
+                        </Fragment>
                     ))}
                 </div>
                 {!expanded && slices.length > 3 ? (
-                    <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 760, fontFamily: T.font.mono }}>
+                    <div style={{ fontSize: 9.5, color: T.text.dim, fontWeight: 760, fontFamily: T.font.mono }}>
                         +{slices.length - 3} more sources
-                    </div>
-                ) : null}
-                {topSlice ? (
-                    <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.35, marginTop: 1 }}>
-                        {topSlice.label} holds {formatAllocationPercent(topSlice.pct)} of the portfolio.
                     </div>
                 ) : null}
             </div>
@@ -499,7 +491,6 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                         <InvestmentAllocationChart
                             allocation={investmentAllocation}
                             total={investTotalValue}
-                            accent={assetAccent}
                             privacyMode={privacyMode}
                         />
                     )}

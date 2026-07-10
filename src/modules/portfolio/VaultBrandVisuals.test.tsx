@@ -419,7 +419,8 @@ describe("Vault brand visuals", () => {
     renderInvestments();
 
     expect(container?.querySelector("[data-vault-allocation-chart='investments']")).toBeTruthy();
-    expect(container?.textContent).toContain("Largest position");
+    expect(container?.textContent).toContain("Allocation");
+    expect(container?.textContent).toContain("80%");
   });
 
   it("renders manual crypto holdings as compact text rows without per-holding asset marks", () => {

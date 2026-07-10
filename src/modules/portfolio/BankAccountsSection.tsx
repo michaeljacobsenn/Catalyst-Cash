@@ -20,6 +20,7 @@
   import {
     vaultEntityIconStyle,
     vaultInstitutionBannerStyle,
+    vaultInstitutionGroupStyle,
     vaultLeafEditorStyle,
     vaultLeafRowStyle,
     vaultSectionFrameStyle,
@@ -514,11 +515,11 @@ export default function BankAccountsSection({
     ) => {
         const groupCollapsed = collapsedInstitutionGroups[group.key] ?? true;
         return (
-            <div key={group.key} style={{ borderTop: `1px solid ${T.border.subtle}` }}>
+            <div key={group.key} style={vaultInstitutionGroupStyle(T.accent.primary)}>
                 <button
                     type="button"
                     onClick={() => setCollapsedInstitutionGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                    style={vaultInstitutionBannerStyle(T.accent.primary)}
+                    style={vaultInstitutionBannerStyle(T.accent.primary, { expanded: !groupCollapsed })}
                 >
                     <BrandMark
                         identifier={group.institution}
