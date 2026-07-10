@@ -10,7 +10,7 @@ const budgets = {
   appChunk: 160000,
   portfolioShell: 6240, // +active issuer-boost settings bridge, confirmed at 6179 B (2026-07-10)
   cardPortfolio: 93000, // +card art thumbnails with synthetic fallback, confirmed by perf check (2026-07-08)
-  cardWizard: 100200, // +card art result face and Best Card result cleanup, confirmed by perf check (2026-07-08)
+  cardWizard: 100400, // +issuer-boost attribution atop redesigned result surface, merged waves (2026-07-10; prior 100200 result cleanup 2026-07-08)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
   setupWizard: 45000,
