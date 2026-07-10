@@ -10,6 +10,7 @@
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
+  import { getVaultSyncTone } from "./plaidStatus.js";
   import UiGlyph from "../UiGlyph.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
@@ -22,6 +23,7 @@
     vaultLeafEditorStyle,
     vaultLeafRowStyle,
     vaultSectionFrameStyle,
+    vaultTitleMetaTokenStyle,
   } from "./vaultHeaderStyles.js";
 
 interface EditBankForm {
@@ -274,20 +276,20 @@ export default function BankAccountsSection({
         const usesManualFallback = !!acct._plaidManualFallback || needsReconnect;
         const hasLivePlaidBalance = !!acct._plaidAccountId && !usesManualFallback && acct._plaidBalance != null;
         const liveBalance = !usesManualFallback && acct._plaidBalance != null ? acct._plaidBalance : Number(acct.balance || 0);
-        const plaidSyncDate = formatPlaidSyncDateShort((acct as BankAccount & { _plaidLastSync?: string | number | null })._plaidLastSync);
+        const plaidLastSync = (acct as BankAccount & { _plaidLastSync?: string | number | null })._plaidLastSync;
+        const plaidSyncDate = formatPlaidSyncDateShort(plaidLastSync);
+        const syncIsStale = !!acct._plaidAccountId && !usesManualFallback && getVaultSyncTone(plaidLastSync) === "stale";
         const plannedState = plannedBankBalances[acct.id];
         const metaChips = [
             needsReconnect ? { label: "Reconnect required", tone: "warning" } : null,
             usesManualFallback ? { label: "Manual", tone: "muted" } : null,
         ].filter(Boolean) as Array<{ label: string; tone: "warning" | "muted" | "good" | "info" }>;
-        const accentColor = assetHeaderAccent;
         const isHighBalance = liveBalance > 0;
         const accountTypeMeta = acct.accountType === "checking" ? "Checking" : "Savings";
         const titleMetaTokens = [
             accountTypeMeta,
             acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : null,
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
-            acct._plaidAccountId && !usesManualFallback ? "Linked balance" : null,
             plannedState?.remainingAmount ? `Planned ${formatPortfolioMoney(plannedState.projectedBalance || 0, privacyMode)}` : null,
         ].filter(Boolean) as string[];
         if (editingBank !== acct.id) {
@@ -326,11 +328,7 @@ export default function BankAccountsSection({
                             {titleMetaTokens.map((token, index) => (
                                 <span
                                     key={`${acct.id}-title-${token}`}
-                                    style={{
-                                        color: token.startsWith("Planned") ? T.accent.emerald : token.startsWith("Sync ") ? accentColor : index === 0 ? T.text.secondary : T.text.muted,
-                                        opacity: token.startsWith("Planned") || token.startsWith("Sync ") ? 0.95 : index === 0 ? 0.9 : 0.82,
-                                        whiteSpace: "nowrap",
-                                    }}
+                                    style={vaultTitleMetaTokenStyle(token, index, syncIsStale)}
                                 >
                                     {index > 0 ? "· " : ""}
                                     {token}

@@ -14,6 +14,7 @@ interface CategoryRowProps {
   expanded: boolean;
   onToggle: () => void;
   balanceTone?: string;
+  countTone?: string;
   variant?: CategoryRowVariant;
   action?: ReactNode;
 }
@@ -27,11 +28,12 @@ export function CategoryRow({
   expanded,
   onToggle,
   balanceTone = color,
+  countTone: countToneProp,
   variant = "default",
   action,
 }: CategoryRowProps) {
   const lightMode = T._mode === "light";
-  const countTone = lightMode ? T.text.dim : color;
+  const countTone = countToneProp || (lightMode ? T.text.dim : color);
   const valueTone = lightMode ? T.text.secondary : balanceTone;
 
   if (variant === "flat") {
@@ -149,8 +151,8 @@ export function CategoryRow({
               maxWidth: 136,
               padding: "0 7px",
               borderRadius: 999,
-              border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(color, "30")}`,
-              background: lightMode ? T.bg.surface : vaultColorAlpha(color, "12"),
+              border: `1px solid ${lightMode ? T.border.subtle : vaultColorAlpha(countTone, "30")}`,
+              background: lightMode ? T.bg.surface : vaultColorAlpha(countTone, "12"),
               color: countTone,
               display: "inline-flex",
               alignItems: "center",

@@ -22,6 +22,8 @@ import {
   formatPlaidSyncDateTimeLabel,
   getLatestPlaidSyncDate,
   getStalePlaidInstitutions,
+  getVaultSyncTone,
+  VAULT_SYNC_STALE_MS,
   groupPlaidSyncIssues,
   resetPlaidStaleSnapshotTelemetryDedupeForTests,
   splitPlaidInstitutionsByReconnect,
@@ -259,5 +261,14 @@ describe("portfolio plaid status helpers", () => {
         { connectionId: "item_1", name: "Chase", lastSyncAt: new Date("2026-04-15T10:05:00.000Z").getTime() },
       ])
     ).toMatch(/Chase/);
+  });
+
+  it("marks vault sync tone stale only past the 48h window", () => {
+    const now = new Date("2026-07-10T12:00:00.000Z").getTime();
+    expect(getVaultSyncTone("2026-07-10T02:00:00.000Z", now)).toBe("fresh");
+    expect(getVaultSyncTone(now - VAULT_SYNC_STALE_MS + 60_000, now)).toBe("fresh");
+    expect(getVaultSyncTone("2026-07-07T12:00:00.000Z", now)).toBe("stale");
+    expect(getVaultSyncTone(null, now)).toBe("stale");
+    expect(getVaultSyncTone("not-a-date", now)).toBe("stale");
   });
 });

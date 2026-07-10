@@ -115,6 +115,22 @@ function normalizePlaidSyncIssue(message = "") {
   };
 }
 
+// Vault rows tolerate a much older sync than the 10-minute session-level
+// threshold (PLAID_STALE_SYNC_THRESHOLD_MS): Plaid refreshes daily, so a
+// linked balance only warrants attention after ~2 missed cycles.
+export const VAULT_SYNC_STALE_MS = 48 * 60 * 60 * 1000;
+
+export type VaultSyncTone = "fresh" | "stale";
+
+export function getVaultSyncTone(
+  lastSync: string | number | Date | null | undefined,
+  now: number = Date.now()
+): VaultSyncTone {
+  const timestamp = parseSnapshotTimestamp(lastSync ?? null);
+  if (!timestamp) return "stale";
+  return now - timestamp > VAULT_SYNC_STALE_MS ? "stale" : "fresh";
+}
+
 export function getLatestPlaidSyncDate(items: PlaidLinkedStatusItem[] = []): Date | null {
   const timestamps = items
     .map((item) => parsePlaidSyncTimestamp(item?._plaidLastSync))

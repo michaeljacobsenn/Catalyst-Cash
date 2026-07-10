@@ -17,6 +17,7 @@
   import { getConnections } from "../plaid/connectionState.js";
   import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
+  import { getVaultSyncTone } from "./plaidStatus.js";
   import UiGlyph from "../UiGlyph.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
@@ -26,9 +27,12 @@
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
+    vaultBalanceTone,
+    vaultColorAlpha,
     vaultEntityIconStyle,
     vaultEntityRowStyle,
     vaultLeafEditorStyle,
+    vaultTitleMetaTokenStyle,
     vaultLeafRowStyle,
     vaultSectionFrameStyle,
   } from "./vaultHeaderStyles.js";
@@ -479,6 +483,7 @@ export default function CreditCardsSection({
 
     if (cards.length === 0) return null;
     const creditHeaderAccent = SECTION_TONES.debt;
+    const creditTotalTone = vaultBalanceTone(creditCardBalanceTotal, creditHeaderAccent);
 
     return (
         <div
@@ -492,8 +497,9 @@ export default function CreditCardsSection({
                 icon={<CreditCard size={14} color={creditHeaderAccent} />}
                 color={creditHeaderAccent}
                 count={`${sortedCards.length} ${sortedCards.length === 1 ? "card" : "cards"}`}
+                countTone={T.text.dim}
                 balance={formatPortfolioMoney(creditCardBalanceTotal, privacyMode)}
-                balanceTone={creditHeaderAccent}
+                balanceTone={creditTotalTone}
                 expanded={!collapsedSections.creditCards}
                 onToggle={() => setCollapsedSections(p => ({ ...p, creditCards: !p.creditCards }))}
             />
@@ -507,12 +513,16 @@ export default function CreditCardsSection({
                     <div className="stagger-container" style={{ padding: "0", display: "flex", flexDirection: "column", gap: 0 }}>
                         {issuerGroups.map((group) => {
                             const groupCollapsed = collapsedIssuerGroups[group.key] ?? true;
+                            const groupTotalTone = vaultBalanceTone(group.total, creditHeaderAccent);
                             return (
                                 <div key={group.key} style={{ borderTop: `1px solid ${T.border.subtle}` }}>
                                     <button
                                         type="button"
                                         onClick={() => setCollapsedIssuerGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                                        style={vaultEntityRowStyle()}
+                                        style={{
+                                            ...vaultEntityRowStyle(),
+                                            background: vaultColorAlpha(T.text.primary, "08"),
+                                        }}
                                     >
                                         <BrandMark
                                             identifier={group.issuer}
@@ -530,7 +540,7 @@ export default function CreditCardsSection({
                                             </div>
                                         </div>
                                         <div style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
-                                            <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: creditHeaderAccent, whiteSpace: "nowrap" }}>
+                                            <span style={{ fontFamily: T.font.mono, fontSize: 12, fontWeight: 850, color: groupTotalTone, whiteSpace: "nowrap" }}>
                                                 {formatPortfolioMoney(group.total, privacyMode)}
                                             </span>
                                             <ChevronDown size={14} color={T.text.dim} className="chevron-animated" data-open={String(!groupCollapsed)} />
@@ -559,16 +569,19 @@ export default function CreditCardsSection({
                                         : utilization >= 30
                                             ? T.status.amber
                                             : T.accent.emerald;
-                            const showUtilizationMeter = utilization != null && limit > 0;
+                            // An all-zero meter row is noise; the balance/limit line already
+                            // says the card is idle.
+                            const showUtilizationMeter = utilization != null && limit > 0 && utilization >= 0.5;
                             const valueRailMinWidth = showUtilizationMeter ? 150 : 108;
                             if (editingCard !== card.id) {
 	                                const last4 = getCardLastFour(card);
-                                    const plaidSyncDate = formatPlaidSyncDateShort((card as CardRecord & { _plaidLastSync?: string | number | null })._plaidLastSync);
+                                    const plaidLastSync = (card as CardRecord & { _plaidLastSync?: string | number | null })._plaidLastSync;
+                                    const plaidSyncDate = formatPlaidSyncDateShort(plaidLastSync);
                                     const hasLinkedPlaidBalance = !!card._plaidAccountId && !usesManualFallback;
+                                    const syncIsStale = hasLinkedPlaidBalance && getVaultSyncTone(plaidLastSync) === "stale";
                                     const titleMetaTokens = [
                                         last4 ? `•• ${last4}` : null,
                                         hasLinkedPlaidBalance ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
-                                        hasLinkedPlaidBalance ? "Linked balance" : null,
                                     ].filter(Boolean) as string[];
 	                                const cardArt = getCardArt(card);
 	                                const cardTitleCopy = (
@@ -616,11 +629,7 @@ export default function CreditCardsSection({
                                                         <span
                                                             key={`${card.id}-title-${token}`}
                                                             data-card-last4={index === 0 && last4 ? "true" : undefined}
-                                                            style={{
-                                                                color: token.startsWith("Sync ") || token === "Synced" ? T.status.red : index === 0 ? T.text.secondary : T.text.muted,
-                                                                opacity: token.startsWith("Sync ") || token === "Synced" ? 0.95 : index === 0 ? 0.9 : 0.82,
-                                                                whiteSpace: "nowrap",
-                                                            }}
+                                                            style={vaultTitleMetaTokenStyle(token, index, syncIsStale)}
                                                         >
                                                             {index > 0 ? "· " : ""}
                                                             {token}

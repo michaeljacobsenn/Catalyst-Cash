@@ -30,6 +30,24 @@ export function vaultHeaderSurfaceBackground(_color: string): string {
   return "transparent";
 }
 
+// Debt red is reserved for balances that are actually owed; zero totals stay
+// quiet and credit balances (negative) read as good news.
+export function vaultBalanceTone(total: number, debtTone: string): string {
+  if (total > 0.009) return debtTone;
+  if (total < -0.009) return T.accent.emerald;
+  return T.text.muted;
+}
+
+export function vaultTitleMetaTokenStyle(token: string, index: number, syncIsStale: boolean): CSSProperties {
+  if (token.startsWith("Planned")) {
+    return { color: T.accent.emerald, opacity: 0.95, whiteSpace: "nowrap" };
+  }
+  if (token.startsWith("Sync ") || token === "Synced") {
+    return { color: syncIsStale ? T.status.amber : T.text.muted, opacity: syncIsStale ? 0.95 : 0.82, whiteSpace: "nowrap" };
+  }
+  return { color: index === 0 ? T.text.secondary : T.text.muted, opacity: index === 0 ? 0.9 : 0.82, whiteSpace: "nowrap" };
+}
+
 export function vaultSectionFrameStyle(tone: string = SECTION_TONES.neutral): CSSProperties {
   return {
     ...sectionOpenStyle(tone, { gap: 0, padding: "0" }),

@@ -155,7 +155,7 @@ describe("Vault brand visuals", () => {
     const titleMeta = container?.querySelector("[data-bank-account-title-meta='true']");
     expect(titleMeta?.textContent).toContain("Checking");
     expect(titleMeta?.textContent).toContain("Sync 06/19");
-    expect(titleMeta?.textContent).toContain("Linked balance");
+    expect(titleMeta?.textContent).not.toContain("Linked balance");
     expect((titleMeta as HTMLElement | null)?.style.whiteSpace).toBe("nowrap");
     expect((titleMeta as HTMLElement | null)?.style.flexWrap).toBe("nowrap");
     const editButton = container?.querySelector<HTMLButtonElement>("button.hover-btn");
@@ -197,7 +197,7 @@ describe("Vault brand visuals", () => {
     expect(chip?.textContent).toContain("1184");
     const titleMeta = container?.querySelector("[data-card-title-meta='true']") as HTMLElement | null;
     expect(titleMeta?.textContent).toContain("Sync 06/19");
-    expect(titleMeta?.textContent).toContain("Linked balance");
+    expect(titleMeta?.textContent).not.toContain("Linked balance");
     expect(titleMeta?.getAttribute("data-card-last4-line")).toBe("true");
     expect(titleMeta?.style.whiteSpace).toBe("nowrap");
     expect(titleMeta?.style.flexWrap).toBe("nowrap");
