@@ -1,7 +1,6 @@
 import { T } from "../../constants.js";
 import type { OnboardingProfile } from "../../../types/index.js";
 import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
-import { TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
 import UiGlyph from "../../UiGlyph.js";
 import { WizBtn, WizardActionRow, WizardCallout, WizardPageLead, WizardSection } from "./primitives.js";
 
@@ -9,13 +8,11 @@ export function PageDone({
   onFinish,
   profile,
   preferredName,
-  trialClaimed = false,
   trialDeferred = false,
 }: {
   onFinish: () => void;
   profile?: OnboardingProfile | null;
   preferredName?: string;
-  trialClaimed?: boolean;
   trialDeferred?: boolean;
 }) {
   const primaryIntent = getPrimaryIntent(profile);
@@ -37,18 +34,6 @@ export function PageDone({
         @keyframes doneRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
         @media (prefers-reduced-motion: reduce) { .done-row-enter { animation: none !important; opacity: 1 !important; } }
       `}</style>
-      {trialClaimed ? (
-        <WizardCallout tone="success">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.status.green, flexShrink: 0 }} aria-hidden="true" />
-            <span style={{ fontSize: 12.5, fontWeight: 800, color: T.text.primary }}>Pro trial active · {TRIAL_LENGTH_DAYS} days</span>
-          </div>
-          <div style={{ marginTop: 6, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
-            Full Pro caps are on for your first week: deeper audits, more Ask AI, and the full toolkit. Nothing renews and nothing needs cancelling.
-          </div>
-        </WizardCallout>
-      ) : null}
-
       <WizardPageLead title={name ? `${name}, your first money audit is ready.` : "Your first money audit is ready."}>
         Start with the audit, then use the result to decide which recurring cost, reward opportunity, or cash move deserves attention first.
       </WizardPageLead>
@@ -118,7 +103,7 @@ export function PageDone({
 
       <WizardActionRow style={{ display: "grid" }}>
         <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 15, minHeight: 52 }}>
-          {trialClaimed ? "Start my Pro week" : "Go to Dashboard"}
+          Go to Dashboard
         </WizBtn>
       </WizardActionRow>
     </div>

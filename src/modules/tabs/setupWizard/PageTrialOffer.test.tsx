@@ -10,10 +10,12 @@ import { PRO_VALUE_PILLARS } from "../proPaywall/copy.js";
 const startTrialMock = vi.fn();
 const trackTrialOfferSeenMock = vi.fn();
 const deferTrialOfferMock = vi.fn();
+const markTrialClaimCelebrationPendingMock = vi.fn();
 
 vi.mock("../../subscription/trial.js", () => ({
   TRIAL_LENGTH_DAYS: 7,
   deferTrialOffer: (...args: unknown[]) => deferTrialOfferMock(...args),
+  markTrialClaimCelebrationPending: (...args: unknown[]) => markTrialClaimCelebrationPendingMock(...args),
   startTrial: (...args: unknown[]) => startTrialMock(...args),
   trackTrialOfferSeen: (...args: unknown[]) => trackTrialOfferSeenMock(...args),
 }));
@@ -31,6 +33,8 @@ beforeEach(() => {
   trackTrialOfferSeenMock.mockResolvedValue(true);
   deferTrialOfferMock.mockReset();
   deferTrialOfferMock.mockResolvedValue({ deferredAt: "2026-07-11T00:00:00.000Z", source: "onboarding" });
+  markTrialClaimCelebrationPendingMock.mockReset();
+  markTrialClaimCelebrationPendingMock.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -114,6 +118,7 @@ describe("PageTrialOffer", () => {
     act(() => findButton("Claim my free 7 days")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
     expect(startTrialMock).toHaveBeenCalledWith({ source: "onboarding" });
+    expect(markTrialClaimCelebrationPendingMock).toHaveBeenCalledTimes(1);
     expect(props.onClaimed).toHaveBeenCalledTimes(1);
   });
 
@@ -123,6 +128,7 @@ describe("PageTrialOffer", () => {
     act(() => findButton("Claim my free 7 days")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();
     expect(props.onClaimed).not.toHaveBeenCalled();
+    expect(markTrialClaimCelebrationPendingMock).not.toHaveBeenCalled();
     expect(container?.textContent).toContain("not available for this account");
     act(() => findButton("Continue on Free")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await flush();

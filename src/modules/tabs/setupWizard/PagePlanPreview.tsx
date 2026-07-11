@@ -6,7 +6,7 @@ import { T } from "../../constants.js";
 import { trackInteraction } from "../../funnelAnalytics.js";
 import { Sparkles } from "../../icons.js";
 import UiGlyph from "../../UiGlyph.js";
-import { NavRow, WizardPageLead, WizardSection } from "./primitives.js";
+import { NavRow, WizardPageLead, WizardSection, WIZ_SPACE } from "./primitives.js";
 
 const METRIC_PATTERN = /^([$€£]?)([\d,]+(?:\.\d+)?)(.*)$/;
 
@@ -143,47 +143,44 @@ export function PagePlanPreview({
       <style>{`
         @keyframes planCardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
       `}</style>
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid" }}>
         {items.map((item, index) => {
           const definition = INTENTS[item.id];
           return (
             <article
               key={item.id}
               style={{
-                padding: "16px 16px 15px",
-                border: `1px solid ${T.border.subtle}`,
-                borderRadius: 16,
-                background: T.bg.card,
+                padding: "16px 0",
+                borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
                 opacity: reducedMotion ? 1 : 0,
                 animation: reducedMotion ? "none" : `planCardIn 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) ${index * 0.14}s forwards`,
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{ width: 36, height: 36, borderRadius: 11, display: "grid", placeItems: "center", flexShrink: 0, background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}20` }}>
-                  <UiGlyph glyph={definition.glyph} size={17} color={T.accent.primary} />
+                <div style={{ width: 34, height: 34, borderRadius: 10, display: "grid", placeItems: "center", flexShrink: 0, background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}20` }}>
+                  <UiGlyph glyph={definition.glyph} size={16} color={T.accent.primary} />
                 </div>
-                <h3 style={{ margin: 0, flex: 1, minWidth: 0, color: T.text.primary, fontSize: 15.5, fontWeight: 850, letterSpacing: "-0.01em", lineHeight: 1.25 }}>{item.title}</h3>
-              </div>
-
-              {item.metric ? (
-                <div style={{ marginTop: 14, paddingTop: 13, borderTop: `1px solid ${T.border.subtle}`, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-                  <span style={{ color: T.text.dim, fontSize: 11.5, fontWeight: 650 }}>Starting estimate</span>
-                  <span style={{ color: T.text.primary, fontSize: 24, fontWeight: 850, letterSpacing: "-0.02em", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>
+                <h3 style={{ margin: 0, flex: 1, minWidth: 0, color: T.text.primary, fontSize: 14.5, fontWeight: 850, letterSpacing: "-0.01em", lineHeight: 1.25 }}>{item.title}</h3>
+                {item.metric ? (
+                  <span style={{ color: T.text.primary, fontSize: 17, fontWeight: 850, letterSpacing: "-0.015em", lineHeight: 1.1, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                     <AnimatedMetric metric={item.metric} reducedMotion={reducedMotion} />
                   </span>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
 
-              <p style={{ margin: "12px 0 0", color: T.text.secondary, fontSize: 12, lineHeight: 1.55 }}>{item.body}</p>
-              {item.footnote ? (
-                <div style={{ marginTop: 9, color: T.text.muted, fontSize: 10.5, lineHeight: 1.45 }}>
-                  {item.footnote}
-                </div>
-              ) : null}
+              <div style={{ paddingLeft: 46 }}>
+                <p style={{ margin: "7px 0 0", color: T.text.secondary, fontSize: 12, lineHeight: 1.55 }}>{item.body}</p>
+                {item.footnote ? (
+                  <div style={{ marginTop: 6, color: T.text.muted, fontSize: 10.5, lineHeight: 1.45 }}>
+                    {item.footnote}
+                  </div>
+                ) : null}
+              </div>
             </article>
           );
         })}
       </div>
+      <div style={{ borderTop: `1px solid ${T.border.subtle}`, marginBottom: WIZ_SPACE.sectionGap }} />
 
       <NavRow onBack={onBack} onNext={onNext} nextLabel="Continue" />
     </div>

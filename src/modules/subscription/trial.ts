@@ -185,6 +185,19 @@ export async function markTrialExpiryPromptShown() {
   return true;
 }
 
+export const TRIAL_CLAIM_CELEBRATION_KEY = "trial-claim-celebration-v1";
+
+export async function markTrialClaimCelebrationPending() {
+  await db.set(TRIAL_CLAIM_CELEBRATION_KEY, { claimedAt: new Date().toISOString() });
+}
+
+export async function consumeTrialClaimCelebration(): Promise<{ claimedAt?: string } | null> {
+  const value = asRecord(await db.get(TRIAL_CLAIM_CELEBRATION_KEY).catch(() => null));
+  if (!value) return null;
+  await db.set(TRIAL_CLAIM_CELEBRATION_KEY, null).catch(() => null);
+  return value as { claimedAt?: string };
+}
+
 export async function getTrialEligibility() {
   const customerInfo = await refreshRevenueCatCustomerInfo();
   const state = getTrialStateFromCustomerInfo(customerInfo);

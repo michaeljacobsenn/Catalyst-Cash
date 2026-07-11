@@ -95,7 +95,6 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [fastTrack, setFastTrack] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const trialEligible = useOptimisticTrialOfferVisibility(shouldShowGating());
-  const [trialClaimed, setTrialClaimed] = useState<boolean>(false);
   const [trialDeferred, setTrialDeferred] = useState<boolean>(false);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
@@ -756,10 +755,10 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                     profile={profile}
                     preferredName={income.preferredName}
                     onClaimed={() => {
-                      setTrialClaimed(true);
-                      setTrialDeferred(false);
+                      // A successful claim is the finale: land on the dashboard,
+                      // where TrialClaimedPopup picks up the pending celebration.
                       setUserHasUnlockedProAccess(true);
-                      next();
+                      handleFinish();
                     }}
                     onSkip={() => {
                       setTrialDeferred(true);
@@ -769,7 +768,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                   />
                 )}
                 {pageId === "done" && (
-                  <LazyPageDone onFinish={handleFinish} profile={profile} preferredName={income.preferredName} trialClaimed={trialClaimed} trialDeferred={trialDeferred} />
+                  <LazyPageDone onFinish={handleFinish} profile={profile} preferredName={income.preferredName} trialDeferred={trialDeferred} />
                 )}
               </Suspense>
             )}

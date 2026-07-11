@@ -19,7 +19,7 @@ describe("parseAnimatableMetric", () => {
   it("keeps the title ahead of audit refinement and uses structured plan cards", () => {
     expect(source.indexOf("your plan is ready")).toBeLessThan(source.indexOf("sharpens every estimate"));
     expect(source).toContain("<article");
-    expect(source).toContain("Starting estimate");
+    expect(source).toContain("tabular-nums");
     expect(source).toContain("item.footnote");
     expect(source).toContain("planCardIn");
     expect(source).toContain("reducedMotion ? \"none\"");

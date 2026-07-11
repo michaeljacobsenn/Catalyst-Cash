@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OnboardingProfile } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
-import { deferTrialOffer, startTrial, trackTrialOfferSeen, TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
+import { deferTrialOffer, markTrialClaimCelebrationPending, startTrial, trackTrialOfferSeen, TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
 import { PRO_UNLOCKS, PRO_VALUE_PILLARS, type ProUnlockGroup } from "../proPaywall/copy.js";
 import UiGlyph from "../../UiGlyph.js";
 import { WizardActionRow, WizardPageLead, WizBtn } from "./primitives.js";
@@ -77,6 +77,7 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
         setError("This trial is not available for this account right now. You can keep going on the free plan.");
         return;
       }
+      await markTrialClaimCelebrationPending().catch(() => null);
       onClaimed();
     } catch {
       setError("The trial could not be started. You can retry, or continue and claim it later from the Pro screen.");
@@ -97,19 +98,20 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
             display: "flex",
             alignItems: "flex-start",
             gap: 12,
-            marginBottom: 16,
-            padding: "13px 14px",
-            border: `1px solid ${T.border.subtle}`,
+            margin: "0 -12px 16px",
+            padding: "12px 12px 13px",
+            border: `1px solid ${T.accent.primary}2E`,
             borderRadius: 14,
-            background: `${T.accent.primary}07`,
+            background: `${T.accent.primary}09`,
+            boxShadow: `0 0 28px ${T.accent.primaryGlow}, inset 0 1px 0 rgba(255,255,255,0.03)`,
           }}
         >
-          <div style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: "grid", placeItems: "center", background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}20` }}>
-            <UiGlyph glyph={definition.glyph} size={15} color={T.accent.primary} />
+          <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: "grid", placeItems: "center", background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}20` }}>
+            <UiGlyph glyph={definition.glyph} size={16} color={T.accent.primary} />
           </div>
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ color: T.text.dim, fontSize: 10.5, fontWeight: 650 }}>Matched to your goal</div>
-            <div style={{ marginTop: 2, color: T.text.primary, fontSize: 13.5, fontWeight: 850, lineHeight: 1.25 }}>{definition.label}</div>
+            <div style={{ marginTop: 2, color: T.text.primary, fontSize: 13, fontWeight: 800, lineHeight: 1.25 }}>{definition.label}</div>
             <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.45 }}>{definition.paywallHighlight}</div>
           </div>
         </div>

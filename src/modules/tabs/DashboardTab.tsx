@@ -5,6 +5,7 @@ import { uploadToICloud } from "../cloudSync.js";
 import AlertStrip from "../dashboard/AlertStrip.js";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
 import DeferredTrialCallout from "../dashboard/DeferredTrialCallout.js";
+import TrialClaimedPopup from "../dashboard/TrialClaimedPopup.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
 import { computeFreedomScore } from "../dashboard/freedomScore.js";
@@ -1039,6 +1040,7 @@ export default memo(function DashboardTab({
             onPotentialOpportunityAction={handlePotentialOpportunityAction}
           />
 
+          <TrialClaimedPopup />
           <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
           {showPaywall ? (
             <Suspense fallback={null}>
@@ -1074,6 +1076,7 @@ export default memo(function DashboardTab({
         }}
       />
 
+      <TrialClaimedPopup />
       <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
 
       {/* ═══ COMMAND CENTER ═══ */}
