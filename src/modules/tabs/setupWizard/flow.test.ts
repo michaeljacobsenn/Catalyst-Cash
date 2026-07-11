@@ -61,6 +61,38 @@ describe("setup wizard flow", () => {
     ]);
   });
 
+  it("adds the trial offer before done only when eligibility is confirmed", () => {
+    expect(buildWizardFlow(profile(["escape_debt"]), "full", { trialEligible: true }).map((page) => page.id)).toEqual([
+      "welcome",
+      "intent",
+      "import",
+      "pass1",
+      "debts",
+      "planPreview",
+      "pass3",
+      "trialOffer",
+      "done",
+    ]);
+    expect(buildWizardFlow(profile(["escape_debt"]), "full", { trialEligible: false }).map((page) => page.id)).not.toContain("trialOffer");
+    expect(buildWizardFlow(profile(["cut_subscriptions"]), "quick", { trialEligible: true }).map((page) => page.id)).toEqual([
+      "welcome",
+      "intent",
+      "pass1",
+      "planPreview",
+      "trialOffer",
+      "done",
+    ]);
+  });
+
+  it("keeps the trial offer off the explore-only Quick Start path", () => {
+    expect(buildWizardFlow(profile(["explore"]), "quick", { trialEligible: true }).map((page) => page.id)).toEqual([
+      "welcome",
+      "intent",
+      "pass1",
+      "done",
+    ]);
+  });
+
   it("keeps Quick Start shortest for explore-only and no-goal users", () => {
     expect(buildWizardFlow(profile(["explore"]), "quick").map((page) => page.id)).toEqual([
       "welcome",

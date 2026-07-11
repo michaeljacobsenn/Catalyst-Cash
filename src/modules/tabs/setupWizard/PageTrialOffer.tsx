@@ -1,0 +1,178 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { OnboardingProfile } from "../../../types/index.js";
+import { T } from "../../constants.js";
+import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
+import { startTrial, trackTrialOfferSeen, TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
+import { PRO_UNLOCKS, PRO_VALUE_PILLARS, type ProUnlockGroup } from "../proPaywall/copy.js";
+import { WizardActionRow, WizardPageLead, WizardSection, WizBtn } from "./primitives.js";
+
+interface PageTrialOfferProps {
+  profile: OnboardingProfile | null;
+  preferredName?: string;
+  onClaimed: () => void;
+  onSkip: () => void;
+  onBack: () => void;
+}
+
+interface TrialValueRow {
+  title: string;
+  detail: string;
+  icon: (typeof PRO_VALUE_PILLARS)[number]["icon"];
+}
+
+export function pickTrialValueRows(profile: OnboardingProfile | null | undefined): TrialValueRow[] {
+  const primaryIntent = getPrimaryIntent(profile);
+  const definition = primaryIntent && primaryIntent !== "explore" ? INTENTS[primaryIntent] : null;
+  const groupOrder = definition?.paywallGroupOrder;
+  if (!groupOrder?.length) return PRO_VALUE_PILLARS;
+  const rows: TrialValueRow[] = [];
+  const used = new Set<string>();
+  for (const group of groupOrder as ProUnlockGroup[]) {
+    const unlock = PRO_UNLOCKS.find((item) => item.group === group && !used.has(item.id));
+    if (!unlock) continue;
+    used.add(unlock.id);
+    rows.push({ title: unlock.title, detail: unlock.detail, icon: unlock.icon });
+    if (rows.length >= 3) break;
+  }
+  return rows.length >= 3 ? rows : PRO_VALUE_PILLARS;
+}
+
+export function trialReassuranceCopy(profile: OnboardingProfile | null | undefined): string {
+  if (profile?.moneyFeeling === "stressed") {
+    return "No card, no auto-renewal, and nothing to remember to cancel. If you do nothing, you simply stay on the free plan and keep all of your data.";
+  }
+  return "No card and no auto-renewal. On day 7 you keep the free plan, and your data never leaves.";
+}
+
+export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBack }: PageTrialOfferProps) {
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const impressionTracked = useRef(false);
+
+  const name = String(preferredName || "").trim();
+  const primaryIntent = getPrimaryIntent(profile);
+  const definition = primaryIntent && primaryIntent !== "explore" ? INTENTS[primaryIntent] : null;
+  const valueRows = useMemo(() => pickTrialValueRows(profile), [profile]);
+
+  useEffect(() => {
+    if (impressionTracked.current) return;
+    impressionTracked.current = true;
+    void trackTrialOfferSeen("onboarding");
+  }, []);
+
+  const handleClaim = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      const result = await startTrial({ source: "onboarding" });
+      if (!result.started) {
+        setUnavailable(true);
+        setError("This trial is not available for this account right now. You can keep going on the free plan.");
+        return;
+      }
+      onClaimed();
+    } catch {
+      setError("The trial could not be started. You can retry, or continue and claim it later from the Pro screen.");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div>
+      <WizardPageLead title={name ? `${name}, your first week is on us` : "Your first week is on us"}>
+        Everything you just set up works harder with Pro: deeper audits, more Ask AI, and the full toolkit. Claiming takes one tap and expires quietly on its own.
+      </WizardPageLead>
+
+      {definition?.paywallHighlight ? (
+        <WizardCalloutHighlight label={definition.label} highlight={definition.paywallHighlight} />
+      ) : null}
+
+      <WizardSection nested style={{ marginBottom: 18 }}>
+        <div style={{ display: "grid", gap: 10 }}>
+          {valueRows.map((row, index) => {
+            const Icon = row.icon;
+            return (
+              <div
+                key={row.title}
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  padding: "12px 0",
+                  borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
+                }}
+              >
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 12,
+                    flexShrink: 0,
+                    background: T.accent.primaryDim,
+                    border: `1px solid ${T.accent.primary}20`,
+                    display: "grid",
+                    placeItems: "center",
+                    color: T.accent.primary,
+                  }}
+                >
+                  <Icon size={17} color={T.accent.primary} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.2 }}>{row.title}</div>
+                  <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2, lineHeight: 1.35 }}>{row.detail}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </WizardSection>
+
+      <p style={{ margin: "0 0 16px", fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>{trialReassuranceCopy(profile)}</p>
+
+      {error ? (
+        <p role="alert" style={{ margin: "0 0 14px", color: T.status.red, fontSize: 12, lineHeight: 1.45 }}>
+          {error}
+        </p>
+      ) : null}
+
+      <WizardActionRow style={{ display: "grid" }}>
+        <WizBtn
+          onClick={() => void handleClaim()}
+          disabled={starting || unavailable}
+          style={{ width: "100%", fontSize: 15 }}
+        >
+          {starting ? "Starting your trial…" : `Claim my free ${TRIAL_LENGTH_DAYS} days`}
+        </WizBtn>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+          <WizBtn variant="skip" onClick={onBack} style={{ minWidth: 84 }}>
+            ← Back
+          </WizBtn>
+          <WizBtn variant="ghost" onClick={onSkip}>
+            Continue on Free
+          </WizBtn>
+        </div>
+      </WizardActionRow>
+    </div>
+  );
+}
+
+function WizardCalloutHighlight({ label, highlight }: { label: string; highlight: string }) {
+  return (
+    <div
+      style={{
+        marginBottom: 22,
+        padding: "13px 0 14px",
+        borderTop: `1px solid ${T.accent.primary}32`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+      }}
+    >
+      <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, letterSpacing: "0.1em", textTransform: "uppercase", fontFamily: T.font.mono, marginBottom: 5 }}>
+        Matched to your goal
+      </div>
+      <div style={{ fontSize: 14, fontWeight: 900, color: T.text.primary, lineHeight: 1.25, marginBottom: 4 }}>{label}</div>
+      <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>{highlight}</div>
+    </div>
+  );
+}

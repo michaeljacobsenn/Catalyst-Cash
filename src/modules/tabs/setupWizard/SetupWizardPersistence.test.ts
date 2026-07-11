@@ -6,8 +6,9 @@ const setupWizardStateSource = readFileSync(new URL("./state.ts", import.meta.ur
 
 describe("SetupWizard persistence wiring", () => {
   it("persists demographic tax context into financial-config", () => {
-    expect(setupWizardSource).toContain("dependents: parseInt(income.dependents");
-    expect(setupWizardSource).toContain('filingStatus: income.filingStatus || existing.filingStatus || "single"');
+    expect(setupWizardStateSource).toContain("dependents: parseInt(income.dependents");
+    expect(setupWizardStateSource).toContain('filingStatus: income.filingStatus || existing.filingStatus || "single"');
+    expect(setupWizardSource).toContain("buildWizardSavePayload(");
   });
 
   it("uses a resumable draft that is cleared after onboarding completes", () => {
@@ -21,7 +22,7 @@ describe("SetupWizard persistence wiring", () => {
     expect(setupWizardSource).toContain("profile: overrides.profile ?? profile");
     expect(setupWizardSource).toContain("flowModuleIds: getWizardModules(overrides.profile ?? profile)");
     expect(setupWizardStateSource).toContain("const draftProfile = isDraftProfile(candidate.profile) ? candidate.profile : null");
-    expect(setupWizardSource).toContain("onboardingProfile: profile ?? existing.onboardingProfile");
+    expect(setupWizardStateSource).toContain("onboardingProfile: profile ?? existing.onboardingProfile");
   });
 
   it("seeds personal rules from onboarding intent only when the user has no rules yet", () => {
@@ -44,7 +45,7 @@ describe("SetupWizard persistence wiring", () => {
   });
 
   it("derives setup pages from the adaptive flow and leaves Method out of the default wizard", () => {
-    expect(setupWizardSource).toContain("buildWizardFlow(profile, entryMode)");
+    expect(setupWizardSource).toContain("buildWizardFlow(profile, entryMode, { trialEligible })");
     expect(setupWizardSource).toContain('pageId === "intent" && <LazyPageIntent');
     expect(setupWizardSource).not.toContain('pageId === "method" && <LazyPageMethod');
   });

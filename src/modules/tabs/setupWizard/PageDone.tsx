@@ -1,12 +1,26 @@
 import { T } from "../../constants.js";
 import type { OnboardingProfile } from "../../../types/index.js";
 import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
+import { TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
 import UiGlyph from "../../UiGlyph.js";
 import { WizBtn, WizardActionRow, WizardCallout, WizardPageLead, WizardSection } from "./primitives.js";
 
-export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?: OnboardingProfile | null }) {
+export function PageDone({
+  onFinish,
+  profile,
+  preferredName,
+  trialClaimed = false,
+}: {
+  onFinish: () => void;
+  profile?: OnboardingProfile | null;
+  preferredName?: string;
+  trialClaimed?: boolean;
+}) {
   const primaryIntent = getPrimaryIntent(profile);
   const primaryDefinition = primaryIntent ? INTENTS[primaryIntent] : null;
+  const name = String(preferredName || "").trim();
+  const prefersReducedMotion =
+    typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const nextSteps = primaryDefinition?.checklistSteps.length
     ? primaryDefinition.checklistSteps.map((step) => [primaryDefinition.glyph, step.title, step.desc])
     : [
@@ -17,7 +31,22 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
 
   return (
     <div>
-      <WizardPageLead title="Your first money audit is ready.">
+      <style>{`
+        @keyframes doneRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @media (prefers-reduced-motion: reduce) { .done-row-enter { animation: none !important; opacity: 1 !important; } }
+      `}</style>
+      {trialClaimed ? (
+        <WizardCallout tone="success">
+          <div style={{ fontSize: 12, fontWeight: 850, color: T.accent.emerald, marginBottom: 4 }}>
+            Pro trial active · {TRIAL_LENGTH_DAYS} days
+          </div>
+          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
+            Full Pro caps are on for your first week: deeper audits, more Ask AI, and the full toolkit. Nothing renews and nothing needs cancelling.
+          </div>
+        </WizardCallout>
+      ) : null}
+
+      <WizardPageLead title={name ? `${name}, your first money audit is ready.` : "Your first money audit is ready."}>
         Start with the audit, then use the result to decide which recurring cost, reward opportunity, or cash move deserves attention first.
       </WizardPageLead>
 
@@ -43,15 +72,20 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
         </div>
 
         <div style={{ display: "grid", gap: 10 }}>
-          {nextSteps.map(([icon, title, sub]) => (
+          {nextSteps.map(([icon, title, sub], index) => (
             <div
               key={title}
+              className="done-row-enter"
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 12,
                 padding: "12px 0",
                 borderTop: `1px solid ${T.border.subtle}`,
+                opacity: prefersReducedMotion ? 1 : 0,
+                animation: prefersReducedMotion
+                  ? "none"
+                  : `doneRowIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) ${0.12 + index * 0.12}s forwards`,
               }}
             >
               <div
@@ -91,7 +125,7 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
 
       <WizardActionRow style={{ display: "grid" }}>
         <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 16 }}>
-          Go to Dashboard
+          {trialClaimed ? "Start my Pro week" : "Go to Dashboard"}
         </WizBtn>
       </WizardActionRow>
     </div>

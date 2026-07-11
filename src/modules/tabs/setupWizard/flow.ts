@@ -17,7 +17,13 @@ export type WizardPageId =
   | "safety"
   | "wealth"
   | "planPreview"
+  | "trialOffer"
   | "done";
+
+export interface WizardFlowOptions {
+  /** Server-confirmed 7-day trial eligibility; the claim page only exists when true. */
+  trialEligible?: boolean;
+}
 
 export interface WizardPageMeta {
   id: WizardPageId;
@@ -91,15 +97,25 @@ const PLAN_PREVIEW_PAGE: WizardPageMeta = {
   effort: "Aha",
 };
 
-const BASE_FULL_TAIL: WizardPageMeta[] = [
-  PLAN_PREVIEW_PAGE,
-  { id: "pass3", title: "Connections & Security", subtitle: "Link accounts, choose your setup, and lock the app down.", effort: "Optional", optional: true },
-  { id: "done", title: "All Set!", subtitle: "" },
-];
+const TRIAL_OFFER_PAGE: WizardPageMeta = {
+  id: "trialOffer",
+  title: "Start with Pro",
+  subtitle: "Seven days of full Pro to power your first audits. No card, no auto-renewal.",
+  effort: "Optional",
+  optional: true,
+};
 
-const BASE_QUICK_TAIL: WizardPageMeta[] = [
-  { id: "done", title: "All Set!", subtitle: "" },
-];
+const CONNECTIONS_PAGE: WizardPageMeta = {
+  id: "pass3",
+  title: "Connections & Security",
+  subtitle: "Link accounts, choose your setup, and lock the app down.",
+  effort: "Optional",
+  optional: true,
+};
+
+const DONE_PAGE: WizardPageMeta = { id: "done", title: "All Set!", subtitle: "" };
+
+const BASE_QUICK_TAIL: WizardPageMeta[] = [DONE_PAGE];
 
 // Canonical module order used when "Complete setup" coverage is on.
 const ALL_MODULE_IDS = Object.keys(MODULE_PAGES) as WizardModuleId[];
@@ -124,16 +140,23 @@ export function getWizardModules(profile: OnboardingProfile | null | undefined):
   return modules;
 }
 
-export function buildWizardFlow(profile: OnboardingProfile | null | undefined, entryMode: WizardEntryMode = "full"): WizardPageMeta[] {
+export function buildWizardFlow(
+  profile: OnboardingProfile | null | undefined,
+  entryMode: WizardEntryMode = "full",
+  options: WizardFlowOptions = {}
+): WizardPageMeta[] {
+  const trialPages = options.trialEligible ? [TRIAL_OFFER_PAGE] : [];
   if (entryMode === "quick") {
     // Quick Start stays minimal on data entry, but users who stated real
     // goals still get the plan-preview aha moment before the dashboard.
-    // Explore-only users asked for the lightest path; no extra screen.
+    // Explore-only users asked for the lightest path; no extra screen —
+    // they finish from pass1 and never reach the tail, so the trial offer
+    // rides with the preview instead of padding their progress bar.
     const wantsPreview = Boolean(profile?.allModules || profile?.intents?.some((intent) => intent !== "explore"));
-    return [...BASE_QUICK_FLOW, ...(wantsPreview ? [PLAN_PREVIEW_PAGE] : []), ...BASE_QUICK_TAIL];
+    return [...BASE_QUICK_FLOW, ...(wantsPreview ? [PLAN_PREVIEW_PAGE, ...trialPages] : []), ...BASE_QUICK_TAIL];
   }
   const modulePages = getWizardModules(profile).map((moduleId) => MODULE_PAGES[moduleId]);
-  return [...BASE_FULL_FLOW, ...modulePages, ...BASE_FULL_TAIL];
+  return [...BASE_FULL_FLOW, ...modulePages, PLAN_PREVIEW_PAGE, CONNECTIONS_PAGE, ...trialPages, DONE_PAGE];
 }
 
 export function findWizardPageIndex(flow: WizardPageMeta[], pageId: WizardPageId): number {
