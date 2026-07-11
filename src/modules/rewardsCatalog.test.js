@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards } from "./rewardsCatalog.js";
+import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards, resolveCatalogCardKey } from "./rewardsCatalog.js";
 import { setActiveIssuerBoosts } from "./issuerBoosts.js";
 
 afterEach(() => setActiveIssuerBoosts({}));
@@ -29,6 +29,26 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(
       getCardMultiplier("DoorDash Rewards Mastercard", "dining", {}, { merchantName: "DoorDash" }).multiplier
     ).toBe(4);
+  });
+
+  it("does not resolve issuer-qualified products to unrelated generic card names", () => {
+    expect(resolveCatalogCardKey("Apple FCU Platinum")).toBe("Apple FCU Platinum");
+    expect(resolveCatalogCardKey("DCU Visa Platinum Rewards Credit Card")).toBeNull();
+    expect(resolveCatalogCardKey("Golden 1 Platinum Rewards")).toBeNull();
+    expect(resolveCatalogCardKey("AARP Travel Rewards Mastercard")).toBeNull();
+    expect(resolveCatalogCardKey("Chase Sapphire")).toBeNull();
+  });
+
+  it("keeps converted Rewards+ portfolios on the current Citi Strata rules", () => {
+    expect(resolveCatalogCardKey("Citi Rewards+ Card")).toBe("Citi Strata Card");
+    expect(getCardMultiplier("Citi Rewards+ Card", "groceries").multiplier).toBe(3);
+    expect(getCardMultiplier("Citi Rewards+ Card", "dining").multiplier).toBe(2);
+  });
+
+  it("keeps Kroger-family legacy keys consistent with the restamped banner rules", () => {
+    expect(getCardMultiplier("Kroger Rewards World Elite Mastercard", "groceries").multiplier).toBe(1);
+    expect(getCardMultiplier("Kroger Rewards World Elite Mastercard", "groceries", {}, { merchantName: "Kroger" }).multiplier).toBe(2);
+    expect(getCardMultiplier("Ralphs Rewards World Elite Mastercard", "groceries", {}, { merchantName: "Ralphs" }).multiplier).toBe(2);
   });
 
   it("lets local earn-rate overrides beat catalog multipliers", () => {
@@ -251,6 +271,11 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
   it("distinguishes Prime Visa aliases from the non-Prime Amazon Visa", () => {
     expect(getCardMultiplier("Chase Amazon Prime Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(5);
     expect(getCardMultiplier("Chase Amazon Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(3);
+  });
+
+  it("resolves transition and legacy aliases without duplicating catalog entries", () => {
+    expect(getCardMultiplier("Chase Apple Card", "shopping").multiplier).toBe(2);
+    expect(getCardMultiplier("Wells Fargo Bilt Mastercard", "dining").multiplier).toBe(3);
   });
 
   it("lets high-confidence merchant identity override conflicting category labels, then ranks by effective yield", () => {
@@ -525,13 +550,17 @@ describe("getOptimalCard", () => {
   it("skips discontinued catalog cards as ranking candidates", () => {
     const ranked = rankOptimalCards(
       [
-        { id: "x1", name: "X1 Card" },
+        { id: "legacy-bilt", name: "Bilt World Elite Mastercard" },
         { id: "flat", name: "Citi Double Cash Credit Card" },
       ],
       "shopping"
     );
 
     expect(ranked?.map((card) => card.id)).toEqual(["flat"]);
+  });
+
+  it("keeps closed X1 accounts rankable at the current flat earn rate", () => {
+    expect(getCardMultiplier("X1 Card", "shopping").multiplier).toBe(1.5);
   });
 
   it("labels unknown imported cards as review-required instead of implying catalog precision", () => {

@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-10.1",
-  "generatedAt": "2026-07-10T16:00:00.000Z",
-  "reviewedAt": "2026-07-10T16:00:00.000Z",
+  "version": "2026-07-10.4",
+  "generatedAt": "2026-07-11T03:34:30.485Z",
+  "reviewedAt": "2026-07-11T03:34:30.485Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -2918,6 +2918,50 @@
   ],
   "PUBLIC_WELCOME_BONUSES": [
     {
+      "id": "bonus:fnbo-amtrak-preferred-25000-1500-three-cycles",
+      "issuer": "Fnbo",
+      "cardName": "Amtrak Guest Rewards Preferred Mastercard",
+      "title": "Amtrak Preferred Points Bonus",
+      "rewardAmount": 25000,
+      "rewardCurrency": "AMTRAK_GUEST_REWARDS",
+      "spendRequired": 1500,
+      "spendWindowDays": 92,
+      "verifiedAt": "2026-07-10",
+      "endsAt": "2026-09-02",
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "cardMatchers": [
+        {
+          "issuer": "FNBO",
+          "names": [
+            "Amtrak Guest Rewards Preferred Mastercard"
+          ]
+        }
+      ],
+      "notes": "Public FNBO offer provides 25,000 points after $1,500 in the first three billing cycles. An additional 5,000 points for adding an authorized user is not included in the tracked spend bonus."
+    },
+    {
+      "id": "bonus:fnbo-amtrak-15000-1000-three-cycles",
+      "issuer": "Fnbo",
+      "cardName": "Amtrak Guest Rewards Mastercard",
+      "title": "Amtrak Points Bonus",
+      "rewardAmount": 15000,
+      "rewardCurrency": "AMTRAK_GUEST_REWARDS",
+      "spendRequired": 1000,
+      "spendWindowDays": 92,
+      "verifiedAt": "2026-07-10",
+      "endsAt": "2026-09-02",
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "cardMatchers": [
+        {
+          "issuer": "FNBO",
+          "names": [
+            "Amtrak Guest Rewards Mastercard"
+          ]
+        }
+      ],
+      "notes": "Public FNBO offer provides 15,000 points after $1,000 in the first three billing cycles. An additional 5,000 points for adding an authorized user is not included in the tracked spend bonus."
+    },
+    {
       "id": "bonus:chase-sapphire-reserve-100000-6000-90",
       "issuer": "Chase",
       "cardName": "Chase Sapphire Reserve",
@@ -3677,28 +3721,6 @@
       "notes": "Citi landing page showed 60,000 ThankYou points after $4,000 in the first 3 months. 48-month Premier/Strata Premier bonus limits apply; offers vary by entry path."
     },
     {
-      "id": "bonus:citi-custom-cash-200-1500-180",
-      "issuer": "Citi",
-      "cardName": "Citi Custom Cash Card",
-      "title": "Custom Cash Welcome Bonus",
-      "rewardAmount": 200,
-      "rewardCurrency": "CASH",
-      "spendRequired": 1500,
-      "spendWindowDays": 180,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.citi.com/credit-cards/citi-custom-cash-credit-card",
-      "cardMatchers": [
-        {
-          "issuer": "Citi",
-          "names": [
-            "Citi Custom Cash",
-            "Custom Cash"
-          ]
-        }
-      ],
-      "notes": "Public Citi page showed $200 after $1,500 in 6 months on some acquisition paths. Offers vary by entry path."
-    },
-    {
       "id": "bonus:citi-double-cash-200-1500-180",
       "issuer": "Citi",
       "cardName": "Citi Double Cash Credit Card",
@@ -4092,6 +4114,227 @@
         }
       ],
       "notes": "Public U.S. Bank page showed 75,000 bonus points, up to a $750 value, after $10,000 in purchases within the first 120 days."
+    },
+    {
+      "id": "bonus:andrews-titanium-10000-1500-90",
+      "issuer": "Andrews Fcu",
+      "cardName": "Andrews FCU Titanium Rewards Visa Signature",
+      "title": "Titanium Rewards Points Bonus",
+      "rewardAmount": 10000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.andrewsfcu.org/credit-cards/titanium-rewards-visa-signature-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "Andrews FCU",
+          "names": [
+            "Andrews FCU Titanium Rewards",
+            "Titanium Rewards Visa Signature"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 10,000 bonus points after $1,500 in purchases within 90 days. Points are represented as cash-equivalent at 1 cent each."
+    },
+    {
+      "id": "bonus:becu-cash-back-200-2000-90",
+      "issuer": "Becu",
+      "cardName": "BECU Cash Back Credit Card",
+      "title": "Becu Cash Back Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 2000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "BECU",
+          "names": [
+            "BECU Cash Back Credit Card",
+            "BECU Visa Cash Back Card"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed $200 cash back after $2,000 in purchases within the first three months. Existing and recent prior cardholder restrictions apply."
+    },
+    {
+      "id": "bonus:bofa-air-france-klm-50000-2000-90",
+      "issuer": "Bank of America",
+      "cardName": "Air France KLM Visa Signature Credit Card",
+      "title": "Air France Klm Welcome Bonus",
+      "rewardAmount": 50000,
+      "rewardCurrency": "FLYING_BLUE",
+      "spendRequired": 2000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.bankofamerica.com/credit-cards/products/air-france-klm-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Air France KLM Visa Signature",
+            "Air France KLM World Elite Mastercard"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 50,000 Flying Blue miles plus 100 XP after $2,000 in purchases within 90 days. The tracker represents the mileage portion only."
+    },
+    {
+      "id": "bonus:bofa-atmos-summit-100000-6500-90",
+      "issuer": "Bank of America",
+      "cardName": "Atmos Rewards Summit Visa Infinite Credit Card",
+      "title": "Atmos Rewards Summit Welcome Bonus",
+      "rewardAmount": 100000,
+      "rewardCurrency": "ALASKA_MILES",
+      "spendRequired": 6500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.bankofamerica.com/credit-cards/products/alaska-airlines-infinite-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Atmos Rewards Summit",
+            "Alaska Airlines Summit"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 100,000 points after $6,500 in purchases within 90 days, plus companion and discount benefits not represented in the numeric tracker."
+    },
+    {
+      "id": "bonus:bofa-allways-30000-1500-90",
+      "issuer": "Bank of America",
+      "cardName": "Allways Rewards Visa Card",
+      "title": "Allways Rewards Welcome Bonus",
+      "rewardAmount": 30000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.bankofamerica.com/credit-cards/products/allegiant-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Allways Rewards Visa",
+            "Allegiant World Mastercard"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 30,000 bonus points after $1,500 in purchases within 90 days, modeled as $300 of fixed-value Allegiant travel credit."
+    },
+    {
+      "id": "bonus:bofa-ncl-20000-1000-90",
+      "issuer": "Bank of America",
+      "cardName": "Norwegian Cruise Line World Mastercard",
+      "title": "Norwegian Cruise Line Welcome Bonus",
+      "rewardAmount": 20000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.bankofamerica.com/credit-cards/products/norwegian-cruise-lines-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Norwegian Cruise Line World Mastercard"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 20,000 bonus WorldPoints after $1,000 in purchases within 90 days, modeled at the standard $200 cash-equivalent value."
+    },
+    {
+      "id": "bonus:bofa-royal-one-45000-2000-90",
+      "issuer": "Bank of America",
+      "cardName": "Royal ONE Visa Signature Credit Card",
+      "title": "Royal One Welcome Bonus",
+      "rewardAmount": 45000,
+      "rewardCurrency": "CASH",
+      "spendRequired": 2000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Royal ONE Visa Signature",
+            "Royal Caribbean Visa Signature"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 45,000 MyCruise bonus points after $2,000 in purchases within 90 days, modeled at the standard $450 cruise-redemption value."
+    },
+    {
+      "id": "bonus:keybank-business-rewards-100000-1000-60",
+      "issuer": "Keybank",
+      "cardName": "KeyBank Business Rewards Mastercard",
+      "title": "Keybank Business Rewards Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 60,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.key.com/small-business/banking/credit-cards/card-comparison.html",
+      "cardMatchers": [
+        {
+          "issuer": "KeyBank",
+          "names": [
+            "KeyBank Business Rewards Mastercard",
+            "KeyBank Business Rewards Card"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed 100,000 points, stated as a $200 value, after $1,000 in purchases within 60 days. Represented as $200 cash-equivalent."
+    },
+    {
+      "id": "bonus:onepay-cashrewards-35-instant",
+      "issuer": "Synchrony",
+      "cardName": "OnePay CashRewards World Mastercard",
+      "title": "Onepay Cashrewards Opening Bonus",
+      "rewardAmount": 35,
+      "rewardCurrency": "CASH",
+      "spendRequired": 0,
+      "spendWindowDays": 0,
+      "instantOffer": true,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.onepay.com/credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "Synchrony",
+          "names": [
+            "OnePay CashRewards",
+            "OnePay Walmart Mastercard",
+            "OnePay Walmart Credit Card"
+          ]
+        }
+      ],
+      "notes": "Current OnePay page showed $35 cash back upon account opening, with no spend requirement."
+    },
+    {
+      "id": "bonus:regions-cash-rewards-200-1000-90",
+      "issuer": "Regions Bank",
+      "cardName": "Regions Cash Rewards Visa Signature",
+      "title": "Regions Cash Rewards Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-10",
+      "source": "https://www.regions.com/personal-banking/credit-cards",
+      "cardMatchers": [
+        {
+          "issuer": "Regions Bank",
+          "names": [
+            "Regions Cash Rewards Visa Signature",
+            "Regions Cash Rewards Visa"
+          ]
+        }
+      ],
+      "notes": "Issuer page showed a $200 bonus after $1,000 in purchases within the first 90 days."
     }
   ],
   "REWARDS_CATALOG": {
@@ -4234,8 +4477,63 @@
     },
     "Slate": {
       "currency": "CASH",
-      "catch-all": 1,
+      "catch-all": 0,
+      "aliases": [
+        "Chase Slate"
+      ],
       "notes": "0% intro APR card. No rewards program."
+    },
+    "Chase Slate Edge": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.chase.com/personal/credit-cards/slate/slate-edge",
+      "lastReviewed": "2026-07-10",
+      "notes": "Current credit-building and balance-transfer product. Chase does not publish a base rewards program, so rewards are modeled at 0%."
+    },
+    "Chase Freedom": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "rotating": 5,
+      "caps": {
+        "rotating": 1500
+      },
+      "capPeriods": {
+        "rotating": "quarter"
+      },
+      "availability": "grandfathered",
+      "rotatingCalendar": {
+        "2026-Q1": {
+          "categories": [
+            "dining"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q1-categories",
+          "verifiedAt": "2025-12-15"
+        },
+        "2026-Q2": {
+          "categories": [
+            "online_shopping",
+            "groceries"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q2-categories",
+          "verifiedAt": "2026-03-16"
+        },
+        "2026-Q3": {
+          "categories": [
+            "gas",
+            "transit",
+            "entertainment"
+          ],
+          "source": "https://media.chase.com/news/chase-freedom-2026-q3-categories",
+          "verifiedAt": "2026-07-10"
+        },
+        "2026-Q4": {
+          "categories": [],
+          "status": "tba"
+        }
+      },
+      "source": "https://media.chase.com/news/chase-freedom-2026-q3-categories",
+      "lastReviewed": "2026-07-10",
+      "notes": "Closed to new applicants; modeled for existing holders. Earns 5% on activated rotating categories on up to $1,500 in combined purchases each quarter and 1% otherwise. No welcome offer."
     },
     "Prime Visa": {
       "currency": "CASH",
@@ -4611,8 +4909,7 @@
         "Ritz Carlton Credit Card"
       ],
       "annualFee": 450,
-      "availability": "grandfathered",
-      "source": "https://marriott.chase.com/ritz-carlton"
+      "availability": "grandfathered"
     },
     "IHG One Rewards Premier": {
       "currency": "IHG_POINTS",
@@ -5066,8 +5363,7 @@
         "American Express Platinum Card from Schwab"
       ],
       "annualFee": 895,
-      "pointValuation": 1.1,
-      "source": "https://www.schwab.com/credit-cards/platinum-card"
+      "pointValuation": 1.1
     },
     "Morgan Stanley Platinum Card from American Express": {
       "variantOf": "The Platinum Card from American Express",
@@ -5076,8 +5372,7 @@
         "Platinum Card from American Express Exclusively for Morgan Stanley"
       ],
       "annualFee": 895,
-      "pointValuation": 1,
-      "source": "https://apply.americanexpress.com/amex-morgan-stanley-credit-cards/"
+      "pointValuation": 1
     },
     "American Express Green Card": {
       "currency": "AMEX_MR",
@@ -5390,8 +5685,14 @@
     },
     "The Plum Card": {
       "currency": "CASH",
-      "catch-all": 1,
-      "notes": "1.5% early-pay discount on eligible purchases. No points-based rewards."
+      "catch-all": 0,
+      "aliases": [
+        "American Express Plum Card",
+        "The Plum Card from American Express"
+      ],
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Offers an unlimited 1.5% statement discount on the portion of eligible charges paid within 10 days of statement close. The conditional early-pay discount is not assumed automatically, so the base reward is modeled at 0%."
     },
     "American Express Blue Business Plus Card": {
       "currency": "AMEX_MR",
@@ -5438,7 +5739,9 @@
           "capKey": "amazon_business"
         }
       ],
-      "notes": "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
+      "source": "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services. American Express rewards continue through August 13, 2026; the account is expected to transition to a U.S. Bank-issued replacement card on August 14, 2026."
     },
     "Amazon Business Card": {
       "currency": "CASH",
@@ -5463,7 +5766,9 @@
           "capKey": "amazon_business"
         }
       ],
-      "notes": "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services."
+      "source": "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services. American Express rewards continue through August 13, 2026; the account is expected to transition to a U.S. Bank-issued replacement card on August 14, 2026."
     },
     "Delta SkyMiles Reserve Business American Express Card": {
       "currency": "DELTA_SKYMILES",
@@ -5691,8 +5996,14 @@
     },
     "Platinum Mastercard": {
       "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Secured/basic card. No rewards program."
+      "catch-all": 0,
+      "aliases": [
+        "Capital One Platinum Credit Card",
+        "Capital One Platinum Mastercard"
+      ],
+      "source": "https://www.capitalone.com/credit-cards/platinum/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Capital One credit-building card with no rewards program."
     },
     "Spark Cash Plus": {
       "currency": "CASH",
@@ -5701,6 +6012,29 @@
     "Spark Cash Select": {
       "currency": "CASH",
       "catch-all": 1.5
+    },
+    "Capital One Spark Classic for Business": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "capital_one_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.capitalone.com/small-business/credit-cards/no-annual-fee/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1% cash back, plus 5% on hotels and rental cars booked through Capital One Business Travel."
     },
     "Spark Miles for Business": {
       "currency": "CAPITAL_ONE",
@@ -5729,7 +6063,10 @@
       "capPeriods": {
         "highest-spend": "statement"
       },
-      "notes": "5x on the eligible category with the highest posted spend each billing cycle (up to $500). 1x all else."
+      "availability": "grandfathered",
+      "source": "https://www.citi.com/credit-cards/citi-custom-cash-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "5x on the eligible category with the highest posted spend each billing cycle (up to $500). 1x all else. Closed to new applicants as of May 28, 2026; existing cardmembers are not impacted, and Citi offers the card only by product change."
     },
     "Citi Strata Premier Card": {
       "currency": "CITI_TYP",
@@ -5742,7 +6079,42 @@
     },
     "Citi Strata Card": {
       "currency": "CITI_TYP",
-      "catch-all": 1
+      "groceries": 3,
+      "gas": 3,
+      "transit": 3,
+      "dining": 2,
+      "catch-all": 1,
+      "aliases": [
+        "Citi Rewards+ Card"
+      ],
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "streaming",
+            "entertainment"
+          ]
+        }
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "hotel",
+            "rental_car"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "citi_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.citi.com/credit-cards/citi-strata-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "5x on eligible hotels and rental cars booked through Citi Travel; 3x supermarkets, select transit, gas and EV charging, plus one self-select category; 2x restaurants; 1x otherwise. Streaming and live entertainment are the self-select categories Catalyst can model directly. Citi treats prior Rewards+ bonuses as part of the same product family."
     },
     "Citi Strata Elite Card": {
       "currency": "CITI_TYP",
@@ -5807,6 +6179,10 @@
       "currency": "AA_AADVANTAGE",
       "groceries": 2,
       "catch-all": 1,
+      "aliases": [
+        "Citi AAdvantage MileUp Card",
+        "Citi AAdvantage MileUp"
+      ],
       "bonusRules": [
         {
           "categories": [
@@ -5821,7 +6197,10 @@
           "directOnly": true,
           "multiplier": 2
         }
-      ]
+      ],
+      "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "2x at grocery stores and on eligible American Airlines purchases; 1x otherwise."
     },
     "Citi / AAdvantage Executive World Elite Mastercard": {
       "currency": "AA_AADVANTAGE",
@@ -5927,6 +6306,28 @@
       "catch-all": 1,
       "notes": "Secured card. No rewards program."
     },
+    "Citi Prestige Card": {
+      "currency": "CITI_TYP",
+      "dining": 5,
+      "travel": 3,
+      "catch-all": 1,
+      "availability": "grandfathered",
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline",
+            "travel_agency"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.cardbenefits.citi.com/-/media/CPP/Files/LegalDocs/TermsAndConditions/PID90_128_Prestige_CRE371_TandC_0126_tagged.pdf",
+      "lastReviewed": "2026-07-10",
+      "notes": "Closed to new applicants; modeled for existing holders. 5x at airlines, travel agencies, and restaurants; 3x at hotels and cruise lines; 1x otherwise. Generic travel is modeled conservatively at 3x. No welcome offer."
+    },
     "AT&T Points Plus Card From Citi": {
       "currency": "CITI_TYP",
       "catch-all": 1
@@ -5937,16 +6338,43 @@
     },
     "Exxon Mobil Smart Card+ Credit Card": {
       "currency": "CASH",
-      "gas": 3,
-      "catch-all": 1
+      "catch-all": 0,
+      "aliases": [
+        "ExxonMobil Smart Card+"
+      ],
+      "source": "https://www.citi.com/credit-cards/exxon-mobil-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "Saves 10 cents per gallon on regular, mid-grade, and diesel fuel or 12 cents per gallon on Synergy Supreme+; also 5% back on the first $1,200 per year of qualifying non-fuel station purchases. Per-gallon savings and fuel-versus-store item detail cannot be converted safely to a universal percentage, so no automatic rate is modeled."
     },
     "L.L.Bean Mastercard": {
       "currency": "CASH",
-      "catch-all": 1
+      "dining": 2,
+      "catch-all": 1,
+      "aliases": [
+        "LL Bean Mastercard",
+        "Citi LL Bean Mastercard"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "llbean"
+          ],
+          "multiplier": 4
+        }
+      ],
+      "source": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "4% in Bean Bucks at L.L.Bean, 2% at restaurants, and 1% otherwise. Bean Bucks redeem toward L.L.Bean purchases."
     },
     "My Best Buy Credit Cards": {
       "currency": "CASH",
       "catch-all": 1,
+      "aliases": [
+        "Best Buy Visa Card",
+        "Best Buy Store Card",
+        "My Best Buy Visa Card",
+        "My Best Buy Credit Card"
+      ],
       "bonusRules": [
         {
           "merchantBrands": [
@@ -5955,7 +6383,9 @@
           "multiplier": 5
         }
       ],
-      "notes": "5% back on Best Buy purchases with card. 1% all else."
+      "source": "https://www.bestbuy.com/site/misc/my-best-buy-credit-card/pcmcat748300389631.c?id=pcmcat748300389631",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% back in rewards on qualifying Best Buy purchases; My Best Buy Plus and Total members can earn 6%. The shared family key uses 1% outside Best Buy for the Visa version."
     },
     "Macy's Credit Cards": {
       "currency": "CASH",
@@ -5971,24 +6401,64 @@
     },
     "TSC Store Card": {
       "currency": "CASH",
-      "catch-all": 1
+      "catch-all": 0,
+      "aliases": [
+        "Tractor Supply Credit Card",
+        "Tractor Supply Store Card"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "tractor_supply"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.tractorsupply.com/tsc/cms/credit",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% back in Neighbor's Club rewards on eligible Tractor Supply purchases. Store-only card issued by Citi."
     },
     "TSC Visa Card": {
       "currency": "CASH",
-      "catch-all": 1
+      "gas": 3,
+      "groceries": 3,
+      "catch-all": 1,
+      "aliases": [
+        "Tractor Supply Co. Visa",
+        "Tractor Supply Visa Card"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "tractor_supply"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.tractorsupply.com/tsc/cms/credit",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% back in Neighbor's Club rewards at Tractor Supply, 3% at gas stations, grocery stores, and eligible veterinary services, and 1% otherwise. Veterinary MCCs are not a fixed catalog category. Issued by Citi."
     },
     "Wayfair's Credit Cards": {
       "currency": "CASH",
+      "groceries": 3,
+      "online_shopping": 2,
       "catch-all": 1,
+      "aliases": [
+        "Wayfair Credit Card",
+        "Wayfair Mastercard"
+      ],
       "bonusRules": [
         {
           "merchantBrands": [
             "wayfair"
           ],
-          "multiplier": 5
+          "multiplier": 7
         }
       ],
-      "notes": "5% back on Wayfair purchases. 1% all else."
+      "source": "https://www.wayfair.com/wayfaircard",
+      "lastReviewed": "2026-07-10",
+      "notes": "Current Citi-issued Wayfair family earns 7% back on qualifying Wayfair Family of Brands purchases when paying with the card. The Mastercard also earns 3% at grocery stores, 2% on other online purchases, and 1% elsewhere. The roster's Comenity issuer is stale."
     },
     "Discover it Cash Back": {
       "currency": "CASH",
@@ -6721,7 +7191,16 @@
       "currency": "BILT",
       "dining": 3,
       "travel": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "aliases": [
+        "Wells Fargo Bilt Mastercard",
+        "Wells Fargo Bilt World Elite Mastercard"
+      ],
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2026-02-07",
+      "source": "https://support.biltrewards.com/hc/en-us/articles/40834037331085-Bilt-Card-2-0-Transition",
+      "lastReviewed": "2026-07-10",
+      "notes": "Retired after February 6, 2026. Transactions on the former Wells Fargo Bilt Mastercard are declined; Wells Fargo accounts that remained open converted to Wells Fargo Autograph cards. This legacy key remains for old portfolio resolution."
     },
     "One Key Card": {
       "currency": "CASH",
@@ -6849,16 +7328,33 @@
     },
     "Kroger Rewards World Elite Mastercard": {
       "currency": "CASH",
-      "groceries": 3,
-      "gas": 2,
       "catch-all": 1,
-      "notes": "5% on Kroger family fuel points. 3% groceries at Kroger. 2% gas."
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "kroger"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Kroger and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled. The separate cents-per-gallon fuel discount is not converted to a percentage."
     },
     "Ralphs Rewards World Elite Mastercard": {
       "currency": "CASH",
-      "groceries": 3,
-      "gas": 2,
-      "catch-all": 1
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "ralphs"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Ralphs and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled. The separate cents-per-gallon fuel discount is not converted to a percentage."
     },
     "U.S. Bank Business Altitude Power World Elite Mastercard": {
       "currency": "CASH",
@@ -6879,8 +7375,14 @@
       "currency": "CASH",
       "gas": 3,
       "dining": 3,
-      "transit": 3,
-      "catch-all": 1
+      "utilities": 3,
+      "catch-all": 1,
+      "aliases": [
+        "U.S. Bank Business Triple Cash Rewards World Elite Mastercard"
+      ],
+      "source": "https://www.usbank.com/business-banking/business-credit-cards.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "3% at gas and EV charging stations, office supply stores, cell phone service providers, and restaurants; 1% otherwise. Utilities models eligible cell phone service conservatively."
     },
     "Bread Cashback American Express Credit Card": {
       "currency": "CASH",
@@ -6934,6 +7436,34 @@
       "catch-all": 1,
       "notes": "4% groceries/gas. 3% dining. 2% Verizon. 1% all else."
     },
+    "Synchrony Premier World Mastercard": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "source": "https://www.synchrony.com/marketplace",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 2% cash back on eligible purchases."
+    },
+    "BP Rewards Visa Signature Card": {
+      "currency": "CASH",
+      "groceries": 3,
+      "dining": 3,
+      "catch-all": 1,
+      "aliases": [
+        "BP Visa Credit Card",
+        "BP Rewards Visa"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "bp_gas"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.card.fnbo.com/bp/features-benefits",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% on qualifying non-fuel BP and Amoco purchases, 3% groceries and dining, and 1% otherwise. The separate cents-per-gallon fuel discount is not converted to a percentage."
+    },
     "Sam's Club Mastercard": {
       "currency": "CASH",
       "gas": 5,
@@ -6974,18 +7504,43 @@
     },
     "Walgreens Mastercard": {
       "currency": "CASH",
+      "groceries": 3,
       "drugstores": 3,
       "catch-all": 1,
-      "notes": "10% Walgreens Rewards on eligible purchases. 3% drugstores. 1% all else."
+      "aliases": [
+        "Walgreens Credit Card",
+        "myWalgreens Credit Card",
+        "myWalgreens Mastercard"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "walgreens"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.walgreens.com/mywalgreens/cards/credit.jsp",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% Walgreens Cash on most Walgreens brands and prescription purchases and 10% on Walgreens-branded products; product-level brand detail is unavailable, so 5% is modeled at Walgreens. The Mastercard also earns 3% on eligible grocery and health/wellness purchases outside Walgreens and 1% otherwise."
     },
     "Rakuten Cash Back Visa": {
       "currency": "CASH",
       "catch-all": 1,
-      "notes": "Earns Rakuten Cash Back on purchases. Standard 1% base."
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2022-09-18",
+      "source": "https://help.ebates.com/hc/en-us/articles/7990044444691-Rakuten-Cash-Back-Visa-Credit-Card-Program-FAQ",
+      "lastReviewed": "2026-07-10",
+      "notes": "The Synchrony-issued Rakuten Cash Back Visa program ended after September 17, 2022. Rakuten's current U.S. card is a distinct American Express product."
     },
     "Amazon Store Card": {
       "currency": "CASH",
-      "catch-all": 1,
+      "catch-all": 0,
+      "aliases": [
+        "Amazon Secured Card",
+        "Prime Store Card",
+        "Amazon Prime Store Card"
+      ],
       "bonusRules": [
         {
           "merchantBrands": [
@@ -6994,12 +7549,60 @@
           "multiplier": 5
         }
       ],
-      "notes": "5% on eligible Amazon.com purchases with Prime. 0% financing options may replace rewards."
+      "source": "https://pay.amazon.com/using-amazon-pay/amazon-store-card-earn-points",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% on eligible Amazon purchases with an eligible Prime membership for Store Card and Secured Card holders. Promotional financing replaces rewards when selected; no non-Prime base reward is modeled."
     },
     "Lowe's Advantage Card": {
       "currency": "CASH",
+      "catch-all": 0,
+      "aliases": [
+        "MyLowe's Rewards Credit Card",
+        "Lowe's Store Card"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "lowes"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://www.lowes.com/l/Credit/consumer-credit-center",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% off eligible Lowe's purchases when the discount option is selected; promotional financing cannot be combined. This is a point-of-sale discount, modeled as cash-equivalent value."
+    },
+    "Menards BIG Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "menards"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.menards.com/main/credit-services/big-card/c-14304.htm",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% rebate on qualifying Menards purchases when promotional financing is not selected. Rebates are issued as Menards merchandise certificates. The current issuer is Capital One, not the roster's Synchrony label."
+    },
+    "U.S. Bank Altitude Go Secured Card": {
+      "currency": "CASH",
+      "dining": 4,
+      "groceries": 2,
+      "gas": 2,
+      "streaming": 2,
       "catch-all": 1,
-      "notes": "5% off eligible Lowe's purchases (discount, not points)."
+      "caps": {
+        "dining": 2000
+      },
+      "capPeriods": {
+        "dining": "quarter"
+      },
+      "source": "https://www.usbank.com/credit-cards/altitude-go-secured-visa-credit-card.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "4x points on the first $2,000 in dining purchases each quarter, 2x at eligible grocery stores, gas and EV charging stations, and qualifying streaming services, and 1x otherwise. Points are modeled at 1 cent each."
     },
     "TD Double Up Credit Card": {
       "currency": "CASH",
@@ -7028,21 +7631,71 @@
     },
     "FNBO Evergreen Rewards Visa Card": {
       "currency": "CASH",
-      "catch-all": 2
+      "catch-all": 2,
+      "aliases": [
+        "Evergreen by FNBO Credit Card"
+      ],
+      "source": "https://www.fnbo.com/personal-banking/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 2% cash back on eligible purchases."
     },
     "FNBO Getaway Rewards Visa Card": {
       "currency": "CASH",
       "travel": 3,
-      "catch-all": 1
+      "dining": 3,
+      "gas": 3,
+      "catch-all": 1,
+      "aliases": [
+        "Getaway by FNBO Credit Card"
+      ],
+      "source": "https://www.fnbo.com/personal-banking/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x on travel, dining, and gas; 1x otherwise."
     },
     "Evergreen by FNBO Business Credit Card": {
       "currency": "CASH",
       "catch-all": 2
     },
+    "Amtrak Guest Rewards Mastercard": {
+      "currency": "AMTRAK_GUEST_REWARDS",
+      "dining": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amtrak"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "lastReviewed": "2026-07-10",
+      "notes": "2x on Amtrak travel and dining; 1x otherwise. Includes a 5% points rebate when redeeming for Amtrak travel, which is not added to the earn rate."
+    },
+    "Amtrak Guest Rewards Preferred Mastercard": {
+      "currency": "AMTRAK_GUEST_REWARDS",
+      "dining": 2,
+      "travel": 2,
+      "transit": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "amtrak"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x on Amtrak travel; 2x dining, travel, transit, and rideshare; 1x otherwise. Includes a 5% points rebate when redeeming for Amtrak travel, which is not added to the earn rate."
+    },
     "Apple Card": {
       "currency": "CASH",
       "catch-all": 2,
-      "notes": "3% at select merchants via Apple Pay. 2% via Apple Pay everywhere. 1% with physical card."
+      "source": "https://www.apple.com/newsroom/2026/01/chase-to-become-new-issuer-of-apple-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3% at select merchants via Apple Pay. 2% via Apple Pay everywhere. 1% with physical card. Apple and Chase announced a roughly 24-month issuer transition on January 7, 2026; Goldman Sachs continues to issue and service Apple Card during the transition."
     },
     "My GM Rewards Card": {
       "currency": "CASH",
@@ -7061,17 +7714,27 @@
     },
     "cashRewards Credit Card": {
       "currency": "CASH",
-      "catch-all": 1.5
+      "catch-all": 1.5,
+      "aliases": [
+        "Navy Federal CashRewards Credit Card",
+        "Navy Federal cashRewards Credit Card"
+      ]
     },
     "Platinum Credit Card": {
       "currency": "CASH",
-      "catch-all": 1,
+      "catch-all": 0,
+      "aliases": [
+        "Navy Federal Platinum Credit Card"
+      ],
       "notes": "Low APR. No rewards."
     },
     "GO REWARDS Credit Card": {
       "currency": "CASH",
       "dining": 3,
-      "catch-all": 1
+      "catch-all": 1,
+      "aliases": [
+        "Navy Federal GO REWARDS Credit Card"
+      ]
     },
     "More Rewards American Express Card": {
       "currency": "CASH",
@@ -7118,12 +7781,27 @@
     },
     "Citizens Cash Back Plus World Mastercard": {
       "currency": "CASH",
-      "catch-all": 1.8
+      "dining": 3,
+      "groceries": 3,
+      "catch-all": 1.5,
+      "aliases": [
+        "Citizens Bank Summit World Mastercard",
+        "Citizens Summit World Mastercard"
+      ],
+      "source": "https://www.citizensbank.com/credit-cards/overview.aspx",
+      "lastReviewed": "2026-07-10",
+      "notes": "Current Citizens Summit earn structure: 3% unlimited cash back on dining and groceries and 1.5% on all other purchases. Legacy Cash Back Plus name remains the catalog key for portfolio continuity."
     },
     "Citizens Clear Value Mastercard": {
       "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Low APR card."
+      "catch-all": 0,
+      "aliases": [
+        "Citizens Bank Spring World Mastercard",
+        "Citizens Spring World Mastercard"
+      ],
+      "source": "https://www.citizensbank.com/credit-cards/overview.aspx",
+      "lastReviewed": "2026-07-10",
+      "notes": "Current Citizens Spring low-rate card has no rewards. Legacy Clear Value name remains the catalog key for portfolio continuity."
     },
     "Citizens Bank Platinum Card": {
       "currency": "CASH",
@@ -7171,7 +7849,13 @@
     },
     "1.67% Cash/Back Visa": {
       "currency": "CASH",
-      "catch-all": 1.67
+      "catch-all": 1.67,
+      "aliases": [
+        "Fifth Third 1.67% Cash/Back Card"
+      ],
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards/fifth-third-cash-back.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1.67% cash back on eligible purchases."
     },
     "Truly Simple Visa": {
       "currency": "CASH",
@@ -7235,6 +7919,807 @@
       "currency": "CASH",
       "catch-all": 1
     },
+    "Alliant Cashback Visa Signature Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "aliases": [
+        "Alliant Visa Signature Card"
+      ],
+      "bonusRules": [
+        {
+          "multiplier": 2.5,
+          "capKey": "tier_one"
+        }
+      ],
+      "caps": {
+        "tier_one": 10000
+      },
+      "capPeriods": {
+        "tier_one": "statement"
+      },
+      "source": "https://www.alliantcreditunion.org/images/uploads/files/VisaSignatureCreditCardDisclosure.pdf",
+      "lastReviewed": "2026-07-10",
+      "notes": "Tier One earns 2.5% cash back on up to $10,000 in qualifying purchases per billing cycle, then 1.5%; checking and deposit requirements apply. Tier Two earns 1.5%."
+    },
+    "Amex EveryDay Credit Card": {
+      "currency": "AMEX_MR",
+      "groceries": 2,
+      "catch-all": 1,
+      "caps": {
+        "groceries": 6000
+      },
+      "capPeriods": {
+        "groceries": "year"
+      },
+      "availability": "grandfathered",
+      "source": "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2025.pdf",
+      "lastReviewed": "2026-07-10",
+      "notes": "Closed to new applicants; modeled for existing holders. 2x at U.S. supermarkets on up to $6,000 per year, then 1x. A 20% points bonus after 20 purchases in a billing period is not automatically modeled."
+    },
+    "Amex EveryDay Preferred Credit Card": {
+      "currency": "AMEX_MR",
+      "groceries": 3,
+      "gas": 2,
+      "catch-all": 1,
+      "caps": {
+        "groceries": 6000
+      },
+      "capPeriods": {
+        "groceries": "year"
+      },
+      "availability": "grandfathered",
+      "source": "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2025.pdf",
+      "lastReviewed": "2026-07-10",
+      "notes": "Closed to new applicants; modeled for existing holders. 3x at U.S. supermarkets on up to $6,000 per year, 2x at U.S. gas stations, and 1x otherwise. A 50% points bonus after 30 purchases in a billing period is not automatically modeled."
+    },
+    "Andrews FCU Titanium Rewards Visa Signature": {
+      "currency": "CASH",
+      "gas": 3,
+      "groceries": 3,
+      "catch-all": 1.5,
+      "aliases": [
+        "Andrews FCU Titanium Rewards"
+      ],
+      "source": "https://www.andrewsfcu.org/credit-cards/titanium-rewards-visa-signature-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x points at gas pumps and grocery stores and 1.5x on other eligible purchases. Points are modeled at a conservative 1 cent each."
+    },
+    "Apple FCU Platinum": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.applefcu.org/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-rate card with no rewards program."
+    },
+    "Apple FCU Signature Rewards": {
+      "currency": "CASH",
+      "gas": 3,
+      "groceries": 2,
+      "catch-all": 1,
+      "source": "https://www.applefcu.org/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x points on gas, 2x on groceries, and 1x on other eligible purchases. Points are modeled at a conservative 1 cent each."
+    },
+    "BECU Cash Back Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "aliases": [
+        "BECU Visa Cash Back Card"
+      ],
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1.5% cash back on eligible purchases."
+    },
+    "BECU Low Rate Credit Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "aliases": [
+        "BECU Visa Low Rate Card"
+      ],
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-rate card with no rewards program."
+    },
+    "BMO Cash Back Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "aliases": [
+        "BMO Cash Back Mastercard"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "streaming"
+          ],
+          "multiplier": 5,
+          "capKey": "quarterly_bonus"
+        },
+        {
+          "categories": [
+            "gas",
+            "groceries"
+          ],
+          "multiplier": 3,
+          "capKey": "quarterly_bonus"
+        }
+      ],
+      "caps": {
+        "quarterly_bonus": 1500
+      },
+      "capPeriods": {
+        "quarterly_bonus": "quarter"
+      },
+      "source": "https://www.bmo.com/en-us/main/personal/credit-cards/",
+      "lastReviewed": "2026-07-10",
+      "notes": "5% on eligible streaming, cable, and satellite services and 3% on gas, EV charging, and groceries on the first $1,500 in combined bonus-category purchases each calendar quarter; 1% otherwise."
+    },
+    "BMO Wealth Management Credit Card": {
+      "currency": "CASH",
+      "dining": 4,
+      "travel": 3,
+      "transit": 2,
+      "catch-all": 1,
+      "aliases": [
+        "BMO Wealth Management Mastercard"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [],
+          "merchantTypes": [
+            "airline"
+          ],
+          "directOnly": true,
+          "multiplier": 5
+        }
+      ],
+      "caps": {
+        "dining": 4000,
+        "travel": 4000,
+        "transit": 4000
+      },
+      "capPeriods": {
+        "dining": "quarter",
+        "travel": "quarter",
+        "transit": "quarter"
+      },
+      "source": "https://www.bmo.com/en-ca/main/privatewealth/services/cross-border/us-credit-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "For eligible BMO Private Wealth clients. 5x airfare, 4x dining, 3x hotels, 2x personal transportation, and 1x otherwise, each bonus category capped at $4,000 per calendar quarter. Points are modeled at 1 cent each."
+    },
+    "Air France KLM Visa Signature Credit Card": {
+      "currency": "FLYING_BLUE",
+      "dining": 3,
+      "catch-all": 1.5,
+      "aliases": [
+        "Air France KLM World Elite Mastercard"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "airfrance",
+            "klm"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.bankofamerica.com/credit-cards/products/air-france-klm-credit-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x Flying Blue miles on eligible Air France, KLM, and SkyTeam purchases and dining; 1.5x on other eligible purchases. The current issuer product is Visa Signature, not the roster's former Mastercard name."
+    },
+    "Atmos Rewards Summit Visa Infinite Credit Card": {
+      "currency": "ALASKA_MILES",
+      "dining": 3,
+      "catch-all": 1,
+      "aliases": [
+        "Alaska Airlines Summit Credit Card"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "alaska_airlines",
+            "hawaiian_airlines"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.bankofamerica.com/credit-cards/products/alaska-airlines-infinite-credit-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x Atmos points on eligible Alaska Airlines and Hawaiian Airlines purchases, dining, and purchases made outside the U.S.; 1x otherwise. Foreign-transaction earn cannot be inferred from a domestic merchant category."
+    },
+    "Allways Rewards Visa Card": {
+      "currency": "CASH",
+      "dining": 2,
+      "catch-all": 1,
+      "aliases": [
+        "Allegiant World Mastercard"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "allegiant"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.bankofamerica.com/credit-cards/products/allegiant-credit-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x Allways points on eligible Allegiant purchases, 2x dining, and 1x otherwise. Points redeem at a fixed 1 cent toward Allegiant travel and are modeled as cash-equivalent."
+    },
+    "Norwegian Cruise Line World Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "norwegiancruise"
+          ],
+          "multiplier": 3
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline",
+            "hotel"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.bankofamerica.com/credit-cards/products/norwegian-cruise-lines-credit-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x WorldPoints on eligible Norwegian Cruise Line purchases, 2x eligible air and hotel purchases, and 1x otherwise. Cash-equivalent redemption is modeled at 1 cent per point."
+    },
+    "Royal ONE Visa Signature Credit Card": {
+      "currency": "CASH",
+      "groceries": 2,
+      "gas": 2,
+      "catch-all": 1,
+      "aliases": [
+        "Royal Caribbean Visa Signature Card"
+      ],
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "royalcaribbean",
+            "celebritycruises",
+            "silversea"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x MyCruise points with Royal Caribbean, Celebrity Cruises, and Silversea; 2x groceries, gas, and EV charging; 1x otherwise. Points are modeled at their standard 1 cent cruise-redemption value."
+    },
+    "Emirates Skywards Premium World Elite Mastercard": {
+      "currency": "EMIRATES_SKYWARDS",
+      "travel": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "emirates"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x Skywards miles on eligible Emirates purchases, 2x eligible travel, and 1x otherwise. Issued by Barclays."
+    },
+    "Emirates Skywards Rewards World Elite Mastercard": {
+      "currency": "EMIRATES_SKYWARDS",
+      "travel": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "emirates"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x Skywards miles on eligible Emirates purchases, 2x eligible travel, and 1x otherwise. Issued by Barclays."
+    },
+    "Miles & More World Elite Mastercard": {
+      "currency": "MILES_AND_MORE",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "lufthansa"
+          ],
+          "merchantTypes": [
+            "airline"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.miles-and-more.com/content/campaigns/mam-web/en/prod-cc-countrybenefits/pos--us/en-slide.tandt.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2x miles on tickets purchased directly from participating Miles & More airline partners and 1x otherwise. Issued by Barclays."
+    },
+    "Priceline VIP Rewards Visa Card": {
+      "currency": "CASH",
+      "dining": 2,
+      "gas": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "priceline"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "source": "https://press.priceline.com/barclays-and-priceline-introduce-the-priceline-vip-rewards-visa-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "5x points on eligible Priceline bookings and cruises, 2x gas and restaurants, and 1x otherwise. Points are modeled at their standard 1 cent statement-credit value. Issued by Barclays."
+    },
+    "Bilt Blue Card": {
+      "currency": "BILT",
+      "catch-all": 1,
+      "source": "https://support.biltrewards.com/hc/en-us/articles/42897766682381-Bilt-Card-2-0-Program-Overview",
+      "lastReviewed": "2026-07-10",
+      "notes": "1x Bilt points on everyday purchases plus 4% Bilt Cash. Housing payments can earn up to 1x points under the selected housing-reward option; housing and Bilt Cash are not automatically modeled as ordinary purchase yield."
+    },
+    "Bilt Obsidian Card": {
+      "currency": "BILT",
+      "travel": 2,
+      "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "dining",
+            "groceries"
+          ],
+          "capKey": "chosen_category"
+        }
+      ],
+      "caps": {
+        "chosen_category": 25000
+      },
+      "capPeriods": {
+        "chosen_category": "year"
+      },
+      "source": "https://support.biltrewards.com/hc/en-us/articles/42897766682381-Bilt-Card-2-0-Program-Overview",
+      "lastReviewed": "2026-07-10",
+      "notes": "Choose dining or grocery for 3x annually (grocery capped at $25,000 per year), plus 2x travel and 1x otherwise, with 4% Bilt Cash on everyday spend. The shared choice cap is conservative for dining."
+    },
+    "Bilt Palladium Card": {
+      "currency": "BILT",
+      "catch-all": 2,
+      "source": "https://support.biltrewards.com/hc/en-us/articles/42897766682381-Bilt-Card-2-0-Program-Overview",
+      "lastReviewed": "2026-07-10",
+      "notes": "2x Bilt points plus 4% Bilt Cash on everyday purchases. Housing payments can earn up to 1x points under the selected housing-reward option; housing and Bilt Cash are not automatically modeled as ordinary purchase yield."
+    },
+    "Fifth Third 1% Cash/Back Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards/fifth-third-one-percent-cash-back.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1% cash back on eligible purchases."
+    },
+    "Fifth Third Preferred Cash/Back Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards/fifth-third-preferred-cash-back.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 2% cash back for eligible Fifth Third Preferred Banking clients."
+    },
+    "Fifth Third Private Bank Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "source": "https://www.53.com/content/fifth-third/en/media-center/press-releases/2022/press-release-2022-11-08.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% cash back for eligible Fifth Third Private Bank clients."
+    },
+    "First Citizens Rewards Visa": {
+      "currency": "CASH",
+      "gas": 3,
+      "streaming": 3,
+      "groceries": 2,
+      "drugstores": 2,
+      "catch-all": 1,
+      "source": "https://www.firstcitizens.com/personal/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x points on gas and select streaming services, 2x groceries and drugstores, and 1x otherwise. Points are modeled at a conservative 1 cent each."
+    },
+    "First Citizens Smart Option Visa": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.firstcitizens.com/personal/credit-cards/low-interest",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-interest card with no rewards program."
+    },
+    "Huntington Cashback Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "source": "https://www.huntington.com/Personal/credit-card/cash-back-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1.5% cash back on eligible purchases."
+    },
+    "Huntington Voice Credit Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.huntington.com/Personal/credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-rate Voice card with no rewards program. Distinct from the Voice Rewards card."
+    },
+    "Huntington Voice Rewards Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "aliases": [
+        "Huntington Voice Credit Card Rewards"
+      ],
+      "choiceBonuses": [
+        {
+          "multiplier": 3,
+          "categories": [
+            "groceries",
+            "gas",
+            "home_improvement",
+            "online_shopping",
+            "travel",
+            "dining",
+            "utilities",
+            "wholesale_clubs"
+          ],
+          "capKey": "choice"
+        }
+      ],
+      "caps": {
+        "choice": 2000
+      },
+      "capPeriods": {
+        "choice": "quarter"
+      },
+      "source": "https://www.huntington.com/Personal/credit-card/voice-rewards-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "3x in one selected category on up to $2,000 in spend per quarter and 1x otherwise. Points redeem at 1 cent each."
+    },
+    "Huntington Voice Business Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "choiceBonuses": [
+        {
+          "multiplier": 4,
+          "categories": [
+            "gas",
+            "home_improvement",
+            "travel",
+            "dining",
+            "utilities",
+            "shipping"
+          ],
+          "capKey": "choice"
+        }
+      ],
+      "caps": {
+        "choice": 7000
+      },
+      "capPeriods": {
+        "choice": "quarter"
+      },
+      "source": "https://www.huntington.com/SmallBusiness/voice-business-credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "4% cash back in one selected business category on up to $7,000 in spend per quarter and 1% otherwise."
+    },
+    "KeyBank Key2More Rewards Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "source": "https://www.key.com/personal/credit-cards/key2more-credit-card.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "Earns 5 points per dollar, modeled as 1% cash-equivalent based on KeyBank's published 100,000-point = $200 business-card value. Monthly spend bonuses can lift points earned by 25% or 50% and are not automatically modeled."
+    },
+    "KeyBank Latitude Credit Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.key.com/personal/credit-cards/compare-credit-cards.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-rate card with no rewards program."
+    },
+    "KeyBank Business Rewards Mastercard": {
+      "currency": "CASH",
+      "gas": 2,
+      "dining": 2,
+      "travel": 2,
+      "utilities": 2,
+      "catch-all": 1,
+      "source": "https://www.key.com/content/dam/kco/documents/personal/rewards-point-guide_pdf.pdf",
+      "lastReviewed": "2026-07-10",
+      "notes": "5 base points plus 5 additional points per dollar on eligible gas, restaurant, telecommunications, and travel purchases; modeled as 2% cash-equivalent in bonus categories and 1% otherwise."
+    },
+    "M&T Visa Credit Card with Rewards": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "source": "https://www.mtb.com/personal-banking/credit-cards/bank-rewards-card-faqs",
+      "lastReviewed": "2026-07-10",
+      "notes": "1 point per dollar on eligible purchases, redeemable for cash back at 1 cent per point."
+    },
+    "M&T Visa Signature Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "source": "https://www.mtb.com/personal-banking/credit-cards/bank-rewards-card-faqs",
+      "lastReviewed": "2026-07-10",
+      "notes": "1.5 points per dollar on eligible purchases, redeemable for cash back at 1 cent per point."
+    },
+    "M&T Business Credit Card": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "source": "https://www.mtb.com/personal-banking/credit-cards/bank-rewards-card-faqs",
+      "lastReviewed": "2026-07-10",
+      "notes": "M&T Business Rewards earns 1.5 points per dollar on eligible purchases, redeemable for cash back at 1 cent per point."
+    },
+    "Mission Lane Cash Back Visa": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "source": "https://support.missionlane.com/hc/en-us/articles/360062111453-Earn-1-Cash-Back",
+      "lastReviewed": "2026-07-10",
+      "notes": "Named Cash Back Visa program earns 1% on qualifying purchases. Mission Lane also publishes offer-specific 1.5%, 2%, and 3% programs; users with those offers should customize the rate."
+    },
+    "Mission Lane Visa Credit Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.missionlane.com/legal/cardholder-agreements",
+      "lastReviewed": "2026-07-10",
+      "notes": "Base Mission Lane Visa has offer-specific terms and no universal rewards rate. Modeled with no rewards; use the Cash Back Visa entry or customize when the account has a published cash-back offer."
+    },
+    "PNC Spend Wise Visa Credit Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.pnc.com/en/personal-banking/banking/credit-cards.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-interest card with no rewards program."
+    },
+    "Regions Cash Rewards Visa Signature": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "source": "https://www.regions.com/personal-banking/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1.5% cash back on qualifying purchases."
+    },
+    "Regions Life Visa Credit Card": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "source": "https://www.regions.com/personal-banking/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-rate card with no base rewards program; activated Regions Offers are separate merchant offers."
+    },
+    "Regions Prestige Visa Signature": {
+      "currency": "CASH",
+      "dining": 3,
+      "gas": 2,
+      "groceries": 2,
+      "catch-all": 1,
+      "source": "https://www.regions.com/personal-banking/credit-cards",
+      "lastReviewed": "2026-07-10",
+      "notes": "3% cash back on dining and entertainment, 2% on gas and groceries, and 1% otherwise. Relationship Rewards Multiplier eligibility is not automatically modeled."
+    },
+    "Santander Sphere": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "availability": "grandfathered",
+      "source": "https://www.santanderbank.com/documents/330001/1432914/Sphere-Agreement-2-of-2.pdf",
+      "lastReviewed": "2026-07-10",
+      "notes": "Not shown as open to new applicants; modeled for existing holders at 1 reward point per dollar. No welcome offer."
+    },
+    "Santander Ultimate Cash Back": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "source": "https://www.santanderbank.com/personal/credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "3% cash back during the first 12 months on up to $20,000 in qualifying purchases, then unlimited 1.5%. Modeled at the durable 1.5% rate to avoid overstating established accounts."
+    },
+    "SchoolsFirst FCU Inspire Mastercard": {
+      "currency": "CASH",
+      "catch-all": 0,
+      "aliases": [
+        "SchoolsFirst Inspire Mastercard"
+      ],
+      "source": "https://www.schoolsfirstfcu.org/products/credit-cards-personal-loans/credit-cards/inspire-mastercard/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Low-rate credit-building card with no rewards program."
+    },
+    "SchoolsFirst FCU Rewards Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "aliases": [
+        "SchoolsFirst Rewards Mastercard"
+      ],
+      "source": "https://www.schoolsfirstfcu.org/products/member-rewards-program/member-rewards/",
+      "lastReviewed": "2026-07-10",
+      "notes": "1.5 points per dollar on eligible purchases. Points are modeled conservatively at 1 cent each."
+    },
+    "OnePay CashRewards World Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "aliases": [
+        "OnePay Walmart Mastercard",
+        "OnePay Walmart Credit Card"
+      ],
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "walmart"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "source": "https://www.onepay.com/credit-card",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 3% cash back at Walmart and 1.5% elsewhere. Eligible Walmart+ members earn 5% at Walmart; the catalog models the unconditional 3% Walmart rate. Issued by Synchrony, not Wells Fargo."
+    },
+    "Fred Meyer Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "fredmeyer"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Fred Meyer and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "Fry's Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "frysfood"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Fry's and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "Harris Teeter Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "harristeeter"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Harris Teeter and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "King Soopers Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "kingsoopers"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at King Soopers and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "Mariano's Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "marianos"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Mariano's and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "Smith's Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "smithsfood"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Smith's and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "Pick 'n Save Rewards World Elite Mastercard": {
+      "currency": "CASH",
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "merchantBrands": [
+            "picknsave"
+          ],
+          "multiplier": 2
+        }
+      ],
+      "source": "https://www.usbank.com/about-us-bank/company-blog/article-library/us-bank-and-kroger-co-offer-new-credit-card-rewards-and-fuel-discounts.html",
+      "lastReviewed": "2026-07-10",
+      "notes": "2% at Pick 'n Save and 1% otherwise. Also earns 5% on mobile-wallet purchases on the first $3,000 each calendar year; payment-method eligibility is not automatically modeled."
+    },
+    "Upgrade Cash Rewards Visa": {
+      "currency": "CASH",
+      "catch-all": 1.5,
+      "source": "https://www.upgrade.com/upgrade-card/cash-rewards/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 1.5% cash back on eligible purchases when those purchases are repaid."
+    },
+    "Upgrade Triple Cash Rewards Visa": {
+      "currency": "CASH",
+      "home_improvement": 3,
+      "drugstores": 3,
+      "catch-all": 1,
+      "source": "https://www.upgrade.com/upgrade-card/triple-cash/",
+      "lastReviewed": "2026-07-10",
+      "notes": "3% cash back on eligible home, auto, and health purchases and 1% otherwise, earned when purchases are repaid. Home improvement and drugstores are modeled; other qualifying health and auto MCCs may require a custom override."
+    },
     "Fidelity Rewards Visa Signature Card": {
       "currency": "CASH",
       "catch-all": 2
@@ -7245,24 +8730,42 @@
     },
     "X1 Card": {
       "currency": "CASH",
-      "catch-all": 2,
-      "cardStatus": "discontinued",
-      "discontinuedAt": "2024-06-01",
-      "lastReviewed": "2026-05-13",
-      "notes": "Acquired by Robinhood; portfolio migrated. Existing holders should verify current terms before relying on rewards."
+      "catch-all": 1.5,
+      "availability": "grandfathered",
+      "source": "https://x1creditcard.com/legal/reward-terms",
+      "lastReviewed": "2026-07-10",
+      "notes": "Closed to new applicants. Existing accounts earn a flat 1.5x on eligible purchases effective November 21, 2025; purchase boosts were eliminated."
     },
     "Sofi Credit Card": {
       "currency": "CASH",
       "catch-all": 2,
-      "notes": "2% on all purchases when redeemed into SoFi Money or Invest accounts."
+      "aliases": [
+        "SoFi Credit Card",
+        "SoFi Unlimited 2% Credit Card"
+      ],
+      "source": "https://support.sofi.com/hc/en-us/articles/28628631867149-What-credit-cards-does-SoFi-offer",
+      "lastReviewed": "2026-07-10",
+      "notes": "Unlimited 2% cash back on eligible purchases. SoFi currently offers this product by email invitation rather than general application; existing cardholders remain supported. The separate 3% SoFi Travel rate is not automatically modeled."
+    },
+    "SoFi Smart Card": {
+      "currency": "CASH",
+      "groceries": 5,
+      "catch-all": 0,
+      "aliases": [
+        "SoFi Smart Card (charge)"
+      ],
+      "source": "https://www.sofi.com/smart-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Secured credit card earning unlimited 5% cash back at eligible grocery stores. SoFi does not publish a base earn rate outside groceries, so other purchases are modeled at 0%."
     },
     "BlockFi Rewards Visa Signature Card": {
       "currency": "CASH",
       "catch-all": 1.5,
       "cardStatus": "discontinued",
       "discontinuedAt": "2022-11-11",
-      "lastReviewed": "2026-05-13",
-      "notes": "1.5% back in crypto. Card discontinued but existing holders may still use it."
+      "source": "https://www.getevolved.com/important-information/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Purchasing privileges were suspended in November 2022 and the BlockFi-branded card program was wound down after BlockFi's bankruptcy. The legacy key remains for old portfolio resolution."
     },
     "Gemini Credit Card": {
       "currency": "CASH",
@@ -7274,17 +8777,11 @@
     "Nexo Card": {
       "currency": "CASH",
       "catch-all": 2,
-      "notes": "Up to 2% in crypto rewards."
-    },
-    "Crypto.com Visa Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Up to 5% in CRO based on staking tier."
-    },
-    "Coinbase Card": {
-      "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Debit card with crypto rewards."
+      "cardStatus": "discontinued",
+      "discontinuedAt": "2022-12-05",
+      "source": "https://nexo.com/blog/nexo-announces-gradual-departure-from-the-united-states",
+      "lastReviewed": "2026-07-10",
+      "notes": "Not available in the United States after Nexo began phasing out all U.S. products and services in December 2022. The legacy key remains for old portfolio resolution."
     },
     "Petal 1 Visa Credit Card": {
       "currency": "CASH",
@@ -7306,8 +8803,27 @@
     },
     "Chime Credit Builder Visa Secured Credit Card": {
       "currency": "CASH",
-      "catch-all": 1,
-      "notes": "Credit-building card. No rewards."
+      "catch-all": 0,
+      "aliases": [
+        "Chime Card",
+        "Chime Credit Card"
+      ],
+      "choiceBonuses": [
+        {
+          "multiplier": 2,
+          "categories": [
+            "utilities",
+            "streaming",
+            "groceries",
+            "gas",
+            "travel",
+            "dining"
+          ]
+        }
+      ],
+      "source": "https://www.chime.com/credit/chime-card/",
+      "lastReviewed": "2026-07-10",
+      "notes": "Current Chime Card is secured. Chime Plus earns 2% cash back in one chosen monthly category with qualifying direct deposits; Chime Prime earns 5%. Modeled conservatively at the broadly attainable 2% tier, with no base cash back outside the selected category."
     },
     "Varo Believe Secured Credit Card": {
       "currency": "CASH",
@@ -7324,11 +8840,17 @@
       "dining": 3,
       "online_shopping": 2,
       "catch-all": 1,
+      "aliases": [
+        "Brex Corporate Card"
+      ],
       "notes": "Corporate card. Multipliers vary by Brex plan."
     },
     "Ramp Card": {
       "currency": "CASH",
       "catch-all": 1.5,
+      "aliases": [
+        "Ramp Corporate Card"
+      ],
       "notes": "Corporate card with 1.5% back."
     },
     "Divvy Corporate Card": {
@@ -7445,7 +8967,11 @@
     "WYNDHAM": 0.67,
     "WELLS_FARGO": 1.4,
     "DISCOVER": 1,
-    "BOFA_POINTS": 1
+    "BOFA_POINTS": 1,
+    "FLYING_BLUE": 1.2,
+    "EMIRATES_SKYWARDS": 1.1,
+    "MILES_AND_MORE": 1.2,
+    "AMTRAK_GUEST_REWARDS": 2.5
   },
   "VALUATIONS_METADATA": {
     "CHASE_UR": {
@@ -7535,6 +9061,22 @@
     "BOFA_POINTS": {
       "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
+    },
+    "FLYING_BLUE": {
+      "reviewedAt": "2026-07-10",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "EMIRATES_SKYWARDS": {
+      "reviewedAt": "2026-07-10",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "MILES_AND_MORE": {
+      "reviewedAt": "2026-07-10",
+      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+    },
+    "AMTRAK_GUEST_REWARDS": {
+      "reviewedAt": "2026-07-10",
+      "source": "https://www.thepointcalculator.com/us/amtrak-guest-rewards-points/amtrak-guest-points-value/"
     }
   },
   "CARD_ART": {

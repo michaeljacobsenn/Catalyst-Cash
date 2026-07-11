@@ -70,6 +70,11 @@ describe("getRewardCardSurfaceTheme", () => {
     expect(new Set([costco.gradient, target.gradient, lowes.gradient, wayfair.gradient]).size).toBe(4);
   });
 
+  it("extends merchant-family fallback colors to newly supported co-brands", () => {
+    const krogerBanner = getRewardCardSurfaceTheme({ institution: "U.S. Bank", name: "Pick 'n Save Rewards World Elite Mastercard" });
+    expect(krogerBanner.accent).toBe("#5AB7E8");
+  });
+
   it("keeps issuer colors for synthetic faces without a recognized co-brand", () => {
     const citi = getRewardCardSurfaceTheme({ institution: "Citi", name: "Citi Simplicity Card" });
     expect(citi.accent).toBe(ISSUER_COLORS.Citi.accent);
