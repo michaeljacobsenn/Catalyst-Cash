@@ -1,94 +1,163 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
+import { haptic } from "../haptics.js";
 import { consumeTrialClaimCelebration, TRIAL_LENGTH_DAYS } from "../subscription/trial.js";
 
-const VISIBLE_MS = 4600;
-const EXIT_MS = 240;
+const VISIBLE_MS = 1800;
+const EXIT_MS = 200;
 
-/** One-time "trial claimed" toast shown the first time the dashboard mounts
- * after the onboarding claim. The pending marker is consumed on read, so the
- * popup can never reappear on later visits or remounts. */
+type ConfirmationPhase = "hidden" | "visible" | "exiting";
+
+/** One-time trial confirmation shown over the first dashboard mount after claim.
+ * The pending marker remains consume-on-read, so the moment cannot reappear. */
 export default function TrialClaimedPopup() {
-  const [phase, setPhase] = useState<"hidden" | "in" | "out">("hidden");
+  const [phase, setPhase] = useState<ConfirmationPhase>("hidden");
   const timers = useRef<number[]>([]);
   const prefersReducedMotion =
-    typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   useEffect(() => {
     let cancelled = false;
     void consumeTrialClaimCelebration()
       .then((record) => {
         if (cancelled || !record) return;
-        setPhase("in");
-        timers.current.push(window.setTimeout(() => setPhase("out"), VISIBLE_MS));
+        setPhase("visible");
+        void haptic.success();
+        timers.current.push(window.setTimeout(() => setPhase("exiting"), VISIBLE_MS));
         timers.current.push(window.setTimeout(() => setPhase("hidden"), VISIBLE_MS + EXIT_MS));
       })
       .catch(() => null);
+
     return () => {
       cancelled = true;
       for (const timer of timers.current) window.clearTimeout(timer);
+      timers.current = [];
     };
   }, []);
 
   if (phase === "hidden") return null;
 
   const dismiss = () => {
-    setPhase("out");
+    if (phase === "exiting") return;
+    for (const timer of timers.current) window.clearTimeout(timer);
+    timers.current = [];
+    setPhase("exiting");
     timers.current.push(window.setTimeout(() => setPhase("hidden"), EXIT_MS));
   };
 
-  return (
+  return createPortal(
     <>
       <style>{`
-        @keyframes trialClaimedPop {
-          0% { opacity: 0; transform: translate(-50%, 14px) scale(0.94); }
-          70% { opacity: 1; transform: translate(-50%, -3px) scale(1.015); }
-          100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        @keyframes trialConfirmationIn {
+          0% { opacity: 0; transform: scale(0.92); }
+          68% { opacity: 1; transform: scale(1.025); }
+          100% { opacity: 1; transform: scale(1); }
         }
-        @keyframes trialClaimedOut {
-          from { opacity: 1; transform: translate(-50%, 0) scale(1); }
-          to { opacity: 0; transform: translate(-50%, 8px) scale(0.97); }
+        @keyframes trialConfirmationOut {
+          from { opacity: 1; transform: scale(1); }
+          to { opacity: 0; transform: scale(0.965); }
+        }
+        @keyframes trialConfirmationScrimIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes trialConfirmationCheckDraw {
+          from { stroke-dashoffset: 1; }
+          to { stroke-dashoffset: 0; }
         }
       `}</style>
       <div
         role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-trial-claim-confirmation="true"
+        data-phase={phase}
+        data-motion={prefersReducedMotion ? "reduced" : "full"}
         onClick={dismiss}
         style={{
           position: "fixed",
-          left: "50%",
-          bottom: 104,
-          transform: "translate(-50%, 0)",
-          zIndex: 100050,
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
-          width: "min(calc(100vw - 32px), 360px)",
-          padding: "13px 16px 14px",
-          border: `1px solid ${T.accent.emeraldSoft}`,
-          borderRadius: 16,
-          background: T.bg.card,
-          boxShadow: `0 18px 44px rgba(0,0,0,0.45), 0 0 28px ${T.accent.emeraldDim}`,
+          inset: 0,
+          zIndex: 100200,
+          display: "grid",
+          placeItems: "center",
+          padding: 24,
+          background: "rgba(2, 6, 14, 0.8)",
+          backdropFilter: "blur(10px)",
+          WebkitBackdropFilter: "blur(10px)",
           cursor: "pointer",
-          animation: prefersReducedMotion
-            ? "none"
-            : phase === "out"
-              ? `trialClaimedOut ${EXIT_MS}ms ease forwards`
-              : "trialClaimedPop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1)",
-          opacity: prefersReducedMotion && phase === "out" ? 0 : 1,
-          transition: prefersReducedMotion ? `opacity ${EXIT_MS}ms ease` : "none",
+          opacity: phase === "exiting" ? 0 : 1,
+          animation:
+            prefersReducedMotion || phase === "exiting"
+              ? "none"
+              : "trialConfirmationScrimIn 180ms ease-out both",
+          transition: `opacity ${EXIT_MS}ms ease`,
         }}
       >
-        <span style={{ width: 8, height: 8, borderRadius: "50%", marginTop: 5, flexShrink: 0, background: T.status.green }} aria-hidden="true" />
-        <span style={{ minWidth: 0 }}>
-          <span style={{ display: "block", color: T.text.primary, fontSize: 13, fontWeight: 800, letterSpacing: "-0.01em" }}>
-            Pro trial active · {TRIAL_LENGTH_DAYS} days
-          </span>
-          <span style={{ display: "block", marginTop: 3, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.45 }}>
-            Full Pro caps are on for your first week. Nothing renews and nothing needs cancelling.
-          </span>
-        </span>
+        <div
+          style={{
+            display: "grid",
+            justifyItems: "center",
+            width: "min(100%, 320px)",
+            padding: "30px 24px 32px",
+            color: T.text.primary,
+            textAlign: "center",
+            opacity: phase === "exiting" ? 0 : 1,
+            transform: prefersReducedMotion ? "none" : undefined,
+            animation: prefersReducedMotion
+              ? "none"
+              : phase === "exiting"
+                ? `trialConfirmationOut ${EXIT_MS}ms ease-in both`
+                : "trialConfirmationIn 520ms cubic-bezier(0.16, 1.18, 0.3, 1) both",
+            transition: prefersReducedMotion ? `opacity ${EXIT_MS}ms ease` : "none",
+          }}
+        >
+          <div
+            aria-hidden="true"
+            style={{
+              width: 104,
+              height: 104,
+              display: "grid",
+              placeItems: "center",
+              border: `1px solid ${T.status.green}66`,
+              borderRadius: "50%",
+              background: T.bg.card,
+              boxShadow: `0 20px 58px rgba(0,0,0,0.45), 0 0 42px ${T.status.green}24`,
+            }}
+          >
+            <svg width="62" height="62" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="27" stroke={T.status.green} strokeOpacity="0.22" strokeWidth="2" />
+              <path
+                data-trial-checkmark="true"
+                d="M18 33.5 28.5 44 47 20"
+                pathLength="1"
+                stroke={T.status.green}
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{
+                  strokeDasharray: 1,
+                  strokeDashoffset: prefersReducedMotion ? 0 : 1,
+                  animation: prefersReducedMotion
+                    ? "none"
+                    : "trialConfirmationCheckDraw 520ms cubic-bezier(0.2, 0.9, 0.25, 1.22) 120ms forwards",
+                }}
+              />
+            </svg>
+          </div>
+
+          <div style={{ marginTop: 24, fontSize: 25, fontWeight: 900, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
+            Trial activated
+          </div>
+          <div style={{ marginTop: 9, color: T.text.secondary, fontSize: 13.5, fontWeight: 650, lineHeight: 1.5 }}>
+            {TRIAL_LENGTH_DAYS} days of full Pro — nothing renews
+          </div>
+        </div>
       </div>
-    </>
+    </>,
+    document.body
   );
 }

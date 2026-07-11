@@ -126,6 +126,9 @@ test.describe("Paywall purchase journey", () => {
     await expect(page.getByRole("button", { name: /Monthly plan/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Annual plan/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Lifetime plan/ })).toBeVisible();
+    await expect(dialog.locator('[data-trial-expiry-plan-list="flat"]')).toBeVisible();
+    await expect(dialog.getByText("Selecting a plan opens the Pro screen — nothing is purchased here.")).toBeVisible();
+    await expect(dialog.getByText("Trial complete")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Close trial expiry offer" }).click();
     await expect(dialog).toHaveCount(0);

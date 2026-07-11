@@ -10,7 +10,7 @@ import {
   seedStorage,
 } from "./helpers/appHarness";
 
-const screenshotDir = path.resolve("output/trial-activation-review");
+const screenshotDir = path.resolve("output/trial-claim-redesign");
 
 const activeTrialCustomerInfo = {
   entitlements: {
@@ -92,7 +92,7 @@ async function reachTrialOffer(page: Page) {
   await expect(page.getByRole("heading", { name: "Your first week is on us" })).toBeVisible();
 }
 
-test.describe("Trial activation review screenshots", () => {
+test.describe("Trial claim redesign screenshots", () => {
   test.beforeAll(async () => {
     await fs.mkdir(screenshotDir, { recursive: true });
   });
@@ -106,7 +106,7 @@ test.describe("Trial activation review screenshots", () => {
     }
   });
 
-  test("captures plan preview, onboarding offer, and the claimed dashboard toast", async ({ page }) => {
+  test("captures plan preview, onboarding offer, and the claimed dashboard confirmation", async ({ page }) => {
     await installTrialEndpoint(page, true);
     await reachPlanPreview(page);
     await page.waitForTimeout(1000);
@@ -118,16 +118,18 @@ test.describe("Trial activation review screenshots", () => {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(screenshotDir, "trial-offer-onboarding.png"), fullPage: false });
 
-    // A successful claim now finishes the wizard directly; the dashboard
-    // shows the one-time TrialClaimedPopup toast (auto-dismisses at 4.6s).
+    // The confirmation consumes the same one-time claim marker, draws its
+    // checkmark over the mounted dashboard, and auto-dismisses after 1.8s.
     await page.getByRole("button", { name: "Claim my free 7 days" }).click();
-    const claimedToast = page.getByRole("status").filter({ hasText: "Pro trial active · 7 days" });
-    await expect(claimedToast).toBeVisible();
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: path.join(screenshotDir, "dashboard-claimed-toast.png"), fullPage: false });
+    const claimConfirmation = page.getByRole("status").filter({ hasText: "Trial activated" });
+    await expect(claimConfirmation).toBeVisible();
+    await expect(claimConfirmation).toContainText("7 days of full Pro — nothing renews");
+    await expect(claimConfirmation.locator('[data-trial-checkmark="true"]')).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(screenshotDir, "dashboard-claim-moment.png"), fullPage: false });
   });
 
-  test("captures skipped done state, dashboard re-entry, and the Pro trial card", async ({ page }) => {
+  test("captures skipped done state, dashboard re-entry, and the ProPaywall plan section", async ({ page }) => {
     await installTrialEndpoint(page);
     await reachTrialOffer(page);
     await page.getByRole("button", { name: "Continue on Free" }).click();
@@ -151,6 +153,12 @@ test.describe("Trial activation review screenshots", () => {
     await trialCard.scrollIntoViewIfNeeded();
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(screenshotDir, "propaywall-trial-card.png"), fullPage: false });
+
+    const planGrid = page.locator('[data-plan-option-grid="true"]');
+    await expect(planGrid).toBeVisible();
+    await planGrid.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(screenshotDir, "propaywall-plan-section.png"), fullPage: false });
   });
 
   test("captures the one-time expiry popup", async ({ page }) => {
@@ -182,6 +190,8 @@ test.describe("Trial activation review screenshots", () => {
     await expect(page.getByRole("button", { name: /Monthly plan/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Annual plan/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Lifetime plan/ })).toBeVisible();
+    await expect(page.locator('[data-trial-expiry-plan-list="flat"]')).toBeVisible();
+    await expect(page.getByText("Selecting a plan opens the Pro screen — nothing is purchased here.")).toBeVisible();
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(screenshotDir, "trial-expiry-popup.png"), fullPage: false });
   });

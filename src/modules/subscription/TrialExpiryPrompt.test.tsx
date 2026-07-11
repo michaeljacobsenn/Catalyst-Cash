@@ -73,6 +73,12 @@ describe("TrialExpiryPrompt", () => {
     expect(document.querySelector('[aria-label^="Monthly plan"]')).not.toBeNull();
     expect(document.querySelector('[aria-label^="Annual plan"]')).not.toBeNull();
     expect(document.querySelector('[aria-label^="Lifetime plan"]')).not.toBeNull();
+    const flatList = document.querySelector('[data-trial-expiry-plan-list="flat"]');
+    expect(flatList).not.toBeNull();
+    expect(flatList?.querySelectorAll("button")).toHaveLength(3);
+    expect(document.body.textContent).toContain("Selecting a plan opens the Pro screen — nothing is purchased here.");
+    expect(document.body.textContent).not.toContain("Trial complete");
+    expect(document.body.textContent).not.toContain("Choose a plan to review");
     expect(markMock).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain("ended without a charge");
   });

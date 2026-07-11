@@ -4,16 +4,106 @@ import { createPortal } from "react-dom";
 import { T } from "../constants.js";
 import { refreshRevenueCatCustomerInfo } from "../subscription/revenueCatCustomerInfo.js";
 import { markTrialExpiryPromptShown, syncTrialLifecycle } from "../subscription/trial.js";
-import PlanOptionGrid, { FALLBACK_PRO_PLAN_CHOICES } from "../tabs/proPaywall/PlanOptionGrid.js";
+import { FALLBACK_PRO_PLAN_CHOICES, type ProPlanChoice } from "../tabs/proPaywall/PlanOptionGrid.js";
 import { buildProPricingPresentation, type ProPlanKey, type ResolvedProPurchaseOption } from "../tabs/proPaywall/pricing.js";
 
 const LazyProPaywall = lazy(() => import("../tabs/ProPaywall.js"));
 const loadRevenueCat = () => import("../revenuecat.js");
 
+const PLAN_COPY: Record<ProPlanKey, { name: string; cadence: string }> = {
+  monthly: { name: "Monthly", cadence: "Billed monthly" },
+  yearly: { name: "Annual", cadence: "Billed annually" },
+  lifetime: { name: "Lifetime", cadence: "One-time purchase" },
+};
+
+function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (plan: ProPlanKey) => void }) {
+  return (
+    <div
+      data-trial-expiry-plan-list="flat"
+      style={{
+        margin: "20px 0 18px",
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+      }}
+    >
+      {plans.map((pricing, index) => {
+        const copy = PLAN_COPY[pricing.plan];
+        const isYearly = pricing.plan === "yearly";
+        return (
+          <button
+            type="button"
+            key={pricing.plan}
+            aria-label={`${copy.name} plan`}
+            onClick={() => onSelect(pricing.plan)}
+            style={{
+              width: "100%",
+              minHeight: 72,
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) auto",
+              alignItems: "center",
+              gap: 18,
+              padding: "14px 4px",
+              border: "none",
+              borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
+              background: isYearly ? `${T.status.green}0A` : "transparent",
+              color: T.text.primary,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 14, fontWeight: 850, letterSpacing: "-0.01em" }}>{copy.name}</span>
+                {isYearly ? (
+                  <span
+                    style={{
+                      padding: "3px 7px",
+                      borderRadius: 999,
+                      background: `${T.status.green}16`,
+                      color: T.status.green,
+                      fontSize: 9.5,
+                      fontWeight: 800,
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    Best value
+                  </span>
+                ) : null}
+              </span>
+              <span style={{ display: "block", marginTop: 4, color: T.text.dim, fontSize: 11.5, lineHeight: 1.35 }}>
+                {copy.cadence}
+              </span>
+            </span>
+            <span style={{ minWidth: 82, textAlign: "right" }}>
+              <span
+                style={{
+                  display: "block",
+                  color: isYearly ? T.status.green : T.text.primary,
+                  fontSize: 16,
+                  fontWeight: 850,
+                  fontVariantNumeric: "tabular-nums",
+                  letterSpacing: "-0.02em",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {pricing.priceString}
+              </span>
+              {isYearly && pricing.monthlyEquivalent ? (
+                <span style={{ display: "block", marginTop: 4, color: T.text.dim, fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>
+                  {pricing.monthlyEquivalent}
+                </span>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function TrialExpiryPrompt() {
   const [open, setOpen] = useState(false);
   const [paywallPlan, setPaywallPlan] = useState<ProPlanKey | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<ProPlanKey>("yearly");
   const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const promptMarked = useRef(false);
 
@@ -51,7 +141,7 @@ export default function TrialExpiryPrompt() {
         setPurchaseOptions(result.options as ResolvedProPurchaseOption[]);
       })
       .catch(() => {
-        // The shared grid keeps honest "View price" placeholders until Pro opens.
+        // The flat list keeps honest "View price" placeholders until Pro opens.
       });
     return () => {
       cancelled = true;
@@ -82,10 +172,10 @@ export default function TrialExpiryPrompt() {
         zIndex: 100100,
         display: "grid",
         placeItems: "center",
-        padding: "18px",
+        padding: 18,
         background: "rgba(0,0,0,0.78)",
-        backdropFilter: "blur(16px)",
-        WebkitBackdropFilter: "blur(16px)",
+        backdropFilter: "blur(14px)",
+        WebkitBackdropFilter: "blur(14px)",
       }}
     >
       <section
@@ -94,14 +184,14 @@ export default function TrialExpiryPrompt() {
         aria-labelledby="trial-expiry-title"
         style={{
           width: "100%",
-          maxWidth: 440,
+          maxWidth: 420,
           maxHeight: "calc(100vh - 36px)",
           overflowY: "auto",
           position: "relative",
-          padding: "24px 18px 20px",
+          padding: "25px 20px 20px",
           border: `1px solid ${T.border.default}`,
-          borderRadius: 22,
-          background: `linear-gradient(155deg, ${T.accent.primary}0C, transparent 36%), ${T.bg.base}`,
+          borderRadius: 20,
+          background: T.bg.card,
           boxShadow: "0 26px 80px rgba(0,0,0,0.5)",
         }}
       >
@@ -116,42 +206,46 @@ export default function TrialExpiryPrompt() {
             width: 44,
             height: 44,
             border: "none",
-            borderRadius: 14,
-            background: T.bg.card,
-            color: T.text.primary,
+            borderRadius: "50%",
+            background: "transparent",
+            color: T.text.secondary,
             fontSize: 24,
             lineHeight: 1,
             cursor: "pointer",
-            zIndex: 2,
           }}
         >
           &times;
         </button>
 
         <div style={{ paddingRight: 42 }}>
-          <div style={{ color: T.accent.primary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 900, letterSpacing: "0.1em", textTransform: "uppercase" }}>Trial complete</div>
-          <h2 id="trial-expiry-title" style={{ margin: "7px 0 8px", color: T.text.primary, fontSize: 24, fontWeight: 900, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
+          <h2
+            id="trial-expiry-title"
+            style={{
+              margin: 0,
+              color: T.text.primary,
+              fontSize: 24,
+              fontWeight: 900,
+              letterSpacing: "-0.025em",
+              lineHeight: 1.1,
+            }}
+          >
             Your Pro week ended without a charge.
           </h2>
         </div>
-        <p style={{ margin: "0 0 17px", maxWidth: 390, color: T.text.secondary, fontSize: 12.5, lineHeight: 1.55 }}>
-          You are back on Free and all of your local data is still here. If the extra depth was useful, choose the shape of Pro that fits; otherwise, close this and keep going.
+        <p style={{ margin: "11px 0 0", maxWidth: 360, color: T.text.secondary, fontSize: 12.5, lineHeight: 1.55 }}>
+          You are back on Free with all your local data intact; choose Pro only if the extra depth was useful.
         </p>
 
-        <div style={{ marginBottom: 10, color: T.text.dim, fontFamily: T.font.mono, fontSize: 9.5, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase" }}>Choose a plan to review</div>
-        <PlanOptionGrid
-          compact
+        <FlatPlanList
           plans={planChoices}
-          selectedPlan={selectedPlan}
           onSelect={(plan) => {
-            setSelectedPlan(plan);
             setOpen(false);
             setPaywallPlan(plan);
           }}
         />
 
-        <p style={{ margin: "2px 0 0", color: T.text.muted, fontSize: 10.5, lineHeight: 1.45, textAlign: "center" }}>
-          Selecting a plan opens the Pro screen with current App Store pricing and terms. Nothing is purchased from this popup.
+        <p style={{ margin: 0, color: T.text.muted, fontSize: 10.5, lineHeight: 1.45, textAlign: "center" }}>
+          Selecting a plan opens the Pro screen — nothing is purchased here.
         </p>
       </section>
     </div>,
