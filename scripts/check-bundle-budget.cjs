@@ -22,7 +22,7 @@ const budgets = {
   shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
   negotiation: 45000,
   decisionRules: 30000,
-  rewardsCatalog: 86800, // +card variants/resolver + Wave 2 override support, confirmed at 86435 B merged (2026-07-10)
+  rewardsCatalog: 126400, // +v6 Tier 1-4 expansion and reviewed family consistency fixes, confirmed at 126035 B (2026-07-10)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,

@@ -64,7 +64,7 @@ export const CARD_PRODUCT_VISUAL_THEMES = [
   {
     key: "cobrand-kroger",
     issuer: /.*/,
-    product: /\b(kroger|ralphs)\b/i,
+    product: /\b(kroger|ralphs|fred meyer|fry'?s|harris teeter|king soopers|mariano'?s|smith'?s|pick '?n save)\b/i,
     theme: createCoBrandCardTheme("#052D60", "#0A5DAA", "#5AB7E8"),
   },
   {
@@ -662,8 +662,6 @@ export const DEFAULT_CATALOG = {
         "Sofi Credit Card",
         "Gemini Credit Card",
         "Nexo Card",
-        "Crypto.com Visa Card",
-        "Coinbase Card",
         "Petal 1 Visa Credit Card",
         "Petal 2 Visa Credit Card",
         "Tomo Credit Card",
