@@ -106,7 +106,7 @@ test.describe("Trial activation review screenshots", () => {
     }
   });
 
-  test("captures plan preview, onboarding offer, and claimed done state", async ({ page }) => {
+  test("captures plan preview, onboarding offer, and the claimed dashboard toast", async ({ page }) => {
     await installTrialEndpoint(page, true);
     await reachPlanPreview(page);
     await page.waitForTimeout(1000);
@@ -118,11 +118,13 @@ test.describe("Trial activation review screenshots", () => {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(screenshotDir, "trial-offer-onboarding.png"), fullPage: false });
 
+    // A successful claim now finishes the wizard directly; the dashboard
+    // shows the one-time TrialClaimedPopup toast (auto-dismisses at 4.6s).
     await page.getByRole("button", { name: "Claim my free 7 days" }).click();
-    await expect(page.getByRole("heading", { name: "Your first money audit is ready." })).toBeVisible();
-    await expect(page.getByText("Pro trial active · 7 days")).toBeVisible();
+    const claimedToast = page.getByRole("status").filter({ hasText: "Pro trial active · 7 days" });
+    await expect(claimedToast).toBeVisible();
     await page.waitForTimeout(450);
-    await page.screenshot({ path: path.join(screenshotDir, "done-claimed.png"), fullPage: false });
+    await page.screenshot({ path: path.join(screenshotDir, "dashboard-claimed-toast.png"), fullPage: false });
   });
 
   test("captures skipped done state, dashboard re-entry, and the Pro trial card", async ({ page }) => {
