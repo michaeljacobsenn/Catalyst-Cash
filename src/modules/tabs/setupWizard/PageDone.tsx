@@ -39,10 +39,11 @@ export function PageDone({
       `}</style>
       {trialClaimed ? (
         <WizardCallout tone="success">
-          <div style={{ fontSize: 12, fontWeight: 850, color: T.accent.emerald, marginBottom: 4 }}>
-            Pro trial active · {TRIAL_LENGTH_DAYS} days
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: T.status.green, flexShrink: 0 }} aria-hidden="true" />
+            <span style={{ fontSize: 12.5, fontWeight: 800, color: T.text.primary }}>Pro trial active · {TRIAL_LENGTH_DAYS} days</span>
           </div>
-          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
+          <div style={{ marginTop: 6, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
             Full Pro caps are on for your first week: deeper audits, more Ask AI, and the full toolkit. Nothing renews and nothing needs cancelling.
           </div>
         </WizardCallout>
@@ -63,23 +64,7 @@ export function PageDone({
           marginBottom: 22,
         }}
       >
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
-          <div
-            style={{
-              width: 58,
-              height: 58,
-              borderRadius: 18,
-              background: T.accent.primaryDim,
-              border: `1px solid ${T.accent.primary}24`,
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            <UiGlyph glyph="🎉" size={34} color={T.accent.primary} />
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gap: 10 }}>
+        <div style={{ display: "grid" }}>
           {nextSteps.map(([icon, title, sub], index) => (
             <div
               key={title}
@@ -88,8 +73,8 @@ export function PageDone({
                 display: "flex",
                 alignItems: "center",
                 gap: 12,
-                padding: "12px 0",
-                borderTop: `1px solid ${T.border.subtle}`,
+                padding: index > 0 ? "12px 0" : "2px 0 12px",
+                borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
                 opacity: prefersReducedMotion ? 1 : 0,
                 animation: prefersReducedMotion
                   ? "none"
@@ -111,8 +96,8 @@ export function PageDone({
                 <UiGlyph glyph={icon} size={17} color={T.accent.primary} />
               </div>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.2 }}>{title}</div>
-                <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2, lineHeight: 1.35 }}>{sub}</div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.25 }}>{title}</div>
+                <div style={{ fontSize: 11.5, color: T.text.dim, marginTop: 3, lineHeight: 1.45 }}>{sub}</div>
               </div>
             </div>
           ))}
@@ -132,7 +117,7 @@ export function PageDone({
       </WizardCallout>
 
       <WizardActionRow style={{ display: "grid" }}>
-        <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 16 }}>
+        <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 15, minHeight: 52 }}>
           {trialClaimed ? "Start my Pro week" : "Go to Dashboard"}
         </WizBtn>
       </WizardActionRow>

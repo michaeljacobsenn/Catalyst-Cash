@@ -37,10 +37,10 @@ export default function DeferredTrialCallout({ onOpenPro }: DeferredTrialCallout
       style={{
         position: "relative",
         margin: "4px 16px 14px",
-        padding: "15px 48px 15px 16px",
-        borderTop: `1px solid ${T.accent.primary}38`,
-        borderBottom: `1px solid ${T.border.subtle}`,
-        background: `linear-gradient(90deg, ${T.accent.primary}0B, transparent 70%)`,
+        padding: "15px 16px 16px",
+        border: `1px solid ${T.border.subtle}`,
+        borderRadius: 16,
+        background: T.bg.card,
       }}
     >
       <button
@@ -49,27 +49,24 @@ export default function DeferredTrialCallout({ onOpenPro }: DeferredTrialCallout
         onClick={() => void handleDismiss()}
         style={{
           position: "absolute",
-          top: 7,
-          right: 5,
+          top: 4,
+          right: 2,
           width: 44,
           height: 44,
           border: "none",
           background: "transparent",
           color: T.text.muted,
-          fontSize: 20,
+          fontSize: 19,
           lineHeight: 1,
           cursor: "pointer",
         }}
       >
         &times;
       </button>
-      <div style={{ color: T.accent.primary, fontFamily: T.font.mono, fontSize: 10, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-        Available when you are ready
-      </div>
-      <div style={{ marginTop: 5, color: T.text.primary, fontSize: 14, fontWeight: 850 }}>
+      <div style={{ color: T.text.primary, fontSize: 13.5, fontWeight: 850, paddingRight: 34, letterSpacing: "-0.01em" }}>
         Your free Pro week is waiting
       </div>
-      <p style={{ margin: "5px 0 11px", maxWidth: 430, color: T.text.secondary, fontSize: 12, lineHeight: 1.5 }}>
+      <p style={{ margin: "5px 0 13px", maxWidth: 430, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.5 }}>
         Claim it from Pro whenever you want deeper audits and the full toolkit. No card and no auto-renewal.
       </p>
       <button
@@ -77,12 +74,14 @@ export default function DeferredTrialCallout({ onOpenPro }: DeferredTrialCallout
         onClick={onOpenPro}
         style={{
           minHeight: 40,
-          padding: "9px 14px",
-          border: `1px solid ${T.accent.primary}58`,
-          background: `${T.accent.primary}0D`,
-          color: T.accent.primary,
-          fontSize: 12,
-          fontWeight: 850,
+          padding: "9px 18px",
+          border: "none",
+          borderRadius: 10,
+          background: `linear-gradient(180deg, ${T.accent.primaryDeepTop} 0%, ${T.accent.primaryDeep} 100%)`,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(5,8,18,0.3)",
+          color: T.accent.onPrimary,
+          fontSize: 12.5,
+          fontWeight: 800,
           cursor: "pointer",
         }}
       >

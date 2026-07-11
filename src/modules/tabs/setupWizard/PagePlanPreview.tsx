@@ -118,9 +118,9 @@ export function PagePlanPreview({
               <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.45 }}>Priorities first, estimates second, noise left out.</div>
             </div>
           </div>
-          <div style={{ display: "grid", gap: 8, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 14 }}>
+          <div style={{ display: "grid", gap: 9, borderTop: `1px solid ${T.border.subtle}`, paddingTop: 14 }}>
             {["Mapping your priorities", "Grounding the first estimates", "Preparing your dashboard"].map((label, index) => (
-              <div key={label} style={{ display: "grid", gridTemplateColumns: "7px 1fr", gap: 10, alignItems: "center", color: T.text.dim, fontFamily: T.font.mono, fontSize: 10 }}>
+              <div key={label} style={{ display: "grid", gridTemplateColumns: "7px 1fr", gap: 10, alignItems: "center", color: T.text.dim, fontSize: 11.5 }}>
                 <span style={{ width: 6, height: 6, borderRadius: "50%", background: index === 0 ? T.accent.primary : T.border.default }} />
                 {label}
               </div>
@@ -137,33 +137,8 @@ export function PagePlanPreview({
   return (
     <div>
       <WizardPageLead title={name ? `${name}, your plan is ready` : "Your plan is ready"}>
-        The weekly loop is simple: set the facts, run an audit, act on the best next move.
+        Grounded starting points from your answers. Your first audit sharpens every estimate — no AI call needed here.
       </WizardPageLead>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "34px 1fr",
-          gap: 12,
-          alignItems: "start",
-          margin: "-4px 0 20px",
-          padding: "14px 0",
-          borderTop: `1px solid ${T.accent.primary}32`,
-          borderBottom: `1px solid ${T.border.subtle}`,
-        }}
-      >
-        <div style={{ width: 34, height: 34, display: "grid", placeItems: "center", color: T.accent.primary }}>
-          <Sparkles size={17} color={T.accent.primary} />
-        </div>
-        <div>
-          <div style={{ color: T.accent.primary, fontFamily: T.font.mono, fontSize: 9.5, fontWeight: 900, letterSpacing: "0.09em", textTransform: "uppercase" }}>
-            Refined by your first audit
-          </div>
-          <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 12, lineHeight: 1.5 }}>
-            These are grounded starting points from your answers. Catalyst will sharpen each estimate after your first audit, without making an AI call here.
-          </div>
-        </div>
-      </div>
 
       <style>{`
         @keyframes planCardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -175,41 +150,33 @@ export function PagePlanPreview({
             <article
               key={item.id}
               style={{
-                position: "relative",
-                overflow: "hidden",
-                padding: "15px 15px 14px",
+                padding: "16px 16px 15px",
                 border: `1px solid ${T.border.subtle}`,
-                borderRadius: 18,
-                background: `linear-gradient(145deg, ${T.accent.primary}08, transparent 42%), ${T.bg.card}`,
-                boxShadow: "inset 0 1px 0 rgba(255,255,255,0.025)",
+                borderRadius: 16,
+                background: T.bg.card,
                 opacity: reducedMotion ? 1 : 0,
                 animation: reducedMotion ? "none" : `planCardIn 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) ${index * 0.14}s forwards`,
               }}
             >
-              <div style={{ display: "grid", gridTemplateColumns: "38px minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
-                <div style={{ width: 38, height: 38, borderRadius: 12, display: "grid", placeItems: "center", background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}24` }}>
-                  <UiGlyph glyph={definition.glyph} size={18} color={T.accent.primary} />
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div style={{ width: 36, height: 36, borderRadius: 11, display: "grid", placeItems: "center", flexShrink: 0, background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}20` }}>
+                  <UiGlyph glyph={definition.glyph} size={17} color={T.accent.primary} />
                 </div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ color: T.text.dim, fontFamily: T.font.mono, fontSize: 9, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-                    Plan focus {String(index + 1).padStart(2, "0")}
-                  </div>
-                  <h3 style={{ margin: "3px 0 0", color: T.text.primary, fontSize: 15, fontWeight: 900, lineHeight: 1.2 }}>{item.title}</h3>
-                </div>
+                <h3 style={{ margin: 0, flex: 1, minWidth: 0, color: T.text.primary, fontSize: 15.5, fontWeight: 850, letterSpacing: "-0.01em", lineHeight: 1.25 }}>{item.title}</h3>
               </div>
 
               {item.metric ? (
-                <div style={{ marginTop: 14, padding: "12px 0 11px", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
-                  <div style={{ color: T.text.dim, fontFamily: T.font.mono, fontSize: 9, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase" }}>Starting signal</div>
-                  <div style={{ marginTop: 4, color: T.accent.primary, fontFamily: T.font.mono, fontSize: 24, fontWeight: 950, letterSpacing: "-0.035em", lineHeight: 1.05 }}>
+                <div style={{ marginTop: 14, paddingTop: 13, borderTop: `1px solid ${T.border.subtle}`, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+                  <span style={{ color: T.text.dim, fontSize: 11.5, fontWeight: 650 }}>Starting estimate</span>
+                  <span style={{ color: T.text.primary, fontSize: 24, fontWeight: 850, letterSpacing: "-0.02em", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>
                     <AnimatedMetric metric={item.metric} reducedMotion={reducedMotion} />
-                  </div>
+                  </span>
                 </div>
               ) : null}
 
-              <p style={{ margin: item.metric ? "12px 0 0" : "14px 0 0", color: T.text.secondary, fontSize: 12, lineHeight: 1.55 }}>{item.body}</p>
+              <p style={{ margin: "12px 0 0", color: T.text.secondary, fontSize: 12, lineHeight: 1.55 }}>{item.body}</p>
               {item.footnote ? (
-                <div style={{ marginTop: 10, paddingTop: 9, borderTop: `1px solid ${T.border.subtle}`, color: T.text.dim, fontFamily: T.font.mono, fontSize: 9.5, lineHeight: 1.4 }}>
+                <div style={{ marginTop: 9, color: T.text.muted, fontSize: 10.5, lineHeight: 1.45 }}>
                   {item.footnote}
                 </div>
               ) : null}

@@ -144,9 +144,10 @@ export const WizBtn = ({
   };
   const variants = {
     primary: {
-      background: T.accent.primary,
-      color: T._mode === "light" ? "#fff" : T.text.prominent,
+      background: `linear-gradient(180deg, ${T.accent.primaryDeepTop} 0%, ${T.accent.primaryDeep} 100%)`,
+      color: T.accent.onPrimary,
       border: "none",
+      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(5,8,18,0.3)",
     },
     ghost: { background: "transparent", color: T.accent.primary, border: "none" },
     skip: { background: "transparent", color: T.text.dim, border: "none", fontSize: 12, padding: "8px 10px", minHeight: 40 },

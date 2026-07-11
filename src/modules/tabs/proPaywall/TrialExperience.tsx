@@ -101,13 +101,14 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
         disabled={starting}
         style={{
           width: "100%",
-          minHeight: 46,
+          minHeight: 48,
           border: "none",
-          borderRadius: 14,
-          background: T.accent.primary,
-          color: T.bg.base,
-          fontWeight: 850,
-          fontSize: 14,
+          borderRadius: 12,
+          background: `linear-gradient(180deg, ${T.accent.primaryDeepTop} 0%, ${T.accent.primaryDeep} 100%)`,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(5,8,18,0.3)",
+          color: T.accent.onPrimary,
+          fontWeight: 800,
+          fontSize: 13.5,
           cursor: starting ? "wait" : "pointer",
           opacity: starting ? 0.7 : 1,
         }}

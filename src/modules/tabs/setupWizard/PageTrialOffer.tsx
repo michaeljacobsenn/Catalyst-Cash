@@ -4,7 +4,8 @@ import { T } from "../../constants.js";
 import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
 import { deferTrialOffer, startTrial, trackTrialOfferSeen, TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
 import { PRO_UNLOCKS, PRO_VALUE_PILLARS, type ProUnlockGroup } from "../proPaywall/copy.js";
-import { WizardActionRow, WizardPageLead, WizardSection, WizBtn } from "./primitives.js";
+import UiGlyph from "../../UiGlyph.js";
+import { WizardActionRow, WizardPageLead, WizBtn } from "./primitives.js";
 
 interface PageTrialOfferProps {
   profile: OnboardingProfile | null;
@@ -91,50 +92,66 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
       </WizardPageLead>
 
       {definition?.paywallHighlight ? (
-        <WizardCalloutHighlight label={definition.label} highlight={definition.paywallHighlight} />
+        <div
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: 12,
+            marginBottom: 16,
+            padding: "13px 14px",
+            border: `1px solid ${T.border.subtle}`,
+            borderRadius: 14,
+            background: `${T.accent.primary}07`,
+          }}
+        >
+          <div style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: "grid", placeItems: "center", background: T.accent.primaryDim, border: `1px solid ${T.accent.primary}20` }}>
+            <UiGlyph glyph={definition.glyph} size={15} color={T.accent.primary} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ color: T.text.dim, fontSize: 10.5, fontWeight: 650 }}>Matched to your goal</div>
+            <div style={{ marginTop: 2, color: T.text.primary, fontSize: 13.5, fontWeight: 850, lineHeight: 1.25 }}>{definition.label}</div>
+            <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.45 }}>{definition.paywallHighlight}</div>
+          </div>
+        </div>
       ) : null}
 
-      <WizardSection nested style={{ marginBottom: 18 }}>
-        <div style={{ display: "grid", gap: 10 }}>
-          {valueRows.map((row, index) => {
-            const Icon = row.icon;
-            return (
+      <div style={{ display: "grid", marginBottom: 18 }}>
+        {valueRows.map((row, index) => {
+          const Icon = row.icon;
+          return (
+            <div
+              key={row.title}
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 12,
+                padding: index > 0 ? "12px 0" : "2px 0 12px",
+                borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
+              }}
+            >
               <div
-                key={row.title}
                 style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  padding: "12px 0",
-                  borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  flexShrink: 0,
+                  background: T.accent.primaryDim,
+                  border: `1px solid ${T.accent.primary}20`,
+                  display: "grid",
+                  placeItems: "center",
+                  color: T.accent.primary,
                 }}
               >
-                <div
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 12,
-                    flexShrink: 0,
-                    background: T.accent.primaryDim,
-                    border: `1px solid ${T.accent.primary}20`,
-                    display: "grid",
-                    placeItems: "center",
-                    color: T.accent.primary,
-                  }}
-                >
-                  <Icon size={17} color={T.accent.primary} />
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.2 }}>{row.title}</div>
-                  <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2, lineHeight: 1.35 }}>{row.detail}</div>
-                </div>
+                <Icon size={16} color={T.accent.primary} />
               </div>
-            );
-          })}
-        </div>
-      </WizardSection>
-
-      <p style={{ margin: "0 0 16px", fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>{trialReassuranceCopy(profile)}</p>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.25 }}>{row.title}</div>
+                <div style={{ fontSize: 11.5, color: T.text.dim, marginTop: 3, lineHeight: 1.45 }}>{row.detail}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
       {error ? (
         <p role="alert" style={{ margin: "0 0 14px", color: T.status.red, fontSize: 12, lineHeight: 1.45 }}>
@@ -146,11 +163,12 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
         <WizBtn
           onClick={() => void handleClaim()}
           disabled={starting || unavailable}
-          style={{ width: "100%", fontSize: 15 }}
+          style={{ width: "100%", fontSize: 15, minHeight: 52 }}
         >
           {starting ? "Starting your trial…" : `Claim my free ${TRIAL_LENGTH_DAYS} days`}
         </WizBtn>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+        <p style={{ margin: "10px 0 0", color: T.text.dim, fontSize: 11, lineHeight: 1.5, textAlign: "center" }}>{trialReassuranceCopy(profile)}</p>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
           <WizBtn variant="skip" onClick={onBack} style={{ minWidth: 84 }}>
             ← Back
           </WizBtn>
@@ -159,25 +177,6 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
           </WizBtn>
         </div>
       </WizardActionRow>
-    </div>
-  );
-}
-
-function WizardCalloutHighlight({ label, highlight }: { label: string; highlight: string }) {
-  return (
-    <div
-      style={{
-        marginBottom: 22,
-        padding: "13px 0 14px",
-        borderTop: `1px solid ${T.accent.primary}32`,
-        borderBottom: `1px solid ${T.border.subtle}`,
-      }}
-    >
-      <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, letterSpacing: "0.1em", textTransform: "uppercase", fontFamily: T.font.mono, marginBottom: 5 }}>
-        Matched to your goal
-      </div>
-      <div style={{ fontSize: 14, fontWeight: 900, color: T.text.primary, lineHeight: 1.25, marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>{highlight}</div>
     </div>
   );
 }
