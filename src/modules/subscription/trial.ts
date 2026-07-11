@@ -5,7 +5,10 @@ import { db } from "../utils.js";
 import type { ValueProofComponent, ValueProofResult } from "../valueProof/model.js";
 
 export const TRIAL_LIFECYCLE_KEY = "trial-lifecycle-local-v1";
+export const TRIAL_DEFERRED_KEY = "trial-offer-deferred-v1";
+export const TRIAL_DEFERRED_DISMISSED_KEY = "trial-offer-deferred-dismissed-v1";
 export const TRIAL_LENGTH_DAYS = 7;
+const DEFINITIVE_INELIGIBILITY_REASONS = new Set(["already_claimed", "existing_pro_history"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PRO_ENTITLEMENT_ID = "Catalyst Cash Pro";
 
@@ -32,6 +35,12 @@ export interface TrialLifecycleRecord {
   convertedAt?: string | null;
   valueNotificationAt?: string | null;
   winbackScheduledAt?: string | null;
+  expiryPromptShownAt?: string | null;
+}
+
+export interface TrialOfferDeferredRecord {
+  deferredAt: string;
+  source: string;
 }
 
 type CustomerInfo = Record<string, unknown> | null | undefined;
@@ -121,6 +130,61 @@ async function writeTrialLifecycle(record: TrialLifecycleRecord) {
   return record;
 }
 
+export async function getOptimisticTrialOfferEligibility() {
+  const [customerInfo, lifecycle] = await Promise.all([
+    refreshRevenueCatCustomerInfo().catch(() => null),
+    readTrialLifecycle(),
+  ]);
+  const state = getTrialStateFromCustomerInfo(customerInfo);
+  return {
+    eligible: state.status === "never" && !lifecycle,
+    state,
+    lifecycle,
+  };
+}
+
+export function isDefinitiveTrialIneligibility(result: { eligible?: unknown; reason?: unknown } | null | undefined) {
+  return result?.eligible === false && DEFINITIVE_INELIGIBILITY_REASONS.has(String(result.reason || ""));
+}
+
+export async function readTrialOfferDeferral(): Promise<TrialOfferDeferredRecord | null> {
+  const value = await db.get(TRIAL_DEFERRED_KEY).catch(() => null);
+  return asRecord(value) as unknown as TrialOfferDeferredRecord | null;
+}
+
+export async function deferTrialOffer(source: string) {
+  const record = { deferredAt: new Date().toISOString(), source };
+  await db.set(TRIAL_DEFERRED_KEY, record);
+  await trackRepeatableFunnel("trial_offer_deferred", { source });
+  return record;
+}
+
+export async function getDeferredTrialOfferState() {
+  const [deferred, dismissed, customerInfo] = await Promise.all([
+    readTrialOfferDeferral(),
+    db.get(TRIAL_DEFERRED_DISMISSED_KEY).catch(() => null),
+    refreshRevenueCatCustomerInfo().catch(() => null),
+  ]);
+  const state = getTrialStateFromCustomerInfo(customerInfo);
+  return {
+    visible: Boolean(deferred) && !dismissed && state.status === "never",
+    deferred,
+    dismissed: Boolean(dismissed),
+    state,
+  };
+}
+
+export async function dismissDeferredTrialOffer() {
+  await db.set(TRIAL_DEFERRED_DISMISSED_KEY, { dismissedAt: new Date().toISOString() });
+}
+
+export async function markTrialExpiryPromptShown() {
+  const lifecycle = await readTrialLifecycle();
+  if (!lifecycle?.expiredAt || lifecycle.expiryPromptShownAt) return false;
+  await writeTrialLifecycle({ ...lifecycle, expiryPromptShownAt: new Date().toISOString() });
+  return true;
+}
+
 export async function getTrialEligibility() {
   const customerInfo = await refreshRevenueCatCustomerInfo();
   const state = getTrialStateFromCustomerInfo(customerInfo);
@@ -157,7 +221,7 @@ export async function startTrial({ source, valueProof }: { source: string; value
   return { started: true, state: state.status === "active" ? state : { ...state, expiresAt } };
 }
 
-export async function syncTrialLifecycle(customerInfo: CustomerInfo, valueProof?: ValueProofResult | null) {
+async function syncTrialLifecycleOnce(customerInfo: CustomerInfo, valueProof?: ValueProofResult | null) {
   const state = getTrialStateFromCustomerInfo(customerInfo);
   let lifecycle = await readTrialLifecycle();
 
@@ -186,6 +250,14 @@ export async function syncTrialLifecycle(customerInfo: CustomerInfo, valueProof?
     await trackFunnel("trial_converted", { source: lifecycle.expiredAt ? "post_trial" : "during_trial" });
   }
   return { state, lifecycle };
+}
+
+let trialLifecycleSyncQueue: Promise<void> = Promise.resolve();
+
+export function syncTrialLifecycle(customerInfo: CustomerInfo, valueProof?: ValueProofResult | null) {
+  const run = trialLifecycleSyncQueue.then(() => syncTrialLifecycleOnce(customerInfo, valueProof));
+  trialLifecycleSyncQueue = run.then(() => undefined, () => undefined);
+  return run;
 }
 
 export async function markTrialValueNotificationSent() {

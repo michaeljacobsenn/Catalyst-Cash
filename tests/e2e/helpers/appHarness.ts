@@ -785,12 +785,17 @@ export async function mockPlaidFlow(
 
 type MockRevenueCatMode = "success" | "cancel" | "restore-success" | "restore-empty" | "unavailable";
 
-export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode = "success") {
-  await page.addInitScript((initialMode: MockRevenueCatMode) => {
+export async function installMockRevenueCat(
+  page: Page,
+  mode: MockRevenueCatMode = "success",
+  initialCustomerInfo: unknown = null,
+) {
+  await page.addInitScript((input: { mode: MockRevenueCatMode; customerInfo: unknown }) => {
     type RevenueCatMockState = {
       mode: MockRevenueCatMode;
       purchaseCalls: string[];
       restoreCalls: number;
+      customerInfo: unknown;
     };
 
     const productIds = {
@@ -799,9 +804,10 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
       lifetime: "com.catalystcash.pro.lifetime",
     };
     const state: RevenueCatMockState = {
-      mode: initialMode,
+      mode: input.mode,
       purchaseCalls: [],
       restoreCalls: 0,
+      customerInfo: input.customerInfo,
     };
     const buildCustomerInfo = (plan = "yearly", entitlementId = "Catalyst Cash Pro") => {
       const productIdentifier = productIds[plan as keyof typeof productIds] || productIds.yearly;
@@ -825,6 +831,7 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
       __E2E_REVENUECAT_STATE__?: RevenueCatMockState;
       __E2E_REVENUECAT__?: {
         availablePlans: string[];
+        customerInfo: () => Promise<unknown>;
         getProPurchaseOptions: () => Promise<{ status: string; options: Array<Record<string, unknown>> }>;
         purchaseProPlan: (input: { plan?: string; entitlementId?: string }) => Promise<false | null | { customerInfo: unknown }>;
         restorePurchases: (input: { entitlementId?: string }) => Promise<false | null | { customerInfo: unknown }>;
@@ -834,6 +841,7 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
     runtime.__E2E_REVENUECAT_STATE__ = state;
     runtime.__E2E_REVENUECAT__ = {
       availablePlans: ["monthly", "yearly", "lifetime"],
+      customerInfo: async () => state.customerInfo,
       getProPurchaseOptions: async () => ({
         status: "ready",
         options: (["monthly", "yearly", "lifetime"] as const).map((plan) => ({
@@ -863,13 +871,15 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
         state.purchaseCalls.push(plan);
         if (state.mode === "cancel") return false;
         if (state.mode === "unavailable") return null;
-        return { customerInfo: buildCustomerInfo(plan, entitlementId) };
+        state.customerInfo = buildCustomerInfo(plan, entitlementId);
+        return { customerInfo: state.customerInfo };
       },
       restorePurchases: async ({ entitlementId = "Catalyst Cash Pro" }) => {
         state.restoreCalls += 1;
         if (state.mode === "restore-empty" || state.mode === "cancel") return false;
         if (state.mode === "unavailable") return null;
-        return { customerInfo: buildCustomerInfo("yearly", entitlementId) };
+        state.customerInfo = buildCustomerInfo("yearly", entitlementId);
+        return { customerInfo: state.customerInfo };
       },
     };
     (globalThis as typeof globalThis & {
@@ -879,7 +889,18 @@ export async function installMockRevenueCat(page: Page, mode: MockRevenueCatMode
     (globalThis as typeof globalThis & {
       __E2E_REVENUECAT__?: typeof runtime.__E2E_REVENUECAT__;
     }).__E2E_REVENUECAT__ = runtime.__E2E_REVENUECAT__;
-  }, mode);
+  }, { mode, customerInfo: initialCustomerInfo });
+}
+
+export async function setMockRevenueCatCustomerInfo(page: Page, customerInfo: unknown) {
+  await page.evaluate((nextCustomerInfo) => {
+    const runtime = window as Window & {
+      __E2E_REVENUECAT_STATE__?: { customerInfo?: unknown };
+    };
+    if (runtime.__E2E_REVENUECAT_STATE__) {
+      runtime.__E2E_REVENUECAT_STATE__.customerInfo = nextCustomerInfo;
+    }
+  }, customerInfo);
 }
 
 export async function setMockRevenueCatMode(page: Page, mode: MockRevenueCatMode) {
@@ -895,12 +916,10 @@ export async function setMockRevenueCatMode(page: Page, mode: MockRevenueCatMode
 
 export async function seedStorage(page: Page, seed: Record<string, unknown>) {
   await page.addInitScript((payload: Record<string, unknown>) => {
-    if (window.sessionStorage.getItem("__e2e_seeded__") === "1") {
-      return;
+    if (window.sessionStorage.getItem("__e2e_seeded__") !== "1") {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
     }
-
-    window.localStorage.clear();
-    window.sessionStorage.clear();
     Object.entries(payload).forEach(([key, value]) => {
       const serialized = JSON.stringify(value);
       window.localStorage.setItem(key, serialized);
@@ -1145,6 +1164,12 @@ export async function completeOnboarding(page: Page) {
   await page.getByRole("button", { name: continueButtonName }).click();
   await expect(page.getByRole("heading", { name: "Connections & Security" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();
+
+  const trialOffer = page.getByRole("heading", { name: /your first week is on us/i });
+  await trialOffer.waitFor({ state: "visible", timeout: 1500 }).catch(() => undefined);
+  if (await trialOffer.isVisible().catch(() => false)) {
+    await page.getByRole("button", { name: "Continue on Free" }).click();
+  }
 
   // The done page (founder note + next steps) must render before the dashboard.
   await expect(page.getByRole("heading", { name: "Your first money audit is ready." })).toBeVisible({ timeout: 10000 });

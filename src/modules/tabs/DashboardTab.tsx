@@ -4,6 +4,7 @@ import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
 import AlertStrip from "../dashboard/AlertStrip.js";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
+import DeferredTrialCallout from "../dashboard/DeferredTrialCallout.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
 import { computeFreedomScore } from "../dashboard/freedomScore.js";
@@ -1037,6 +1038,13 @@ export default memo(function DashboardTab({
             hasRealizedProof={showQualifiedValueProof}
             onPotentialOpportunityAction={handlePotentialOpportunityAction}
           />
+
+          <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
+          {showPaywall ? (
+            <Suspense fallback={null}>
+              <LazyProPaywall onClose={() => setShowPaywall(false)} source="dashboard" />
+            </Suspense>
+          ) : null}
         </div>
       </div>
     );
@@ -1065,6 +1073,8 @@ export default memo(function DashboardTab({
           navTo("settings");
         }}
       />
+
+      <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
 
       {/* ═══ COMMAND CENTER ═══ */}
       <>

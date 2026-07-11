@@ -33,6 +33,7 @@ import {
 import { PageWelcome } from "./setupWizard/PageWelcome.js";
 import { buildWizardFlow, clampWizardStep, findWizardPageIndex, getWizardModules } from "./setupWizard/flow.js";
 import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/primitives.js";
+import { useOptimisticTrialOfferVisibility } from "./setupWizard/useOptimisticTrialOfferVisibility.js";
 import {
   buildPersonalRuleSeed,
   buildPreviewFinancialConfig,
@@ -93,8 +94,9 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [step, setStep] = useState<number>(0);
   const [fastTrack, setFastTrack] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
-  const [trialEligible, setTrialEligible] = useState<boolean>(false);
+  const trialEligible = useOptimisticTrialOfferVisibility(shouldShowGating());
   const [trialClaimed, setTrialClaimed] = useState<boolean>(false);
+  const [trialDeferred, setTrialDeferred] = useState<boolean>(false);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [renewals, setRenewals] = useState<Renewal[]>([]);
@@ -314,25 +316,6 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     void getCurrentTier()
       .then(tier => setUserHasUnlockedProAccess(tier.id === "pro"))
       .catch(() => setUserHasUnlockedProAccess(false));
-  }, []);
-
-  // Resolve trial eligibility once, early, so the claim page is already in
-  // the flow (or not) long before the user reaches the tail. Dynamic import
-  // keeps RevenueCat/trial machinery out of the wizard's own chunk.
-  useEffect(() => {
-    if (!shouldShowGating()) return;
-    let cancelled = false;
-    void import("../subscription/trial.js")
-      .then(({ getTrialEligibility }) => getTrialEligibility())
-      .then((result) => {
-        if (!cancelled) setTrialEligible(result.eligible === true);
-      })
-      .catch(() => {
-        if (!cancelled) setTrialEligible(false);
-      });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   useEffect(() => {
@@ -774,15 +757,19 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                     preferredName={income.preferredName}
                     onClaimed={() => {
                       setTrialClaimed(true);
+                      setTrialDeferred(false);
                       setUserHasUnlockedProAccess(true);
                       next();
                     }}
-                    onSkip={next}
+                    onSkip={() => {
+                      setTrialDeferred(true);
+                      next();
+                    }}
                     onBack={back}
                   />
                 )}
                 {pageId === "done" && (
-                  <LazyPageDone onFinish={handleFinish} profile={profile} preferredName={income.preferredName} trialClaimed={trialClaimed} />
+                  <LazyPageDone onFinish={handleFinish} profile={profile} preferredName={income.preferredName} trialClaimed={trialClaimed} trialDeferred={trialDeferred} />
                 )}
               </Suspense>
             )}

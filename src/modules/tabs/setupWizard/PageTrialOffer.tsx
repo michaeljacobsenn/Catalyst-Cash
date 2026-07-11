@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OnboardingProfile } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
-import { startTrial, trackTrialOfferSeen, TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
+import { deferTrialOffer, startTrial, trackTrialOfferSeen, TRIAL_LENGTH_DAYS } from "../../subscription/trial.js";
 import { PRO_UNLOCKS, PRO_VALUE_PILLARS, type ProUnlockGroup } from "../proPaywall/copy.js";
 import { WizardActionRow, WizardPageLead, WizardSection, WizBtn } from "./primitives.js";
 
@@ -60,6 +60,11 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
     impressionTracked.current = true;
     void trackTrialOfferSeen("onboarding");
   }, []);
+
+  const handleSkip = async () => {
+    await deferTrialOffer("onboarding").catch(() => null);
+    onSkip();
+  };
 
   const handleClaim = async () => {
     setStarting(true);
@@ -149,7 +154,7 @@ export function PageTrialOffer({ profile, preferredName, onClaimed, onSkip, onBa
           <WizBtn variant="skip" onClick={onBack} style={{ minWidth: 84 }}>
             ← Back
           </WizBtn>
-          <WizBtn variant="ghost" onClick={onSkip}>
+          <WizBtn variant="ghost" onClick={() => void handleSkip()}>
             Continue on Free
           </WizBtn>
         </div>

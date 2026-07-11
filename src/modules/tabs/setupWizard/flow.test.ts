@@ -61,7 +61,7 @@ describe("setup wizard flow", () => {
     ]);
   });
 
-  it("adds the trial offer before done only when eligibility is confirmed", () => {
+  it("adds the trial offer before done when client visibility is eligible", () => {
     expect(buildWizardFlow(profile(["escape_debt"]), "full", { trialEligible: true }).map((page) => page.id)).toEqual([
       "welcome",
       "intent",

@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../../constants.js";
 import { refreshRevenueCatCustomerInfo } from "../../subscription/revenueCatCustomerInfo.js";
 import {
+  getOptimisticTrialOfferEligibility,
   getTrialEligibility,
   getTrialPeriodProof,
+  isDefinitiveTrialIneligibility,
   startTrial,
   syncTrialLifecycle,
   trackTrialOfferSeen,
@@ -26,14 +28,23 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
 
   useEffect(() => {
     let cancelled = false;
-    void getTrialEligibility()
-      .then((result) => {
-        if (!cancelled) setEligible(result.eligible === true);
+    void getOptimisticTrialOfferEligibility()
+      .then(async (optimistic) => {
+        if (cancelled) return;
+        setEligible(optimistic.eligible);
+        setChecking(false);
+        if (!optimistic.eligible) return;
+
+        try {
+          const result = await getTrialEligibility();
+          if (!cancelled && isDefinitiveTrialIneligibility(result)) {
+            setEligible(false);
+          }
+        } catch {
+          // Transient endpoint failures keep the client-eligible offer visible.
+        }
       })
       .catch(() => {
-        if (!cancelled) setEligible(false);
-      })
-      .finally(() => {
         if (!cancelled) setChecking(false);
       });
     return () => {
@@ -55,8 +66,7 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
     try {
       const result = await startTrial({ source, valueProof });
       if (!result.started) {
-        setError("This trial is no longer available for this account.");
-        setEligible(false);
+        setError("This trial is no longer available for this account. You can keep using the free plan.");
         return;
       }
       onStarted();

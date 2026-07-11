@@ -10,11 +10,13 @@ export function PageDone({
   profile,
   preferredName,
   trialClaimed = false,
+  trialDeferred = false,
 }: {
   onFinish: () => void;
   profile?: OnboardingProfile | null;
   preferredName?: string;
   trialClaimed?: boolean;
+  trialDeferred?: boolean;
 }) {
   const primaryIntent = getPrimaryIntent(profile);
   const primaryDefinition = primaryIntent ? INTENTS[primaryIntent] : null;
@@ -49,6 +51,12 @@ export function PageDone({
       <WizardPageLead title={name ? `${name}, your first money audit is ready.` : "Your first money audit is ready."}>
         Start with the audit, then use the result to decide which recurring cost, reward opportunity, or cash move deserves attention first.
       </WizardPageLead>
+
+      {trialDeferred ? (
+        <p style={{ margin: "-6px 0 18px", color: T.text.secondary, fontSize: 12, lineHeight: 1.5 }}>
+          Your free Pro week is still waiting. Claim it anytime from the Pro screen.
+        </p>
+      ) : null}
 
       <WizardSection
         style={{

@@ -39,6 +39,24 @@ function getStoredAuditEntry(page: Page, score: number) {
 const NORMALIZED_AUDIT_NEXT_ACTION = "Send $4,600.00 from Checking to Vault.";
 const FULL_SETUP_BUTTON_NAME = /Full Setup/i;
 
+async function reachOnboardingTrialOffer(page: Page) {
+  await page.goto("/");
+  await enterFullSetup(page);
+  await page.getByRole("button", { name: /Skip for Now/i }).click();
+  await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  for (const heading of ["Debt Snapshot", "Recurring Costs", "Cards", "Safety Targets", "Wealth Targets"]) {
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Skip" }).click();
+  }
+
+  await expect(page.getByRole("heading", { name: "Plan Preview" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Connections & Security" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
+}
+
 async function agreeToAiConsentIfVisible(page: Page) {
   const agreeButton = page.getByRole("button", { name: "I Agree" });
   await agreeButton.waitFor({ state: "visible", timeout: 2000 }).catch(() => undefined);
@@ -101,6 +119,28 @@ test.describe("Catalyst Cash end-to-end", () => {
   test.beforeEach(async ({ page }) => {
     await mockBaseApi(page);
   });
+
+  for (const trialStatus of [
+    { name: "eligible", status: 200, body: { ok: true, eligible: true } },
+    { name: "endpoint down", status: 503, body: { error: "unavailable" } },
+  ]) {
+    test(`shows the onboarding trial offer when status is ${trialStatus.name}`, async ({ page }) => {
+      await mockBaseApi(page, "live");
+      await page.route("**/api/trial/start", async (route) => {
+        await route.fulfill({
+          status: trialStatus.status,
+          contentType: "application/json",
+          body: JSON.stringify(trialStatus.body),
+        });
+      });
+      await seedStorage(page, {});
+
+      await reachOnboardingTrialOffer(page);
+
+      await expect(page.getByRole("heading", { name: /your first week is on us/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Continue on Free" })).toBeVisible();
+    });
+  }
 
   test("completes onboarding and lands on the dashboard", async ({ page }) => {
     await seedStorage(page, {});

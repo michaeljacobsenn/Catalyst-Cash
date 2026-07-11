@@ -177,12 +177,16 @@ function defaultPurchaseOptions() {
   ];
 }
 
-async function renderPaywall(source = "default", onClose = vi.fn()) {
+async function renderPaywall(
+  source = "default",
+  onClose = vi.fn(),
+  initialPlan?: "monthly" | "yearly" | "lifetime",
+) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<ProPaywall onClose={onClose} source={source} />);
+    root?.render(<ProPaywall onClose={onClose} source={source} initialPlan={initialPlan} />);
   });
   await act(async () => undefined);
   return { onClose };
@@ -420,6 +424,15 @@ describe("ProPaywall proof-led variant", () => {
     expect(text.indexOf("Audit when the numbers change")).toBeGreaterThan(-1);
     expect(text.indexOf("Negotiate without giving up a cut")).toBeLessThan(text.indexOf("Get the full card strategy"));
     expect(text.indexOf("Get the full card strategy")).toBeLessThan(text.indexOf("Audit when the numbers change"));
+  });
+
+  it("opens with an expiry-prompt plan preselected without purchasing", async () => {
+    await renderPaywall("trial_expiry_prompt", vi.fn(), "lifetime");
+
+    const lifetime = document.body.querySelector('[aria-label="Lifetime plan, selected"]');
+    expect(lifetime).not.toBeNull();
+    expect(bodyText()).toContain("Catalyst Cash Pro Lifetime is a one-time purchase of $249.99");
+    expect(purchaseProPlanMock).not.toHaveBeenCalled();
   });
 
   it("keeps selectable plan legal disclosures in the proof-led variant", async () => {

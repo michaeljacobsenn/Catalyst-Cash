@@ -69,6 +69,7 @@ const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
 const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
 const OverlayManager = lazy(loadOverlayManager);
 const AppStoreRatingPrompt = lazy(() => import("./modules/AppStoreRatingPrompt.js"));
+const TrialExpiryPrompt = lazy(() => import("./modules/subscription/TrialExpiryPrompt.js"));
 const loadNotificationRuleScheduler = () => import("./modules/notificationRules/scheduler.js");
 const MIN_LAUNCH_SCREEN_MS = 1100;
 
@@ -1032,6 +1033,7 @@ function CatalystCashShell() {
       />
       <Suspense fallback={null}>
         <AppStoreRatingPrompt />
+        <TrialExpiryPrompt />
       </Suspense>
       {showNotifPrePrompt && (
         <Suspense fallback={null}>

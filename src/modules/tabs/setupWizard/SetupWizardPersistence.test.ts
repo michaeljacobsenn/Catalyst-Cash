@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const setupWizardSource = readFileSync(new URL("../SetupWizard.tsx", import.meta.url), "utf8");
 const setupWizardStateSource = readFileSync(new URL("./state.ts", import.meta.url), "utf8");
+const trialOfferSource = readFileSync(new URL("./PageTrialOffer.tsx", import.meta.url), "utf8");
+const trialVisibilitySource = readFileSync(new URL("./useOptimisticTrialOfferVisibility.ts", import.meta.url), "utf8");
 
 describe("SetupWizard persistence wiring", () => {
   it("persists demographic tax context into financial-config", () => {
@@ -42,6 +44,15 @@ describe("SetupWizard persistence wiring", () => {
       previewBlock.indexOf('db.set("onboarding-complete", true)')
     );
     expect(previewBlock.indexOf('navTo?.("dashboard")')).toBeLessThan(previewBlock.indexOf("await onPreviewSample()"));
+  });
+
+  it("keeps the trial page optimistic while preserving definitive server denials", () => {
+    expect(setupWizardSource).toContain("useOptimisticTrialOfferVisibility(shouldShowGating())");
+    expect(trialVisibilitySource).toContain("getOptimisticTrialOfferEligibility");
+    expect(trialVisibilitySource).toContain("isDefinitiveTrialIneligibility");
+    expect(trialVisibilitySource).toContain("A network, timeout, 404, or 5xx failure must not hide the offer");
+    expect(trialOfferSource).toContain('deferTrialOffer("onboarding")');
+    expect(setupWizardSource).toContain("trialDeferred={trialDeferred}");
   });
 
   it("derives setup pages from the adaptive flow and leaves Method out of the default wizard", () => {

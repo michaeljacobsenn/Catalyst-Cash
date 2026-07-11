@@ -9,9 +9,11 @@ import { PRO_VALUE_PILLARS } from "../proPaywall/copy.js";
 
 const startTrialMock = vi.fn();
 const trackTrialOfferSeenMock = vi.fn();
+const deferTrialOfferMock = vi.fn();
 
 vi.mock("../../subscription/trial.js", () => ({
   TRIAL_LENGTH_DAYS: 7,
+  deferTrialOffer: (...args: unknown[]) => deferTrialOfferMock(...args),
   startTrial: (...args: unknown[]) => startTrialMock(...args),
   trackTrialOfferSeen: (...args: unknown[]) => trackTrialOfferSeenMock(...args),
 }));
@@ -27,6 +29,8 @@ beforeEach(() => {
   startTrialMock.mockReset();
   trackTrialOfferSeenMock.mockReset();
   trackTrialOfferSeenMock.mockResolvedValue(true);
+  deferTrialOfferMock.mockReset();
+  deferTrialOfferMock.mockResolvedValue({ deferredAt: "2026-07-11T00:00:00.000Z", source: "onboarding" });
 });
 
 afterEach(() => {
@@ -121,6 +125,18 @@ describe("PageTrialOffer", () => {
     expect(props.onClaimed).not.toHaveBeenCalled();
     expect(container?.textContent).toContain("not available for this account");
     act(() => findButton("Continue on Free")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await flush();
+    expect(deferTrialOfferMock).toHaveBeenCalledWith("onboarding");
+    expect(props.onSkip).toHaveBeenCalledTimes(1);
+  });
+
+  it("still finishes onboarding when persisting the deferral fails", async () => {
+    deferTrialOfferMock.mockRejectedValueOnce(new Error("storage unavailable"));
+    const props = renderOffer();
+
+    act(() => findButton("Continue on Free")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await flush();
+
     expect(props.onSkip).toHaveBeenCalledTimes(1);
   });
 

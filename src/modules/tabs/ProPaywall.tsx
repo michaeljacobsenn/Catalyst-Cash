@@ -10,12 +10,13 @@ import { T } from "../constants.js";
 import { LEDGER_PREVIEW_TELEMETRY_KEY } from "./transactionFeed/ledgerPreviewTelemetry.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { type ExperimentArm, getExperimentArm } from "../experiments.js";
-import { Check, Shield, Sparkles } from "../icons.js";
+import { Shield, Sparkles } from "../icons.js";
 import { haptic } from "../haptics.js";
 import { log } from "../logger.js";
 import PaywallProofHeader from "./PaywallProofHeader.js";
 import { PAYWALL_CONTEXT, PRO_VALUE_PILLARS, orderUnlocksForDisplay } from "./proPaywall/copy.js";
 import { usePaywallPersonalization } from "./proPaywall/intentOrder.js";
+import PlanOptionGrid from "./proPaywall/PlanOptionGrid.js";
 import {
   buildProPricingPresentation,
   type ProPlanKey,
@@ -39,6 +40,7 @@ import { trackFunnel, trackPaywallView, trackPlaidTelemetry } from "../funnelAna
 interface ProPaywallProps {
   onClose: () => void;
   source?: string;
+  initialPlan?: ProPlanKey;
 }
 
 interface LocalToastApi {
@@ -76,8 +78,8 @@ function resolveRequestedVariant(value: unknown): PaywallLayoutVariant {
   return value === "proof_led" ? "proof_led" : "feature_led";
 }
 
-export default function ProPaywall({ onClose, source = "default" }: ProPaywallProps) {
-  const [plan, setPlan] = useState<PlanKey>("yearly");
+export default function ProPaywall({ onClose, source = "default", initialPlan = "yearly" }: ProPaywallProps) {
+  const [plan, setPlan] = useState<PlanKey>(initialPlan);
   const [pricingStatus, setPricingStatus] = useState<PricingStatus>("loading");
   const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const [purchasing, setPurchasing] = useState(false);
@@ -114,7 +116,6 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
   const pricingPresentation = useMemo(() => buildProPricingPresentation(purchaseOptions), [purchaseOptions]);
   const availablePlans = useMemo(() => pricingPresentation.plans.map(item => item.plan), [pricingPresentation.plans]);
   const selectedPlanCopy = pricingPresentation.byPlan[plan] || null;
-  const gridTemplateColumns = availablePlans.length === 1 ? "1fr" : `repeat(${availablePlans.length}, minmax(0, 1fr))`;
 
   const refreshPricing = useCallback(async () => {
     const requestId = ++pricingRequestRef.current;
@@ -628,337 +629,14 @@ export default function ProPaywall({ onClose, source = "default" }: ProPaywallPr
         ) : (
           <>
         {/* ═══ PRICING CARDS — StoreKit-driven layout ═══ */}
-        <style>{`
-          @keyframes pricingShimmer {
-            0% { transform: translateX(-100%) rotate(-12deg); }
-            100% { transform: translateX(200%) rotate(-12deg); }
-          }
-          @keyframes trialPulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.5; transform: scale(0.85); }
-          }
-        `}</style>
-        <div style={{ display: "grid", gridTemplateColumns, gap: 10, marginBottom: 14, alignItems: "stretch" }}>
-          {pricingPresentation.plans.map(pricing => {
-            const p = pricing.plan;
-            const active = plan === p;
-            const isYearly = p === "yearly";
-            const isLifetime = p === "lifetime";
-            const isMonthly = p === "monthly";
-            const accent = isYearly ? T.accent.emerald : isLifetime ? T.status.amber : T.accent.primary;
-
-            return (
-              <button type="button"
-                key={p}
-                onClick={() => {
-                  setPlan(p);
-                  haptic.light();
-                }}
-                style={{
-                  padding: "0 8px 12px",
-                  borderRadius: 16,
-                  cursor: "pointer",
-                  border: active
-                    ? `1.5px solid ${accent}`
-                    : `1px solid ${isYearly ? `${accent}40` : T.border.default}`,
-                  background: active
-                    ? `linear-gradient(180deg, ${accent}12, ${T.bg.card} 54%, transparent)`
-                    : isYearly
-                      ? `linear-gradient(180deg, ${accent}08, ${T.bg.card} 52%, transparent)`
-                      : T.bg.card,
-                  textAlign: "center",
-                  position: "relative",
-                  overflow: "hidden",
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "flex-start",
-                  gap: 5,
-                  minHeight: 176,
-                  height: "100%",
-                  boxSizing: "border-box",
-                  boxShadow: active
-                    ? `0 0 0 1px ${accent}18, inset 0 1px 0 rgba(255,255,255,0.04)`
-                    : "inset 0 1px 0 rgba(255,255,255,0.03)",
-                  transition: "transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease",
-                  transform: active ? "translateY(-2px)" : "none",
-                  transformOrigin: "center bottom",
-                  willChange: "transform",
-                  zIndex: active ? 2 : 1,
-                }}
-              >
-                {/* Shimmer sweep on annual card */}
-                {isYearly && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      overflow: "hidden",
-                      borderRadius: 16,
-                      pointerEvents: "none",
-                      zIndex: 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: -20,
-                        left: -40,
-                        width: 50,
-                        height: 260,
-                        background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent)",
-                        animation: "pricingShimmer 4s ease-in-out 1.5s infinite",
-                        pointerEvents: "none",
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Top ribbon / badge area */}
-                {isYearly ? (
-                  <div
-                    style={{
-                      width: "calc(100% + 16px)",
-                      minHeight: 34,
-                      margin: "0 -8px 4px",
-                      padding: "6px 8px 7px",
-                      background: `linear-gradient(135deg, ${accent}, ${accent}D0)`,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 6,
-                      borderRadius: "14px 14px 0 0",
-                      position: "relative",
-                      zIndex: 1,
-                      boxSizing: "border-box",
-                    }}
-                  >
-                    <Sparkles size={10} color="rgba(0,0,0,0.7)" strokeWidth={2.5} />
-                    <span
-                      style={{
-                        fontSize: 9,
-                        fontWeight: 900,
-                        color: "rgba(0,0,0,0.75)",
-                        letterSpacing: "0.1em",
-                        textTransform: "uppercase",
-                        fontFamily: T.font.mono,
-                      }}
-                    >
-                      {pricing.savingsLabel || "ANNUAL"}
-                    </span>
-                  </div>
-                ) : (
-                  <div style={{ height: 34, minHeight: 34 }} />
-                )}
-
-                {/* Active indicator */}
-                {active && (
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: isYearly ? 40 : 12,
-                      right: 10,
-                      width: 20,
-                      height: 20,
-                      borderRadius: "50%",
-                      background: `linear-gradient(135deg, ${accent}, ${accent}D0)`,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      boxShadow: `0 2px 8px ${accent}40`,
-                      zIndex: 2,
-                    }}
-                  >
-                    <Check size={11} color={isYearly || isLifetime ? "rgba(0,0,0,0.7)" : "#fff"} strokeWidth={3} />
-                  </div>
-                )}
-
-                {/* Plan name */}
-                <div
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 850,
-                    color: active ? T.text.primary : T.text.secondary,
-                    letterSpacing: "-0.01em",
-                    position: "relative",
-                    zIndex: 1,
-                  }}
-                >
-                  {isYearly ? "Annual" : isLifetime ? "Lifetime" : "Monthly"}
-                </div>
-
-                {/* Main price */}
-                <div
-                  style={{
-                    fontSize: 22,
-                    fontWeight: 900,
-                    color: active ? accent : T.text.primary,
-                    fontFamily: T.font.mono,
-                    lineHeight: 1,
-                    letterSpacing: "-0.04em",
-                    position: "relative",
-                    zIndex: 1,
-                  }}
-                >
-                  {pricing.priceString}
-                </div>
-
-                {/* Period */}
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: T.text.dim,
-                    fontWeight: 700,
-                    lineHeight: 1.2,
-                    position: "relative",
-                    zIndex: 1,
-                  }}
-                >
-                  {pricing.periodLabel}
-                </div>
-
-                {/* Annual: StoreKit monthly equivalent + eligible intro */}
-                {isYearly && pricing.monthlyEquivalent ? (
-                  <div
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      color: accent,
-                      fontFamily: T.font.mono,
-                      lineHeight: 1,
-                      padding: "4px 10px",
-                      borderRadius: 99,
-                      background: `${accent}12`,
-                      border: `1px solid ${accent}20`,
-                      position: "relative",
-                      zIndex: 1,
-                    }}
-                  >
-                    {pricing.monthlyEquivalent}
-                  </div>
-                ) : null}
-                {pricing.introLabel && (
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 5,
-                      marginTop: 2,
-                      padding: "4px 10px",
-                      borderRadius: 99,
-                      background: `${T.status.green}14`,
-                      border: `1px solid ${T.status.green}25`,
-                      position: "relative",
-                      zIndex: 1,
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: "50%",
-                        background: T.status.green,
-                        animation: "trialPulse 2s ease-in-out infinite",
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span
-                      style={{
-                        fontSize: 9.5,
-                        fontWeight: 800,
-                        color: T.status.green,
-                      }}
-                    >
-                      {pricing.introLabel}
-                    </span>
-                  </div>
-                )}
-
-                {/* Lifetime: reframe to months */}
-                {isLifetime && (
-                  <>
-                    {pricing.comparisonLabel ? (
-                      <div
-                        style={{
-                          fontSize: 9,
-                          color: accent,
-                          fontWeight: 700,
-                          fontFamily: T.font.mono,
-                          lineHeight: 1.15,
-                          opacity: 0.8,
-                          marginTop: 2,
-                          position: "relative",
-                          zIndex: 1,
-                        }}
-                      >
-                        {pricing.comparisonLabel}
-                      </div>
-                    ) : null}
-                    <div
-                      style={{
-                        width: "100%",
-                        padding: "5px 8px",
-                        borderRadius: 99,
-                        background: `linear-gradient(135deg, ${accent}20, ${accent}10)`,
-                        border: `1px solid ${accent}30`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: 7.5,
-                        fontWeight: 900,
-                        color: accent,
-                        letterSpacing: "0.1em",
-                        textTransform: "uppercase",
-                        fontFamily: T.font.mono,
-                        marginTop: 3,
-                        boxSizing: "border-box",
-                        position: "relative",
-                        zIndex: 1,
-                      }}
-                    >
-                      PAY ONCE FOREVER
-                    </div>
-                  </>
-                )}
-
-                {/* Monthly: cancel anytime + no commitment */}
-                {isMonthly && (
-                  <>
-                    <div
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 800,
-                        color: T.accent.primary,
-                        fontFamily: T.font.mono,
-                        lineHeight: 1,
-                        padding: "4px 10px",
-                        borderRadius: 99,
-                        background: `${T.accent.primary}12`,
-                        border: `1px solid ${T.accent.primary}20`,
-                        position: "relative",
-                        zIndex: 1,
-                      }}
-                    >
-                      Cancel anytime
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 9,
-                        color: T.text.muted,
-                        fontWeight: 650,
-                        lineHeight: 1.25,
-                        position: "relative",
-                        zIndex: 1,
-                      }}
-                    >
-                      No commitment
-                    </div>
-                  </>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        <PlanOptionGrid
+          plans={pricingPresentation.plans}
+          selectedPlan={plan}
+          onSelect={(nextPlan) => {
+            setPlan(nextPlan);
+            haptic.light();
+          }}
+        />
 
         <div
           style={{
