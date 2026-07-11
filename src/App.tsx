@@ -37,6 +37,7 @@
   import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoFeatureOutline, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenarioMeta.js";
   import { applyManualMoveCompletion, restoreManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
+  import { allowsNumericInsertion, isNumericInput, sanitizeNumericValue } from "./modules/numericInputGuard.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
   import type { AppTab } from "./modules/contexts/NavigationContext.js";
   import { useNavigation } from "./modules/contexts/NavigationContext.js";
@@ -88,19 +89,6 @@ interface AppFinancialConfigExtras {
   };
 }
 
-function sanitizeNumericValue(value: string, allowDecimal: boolean) {
-  const cleaned = value
-    .replace(/[^\d.]/g, "")
-    .replace(/\.(?=.*\.)/g, "");
-  return allowDecimal ? cleaned : cleaned.replace(/\./g, "");
-}
-
-function isNumericInput(element: EventTarget | null): element is HTMLInputElement {
-  if (!(element instanceof HTMLInputElement)) return false;
-  const inputMode = String(element.inputMode || "").toLowerCase();
-  return element.type === "number" || inputMode === "decimal" || inputMode === "numeric";
-}
-
 function getMoveCheckedState(checks: Record<string | number, boolean | undefined> = {}, index: string | number, move?: ParsedMoveItem | null) {
   if (Object.prototype.hasOwnProperty.call(checks, index)) return Boolean(checks[index]);
   const key = String(index);
@@ -132,7 +120,7 @@ function CatalystCashShell() {
     const beforeInput = (event: InputEvent) => {
       if (!isNumericInput(event.target) || !event.data) return;
       const allowDecimal = String(event.target.inputMode || "").toLowerCase() !== "numeric";
-      if (!/^\d+$/.test(event.data) && !(allowDecimal && event.data === "." && !event.target.value.includes("."))) {
+      if (!allowsNumericInsertion(event.data, event.target.value, allowDecimal)) {
         event.preventDefault();
       }
     };
