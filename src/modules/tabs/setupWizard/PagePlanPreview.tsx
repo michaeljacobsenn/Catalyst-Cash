@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Card, CatalystCashConfig, OnboardingProfile, Renewal } from "../../../types/index.js";
 import { buildPreviewItems } from "../../dashboard/yourPlanModel.js";
+import { localIsoDate } from "../../dateHelpers.js";
 import { INTENTS } from "../../onboarding/intents.js";
 import { T } from "../../constants.js";
 import { trackInteraction } from "../../funnelAnalytics.js";
@@ -82,7 +83,10 @@ export function PagePlanPreview({
   onBack,
 }: PagePlanPreviewProps) {
   const [ready, setReady] = useState(reducedMotion);
-  const items = useMemo(() => buildPreviewItems({ profile, financialConfig, cards, renewals }), [profile, financialConfig, cards, renewals]);
+  const items = useMemo(
+    () => buildPreviewItems({ profile, financialConfig, cards, renewals, today: localIsoDate() }),
+    [profile, financialConfig, cards, renewals]
+  );
   const numericCards = items.filter((item) => item.numeric).length;
   const name = String(preferredName || "").trim();
 

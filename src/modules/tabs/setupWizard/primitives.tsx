@@ -3,6 +3,7 @@ import { T } from "../../constants.js";
 import { CURRENCIES } from "../../currency.js";
 import { ArrowLeft, ArrowRight, ChevronDown } from "../../icons.js";
 import SearchableSelect from "../../SearchableSelect.js";
+import { draftMatchesCommittedValue } from "./wizInputDraft.js";
 
 export const WIZ_SPACE = { fieldGap: 14, labelGap: 6, hintGap: 6, sectionGap: 24, groupGap: 10 } as const;
 
@@ -10,10 +11,7 @@ export function currencySymbol(code: string | null | undefined): string {
   return CURRENCIES.find((currency) => currency.code === (code || "USD"))?.symbol || "$";
 }
 
-export function displayNumberValue(value: string | number | null | undefined): string | number {
-  if (value == null || String(value).trim() === "0") return "";
-  return value;
-}
+export { displayNumberValue } from "./wizInputDraft.js";
 
 export interface SelectOption {
   value: string | number;
@@ -237,7 +235,7 @@ export const WizInput = ({
         type={type === "number" ? "text" : type}
         inputMode={resolvedInputMode}
         pattern={resolvedPattern}
-        value={draft !== null && displayNumberValue(draft) === String(value ?? "") ? draft : value}
+        value={draft !== null && draftMatchesCommittedValue(draft, value) ? draft : value}
         onChange={(e: ChangeEvent<HTMLInputElement>) => {
           setDraft(e.target.value);
           onChange(e.target.value);
