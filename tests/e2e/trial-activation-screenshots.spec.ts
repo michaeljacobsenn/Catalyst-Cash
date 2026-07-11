@@ -10,7 +10,7 @@ import {
   seedStorage,
 } from "./helpers/appHarness";
 
-const screenshotDir = path.resolve("output/trial-claim-redesign");
+const screenshotDir = path.resolve("output/propaywall-redesign");
 
 const activeTrialCustomerInfo = {
   entitlements: {
@@ -92,6 +92,14 @@ async function reachTrialOffer(page: Page) {
   await expect(page.getByRole("heading", { name: "Your first week is on us" })).toBeVisible();
 }
 
+async function focusPaywallPlanSection(page: Page) {
+  const sheet = page.locator(".scroll-area");
+  await sheet.evaluate((element) => {
+    const grid = element.querySelector('[data-plan-option-grid="true"]') as HTMLElement | null;
+    if (grid) element.scrollTop = Math.max(0, grid.offsetTop - 20);
+  });
+}
+
 test.describe("Trial claim redesign screenshots", () => {
   test.beforeAll(async () => {
     await fs.mkdir(screenshotDir, { recursive: true });
@@ -156,9 +164,15 @@ test.describe("Trial claim redesign screenshots", () => {
 
     const planGrid = page.locator('[data-plan-option-grid="true"]');
     await expect(planGrid).toBeVisible();
-    await planGrid.scrollIntoViewIfNeeded();
+    await focusPaywallPlanSection(page);
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(screenshotDir, "propaywall-plan-section.png"), fullPage: false });
+
+    await page.getByRole("button", { name: /Lifetime plan/ }).click();
+    await expect(page.getByRole("button", { name: "Lifetime plan, selected" })).toBeVisible();
+    await focusPaywallPlanSection(page);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(screenshotDir, "propaywall-plan-lifetime.png"), fullPage: false });
   });
 
   test("captures the one-time expiry popup", async ({ page }) => {

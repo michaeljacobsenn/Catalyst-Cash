@@ -20,7 +20,7 @@ const THRESHOLDS = {
   // ota, CreditCardsSection, and RenewalsTab tests). maxFilesOver1500 stays
   // fixed - ledger preview telemetry was extracted from TransactionFeed.
   maxFilesOver500: 129,
-  maxFilesOver800: 62,
+  maxFilesOver800: 61,
   maxFilesOver1000: 43,
   maxFilesOver1500: 15,
   // Corrected 2026-06-18: this now counts TypeScript `any` syntax only, not

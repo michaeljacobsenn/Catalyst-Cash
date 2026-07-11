@@ -76,6 +76,11 @@ describe("promotional trial paywall regions", () => {
 
     expect(document.body.textContent).toContain("No card and no auto-renewal");
     expect(document.body.textContent).toContain("At day 7, you keep the free plan; your data never leaves");
+    expect(document.body.textContent).toContain("Try Pro without committing");
+    expect(document.body.textContent).not.toContain("TRY PRO WITHOUT COMMITTING");
+    const region = document.querySelector('[aria-label="7-day Pro trial"]') as HTMLElement;
+    expect(region.style.background).toBe("transparent");
+    expect(region.style.borderRadius).toBe("");
     const button = Array.from(document.querySelectorAll("button")).find((item) =>
       item.textContent?.includes("Start 7-day free trial — no card, no auto-renew")
     ) as HTMLButtonElement;

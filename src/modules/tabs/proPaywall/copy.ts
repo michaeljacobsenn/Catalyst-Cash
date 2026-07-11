@@ -113,63 +113,63 @@ export const PRO_UNLOCKS = [
 
 export const PAYWALL_CONTEXT = {
   default: {
-    eyebrow: "CATALYST CASH PRO",
+    eyebrow: "Catalyst Cash Pro",
     title: "Keep more of the value Catalyst identifies",
     body:
       "Pro adds the audit capacity, card strategy, recurring-cost tools, and history needed to keep acting as your money changes.",
     highlight: "Best for people who rely on Catalyst every week, not just occasionally.",
   },
   askai: {
-    eyebrow: "ASK AI PRO",
+    eyebrow: "Ask AI Pro",
     title: "Get deeper AI when the question is expensive",
     body:
       "Pro raises your Ask AI capacity and unlocks advanced reasoning for harder tradeoffs across cash, debt, renewals, and timing.",
     highlight: "Best if Ask AI is becoming part of your real money workflow.",
   },
   audit: {
-    eyebrow: "MONEY AUDIT PRO",
+    eyebrow: "Money Audit Pro",
     title: "Rerun the audit when real life changes",
     body:
       "Use deeper reasoning and more monthly audits around paydays, new bills, large moves, and changing obligations.",
     highlight: "Best if you want your weekly system of record to stay current.",
   },
   history: {
-    eyebrow: "ARCHIVE PRO",
+    eyebrow: "Archive Pro",
     title: "Keep the full financial archive",
     body:
       "Pro keeps the complete briefing history so you can validate whether changes are actually improving cash safety, debt pressure, and trend direction.",
     highlight: "Best if you want proof that your decisions are working over time.",
   },
   ledger: {
-    eyebrow: "LEDGER PRO",
+    eyebrow: "Ledger Pro",
     title: "Turn transactions into a real operating tool",
     body:
       "Pro unlocks the full ledger: search, filter, export, and cleanup so the details behind the briefing are actually usable.",
     highlight: "Best if raw transaction detail changes your decisions.",
   },
   renewals: {
-    eyebrow: "RECURRING COSTS PRO",
+    eyebrow: "Recurring Costs Pro",
     title: "Negotiate bills without giving up a cut",
     body:
       "Use retention flows, verified cancel shortcuts, and support scripts. You act on the result, and Catalyst takes no percentage of what you save.",
     highlight: "Best if subscriptions and repeat charges are a meaningful leak you want to act on quickly.",
   },
   budget: {
-    eyebrow: "BUDGET PRO",
+    eyebrow: "Budget Pro",
     title: "Run a smarter paycheck budget",
     body:
       "Pro layers AI-seeded budgeting, overspend detection, and better archive depth on top of the paycheck workflow.",
     highlight: "Best if you want your budget and briefing to reinforce each other.",
   },
   settings: {
-    eyebrow: "PRO PLAN",
+    eyebrow: "Pro plan",
     title: "Upgrade only if the extra depth will matter",
     body:
       "Pro is for people who want broader Plaid coverage, deeper AI, and a cleaner long-term record of how their money system is changing.",
     highlight: "Best if Catalyst is already earning a place in your weekly routine.",
   },
   cardwizard: {
-    eyebrow: "CARD STRATEGY PRO",
+    eyebrow: "Card Strategy Pro",
     title: "Get more from the cards you already track",
     body:
       "Compare cards, reward rates, welcome bonuses, and retention tradeoffs beyond one best pick.",

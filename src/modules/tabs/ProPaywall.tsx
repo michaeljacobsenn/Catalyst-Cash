@@ -16,7 +16,7 @@ import { log } from "../logger.js";
 import PaywallProofHeader from "./PaywallProofHeader.js";
 import { PAYWALL_CONTEXT, PRO_VALUE_PILLARS, orderUnlocksForDisplay } from "./proPaywall/copy.js";
 import { usePaywallPersonalization } from "./proPaywall/intentOrder.js";
-import PlanOptionGrid from "./proPaywall/PlanOptionGrid.js";
+import PurchaseSection from "./proPaywall/PurchaseSection.js";
 import {
   buildProPricingPresentation,
   type ProPlanKey,
@@ -28,7 +28,6 @@ import {
   useTrialExpiryProof,
 } from "./proPaywall/TrialExperience.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
-import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import { Card } from "../ui.js";
 import { db } from "../utils.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
@@ -341,7 +340,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
           overflowY: "auto",
           pointerEvents: "auto",
           position: "relative",
-          background: `linear-gradient(180deg, ${T.accent.primary}08, transparent 190px), ${T.bg.base}`,
+          background: T.bg.base,
           borderRadius: "22px 22px 0 0",
           border: `1px solid ${T.border.subtle}`,
           borderBottom: "none",
@@ -391,11 +390,11 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
             position: "absolute",
             top: 16,
             right: 16,
-            width: 40,
-            minWidth: 40,
-            height: 40,
-            minHeight: 40,
-            borderRadius: 16,
+            width: 44,
+            minWidth: 44,
+            height: 44,
+            minHeight: 44,
+            borderRadius: "50%",
             background: "transparent",
             border: "none",
             color: T.text.secondary,
@@ -429,26 +428,23 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
         <div style={{ textAlign: "center", marginBottom: 18, padding: "0 10px" }}>
           <div
             style={{
-              width: 42,
-              height: 42,
-              margin: "0 auto 12px",
-              borderRadius: 14,
+              width: 28,
+              height: 28,
+              margin: "0 auto 10px",
               background: "transparent",
-              border: `1px solid ${T.accent.primary}24`,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <Sparkles size={19} color={T.accent.primary} />
+            <Sparkles size={17} color={T.accent.primary} />
           </div>
           <div
             style={{
-              fontSize: 10,
-              fontWeight: 900,
-              color: T.accent.primary,
-              letterSpacing: "0.12em",
-              fontFamily: T.font.mono,
+              fontSize: 11,
+              fontWeight: 750,
+              color: T.text.secondary,
+              letterSpacing: 0,
               marginBottom: 8,
             }}
           >
@@ -465,15 +461,12 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              padding: "6px 2px",
-              borderRadius: 0,
-              background: "transparent",
-              borderTop: `1px solid ${T.accent.primary}42`,
-              borderBottom: `1px solid ${T.accent.primary}42`,
+              padding: "6px 10px",
+              borderRadius: 999,
+              background: `${T.accent.primary}0D`,
               fontSize: 11,
-              fontWeight: 800,
+              fontWeight: 750,
               color: T.accent.primary,
-              fontFamily: T.font.mono,
             }}
           >
             <Shield size={13} color={T.accent.primary} />
@@ -627,160 +620,24 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
             </div>
           </Card>
         ) : (
-          <>
-        {/* ═══ PRICING CARDS — StoreKit-driven layout ═══ */}
-        <PlanOptionGrid
-          plans={pricingPresentation.plans}
-          selectedPlan={plan}
-          onSelect={(nextPlan) => {
-            setPlan(nextPlan);
-            haptic.light();
-          }}
-        />
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            gap: 9,
-            padding: "12px 14px",
-            background: `${plan === "lifetime" ? T.status.amber : plan === "yearly" ? T.accent.emerald : T.accent.primary}0f`,
-            border: `1px solid ${plan === "lifetime" ? T.status.amber : plan === "yearly" ? T.accent.emerald : T.accent.primary}22`,
-            borderRadius: T.radius.md,
-            marginBottom: 14,
-            animation: "fadeInUp .3s ease-out",
-          }}
-        >
-          {plan === "lifetime" ? (
-            <Shield size={15} color={T.status.amber} style={{ marginTop: 2, flexShrink: 0 }} />
-          ) : (
-            <Sparkles
-              size={15}
-              color={plan === "yearly" ? T.accent.emerald : T.accent.primary}
-              style={{ marginTop: 2, flexShrink: 0 }}
-            />
-          )}
-          <span style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.48 }}>
-            {selectedPlanCopy.note}
-          </span>
-        </div>
-
-        <Card
-          style={{
-            marginBottom: 16,
-            padding: "16px 0 14px",
-            background: "transparent",
-            border: "none",
-            borderTop: `1px solid ${T.border.subtle}`,
-            borderBottom: `1px solid ${T.border.subtle}`,
-            borderRadius: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
-            <div>
-              <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 700, fontFamily: T.font.mono, letterSpacing: "0.05em" }}>
-                SELECTED PLAN
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary, marginTop: 2 }}>
-                {selectedPlanCopy.selectedPrice}
-              </div>
-            </div>
-            <div style={{ fontSize: 11, color: T.text.secondary, textAlign: "right", lineHeight: 1.45, maxWidth: 180 }}>
-              {selectedPlanCopy.selectedMeta}
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: "0 2px 12px",
-              fontSize: 12,
-              lineHeight: 1.45,
-              color: T.text.secondary,
+          <PurchaseSection
+            plans={pricingPresentation.plans}
+            selectedPlan={plan}
+            selectedPlanCopy={selectedPlanCopy}
+            purchasing={purchasing}
+            onSelect={(nextPlan) => {
+              setPlan(nextPlan);
+              haptic.light();
             }}
-          >
-            {selectedPlanCopy.purchaseSummary}
-          </div>
-
-          <div style={{ margin: "0 0 12px" }}>
-            <TrustSummarySheet surface="paywall" compact />
-          </div>
-
-          <button type="button"
-            onClick={handlePurchase}
-            disabled={purchasing}
-            className="hover-btn"
-            style={{
-              width: "100%",
-              padding: "15px 20px",
-              borderRadius: 0,
-              border: "none",
-              borderTop: `1px solid ${plan === "yearly" ? T.accent.emerald : plan === "lifetime" ? T.status.amber : T.accent.primary}`,
-              borderBottom: `1px solid ${plan === "yearly" ? T.accent.emerald : plan === "lifetime" ? T.status.amber : T.accent.primary}`,
-              background: plan === "yearly"
-                ? `${T.accent.emerald}12`
-                : plan === "lifetime"
-                  ? `${T.status.amber}12`
-                  : `${T.accent.primary}12`,
-              color: plan === "yearly" ? T.accent.emerald : plan === "lifetime" ? T.status.amber : T.accent.primary,
-              fontSize: 15,
-              fontWeight: 850,
-              letterSpacing: "-0.01em",
-              cursor: purchasing ? "wait" : "pointer",
-              opacity: purchasing ? 0.6 : 1,
-              marginBottom: 10,
-              transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
-              fontFamily: T.font.sans,
-              boxShadow: plan === "yearly"
-                ? `0 0 24px ${T.accent.emerald}18`
-                : plan === "lifetime"
-                  ? `0 0 24px ${T.status.amber}14`
-                  : `0 0 24px ${T.accent.primary}16`,
-            }}
-          >
-            {purchasing
-              ? `Starting ${selectedPlanCopy.shortName.toLowerCase()} plan...`
-              : selectedPlanCopy.cta}
-          </button>
-
-          <div style={{ textAlign: "center", paddingBottom: 4 }}>
-            <button type="button"
-              onClick={handleRestore}
-              style={{
-                background: "none",
-                border: "none",
-                color: T.accent.primary,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: "pointer",
-                padding: "10px 16px",
-                borderRadius: T.radius.md,
-                transition: "opacity 0.2s",
-                minHeight: 44,
-              }}
-            >
-              Restore Purchases
-            </button>
-          </div>
-          <p
-            style={{
-              fontSize: 10,
-              color: T.text.muted,
-              margin: "8px 8px 0",
-              lineHeight: 1.5,
-              letterSpacing: "0.01em",
-              textAlign: "center",
-            }}
-          >
-            {selectedPlanCopy.legal}
-          </p>
-        </Card>
-          </>
+            onPurchase={() => void handlePurchase()}
+            onRestore={() => void handleRestore()}
+          />
         )}
 
         <Card style={{ marginBottom: 12, padding: "16px 0 14px", overflow: "hidden", background: "transparent", border: "none", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, borderRadius: 0 }}>
           <div style={{ marginBottom: 12 }}>
-            <div style={{ fontSize: 11, color: T.accent.primary, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.06em" }}>
-              WHAT PRO ADDS
+            <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 850 }}>
+              What Pro adds
             </div>
             <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
               Built for users who want Catalyst to stay useful after the first setup, not just impressive on day one.

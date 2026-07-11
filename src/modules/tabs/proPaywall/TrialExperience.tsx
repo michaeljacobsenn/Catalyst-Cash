@@ -81,18 +81,18 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
     <section
       aria-label="7-day Pro trial"
       style={{
-        margin: "16px 0 18px",
-        padding: 16,
-        borderRadius: 18,
-        border: `1px solid ${T.accent.primary}42`,
-        background: `${T.accent.primary}0D`,
+        margin: "16px 0 20px",
+        padding: "17px 0 18px",
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
         textAlign: "left",
       }}
     >
-      <div style={{ fontSize: 11, fontWeight: 900, color: T.accent.primary, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+      <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary }}>
         Try Pro without committing
       </div>
-      <p style={{ margin: "7px 0 12px", color: T.text.secondary, fontSize: 13, lineHeight: 1.5 }}>
+      <p style={{ margin: "6px 0 14px", color: T.text.secondary, fontSize: 13, lineHeight: 1.5 }}>
         Full Pro caps apply for 7 days. No card and no auto-renewal. At day 7, you keep the free plan; your data never leaves.
       </p>
       <button
@@ -185,8 +185,8 @@ export function TrialExpiryProofSummary({ proof }: { proof: TrialExpiryProof }) 
   ], [proof]);
 
   return (
-    <section aria-label="Your 7-day trial results" style={{ margin: "0 0 18px", padding: "0 14px 12px" }}>
-      <div style={{ fontSize: 11, fontWeight: 900, color: T.accent.primary, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 9 }}>
+    <section aria-label="Your 7-day trial results" style={{ margin: "0 0 18px", padding: "0 0 14px", borderBottom: `1px solid ${T.border.subtle}` }}>
+      <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, marginBottom: 9 }}>
         Your 7-day trial results
       </div>
       {rows.map(([label, value]) => (

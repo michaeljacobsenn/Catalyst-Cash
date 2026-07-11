@@ -22,6 +22,13 @@ async function openSettingsPaywall(page: Page) {
 }
 
 async function expectPaywallTrustAndLegal(page: Page) {
+  const planGrid = page.locator('[data-plan-option-layout="flat"]');
+  await planGrid.scrollIntoViewIfNeeded();
+  await expect(planGrid).toBeVisible();
+  await expect(page.getByRole("button", { name: "Annual plan, selected" })).toBeVisible();
+  await expect(page.getByText(/Best value · ≈ .*\/mo/)).toBeVisible();
+  await expect(page.getByText(/SAVE .*YR VS MONTHLY/)).toHaveCount(0);
+
   const controls = [
     page.locator('[data-trust-summary-entry="paywall"]'),
     page.getByRole("button", { name: "Restore Purchases" }),
