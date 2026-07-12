@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "sources": {
+    "marriott-bonvoy": {
+      "program": "Marriott Bonvoy",
+      "raw": "assets/loyalty-logo-raw/marriott-bonvoy.jpg",
+      "source": "https://apps.apple.com/us/app/marriott-bonvoy-book-hotels/id455004730",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/56/a6/d1/56a6d180-56f4-d5b9-d4ea-ad2f458a779d/AppIcon-0-0-1x_U007epad-0-0-0-1-0-0-sRGB-0-85-220.png/512x512bb.jpg",
+      "publisher": "Marriott International",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "hilton-honors": {
+      "program": "Hilton Honors",
+      "raw": "assets/loyalty-logo-raw/hilton-honors.jpg",
+      "source": "https://apps.apple.com/us/app/hilton-honors-book-hotels/id635150066",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/64/b8/9b/64b89bde-d99f-4bc0-2569-11a3ce3ffaae/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
+      "publisher": "Hilton Worldwide Holdings Inc.",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "world-of-hyatt": {
+      "program": "World of Hyatt",
+      "raw": "assets/loyalty-logo-raw/world-of-hyatt.jpg",
+      "source": "https://apps.apple.com/us/app/world-of-hyatt-book-hotels/id476639005",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/95/05/94/95059467-2052-7664-2858-2b0cfc615fef/AppIcon-0-0-1x_U007ephone-0-0-0-1-0-0-85-220.png/512x512bb.jpg",
+      "publisher": "Hyatt Corporation",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "ihg-one-rewards": {
+      "program": "IHG One Rewards",
+      "raw": "assets/loyalty-logo-raw/ihg-one-rewards.jpg",
+      "source": "https://apps.apple.com/us/app/ihg-one-rewards-book-hotels/id368217298",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/06/0d/13/060d1326-03a9-247c-a9a7-d16e20e38c03/AppIcon-0-0-1x_U007emarketing-0-8-0-sRGB-0-85-220.png/512x512bb.jpg",
+      "publisher": "Six Continents Hotels, Inc.",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "american-aadvantage": {
+      "program": "American AAdvantage",
+      "raw": "assets/loyalty-logo-raw/american-aadvantage.jpg",
+      "source": "https://apps.apple.com/us/app/american-airlines/id382698565",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/26/5d/84/265d8438-3f69-3fe8-eb52-f91f0d599082/AppIconGlass-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
+      "publisher": "American Airlines, Inc.",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "delta-skymiles": {
+      "program": "Delta SkyMiles",
+      "raw": "assets/loyalty-logo-raw/delta-skymiles.jpg",
+      "source": "https://apps.apple.com/us/app/fly-delta/id388491656",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/35/99/6a/35996a5d-c820-89c6-b196-d0e370511a7c/Icon-0-0-1x_U007emarketing-0-0-0-8-0-0-0-85-220.png/512x512bb.jpg",
+      "publisher": "Delta Air Lines, Inc.",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "united-mileageplus": {
+      "program": "United MileagePlus",
+      "raw": "assets/loyalty-logo-raw/united-mileageplus.jpg",
+      "source": "https://apps.apple.com/us/app/united-airlines/id449945214",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/3f/20/fa/3f20fa7a-07ce-8133-ef28-588c77e81da3/AppIcon-0-0-1x_U007epad-0-10-0-85-220.png/512x512bb.jpg",
+      "publisher": "United Air Lines",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "southwest-rapid-rewards": {
+      "program": "Southwest Rapid Rewards",
+      "raw": "assets/loyalty-logo-raw/southwest-rapid-rewards.jpg",
+      "source": "https://apps.apple.com/us/app/southwest-airlines-travel-app/id344542975",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/fc/14/68/fc146885-19e3-5246-1ac1-d089aeffab0a/AppIcon-Production-0-0-1x_U007epad-0-0-0-1-0-0-sRGB-85-220.png/512x512bb.jpg",
+      "publisher": "Southwest Airlines",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "jetblue-trueblue": {
+      "program": "JetBlue TrueBlue",
+      "raw": "assets/loyalty-logo-raw/jetblue-trueblue.png",
+      "source": "https://www.jetblue.com/trueblue",
+      "sourceImage": "https://www.jetblue.com/ui-assets/favicon/android-chrome-512x512.png",
+      "publisher": "JetBlue Airways Corporation",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "alaska-mileage-plan": {
+      "program": "Alaska Airlines Mileage Plan (now Atmos Rewards)",
+      "raw": "assets/loyalty-logo-raw/alaska-mileage-plan.jpg",
+      "source": "https://apps.apple.com/us/app/atmos-rewards/id6744710906",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/53/ea/42/53ea4297-dc8d-1a39-8f58-de5bb554a76c/AppIcon-0-1x_U007ephone-0-1-0-85-220-0.png/512x512bb.jpg",
+      "publisher": "Alaska Airlines, Inc.",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "national-emerald-club": {
+      "program": "National Emerald Club",
+      "raw": "assets/loyalty-logo-raw/national-emerald-club.jpg",
+      "source": "https://apps.apple.com/us/app/national-car-rental/id675304115",
+      "sourceImage": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/a0/f5/3d/a0f53dc3-ab3d-6ab9-5338-e5466f55229e/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
+      "publisher": "EAN Services, LLC",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "512x512"
+    },
+    "hertz-gold-plus-rewards": {
+      "program": "Hertz Gold Plus Rewards",
+      "raw": "assets/loyalty-logo-raw/hertz-gold-plus-rewards.svg",
+      "source": "https://www.hertz.com/us/en/gold-plus-rewards",
+      "sourceImage": "https://www.hertz.com/etc.clientlibs/vulcan-aem/clientlibs/clientlib-react/resources/hertz/favicon-196x196.png",
+      "publisher": "The Hertz Corporation",
+      "sourcedAt": "2026-07-12",
+      "rawSize": "144x144"
+    }
+  }
+}
