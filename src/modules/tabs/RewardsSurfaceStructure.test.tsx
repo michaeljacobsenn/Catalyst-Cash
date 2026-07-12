@@ -434,6 +434,17 @@ describe("Rewards surface structure", () => {
     expect(stripSource).toContain('fontVariantNumeric: "tabular-nums"');
   });
 
+  it("orders rewards tracking as welcome bonuses, activated offers, then loyalty balances", async () => {
+    const source = await readText("src/modules/tabs/CardWizardTab.tsx");
+    const welcomeStart = source.indexOf("<LazySignupBonusPanel");
+    const offersStart = source.indexOf("<LazyRewardOffersPanel");
+    const loyaltyStart = source.indexOf("<LazyLoyaltyProgramsPanel");
+
+    expect(welcomeStart).toBeGreaterThanOrEqual(0);
+    expect(offersStart).toBeGreaterThan(welcomeStart);
+    expect(loyaltyStart).toBeGreaterThan(offersStart);
+  });
+
   it("Welcome saved rows render as divider rows", async () => {
     await render(
       <SignupBonusPanel

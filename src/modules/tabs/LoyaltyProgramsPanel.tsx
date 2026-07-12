@@ -293,15 +293,17 @@ export default function LoyaltyProgramsPanel({
           </div>
         </div>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "grid", gap: 4 }}>
+      <div style={{ display: "grid", gap: 4 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div style={rewardsEyebrowStyle()}>Loyalty balances</div>
+          <Button size="small" variant="tertiary" icon={<Plus size={15} />} onClick={beginAdd}>Add program</Button>
+        </div>
+        <div>
           <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary }}>Points without the password risk</div>
           <div style={{ maxWidth: 560, fontSize: 12.5, lineHeight: 1.5, color: T.text.secondary }}>
             Track balances and expiration risk manually. Cash values are educational estimates, not cash or guaranteed redemption value.
           </div>
         </div>
-        <Button size="small" variant="tertiary" icon={<Plus size={15} />} onClick={beginAdd}>Add program</Button>
       </div>
 
       <RewardsMetricStrip
@@ -392,15 +394,56 @@ export default function LoyaltyProgramsPanel({
         );
       })}
 
-      <label style={{ display: "flex", alignItems: "flex-start", gap: 9, paddingTop: 12, borderTop: `1px solid ${T.border.subtle}`, color: T.text.secondary, fontSize: 12, lineHeight: 1.45 }}>
-        <input
-          type="checkbox"
-          checked={includeInNetWorth}
-          onChange={(event) => onIncludeInNetWorthChange?.(event.target.checked)}
-          style={{ width: 18, height: 18, minHeight: 18, flex: "0 0 18px", marginTop: 1, accentColor: T.accent.primary }}
-        />
-        <span><strong style={{ color: T.text.primary }}>Include estimated points value in net worth</strong><br />Off by default. Future audit snapshots add a separate loyalty-points estimate line; points remain non-cash assets.</span>
-      </label>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 14,
+          padding: "12px 0 2px",
+          borderTop: `1px solid ${T.border.subtle}`,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary }}>Include estimated points value in net worth</div>
+          <div style={{ marginTop: 3, fontSize: 11, lineHeight: 1.45, color: T.text.secondary }}>
+            Off by default. The estimate lands with your next audit snapshot as a separate loyalty-points line; points remain non-cash assets.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={includeInNetWorth}
+          aria-label="Include estimated points value in net worth"
+          onClick={() => onIncludeInNetWorthChange?.(!includeInNetWorth)}
+          style={{
+            width: 48,
+            height: 28,
+            minHeight: 28,
+            borderRadius: 999,
+            border: "none",
+            background: includeInNetWorth ? T.accent.primary : (T.border.strong || T.bg.surface),
+            padding: 3,
+            cursor: "pointer",
+            boxSizing: "border-box",
+            overflow: "hidden",
+            flex: "0 0 48px",
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: 22,
+              height: 22,
+              borderRadius: "50%",
+              background: T.text.inverse || T.text.primary,
+              transform: includeInNetWorth ? "translateX(20px)" : "translateX(0)",
+              transition: "transform .16s ease",
+            }}
+          />
+        </button>
+      </div>
     </section>
   );
 }

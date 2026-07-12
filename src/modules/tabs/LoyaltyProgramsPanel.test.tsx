@@ -205,8 +205,12 @@ describe("LoyaltyProgramsPanel", () => {
     await flush();
     expect(container?.textContent).toContain("Discoverist");
 
-    const checkbox = container?.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    click(checkbox);
+    const netWorthSwitch = byLabel<HTMLButtonElement>("Include estimated points value in net worth");
+    expect(netWorthSwitch.getAttribute("role")).toBe("switch");
+    expect(netWorthSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(container?.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(container?.textContent).toContain("lands with your next audit snapshot");
+    click(netWorthSwitch);
     expect(onIncludeInNetWorthChange).toHaveBeenCalledWith(true);
 
     click(buttonByText("Delete"));
