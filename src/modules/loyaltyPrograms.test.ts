@@ -18,6 +18,17 @@ describe("loyalty programs", () => {
     expect(programs[1]).toMatchObject({ type: "other", balance: 0, expiresAt: null });
   });
 
+  it("preserves a safe optional logo URL through normalization", () => {
+    const [program] = normalizeLoyaltyPrograms([{
+      name: "World of Hyatt",
+      logoUrl: "https://images.example.com/hyatt.png",
+    }]);
+
+    expect(program?.logoUrl).toBe("https://images.example.com/hyatt.png");
+    expect(normalizeLoyaltyPrograms([program])[0]?.logoUrl).toBe("https://images.example.com/hyatt.png");
+    expect(normalizeLoyaltyPrograms([{ name: "Unsafe", logoUrl: "javascript:alert(1)" }])[0]?.logoUrl).toBeNull();
+  });
+
   it("computes inactivity risk dates deterministically across month ends", () => {
     const program = normalizeLoyaltyPrograms([{
       name: "Hotel points",

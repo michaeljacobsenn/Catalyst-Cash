@@ -376,12 +376,14 @@ describe("Rewards surface structure", () => {
     expect(source).not.toContain("<StatCard");
   });
 
-  it("Welcome bonuses uses the approved purple open-section divider rhythm", async () => {
+  it("Welcome bonuses uses the shared cash tone and icon tile", async () => {
     const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
     const frameSource = await readText("src/modules/sectionFrame.ts");
     const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
 
-    expect(source).toContain("rewardsOpenSectionStyle(T.status.purple");
+    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.cash");
+    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.cash, 34)");
+    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.cash)");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
     expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
     expect(openSectionHelper).toContain('background: "transparent"');
@@ -389,12 +391,14 @@ describe("Rewards surface structure", () => {
     expect(openSectionHelper).not.toContain("borderBottom: `1px solid ${tone}");
   });
 
-  it("Activated offers uses the approved green open-section divider rhythm", async () => {
+  it("Activated offers uses the shared action tone and icon tile", async () => {
     const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
     const frameSource = await readText("src/modules/sectionFrame.ts");
     const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
 
-    expect(source).toContain("rewardsOpenSectionStyle(T.status.green");
+    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.action");
+    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.action, 34)");
+    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.action)");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
     expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
     expect(openSectionHelper).toContain('background: "transparent"');
@@ -443,6 +447,22 @@ describe("Rewards surface structure", () => {
     expect(welcomeStart).toBeGreaterThanOrEqual(0);
     expect(offersStart).toBeGreaterThan(welcomeStart);
     expect(loyaltyStart).toBeGreaterThan(offersStart);
+  });
+
+  it("keeps loyalty identity, compact actions, and the switch geometry on shared primitives", async () => {
+    const source = await readText("src/modules/tabs/LoyaltyProgramsPanel.tsx");
+
+    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.primary");
+    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.primary, 34)");
+    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.primary)");
+    expect(source).toContain("<AnimatedCollapse collapsed={!isExpanded}");
+    expect(source).toContain('data-loyalty-program-summary={program.id}');
+    expect(source).toContain('justifyItems: "stretch"');
+    expect(source).toContain('data-loyalty-program-action-grid="true"');
+    expect(source).toContain('gridTemplateColumns: "minmax(0, 1.35fr) repeat(2, minmax(0, 1fr))"');
+    expect(source).toContain('position: "absolute"');
+    expect(source).toContain('left: 3');
+    expect(source).toContain('top: "50%"');
   });
 
   it("Welcome saved rows render as divider rows", async () => {
@@ -526,8 +546,8 @@ describe("Rewards surface structure", () => {
     const signupSource = await readText("src/modules/tabs/SignupBonusPanel.tsx");
     const offersSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
 
-    expect(signupSource).toContain("T.status.purple");
-    expect(offersSource).toContain("T.status.green");
+    expect(signupSource).toContain("SECTION_TONES.cash");
+    expect(offersSource).toContain("SECTION_TONES.action");
     expect(signupSource).not.toContain("boxShadow: T.shadow");
     expect(offersSource).not.toContain("boxShadow: T.shadow");
   });

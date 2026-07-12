@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { CustomValuations } from "../../types/index.js";
+import AnimatedCollapse from "../components/AnimatedCollapse.js";
 import { Button } from "../components/Button.js";
 import { T } from "../constants.js";
 import { trackLoyaltyBalanceUpdated, trackLoyaltyProgramAdded } from "../loyaltyAnalytics.js";
-import { CalendarClock, Edit3, Gift, Plus, RefreshCw, Trash2 } from "../icons";
+import { Edit3, Gift, Plus, RefreshCw, Trash2 } from "../icons";
 import { getActiveLoyaltyProgramCatalog } from "../loyaltyProgramCatalog.js";
+import { SECTION_TONES } from "../sectionFrame.js";
 import {
   FREE_LOYALTY_PROGRAM_LIMIT,
   LOYALTY_PROGRAMS_KEY,
@@ -21,10 +23,12 @@ import {
 import { shouldShowGating } from "../subscription.js";
 import { useToast } from "../Toast.js";
 import { db } from "../utils.js";
+import LoyaltyProgramLogo from "./LoyaltyProgramLogo.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
+  rewardsIconTileStyle,
   rewardsListRowStyle,
   rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
@@ -83,6 +87,10 @@ function riskLabel(program: LoyaltyProgram) {
   return `${days} days until ${program.expirationMode === "inactivity" ? "inactivity window" : "expiration"}`;
 }
 
+function titleCaseProgramType(type: LoyaltyProgramType) {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
 function inputLabel(label: string, child: React.ReactNode) {
   return (
     <label style={{ display: "grid", gap: 5, color: T.text.secondary, fontSize: 11, fontWeight: 800 }}>
@@ -111,6 +119,7 @@ export default function LoyaltyProgramsPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const [expandedProgramId, setExpandedProgramId] = useState<string | null>(null);
   const [quickBalance, setQuickBalance] = useState("");
   const [notificationPreview, setNotificationPreview] = useState<{ title: string; body: string; store: string } | null>(null);
   const isDemo = Array.isArray(demoPrograms);
@@ -224,6 +233,7 @@ export default function LoyaltyProgramsPanel({
       type: form.type,
       balance: form.balance,
       rewardCurrency: catalogEntry?.currency || null,
+      logoUrl: catalogEntry?.logoUrl || programs.find((program) => program.id === editingId)?.logoUrl || null,
       eliteTier: form.eliteTier,
       expirationMode: form.expirationMode,
       expiresAt: form.expiresAt,
@@ -260,10 +270,11 @@ export default function LoyaltyProgramsPanel({
     if (!window.confirm(`Delete ${program.name}?`)) return;
     persist(programs.filter((candidate) => candidate.id !== program.id));
     if (quickEditId === program.id) setQuickEditId(null);
+    if (expandedProgramId === program.id) setExpandedProgramId(null);
   };
 
   return (
-    <section data-loyalty-programs-panel="true" style={rewardsOpenSectionStyle(T.accent.primary, { gap: 14, padding: "16px 0 0" })}>
+    <section data-loyalty-programs-panel="true" style={rewardsOpenSectionStyle(SECTION_TONES.primary, { gap: 14, padding: "16px 0 0" })}>
       {notificationPreview && (
         <div
           role="alert"
@@ -293,17 +304,20 @@ export default function LoyaltyProgramsPanel({
           </div>
         </div>
       )}
-      <div style={{ display: "grid", gap: 4 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <div style={rewardsEyebrowStyle()}>Loyalty balances</div>
-          <Button size="small" variant="tertiary" icon={<Plus size={15} />} onClick={beginAdd}>Add program</Button>
-        </div>
-        <div>
-          <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary }}>Points without the password risk</div>
-          <div style={{ maxWidth: 560, fontSize: 12.5, lineHeight: 1.5, color: T.text.secondary }}>
-            Track balances and expiration risk manually. Cash values are educational estimates, not cash or guaranteed redemption value.
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 10 }}>
+          <span data-rewards-section-icon="loyalty-balances" style={rewardsIconTileStyle(SECTION_TONES.primary, 34)}>
+            <Gift size={17} />
+          </span>
+          <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+            <div style={rewardsEyebrowStyle(SECTION_TONES.primary)}>Loyalty balances</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: T.text.primary }}>Points without the password risk</div>
+            <div style={{ maxWidth: 560, fontSize: 12.5, lineHeight: 1.5, color: T.text.secondary }}>
+              Track balances and expiration risk manually. Cash values are educational estimates, not cash or guaranteed redemption value.
+            </div>
           </div>
         </div>
+        <Button size="small" variant="tertiary" icon={<Plus size={15} />} onClick={beginAdd}>Add program</Button>
       </div>
 
       <RewardsMetricStrip
@@ -353,43 +367,56 @@ export default function LoyaltyProgramsPanel({
       ) : programs.map((program) => {
         const estimate = getLoyaltyProgramEstimatedValue(program, customValuations);
         const isQuickEditing = quickEditId === program.id;
+        const isExpanded = expandedProgramId === program.id;
         const days = getLoyaltyProgramDaysUntilRisk(program);
         const riskColor = days != null && days <= 30 ? T.status.amber : T.text.dim;
+        const estimateLabel = estimate.hasEstimate ? `Est. ${formatEstimate(estimate.value)}` : "Estimate unavailable";
         return (
-          <div key={program.id} data-loyalty-program-row={program.id} style={rewardsListRowStyle()}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-              <div style={{ minWidth: 0, display: "flex", gap: 10 }}>
-                <div style={{ color: T.accent.primary, paddingTop: 2 }}><Gift size={18} /></div>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ color: T.text.primary, fontSize: 14, fontWeight: 900 }}>{program.name}</div>
-                  <div style={{ color: T.text.dim, fontSize: 11.5, marginTop: 3 }}>
-                    {program.type.charAt(0).toUpperCase() + program.type.slice(1)}{program.eliteTier ? ` · ${program.eliteTier}` : ""}
+          <div key={program.id} data-loyalty-program-row={program.id} style={{ ...rewardsListRowStyle(), gap: 0, padding: 0 }}>
+            <button
+              type="button"
+              data-loyalty-program-summary={program.id}
+              aria-label={`Toggle ${program.name} actions`}
+              aria-expanded={isExpanded}
+              aria-controls={`loyalty-program-actions-${program.id}`}
+              onClick={() => setExpandedProgramId(isExpanded ? null : program.id)}
+              style={{ width: "100%", minHeight: 0, padding: "7px 0", border: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: "pointer", display: "grid", gap: 3, alignItems: "stretch", justifyItems: "stretch", justifyContent: "stretch" }}
+            >
+              <span style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <span style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 9 }}>
+                  <LoyaltyProgramLogo logoUrl={program.logoUrl || null} name={program.name} />
+                  <span style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ color: T.text.primary, fontSize: 14, fontWeight: 900, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{program.name}</span>
+                    {program.eliteTier && (
+                      <span style={{ flexShrink: 0, padding: "2px 6px", borderRadius: 999, border: `1px solid ${SECTION_TONES.primary}24`, background: `${SECTION_TONES.primary}10`, color: SECTION_TONES.primary, fontSize: 9, fontWeight: 850 }}>
+                        {program.eliteTier}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <span style={{ flexShrink: 0, color: T.text.primary, fontSize: 15, fontWeight: 950, fontVariantNumeric: "tabular-nums" }}>{formatPoints(program.balance)} pts</span>
+              </span>
+              <span style={{ display: "block", width: "100%", boxSizing: "border-box", paddingLeft: 39, color: T.text.dim, fontSize: 11, lineHeight: 1.35, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {titleCaseProgramType(program.type)} · {estimateLabel} · <span style={{ color: riskColor }}>{riskLabel(program)}</span>
+              </span>
+            </button>
+            <AnimatedCollapse collapsed={!isExpanded} style={{ width: "100%" }} innerStyle={{ padding: "0 0 10px" }}>
+              <div id={`loyalty-program-actions-${program.id}`} data-loyalty-program-actions={program.id} style={{ width: "100%" }}>
+                {isQuickEditing ? (
+                  <div data-loyalty-quick-balance="true" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", gap: 8 }}>
+                    <input autoFocus aria-label={`New ${program.name} balance`} inputMode="decimal" value={quickBalance} onChange={(event) => setQuickBalance(event.target.value)} style={fieldStyle} />
+                    <Button size="small" onClick={() => saveQuickBalance(program)} aria-label={`Save ${program.name} balance`}>Save</Button>
+                    <Button size="small" variant="tertiary" onClick={() => setQuickEditId(null)}>Cancel</Button>
                   </div>
-                </div>
+                ) : (
+                  <div data-loyalty-program-action-grid="true" style={{ width: "100%", display: "grid", gridTemplateColumns: "minmax(0, 1.35fr) repeat(2, minmax(0, 1fr))", gap: 6 }}>
+                    <Button style={{ width: "100%", minWidth: 0, padding: "6px 5px", fontSize: 11.5 }} size="small" variant="tertiary" icon={<RefreshCw size={14} />} onClick={() => { setQuickEditId(program.id); setQuickBalance(String(program.balance)); }} aria-label={`Update ${program.name} balance`}>Update balance</Button>
+                    <Button style={{ width: "100%", minWidth: 0, padding: "6px 5px", fontSize: 11.5 }} size="small" variant="tertiary" icon={<Edit3 size={14} />} onClick={() => beginEdit(program)}>Details</Button>
+                    <Button style={{ width: "100%", minWidth: 0, padding: "6px 5px", fontSize: 11.5 }} size="small" variant="tertiary" icon={<Trash2 size={14} />} onClick={() => deleteProgram(program)}>Delete</Button>
+                  </div>
+                )}
               </div>
-              <div style={{ textAlign: "right" }}>
-                <div style={{ color: T.text.primary, fontSize: 15, fontWeight: 950 }}>{formatPoints(program.balance)} pts</div>
-                <div style={{ color: T.text.secondary, fontSize: 11, marginTop: 3 }}>
-                  {estimate.hasEstimate ? `Est. ${formatEstimate(estimate.value)} · ${estimate.centsPerPoint}¢/pt` : "Estimate unavailable"}
-                </div>
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, color: riskColor, fontSize: 11.5 }}>
-              <CalendarClock size={14} /> {riskLabel(program)}
-            </div>
-            {isQuickEditing ? (
-              <div data-loyalty-quick-balance="true" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", gap: 8 }}>
-                <input autoFocus aria-label={`New ${program.name} balance`} inputMode="decimal" value={quickBalance} onChange={(event) => setQuickBalance(event.target.value)} style={fieldStyle} />
-                <Button size="small" onClick={() => saveQuickBalance(program)} aria-label={`Save ${program.name} balance`}>Save</Button>
-                <Button size="small" variant="tertiary" onClick={() => setQuickEditId(null)}>Cancel</Button>
-              </div>
-            ) : (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Button size="small" variant="tertiary" icon={<RefreshCw size={14} />} onClick={() => { setQuickEditId(program.id); setQuickBalance(String(program.balance)); }} aria-label={`Update ${program.name} balance`}>Update balance</Button>
-                <Button size="small" variant="tertiary" icon={<Edit3 size={14} />} onClick={() => beginEdit(program)}>Details</Button>
-                <Button size="small" variant="tertiary" icon={<Trash2 size={14} />} onClick={() => deleteProgram(program)}>Delete</Button>
-              </div>
-            )}
+            </AnimatedCollapse>
           </div>
         );
       })}
@@ -428,17 +455,21 @@ export default function LoyaltyProgramsPanel({
             boxSizing: "border-box",
             overflow: "hidden",
             flex: "0 0 48px",
+            position: "relative",
           }}
         >
           <span
             aria-hidden="true"
             style={{
               display: "block",
+              position: "absolute",
+              left: 3,
+              top: "50%",
               width: 22,
               height: 22,
               borderRadius: "50%",
               background: T.text.inverse || T.text.primary,
-              transform: includeInNetWorth ? "translateX(20px)" : "translateX(0)",
+              transform: `${includeInNetWorth ? "translateX(20px) " : ""}translateY(-50%)`,
               transition: "transform .16s ease",
             }}
           />

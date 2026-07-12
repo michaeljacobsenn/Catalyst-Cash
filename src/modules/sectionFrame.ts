@@ -38,11 +38,11 @@ export function sectionIconTileStyle(color: string, size = 34): CSSProperties {
   };
 }
 
-export function sectionEyebrowStyle(): CSSProperties {
+export function sectionEyebrowStyle(tone?: string): CSSProperties {
   return {
     fontSize: 10,
     fontWeight: 850,
-    color: T.text.dim,
+    color: tone || T.text.dim,
   };
 }
 

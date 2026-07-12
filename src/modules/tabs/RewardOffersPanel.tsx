@@ -10,6 +10,7 @@ import DatePickerField from "../DatePickerField.js";
 import { trackFirstRewardOfferCreated, trackRewardOfferGateHit } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
 import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
+import { SECTION_TONES } from "../sectionFrame.js";
 import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
 import CatalogFreshnessPill, { getCatalogEntryFreshnessLabel, getCatalogFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
 import {
@@ -37,6 +38,7 @@ import { useToast } from "../Toast.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
+  rewardsIconTileStyle,
   rewardsListRowStyle,
   rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
@@ -450,16 +452,16 @@ export default function RewardOffersPanel({
       className="fade-in"
       data-rewards-open-section="activated-offers"
       data-rewards-panel-card="activated-offers"
-      style={{ ...rewardsOpenSectionStyle(T.status.green, { gap: 12 }), ...rewardsResponsivePanelStyle }}
+      style={{ ...rewardsOpenSectionStyle(SECTION_TONES.action, { gap: 12 }), ...rewardsResponsivePanelStyle }}
     >
       <div data-rewards-tracker-section-header="activated-offers" style={{ display: "grid", gap: 8, minWidth: 0 }}>
         <div style={rewardsResponsiveHeaderStyle}>
           <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span style={flatSectionIconStyle(T.status.green)}>
+            <span data-rewards-section-icon="activated-offers" style={rewardsIconTileStyle(SECTION_TONES.action, 34)}>
               <Target size={16} />
             </span>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
-              <div style={rewardsEyebrowStyle()}>
+              <div style={rewardsEyebrowStyle(SECTION_TONES.action)}>
                 Activated offers
               </div>
               <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.green}24`, background: `${T.status.green}10`, color: T.status.green, fontSize: 9.5, fontWeight: 900 }}>
@@ -1199,17 +1201,6 @@ const catalogBrowseNoteStyle = {
   paddingTop: 7,
   borderTop: `1px solid ${T.border.subtle}`,
 } as const;
-
-const flatSectionIconStyle = (color: string) => ({
-  width: 22,
-  height: 22,
-  color,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  marginTop: 1,
-} as const);
 
 const flatHeaderButtonStyle = {
   minHeight: 30,

@@ -13,6 +13,7 @@ export interface LoyaltyProgram {
   type: LoyaltyProgramType;
   balance: number;
   rewardCurrency: string | null;
+  logoUrl?: string | null;
   eliteTier: string | null;
   expirationMode: LoyaltyExpirationMode;
   expiresAt: string | null;
@@ -29,6 +30,7 @@ export interface LoyaltyProgramCatalogEntry {
   type: LoyaltyProgramType;
   currency: string | null;
   defaultCentsPerPoint: number | null;
+  logoUrl?: string | null;
 }
 
 export const LOYALTY_PROGRAMS_KEY = "loyalty-programs";
@@ -77,6 +79,17 @@ function cleanTimestamp(value: unknown) {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
+function cleanLogoUrl(value: unknown) {
+  const text = cleanText(value, 1000);
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function fallbackId(index: number, name: string) {
   const seed = `${name}-${index}`.toLowerCase();
   let hash = 0;
@@ -99,6 +112,7 @@ export function normalizeLoyaltyPrograms(value: unknown): LoyaltyProgram[] {
       type: cleanType(raw.type),
       balance: cleanPoints(raw.balance),
       rewardCurrency: cleanText(raw.rewardCurrency, 80),
+      logoUrl: cleanLogoUrl(raw.logoUrl),
       eliteTier: cleanText(raw.eliteTier, 120),
       expirationMode,
       expiresAt: expirationMode === "fixed" ? cleanDate(raw.expiresAt) : null,
