@@ -95,6 +95,7 @@ function reviewManualBankDuplicate(bankAccounts: BankAccount[], draft: { bank: s
 
 import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
+import { showBankConnectedConfirmation } from "../plaid/bankConnectedConfirmation.js";
 import { PortfolioContext,usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
@@ -147,7 +148,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   void _themeTick;
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const { current } = useAudit();
-  const { navState, clearNavState } = useNavigation();
+  const { navState, clearNavState, navTo } = useNavigation();
   const portfolioContext = usePortfolio();
   const isTest = current?.isTest;
 
@@ -460,17 +461,12 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
           const importedCount = duplicateReview.newCards.length + duplicateReview.newBankAccounts.length + newPlaidInvestments.length;
           const ambiguousDuplicateCount = duplicateReview.ambiguousCount;
           setPlaidImportNotice({ importedCount, ambiguousDuplicateCount });
-          const importMessage =
-            importedCount > 0
-              ? `${importedCount} account${importedCount === 1 ? "" : "s"} imported. Review names, APRs, fees, and due dates before your next audit.`
-              : "Institution connected. No new accounts were imported.";
-          window.toast?.success?.(importMessage, { duration: 5600 });
-          if (ambiguousDuplicateCount > 0) {
-            window.toast?.info?.(
-              `${ambiguousDuplicateCount} possible duplicate${ambiguousDuplicateCount === 1 ? "" : "s"} kept separate for review.`,
-              { duration: 6200 }
-            );
-          }
+          showBankConnectedConfirmation({
+            institution: connection.institutionName,
+            importedCount,
+            ambiguousDuplicateCount,
+            onReview: () => navTo("portfolio"),
+          });
         },
         err => {
           const repair = describePlaidLinkFailure(err);

@@ -55,6 +55,29 @@ describe("SubscriptionRow", () => {
     expect(container?.textContent).toContain("Apple stack");
   });
 
+  it("supports institution branding and a Vault-owned edit label", () => {
+    render(
+      <SubscriptionRow
+        merchantName="Chase Sapphire Preferred Annual Fee"
+        amount={95}
+        cadence="Yearly"
+        nextRenewalDate="Due date needed"
+        visualIdentifier="Chase"
+        visualKind="institution"
+        visualFallback="Chase"
+        overflowLabels={{ edit: "Edit Card in Vault" }}
+        onEdit={vi.fn()}
+      />
+    );
+
+    expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='chase']")).toBeTruthy();
+    const more = container?.querySelector('button[aria-label="Subscription options for Chase Sapphire Preferred Annual Fee"]');
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container?.textContent).toContain("Edit Card in Vault");
+  });
+
   it("makes merchant and amount the most prominent row text", () => {
     render(<SubscriptionRow merchantName="Apple Inc" amount={9.99} cadence="Monthly" nextRenewalDate="June 1" paymentMethod="Apple Card" onEdit={vi.fn()} />);
 

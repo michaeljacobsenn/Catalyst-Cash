@@ -228,7 +228,7 @@ export function buildGroupedRenewalItems(
     const exists = items.some((item) => isSameAnnualFeeSource(item, annualFee));
 
     if (!exists) {
-      items.push(toGroupedRenewalItem(annualFee, items.length, now));
+      items.push(toGroupedRenewalItem(annualFee, undefined, now));
     }
   }
 

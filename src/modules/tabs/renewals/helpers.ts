@@ -107,11 +107,11 @@ export function buildNewRenewal(form, chargedToLabel: string): Renewal {
   return next;
 }
 
-export function toGroupedRenewalItem(renewal: Renewal, originalIndex: number, now: string) {
+export function toGroupedRenewalItem(renewal: Renewal, originalIndex: number | undefined, now: string) {
   const nextDue = getProjectedRenewalNextDue(renewal, now);
   const item = {
     ...renewal,
-    originalIndex,
+    ...(originalIndex === undefined ? {} : { originalIndex }),
     isExpired: Boolean(
       normalizeRenewalIntervalUnit(renewal.intervalUnit) === "one-time" &&
         renewal.nextDue &&

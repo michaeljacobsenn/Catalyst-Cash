@@ -8,6 +8,8 @@ import { Plus,RefreshCw,Unplug } from "../icons";
 import { log } from "../logger.js";
 import { mapPlaidLinkFailure } from "../plaid/linkRepair.js";
 import { reviewPlaidDuplicateCandidates } from "../plaidDuplicateResolution.js";
+import { showBankConnectedConfirmation } from "../plaid/bankConnectedConfirmation.js";
+import { useNavigation } from "../contexts/NavigationContext.js";
 import TrustSummarySheet from "../trust/TrustSummarySheet.js";
 import {
   disconnectConnectionPortfolioRecords,
@@ -220,6 +222,7 @@ export default function PlaidSection({
   cardCatalog,
 }: PlaidSectionProps) {
   const spinningIconStyle = { animation: "spin .8s linear infinite", transformOrigin: "center" } as const;
+  const { navTo } = useNavigation();
   const [plaidConnections, setPlaidConnections] = useState<PlaidConnection[]>([]);
   const [isPlaidConnecting, setIsPlaidConnecting] = useState(false);
   const [reconnectingId, setReconnectingId] = useState<string | null>(null);
@@ -584,26 +587,12 @@ export default function PlaidSection({
         (duplicateReview.newNonCardDebts || []).length +
         importedPlaidInvestments;
       const ambiguousDuplicateCount = duplicateReview.ambiguousCount;
-      if (importedCount > 0) {
-        setTimeout(() => {
-          window.alert(
-            `${importedCount} account${importedCount !== 1 ? "s" : ""} imported!\n\n` +
-            'Plaid may assign generic names like "Credit Card" instead of the actual product name.\n\n' +
-            "Please go to the Accounts tab and tap the Edit button on each imported account to verify and update:\n" +
-            "• Card name (e.g. Sapphire Preferred)\n" +
-            "• APR\n" +
-            "• Annual fee & due date\n" +
-            "• Statement close & payment due days"
-          );
-        }, 500);
-      }
-      if (ambiguousDuplicateCount > 0) {
-        setTimeout(() => {
-          window.alert(
-            `${ambiguousDuplicateCount} imported account${ambiguousDuplicateCount !== 1 ? "s may" : " may"} overlap existing records, but the match was ambiguous.\n\nCatalyst kept them separate so nothing was merged automatically. Review them in Portfolio and keep or remove the duplicates you want.`
-          );
-        }, importedCount > 0 ? 900 : 500);
-      }
+      showBankConnectedConfirmation({
+        institution: connection.institutionName,
+        importedCount,
+        ambiguousDuplicateCount,
+        onReview: () => navTo("portfolio"),
+      });
     } catch (err) {
       void log.error("plaid", "Post-connect processing failed", err);
     }

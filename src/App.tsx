@@ -41,6 +41,7 @@
   import { useAudit } from "./modules/contexts/AuditContext.js";
   import type { AppTab } from "./modules/contexts/NavigationContext.js";
   import { useNavigation } from "./modules/contexts/NavigationContext.js";
+  import { showBankConnectedConfirmation } from "./modules/plaid/bankConnectedConfirmation.js";
   import { OverlayProvider } from "./modules/contexts/OverlayContext.js";
   import { usePortfolio } from "./modules/contexts/PortfolioContext.js";
   import { useSecurity } from "./modules/contexts/SecurityContext.js";
@@ -65,6 +66,7 @@
 // Payday reminder scheduling is handled in SettingsContext
 installGlobalHandlers();
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
+const BankConnectedPopup = lazy(() => import("./modules/dashboard/BankConnectedPopup.js"));
 const loadNotificationPrePrompt = () => import("./modules/tabs/NotificationPrePrompt.js");
 const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
 const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
@@ -393,12 +395,15 @@ function CatalystCashShell() {
               void log.warn("plaid", "Post-link balance sync skipped", { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
             }
 
-            window.toast?.success?.("Bank linked successfully!");
-            if (duplicateReview.ambiguousCount > 0) {
-              window.toast?.info?.(
-                `${duplicateReview.ambiguousCount} possible duplicate account${duplicateReview.ambiguousCount === 1 ? "" : "s"} were kept separate for review in Portfolio.`
-              );
-            }
+            showBankConnectedConfirmation({
+              institution: connection.institutionName,
+              importedCount:
+                duplicateReview.newCards.length +
+                duplicateReview.newBankAccounts.length +
+                newPlaidInvestments.length,
+              ambiguousDuplicateCount: duplicateReview.ambiguousCount,
+              onReview: () => navTo("portfolio"),
+            });
           } catch (err) {
             const failure = normalizeAppError(err, { context: "plaid" });
             log.error("plaid", "Post-link processing failed", { error: failure.rawMessage, kind: failure.kind });
@@ -1137,6 +1142,7 @@ function CatalystCashShell() {
             inputFormDb={inputFormDb}
             themeTick={themeTick}
           />
+          <BankConnectedPopup />
         </Suspense>
       </OverlayProvider>
 

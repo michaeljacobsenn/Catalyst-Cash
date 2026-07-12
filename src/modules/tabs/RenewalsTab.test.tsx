@@ -14,12 +14,15 @@ const settingsFinancialConfig = {
   payFrequency: "monthly",
   customValuations: {},
 };
-const demoCards = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
+const demoCards: any[] = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
 const demoBankAccounts = [];
 const renewalTelemetryMock = vi.hoisted(() => ({
   restored: vi.fn(),
   paused: vi.fn(),
   trialFlag: vi.fn(),
+}));
+const navigationMock = vi.hoisted(() => ({
+  navTo: vi.fn(),
 }));
 
 const subscriptionHookMock = vi.hoisted(() => ({
@@ -157,7 +160,7 @@ vi.mock("../contexts/PortfolioContext.js", () => ({
 }));
 
 vi.mock("../contexts/NavigationContext.js", () => ({
-  useNavigation: () => ({ navTo: vi.fn() }),
+  useNavigation: () => navigationMock,
 }));
 
 vi.mock("../contexts/SettingsContext.js", () => ({
@@ -209,6 +212,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-07-09T20:00:00Z"));
   window.localStorage.clear();
+  demoCards.splice(0, demoCards.length, { id: "prime", name: "Prime Visa", issuer: "Chase" });
   auditSavingsSignals = {
     priceHikes: [
       {
@@ -303,6 +307,7 @@ beforeEach(() => {
   renewalTelemetryMock.restored.mockClear();
   renewalTelemetryMock.paused.mockClear();
   renewalTelemetryMock.trialFlag.mockClear();
+  navigationMock.navTo.mockClear();
   window.confirm = vi.fn(() => true);
   window.open = vi.fn();
 });
@@ -360,8 +365,31 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     expect(container?.textContent).toContain("$32.98/mo");
-    expect(container?.textContent).toContain("across 3 subscriptions");
+    expect(container?.textContent).toContain("across 3 recurring expenses");
     expect(container?.textContent).toContain("Add Bills");
+  });
+
+  it("projects Vault annual fees with the current card name, institution mark, and Vault-owned editing", async () => {
+    demoCards.splice(0, demoCards.length, {
+      id: "sapphire",
+      name: "Chase Sapphire Preferred",
+      institution: "Chase",
+      issuer: "Chase",
+      annualFee: 95,
+    });
+
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("Chase Sapphire Preferred Annual Fee");
+    expect(container?.textContent).toContain("Due date needed");
+    expect(container?.querySelector("[data-brand-kind='institution'][data-brand-identifier='chase']")).toBeTruthy();
+
+    clickSubscriptionOptions("Chase Sapphire Preferred Annual Fee");
+    clickMenuItem("Edit Card in Vault");
+    expect(navigationMock.navTo).toHaveBeenCalledWith("portfolio", {
+      portfolioView: "vault",
+      setupHighlight: "portfolio-vault",
+    });
   });
 
   it("opens spend detail and routes the missing-start prompt to the schedule editor", async () => {
@@ -713,7 +741,7 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     expect(container?.textContent).toContain("$32.98/mo");
-    expect(container?.textContent).toContain("across 3 subscriptions");
+    expect(container?.textContent).toContain("across 3 recurring expenses");
     expect(container?.textContent).not.toContain("$44.97/mo");
     const spotifyRow = Array.from(container?.querySelectorAll("[data-variant='flat']") || []).find((node) => node.textContent?.includes("Spotify")) as HTMLElement | undefined;
     expect(spotifyRow?.parentElement?.style.opacity).toBe("0.72");
@@ -1033,7 +1061,7 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).not.toContain("Add Bills");
     expect(container?.textContent).not.toContain("Show Best Cards");
     expect(container?.textContent).not.toContain("$0.00/mo");
-    expect(container?.textContent).not.toContain("across 0 subscriptions");
+    expect(container?.textContent).not.toContain("across 0 recurring expenses");
     expect(container?.querySelector("[data-empty-state-variant='firstUse']")).toBeTruthy();
     expect(container?.textContent).toContain("Track Every Dollar");
     expect(container?.textContent).toContain("Add an Expense");
