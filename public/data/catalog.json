@@ -9136,6 +9136,17 @@
       "source": "https://media.chase.com/news/air-canada-chase-aeroplan-credit-card",
       "sourcedAt": "2026-07-09"
     },
+    "Air France KLM Visa Signature Credit Card": {
+      "slug": "air-france-klm-visa-signature-credit-card",
+      "path": "/img/card-art/air-france-klm-visa-signature-credit-card.ac9b1b5dc02f.webp",
+      "retinaPath": "/img/card-art/air-france-klm-visa-signature-credit-card.0f437be22b96@2x.webp",
+      "bundled": false,
+      "aspect": 1.592,
+      "orientation": "landscape",
+      "accent": "#41454F",
+      "source": "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+      "sourcedAt": "2026-07-11"
+    },
     "Alaska Airlines Visa Business card": {
       "slug": "alaska-airlines-visa-business-card",
       "path": "/img/card-art/alaska-airlines-visa-business-card.422320d1db95.webp",
@@ -9301,6 +9312,17 @@
       "source": "https://about.att.com/blogs/2026/att-points-plus-card.html",
       "sourcedAt": "2026-07-09"
     },
+    "Atmos Rewards Summit Visa Infinite Credit Card": {
+      "slug": "atmos-rewards-summit-visa-infinite-credit-card",
+      "path": "/img/card-art/atmos-rewards-summit-visa-infinite-credit-card.b27b96d12bdf.webp",
+      "retinaPath": "/img/card-art/atmos-rewards-summit-visa-infinite-credit-card.02d8584f77a1@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#252627",
+      "source": "https://news.alaskaair.com/images-videos/atmos-rewards-press-kit/",
+      "sourcedAt": "2026-07-11"
+    },
     "Bank of America Customized Cash Rewards credit card": {
       "slug": "bank-of-america-customized-cash-rewards-credit-card",
       "path": "/img/card-art/bank-of-america-customized-cash-rewards-credit-card.52e2e713f9d6.webp",
@@ -9322,6 +9344,39 @@
       "accent": "#3C3D3E",
       "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-credit-card/",
       "sourcedAt": "2026-07-08"
+    },
+    "Bank of America Unlimited Cash Rewards credit card": {
+      "slug": "bank-of-america-unlimited-cash-rewards-credit-card",
+      "path": "/img/card-art/bank-of-america-unlimited-cash-rewards-credit-card.1f80931be908.webp",
+      "retinaPath": "/img/card-art/bank-of-america-unlimited-cash-rewards-credit-card.a4bf39f7992a@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#9F9FA2",
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourcedAt": "2026-07-11"
+    },
+    "BECU Cash Back Credit Card": {
+      "slug": "becu-cash-back-credit-card",
+      "path": "/img/card-art/becu-cash-back-credit-card.c79ae23755f2.webp",
+      "retinaPath": "/img/card-art/becu-cash-back-credit-card.d132cb7c7d9a@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#157682",
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourcedAt": "2026-07-11"
+    },
+    "BECU Low Rate Credit Card": {
+      "slug": "becu-low-rate-credit-card",
+      "path": "/img/card-art/becu-low-rate-credit-card.7e0ec6aedda3.webp",
+      "retinaPath": "/img/card-art/becu-low-rate-credit-card.d838d5809db7@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#464748",
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourcedAt": "2026-07-11"
     },
     "Bilt World Elite Mastercard": {
       "slug": "bilt-world-elite-mastercard",
@@ -9410,6 +9465,17 @@
       "accent": "#918D8E",
       "source": "https://www.bankofamerica.com/smallbusiness/credit-cards/products/unlimited-cash-rewards-business-credit-card/",
       "sourcedAt": "2026-07-10"
+    },
+    "Capital One Spark Classic for Business": {
+      "slug": "capital-one-spark-classic-for-business",
+      "path": "/img/card-art/capital-one-spark-classic-for-business.03c94e27705a.webp",
+      "retinaPath": "/img/card-art/capital-one-spark-classic-for-business.949a702197f9@2x.webp",
+      "bundled": false,
+      "aspect": 1.589,
+      "orientation": "landscape",
+      "accent": "#B48F63",
+      "source": "https://www.capitalone.com/small-business/credit-cards/no-annual-fee/",
+      "sourcedAt": "2026-07-11"
     },
     "Carnival World Mastercard": {
       "slug": "carnival-world-mastercard",
@@ -9839,6 +9905,28 @@
       "accent": "#CACCCB",
       "source": "https://creditcards.chase.com/cash-back-credit-cards/doordash",
       "sourcedAt": "2026-07-09"
+    },
+    "Emirates Skywards Premium World Elite Mastercard": {
+      "slug": "emirates-skywards-premium-world-elite-mastercard",
+      "path": "/img/card-art/emirates-skywards-premium-world-elite-mastercard.816d6a77f372.webp",
+      "retinaPath": "/img/card-art/emirates-skywards-premium-world-elite-mastercard.0927dadc0c41@2x.webp",
+      "bundled": false,
+      "aspect": 1.584,
+      "orientation": "landscape",
+      "accent": "#B49B88",
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "sourcedAt": "2026-07-11"
+    },
+    "Emirates Skywards Rewards World Elite Mastercard": {
+      "slug": "emirates-skywards-rewards-world-elite-mastercard",
+      "path": "/img/card-art/emirates-skywards-rewards-world-elite-mastercard.4b21090f32a4.webp",
+      "retinaPath": "/img/card-art/emirates-skywards-rewards-world-elite-mastercard.69bb213ea0bc@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#9D8A8B",
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "sourcedAt": "2026-07-11"
     },
     "Evergreen by FNBO Business Credit Card": {
       "slug": "evergreen-by-fnbo-business-credit-card",
@@ -10313,6 +10401,17 @@
       "source": "https://www.expedia.com/one-key-cards",
       "sourcedAt": "2026-07-09"
     },
+    "OnePay CashRewards World Mastercard": {
+      "slug": "onepay-cashrewards-world-mastercard",
+      "path": "/img/card-art/onepay-cashrewards-world-mastercard.7d3f47aacd51.webp",
+      "retinaPath": "/img/card-art/onepay-cashrewards-world-mastercard.7fb6f995182a@2x.webp",
+      "bundled": false,
+      "aspect": 1.586,
+      "orientation": "landscape",
+      "accent": "#254261",
+      "source": "https://www.onepay.com/credit-card",
+      "sourcedAt": "2026-07-11"
+    },
     "PenFed Platinum Rewards Visa Signature": {
       "slug": "penfed-platinum-rewards-visa-signature",
       "path": "/img/card-art/penfed-platinum-rewards-visa-signature.c80519692a1f.webp",
@@ -10709,6 +10808,17 @@
       "source": "https://www.usbank.com/credit-cards/altitude-connect-visa-signature-credit-card.html",
       "sourcedAt": "2026-07-09"
     },
+    "U.S. Bank Altitude Go Secured Card": {
+      "slug": "us-bank-altitude-go-secured-card",
+      "path": "/img/card-art/us-bank-altitude-go-secured-card.bb7024086099.webp",
+      "retinaPath": "/img/card-art/us-bank-altitude-go-secured-card.0f662ad4cfd3@2x.webp",
+      "bundled": false,
+      "aspect": 0.629,
+      "orientation": "portrait",
+      "accent": "#ED4B65",
+      "source": "https://www.usbank.com/credit-cards/altitude-go-secured-visa-credit-card.html",
+      "sourcedAt": "2026-07-11"
+    },
     "U.S. Bank Altitude Go Visa Signature Card": {
       "slug": "us-bank-altitude-go-visa-signature-card",
       "path": "/img/card-art/us-bank-altitude-go-visa-signature-card.cd37858bf95e.webp",
@@ -11060,17 +11170,6 @@
       "accent": "#D0D0D0",
       "source": "https://x1creditcard.com/",
       "sourcedAt": "2026-07-10"
-    },
-    "U.S. Bank Altitude Reserve Visa Infinite Card": {
-      "slug": "us-bank-altitude-reserve-visa-infinite-card",
-      "path": "/img/card-art/us-bank-altitude-reserve-visa-infinite-card.ecfad4875071.webp",
-      "retinaPath": "/img/card-art/us-bank-altitude-reserve-visa-infinite-card.ecfad4875071@2x.webp",
-      "bundled": false,
-      "aspect": 0.629,
-      "orientation": "portrait",
-      "accent": "#76777B",
-      "source": "https://rewards.usbank.com/benefits/card/AltitudeReserveBenefits",
-      "sourcedAt": "2026-07-09"
     }
   }
 }

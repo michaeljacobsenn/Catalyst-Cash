@@ -1404,6 +1404,15 @@
       "sourceNote": "Offeroptimist mirror of the clean current red issuer face at 500x315. Bank of America's current application art still adds a promotional NEW OFFER ribbon; the issuer's clean base asset remains below the 480px floor.",
       "sourcedAt": "2026-07-10"
     },
+    "Bank of America Unlimited Cash Rewards credit card": {
+      "slug": "bank-of-america-unlimited-cash-rewards-credit-card",
+      "raw": "assets/card-art-raw/bank-of-america-unlimited-cash-rewards-credit-card.jpg",
+      "bundled": false,
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourceImage": "https://www.privatebank.bankofamerica.com/content/dam/ML/solutions/redesign/credit-cards/bofa_cshsigcm_v_sky.jpg",
+      "sourceNote": "Official Bank of America product-page asset for the current flat silver Unlimited Cash Rewards Visa Signature face. The consumer product page serves the same face only at 250x157; this issuer-owned product page provides the unbadged 500x315 original.",
+      "sourcedAt": "2026-07-11"
+    },
     "Brex Card": {
       "slug": "brex-card",
       "raw": "assets/card-art-raw/brex-card.png",
@@ -1448,6 +1457,87 @@
       "sourceImage": "https://offeroptimist.com/images/synchrony/verizon-visa.png",
       "sourceNote": "Offeroptimist mirror of the clean current 505x317 black face, visually verified against Verizon's live card tile.",
       "sourcedAt": "2026-07-10"
+    },
+    "Capital One Spark Classic for Business": {
+      "slug": "capital-one-spark-classic-for-business",
+      "raw": "assets/card-art-raw/capital-one-spark-classic-for-business.png",
+      "bundled": false,
+      "source": "https://www.capitalone.com/small-business/credit-cards/no-annual-fee/",
+      "sourceImage": "https://ecm.capitalone.com/WCM/card/products/classic_new_2021_optimized.png",
+      "sourceNote": "Official Capital One product-page asset for the current flat Spark Classic business face.",
+      "sourcedAt": "2026-07-11"
+    },
+    "U.S. Bank Altitude Go Secured Card": {
+      "slug": "us-bank-altitude-go-secured-card",
+      "raw": "assets/card-art-raw/us-bank-altitude-go-secured-card.png",
+      "bundled": false,
+      "source": "https://www.usbank.com/credit-cards/altitude-go-secured-visa-credit-card.html",
+      "sourceImage": "https://www.usbank.com/content/dam/usbank/en/images/illustrations/card-art/credit-cards/altitude-go-secured-credit-card.png",
+      "sourceNote": "Official U.S. Bank product-page asset. The portrait orientation is the genuine current Altitude Go Secured card design.",
+      "sourcedAt": "2026-07-11"
+    },
+    "BECU Cash Back Credit Card": {
+      "slug": "becu-cash-back-credit-card",
+      "raw": "assets/card-art-raw/becu-cash-back-credit-card.png",
+      "bundled": false,
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourceImage": "https://www.becu.org/-/media/Images/image-component/everyday-banking/credit-card/Image_Everyday-Banking_Credit-Card_Cash-Back.png?rev=3e8ac9c741414370bf45912ac8965deb",
+      "sourceNote": "Official BECU product-page asset for the current flat teal Cash Back Visa face.",
+      "sourcedAt": "2026-07-11"
+    },
+    "BECU Low Rate Credit Card": {
+      "slug": "becu-low-rate-credit-card",
+      "raw": "assets/card-art-raw/becu-low-rate-credit-card.png",
+      "bundled": false,
+      "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
+      "sourceImage": "https://www.becu.org/-/media/Images/image-component/everyday-banking/credit-card/Image_Everyday-Banking_Credit-Card_Credit-Card.png?rev=de06acdc6cf242abb4051f3f73784639",
+      "sourceNote": "Official BECU product-page asset for the current flat black and gray Low Rate Visa face.",
+      "sourcedAt": "2026-07-11"
+    },
+    "Air France KLM Visa Signature Credit Card": {
+      "slug": "air-france-klm-visa-signature-credit-card",
+      "raw": "assets/card-art-raw/air-france-klm-visa-signature-credit-card.webp",
+      "bundled": false,
+      "source": "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+      "sourceImage": "https://offeroptimist.com/images/bankofamerica/air-france-klm.webp",
+      "sourceNote": "Offeroptimist mirror of the clean current 500x316 face, verified against Bank of America's live issuer product page. The catalog's older air-france-klm-credit-card URL now returns 404; the issuer's current canonical path is recorded here.",
+      "sourcedAt": "2026-07-11"
+    },
+    "Atmos Rewards Summit Visa Infinite Credit Card": {
+      "slug": "atmos-rewards-summit-visa-infinite-credit-card",
+      "raw": "assets/card-art-raw/atmos-rewards-summit-visa-infinite-credit-card.png",
+      "bundled": false,
+      "source": "https://news.alaskaair.com/images-videos/atmos-rewards-press-kit/",
+      "sourceImage": "https://news.alaskaair.com/wp-content/uploads/2025/08/AS-Atmos-Summit-Card.png",
+      "sourceNote": "Official Alaska Airlines partner press-kit export of the current flat Atmos Rewards Summit Visa Infinite face.",
+      "sourcedAt": "2026-07-11"
+    },
+    "Emirates Skywards Premium World Elite Mastercard": {
+      "slug": "emirates-skywards-premium-world-elite-mastercard",
+      "raw": "assets/card-art-raw/emirates-skywards-premium-world-elite-mastercard.png",
+      "bundled": false,
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "sourceImage": "https://c.ekstatic.net/ecl/skywards/partners/emirates-skywards-premium-mastercard-c768x480.png?h=vHbKWDp41tQnRBjweoZUaw",
+      "sourceNote": "Official Emirates partner-page asset for the current flat gold Premium World Elite Mastercard face.",
+      "sourcedAt": "2026-07-11"
+    },
+    "Emirates Skywards Rewards World Elite Mastercard": {
+      "slug": "emirates-skywards-rewards-world-elite-mastercard",
+      "raw": "assets/card-art-raw/emirates-skywards-rewards-world-elite-mastercard.png",
+      "bundled": false,
+      "source": "https://www.emirates.com/us/english/skywards/partners/barclays/",
+      "sourceImage": "https://c.ekstatic.net/ecl/skywards/partners/emirates-skywards-rewards-mastercard-c768x480.png?h=T7ntp3tEGAnDPpl5bIP5vw",
+      "sourceNote": "Official Emirates partner-page asset for the current flat silver Rewards World Elite Mastercard face.",
+      "sourcedAt": "2026-07-11"
+    },
+    "OnePay CashRewards World Mastercard": {
+      "slug": "onepay-cashrewards-world-mastercard",
+      "raw": "assets/card-art-raw/onepay-cashrewards-world-mastercard.png",
+      "bundled": false,
+      "source": "https://www.onepay.com/credit-card",
+      "sourceImage": "https://offeroptimist.com/images/synchrony/walmart-onepay-cashrewards.png",
+      "sourceNote": "Offeroptimist clean 1010x637 export of the current flat OnePay CashRewards face, visually verified against OnePay's live issuer page. The official page publishes the same face only inside shadowed promotional scenes.",
+      "sourcedAt": "2026-07-11"
     }
   },
   "priorityTodo": [
@@ -1477,7 +1567,6 @@
     "Wells Fargo Autograph Card",
     "Bilt World Elite Mastercard",
     "Apple Card",
-    "U.S. Bank Cash+ Visa Signature Card",
-    "U.S. Bank Altitude Reserve Visa Infinite Card"
+    "U.S. Bank Cash+ Visa Signature Card"
   ]
 }
