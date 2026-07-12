@@ -9,6 +9,7 @@ const { fetchJsonMock, refreshCustomerInfoMock, trackFunnelMock, trackRepeatable
 }));
 
 vi.mock("../api.js", () => ({ fetchJson: fetchJsonMock }));
+vi.mock("../winbackNotifications.js", () => ({ scheduleTrialExpiryWinback: vi.fn(async () => true) }));
 vi.mock("./revenueCatCustomerInfo.js", () => ({ refreshRevenueCatCustomerInfo: refreshCustomerInfoMock }));
 vi.mock("../funnelAnalytics.js", () => ({
   trackFunnel: trackFunnelMock,
@@ -22,10 +23,16 @@ vi.mock("../utils.js", () => ({
 }));
 
 import {
+  TRIAL_DEFERRED_KEY,
   TRIAL_LIFECYCLE_KEY,
+  deferTrialOffer,
+  getOptimisticTrialOfferEligibility,
   getTrialPeriodProof,
   getTrialStateFromCustomerInfo,
+  isDefinitiveTrialIneligibility,
+  markTrialExpiryPromptShown,
   startTrial,
+  syncTrialLifecycle,
   trackTrialOfferSeen,
 } from "./trial.js";
 
@@ -88,6 +95,48 @@ describe("RevenueCat promotional trial state", () => {
     }), NOW).status).toBe("paid_pro");
   });
 
+  it("shows the offer from client state when the status service is unavailable", async () => {
+    refreshCustomerInfoMock.mockRejectedValue(new Error("offline"));
+
+    await expect(getOptimisticTrialOfferEligibility()).resolves.toMatchObject({
+      eligible: true,
+      state: { status: "never" },
+      lifecycle: null,
+    });
+
+    store.set(TRIAL_LIFECYCLE_KEY, {
+      startedAt: "2026-07-01T00:00:00.000Z",
+      expiresAt: "2026-07-08T00:00:00.000Z",
+      startProof: { totalFoundCents: 0, missedRewardsCents: 0, renewalSavingsCents: 0, auditCount: 0 },
+    });
+    await expect(getOptimisticTrialOfferEligibility()).resolves.toMatchObject({ eligible: false });
+  });
+
+  it("only treats authoritative history denials as definitive", () => {
+    expect(isDefinitiveTrialIneligibility({ eligible: false, reason: "already_claimed" })).toBe(true);
+    expect(isDefinitiveTrialIneligibility({ eligible: false, reason: "existing_pro_history" })).toBe(true);
+    expect(isDefinitiveTrialIneligibility({ eligible: false, reason: "service_unavailable" })).toBe(false);
+  });
+
+  it("persists and tracks a deferred onboarding offer", async () => {
+    await deferTrialOffer("onboarding");
+    expect(store.get(TRIAL_DEFERRED_KEY)).toMatchObject({ source: "onboarding", deferredAt: expect.any(String) });
+    expect(trackRepeatableMock).toHaveBeenCalledWith("trial_offer_deferred", { source: "onboarding" });
+  });
+
+  it("marks the expiry prompt once and never claims it again", async () => {
+    store.set(TRIAL_LIFECYCLE_KEY, {
+      startedAt: "2026-07-01T00:00:00.000Z",
+      expiresAt: "2026-07-08T00:00:00.000Z",
+      expiredAt: "2026-07-08T00:01:00.000Z",
+      startProof: { totalFoundCents: 0, missedRewardsCents: 0, renewalSavingsCents: 0, auditCount: 0 },
+    });
+
+    await expect(markTrialExpiryPromptShown()).resolves.toBe(true);
+    expect(store.get(TRIAL_LIFECYCLE_KEY)).toMatchObject({ expiryPromptShownAt: expect.any(String) });
+    await expect(markTrialExpiryPromptShown()).resolves.toBe(false);
+  });
+
   it("starts through the worker, refreshes RevenueCat, and records proof without a purchase API", async () => {
     store.set("audit-history", [{ id: 1 }, { id: 2 }]);
     fetchJsonMock.mockResolvedValue({ started: true, trialEndsAt: "2026-07-16T12:00:00.000Z" });
@@ -108,6 +157,30 @@ describe("RevenueCat promotional trial state", () => {
       startProof: { totalFoundCents: 1200, missedRewardsCents: 400, renewalSavingsCents: 300, auditCount: 2 },
     });
     expect(trackFunnelMock).toHaveBeenCalledWith("trial_started", { source: "settings" });
+  });
+
+  it("serializes overlapping expiry syncs so milestones fire once", async () => {
+    store.set(TRIAL_LIFECYCLE_KEY, {
+      startedAt: "2026-07-01T00:00:00.000Z",
+      expiresAt: "2026-07-08T00:00:00.000Z",
+      startProof: { totalFoundCents: 0, missedRewardsCents: 0, renewalSavingsCents: 0, auditCount: 0 },
+    });
+    const expired = customerInfo({
+      store: "PROMOTIONAL",
+      expirationDate: "2026-07-08T00:00:00.000Z",
+    }, false);
+
+    await Promise.all([
+      syncTrialLifecycle(expired),
+      syncTrialLifecycle(expired),
+    ]);
+
+    expect(trackFunnelMock).toHaveBeenCalledTimes(1);
+    expect(trackFunnelMock).toHaveBeenCalledWith("trial_expired", { source: "revenuecat_refresh" });
+    expect(store.get(TRIAL_LIFECYCLE_KEY)).toMatchObject({
+      expiredAt: expect.any(String),
+      winbackScheduledAt: expect.any(String),
+    });
   });
 
   it("builds expiry proof from trial-period deltas only", async () => {

@@ -28,20 +28,21 @@ import { db } from "../utils.js";
 import { scheduleWinbackNotifications } from "../winbackNotifications.js";
 import {
   LazyPageCards, LazyPageDebts, LazyPageDone, LazyPageImport, LazyPageIntent, LazyPagePass1, LazyPagePass2,
-  LazyPagePass3, LazyPagePlanPreview, LazyPageProfile, LazyPageSafety, LazyPageSubscriptions, LazyPageWealth,
+  LazyPagePass3, LazyPagePlanPreview, LazyPageProfile, LazyPageSafety, LazyPageSubscriptions, LazyPageTrialOffer, LazyPageWealth,
 } from "./setupWizard/lazyPages.js";
 import { PageWelcome } from "./setupWizard/PageWelcome.js";
 import { buildWizardFlow, clampWizardStep, findWizardPageIndex, getWizardModules } from "./setupWizard/flow.js";
 import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/primitives.js";
+import { useOptimisticTrialOfferVisibility } from "./setupWizard/useOptimisticTrialOfferVisibility.js";
 import {
   buildPersonalRuleSeed,
   buildPreviewFinancialConfig,
+  buildWizardSavePayload,
   createInitialAiState,
   createInitialIncomeState,
   createInitialSecurityState,
   createInitialSpendingState,
   parseSetupWizardDraft,
-  parseMoneyInput,
   type NavigationContextValue,
   type SecurityContextValue,
   type SetupWizardAiState,
@@ -93,6 +94,8 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [step, setStep] = useState<number>(0);
   const [fastTrack, setFastTrack] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
+  const trialEligible = useOptimisticTrialOfferVisibility(shouldShowGating());
+  const [trialDeferred, setTrialDeferred] = useState<boolean>(false);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [renewals, setRenewals] = useState<Renewal[]>([]);
@@ -104,7 +107,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [creditUtilization, setCreditUtilization] = useState<string>("");
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
   const entryMode = fastTrack ? "quick" : "full";
-  const flow = useMemo(() => buildWizardFlow(profile, entryMode), [entryMode, profile]);
+  const flow = useMemo(() => buildWizardFlow(profile, entryMode, { trialEligible }), [entryMode, profile, trialEligible]);
   const totalSteps = flow.length;
   const prefersReducedMotion =
     typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -345,7 +348,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   ): void => {
     const nextProfile = overrides.profile ?? profile;
     const nextFastTrack = overrides.fastTrack ?? fastTrack;
-    const nextFlow = buildWizardFlow(nextProfile, nextFastTrack ? "quick" : "full");
+    const nextFlow = buildWizardFlow(nextProfile, nextFastTrack ? "quick" : "full", { trialEligible });
     const boundedStep = clampWizardStep(nextFlow, nextStep);
     persistSetupDraft({ step: boundedStep, ...overrides });
     setStep(boundedStep);
@@ -355,7 +358,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const skip = (): void => next();
   const updateProfile = (nextProfile: OnboardingProfile): void => {
     setProfile(nextProfile);
-    persistSetupDraft({ profile: nextProfile, step: clampWizardStep(buildWizardFlow(nextProfile, entryMode), step) });
+    persistSetupDraft({ profile: nextProfile, step: clampWizardStep(buildWizardFlow(nextProfile, entryMode, { trialEligible }), step) });
   };
   const startFast = (): void => {
     const nextIncome = {
@@ -363,7 +366,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       incomeType: income.incomeType || "salary",
       paycheckDepositAccount: income.paycheckDepositAccount || "checking",
     };
-    const quickFlow = buildWizardFlow(profile, "quick");
+    const quickFlow = buildWizardFlow(profile, "quick", { trialEligible });
     const intentStep = findWizardPageIndex(quickFlow, "intent");
     setIncome(nextIncome);
     setFastTrack(true);
@@ -412,52 +415,10 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     setSaving(true);
     try {
       const existing = ((await db.get("financial-config")) || {}) as Partial<CatalystCashConfig> & Record<string, unknown>;
-      const payload: Partial<CatalystCashConfig> = {
-        preferredName: String(income.preferredName || existing.preferredName || "").trim(),
-        payFrequency: income.payFrequency,
-        payday: income.payday,
-        incomeType: income.incomeType || "salary",
-        hourlyRateNet: parseMoneyInput(income.hourlyRateNet, existing.hourlyRateNet),
-        typicalHours: parseMoneyInput(income.typicalHours, existing.typicalHours),
-        averagePaycheck: parseMoneyInput(income.averagePaycheck, existing.averagePaycheck),
-        commissionBasePaycheck: parseMoneyInput(income.commissionBasePaycheck, existing.commissionBasePaycheck),
-        paycheckStandard: parseMoneyInput(income.paycheckStandard, existing.paycheckStandard),
-        paycheckFirstOfMonth: parseMoneyInput(income.paycheckFirstOfMonth, existing.paycheckFirstOfMonth),
-        differentPaycheckOrdinal: parseInt(income.differentPaycheckOrdinal, 10) || Number(existing.differentPaycheckOrdinal) || 1,
-        paycheckDepositAccount: income.paycheckDepositAccount || existing.paycheckDepositAccount || "checking",
-        isContractor: income.isContractor,
-        taxBracketPercent: parseMoneyInput(income.taxBracketPercent, existing.taxBracketPercent),
-        currencyCode: income.currencyCode || existing.currencyCode || "USD",
-        stateCode: income.stateCode || existing.stateCode || "",
-        birthYear: income.birthYear ? Number(income.birthYear) : (existing.birthYear ?? null),
-        dependents: parseInt(income.dependents || "", 10) || 0,
-        filingStatus: income.filingStatus || existing.filingStatus || "single",
-        housingType: income.housingType || existing.housingType || "",
-        monthlyRent: parseMoneyInput(income.monthlyRent, existing.monthlyRent),
-        mortgagePayment: parseMoneyInput(income.mortgagePayment, existing.mortgagePayment),
-        ...((profile ?? existing.onboardingProfile) ? { onboardingProfile: profile ?? existing.onboardingProfile } : {}),
-        nonCardDebts,
-        savingsGoals: savingsGoal ? [savingsGoal, ...((existing.savingsGoals as SavingsGoal[] | undefined) || []).slice(1)] : ((existing.savingsGoals as SavingsGoal[] | undefined) || []),
-        incomeSources,
-        bigTicketItems,
-        creditScore: creditScore ? parseInt(creditScore, 10) || null : (existing.creditScore as number | null | undefined) ?? null,
-        creditScoreDate: creditScore ? new Date().toISOString().slice(0, 10) : String(existing.creditScoreDate || ""),
-        creditUtilization: creditUtilization ? parseMoneyInput(creditUtilization, existing.creditUtilization) : (existing.creditUtilization as number | null | undefined) ?? null,
-        weeklySpendAllowance: parseMoneyInput(spending.weeklySpendAllowance, existing.weeklySpendAllowance),
-        emergencyFloor: parseMoneyInput(spending.emergencyFloor, existing.emergencyFloor),
-        checkingBuffer: parseMoneyInput(spending.checkingBuffer, existing.checkingBuffer),
-        greenStatusTarget: parseMoneyInput(spending.greenStatusTarget, existing.greenStatusTarget),
-        emergencyReserveTarget: parseMoneyInput(spending.emergencyReserveTarget, existing.emergencyReserveTarget),
-        defaultAPR: parseMoneyInput(spending.defaultAPR, existing.defaultAPR || 24.99),
-        trackRothContributions: spending.trackRothContributions,
-        rothAnnualLimit: parseMoneyInput(spending.rothAnnualLimit, existing.rothAnnualLimit),
-        track401k: spending.track401k,
-        k401AnnualLimit: parseMoneyInput(spending.k401AnnualLimit, existing.k401AnnualLimit),
-        k401EmployerMatchPct: parseMoneyInput(spending.k401EmployerMatchPct, existing.k401EmployerMatchPct),
-        k401EmployerMatchLimit: parseMoneyInput(spending.k401EmployerMatchLimit, existing.k401EmployerMatchLimit),
-        trackHSA: spending.trackHSA,
-        trackCrypto: spending.trackCrypto !== false,
-      };
+      const payload = buildWizardSavePayload(
+        { income, spending, nonCardDebts, savingsGoal, incomeSources, bigTicketItems, creditScore, creditUtilization, profile },
+        existing
+      );
       const merged = sanitizeManualInvestmentHoldings({ ...existing, ...payload, _fromSetupWizard: true }) as CatalystCashConfig;
       await db.set("financial-config", merged);
       await db.set(PLAN_BASELINE_KEY, createPlanBaseline({ profile: merged.onboardingProfile, financialConfig: merged, cards, renewals }));
@@ -789,7 +750,26 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                     isPro={hasPremiumAiAccess}
                   />
                 )}
-                {pageId === "done" && <LazyPageDone onFinish={handleFinish} profile={profile} />}
+                {pageId === "trialOffer" && (
+                  <LazyPageTrialOffer
+                    profile={profile}
+                    preferredName={income.preferredName}
+                    onClaimed={() => {
+                      // A successful claim is the finale: land on the dashboard,
+                      // where TrialClaimedPopup picks up the pending celebration.
+                      setUserHasUnlockedProAccess(true);
+                      handleFinish();
+                    }}
+                    onSkip={() => {
+                      setTrialDeferred(true);
+                      next();
+                    }}
+                    onBack={back}
+                  />
+                )}
+                {pageId === "done" && (
+                  <LazyPageDone onFinish={handleFinish} profile={profile} preferredName={income.preferredName} trialDeferred={trialDeferred} />
+                )}
               </Suspense>
             )}
           </div>

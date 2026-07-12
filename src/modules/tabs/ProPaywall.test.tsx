@@ -177,12 +177,16 @@ function defaultPurchaseOptions() {
   ];
 }
 
-async function renderPaywall(source = "default", onClose = vi.fn()) {
+async function renderPaywall(
+  source = "default",
+  onClose = vi.fn(),
+  initialPlan?: "monthly" | "yearly" | "lifetime",
+) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<ProPaywall onClose={onClose} source={source} />);
+    root?.render(<ProPaywall onClose={onClose} source={source} initialPlan={initialPlan} />);
   });
   await act(async () => undefined);
   return { onClose };
@@ -247,8 +251,31 @@ describe("ProPaywall proof-led variant", () => {
     expect(bodyText()).not.toContain("1 week free");
     expect(bodyText()).toContain("Terms of Service");
     expect(bodyText()).toContain("Privacy Policy");
-    expect(bodyText()).not.toContain("PROOF FROM YOUR TRACKED ACTIVITY");
+    expect(bodyText()).not.toContain("Proof from your tracked activity");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", experimentArm: "off" });
+  });
+
+  it("uses a flat violet plan selector and one primary purchase action", async () => {
+    await renderPaywall();
+
+    const grid = document.body.querySelector('[data-plan-option-layout="flat"]');
+    const annual = document.body.querySelector('[aria-label="Annual plan, selected"]');
+    const primaryCta = document.body.querySelector('[data-paywall-primary-cta="true"]');
+
+    expect(grid).not.toBeNull();
+    expect(grid?.querySelectorAll("button")).toHaveLength(3);
+    expect(annual?.getAttribute("aria-pressed")).toBe("true");
+    expect(primaryCta?.textContent).toContain("Subscribe for $119.99");
+    expect(bodyText()).toContain("Best value · ≈ $10.00/mo");
+    expect(bodyText()).toContain("Selected plan");
+    expect(bodyText()).not.toContain("SELECTED PLAN");
+    expect(bodyText()).not.toContain("SAVE $35.89/YR VS MONTHLY");
+    expect(bodyText()).not.toContain("PAY ONCE");
+
+    await clickButtonContaining("Lifetime");
+    expect(document.body.querySelector('[aria-label="Lifetime plan, selected"]')).not.toBeNull();
+    expect(primaryCta?.textContent).toContain("Unlock Lifetime Pro");
+    expect(purchaseProPlanMock).not.toHaveBeenCalled();
   });
 
   it("fails closed without numeric prices or an enabled CTA while StoreKit metadata is loading", async () => {
@@ -336,7 +363,7 @@ describe("ProPaywall proof-led variant", () => {
 
     await renderPaywall();
 
-    expect(bodyText()).toContain("PROOF FROM YOUR TRACKED ACTIVITY");
+    expect(bodyText()).toContain("Proof from your tracked activity");
     expect(bodyText()).toContain("Your tracked value: $250.");
     expect(bodyText()).toContain("Tracked value is 2× the annual Pro price");
     expect(bodyText()).toContain("Why trust Catalyst?");
@@ -380,7 +407,7 @@ describe("ProPaywall proof-led variant", () => {
     await renderPaywall();
 
     expect(bodyText()).toContain("Keep more of the value Catalyst identifies");
-    expect(bodyText()).not.toContain("PROOF FROM YOUR TRACKED ACTIVITY");
+    expect(bodyText()).not.toContain("Proof from your tracked activity");
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
       experimentArm: "off",
@@ -420,6 +447,15 @@ describe("ProPaywall proof-led variant", () => {
     expect(text.indexOf("Audit when the numbers change")).toBeGreaterThan(-1);
     expect(text.indexOf("Negotiate without giving up a cut")).toBeLessThan(text.indexOf("Get the full card strategy"));
     expect(text.indexOf("Get the full card strategy")).toBeLessThan(text.indexOf("Audit when the numbers change"));
+  });
+
+  it("opens with an expiry-prompt plan preselected without purchasing", async () => {
+    await renderPaywall("trial_expiry_prompt", vi.fn(), "lifetime");
+
+    const lifetime = document.body.querySelector('[aria-label="Lifetime plan, selected"]');
+    expect(lifetime).not.toBeNull();
+    expect(bodyText()).toContain("Catalyst Cash Pro Lifetime is a one-time purchase of $249.99");
+    expect(purchaseProPlanMock).not.toHaveBeenCalled();
   });
 
   it("keeps selectable plan legal disclosures in the proof-led variant", async () => {

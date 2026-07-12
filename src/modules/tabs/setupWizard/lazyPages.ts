@@ -34,6 +34,9 @@ export const LazyPagePass2 = lazy(() =>
 export const LazyPagePass3 = lazy(() =>
   import("./PagePass3.js").then((mod) => ({ default: mod.PagePass3 }))
 );
+export const LazyPageTrialOffer = lazy(() =>
+  import("./PageTrialOffer.js").then((mod) => ({ default: mod.PageTrialOffer }))
+);
 export const LazyPageDone = lazy(() =>
   import("./PageDone.js").then((mod) => ({ default: mod.PageDone }))
 );

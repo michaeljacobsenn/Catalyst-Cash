@@ -127,10 +127,10 @@ export default function TrustSummarySheet({ surface = "settings", compact = fals
               aria-label="Close trust summary"
               onClick={() => setOpen(false)}
               style={{
-                width: 32,
-                minWidth: 32,
-                height: 32,
-                minHeight: 32,
+                width: 44,
+                minWidth: 44,
+                height: 44,
+                minHeight: 44,
                 borderRadius: T.radius.sm,
                 border: `1px solid ${T.border.subtle}`,
                 background: T.bg.card,
@@ -198,7 +198,7 @@ export default function TrustSummarySheet({ surface = "settings", compact = fals
         onClick={() => setOpen(true)}
         style={{
           width: "100%",
-          minHeight: compact ? 42 : 50,
+          minHeight: compact ? 44 : 50,
           padding: compact ? "9px 0" : "11px 0",
           borderRadius: 0,
           border: "none",

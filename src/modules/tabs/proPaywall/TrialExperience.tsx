@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../../constants.js";
 import { refreshRevenueCatCustomerInfo } from "../../subscription/revenueCatCustomerInfo.js";
 import {
+  getOptimisticTrialOfferEligibility,
   getTrialEligibility,
   getTrialPeriodProof,
+  isDefinitiveTrialIneligibility,
   startTrial,
   syncTrialLifecycle,
   trackTrialOfferSeen,
@@ -26,14 +28,23 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
 
   useEffect(() => {
     let cancelled = false;
-    void getTrialEligibility()
-      .then((result) => {
-        if (!cancelled) setEligible(result.eligible === true);
+    void getOptimisticTrialOfferEligibility()
+      .then(async (optimistic) => {
+        if (cancelled) return;
+        setEligible(optimistic.eligible);
+        setChecking(false);
+        if (!optimistic.eligible) return;
+
+        try {
+          const result = await getTrialEligibility();
+          if (!cancelled && isDefinitiveTrialIneligibility(result)) {
+            setEligible(false);
+          }
+        } catch {
+          // Transient endpoint failures keep the client-eligible offer visible.
+        }
       })
       .catch(() => {
-        if (!cancelled) setEligible(false);
-      })
-      .finally(() => {
         if (!cancelled) setChecking(false);
       });
     return () => {
@@ -55,8 +66,7 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
     try {
       const result = await startTrial({ source, valueProof });
       if (!result.started) {
-        setError("This trial is no longer available for this account.");
-        setEligible(false);
+        setError("This trial is no longer available for this account. You can keep using the free plan.");
         return;
       }
       onStarted();
@@ -71,18 +81,18 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
     <section
       aria-label="7-day Pro trial"
       style={{
-        margin: "16px 0 18px",
-        padding: 16,
-        borderRadius: 18,
-        border: `1px solid ${T.accent.primary}42`,
-        background: `${T.accent.primary}0D`,
+        margin: "16px 0 20px",
+        padding: "17px 0 18px",
+        borderTop: `1px solid ${T.border.subtle}`,
+        borderBottom: `1px solid ${T.border.subtle}`,
+        background: "transparent",
         textAlign: "left",
       }}
     >
-      <div style={{ fontSize: 11, fontWeight: 900, color: T.accent.primary, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+      <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary }}>
         Try Pro without committing
       </div>
-      <p style={{ margin: "7px 0 12px", color: T.text.secondary, fontSize: 13, lineHeight: 1.5 }}>
+      <p style={{ margin: "6px 0 14px", color: T.text.secondary, fontSize: 13, lineHeight: 1.5 }}>
         Full Pro caps apply for 7 days. No card and no auto-renewal. At day 7, you keep the free plan; your data never leaves.
       </p>
       <button
@@ -91,13 +101,14 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
         disabled={starting}
         style={{
           width: "100%",
-          minHeight: 46,
+          minHeight: 48,
           border: "none",
-          borderRadius: 14,
-          background: T.accent.primary,
-          color: T.bg.base,
-          fontWeight: 850,
-          fontSize: 14,
+          borderRadius: 12,
+          background: `linear-gradient(180deg, ${T.accent.primaryDeepTop} 0%, ${T.accent.primaryDeep} 100%)`,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(5,8,18,0.3)",
+          color: T.accent.onPrimary,
+          fontWeight: 800,
+          fontSize: 13.5,
           cursor: starting ? "wait" : "pointer",
           opacity: starting ? 0.7 : 1,
         }}
@@ -174,8 +185,8 @@ export function TrialExpiryProofSummary({ proof }: { proof: TrialExpiryProof }) 
   ], [proof]);
 
   return (
-    <section aria-label="Your 7-day trial results" style={{ margin: "0 0 18px", padding: "0 14px 12px" }}>
-      <div style={{ fontSize: 11, fontWeight: 900, color: T.accent.primary, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 9 }}>
+    <section aria-label="Your 7-day trial results" style={{ margin: "0 0 18px", padding: "0 0 14px", borderBottom: `1px solid ${T.border.subtle}` }}>
+      <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, marginBottom: 9 }}>
         Your 7-day trial results
       </div>
       {rows.map(([label, value]) => (

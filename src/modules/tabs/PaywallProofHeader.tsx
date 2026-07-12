@@ -100,16 +100,15 @@ export default function PaywallProofHeader({ display, headlineTemplates = [], su
       data-paywall-proof-header="true"
       style={{
         marginBottom: 16,
-        padding: "16px 0 14px",
-        borderTop: `1px solid ${T.accent.emerald}38`,
+        padding: "14px 0 16px",
         borderBottom: `1px solid ${T.border.subtle}`,
         display: "grid",
         gap: 12,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: T.accent.emerald, fontSize: 10, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.08em" }}>
-        <Sparkles size={13} strokeWidth={2.5} />
-        PROOF FROM YOUR TRACKED ACTIVITY
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 7, color: T.accent.primary, fontSize: 11, fontWeight: 750 }}>
+        <Sparkles size={13} strokeWidth={2.3} />
+        Proof from your tracked activity
       </div>
       <div style={{ textAlign: "center", display: "grid", gap: 8, justifyItems: "center" }}>
         <h2 style={{ margin: 0, maxWidth: 410, fontSize: 25, fontWeight: 900, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
@@ -125,11 +124,11 @@ export default function PaywallProofHeader({ display, headlineTemplates = [], su
       </div>
 
       {rows.length > 0 ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          {rows.map((row) => (
-            <div key={row.component} style={{ minWidth: 0, padding: "10px 8px", borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.card, textAlign: "center" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: T.accent.emerald, fontSize: 12, fontWeight: 900, fontFamily: T.font.mono }}>
-                <TrendingUp size={12} strokeWidth={2.4} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
+          {rows.map((row, index) => (
+            <div key={row.component} style={{ minWidth: 0, padding: "11px 7px", borderLeft: index > 0 ? `1px solid ${T.border.subtle}` : "none", textAlign: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: T.text.primary, fontSize: 12, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
+                <TrendingUp size={12} color={T.accent.primary} strokeWidth={2.3} />
                 {formatProofCents(row.cents)}
               </div>
               <div style={{ marginTop: 5, fontSize: 9.5, color: T.text.secondary, lineHeight: 1.25, fontWeight: 750 }}>

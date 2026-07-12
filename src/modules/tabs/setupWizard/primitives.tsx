@@ -3,6 +3,7 @@ import { T } from "../../constants.js";
 import { CURRENCIES } from "../../currency.js";
 import { ArrowLeft, ArrowRight, ChevronDown } from "../../icons.js";
 import SearchableSelect from "../../SearchableSelect.js";
+import { draftMatchesCommittedValue } from "./wizInputDraft.js";
 
 export const WIZ_SPACE = { fieldGap: 14, labelGap: 6, hintGap: 6, sectionGap: 24, groupGap: 10 } as const;
 
@@ -10,10 +11,7 @@ export function currencySymbol(code: string | null | undefined): string {
   return CURRENCIES.find((currency) => currency.code === (code || "USD"))?.symbol || "$";
 }
 
-export function displayNumberValue(value: string | number | null | undefined): string | number {
-  if (value == null || String(value).trim() === "0") return "";
-  return value;
-}
+export { displayNumberValue } from "./wizInputDraft.js";
 
 export interface SelectOption {
   value: string | number;
@@ -144,9 +142,10 @@ export const WizBtn = ({
   };
   const variants = {
     primary: {
-      background: T.accent.primary,
-      color: T._mode === "light" ? "#fff" : T.text.prominent,
+      background: `linear-gradient(180deg, ${T.accent.primaryDeepTop} 0%, ${T.accent.primaryDeep} 100%)`,
+      color: T.accent.onPrimary,
       border: "none",
+      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(5,8,18,0.3)",
     },
     ghost: { background: "transparent", color: T.accent.primary, border: "none" },
     skip: { background: "transparent", color: T.text.dim, border: "none", fontSize: 12, padding: "8px 10px", minHeight: 40 },
@@ -236,7 +235,7 @@ export const WizInput = ({
         type={type === "number" ? "text" : type}
         inputMode={resolvedInputMode}
         pattern={resolvedPattern}
-        value={draft !== null && displayNumberValue(draft) === String(value ?? "") ? draft : value}
+        value={draft !== null && draftMatchesCommittedValue(draft, value) ? draft : value}
         onChange={(e: ChangeEvent<HTMLInputElement>) => {
           setDraft(e.target.value);
           onChange(e.target.value);

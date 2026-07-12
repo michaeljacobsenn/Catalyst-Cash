@@ -5,14 +5,18 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { eligibilityMock, startTrialMock, offerSeenMock } = vi.hoisted(() => ({
+const { optimisticMock, eligibilityMock, startTrialMock, offerSeenMock } = vi.hoisted(() => ({
+  optimisticMock: vi.fn(),
   eligibilityMock: vi.fn(),
   startTrialMock: vi.fn(),
   offerSeenMock: vi.fn(async () => true),
 }));
 
 vi.mock("../../subscription/trial.js", () => ({
+  getOptimisticTrialOfferEligibility: optimisticMock,
   getTrialEligibility: eligibilityMock,
+  isDefinitiveTrialIneligibility: (result: { eligible?: unknown; reason?: unknown }) =>
+    result.eligible === false && ["already_claimed", "existing_pro_history"].includes(String(result.reason || "")),
   startTrial: startTrialMock,
   trackTrialOfferSeen: offerSeenMock,
   syncTrialLifecycle: vi.fn(),
@@ -48,6 +52,8 @@ async function render(node: React.ReactNode) {
 }
 
 beforeEach(() => {
+  optimisticMock.mockReset();
+  optimisticMock.mockResolvedValue({ eligible: true, state: { status: "never" }, lifecycle: null });
   eligibilityMock.mockReset();
   startTrialMock.mockReset();
   offerSeenMock.mockClear();
@@ -70,6 +76,11 @@ describe("promotional trial paywall regions", () => {
 
     expect(document.body.textContent).toContain("No card and no auto-renewal");
     expect(document.body.textContent).toContain("At day 7, you keep the free plan; your data never leaves");
+    expect(document.body.textContent).toContain("Try Pro without committing");
+    expect(document.body.textContent).not.toContain("TRY PRO WITHOUT COMMITTING");
+    const region = document.querySelector('[aria-label="7-day Pro trial"]') as HTMLElement;
+    expect(region.style.background).toBe("transparent");
+    expect(region.style.borderRadius).toBe("");
     const button = Array.from(document.querySelectorAll("button")).find((item) =>
       item.textContent?.includes("Start 7-day free trial — no card, no auto-renew")
     ) as HTMLButtonElement;
@@ -86,6 +97,26 @@ describe("promotional trial paywall regions", () => {
     await render(<TrialOfferCard source="settings" valueProof={valueProof} onStarted={vi.fn()} />);
     expect(document.querySelector("[aria-label='7-day Pro trial']")).toBeNull();
     expect(offerSeenMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the offer visible when the status request fails", async () => {
+    eligibilityMock.mockRejectedValue(new Error("endpoint down"));
+    await render(<TrialOfferCard source="settings" valueProof={valueProof} onStarted={vi.fn()} />);
+
+    expect(document.querySelector("[aria-label='7-day Pro trial']")).not.toBeNull();
+    expect(offerSeenMock).toHaveBeenCalledWith("settings");
+  });
+
+  it("keeps the free path visible when claim-time authority declines", async () => {
+    eligibilityMock.mockResolvedValue({ eligible: true });
+    startTrialMock.mockResolvedValue({ started: false, reason: "already_claimed" });
+    await render(<TrialOfferCard source="settings" valueProof={valueProof} onStarted={vi.fn()} />);
+
+    const button = document.querySelector("[aria-label='7-day Pro trial'] button") as HTMLButtonElement;
+    await act(async () => button.click());
+
+    expect(document.querySelector("[aria-label='7-day Pro trial']")).not.toBeNull();
+    expect(document.body.textContent).toContain("keep using the free plan");
   });
 
   it("shows trial-period proof dimensions after expiry", async () => {

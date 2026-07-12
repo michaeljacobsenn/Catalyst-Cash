@@ -4,9 +4,22 @@ import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
 import UiGlyph from "../../UiGlyph.js";
 import { WizBtn, WizardActionRow, WizardCallout, WizardPageLead, WizardSection } from "./primitives.js";
 
-export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?: OnboardingProfile | null }) {
+export function PageDone({
+  onFinish,
+  profile,
+  preferredName,
+  trialDeferred = false,
+}: {
+  onFinish: () => void;
+  profile?: OnboardingProfile | null;
+  preferredName?: string;
+  trialDeferred?: boolean;
+}) {
   const primaryIntent = getPrimaryIntent(profile);
   const primaryDefinition = primaryIntent ? INTENTS[primaryIntent] : null;
+  const name = String(preferredName || "").trim();
+  const prefersReducedMotion =
+    typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const nextSteps = primaryDefinition?.checklistSteps.length
     ? primaryDefinition.checklistSteps.map((step) => [primaryDefinition.glyph, step.title, step.desc])
     : [
@@ -17,41 +30,40 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
 
   return (
     <div>
-      <WizardPageLead title="Your first money audit is ready.">
+      <style>{`
+        @keyframes doneRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @media (prefers-reduced-motion: reduce) { .done-row-enter { animation: none !important; opacity: 1 !important; } }
+      `}</style>
+      <WizardPageLead title={name ? `${name}, your first money audit is ready.` : "Your first money audit is ready."}>
         Start with the audit, then use the result to decide which recurring cost, reward opportunity, or cash move deserves attention first.
       </WizardPageLead>
+
+      {trialDeferred ? (
+        <p style={{ margin: "-6px 0 18px", color: T.text.secondary, fontSize: 12, lineHeight: 1.5 }}>
+          Your free Pro week is still waiting. Claim it anytime from the Pro screen.
+        </p>
+      ) : null}
 
       <WizardSection
         style={{
           marginBottom: 22,
         }}
       >
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
-          <div
-            style={{
-              width: 58,
-              height: 58,
-              borderRadius: 18,
-              background: T.accent.primaryDim,
-              border: `1px solid ${T.accent.primary}24`,
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            <UiGlyph glyph="🎉" size={34} color={T.accent.primary} />
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gap: 10 }}>
-          {nextSteps.map(([icon, title, sub]) => (
+        <div style={{ display: "grid" }}>
+          {nextSteps.map(([icon, title, sub], index) => (
             <div
               key={title}
+              className="done-row-enter"
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 12,
-                padding: "12px 0",
-                borderTop: `1px solid ${T.border.subtle}`,
+                padding: index > 0 ? "12px 0" : "2px 0 12px",
+                borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
+                opacity: prefersReducedMotion ? 1 : 0,
+                animation: prefersReducedMotion
+                  ? "none"
+                  : `doneRowIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) ${0.12 + index * 0.12}s forwards`,
               }}
             >
               <div
@@ -69,8 +81,8 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
                 <UiGlyph glyph={icon} size={17} color={T.accent.primary} />
               </div>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.2 }}>{title}</div>
-                <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2, lineHeight: 1.35 }}>{sub}</div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.25 }}>{title}</div>
+                <div style={{ fontSize: 11.5, color: T.text.dim, marginTop: 3, lineHeight: 1.45 }}>{sub}</div>
               </div>
             </div>
           ))}
@@ -90,7 +102,7 @@ export function PageDone({ onFinish, profile }: { onFinish: () => void; profile?
       </WizardCallout>
 
       <WizardActionRow style={{ display: "grid" }}>
-        <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 16 }}>
+        <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 15, minHeight: 52 }}>
           Go to Dashboard
         </WizBtn>
       </WizardActionRow>

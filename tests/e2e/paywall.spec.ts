@@ -22,6 +22,13 @@ async function openSettingsPaywall(page: Page) {
 }
 
 async function expectPaywallTrustAndLegal(page: Page) {
+  const planGrid = page.locator('[data-plan-option-layout="flat"]');
+  await planGrid.scrollIntoViewIfNeeded();
+  await expect(planGrid).toBeVisible();
+  await expect(page.getByRole("button", { name: "Annual plan, selected" })).toBeVisible();
+  await expect(page.getByText(/Best value · ≈ .*\/mo/)).toBeVisible();
+  await expect(page.getByText(/SAVE .*YR VS MONTHLY/)).toHaveCount(0);
+
   const controls = [
     page.locator('[data-trust-summary-entry="paywall"]'),
     page.getByRole("button", { name: "Restore Purchases" }),
@@ -78,6 +85,66 @@ test.describe("Paywall purchase journey", () => {
     await expect.poll(() => readAppStorage(page, "subscription-state"), { timeout: 5000 }).toMatchObject({
       tier: "pro",
     });
+  });
+
+  test("keeps the promotional trial visible when the status endpoint is down", async ({ page }) => {
+    await page.route("**/api/trial/start", async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "trial service unavailable" }),
+      });
+    });
+    await installMockRevenueCat(page, "success");
+    await openSettingsPaywall(page);
+
+    await expect(page.getByRole("button", { name: "Start 7-day free trial — no card, no auto-renew" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "7-day Pro trial" })).toBeVisible();
+  });
+
+  test("shows the trial-expiry prompt only once with all three plan choices", async ({ page }) => {
+    const expiredCustomerInfo = {
+      entitlements: {
+        active: {},
+        all: {
+          "Catalyst Cash Pro": {
+            store: "PROMOTIONAL",
+            productIdentifier: "rc_promo_Catalyst_Cash_Pro_custom",
+            expirationDate: "2026-07-10T00:00:00.000Z",
+          },
+        },
+      },
+    };
+    await installMockRevenueCat(page, "success", expiredCustomerInfo);
+    await seedStorage(page, {
+      ...CORE_JOURNEY_SEED,
+      "trial-lifecycle-local-v1": {
+        startedAt: "2026-07-03T00:00:00.000Z",
+        expiresAt: "2026-07-10T00:00:00.000Z",
+        startProof: { totalFoundCents: 0, missedRewardsCents: 0, renewalSavingsCents: 0, auditCount: 0 },
+      },
+    });
+
+    await page.goto("/");
+
+    const dialog = page.getByRole("dialog", { name: "Your Pro week ended without a charge." });
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("button", { name: "Close trial expiry offer" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Monthly plan/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Annual plan/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Lifetime plan/ })).toBeVisible();
+    await expect(dialog.locator('[data-trial-expiry-plan-list="flat"]')).toBeVisible();
+    await expect(dialog.getByText("Selecting a plan opens the Pro screen — nothing is purchased here.")).toBeVisible();
+    await expect(dialog.getByText("Trial complete")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Close trial expiry offer" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => readAppStorage(page, "trial-lifecycle-local-v1")).toMatchObject({
+      expiryPromptShownAt: expect.any(String),
+    });
+
+    await page.reload();
+    await expect(page.getByRole("dialog", { name: "Your Pro week ended without a charge." })).toHaveCount(0);
   });
 
   test("shows the no-card promotional trial without rendering a StoreKit intro offer", async ({ page }) => {
