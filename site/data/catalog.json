@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-10.4",
-  "generatedAt": "2026-07-11T03:34:30.485Z",
-  "reviewedAt": "2026-07-11T03:34:30.485Z",
+  "version": "2026-07-11.1",
+  "generatedAt": "2026-07-12T01:11:38.000Z",
+  "reviewedAt": "2026-07-12T01:11:38.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -3476,7 +3476,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/",
       "cardMatchers": [
         {
@@ -3499,7 +3499,7 @@
       "spendRequired": 12000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.americanexpress.com/us/credit-cards/card/platinum/",
       "cardMatchers": [
         {
@@ -3547,7 +3547,7 @@
       "spendRequired": 3000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-preferred/",
       "cardMatchers": [
         {
@@ -3570,7 +3570,7 @@
       "spendRequired": 2000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-everyday/",
       "cardMatchers": [
         {
@@ -3584,15 +3584,16 @@
       "notes": "Public Amex page showed an as-high-as $200 cash back offer after $2,000 in 6 months. Edit amount if your approved offer differs."
     },
     {
-      "id": "bonus:amex-delta-gold-90000-5000-180",
+      "id": "bonus:amex-delta-gold-80000-2000-180",
       "issuer": "American Express",
       "cardName": "Delta SkyMiles Gold American Express Card",
       "title": "Delta Gold Miles Welcome Offer",
-      "rewardAmount": 90000,
+      "rewardAmount": 80000,
       "rewardCurrency": "DELTA_SKYMILES",
-      "spendRequired": 5000,
+      "spendRequired": 2000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-05-27",
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-11",
       "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/",
       "cardMatchers": [
         {
@@ -3603,7 +3604,7 @@
           ]
         }
       ],
-      "notes": "Public Amex page showed 70,000 miles after $3,000 plus 20,000 more after an additional $2,000 within 6 months."
+      "notes": "Public Amex page showed an as-high-as 80,000 mile offer after $2,000 in 6 months. Edit amount if your approved offer differs."
     },
     {
       "id": "bonus:amex-hilton-honors-100000-2000-180",
@@ -3729,7 +3730,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1500,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.citi.com/credit-cards/no-annual-fee-credit-cards",
       "cardMatchers": [
         {
@@ -3751,8 +3752,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.bankofamerica.com/credit-cards/cash-back-credit-cards/",
+      "verifiedAt": "2026-07-11",
+      "source": "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
       "cardMatchers": [
         {
           "issuer": "Bank of America",
@@ -3761,7 +3762,7 @@
           ]
         }
       ],
-      "notes": "Public Bank of America page showed a $200 online cash rewards bonus. Verify application path and terms."
+      "notes": "Public Bank of America product page showed a $200 online cash rewards bonus after $1,000 in purchases in the first 90 days."
     },
     {
       "id": "bonus:bofa-unlimited-cash-200-1000-90",
@@ -3794,8 +3795,8 @@
       "rewardCurrency": "BOFA_POINTS",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.bankofamerica.com/credit-cards/point-rewards-credit-cards/",
+      "verifiedAt": "2026-07-11",
+      "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-credit-card/",
       "cardMatchers": [
         {
           "issuer": "Bank of America",
@@ -3805,7 +3806,7 @@
           ]
         }
       ],
-      "notes": "Public Bank of America page showed 60,000 online bonus points. Verify current spend requirement before tracking."
+      "notes": "Public Bank of America product page showed 60,000 online bonus points after $4,000 in purchases in the first 90 days."
     },
     {
       "id": "bonus:bofa-travel-rewards-25000-1000-90",
@@ -3859,8 +3860,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.wellsfargo.com/credit-cards/active-cash/",
+      "verifiedAt": "2026-07-11",
+      "source": "https://www.wellsfargo.com/credit-cards/active-cash/terms/",
       "cardMatchers": [
         {
           "issuer": "Wells Fargo",
@@ -3870,7 +3871,7 @@
           ]
         }
       ],
-      "notes": "Public Wells Fargo acquisition path commonly shows $200 cash rewards after $500 in 3 months. Verify current terms before tracking."
+      "notes": "Public Wells Fargo terms showed $200 cash rewards after $500 in net purchases within 3 months. 48-month product bonus limits apply."
     },
     {
       "id": "bonus:wells-fargo-autograph-20000-1000-90",
@@ -3904,7 +3905,7 @@
       "rewardCurrency": "WELLS_FARGO",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.wellsfargo.com/credit-cards/autograph-journey-visa/terms/",
       "cardMatchers": [
         {
@@ -3948,7 +3949,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.usbank.com/credit-cards/altitude-go-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -3970,7 +3971,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.usbank.com/credit-cards/altitude-connect-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -3992,7 +3993,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-11",
       "source": "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -4014,8 +4015,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 2000,
       "spendWindowDays": 120,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.usbank.com/credit-cards/shopper-cash-rewards-visa-signature-credit-card.html",
+      "verifiedAt": "2026-07-11",
+      "source": "https://www.usbank.com/credit-cards.html",
       "cardMatchers": [
         {
           "issuer": "US Bank",
@@ -4025,7 +4026,7 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed a $250 bonus. Verify spend window and current terms before tracking."
+      "notes": "Public U.S. Bank credit-card page showed a $250 bonus after $2,000 in net purchases within 120 days."
     },
     {
       "id": "bonus:us-bank-triple-cash-business-750-6000-180",
