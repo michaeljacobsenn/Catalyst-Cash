@@ -410,6 +410,8 @@ export const DEFAULT_CATALOG = {
         "Bank of America Premium Rewards credit card",
         "Bank of America Premium Rewards Elite credit card",
         "Alaska Airlines Visa Signature credit card",
+        "Atmos Rewards Summit Visa Infinite Credit Card",
+        "Air France KLM Visa Signature Credit Card",
         "Free Spirit Travel More World Elite Mastercard",
       ],
       business: [
@@ -434,6 +436,8 @@ export const DEFAULT_CATALOG = {
         "Carnival World Mastercard",
         "Holland America Line Rewards Visa Card",
         "Princess Cruises Rewards Visa Card",
+        "Emirates Skywards Rewards World Elite Mastercard",
+        "Emirates Skywards Premium World Elite Mastercard",
       ],
       business: [
         "JetBlue Business Card",
@@ -456,6 +460,7 @@ export const DEFAULT_CATALOG = {
       business: [
         "Spark Cash Plus",
         "Spark Cash Select",
+        "Capital One Spark Classic for Business",
         "Spark Miles for Business",
         "Spark Miles Select",
         "Venture X Business",
@@ -513,6 +518,10 @@ export const DEFAULT_CATALOG = {
       ],
       business: [],
     },
+    OnePay: {
+      personal: ["OnePay CashRewards World Mastercard"],
+      business: [],
+    },
     PenFed: {
       personal: [
         "PenFed Power Cash Rewards Visa Signature",
@@ -548,6 +557,7 @@ export const DEFAULT_CATALOG = {
         "U.S. Bank Smartly Visa Signature Card",
         "U.S. Bank Altitude Reserve Visa Infinite Card",
         "U.S. Bank Altitude Go Visa Signature Card",
+        "U.S. Bank Altitude Go Secured Card",
         "U.S. Bank Altitude Connect Visa Signature Card",
         "U.S. Bank Cash+ Visa Signature Card",
         "U.S. Bank Shopper Cash Rewards Visa Signature Card",
