@@ -36,6 +36,8 @@ const PUBLIC_OFFER_CATEGORIES = new Set([
   "utilities",
   "catch-all",
 ]);
+const LOYALTY_LOGO_HOST = "catalystcash.app";
+const LOYALTY_LOGO_PATH_PATTERN = /^\/img\/loyalty-logos\/[a-z0-9-]+\.[a-f0-9]{12}\.webp$/;
 
 function parseIsoDate(value) {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -253,6 +255,45 @@ function validatePublicWelcomeBonuses(bonuses, filePath, errors) {
   });
 }
 
+function validateLoyaltyPrograms(programs, filePath, errors) {
+  assert(Array.isArray(programs), `${filePath} LOYALTY_PROGRAMS must be an array`, errors);
+  if (!Array.isArray(programs)) return;
+
+  const seenIds = new Set();
+  programs.forEach((program, index) => {
+    const field = `${filePath} LOYALTY_PROGRAMS[${index}]`;
+    assert(program && typeof program === "object" && !Array.isArray(program), `${field} must be an object`, errors);
+    if (!program || typeof program !== "object" || Array.isArray(program)) return;
+
+    const id = typeof program.id === "string" ? program.id.trim() : "";
+    assert(id.length > 0, `${field}.id is required`, errors);
+    assert(!seenIds.has(id), `${field}.id is duplicated`, errors);
+    seenIds.add(id);
+    assert(typeof program.logoUrl === "string" && program.logoUrl.trim().length > 0, `${field}.logoUrl is required`, errors);
+    if (typeof program.logoUrl !== "string" || !program.logoUrl.trim()) return;
+
+    let logoUrl;
+    try {
+      logoUrl = new URL(program.logoUrl);
+    } catch {
+      assert(false, `${field}.logoUrl must be a valid absolute URL`, errors);
+      return;
+    }
+
+    assert(logoUrl.protocol === "https:", `${field}.logoUrl must use https`, errors);
+    assert(logoUrl.hostname === LOYALTY_LOGO_HOST, `${field}.logoUrl must use ${LOYALTY_LOGO_HOST}`, errors);
+    assert(!logoUrl.port && !logoUrl.username && !logoUrl.password, `${field}.logoUrl must not include credentials or a port`, errors);
+    assert(!logoUrl.search && !logoUrl.hash, `${field}.logoUrl must not include a query or fragment`, errors);
+    assert(LOYALTY_LOGO_PATH_PATTERN.test(logoUrl.pathname), `${field}.logoUrl must use a content-hashed loyalty-logo path`, errors);
+    if (!LOYALTY_LOGO_PATH_PATTERN.test(logoUrl.pathname)) return;
+
+    const fileName = path.posix.basename(logoUrl.pathname);
+    assert(fileName.startsWith(`${id}.`), `${field}.logoUrl filename must start with its program id`, errors);
+    const localPath = path.join(ROOT, "site", logoUrl.pathname.slice(1));
+    assert(fs.existsSync(localPath), `${field}.logoUrl points to missing file ${path.relative(ROOT, localPath)}`, errors);
+  });
+}
+
 function validateCatalog(filePath) {
   const errors = [];
   const raw = fs.readFileSync(filePath, "utf8");
@@ -267,6 +308,7 @@ function validateCatalog(filePath) {
   validateValuations(payload, filePath, errors);
   validatePublicOffers(payload.PUBLIC_OFFERS, filePath, errors);
   validatePublicWelcomeBonuses(payload.PUBLIC_WELCOME_BONUSES, filePath, errors);
+  validateLoyaltyPrograms(payload.LOYALTY_PROGRAMS, filePath, errors);
 
   if (catalog && typeof catalog === "object") {
     for (const [cardName, rules] of Object.entries(catalog)) {
