@@ -43,9 +43,6 @@ export function sectionEyebrowStyle(): CSSProperties {
     fontSize: 10,
     fontWeight: 850,
     color: T.text.dim,
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-    fontFamily: T.font.mono,
   };
 }
 
@@ -53,10 +50,11 @@ export function sectionFormWellStyle(): CSSProperties {
   return {
     display: "grid",
     gap: 10,
-    padding: 10,
-    borderRadius: T.radius.md,
-    border: `1px solid ${T.border.subtle}`,
-    background: T.bg.surface,
+    padding: "12px 0",
+    borderTop: `1px solid ${T.border.subtle}`,
+    borderBottom: `1px solid ${T.border.subtle}`,
+    borderRadius: 0,
+    background: "transparent",
     boxShadow: "none",
   };
 }

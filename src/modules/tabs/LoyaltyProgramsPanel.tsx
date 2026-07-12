@@ -3,7 +3,7 @@ import type { CustomValuations } from "../../types/index.js";
 import { Button } from "../components/Button.js";
 import { T } from "../constants.js";
 import { trackLoyaltyBalanceUpdated, trackLoyaltyProgramAdded } from "../loyaltyAnalytics.js";
-import { CalendarClock, Edit3, Gift, Plus, Trash2 } from "../icons";
+import { CalendarClock, Edit3, Gift, Plus, RefreshCw, Trash2 } from "../icons";
 import { getActiveLoyaltyProgramCatalog } from "../loyaltyProgramCatalog.js";
 import {
   FREE_LOYALTY_PROGRAM_LIMIT,
@@ -102,7 +102,8 @@ export default function LoyaltyProgramsPanel({
 }: LoyaltyProgramsPanelProps) {
   const toast = useToast();
   const catalog = useMemo(
-    () => getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[],
+    () => (getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[])
+      .sort((left, right) => left.name.localeCompare(right.name)),
     []
   );
   const [programs, setPrograms] = useState<LoyaltyProgram[]>(() => normalizeLoyaltyPrograms(demoPrograms));
@@ -300,7 +301,7 @@ export default function LoyaltyProgramsPanel({
             Track balances and expiration risk manually. Cash values are educational estimates, not cash or guaranteed redemption value.
           </div>
         </div>
-        <Button size="small" variant="secondary" icon={<Plus size={15} />} onClick={beginAdd}>Add program</Button>
+        <Button size="small" variant="tertiary" icon={<Plus size={15} />} onClick={beginAdd}>Add program</Button>
       </div>
 
       <RewardsMetricStrip
@@ -308,7 +309,7 @@ export default function LoyaltyProgramsPanel({
         metrics={[
           { label: "Programs", value: String(summary.total), detail: gateProEnabled ? "Tracked locally" : `${FREE_LOYALTY_PROGRAM_LIMIT} free`, tone: T.accent.primary },
           { label: "Total points", value: formatPoints(summary.totalPoints), detail: "Manual balances", tone: T.text.primary },
-          { label: "Est. value", value: formatEstimate(summary.estimatedValue), detail: "Educational estimate", tone: T.status.green },
+          { label: "Est. value", value: formatEstimate(summary.estimatedValue), detail: "Educational estimate", tone: T.text.primary },
         ]}
       />
 
@@ -325,7 +326,7 @@ export default function LoyaltyProgramsPanel({
             </select>)}
             {inputLabel("Program name", <input aria-label="Program name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} style={fieldStyle} />)}
             {inputLabel("Type", <select aria-label="Program type" value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value as LoyaltyProgramType })} style={fieldStyle}>
-              <option value="hotel">Hotel</option><option value="airline">Airline</option><option value="rental">Rental</option><option value="other">Other</option>
+              <option value="airline">Airline</option><option value="hotel">Hotel</option><option value="rental">Rental</option><option value="other">Other</option>
             </select>)}
             {inputLabel("Balance", <input aria-label="Point balance" inputMode="decimal" required value={form.balance} onChange={(event) => setForm({ ...form, balance: event.target.value })} style={fieldStyle} />)}
             {inputLabel("Elite tier (optional)", <input aria-label="Elite tier" value={form.eliteTier} onChange={(event) => setForm({ ...form, eliteTier: event.target.value })} style={fieldStyle} />)}
@@ -351,7 +352,7 @@ export default function LoyaltyProgramsPanel({
         const estimate = getLoyaltyProgramEstimatedValue(program, customValuations);
         const isQuickEditing = quickEditId === program.id;
         const days = getLoyaltyProgramDaysUntilRisk(program);
-        const riskColor = days != null && days <= 30 ? T.status.amber : T.text.secondary;
+        const riskColor = days != null && days <= 30 ? T.status.amber : T.text.dim;
         return (
           <div key={program.id} data-loyalty-program-row={program.id} style={rewardsListRowStyle()}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
@@ -359,8 +360,8 @@ export default function LoyaltyProgramsPanel({
                 <div style={{ color: T.accent.primary, paddingTop: 2 }}><Gift size={18} /></div>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ color: T.text.primary, fontSize: 14, fontWeight: 900 }}>{program.name}</div>
-                  <div style={{ color: T.text.secondary, fontSize: 11.5, marginTop: 3 }}>
-                    {program.type}{program.eliteTier ? ` · ${program.eliteTier}` : ""}
+                  <div style={{ color: T.text.dim, fontSize: 11.5, marginTop: 3 }}>
+                    {program.type.charAt(0).toUpperCase() + program.type.slice(1)}{program.eliteTier ? ` · ${program.eliteTier}` : ""}
                   </div>
                 </div>
               </div>
@@ -382,7 +383,7 @@ export default function LoyaltyProgramsPanel({
               </div>
             ) : (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Button size="small" variant="secondary" onClick={() => { setQuickEditId(program.id); setQuickBalance(String(program.balance)); }} aria-label={`Update ${program.name} balance`}>Update balance</Button>
+                <Button size="small" variant="tertiary" icon={<RefreshCw size={14} />} onClick={() => { setQuickEditId(program.id); setQuickBalance(String(program.balance)); }} aria-label={`Update ${program.name} balance`}>Update balance</Button>
                 <Button size="small" variant="tertiary" icon={<Edit3 size={14} />} onClick={() => beginEdit(program)}>Details</Button>
                 <Button size="small" variant="tertiary" icon={<Trash2 size={14} />} onClick={() => deleteProgram(program)}>Delete</Button>
               </div>

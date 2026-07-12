@@ -3,6 +3,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "../constants.js";
 
 const { dbStore, toast, trackAdded, trackUpdated } = vi.hoisted(() => ({
   dbStore: new Map<string, unknown>(),
@@ -62,6 +63,18 @@ function buttonByText(text: string) {
   return button as HTMLButtonElement;
 }
 
+function elementByText(text: string) {
+  const element = Array.from(container?.querySelectorAll("*") || []).find((candidate) => candidate.textContent?.trim() === text);
+  expect(element).toBeTruthy();
+  return element as HTMLElement;
+}
+
+function normalizedColor(color: string) {
+  const element = document.createElement("div");
+  element.style.color = color;
+  return element.style.color;
+}
+
 function click(element: Element) {
   act(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 }
@@ -106,13 +119,71 @@ describe("LoyaltyProgramsPanel", () => {
     await renderPanel();
     await flush();
 
-    click(byLabel<HTMLButtonElement>("Update World of Hyatt balance"));
+    const updateButton = byLabel<HTMLButtonElement>("Update World of Hyatt balance");
+    expect(updateButton.dataset.variant).toBe("tertiary");
+    expect(updateButton.querySelector("svg")).toBeTruthy();
+    click(updateButton);
     change(byLabel<HTMLInputElement>("New World of Hyatt balance"), "13500");
     click(byLabel<HTMLButtonElement>("Save World of Hyatt balance"));
     await flush();
 
     expect((dbStore.get("loyalty-programs") as Array<{ balance: number }>)[0]?.balance).toBe(13500);
     expect(trackUpdated).toHaveBeenCalledWith(expect.objectContaining({ source: "quick_balance" }));
+  });
+
+  it("keeps routine loyalty information calm while preserving real expiration risk", async () => {
+    const nearRiskDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await renderPanel({
+      demoPrograms: [
+        {
+          id: "delta",
+          name: "Delta SkyMiles",
+          type: "airline",
+          balance: 34000,
+          expirationMode: "none",
+          status: "active",
+        },
+        {
+          id: "hyatt",
+          name: "World of Hyatt",
+          type: "hotel",
+          balance: 19500,
+          eliteTier: "Discoverist",
+          expirationMode: "fixed",
+          expiresAt: nearRiskDate,
+          status: "active",
+        },
+      ],
+    });
+
+    expect(container?.textContent).toContain("Airline");
+    expect(container?.textContent).toContain("Hotel · Discoverist");
+    expect(elementByText("Airline").style.color).toBe(normalizedColor(T.text.dim));
+    expect(elementByText("No expiration risk set").style.color).toBe(normalizedColor(T.text.dim));
+
+    const riskLine = Array.from(container?.querySelectorAll("div") || []).find((candidate) => (
+      candidate.querySelector("svg") && /days until expiration$/.test(candidate.textContent?.trim() || "")
+    ));
+    expect(riskLine).toBeTruthy();
+    expect(riskLine?.style.color).toBe(normalizedColor(T.status.amber));
+
+    const estimateLabel = elementByText("Est. value");
+    expect((estimateLabel.parentElement?.children.item(1) as HTMLElement | null)?.style.color).toBe(normalizedColor(T.text.primary));
+  });
+
+  it("orders program pickers alphabetically with custom first and other last", async () => {
+    await renderPanel();
+    const addProgramButton = buttonByText("Add program");
+    expect(addProgramButton.dataset.variant).toBe("tertiary");
+    expect(addProgramButton.querySelector("svg")).toBeTruthy();
+    click(addProgramButton);
+
+    const commonOptions = Array.from(byLabel<HTMLSelectElement>("Common program").options).map((option) => option.text);
+    expect(commonOptions[0]).toBe("Custom program");
+    expect(commonOptions.slice(1)).toEqual([...commonOptions.slice(1)].sort((left, right) => left.localeCompare(right)));
+
+    const typeOptions = Array.from(byLabel<HTMLSelectElement>("Program type").options).map((option) => option.text);
+    expect(typeOptions).toEqual(["Airline", "Hotel", "Rental", "Other"]);
   });
 
   it("adds, edits, deletes, and toggles the net-worth estimate", async () => {

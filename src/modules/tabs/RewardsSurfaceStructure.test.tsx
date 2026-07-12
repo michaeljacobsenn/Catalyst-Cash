@@ -421,6 +421,19 @@ describe("Rewards surface structure", () => {
     expect(stripSource).toContain("borderLeft: index > 0");
   });
 
+  it("uses sentence-case shared rewards labels with tabular metric values", async () => {
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const stripSource = await readText("src/modules/tabs/RewardsMetricStrip.tsx");
+    const eyebrowHelper = sliceHelper(frameSource, "sectionEyebrowStyle");
+
+    expect(eyebrowHelper).not.toContain("textTransform");
+    expect(eyebrowHelper).not.toContain("letterSpacing");
+    expect(eyebrowHelper).not.toContain("fontFamily");
+    expect(stripSource).not.toContain('textTransform: "uppercase"');
+    expect(stripSource).not.toContain("letterSpacing");
+    expect(stripSource).toContain('fontVariantNumeric: "tabular-nums"');
+  });
+
   it("Welcome saved rows render as divider rows", async () => {
     await render(
       <SignupBonusPanel
@@ -469,13 +482,16 @@ describe("Rewards surface structure", () => {
     expect(rowHelper).toContain('boxShadow: "none"');
   });
 
-  it("Rewards form well keeps only a bordered non-elevated input affordance", async () => {
+  it("Rewards form well uses transparent hairline dividers without a nested-box treatment", async () => {
     const frameSource = await readText("src/modules/sectionFrame.ts");
     const formHelper = sliceHelper(frameSource, "sectionFormWellStyle");
 
-    expect(formHelper).toContain("background: T.bg.surface");
-    expect(formHelper).toContain("border: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain('background: "transparent"');
+    expect(formHelper).toContain("borderTop: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain("borderBottom: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain("borderRadius: 0");
     expect(formHelper).toContain('boxShadow: "none"');
+    expect(formHelper).not.toContain("border: `1px solid ${T.border.subtle}`");
     expect(formHelper).not.toContain("linear-gradient");
     expect(formHelper).not.toContain("inset 0 1px");
   });
