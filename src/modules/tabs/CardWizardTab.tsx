@@ -1751,22 +1751,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
         {rewardsTrackerOnly && (
           <Suspense fallback={null}>
-            <LazyLoyaltyProgramsPanel
-              customValuations={customValuations}
-              proEnabled={proEnabled}
-              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
-              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
-              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
-                ...current,
-                includeLoyaltyPointsInNetWorth: enabled,
-              }))}
-              onUpgrade={() => setShowPaywall(true)}
-            />
-          </Suspense>
-        )}
-
-        {rewardsTrackerOnly && (
-          <Suspense fallback={null}>
             <LazyRewardOffersPanel
               activeCreditCards={activeCreditCards}
               isNarrowPhone={isNarrowPhone}
@@ -1776,6 +1760,22 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               stage2Gate={rewardOfferStage2}
               gateTelemetryContext={rewardOfferGateTelemetry}
               onChange={persistActiveOffers}
+              onUpgrade={() => setShowPaywall(true)}
+            />
+          </Suspense>
+        )}
+
+        {rewardsTrackerOnly && (
+          <Suspense fallback={null}>
+            <LazyLoyaltyProgramsPanel
+              customValuations={customValuations}
+              proEnabled={proEnabled}
+              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
+              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
+              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
+                ...current,
+                includeLoyaltyPointsInNetWorth: enabled,
+              }))}
               onUpgrade={() => setShowPaywall(true)}
             />
           </Suspense>

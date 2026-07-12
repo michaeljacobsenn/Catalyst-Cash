@@ -376,12 +376,14 @@ describe("Rewards surface structure", () => {
     expect(source).not.toContain("<StatCard");
   });
 
-  it("Welcome bonuses uses the approved purple open-section divider rhythm", async () => {
+  it("Welcome bonuses uses the shared cash tone and icon tile", async () => {
     const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
     const frameSource = await readText("src/modules/sectionFrame.ts");
     const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
 
-    expect(source).toContain("rewardsOpenSectionStyle(T.status.purple");
+    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.cash");
+    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.cash, 34)");
+    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.cash)");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
     expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
     expect(openSectionHelper).toContain('background: "transparent"');
@@ -389,12 +391,14 @@ describe("Rewards surface structure", () => {
     expect(openSectionHelper).not.toContain("borderBottom: `1px solid ${tone}");
   });
 
-  it("Activated offers uses the approved green open-section divider rhythm", async () => {
+  it("Activated offers uses the shared action tone and icon tile", async () => {
     const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
     const frameSource = await readText("src/modules/sectionFrame.ts");
     const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
 
-    expect(source).toContain("rewardsOpenSectionStyle(T.status.green");
+    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.action");
+    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.action, 34)");
+    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.action)");
     expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
     expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
     expect(openSectionHelper).toContain('background: "transparent"');
@@ -419,6 +423,46 @@ describe("Rewards surface structure", () => {
     expect(stripSource).toContain("data-rewards-metric-cell={name}");
     expect(stripSource).toContain("gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`");
     expect(stripSource).toContain("borderLeft: index > 0");
+  });
+
+  it("uses sentence-case shared rewards labels with tabular metric values", async () => {
+    const frameSource = await readText("src/modules/sectionFrame.ts");
+    const stripSource = await readText("src/modules/tabs/RewardsMetricStrip.tsx");
+    const eyebrowHelper = sliceHelper(frameSource, "sectionEyebrowStyle");
+
+    expect(eyebrowHelper).not.toContain("textTransform");
+    expect(eyebrowHelper).not.toContain("letterSpacing");
+    expect(eyebrowHelper).not.toContain("fontFamily");
+    expect(stripSource).not.toContain('textTransform: "uppercase"');
+    expect(stripSource).not.toContain("letterSpacing");
+    expect(stripSource).toContain('fontVariantNumeric: "tabular-nums"');
+  });
+
+  it("orders rewards tracking as welcome bonuses, activated offers, then loyalty balances", async () => {
+    const source = await readText("src/modules/tabs/CardWizardTab.tsx");
+    const welcomeStart = source.indexOf("<LazySignupBonusPanel");
+    const offersStart = source.indexOf("<LazyRewardOffersPanel");
+    const loyaltyStart = source.indexOf("<LazyLoyaltyProgramsPanel");
+
+    expect(welcomeStart).toBeGreaterThanOrEqual(0);
+    expect(offersStart).toBeGreaterThan(welcomeStart);
+    expect(loyaltyStart).toBeGreaterThan(offersStart);
+  });
+
+  it("keeps loyalty identity, compact actions, and the switch geometry on shared primitives", async () => {
+    const source = await readText("src/modules/tabs/LoyaltyProgramsPanel.tsx");
+
+    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.primary");
+    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.primary, 34)");
+    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.primary)");
+    expect(source).toContain("<AnimatedCollapse collapsed={!isExpanded}");
+    expect(source).toContain('data-loyalty-program-summary={program.id}');
+    expect(source).toContain('justifyItems: "stretch"');
+    expect(source).toContain('data-loyalty-program-action-grid="true"');
+    expect(source).toContain('gridTemplateColumns: "minmax(0, 1.35fr) repeat(2, minmax(0, 1fr))"');
+    expect(source).toContain('position: "absolute"');
+    expect(source).toContain('left: 3');
+    expect(source).toContain('top: "50%"');
   });
 
   it("Welcome saved rows render as divider rows", async () => {
@@ -469,13 +513,16 @@ describe("Rewards surface structure", () => {
     expect(rowHelper).toContain('boxShadow: "none"');
   });
 
-  it("Rewards form well keeps only a bordered non-elevated input affordance", async () => {
+  it("Rewards form well uses transparent hairline dividers without a nested-box treatment", async () => {
     const frameSource = await readText("src/modules/sectionFrame.ts");
     const formHelper = sliceHelper(frameSource, "sectionFormWellStyle");
 
-    expect(formHelper).toContain("background: T.bg.surface");
-    expect(formHelper).toContain("border: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain('background: "transparent"');
+    expect(formHelper).toContain("borderTop: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain("borderBottom: `1px solid ${T.border.subtle}`");
+    expect(formHelper).toContain("borderRadius: 0");
     expect(formHelper).toContain('boxShadow: "none"');
+    expect(formHelper).not.toContain("border: `1px solid ${T.border.subtle}`");
     expect(formHelper).not.toContain("linear-gradient");
     expect(formHelper).not.toContain("inset 0 1px");
   });
@@ -499,8 +546,8 @@ describe("Rewards surface structure", () => {
     const signupSource = await readText("src/modules/tabs/SignupBonusPanel.tsx");
     const offersSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
 
-    expect(signupSource).toContain("T.status.purple");
-    expect(offersSource).toContain("T.status.green");
+    expect(signupSource).toContain("SECTION_TONES.cash");
+    expect(offersSource).toContain("SECTION_TONES.action");
     expect(signupSource).not.toContain("boxShadow: T.shadow");
     expect(offersSource).not.toContain("boxShadow: T.shadow");
   });

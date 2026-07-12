@@ -8,7 +8,8 @@ import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Check, ChevronUp, CreditCard, Edit3, Gift, Landmark, Plus, Trash2 } from "../icons";
+import { Check, ChevronUp, Edit3, Gift, Landmark, Plus, Trash2 } from "../icons";
+import { SECTION_TONES } from "../sectionFrame.js";
 import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
 import CatalogFreshnessPill, { getCatalogEntryFreshnessLabel, getCatalogFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
@@ -29,6 +30,7 @@ import { db } from "../utils.js";
 import {
   rewardsEyebrowStyle,
   rewardsFormWellStyle,
+  rewardsIconTileStyle,
   rewardsListRowStyle,
   rewardsOpenSectionStyle,
 } from "./rewardsSectionFrame.js";
@@ -516,16 +518,16 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
       data-rewards-panel-card="welcome-bonuses"
-      style={{ ...rewardsOpenSectionStyle(T.status.purple, { gap: 12 }), ...rewardsResponsivePanelStyle }}
+      style={{ ...rewardsOpenSectionStyle(SECTION_TONES.cash, { gap: 12 }), ...rewardsResponsivePanelStyle }}
     >
       <div data-rewards-tracker-section-header="welcome-bonuses" style={{ display: "grid", gap: 8, minWidth: 0 }}>
         <div style={rewardsResponsiveHeaderStyle}>
           <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span style={flatSectionIconStyle(T.status.purple)}>
-              <CreditCard size={16} />
+            <span data-rewards-section-icon="welcome-bonuses" style={rewardsIconTileStyle(SECTION_TONES.cash, 34)}>
+              <Gift size={16} />
             </span>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
-              <div style={rewardsEyebrowStyle()}>
+              <div style={rewardsEyebrowStyle(SECTION_TONES.cash)}>
                 Welcome bonuses
               </div>
               <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.purple}24`, background: `${T.status.purple}10`, color: T.status.purple, fontSize: 9.5, fontWeight: 900 }}>
@@ -1136,17 +1138,6 @@ const catalogBrowseNoteStyle = {
   paddingTop: 7,
   borderTop: `1px solid ${T.border.subtle}`,
 } as const;
-
-const flatSectionIconStyle = (color: string) => ({
-  width: 22,
-  height: 22,
-  color,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  marginTop: 1,
-} as const);
 
 const flatHeaderButtonStyle = {
   minHeight: 30,

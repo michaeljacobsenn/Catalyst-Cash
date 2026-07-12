@@ -47,6 +47,7 @@ export default function RewardsMetricStrip({
               lineHeight: 1.08,
               overflowWrap: "anywhere",
               fontFamily: T.font.mono,
+              fontVariantNumeric: "tabular-nums",
             }}
           >
             {metric.value}
@@ -62,10 +63,7 @@ const labelStyle: CSSProperties = {
   fontSize: 8,
   fontWeight: 850,
   color: T.text.dim,
-  textTransform: "uppercase",
-  letterSpacing: "0.045em",
   lineHeight: 1.2,
-  fontFamily: T.font.mono,
   overflowWrap: "anywhere",
 };
 

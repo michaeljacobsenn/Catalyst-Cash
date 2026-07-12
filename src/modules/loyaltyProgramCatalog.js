@@ -31,6 +31,17 @@ function cleanText(value, maxLength = 120) {
   return text ? text.slice(0, maxLength) : null;
 }
 
+function cleanLogoUrl(value) {
+  const text = cleanText(value, 1000);
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function copyPrograms(programs = BUNDLED_LOYALTY_PROGRAMS) {
   return programs.map((program) => ({ ...program }));
 }
@@ -51,6 +62,7 @@ function normalizeCatalogProgram(value) {
     type,
     currency,
     defaultCentsPerPoint: valuation == null ? null : Math.round(valuation * 100) / 100,
+    logoUrl: cleanLogoUrl(value.logoUrl),
   };
 }
 
