@@ -96,6 +96,7 @@ describe("renewals model", () => {
     expect(items).toHaveLength(3);
     expect(items.filter((item) => item.linkedCardId === "card_1")).toHaveLength(1);
     expect(items.find((item) => item.name === "Concert Ticket")?.isExpired).toBe(true);
+    expect(items.find((item) => item.linkedCardId === "card_2")?.originalIndex).toBeUndefined();
   });
 
   it("projects recurring past due dates forward before active date sorting", () => {

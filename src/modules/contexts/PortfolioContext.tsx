@@ -20,7 +20,7 @@
     NonCardDebt,
     Renewal,
   } from "../../types/index.js";
-  import { ensureCardIds,getCardLabel } from "../cards.js";
+  import { ensureCardIds } from "../cards.js";
   import { loadCardCatalog } from "../issuerCards.js";
 import { log } from "../logger.js";
 import { hasDemoRecords, stripDemoRecords } from "../demoReset.js";
@@ -36,6 +36,7 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
     stripFullProfileQaRecords,
   } from "../qaSeed.js";
   import { rolloverRenewalForToday } from "../renewalSchedule";
+  import { buildVaultCardAnnualFees } from "../tabs/renewals/cardAnnualFees.js";
   import { advanceExpiredDate,db } from "../utils.js";
   import { keepIdentityIfEqual } from "./stateIdentity.js";
   import { useSettings } from "./SettingsContext.js";
@@ -629,30 +630,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       .catch(() => {});
   }, [isPortfolioReady, isSettingsReady, financialConfig?.holdings]);
 
-  const cardAnnualFees = useMemo<Renewal[]>(() => {
-    return cards
-      .filter((card: Card) => card.annualFee && card.annualFeeDue)
-      .map((card: Card) => {
-        const nextDue = card.annualFeeDue || "";
-        return {
-          id: card.id,
-          linkedCardId: card.id,
-          cardName: card.name,
-          name: `${getCardLabel(cards, card)} Annual Fee`,
-          amount: typeof card.annualFee === "number" ? card.annualFee : parseFloat(card.annualFee || "0") || 0,
-          nextDue,
-          interval: 1,
-          intervalUnit: "years",
-          chargedToType: "card",
-          chargedToId: card.id,
-          chargedTo: getCardLabel(cards, card),
-          category: "af",
-          isCardAF: true,
-          isAnnualFee: true,
-          isWaived: !!card.annualFeeWaived,
-        };
-      });
-  }, [cards]);
+  const cardAnnualFees = useMemo<Renewal[]>(() => buildVaultCardAnnualFees(cards), [cards]);
 
   const value = useMemo<PortfolioContextValue>(() => ({
     cards,

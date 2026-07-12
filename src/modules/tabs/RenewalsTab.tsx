@@ -65,6 +65,7 @@ import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
 import ProBanner from "./ProBanner.js";
+import { buildVaultCardAnnualFees } from "./renewals/cardAnnualFees.js";
 import {
   buildNewRenewal,
   buildPausedRenewal,
@@ -272,7 +273,11 @@ export default memo(function RenewalsTab({
     () => financialConfig?.customValuations || {},
     [financialConfig?.customValuations]
   );
-  const { cardAnnualFees } = portfolioContext;
+  const { cardAnnualFees: portfolioCardAnnualFees } = portfolioContext;
+  const cardAnnualFees = useMemo(
+    () => (isDemo ? buildVaultCardAnnualFees(cards) : portfolioCardAnnualFees),
+    [cards, isDemo, portfolioCardAnnualFees]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -464,6 +469,13 @@ export default memo(function RenewalsTab({
         .sort((left, right) => left.label.localeCompare(right.label)),
     []
   );
+  const cardsById = useMemo(
+    () => new Map((cards || []).map((card) => [String(card.id || ""), card])),
+    [cards]
+  );
+  const openVault = useCallback(() => {
+    navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
+  }, [navTo]);
   const allItems = useMemo<GroupedRenewalItem[]>(
     () => buildGroupedRenewalItems(renewals || [], cardAnnualFees || []),
     [renewals, cardAnnualFees]
@@ -1332,7 +1344,7 @@ export default memo(function RenewalsTab({
     },
     [getRenewalForSavingsOpportunity, recordSavingsOutcome, setRenewals]
   );
-  const statusLine = `${fmt(monthlyTotal)}/mo across ${activeItemCount} subscription${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`;
+  const statusLine = `${fmt(monthlyTotal)}/mo across ${activeItemCount} recurring expense${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`;
   const hasStandaloneRenewalRows = grouped.some((cat) =>
     cat.items.some((item) => !stackedRenewalKeys.has(String(item.originalIndex ?? `${item.name}-${item.nextDue || ""}-${item.amount || 0}`)))
   );
@@ -1389,7 +1401,7 @@ export default memo(function RenewalsTab({
     return {
       label: "RECURRING SPEND",
       primaryMetric: `${fmt(monthlyTotal)}/mo`,
-      supportingText: `across ${activeItemCount} subscription${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`,
+      supportingText: `across ${activeItemCount} recurring expense${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`,
       pills: [
         { label: `${activeItemCount} active`, variant: "success" as const },
         ...(inactiveItemCount > 0 ? [{ label: `${inactiveItemCount} inactive`, variant: "outline" as const }] : []),
@@ -2067,6 +2079,9 @@ export default memo(function RenewalsTab({
                     ? `card-af-${item.linkedCardId}`
                     : `${item.name || "item"}-${item.nextDue || ""}-${item.amount || 0}-${i}`;
                   const itemExpansionKey = getRenewalExpansionKey(item);
+                  const annualFeeCard = item.isCardAF && item.linkedCardId
+                    ? cardsById.get(String(item.linkedCardId)) || null
+                    : null;
 
                   const today = new Date().toISOString().slice(0, 10);
                   const skipped = isSkippedRenewal(item);
@@ -2202,7 +2217,7 @@ export default memo(function RenewalsTab({
                           renewal={item}
                           transactions={ledgerTransactions}
                           privacyMode={privacyMode}
-                          onSetStartDate={() => startEdit(item, renewalIndex, 1)}
+                          onSetStartDate={item.isCardAF ? openVault : () => startEdit(item, renewalIndex, 1)}
                         />
                       ) : null}
                     </div>
@@ -2228,9 +2243,16 @@ export default memo(function RenewalsTab({
                         <SubscriptionRow
                           merchantName={item.name}
                           amount={effectiveAmount}
+                          {...(annualFeeCard
+                            ? {
+                                visualIdentifier: annualFeeCard.institution || annualFeeCard.issuer || annualFeeCard.name,
+                                visualKind: "institution" as const,
+                                visualFallback: annualFeeCard.institution || annualFeeCard.issuer || annualFeeCard.name,
+                              }
+                            : {})}
                           cadence={getCompactRenewalCadence(item)}
                           paymentMethod={compactPaymentDisplayLabel || itemPaymentDisplayLabel || "No payment method"}
-                          nextRenewalDate={item.nextDue ? formatRenewalDueDate(item.nextDue) : "No date"}
+                          nextRenewalDate={item.nextDue ? formatRenewalDueDate(item.nextDue) : item.isCardAF ? "Due date needed" : "No date"}
                           stackName={getVisibleStackName(item.name, item.stackParentName)}
                           {...(rowSignal ? { signal: rowSignal } : {})}
                           {...(visibleRecommendation?.reasoning ? { recommendationReasoning: visibleRecommendation.reasoning } : {})}
@@ -2248,8 +2270,9 @@ export default memo(function RenewalsTab({
 	                          variant="flat"
 	                          divider="none"
 	                          inset="flush"
-                          onEdit={() => startEdit(item, renewalIndex)}
+                          onEdit={item.isCardAF ? openVault : () => startEdit(item, renewalIndex)}
                           overflowLabels={{
+                            edit: item.isCardAF ? "Edit Card in Vault" : "Edit",
                             skip: skipped ? "Resume Now" : "Skip This Renewal",
                             pause: "Pause Until",
                             manage: "Manage subscription",

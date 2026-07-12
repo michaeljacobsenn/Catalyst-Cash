@@ -13,7 +13,7 @@ import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 
 export type SubscriptionRowVariant = "default" | "expanded" | "edit-mode" | "child" | "flat" | "flat-child";
 export type SubscriptionRowInset = "default" | "flush";
-type SubscriptionRowOverflowKey = "skip" | "pause" | "manage" | "addToStack" | "editCard" | "changeStack" | "restore" | "cancel" | "delete";
+type SubscriptionRowOverflowKey = "edit" | "skip" | "pause" | "manage" | "addToStack" | "editCard" | "changeStack" | "restore" | "cancel" | "delete";
 export type SubscriptionRowOverflowLabels = Partial<Record<SubscriptionRowOverflowKey, string>>;
 
 export interface SubscriptionRowOverflowActions {
@@ -34,6 +34,9 @@ export interface SubscriptionRowProps extends SubscriptionRowOverflowActions {
   cadence: string;
   nextRenewalDate: string;
   paymentMethod?: string | null;
+  visualIdentifier?: string;
+  visualKind?: "merchant" | "institution";
+  visualFallback?: string;
   stackName?: string | null;
   signal?: Pick<SignalCardProps, "severity" | "title" | "description"> & { kind?: string };
   recommendationReasoning?: ReactNode;
@@ -176,6 +179,9 @@ export function SubscriptionRow({
   cadence,
   nextRenewalDate,
   paymentMethod,
+  visualIdentifier,
+  visualKind = "merchant",
+  visualFallback,
   stackName,
   signal,
   recommendationReasoning,
@@ -225,6 +231,7 @@ export function SubscriptionRow({
     : style;
   const hasRecommendation = Boolean(recommendationReasoning || bestCardCallout);
   const labels: Record<SubscriptionRowOverflowKey, string> = {
+    edit: overflowLabels?.edit || "Edit",
     skip: overflowLabels?.skip || "Skip Renewal",
     pause: overflowLabels?.pause || "Pause",
     manage: overflowLabels?.manage || "Manage",
@@ -236,7 +243,7 @@ export function SubscriptionRow({
     delete: overflowLabels?.delete || "Delete",
   };
   const overflowActions = [
-    ...(showEditAction ? [{ label: "Edit", onClick: onEdit }] : []),
+    ...(showEditAction ? [{ label: labels.edit, onClick: onEdit }] : []),
     { label: labels.skip, onClick: onSkip },
     { label: labels.pause, onClick: onPause },
     { label: labels.manage, onClick: onManage },
@@ -287,13 +294,15 @@ export function SubscriptionRow({
     onToggleExpanded();
   };
 
+  const resolvedVisualIdentifier = visualIdentifier || merchantName;
+  const resolvedVisualFallback = visualFallback || (visualKind === "institution" ? resolvedVisualIdentifier : displayName);
   const visual = (
     <BrandMark
-      identifier={merchantName}
-      kind="merchant"
+      identifier={resolvedVisualIdentifier}
+      kind={visualKind}
       size="sm"
-      fallback={displayName}
-      genericFallbackMode="bill"
+      fallback={resolvedVisualFallback}
+      {...(visualKind === "merchant" ? { genericFallbackMode: "bill" as const } : {})}
       style={{ width: 32, height: 32, minWidth: 32, minHeight: 32, borderRadius: 999, marginTop: 1 }}
     />
   );
