@@ -184,8 +184,10 @@ describe("signed OTA catalog envelope validation", () => {
 describe("merchant OTA payload envelopes", () => {
   it("validates the bundled merchant payload envelope without changing runtime data", () => {
     const bundledEnvelope = getBundledMerchantPayloadEnvelope();
+    const generatedAt = new Date(bundledEnvelope.generatedAt);
+    expect(Number.isFinite(generatedAt.getTime())).toBe(true);
     const result = validateMerchantOtaEnvelope(bundledEnvelope, {
-      now: new Date("2026-07-10T12:00:00.000Z"),
+      now: new Date(generatedAt.getTime() + 60_000),
     });
 
     expect(result).toMatchObject({

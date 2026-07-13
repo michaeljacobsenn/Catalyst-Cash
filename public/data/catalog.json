@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-10.1",
-  "generatedAt": "2026-07-10T16:00:00.000Z",
-  "reviewedAt": "2026-07-10T16:00:00.000Z",
+  "version": "2026-07-13.5",
+  "generatedAt": "2026-07-13T15:32:23.000Z",
+  "reviewedAt": "2026-07-13T15:32:23.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -3052,6 +3052,51 @@
       "notes": "$150 Amazon gift card loaded on approval with an eligible Prime membership ($50 on the non-Prime Amazon Visa). No spend requirement; amount varies over the year, so check the page before applying."
     },
     {
+      "id": "bonus:chase-disney-inspire-300-instant",
+      "issuer": "Chase",
+      "cardName": "Disney Inspire Visa",
+      "title": "Disney Inspire eGift On Approval",
+      "rewardAmount": 300,
+      "rewardCurrency": "CASH",
+      "spendRequired": 0,
+      "spendWindowDays": 0,
+      "instantOffer": true,
+      "verifiedAt": "2026-07-13",
+      "source": "https://creditcards.chase.com/rewards-credit-cards/disney/inspire",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Disney Inspire Visa",
+            "Disney Inspire Visa Card"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed a $300 Disney Gift Card eGift available upon approval. This is the instant portion of the current $500 cardmember offer."
+    },
+    {
+      "id": "bonus:chase-disney-inspire-200-1000-90",
+      "issuer": "Chase",
+      "cardName": "Disney Inspire Visa",
+      "title": "Disney Inspire Statement Credit",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://creditcards.chase.com/rewards-credit-cards/disney/inspire",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Disney Inspire Visa",
+            "Disney Inspire Visa Card"
+          ]
+        }
+      ],
+      "notes": "Public Chase page showed a $200 statement credit after $1,000 in purchases in the first 3 months. This is the spend-based portion of the current $500 cardmember offer."
+    },
+    {
       "id": "bonus:chase-ink-business-cash-1000-8000-120",
       "issuer": "Chase",
       "cardName": "Ink Business Cash",
@@ -3432,7 +3477,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/",
       "cardMatchers": [
         {
@@ -3455,7 +3500,7 @@
       "spendRequired": 12000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.americanexpress.com/us/credit-cards/card/platinum/",
       "cardMatchers": [
         {
@@ -3503,7 +3548,7 @@
       "spendRequired": 3000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-preferred/",
       "cardMatchers": [
         {
@@ -3526,7 +3571,7 @@
       "spendRequired": 2000,
       "spendWindowDays": 180,
       "isVariableOffer": true,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-everyday/",
       "cardMatchers": [
         {
@@ -3548,8 +3593,9 @@
       "rewardCurrency": "DELTA_SKYMILES",
       "spendRequired": 5000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/",
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/en-us/newsroom/articles/products-and-services/delta-and-american-express-add-more-travel-value-to-delta-skymil.html",
       "cardMatchers": [
         {
           "issuer": "American Express",
@@ -3559,7 +3605,53 @@
           ]
         }
       ],
-      "notes": "Public Amex page showed 70,000 miles after $3,000 plus 20,000 more after an additional $2,000 within 6 months."
+      "notes": "Official Amex newsroom showed 70,000 miles after $3,000 plus 20,000 more after an additional $2,000 within 6 months. The public product-page entry path separately showed an as-high-as 80,000-mile offer after $2,000 in 6 months, so edit the tracked amount if the approved offer differs."
+    },
+    {
+      "id": "bonus:amex-delta-reserve-100000-5000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Reserve American Express Card",
+      "title": "Delta Reserve Miles Welcome Offer",
+      "rewardAmount": 100000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 5000,
+      "spendWindowDays": 180,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-reserve-american-express-card/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Reserve American Express Card",
+            "Delta Reserve"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed an as-high-as 100,000-mile offer after $5,000 in purchases in the first 6 months. Approved offers may vary."
+    },
+    {
+      "id": "bonus:amex-delta-platinum-90000-3000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Platinum American Express Card",
+      "title": "Delta Platinum Miles Welcome Offer",
+      "rewardAmount": 90000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 3000,
+      "spendWindowDays": 180,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-platinum-american-express-card/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Platinum American Express Card",
+            "Delta Platinum"
+          ]
+        }
+      ],
+      "notes": "Public Amex page showed an as-high-as 90,000-mile offer after $3,000 in purchases in the first 6 months. Approved offers may vary."
     },
     {
       "id": "bonus:amex-hilton-honors-100000-2000-180",
@@ -3655,6 +3747,121 @@
       "notes": "Public Amex page showed 100,000 Marriott points after $6,000 plus 50,000 more after an additional $2,000 in 6 months."
     },
     {
+      "id": "bonus:amex-business-platinum-300000-20000-90",
+      "issuer": "American Express",
+      "cardName": "The Business Platinum Card from American Express",
+      "title": "Business Platinum Welcome Offer",
+      "rewardAmount": 300000,
+      "rewardCurrency": "AMEX_MR",
+      "spendRequired": 20000,
+      "spendWindowDays": 90,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/campaign/home/compare/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "The Business Platinum Card from American Express",
+            "American Express Business Platinum",
+            "Business Platinum"
+          ]
+        }
+      ],
+      "notes": "Public Amex business comparison page showed an as-high-as 300,000-point offer after $20,000 in purchases in the first 3 months. Approved offers may vary."
+    },
+    {
+      "id": "bonus:amex-business-gold-200000-15000-90",
+      "issuer": "American Express",
+      "cardName": "American Express Business Gold Card",
+      "title": "Business Gold Welcome Offer",
+      "rewardAmount": 200000,
+      "rewardCurrency": "AMEX_MR",
+      "spendRequired": 15000,
+      "spendWindowDays": 90,
+      "isVariableOffer": true,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/campaign/home/compare/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Business Gold Card",
+            "American Express Business Gold",
+            "Business Gold"
+          ]
+        }
+      ],
+      "notes": "Public Amex business comparison page showed an as-high-as 200,000-point offer after $15,000 in purchases in the first 3 months. Approved offers may vary."
+    },
+    {
+      "id": "bonus:amex-blue-business-plus-15000-3000-90",
+      "issuer": "American Express",
+      "cardName": "American Express Blue Business Plus Card",
+      "title": "Blue Business Plus Welcome Offer",
+      "rewardAmount": 15000,
+      "rewardCurrency": "AMEX_MR",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/campaign/home/compare/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Blue Business Plus Card",
+            "Blue Business Plus"
+          ]
+        }
+      ],
+      "notes": "Public Amex business comparison page showed 15,000 Membership Rewards points after $3,000 in eligible purchases in the first 3 months."
+    },
+    {
+      "id": "bonus:amex-blue-business-cash-250-3000-90",
+      "issuer": "American Express",
+      "cardName": "American Express Blue Business Cash Card",
+      "title": "Blue Business Cash Welcome Offer",
+      "rewardAmount": 250,
+      "rewardCurrency": "CASH",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/campaign/home/compare/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Blue Business Cash Card",
+            "Blue Business Cash"
+          ]
+        }
+      ],
+      "notes": "Public Amex business comparison page showed a $250 statement credit after $3,000 in eligible purchases in the first 3 months."
+    },
+    {
+      "id": "bonus:amex-graphite-business-cash-1500-50000-180",
+      "issuer": "American Express",
+      "cardName": "American Express Graphite Business Cash Unlimited Card",
+      "title": "Graphite Business Cash Welcome Offer",
+      "rewardAmount": 1500,
+      "rewardCurrency": "CASH",
+      "spendRequired": 50000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/campaign/home/compare/",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "American Express Graphite Business Cash Unlimited Card",
+            "Graphite Business Cash Unlimited Card",
+            "Graphite Business Cash Unlimited"
+          ]
+        }
+      ],
+      "notes": "Public Amex business comparison page showed $1,500 cash back after $50,000 in purchases in the first 6 months."
+    },
+    {
       "id": "bonus:citi-strata-premier-60000-4000-90",
       "issuer": "Citi",
       "cardName": "Citi Strata Premier Card",
@@ -3677,6 +3884,143 @@
       "notes": "Citi landing page showed 60,000 ThankYou points after $4,000 in the first 3 months. 48-month Premier/Strata Premier bonus limits apply; offers vary by entry path."
     },
     {
+      "id": "bonus:citi-strata-20000-1000-90",
+      "issuer": "Citi",
+      "cardName": "Citi Strata Card",
+      "title": "Citi Strata Points Bonus",
+      "rewardAmount": 20000,
+      "rewardCurrency": "CITI_TYP",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-strata-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi Strata Card",
+            "Citi Strata"
+          ]
+        }
+      ],
+      "notes": "Public Citi page rendered 20,000 ThankYou points after $1,000 in purchases in the first 3 months. The 48-month Strata/Rewards+ product-family restriction applies."
+    },
+    {
+      "id": "bonus:citi-strata-elite-75000-6000-90",
+      "issuer": "Citi",
+      "cardName": "Citi Strata Elite Card",
+      "title": "Citi Strata Elite Points Bonus",
+      "rewardAmount": 75000,
+      "rewardCurrency": "CITI_TYP",
+      "spendRequired": 6000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-strata-elite-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi Strata Elite Card",
+            "Citi Strata Elite",
+            "Strata Elite"
+          ]
+        }
+      ],
+      "notes": "Public Citi page rendered 75,000 ThankYou points after $6,000 in purchases in the first 3 months. A 48-month Strata Elite bonus restriction applies."
+    },
+    {
+      "id": "bonus:citi-aadvantage-globe-60000-4000-90",
+      "issuer": "Citi",
+      "cardName": "Citi / AAdvantage Globe Mastercard",
+      "title": "AAdvantage Globe Miles Bonus",
+      "rewardAmount": 60000,
+      "rewardCurrency": "AA_AADVANTAGE",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-aadvantage-globe-mastercard",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi / AAdvantage Globe Mastercard",
+            "Citi AAdvantage Globe",
+            "AAdvantage Globe"
+          ]
+        }
+      ],
+      "notes": "Public Citi page rendered 60,000 AAdvantage miles after $4,000 in purchases in the first 3 months. A 48-month Globe product bonus restriction applies."
+    },
+    {
+      "id": "bonus:citi-aadvantage-platinum-select-80000-3500-120",
+      "issuer": "Citi",
+      "cardName": "Citi / AAdvantage Platinum Select World Elite Mastercard",
+      "title": "AAdvantage Platinum Select Miles Bonus",
+      "rewardAmount": 80000,
+      "rewardCurrency": "AA_AADVANTAGE",
+      "spendRequired": 3500,
+      "spendWindowDays": 120,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-aadvantage-platinum-select-world-elite-mastercard",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi / AAdvantage Platinum Select World Elite Mastercard",
+            "Citi AAdvantage Platinum Select",
+            "AAdvantage Platinum Select"
+          ]
+        }
+      ],
+      "notes": "Public Citi page rendered 80,000 AAdvantage miles after $3,500 in purchases in the first 4 months. A 48-month Platinum Select product bonus restriction applies."
+    },
+    {
+      "id": "bonus:citi-aadvantage-executive-70000-7000-90",
+      "issuer": "Citi",
+      "cardName": "Citi / AAdvantage Executive World Elite Mastercard",
+      "title": "AAdvantage Executive Miles Bonus",
+      "rewardAmount": 70000,
+      "rewardCurrency": "AA_AADVANTAGE",
+      "spendRequired": 7000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-aadvantage-executive-world-elite-mastercard",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "Citi / AAdvantage Executive World Elite Mastercard",
+            "Citi AAdvantage Executive",
+            "AAdvantage Executive"
+          ]
+        }
+      ],
+      "notes": "Public Citi page rendered 70,000 AAdvantage miles after $7,000 in purchases in the first 3 months. A 48-month Executive product bonus restriction applies."
+    },
+    {
+      "id": "bonus:citi-att-points-plus-200-1000-90",
+      "issuer": "Citi",
+      "cardName": "AT&T Points Plus Card From Citi",
+      "title": "AT&T Points Plus Statement Credit",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-att-pointsplus-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "AT&T Points Plus Card From Citi",
+            "AT&T Points Plus Card",
+            "AT&T Points Plus"
+          ]
+        }
+      ],
+      "notes": "Public Citi page rendered a $200 statement credit after $1,000 in purchases in the first 3 months. This is separate from the card's recurring monthly statement credit."
+    },
+    {
       "id": "bonus:citi-custom-cash-200-1500-180",
       "issuer": "Citi",
       "cardName": "Citi Custom Cash Card",
@@ -3685,7 +4029,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1500,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.citi.com/credit-cards/citi-custom-cash-credit-card",
       "cardMatchers": [
         {
@@ -3707,8 +4051,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1500,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.citi.com/credit-cards/no-annual-fee-credit-cards",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.citi.com/credit-cards/citi-double-cash-credit-card",
       "cardMatchers": [
         {
           "issuer": "Citi",
@@ -3718,7 +4062,7 @@
           ]
         }
       ],
-      "notes": "Public Citi page showed $200 after $1,500 in 6 months. Verify current acquisition path."
+      "notes": "Public Citi product page showed $200 after $1,500 in purchases in the first 6 months."
     },
     {
       "id": "bonus:bofa-customized-cash-200-1000-90",
@@ -3729,8 +4073,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.bankofamerica.com/credit-cards/cash-back-credit-cards/",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
       "cardMatchers": [
         {
           "issuer": "Bank of America",
@@ -3739,7 +4083,7 @@
           ]
         }
       ],
-      "notes": "Public Bank of America page showed a $200 online cash rewards bonus. Verify application path and terms."
+      "notes": "Public Bank of America product page showed a $200 online cash rewards bonus after $1,000 in purchases in the first 90 days."
     },
     {
       "id": "bonus:bofa-unlimited-cash-200-1000-90",
@@ -3772,8 +4116,8 @@
       "rewardCurrency": "BOFA_POINTS",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.bankofamerica.com/credit-cards/point-rewards-credit-cards/",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-credit-card/",
       "cardMatchers": [
         {
           "issuer": "Bank of America",
@@ -3783,7 +4127,7 @@
           ]
         }
       ],
-      "notes": "Public Bank of America page showed 60,000 online bonus points. Verify current spend requirement before tracking."
+      "notes": "Public Bank of America product page showed 60,000 online bonus points after $4,000 in purchases in the first 90 days."
     },
     {
       "id": "bonus:bofa-travel-rewards-25000-1000-90",
@@ -3829,6 +4173,56 @@
       "notes": "Public Bank of America page showed 75,000 online bonus points after $5,000 in 90 days. Verify current terms."
     },
     {
+      "id": "bonus:bofa-royal-one-45000-2000-90",
+      "issuer": "Bank of America",
+      "cardName": "Royal ONE Visa Signature Credit Card",
+      "title": "Royal One Limited-Time Online Offer",
+      "rewardAmount": 45000,
+      "rewardCurrency": "ROYAL_ONE_POINTS",
+      "spendRequired": 2000,
+      "spendWindowDays": 90,
+      "limitedTime": true,
+      "endsAt": "2026-07-14",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Royal ONE Visa Signature Credit Card",
+            "Royal ONE Visa Signature",
+            "Royal ONE"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed 45,000 points after $2,000 in purchases in the first 90 days. Royal Caribbean's official offer page showed the limited-time promotion ending July 14, 2026."
+    },
+    {
+      "id": "bonus:bofa-royal-one-plus-70000-3000-90",
+      "issuer": "Bank of America",
+      "cardName": "Royal ONE Plus Visa Signature Credit Card",
+      "title": "Royal One Plus Limited-Time Online Offer",
+      "rewardAmount": 70000,
+      "rewardCurrency": "ROYAL_ONE_POINTS",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "limitedTime": true,
+      "endsAt": "2026-07-14",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-plus-credit-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Royal ONE Plus Visa Signature Credit Card",
+            "Royal ONE Plus Visa Signature",
+            "Royal ONE Plus"
+          ]
+        }
+      ],
+      "notes": "Public Bank of America page showed 70,000 points after $3,000 in purchases in the first 90 days. Royal Caribbean's official offer page showed the limited-time promotion ending July 14, 2026."
+    },
+    {
       "id": "bonus:wells-fargo-active-cash-200-500-90",
       "issuer": "Wells Fargo",
       "cardName": "Wells Fargo Active Cash Card",
@@ -3837,8 +4231,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.wellsfargo.com/credit-cards/active-cash/",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.wellsfargo.com/credit-cards/active-cash/terms/",
       "cardMatchers": [
         {
           "issuer": "Wells Fargo",
@@ -3848,7 +4242,7 @@
           ]
         }
       ],
-      "notes": "Public Wells Fargo acquisition path commonly shows $200 cash rewards after $500 in 3 months. Verify current terms before tracking."
+      "notes": "Public Wells Fargo terms showed a $200 cash rewards bonus after $500 in purchases in the first 3 months."
     },
     {
       "id": "bonus:wells-fargo-autograph-20000-1000-90",
@@ -3882,7 +4276,7 @@
       "rewardCurrency": "WELLS_FARGO",
       "spendRequired": 4000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.wellsfargo.com/credit-cards/autograph-journey-visa/terms/",
       "cardMatchers": [
         {
@@ -3926,7 +4320,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.usbank.com/credit-cards/altitude-go-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -3937,7 +4331,7 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in 90 days. Verify current product terms."
+      "notes": "Public U.S. Bank page showed 20,000 bonus points after $1,000 in eligible purchases in the first 90 days."
     },
     {
       "id": "bonus:us-bank-altitude-connect-20000-1000-90",
@@ -3948,7 +4342,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.usbank.com/credit-cards/altitude-connect-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -3970,7 +4364,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-05-27",
+      "verifiedAt": "2026-07-13",
       "source": "https://www.usbank.com/credit-cards/cash-plus-visa-signature-credit-card.html",
       "cardMatchers": [
         {
@@ -3981,7 +4375,7 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed a $250 rewards bonus after $1,000 in 90 days. Verify current terms before tracking."
+      "notes": "Public U.S. Bank page showed a $250 rewards bonus after $1,000 in eligible purchases in the first 90 days."
     },
     {
       "id": "bonus:us-bank-shopper-cash-250-2000-120",
@@ -3992,8 +4386,8 @@
       "rewardCurrency": "CASH",
       "spendRequired": 2000,
       "spendWindowDays": 120,
-      "verifiedAt": "2026-05-27",
-      "source": "https://www.usbank.com/credit-cards/shopper-cash-rewards-visa-signature-credit-card.html",
+      "verifiedAt": "2026-07-13",
+      "source": "https://www.usbank.com/credit-cards.html",
       "cardMatchers": [
         {
           "issuer": "US Bank",
@@ -4003,7 +4397,7 @@
           ]
         }
       ],
-      "notes": "Public U.S. Bank page showed a $250 bonus. Verify spend window and current terms before tracking."
+      "notes": "Public U.S. Bank card comparison terms showed a $250 bonus after $2,000 in eligible purchases in the first 120 days."
     },
     {
       "id": "bonus:us-bank-triple-cash-business-750-6000-180",
@@ -5415,6 +5809,28 @@
       },
       "notes": "2% on first $50k/yr in purchases, then 1%."
     },
+    "American Express Graphite Business Cash Unlimited Card": {
+      "currency": "CASH",
+      "catch-all": 2,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline",
+            "hotel"
+          ],
+          "portalOnly": true,
+          "portalPrograms": [
+            "amex_travel"
+          ],
+          "multiplier": 5
+        }
+      ],
+      "lastReviewed": "2026-07-13",
+      "notes": "Unlimited 5% cash back on eligible flights and prepaid hotels booked through American Express Travel Online. Unlimited 2% cash back on other eligible purchases."
+    },
     "Amazon Business Prime Card": {
       "currency": "CASH",
       "dining": 2,
@@ -6244,6 +6660,60 @@
           "multiplier": 3
         }
       ]
+    },
+    "Royal ONE Visa Signature Credit Card": {
+      "currency": "ROYAL_ONE_POINTS",
+      "groceries": 2,
+      "gas": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "royal_caribbean",
+            "celebrity_cruises",
+            "silversea"
+          ],
+          "multiplier": 3
+        }
+      ],
+      "lastReviewed": "2026-07-13",
+      "notes": "3x on eligible Royal Caribbean, Celebrity Cruises, and Silversea purchases. 2x on grocery, gas, and EV charging purchases; EV charging is modeled as gas. 1x all else."
+    },
+    "Royal ONE Plus Visa Signature Credit Card": {
+      "currency": "ROYAL_ONE_POINTS",
+      "dining": 2,
+      "groceries": 2,
+      "gas": 2,
+      "catch-all": 1,
+      "bonusRules": [
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantBrands": [
+            "royal_caribbean",
+            "celebrity_cruises",
+            "silversea"
+          ],
+          "multiplier": 4
+        },
+        {
+          "categories": [
+            "travel"
+          ],
+          "merchantTypes": [
+            "airline",
+            "hotel"
+          ],
+          "directOnly": true,
+          "multiplier": 2
+        }
+      ],
+      "lastReviewed": "2026-07-13",
+      "notes": "4x on eligible Royal Caribbean, Celebrity Cruises, and Silversea purchases. 2x on eligible airline, hotel, dining, grocery, gas, and EV charging purchases; EV charging is modeled as gas. 1x all else."
     },
     "Business Advantage Customized Cash Rewards Mastercard": {
       "currency": "CASH",
@@ -7339,6 +7809,48 @@
   },
   "LOYALTY_PROGRAMS": [
     {
+      "id": "chase-ultimate-rewards",
+      "name": "Chase Ultimate Rewards",
+      "type": "bank",
+      "currency": "CHASE_UR",
+      "defaultCentsPerPoint": 1.5
+    },
+    {
+      "id": "amex-membership-rewards",
+      "name": "American Express Membership Rewards",
+      "type": "bank",
+      "currency": "AMEX_MR",
+      "defaultCentsPerPoint": 1.5
+    },
+    {
+      "id": "capital-one-miles",
+      "name": "Capital One Miles",
+      "type": "bank",
+      "currency": "CAPITAL_ONE",
+      "defaultCentsPerPoint": 1.45
+    },
+    {
+      "id": "citi-thankyou-points",
+      "name": "Citi ThankYou Points",
+      "type": "bank",
+      "currency": "CITI_TYP",
+      "defaultCentsPerPoint": 1.5
+    },
+    {
+      "id": "bilt-points",
+      "name": "Bilt Points",
+      "type": "bank",
+      "currency": "BILT",
+      "defaultCentsPerPoint": 1.55
+    },
+    {
+      "id": "wells-fargo-rewards",
+      "name": "Wells Fargo Rewards",
+      "type": "bank",
+      "currency": "WELLS_FARGO",
+      "defaultCentsPerPoint": 1.4
+    },
+    {
       "id": "marriott-bonvoy",
       "name": "Marriott Bonvoy",
       "type": "hotel",
@@ -7445,7 +7957,8 @@
     "WYNDHAM": 0.67,
     "WELLS_FARGO": 1.4,
     "DISCOVER": 1,
-    "BOFA_POINTS": 1
+    "BOFA_POINTS": 1,
+    "ROYAL_ONE_POINTS": 1
   },
   "VALUATIONS_METADATA": {
     "CHASE_UR": {
@@ -7535,6 +8048,10 @@
     "BOFA_POINTS": {
       "reviewedAt": "2026-05-25",
       "source": "Catalyst Cash practical-average defaults"
+    },
+    "ROYAL_ONE_POINTS": {
+      "reviewedAt": "2026-07-13",
+      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/"
     }
   },
   "CARD_ART": {

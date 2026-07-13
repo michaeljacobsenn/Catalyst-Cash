@@ -1,6 +1,6 @@
 {
-  "version": "2026-07-09.1",
-  "generatedAt": "2026-07-09T20:32:36.000Z",
+  "version": "2026-07-13.2",
+  "generatedAt": "2026-07-13T15:32:23.000Z",
   "MERCHANT_DATABASE": [
     {
       "id": "mcdonalds",
@@ -647,7 +647,7 @@
     {
       "id": "live_nation",
       "name": "Live Nation",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#0067B1"
     },
     {
@@ -1425,6 +1425,54 @@
       "color": "#00A8E1"
     },
     {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "category": "catch-all",
+      "color": "#3186FF"
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "category": "catch-all",
+      "color": "#20808D"
+    },
+    {
+      "id": "copilot",
+      "name": "Microsoft Copilot",
+      "category": "catch-all",
+      "color": "#272320"
+    },
+    {
+      "id": "midjourney",
+      "name": "Midjourney",
+      "category": "catch-all",
+      "color": "#000000"
+    },
+    {
+      "id": "new_york_times",
+      "name": "The New York Times",
+      "category": "catch-all",
+      "color": "#1A1A1A"
+    },
+    {
+      "id": "wall_street_journal",
+      "name": "The Wall Street Journal",
+      "category": "catch-all",
+      "color": "#1C1C21"
+    },
+    {
+      "id": "nintendo",
+      "name": "Nintendo",
+      "category": "catch-all",
+      "color": "#ED1C24"
+    },
+    {
+      "id": "onedrive",
+      "name": "Microsoft OneDrive",
+      "category": "catch-all",
+      "color": "#4894FE"
+    },
+    {
       "id": "cvs",
       "name": "CVS Pharmacy",
       "category": "drugstores",
@@ -2045,37 +2093,37 @@
     {
       "id": "verizon",
       "name": "Verizon",
-      "category": "catch-all",
+      "category": "utilities",
       "color": "#CD040B"
     },
     {
       "id": "att",
       "name": "AT&T",
-      "category": "catch-all",
+      "category": "utilities",
       "color": "#009FDB"
     },
     {
       "id": "tmobile",
       "name": "T-Mobile",
-      "category": "catch-all",
+      "category": "utilities",
       "color": "#E20074"
     },
     {
       "id": "comcast",
       "name": "Comcast/Xfinity",
-      "category": "catch-all",
+      "category": "utilities",
       "color": "#000000"
     },
     {
       "id": "spectrum",
       "name": "Spectrum",
-      "category": "catch-all",
+      "category": "utilities",
       "color": "#004282"
     },
     {
       "id": "cox_comms",
       "name": "Cox Communications",
-      "category": "catch-all",
+      "category": "utilities",
       "color": "#E87722"
     },
     {
@@ -2297,43 +2345,43 @@
     {
       "id": "amc_theatres",
       "name": "AMC Theatres",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#C8102E"
     },
     {
       "id": "regal_cinemas",
       "name": "Regal Cinemas",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#5C2D91"
     },
     {
       "id": "cinemark",
       "name": "Cinemark",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#003DA5"
     },
     {
       "id": "ticketmaster",
       "name": "Ticketmaster",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#005DAA"
     },
     {
       "id": "stubhub",
       "name": "StubHub",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#003DA5"
     },
     {
       "id": "viagogo",
       "name": "viagogo",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#00A88E"
     },
     {
       "id": "seatgeek",
       "name": "SeatGeek",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#469B3D"
     },
     {
@@ -2345,7 +2393,7 @@
     {
       "id": "axs",
       "name": "AXS",
-      "category": "catch-all",
+      "category": "entertainment",
       "color": "#0855A2"
     },
     {
@@ -2485,6 +2533,24 @@
       "name": "Philo",
       "category": "streaming",
       "color": "#005DAA"
+    },
+    {
+      "id": "siriusxm",
+      "name": "SiriusXM",
+      "category": "streaming",
+      "color": "#0000EB"
+    },
+    {
+      "id": "patreon",
+      "name": "Patreon",
+      "category": "catch-all",
+      "color": "#FF424D"
+    },
+    {
+      "id": "substack",
+      "name": "Substack",
+      "category": "catch-all",
+      "color": "#FF6719"
     },
     {
       "id": "icloud",
@@ -2701,6 +2767,42 @@
       "name": "Twitch",
       "category": "streaming",
       "color": "#9146FF"
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "category": "catch-all",
+      "color": "#181717"
+    },
+    {
+      "id": "nordvpn",
+      "name": "NordVPN",
+      "category": "catch-all",
+      "color": "#4687FF"
+    },
+    {
+      "id": "expressvpn",
+      "name": "ExpressVPN",
+      "category": "catch-all",
+      "color": "#DA3940"
+    },
+    {
+      "id": "duolingo",
+      "name": "Duolingo",
+      "category": "catch-all",
+      "color": "#58CC02"
+    },
+    {
+      "id": "headspace",
+      "name": "Headspace",
+      "category": "catch-all",
+      "color": "#F47D31"
+    },
+    {
+      "id": "strava",
+      "name": "Strava",
+      "category": "catch-all",
+      "color": "#FC4C02"
     },
     {
       "id": "hellofresh",
@@ -3185,25 +3287,25 @@
     {
       "id": "staples",
       "name": "Staples",
-      "category": "catch-all",
+      "category": "office_supply",
       "color": "#CC0000"
     },
     {
       "id": "office_depot",
       "name": "Office Depot",
-      "category": "catch-all",
+      "category": "office_supply",
       "color": "#CC0000"
     },
     {
       "id": "fedex_office",
       "name": "FedEx Office",
-      "category": "catch-all",
+      "category": "shipping",
       "color": "#4D148C"
     },
     {
       "id": "ups_store",
       "name": "The UPS Store",
-      "category": "catch-all",
+      "category": "shipping",
       "color": "#351C15"
     },
     {
@@ -3361,6 +3463,12 @@
       "name": "Farmers Insurance",
       "category": "catch-all",
       "color": "#005DAA"
+    },
+    {
+      "id": "usaa",
+      "name": "USAA",
+      "category": "catch-all",
+      "color": "#0D2F4C"
     },
     {
       "id": "tiffany",

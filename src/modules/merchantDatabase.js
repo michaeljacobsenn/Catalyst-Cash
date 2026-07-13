@@ -119,7 +119,7 @@ export let MERCHANT_DATABASE = [
   { id: "adidas", name: "adidas", category: "catch-all", color: "#000000" },
   { id: "lululemon", name: "lululemon", category: "catch-all", color: "#D22030" },
   { id: "1stdibs", name: "1stDibs", category: "catch-all", color: "#000000" },
-  { id: "live_nation", name: "Live Nation", category: "catch-all", color: "#0067B1" },
+  { id: "live_nation", name: "Live Nation", category: "entertainment", color: "#0067B1" },
   { id: "chewy", name: "Chewy", category: "online_shopping", color: "#1C4CBF" },
   { id: "petsmart", name: "PetSmart", category: "catch-all", color: "#C8102E" },
   { id: "petco", name: "Petco", category: "catch-all", color: "#0079C2" },
@@ -258,6 +258,16 @@ export let MERCHANT_DATABASE = [
   { id: "paramount_plus", name: "Paramount+", category: "streaming", color: "#0064FF" },
   { id: "amazon_prime", name: "Amazon Prime", category: "streaming", color: "#00A8E1" },
 
+  // ── AI, News, Gaming & Cloud Services ──
+  { id: "gemini", name: "Google Gemini", category: "catch-all", color: "#3186FF" },
+  { id: "perplexity", name: "Perplexity", category: "catch-all", color: "#20808D" },
+  { id: "copilot", name: "Microsoft Copilot", category: "catch-all", color: "#272320" },
+  { id: "midjourney", name: "Midjourney", category: "catch-all", color: "#000000" },
+  { id: "new_york_times", name: "The New York Times", category: "catch-all", color: "#1A1A1A" },
+  { id: "wall_street_journal", name: "The Wall Street Journal", category: "catch-all", color: "#1C1C21" },
+  { id: "nintendo", name: "Nintendo", category: "catch-all", color: "#ED1C24" },
+  { id: "onedrive", name: "Microsoft OneDrive", category: "catch-all", color: "#4894FE" },
+
   // ── Drugstores & Pharmacies ──
   { id: "cvs", name: "CVS Pharmacy", category: "drugstores", color: "#CC0000" },
   { id: "walgreens", name: "Walgreens", category: "drugstores", color: "#E31837" },
@@ -382,12 +392,12 @@ export let MERCHANT_DATABASE = [
   { id: "petland", name: "Petland", category: "catch-all", color: "#008C15" },
 
   // ── Telecom & Utilities ──
-  { id: "verizon", name: "Verizon", category: "catch-all", color: "#CD040B" },
-  { id: "att", name: "AT&T", category: "catch-all", color: "#009FDB" },
-  { id: "tmobile", name: "T-Mobile", category: "catch-all", color: "#E20074" },
-  { id: "comcast", name: "Comcast/Xfinity", category: "catch-all", color: "#000000" },
-  { id: "spectrum", name: "Spectrum", category: "catch-all", color: "#004282" },
-  { id: "cox_comms", name: "Cox Communications", category: "catch-all", color: "#E87722" },
+  { id: "verizon", name: "Verizon", category: "utilities", color: "#CD040B" },
+  { id: "att", name: "AT&T", category: "utilities", color: "#009FDB" },
+  { id: "tmobile", name: "T-Mobile", category: "utilities", color: "#E20074" },
+  { id: "comcast", name: "Comcast/Xfinity", category: "utilities", color: "#000000" },
+  { id: "spectrum", name: "Spectrum", category: "utilities", color: "#004282" },
+  { id: "cox_comms", name: "Cox Communications", category: "utilities", color: "#E87722" },
   { id: "centurylink", name: "CenturyLink", category: "catch-all", color: "#00A651" },
   { id: "frontier_comms", name: "Frontier Communications", category: "catch-all", color: "#E31837" },
   { id: "google_fi", name: "Google Fi", category: "catch-all", color: "#4285F4" },
@@ -430,15 +440,15 @@ export let MERCHANT_DATABASE = [
   { id: "drybar", name: "Drybar", category: "catch-all", color: "#FFD700" },
 
   // ── Entertainment & Events ──
-  { id: "amc_theatres", name: "AMC Theatres", category: "catch-all", color: "#C8102E" },
-  { id: "regal_cinemas", name: "Regal Cinemas", category: "catch-all", color: "#5C2D91" },
-  { id: "cinemark", name: "Cinemark", category: "catch-all", color: "#003DA5" },
-  { id: "ticketmaster", name: "Ticketmaster", category: "catch-all", color: "#005DAA" },
-  { id: "stubhub", name: "StubHub", category: "catch-all", color: "#003DA5" },
-  { id: "viagogo", name: "viagogo", category: "catch-all", color: "#00A88E" },
-  { id: "seatgeek", name: "SeatGeek", category: "catch-all", color: "#469B3D" },
+  { id: "amc_theatres", name: "AMC Theatres", category: "entertainment", color: "#C8102E" },
+  { id: "regal_cinemas", name: "Regal Cinemas", category: "entertainment", color: "#5C2D91" },
+  { id: "cinemark", name: "Cinemark", category: "entertainment", color: "#003DA5" },
+  { id: "ticketmaster", name: "Ticketmaster", category: "entertainment", color: "#005DAA" },
+  { id: "stubhub", name: "StubHub", category: "entertainment", color: "#003DA5" },
+  { id: "viagogo", name: "viagogo", category: "entertainment", color: "#00A88E" },
+  { id: "seatgeek", name: "SeatGeek", category: "entertainment", color: "#469B3D" },
   { id: "vivid_seats", name: "Vivid Seats", category: "catch-all", color: "#FF6600" },
-  { id: "axs", name: "AXS", category: "catch-all", color: "#0855A2" },
+  { id: "axs", name: "AXS", category: "entertainment", color: "#0855A2" },
   { id: "scheels", name: "Scheels", category: "catch-all", color: "#DA1F33" },
   { id: "six_flags", name: "Six Flags", category: "catch-all", color: "#E31837" },
   { id: "cedar_fair", name: "Cedar Fair", category: "catch-all", color: "#003DA5" },
@@ -464,7 +474,7 @@ export let MERCHANT_DATABASE = [
   { id: "fubo", name: "FuboTV", category: "streaming", color: "#1BACE4" },
   { id: "sling_tv", name: "Sling TV", category: "streaming", color: "#1C2541" },
   { id: "philo", name: "Philo", category: "streaming", color: "#005DAA" },
-  { id: "siriusxm", name: "SiriusXM", category: "streaming", color: "#111827" },
+  { id: "siriusxm", name: "SiriusXM", category: "streaming", color: "#0000EB" },
   { id: "patreon", name: "Patreon", category: "catch-all", color: "#FF424D" },
   { id: "substack", name: "Substack", category: "catch-all", color: "#FF6719" },
 
@@ -601,10 +611,10 @@ export let MERCHANT_DATABASE = [
   // ── Bookstores & Office ──
   { id: "barnes_noble", name: "Barnes & Noble", category: "catch-all", color: "#354D27" },
   { id: "half_price_books", name: "Half Price Books", category: "catch-all", color: "#C8102E" },
-  { id: "staples", name: "Staples", category: "catch-all", color: "#CC0000" },
-  { id: "office_depot", name: "Office Depot", category: "catch-all", color: "#CC0000" },
-  { id: "fedex_office", name: "FedEx Office", category: "catch-all", color: "#4D148C" },
-  { id: "ups_store", name: "The UPS Store", category: "catch-all", color: "#351C15" },
+  { id: "staples", name: "Staples", category: "office_supply", color: "#CC0000" },
+  { id: "office_depot", name: "Office Depot", category: "office_supply", color: "#CC0000" },
+  { id: "fedex_office", name: "FedEx Office", category: "shipping", color: "#4D148C" },
+  { id: "ups_store", name: "The UPS Store", category: "shipping", color: "#351C15" },
 
   // ── Health & Wellness ──
   { id: "gnc", name: "GNC", category: "catch-all", color: "#003DA5" },
@@ -635,6 +645,7 @@ export let MERCHANT_DATABASE = [
   { id: "travelers", name: "Travelers", category: "catch-all", color: "#D71920" },
   { id: "nationwide", name: "Nationwide", category: "catch-all", color: "#003DA5" },
   { id: "farmers", name: "Farmers Insurance", category: "catch-all", color: "#005DAA" },
+  { id: "usaa", name: "USAA", category: "catch-all", color: "#0D2F4C" },
 
   // ── Jewelry & Watches ──
   { id: "tiffany", name: "Tiffany & Co.", category: "catch-all", color: "#0ABAB5" },
@@ -646,8 +657,8 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-09.1";
-const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-07-09T21:45:00.000Z";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-13.2";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-07-13T15:32:23.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 
 export function getBundledMerchantPayloadEnvelope() {
