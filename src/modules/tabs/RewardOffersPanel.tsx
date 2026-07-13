@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard } from "../../types/index.js";
@@ -9,9 +9,9 @@ import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { trackFirstRewardOfferCreated, trackRewardOfferGateHit } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
-import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
+import { Check, ChevronDown, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
 import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
-import CatalogFreshnessPill, { getCatalogEntryFreshnessLabel, getCatalogFreshnessDate } from "../rewards/CatalogFreshnessPill.js";
+import { PRIVATE_CURRENCY_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import {
   getEffectiveRewardOfferUsedValue,
   getManualRewardOfferUsedValue,
@@ -32,22 +32,51 @@ import {
 } from "../rewardOfferGate.js";
 import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
 import SearchableSelect from "../SearchableSelect.js";
+import {
+  ManualAffixField,
+  ManualEntrySection,
+  ManualEntrySteps,
+  ManualField,
+  ManualFieldGrid,
+  manualEntryInputStyle,
+  manualEntryMonoInputStyle,
+  manualEntryPrimaryActionStyle,
+  manualEntrySecondaryActionStyle,
+} from "../portfolio/manualEntry.js";
+import RewardsEntrySheet from "./RewardsEntrySheet.js";
+import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import { useToast } from "../Toast.js";
 import {
-  rewardsEyebrowStyle,
-  rewardsFormWellStyle,
-  rewardsListRowStyle,
-  rewardsOpenSectionStyle,
-} from "./rewardsSectionFrame.js";
-import {
-  rewardsCatalogNoteTextStyle,
   rewardsCatalogRowHeaderStyle,
   rewardsCatalogRowIdentityStyle,
-  rewardsResponsiveBrowseStyle,
   rewardsResponsiveHeaderStyle,
   rewardsResponsivePanelStyle,
 } from "./rewardsResponsiveStyles.js";
+import {
+  rewardsCompactActionClusterStyle,
+  rewardsCompactBrowseRowStyle,
+  rewardsCompactBrowseShellStyle,
+  rewardsCompactIconButtonStyle,
+  rewardsCompactInlineActionStyle,
+  rewardsCompactListStyle,
+  rewardsCompactMetaStyle,
+  rewardsCompactProgressTrackStyle,
+  rewardsCompactRecordFooterStyle,
+  rewardsCompactRecordStyle,
+  rewardsCompactTrackButtonStyle,
+  rewardsSectionActionClusterStyle,
+  rewardsSectionActionStyle,
+  rewardsSectionBoundaryStyle,
+  rewardsSectionHeaderStyle,
+  rewardsSectionHelperTextStyle,
+  rewardsSectionIconStyle,
+  rewardsSectionStatusPillStyle,
+  rewardsSectionTitleClusterStyle,
+  rewardsSectionTitleContentStyle,
+  rewardsSectionTitleStyle,
+  rewardsSubgroupToggleStyle,
+} from "./rewardsCompactRecords.js";
 
 const MAX_TRACKED_OFFERS = 20;
 type BrowseablePublicOffer = ReturnType<typeof getBrowseablePublicOffersForCards>[number];
@@ -145,12 +174,16 @@ function formatCategoryLabel(value?: string | null) {
   return category?.label || value || "Any category";
 }
 
-function formatOfferBenefit(offer: RewardOffer) {
+function formatPrivateMoney(value: unknown, privacyMode: boolean) {
+  return privacyMode ? PRIVATE_CURRENCY_MASK : formatMoney(value);
+}
+
+function formatOfferBenefit(offer: RewardOffer, privacyMode = false) {
   const percentBack = Number(offer.percentBack) || 0;
   const fixedValue = Number(offer.fixedValue) || 0;
-  if (percentBack > 0 && fixedValue > 0) return `${percentBack}% back + ${formatMoney(fixedValue)}`;
-  if (percentBack > 0) return `${percentBack}% back`;
-  if (fixedValue > 0) return `${formatMoney(fixedValue)} back`;
+  if (percentBack > 0 && fixedValue > 0) return privacyMode ? `••% back + ${PRIVATE_CURRENCY_MASK}` : `${percentBack}% back + ${formatMoney(fixedValue)}`;
+  if (percentBack > 0) return privacyMode ? "••% back" : `${percentBack}% back`;
+  if (fixedValue > 0) return `${formatPrivateMoney(fixedValue, privacyMode)} back`;
   return "Offer value";
 }
 
@@ -170,13 +203,15 @@ export default function RewardOffersPanel({
   onUpgrade,
 }: RewardOffersPanelProps) {
   const toast = useToast();
+  const privacyMode = usePrivacyMode();
+  const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("activated-offers");
   const [showOfferForm, setShowOfferForm] = useState(false);
   const [showBrowse, setShowBrowse] = useState(false);
   const [showAllOffers, setShowAllOffers] = useState(false);
+  const [showRetiredOffers, setShowRetiredOffers] = useState(false);
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [offerStep, setOfferStep] = useState<0 | 1>(0);
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
-  const formRef = useRef<HTMLDivElement | null>(null);
   const activeOffersRef = useRef(activeOffers);
   activeOffersRef.current = activeOffers;
   const hydratedOffers = useMemo(
@@ -300,16 +335,6 @@ export default function RewardOffersPanel({
     return true;
   };
 
-  useEffect(() => {
-    if (!showOfferForm) return undefined;
-    const handle = window.setTimeout(() => {
-      if (typeof formRef.current?.scrollIntoView === "function") {
-        formRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
-    }, 60);
-    return () => window.clearTimeout(handle);
-  }, [showOfferForm]);
-
   const resetForm = () => {
     setOfferForm(EMPTY_OFFER_FORM);
     setEditingOfferId(null);
@@ -338,7 +363,54 @@ export default function RewardOffersPanel({
     haptic.selection();
   };
 
+  const hasOfferTarget = Boolean(offerForm.merchantName.trim() || offerForm.category);
+
+  const moveToOfferTerms = () => {
+    if (!hasOfferTarget) {
+      haptic.warning();
+      toast.warning("Add a merchant or category so Catalyst knows where the offer applies.");
+      return;
+    }
+    setOfferStep(1);
+    haptic.selection();
+  };
+
+  const validateOfferTerms = () => {
+    if (!hasOfferTarget) {
+      haptic.warning();
+      toast.warning("Add a merchant or category so Catalyst knows where the offer applies.");
+      setOfferStep(0);
+      return false;
+    }
+    const numericFields = [
+      ["Percent back", offerForm.percentBack],
+      ["Dollar back", offerForm.fixedValue],
+      ["Minimum spend", offerForm.minSpend],
+      ["Maximum reward", offerForm.maxReward],
+      ["Limit each reset", offerForm.periodLimit],
+      ["Used this window", offerForm.usedValue],
+    ] as const;
+    const invalidField = numericFields.find(([, value]) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) < 0));
+    if (invalidField) {
+      haptic.warning();
+      toast.warning(`${invalidField[0]} must be zero or a positive number.`);
+      return false;
+    }
+    if (Number(offerForm.percentBack) > 100) {
+      haptic.warning();
+      toast.warning("Percent back cannot be more than 100%.");
+      return false;
+    }
+    if (!(Number(offerForm.percentBack) > 0 || Number(offerForm.fixedValue) > 0)) {
+      haptic.warning();
+      toast.warning("Add either a percent-back or dollar-back value.");
+      return false;
+    }
+    return true;
+  };
+
   const saveOffer = () => {
+    if (!validateOfferTerms()) return;
     const currentOffers = activeOffersRef.current;
     // Adding a new offer at the cap previously dropped the oldest silently. Guard it instead.
     if (!editingOfferId && currentOffers.length >= MAX_TRACKED_OFFERS) {
@@ -450,28 +522,39 @@ export default function RewardOffersPanel({
       className="fade-in"
       data-rewards-open-section="activated-offers"
       data-rewards-panel-card="activated-offers"
-      style={{ ...rewardsOpenSectionStyle(T.status.green, { gap: 12 }), ...rewardsResponsivePanelStyle }}
+      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
     >
-      <div data-rewards-tracker-section-header="activated-offers" style={{ display: "grid", gap: 8, minWidth: 0 }}>
+      <div data-rewards-tracker-section-header="activated-offers" style={rewardsSectionHeaderStyle}>
         <div style={rewardsResponsiveHeaderStyle}>
-          <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span style={flatSectionIconStyle(T.status.green)}>
-              <Target size={16} />
-            </span>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
-              <div style={rewardsEyebrowStyle()}>
-                Activated offers
-              </div>
-              <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.green}24`, background: `${T.status.green}10`, color: T.status.green, fontSize: 9.5, fontWeight: 900 }}>
-                Included
+          <RewardsSectionDisclosureToggle
+            sectionId="activated-offers"
+            label="Track offers"
+            expanded={sectionExpanded}
+            onToggle={() => {
+              toggleSectionExpanded();
+              haptic.selection();
+            }}
+          >
+            <div style={rewardsSectionTitleClusterStyle}>
+              <span style={rewardsSectionIconStyle(T.status.green)}>
+                <Target size={16} />
               </span>
+              <div style={rewardsSectionTitleContentStyle}>
+                <div style={rewardsSectionTitleStyle}>
+                  Track offers
+                </div>
+                <span style={rewardsSectionStatusPillStyle(T.status.green)}>
+                  {activeOfferCount} active
+                </span>
+              </div>
             </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexShrink: 0 }}>
+          </RewardsSectionDisclosureToggle>
+          <div style={rewardsSectionActionClusterStyle}>
             {browseableOffers.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
+                  setSectionExpanded(true);
                   const nextShowBrowse = !showBrowse;
                   setShowBrowse(nextShowBrowse);
                   if (nextShowBrowse) {
@@ -481,19 +564,16 @@ export default function RewardOffersPanel({
                   haptic.selection();
                 }}
                 aria-expanded={showBrowse}
-                style={{
-                  ...flatHeaderButtonStyle,
-                  color: T.status.green,
-                  borderBottomColor: `${T.status.green}50`,
-                }}
+                style={rewardsSectionActionStyle(T.status.green)}
               >
-                {showBrowse ? <ChevronUp size={13} /> : <Gift size={13} />}
+                {showBrowse ? <ChevronUp size={12} /> : <Gift size={12} />}
                 {showBrowse ? "Close" : "Browse"}
               </button>
             )}
             <button
               type="button"
               onClick={() => {
+                setSectionExpanded(true);
                 if (!showOfferForm && stage2Gate.stageEnabled && !proEnabled && slotOccupyingOfferCount >= FREE_REWARD_OFFER_LIMIT) {
                   showFreeOfferGate();
                   return;
@@ -506,49 +586,34 @@ export default function RewardOffersPanel({
                 setShowOfferForm(!showOfferForm);
                 haptic.selection();
               }}
-              style={{
-                ...flatHeaderButtonStyle,
-                color: T.accent.primary,
-                borderBottomColor: `${T.accent.primary}50`,
-              }}
+              style={rewardsSectionActionStyle(T.accent.primary)}
             >
+              {!showOfferForm && <Plus size={12} />}
               {showOfferForm ? "Close" : "Add"}
             </button>
           </div>
         </div>
-        <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-          <div style={{ fontSize: 18, fontWeight: 950, color: T.text.primary, lineHeight: 1.08, letterSpacing: 0 }}>
-            {activeOfferCount > 0 ? `${activeOfferCount} active ${activeOfferCount === 1 ? "offer" : "offers"}` : "Track activated offers"}
+        {sectionExpanded && activeOffers.length === 0 && (
+          <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
+          <div style={rewardsSectionHelperTextStyle}>
+            Activate in your card app, then add it here.
           </div>
-          <div style={{ fontSize: 12.5, color: T.text.secondary, lineHeight: 1.45 }}>
-            {proEnabled
-              ? "Pro unlocks the full offer wallet. Add only activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit."
-              : stage2Gate.stageEnabled
-                ? "Free tracks one current or scheduled offer. Existing offers stay available; Pro unlocks the full offer wallet."
-                : "Track activated offers you plan to use; Catalyst applies them when merchant, category, spend, and cap rules fit."}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 1 }}>
-            <CatalogFreshnessPill cards={activeCreditCards} compact />
-          </div>
-          {activeOfferCount === 0 && (
-            <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.35, fontStyle: "italic" }}>
-              Activate in your card app first, then add the terms here.
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
+      <div id="activated-offers-content" data-rewards-section-content="activated-offers" hidden={!sectionExpanded} style={{ display: sectionExpanded ? "contents" : "none" }}>
       {showBrowse && browseableOffers.length > 0 && (
-        <div data-rewards-offer-browse="catalog" style={browseShellStyle}>
+        <div data-rewards-offer-browse="catalog" style={rewardsCompactBrowseShellStyle}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
               <Gift size={14} /> Popular offers to track
             </div>
-            <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, marginTop: 2 }}>
-              One tap adds the terms. Activate it in your card app first, then confirm the details fit your account.
+            <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
+              Activate with the issuer, then track it here.
             </div>
           </div>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div style={rewardsCompactListStyle}>
             {browseableOffers.map((catalogOffer) => (
               <CatalogOfferRow
                 key={catalogOffer.id}
@@ -564,8 +629,9 @@ export default function RewardOffersPanel({
       {activeOfferCount > 0 && (
         <RewardsMetricStrip
           name="activated-offers"
+          compact
           metrics={[
-            { label: "Tracked value", value: offerValueTotal > 0 ? formatMoney(offerValueTotal) : "Variable", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
+            { label: "Tracked value", value: offerValueTotal > 0 ? formatPrivateMoney(offerValueTotal, privacyMode) : "Variable", detail: offerValueTotal > 0 ? "fixed or capped" : "percent offers", tone: T.status.green },
             { label: "Direct matches", value: `${merchantOfferCount}`, detail: merchantOfferCount > 0 ? "merchant-specific" : "category-based", tone: merchantOfferCount > 0 ? T.accent.primary : T.text.dim },
             { label: "Next expiry", value: nextExpiringOffer ? formatDate(nextExpiringOffer.expiresAt) : "None", detail: nextExpiringOffer ? nextExpiringOffer.merchantName || formatCategoryLabel(nextExpiringOffer.category) : "no active expiry", tone: nextExpiringOffer ? T.status.amber : T.text.dim },
           ]}
@@ -573,117 +639,182 @@ export default function RewardOffersPanel({
       )}
 
       {showOfferForm && (
-        <div ref={formRef} style={formShellStyle}>
-          <div style={formHeaderStyle}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary }}>
-                {editingOfferId ? "Edit activated offer" : "Add activated offer"}
-              </div>
-              <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, marginTop: 2 }}>
-                Add the merchant first, then the value terms. Dates and reset limits let synced transactions track usage automatically.
-              </div>
-            </div>
-            <StepTabs step={offerStep} labels={["Where", "Terms"]} onChange={setOfferStep} />
-          </div>
+        <RewardsEntrySheet
+          open
+          onClose={() => { resetForm(); setShowOfferForm(false); }}
+          eyebrow="Offer workspace"
+          title={editingOfferId ? "Edit activated offer" : "Add activated offer"}
+          description="Choose where it works, then add the value, timing, and limits."
+          accent={T.status.green}
+        >
+            <ManualEntrySteps
+              steps={[
+                { label: "Where", description: "Card & merchant", filled: hasOfferTarget },
+                { label: "Terms", description: "Value & timing", filled: Boolean(offerForm.percentBack || offerForm.fixedValue || offerForm.expiresAt) },
+              ]}
+              currentStep={offerStep}
+              onStepChange={(nextStep) => {
+                if (nextStep === 1) moveToOfferTerms();
+                else {
+                  setOfferStep(0);
+                  haptic.selection();
+                }
+              }}
+              accent={T.status.green}
+              ariaLabel="Offer form steps"
+              variant="line"
+            />
           {offerStep === 0 ? (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 10 }}>
-                <Field label="Card" hint="Choose the card where you activated the offer, or leave as any card.">
-                  <SearchableSelect
-                    options={cardOptions}
-                    value={offerForm.cardId}
-                    onChange={(cardId) => setOfferForm((prev) => ({ ...prev, cardId }))}
-                    placeholder="Any card"
-                    searchPlaceholder="Search cards"
-                    forceSheet
-                    buttonStyle={selectButtonStyle}
-                  />
-                </Field>
-                <Field label="Merchant" hint="Use the store name when the offer is merchant-specific.">
-                  <input value={offerForm.merchantName} onChange={(event) => setOfferForm((prev) => ({ ...prev, merchantName: event.target.value }))} placeholder="Target, Uber, Starbucks" aria-label="Offer merchant" style={inputStyle} />
-                </Field>
-              </div>
-              <Field label="Category">
-                <SearchableSelect
-                  options={categoryOptions}
-                  value={offerForm.category}
-                  onChange={(category) => setOfferForm((prev) => ({ ...prev, category }))}
-                  placeholder="Any category"
-                  searchPlaceholder="Search categories"
-                  forceSheet
-                  buttonStyle={selectButtonStyle}
-                />
-              </Field>
-              <div style={splitActionRowStyle}>
-                <button type="button" onClick={() => { setOfferStep(1); haptic.selection(); }} style={primaryActionStyle}>
+              <ManualEntrySection
+                label="Where it applies"
+                description="Name a merchant for a precise match, or choose a category for broader coverage."
+                accent={T.status.green}
+                variant="plain"
+              >
+                <div style={{ display: "grid", gap: 14, paddingTop: 2 }}>
+                  <ManualFieldGrid minWidth={145}>
+                    <ManualField label="Card" hint="Optional">
+                      <SearchableSelect
+                        options={cardOptions}
+                        value={offerForm.cardId}
+                        onChange={(cardId) => setOfferForm((prev) => ({ ...prev, cardId }))}
+                        placeholder="Any card"
+                        searchPlaceholder="Search cards"
+                        forceSheet
+                        buttonStyle={offerSelectButtonStyle}
+                      />
+                    </ManualField>
+                    <ManualField label="Merchant" hint="Exact match">
+                      <input value={offerForm.merchantName} onChange={(event) => setOfferForm((prev) => ({ ...prev, merchantName: event.target.value }))} placeholder="Target or Uber" aria-label="Offer merchant" style={manualEntryInputStyle} />
+                    </ManualField>
+                  </ManualFieldGrid>
+                  <ManualField label="Category" hint="Use when no merchant is named">
+                    <SearchableSelect
+                      options={categoryOptions}
+                      value={offerForm.category}
+                      onChange={(category) => setOfferForm((prev) => ({ ...prev, category }))}
+                      placeholder="Any category"
+                      searchPlaceholder="Search categories"
+                      forceSheet
+                      buttonStyle={offerSelectButtonStyle}
+                    />
+                  </ManualField>
+                </div>
+              </ManualEntrySection>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8, alignItems: "center" }}>
+                <button type="button" onClick={moveToOfferTerms} style={manualEntryPrimaryActionStyle(T.status.green)}>
                   Continue
                 </button>
-                <button type="button" onClick={() => { resetForm(); setShowOfferForm(false); haptic.selection(); }} style={dangerActionStyle}>
+                <button type="button" onClick={() => { resetForm(); setShowOfferForm(false); haptic.selection(); }} style={{ ...manualEntrySecondaryActionStyle, minWidth: 76 }}>
                   Close
                 </button>
               </div>
             </>
           ) : (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: 10 }}>
-                <Field label="Percent back">
-                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.percentBack} onChange={(event) => setOfferForm((prev) => ({ ...prev, percentBack: event.target.value }))} placeholder="10" aria-label="Offer percent back" style={compactInputStyle} />
-                </Field>
-                <Field label="Dollar back">
-                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.fixedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, fixedValue: event.target.value }))} placeholder="15" aria-label="Offer fixed reward" style={compactInputStyle} />
-                </Field>
-                <Field label="Minimum spend">
-                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.minSpend} onChange={(event) => setOfferForm((prev) => ({ ...prev, minSpend: event.target.value }))} placeholder="75" aria-label="Offer minimum spend" style={compactInputStyle} />
-                </Field>
-                <Field label="Max reward">
-                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.maxReward} onChange={(event) => setOfferForm((prev) => ({ ...prev, maxReward: event.target.value }))} placeholder="20" aria-label="Offer maximum reward" style={compactInputStyle} />
-                </Field>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr)", gap: 10 }}>
-                <Field label="Resets">
-                  <SearchableSelect
-                    options={OFFER_PERIOD_OPTIONS}
-                    value={offerForm.period}
-                    onChange={(period) => setOfferForm((prev) => ({ ...prev, period }))}
-                    placeholder="One-time"
-                    searchPlaceholder="Search periods"
-                    forceSheet
-                    buttonStyle={selectButtonStyle}
-                  />
-                </Field>
-                <Field label="Limit each reset" hint="Use this for monthly, quarterly, or semiannual caps.">
-                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.periodLimit} onChange={(event) => setOfferForm((prev) => ({ ...prev, periodLimit: event.target.value }))} placeholder="10" aria-label="Offer limit each reset period" style={compactInputStyle} />
-                </Field>
-                <Field label="Manual used this window">
-                  <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.usedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, usedValue: event.target.value }))} placeholder="0" aria-label="Offer reward already used" style={compactInputStyle} />
-                </Field>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.2fr)", gap: 10 }}>
-                <Field label="Activated on" hint="Synced purchases count from this date forward.">
-                  <DatePickerField value={offerForm.startsAt} onChange={(startsAt) => setOfferForm((prev) => ({ ...prev, startsAt }))} placeholder="Today" ariaLabel="Offer activation date" title="Select offer activation date" style={inputStyle} />
-                </Field>
-                <Field label="End date">
-                  <DatePickerField value={offerForm.expiresAt} onChange={(expiresAt) => setOfferForm((prev) => ({ ...prev, expiresAt }))} placeholder="Optional" ariaLabel="Offer end date" title="Select offer end date" style={inputStyle} />
-                </Field>
-                <Field label="Note">
-                  <input value={offerForm.notes} onChange={(event) => setOfferForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Online only, in-app offer, one-time use" aria-label="Offer note" style={inputStyle} />
-                </Field>
-              </div>
-              <div style={formActionRowStyle}>
-                <button type="button" onClick={() => { setOfferStep(0); haptic.selection(); }} style={secondaryActionStyle}>
+              <ManualEntrySection
+                label="Offer value"
+                description="Enter the reward type shown by the issuer. Add both only when the offer truly combines them."
+                accent={T.status.green}
+                variant="plain"
+              >
+                <ManualFieldGrid minWidth={125} style={{ paddingTop: 2 }}>
+                  <ManualField label="Percent back">
+                    <ManualAffixField suffix="%">
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.percentBack} onChange={(event) => setOfferForm((prev) => ({ ...prev, percentBack: event.target.value }))} placeholder="10" aria-label="Offer percent back" style={{ ...manualEntryMonoInputStyle, paddingRight: 36 }} />
+                    </ManualAffixField>
+                  </ManualField>
+                  <ManualField label="Dollar back">
+                    <ManualAffixField prefix="$">
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.fixedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, fixedValue: event.target.value }))} placeholder="15" aria-label="Offer fixed reward" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                    </ManualAffixField>
+                  </ManualField>
+                  <ManualField label="Minimum spend" hint="Optional">
+                    <ManualAffixField prefix="$">
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.minSpend} onChange={(event) => setOfferForm((prev) => ({ ...prev, minSpend: event.target.value }))} placeholder="75" aria-label="Offer minimum spend" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                    </ManualAffixField>
+                  </ManualField>
+                  <ManualField label="Max reward" hint="Optional">
+                    <ManualAffixField prefix="$">
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.maxReward} onChange={(event) => setOfferForm((prev) => ({ ...prev, maxReward: event.target.value }))} placeholder="20" aria-label="Offer maximum reward" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                    </ManualAffixField>
+                  </ManualField>
+                </ManualFieldGrid>
+              </ManualEntrySection>
+
+              <ManualEntrySection
+                label="Usage tracking"
+                description="Reset rules and used value keep recurring offers honest. Leave limits blank for a one-time offer."
+                accent={T.status.green}
+                variant="plain"
+                style={{ paddingTop: 13, borderTop: `1px solid ${T.border.subtle}` }}
+              >
+                <div style={{ display: "grid", gap: 11, paddingTop: 2 }}>
+                  <ManualField label="Resets">
+                    <SearchableSelect
+                      options={OFFER_PERIOD_OPTIONS}
+                      value={offerForm.period}
+                      onChange={(period) => setOfferForm((prev) => ({ ...prev, period }))}
+                      placeholder="One-time"
+                      searchPlaceholder="Search periods"
+                      forceSheet
+                      buttonStyle={offerSelectButtonStyle}
+                    />
+                  </ManualField>
+                  <ManualFieldGrid minWidth={130}>
+                    <ManualField label="Limit each reset" hint="Optional">
+                      <ManualAffixField prefix="$">
+                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.periodLimit} onChange={(event) => setOfferForm((prev) => ({ ...prev, periodLimit: event.target.value }))} placeholder="10" aria-label="Offer limit each reset period" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                      </ManualAffixField>
+                    </ManualField>
+                    <ManualField label="Used this window">
+                      <ManualAffixField prefix="$">
+                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={offerForm.usedValue} onChange={(event) => setOfferForm((prev) => ({ ...prev, usedValue: event.target.value }))} placeholder="0" aria-label="Offer reward already used" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                      </ManualAffixField>
+                    </ManualField>
+                  </ManualFieldGrid>
+                </div>
+              </ManualEntrySection>
+
+              <ManualEntrySection
+                label="Timing & note"
+                description="Purchases count from the activation date forward. End date and note are optional."
+                accent={T.status.green}
+                variant="plain"
+                style={{ paddingTop: 13, borderTop: `1px solid ${T.border.subtle}` }}
+              >
+                <div style={{ display: "grid", gap: 11, paddingTop: 2 }}>
+                  <ManualFieldGrid minWidth={140}>
+                    <ManualField label="Activated on">
+                      <DatePickerField value={offerForm.startsAt} onChange={(startsAt) => setOfferForm((prev) => ({ ...prev, startsAt }))} placeholder="Today" ariaLabel="Offer activation date" title="Select offer activation date" style={manualEntryInputStyle} />
+                    </ManualField>
+                    <ManualField label="End date" hint="Optional">
+                      <DatePickerField value={offerForm.expiresAt} onChange={(expiresAt) => setOfferForm((prev) => ({ ...prev, expiresAt }))} placeholder="Optional" ariaLabel="Offer end date" title="Select offer end date" style={manualEntryInputStyle} />
+                    </ManualField>
+                  </ManualFieldGrid>
+                  <ManualField label="Note" hint="Optional">
+                    <input value={offerForm.notes} onChange={(event) => setOfferForm((prev) => ({ ...prev, notes: event.target.value }))} placeholder="Online only, in-app offer, one-time use" aria-label="Offer note" style={manualEntryInputStyle} />
+                  </ManualField>
+                </div>
+              </ManualEntrySection>
+
+              <div style={offerActionFooterStyle}>
+                <button type="button" onClick={() => { setOfferStep(0); haptic.selection(); }} style={manualEntrySecondaryActionStyle}>
                   Back
                 </button>
-                <button type="button" onClick={saveOffer} style={primaryActionStyle}>
+                <button type="button" onClick={saveOffer} style={manualEntryPrimaryActionStyle(T.status.green)}>
+                  <Check size={13} />
                   {editingOfferId ? "Save changes" : "Save offer"}
                 </button>
               </div>
             </>
           )}
-        </div>
+        </RewardsEntrySheet>
       )}
 
       {activeOfferCount > 0 && (
-        <div data-rewards-list="activated-offers" style={{ display: "grid", gap: 10 }}>
+        <div data-rewards-list="activated-offers" style={rewardsCompactListStyle}>
           {visibleOffers.map((offer) => (
             <SavedOfferCard
               key={offer.id}
@@ -796,6 +927,7 @@ export default function RewardOffersPanel({
                 haptic.warning();
               }}
               isNarrowPhone={isNarrowPhone}
+              privacyMode={privacyMode}
             />
           ))}
           {activeOfferCount > visibleOffers.length && (
@@ -806,11 +938,24 @@ export default function RewardOffersPanel({
         </div>
       )}
       {retiredOfferCount > 0 && (
-        <div data-rewards-list="retired-offers" style={{ display: "grid", gap: 10 }}>
-          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
-            Expired & completed
-          </div>
-          {visibleRetiredOffers.map((offer) => (
+        <div data-rewards-list="retired-offers" style={rewardsCompactListStyle}>
+          <button
+            type="button"
+            data-rewards-subgroup-toggle="retired-offers"
+            aria-expanded={showRetiredOffers}
+            onClick={() => {
+              setShowRetiredOffers((current) => !current);
+              haptic.selection();
+            }}
+            style={rewardsSubgroupToggleStyle}
+          >
+            <span>Expired & completed</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.text.secondary }}>
+              {retiredOfferCount}
+              {showRetiredOffers ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            </span>
+          </button>
+          {showRetiredOffers && visibleRetiredOffers.map((offer) => (
             <SavedOfferCard
               key={offer.id}
               offer={offer}
@@ -887,9 +1032,10 @@ export default function RewardOffersPanel({
                 haptic.warning();
               }}
               isNarrowPhone={isNarrowPhone}
+              privacyMode={privacyMode}
             />
           ))}
-          {!showAllOffers && retiredOfferCount > visibleRetiredOffers.length ? (
+          {showRetiredOffers && !showAllOffers && retiredOfferCount > visibleRetiredOffers.length ? (
             <button type="button" onClick={() => setShowAllOffers(true)} style={smallSecondaryButtonStyle}>
               Show {retiredOfferCount - visibleRetiredOffers.length} more expired items
             </button>
@@ -901,50 +1047,8 @@ export default function RewardOffersPanel({
           Show fewer offers
         </button>
       )}
+      </div>
     </section>
-  );
-}
-
-function StepTabs({ step, labels, onChange }: { step: 0 | 1; labels: string[]; onChange: (step: 0 | 1) => void }) {
-  return (
-    <div style={stepTabsStyle} role="tablist" aria-label="Offer form steps">
-      {labels.map((label, index) => {
-        const tabStep = index as 0 | 1;
-        const active = step === tabStep;
-        return (
-          <button
-            key={label}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => {
-              onChange(tabStep);
-              haptic.selection();
-            }}
-            style={{
-              ...stepTabStyle,
-              background: active ? `${T.status.green}18` : "transparent",
-              color: active ? T.status.green : T.text.dim,
-              borderColor: active ? `${T.status.green}34` : "transparent",
-            }}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
-      <span style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-        {label}
-      </span>
-      {children}
-      {hint ? <span style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.35 }}>{hint}</span> : null}
-    </label>
   );
 }
 
@@ -958,6 +1062,7 @@ function SavedOfferCard({
   onArchive,
   onRemove,
   isNarrowPhone,
+  privacyMode,
 }: {
   offer: RewardOffer;
   activeCreditCards: PortfolioCard[];
@@ -968,12 +1073,13 @@ function SavedOfferCard({
   onArchive: (() => void) | null;
   onRemove: () => void;
   isNarrowPhone: boolean;
+  privacyMode: boolean;
 }) {
   const card = activeCreditCards.find((candidate) => String(candidate.id) === String(offer.cardId || ""));
   const cardName = card ? getShortCardLabel(activeCreditCards, card) || card.name : offer.cardName || "Any card";
   const target = offer.merchantName || formatCategoryLabel(offer.category);
-  const minSpend = Number(offer.minSpend) > 0 ? `Min ${formatMoney(offer.minSpend)}` : "No minimum";
-  const maxReward = Number(offer.maxReward) > 0 ? `Cap ${formatMoney(offer.maxReward)}` : "No cap";
+  const minSpend = Number(offer.minSpend) > 0 ? `Min ${formatPrivateMoney(offer.minSpend, privacyMode)}` : "No minimum";
+  const maxReward = Number(offer.maxReward) > 0 ? `Cap ${formatPrivateMoney(offer.maxReward, privacyMode)}` : "No cap";
   const expired = isRewardOfferExpired(offer);
   const started = isRewardOfferStarted(offer);
   const utilized = isRewardOfferUtilized(offer);
@@ -995,33 +1101,49 @@ function SavedOfferCard({
   const usageProgress = utilizationTarget > 0 ? Math.min(100, Math.max(0, (usedValue / utilizationTarget) * 100)) : 0;
   const metaParts = [cardName, categoryLabel, ...ruleParts].filter((part) => String(part || "").trim());
   const showNotes = Boolean(offer.notes && !isAutoCatalogOfferNote(offer.notes));
+  const stateDetail = expired
+    ? "Expired; edit the date if renewed"
+    : utilized
+      ? "Fully used"
+      : !activationKnown
+        ? "Add a start date for auto-matching"
+        : !started
+          ? "Scheduled for a future window"
+          : "";
+  const usageDetail = utilizationTarget > 0 || usedValue > 0
+    ? `Used ${formatPrivateMoney(usedValue, privacyMode)}${utilizationTarget > 0 ? ` of ${formatPrivateMoney(utilizationTarget, privacyMode)}` : ""}${autoTrackedValue > 0 ? ` · ${autoTrackedCount} synced` : ""}${manualUsedValue > 0 && autoTrackedValue > 0 ? ` · ${formatPrivateMoney(manualUsedValue, privacyMode)} manual` : ""}`
+    : "";
+  const footerDetail = [usageDetail, stateDetail, showNotes ? offer.notes : ""].filter(Boolean).join(" · ");
 
   return (
-    <div data-rewards-list-row="activated-offer" style={compactOfferRowStyle}>
-      <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "28px minmax(0, 1fr)" : "28px minmax(0, 1fr) auto", alignItems: "start", gap: 8 }}>
-        <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 26, height: 26, minWidth: 26, minHeight: 26, borderRadius: 8 }} />
-        <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+    <div data-rewards-list-row="activated-offer" style={rewardsCompactRecordStyle}>
+      <div style={{ display: "grid", gridTemplateColumns: "30px minmax(0, 1fr)", alignItems: "center", gap: 8 }}>
+        <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
+        <div style={{ minWidth: 0, display: "grid", gap: 3 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 13.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+            <span style={{ fontSize: isNarrowPhone ? 13 : 13.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
               {target}
             </span>
             <span style={{ fontSize: 11.5, fontWeight: 900, color: T.status.green, lineHeight: 1.15 }}>
-              {formatOfferBenefit(offer)}
+              {formatOfferBenefit(offer, privacyMode)}
             </span>
             <span style={{ padding: "2px 7px", borderRadius: 999, border: `1px solid ${statusTone}28`, background: "transparent", color: statusTone, fontSize: 9.5, fontWeight: 900, whiteSpace: "nowrap", lineHeight: 1.35 }}>
               {statusLabel}
             </span>
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 7px", fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35, minWidth: 0 }}>
-            {metaParts.map((part, index) => (
-              <span key={`${part}-${index}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                {part}
-                {index < metaParts.length - 1 ? <span aria-hidden="true" style={{ color: T.text.dim, marginLeft: 7 }}>·</span> : null}
-              </span>
-            ))}
+          <div style={rewardsCompactMetaStyle}>
+            {metaParts.join(" · ")}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: isNarrowPhone ? "flex-start" : "flex-end", gap: 3, flexShrink: 0, flexWrap: "wrap", gridColumn: isNarrowPhone ? "1 / -1" : "auto", paddingLeft: isNarrowPhone ? 34 : 0 }}>
+      </div>
+      {utilizationTarget > 0 ? (
+        <div aria-hidden="true" style={rewardsCompactProgressTrackStyle}>
+          <div style={{ width: privacyMode ? "0%" : `${usageProgress}%`, height: "100%", borderRadius: 999, background: usedValue >= utilizationTarget ? T.status.green : T.accent.primary }} />
+        </div>
+      ) : null}
+      <div data-rewards-record-footer="activated-offer" style={rewardsCompactRecordFooterStyle}>
+        <div style={rewardsCompactMetaStyle} title={footerDetail || undefined}>{footerDetail || "Ready to track"}</div>
+        <div style={rewardsCompactActionClusterStyle}>
           {onMarkUsed ? (
             <button type="button" onClick={onMarkUsed} style={markUsedInlineButtonStyle}>
               Mark Used
@@ -1042,40 +1164,10 @@ function SavedOfferCard({
               Archive
             </button>
           ) : null}
-          <IconButton label="Edit offer" onClick={onEdit}><Edit3 size={14} /></IconButton>
-          <IconButton label="Remove offer" onClick={onRemove}><Trash2 size={14} /></IconButton>
+          <IconButton label="Edit offer" onClick={onEdit}><Edit3 size={13} /></IconButton>
+          <IconButton label="Remove offer" onClick={onRemove}><Trash2 size={13} /></IconButton>
         </div>
       </div>
-      {expired || utilized ? (
-        <div style={{ fontSize: 10.5, color: statusTone, lineHeight: 1.35 }}>
-          {expired ? "Expired. Edit the date if the issuer renewed it." : "Fully used. Archive after the issuer credit posts."}
-        </div>
-      ) : null}
-      {!expired && !activationKnown ? (
-        <div style={{ fontSize: 10.5, color: T.status.amber, lineHeight: 1.35 }}>
-          Set the activation date to enable synced transaction matching.
-        </div>
-      ) : null}
-      {!expired && activationKnown && !started ? (
-        <div style={{ fontSize: 10.5, color: statusTone, lineHeight: 1.35 }}>
-          Starts in a future benefit window. Synced transactions will count after the start date.
-        </div>
-      ) : null}
-      {utilizationTarget > 0 || usedValue > 0 ? (
-        <div style={{ display: "grid", gap: 4 }}>
-          {utilizationTarget > 0 ? (
-            <div aria-hidden="true" style={{ height: 3, borderRadius: 999, background: T.border.subtle, overflow: "hidden" }}>
-              <div style={{ width: `${usageProgress}%`, height: "100%", borderRadius: 999, background: usedValue >= utilizationTarget ? T.status.green : T.accent.primary }} />
-            </div>
-          ) : null}
-          <div style={{ fontSize: 10.5, color: T.text.secondary, lineHeight: 1.35 }}>
-            Used {formatMoney(usedValue)}{utilizationTarget > 0 ? ` of ${formatMoney(utilizationTarget)}` : ""}
-            {autoTrackedValue > 0 ? ` · Auto-tracked ${formatMoney(autoTrackedValue)} from ${autoTrackedCount} synced ${autoTrackedCount === 1 ? "transaction" : "transactions"}` : ""}
-            {manualUsedValue > 0 && autoTrackedValue > 0 ? ` · Manual ${formatMoney(manualUsedValue)}` : ""}
-          </div>
-        </div>
-      ) : null}
-      {showNotes ? <div style={compactOfferNoteStyle}>{offer.notes}</div> : null}
     </div>
   );
 }
@@ -1098,19 +1190,18 @@ function CatalogOfferRow({
   const target = catalogOffer.merchantName || formatCategoryLabel(catalogOffer.category);
   const benefit = formatOfferBenefit(catalogOffer as unknown as RewardOffer);
   const cardLabel = catalogOffer.matchedCardName || catalogOffer.cardName || "Vault card";
-  const freshnessLabel = getCatalogEntryFreshnessLabel(catalogOffer as Record<string, unknown>, getCatalogFreshnessDate());
   return (
-    <div data-rewards-list-row="catalog-offer" style={catalogBrowseRowStyle(T.status.green)}>
+    <div data-rewards-list-row="catalog-offer" style={rewardsCompactBrowseRowStyle}>
       <div style={rewardsCatalogRowHeaderStyle}>
         <div style={rewardsCatalogRowIdentityStyle}>
-          <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, borderRadius: 8 }} />
+          <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{formatPublicOfferTitle(catalogOffer.title) || target}</div>
             <div style={{ fontSize: 10.5, fontWeight: 850, color: T.status.green, marginTop: 2 }}>
               {benefit} · {formatCategoryLabel(catalogOffer.category)}
             </div>
-            <div style={{ fontSize: 10, color: T.text.dim, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              Applies to {cardLabel}
+            <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
+              {cardLabel}
             </div>
           </div>
         </div>
@@ -1119,188 +1210,48 @@ function CatalogOfferRow({
           onClick={onTrack}
           disabled={disabled}
           aria-label={`Track ${target}`}
-          style={{
-            minHeight: 30,
-            padding: "0 10px",
-            borderRadius: 8,
-            border: `1px solid ${disabled ? T.border.default : `${T.status.green}40`}`,
-            background: disabled ? `${T.bg.surface}80` : `${T.status.green}10`,
-            color: disabled ? T.text.dim : T.status.green,
-            fontSize: 11,
-            fontWeight: 900,
-            cursor: disabled ? "not-allowed" : "pointer",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 5,
-            flexShrink: 0,
-            opacity: disabled ? 0.6 : 1,
-          }}
+          style={rewardsCompactTrackButtonStyle(T.status.green, disabled)}
         >
           <Plus size={13} /> Track
         </button>
       </div>
-      {catalogOffer.notes || freshnessLabel ? (
-        <div style={catalogBrowseNoteStyle}>
-          <Check size={11} style={{ flexShrink: 0, color: T.text.dim }} />
-          <span style={rewardsCatalogNoteTextStyle}>{freshnessLabel}{freshnessLabel && catalogOffer.notes ? ". " : ""}{catalogOffer.notes || ""}</span>
-        </div>
-      ) : null}
     </div>
   );
 }
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, padding: 0, borderRadius: 0, border: "none", borderBottom: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} style={rewardsCompactIconButtonStyle}>
       {children}
     </button>
   );
 }
 
-const formShellStyle = {
-  ...rewardsFormWellStyle(),
-  borderRadius: 0,
-  border: "none",
-  borderTop: `1px solid ${T.accent.primary}34`,
-  borderBottom: `1px solid ${T.border.subtle}`,
-  background: "transparent",
+const offerSelectButtonStyle = {
+  ...manualEntryInputStyle,
+  padding: "0 14px",
+  textAlign: "left",
   boxShadow: "none",
-  padding: "14px 0",
 } as const;
 
-const browseShellStyle = {
-  ...rewardsResponsiveBrowseStyle,
+const offerActionFooterStyle = {
+  position: "sticky",
+  bottom: 0,
+  zIndex: 2,
   display: "grid",
-  gap: 10,
-  padding: "11px 0 11px 11px",
-  border: "none",
-  borderLeft: `3px solid ${T.status.green}66`,
-  borderRadius: 8,
-  background: `${T.status.green}06`,
-} as const;
-
-const catalogBrowseRowStyle = (tone: string) => ({
-  ...rewardsListRowStyle(),
-  gap: 7,
-  padding: "9px 0",
-  borderTop: `1px solid ${tone}18`,
-  borderRadius: 0,
-  background: "transparent",
-  boxShadow: "none",
-} as const);
-
-const catalogBrowseNoteStyle = {
-  fontSize: 10,
-  color: T.text.secondary,
-  lineHeight: 1.4,
-  display: "flex",
-  alignItems: "flex-start",
-  gap: 5,
-  paddingTop: 7,
-  borderTop: `1px solid ${T.border.subtle}`,
-} as const;
-
-const flatSectionIconStyle = (color: string) => ({
-  width: 22,
-  height: 22,
-  color,
-  display: "flex",
+  gridTemplateColumns: "86px minmax(0, 1fr)",
+  gap: 8,
   alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  marginTop: 1,
-} as const);
-
-const flatHeaderButtonStyle = {
-  minHeight: 30,
-  padding: "0 2px",
-  borderRadius: 0,
-  border: "none",
-  borderBottom: `1px solid ${T.border.subtle}`,
-  background: "transparent",
-  fontSize: 12,
-  fontWeight: 900,
-  cursor: "pointer",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 5,
+  margin: "0 -3px -3px",
+  padding: "18px 3px 3px",
+  background: `linear-gradient(180deg, transparent, ${T.bg.card} 38%)`,
 } as const;
 
-const compactOfferRowStyle = {
-  ...rewardsListRowStyle(),
-  gap: 7,
-  padding: "10px 0 11px 10px",
-  borderLeft: `3px solid ${T.status.green}5A`,
-  borderTop: `1px solid ${T.border.subtle}`,
-  background: "transparent",
-} as const;
+const markUsedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.green);
 
-const compactOfferNoteStyle = {
-  fontSize: 10.5,
-  color: T.text.secondary,
-  lineHeight: 1.4,
-  display: "-webkit-box",
-  WebkitLineClamp: 1,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-} as const;
+const markUnusedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.red);
 
-const markUsedInlineButtonStyle = {
-  minHeight: 30,
-  padding: "0 8px",
-  borderRadius: 0,
-  border: "none",
-  borderBottom: `1px solid ${T.status.green}50`,
-  background: "transparent",
-  color: T.status.green,
-  fontSize: 10.5,
-  fontWeight: 900,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-} as const;
-
-const markUnusedInlineButtonStyle = {
-  ...markUsedInlineButtonStyle,
-  borderBottomColor: `${T.status.red}50`,
-  color: T.status.red,
-} as const;
-
-const markExpiredInlineButtonStyle = {
-  ...markUsedInlineButtonStyle,
-  borderBottomColor: `${T.status.amber}50`,
-  color: T.status.amber,
-} as const;
-
-const formHeaderStyle = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) auto",
-  alignItems: "start",
-  gap: 10,
-} as const;
-
-const stepTabsStyle = {
-  minHeight: 30,
-  padding: 0,
-  borderRadius: 0,
-  border: "none",
-  borderTop: `1px solid ${T.border.subtle}`,
-  borderBottom: `1px solid ${T.border.subtle}`,
-  background: "transparent",
-  display: "flex",
-  alignItems: "center",
-  gap: 3,
-} as const;
-
-const stepTabStyle = {
-  minHeight: 24,
-  padding: "0 9px",
-  borderRadius: 0,
-  border: "1px solid transparent",
-  fontSize: 10,
-  fontWeight: 900,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
-} as const;
+const markExpiredInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.amber);
 
 const smallSecondaryButtonStyle = {
   minHeight: 40,
@@ -1312,80 +1263,4 @@ const smallSecondaryButtonStyle = {
   fontSize: 12,
   fontWeight: 900,
   cursor: "pointer",
-} as const;
-
-const inputStyle = {
-  minHeight: 42,
-  borderRadius: 0,
-  border: "none",
-  borderBottom: `1px solid ${T.border.default}`,
-  background: "transparent",
-  color: T.text.primary,
-  padding: "0 12px",
-  fontSize: 13,
-  fontWeight: 800,
-} as const;
-
-const selectButtonStyle = {
-  ...inputStyle,
-  borderColor: "transparent",
-  boxShadow: "none",
-  padding: "0 12px",
-  borderRadius: 0,
-  background: "transparent",
-} as const;
-
-const splitActionRowStyle = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-  gap: 8,
-  alignItems: "center",
-} as const;
-
-const compactInputStyle = {
-  ...inputStyle,
-  padding: "0 10px",
-  fontSize: 12,
-} as const;
-
-const formActionRowStyle = {
-  display: "grid",
-  gridTemplateColumns: "86px minmax(0, 1fr)",
-  gap: 8,
-  alignItems: "center",
-} as const;
-
-const primaryActionStyle = {
-  minHeight: 42,
-  padding: "0 14px",
-  borderRadius: 0,
-  border: "none",
-  borderTop: `1px solid ${T.accent.primary}55`,
-  borderBottom: `1px solid ${T.accent.primary}55`,
-  background: "transparent",
-  color: T.accent.primary,
-  fontSize: 13,
-  fontWeight: 900,
-  cursor: "pointer",
-} as const;
-
-const secondaryActionStyle = {
-  minHeight: 42,
-  padding: "0 12px",
-  borderRadius: 0,
-  border: "none",
-  borderTop: `1px solid ${T.border.subtle}`,
-  borderBottom: `1px solid ${T.border.subtle}`,
-  background: "transparent",
-  color: T.text.secondary,
-  fontSize: 12,
-  fontWeight: 900,
-  cursor: "pointer",
-} as const;
-
-const dangerActionStyle = {
-  ...secondaryActionStyle,
-  borderTopColor: `${T.status.red}45`,
-  borderBottomColor: `${T.status.red}45`,
-  color: T.status.red,
 } as const;

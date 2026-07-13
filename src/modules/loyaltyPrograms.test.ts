@@ -18,6 +18,48 @@ describe("loyalty programs", () => {
     expect(programs[1]).toMatchObject({ type: "other", balance: 0, expiresAt: null });
   });
 
+  it("normalizes bank rewards and derives the displayed balance from frozen estimate entries", () => {
+    const program = normalizeLoyaltyPrograms([{
+      id: "ur",
+      name: "Chase Ultimate Rewards",
+      type: "bank",
+      balance: 10000,
+      rewardCurrency: "CHASE_UR",
+      cardEstimate: {
+        enabled: true,
+        anchorId: "anchor-1",
+        anchoredAt: "2026-07-12T16:00:00.000Z",
+        startsAfterDate: "2026-07-12",
+        anchorReason: "initial",
+        cardLinks: [{ cardId: "sapphire", activeAfterDate: "2026-07-12", inactiveOnDate: null }],
+        entries: [{
+          transactionKey: "txn-1",
+          sourceFingerprint: "source-1",
+          cardId: "sapphire",
+          date: "2026-07-13",
+          points: 300,
+          multiplier: 3,
+          currency: "CHASE_UR",
+          catalogVersion: "2026-07-12.1",
+          category: "dining",
+        }],
+        estimatedPoints: 999,
+        countedTransactionCount: 99,
+        excludedTransactionCount: 2,
+      },
+    }])[0];
+
+    expect(program).toMatchObject({
+      type: "bank",
+      cardEstimate: {
+        estimatedPoints: 300,
+        countedTransactionCount: 1,
+        excludedTransactionCount: 2,
+      },
+    });
+    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(154.5);
+  });
+
   it("computes inactivity risk dates deterministically across month ends", () => {
     const program = normalizeLoyaltyPrograms([{
       name: "Hotel points",

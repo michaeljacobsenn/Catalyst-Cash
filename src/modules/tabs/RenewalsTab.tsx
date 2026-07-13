@@ -28,6 +28,7 @@ import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
+import ManualEntryDialog from "../portfolio/ManualEntryDialog.js";
 import {
   trackRenewalPaused,
   trackRenewalRestoredWithDate,
@@ -678,6 +679,17 @@ export default memo(function RenewalsTab({
   const renderRenewalEditForm = useCallback(
     (renewalIndex: number | null | undefined, fallbackName: string | undefined) => {
       return (
+        <ManualEntryDialog
+          open
+          onClose={() => {
+            setEditing(null);
+            setEditStep(0);
+          }}
+          eyebrow="Expense workspace"
+          title={`Edit ${fallbackName || "expense"}`}
+          description="Keep the amount, cadence, payment source, and timing current in one focused workspace."
+          accent={T.accent.primary}
+        >
         <RenewalFormWizard
           value={editVal}
           onChange={(patch) => setEditVal((currentValue) => ({ ...currentValue, ...patch }))}
@@ -698,6 +710,7 @@ export default memo(function RenewalsTab({
             setEditStep(0);
           }}
         />
+        </ManualEntryDialog>
       );
     },
     [bankAccounts, cards, categorySelectOptions, editStep, editVal, formInputStyle, saveEdit]
@@ -1565,6 +1578,20 @@ export default memo(function RenewalsTab({
     </div>
   );
   const addSubscriptionForm = showAdd ? (
+    <ManualEntryDialog
+      open
+      onClose={() => {
+        setAddToStackTarget(null);
+        setAddForm(createEmptyRenewalFormState());
+        setPendingDetectedSuggestionId(null);
+        setAddStep(0);
+        setShowAdd(false);
+      }}
+      eyebrow="Expense workspace"
+      title={pendingDetectedSuggestionId ? "Review detected expense" : addToStackTarget ? `Add to ${addToStackTarget.parentName}` : "Add expense"}
+      description="Add the payment details first, then set the schedule and any trial or price-change context."
+      accent={T.accent.primary}
+    >
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {addToStackTarget ? (
         <div
@@ -1628,6 +1655,7 @@ export default memo(function RenewalsTab({
         }}
       />
     </div>
+    </ManualEntryDialog>
   ) : null;
 
   const stackOverlays = (
@@ -1700,9 +1728,9 @@ export default memo(function RenewalsTab({
   return (
     <>
       {useToolbarActions && toolbarSlot && hasRenewalContent ? createPortal(toolbarActionsNode, toolbarSlot) : null}
-      <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
+      <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0, paddingTop: embedded ? 0 : undefined }}>
         <div style={{ width: "100%", maxWidth: hasRenewalContent || showAdd ? 1120 : EMPTY_STATE_STAGE_MAX_WIDTH, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
-          <div style={{ height: hasRenewalContent || showAdd ? (embedded ? 10 : 16) : 0 }} />
+          <div style={{ height: hasRenewalContent || showAdd ? (embedded ? 0 : 16) : 0 }} />
 
         <div
           style={{
@@ -2226,8 +2254,9 @@ export default memo(function RenewalsTab({
                   return (
                     <div
                       key={itemKey}
+                      data-renewal-row-shell="true"
                       style={{
-                        padding: T.spacing.sm,
+                        padding: `${T.spacing.sm}px 0`,
                         borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
                         opacity: skipped || paused ? 0.72 : 1,
                         // 'backwards' (not 'both') fill: a forwards-filling

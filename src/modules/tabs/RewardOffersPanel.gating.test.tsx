@@ -147,7 +147,7 @@ async function renderPanel({
 }
 
 function buttonWithText(text: string) {
-  return Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.trim() === text) as HTMLButtonElement | undefined;
+  return Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === text) as HTMLButtonElement | undefined;
 }
 
 function rowFor(merchant: string) {
@@ -160,6 +160,11 @@ async function click(button: HTMLButtonElement | undefined) {
   await act(async () => button?.click());
 }
 
+async function expandRetiredOffers() {
+  const toggle = document.querySelector<HTMLButtonElement>("[data-rewards-subgroup-toggle='retired-offers']");
+  if (toggle?.getAttribute("aria-expanded") === "false") await click(toggle);
+}
+
 async function setInput(input: HTMLInputElement | null | undefined, value: string) {
   expect(input).toBeTruthy();
   await act(async () => {
@@ -170,10 +175,33 @@ async function setInput(input: HTMLInputElement | null | undefined, value: strin
 }
 
 describe("RewardOffersPanel Stage 2 gating", () => {
+  it("guides incomplete manual offers instead of silently discarding them", async () => {
+    const { onChangeSpy } = await renderPanel({ gate: off });
+    await click(buttonWithText("Add"));
+    await click(buttonWithText("Continue"));
+
+    expect(mocks.toastWarning).toHaveBeenLastCalledWith("Add a merchant or category so Catalyst knows where the offer applies.");
+    expect(document.querySelector("input[aria-label='Offer merchant']")).toBeTruthy();
+
+    await setInput(document.querySelector("input[aria-label='Offer merchant']"), "Target");
+    await click(buttonWithText("Continue"));
+    await click(buttonWithText("Save offer"));
+    expect(mocks.toastWarning).toHaveBeenLastCalledWith("Add either a percent-back or dollar-back value.");
+
+    await setInput(document.querySelector("input[aria-label='Offer percent back']"), "101");
+    await click(buttonWithText("Save offer"));
+    expect(mocks.toastWarning).toHaveBeenLastCalledWith("Percent back cannot be more than 100%.");
+    expect(onChangeSpy).not.toHaveBeenCalled();
+
+    await setInput(document.querySelector("input[aria-label='Offer percent back']"), "10");
+    await click(buttonWithText("Save offer"));
+    expect(onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ merchantName: "Target", percentBack: 10 })]);
+  });
+
   it("keeps the default-off and Pro paths ungated", async () => {
     await renderPanel({ initialOffers: [activeOffer("one")], gate: off });
     await click(buttonWithText("Add"));
-    expect(container?.textContent).toContain("Add activated offer");
+    expect(document.body.textContent).toContain("Add activated offer");
     expect(mocks.trackGate).not.toHaveBeenCalled();
 
     act(() => root?.unmount());
@@ -182,7 +210,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     container = null;
     await renderPanel({ initialOffers: [activeOffer("one")], proEnabled: true });
     await click(buttonWithText("Add"));
-    expect(container?.textContent).toContain("Add activated offer");
+    expect(document.body.textContent).toContain("Add activated offer");
     expect(mocks.trackGate).not.toHaveBeenCalled();
   });
 
@@ -191,7 +219,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     await click(buttonWithText("Add"));
 
     expect(onChangeSpy).not.toHaveBeenCalled();
-    expect(container?.textContent).not.toContain("Add activated offer");
+    expect(document.body.textContent).not.toContain("Add activated offer");
     expect(mocks.toastWarning).toHaveBeenCalledWith(
       "Free tracks one active offer. Pro unlocks the full offer wallet.",
       expect.objectContaining({ action: expect.objectContaining({ label: "See Pro" }) }),
@@ -211,9 +239,9 @@ describe("RewardOffersPanel Stage 2 gating", () => {
   it("allows the first manual and catalog offers and records the one-time milestone source", async () => {
     const manual = await renderPanel();
     await click(buttonWithText("Add"));
-    await setInput(container?.querySelector("input[aria-label='Offer merchant']"), "Manual Merchant");
+    await setInput(document.querySelector("input[aria-label='Offer merchant']"), "Manual Merchant");
     await click(buttonWithText("Continue"));
-    await setInput(container?.querySelector("input[aria-label='Offer percent back']"), "10");
+    await setInput(document.querySelector("input[aria-label='Offer percent back']"), "10");
     await click(buttonWithText("Save offer"));
 
     expect(manual.onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ merchantName: "Manual Merchant", percentBack: 10 })]);
@@ -226,7 +254,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     mocks.trackFirstOffer.mockClear();
     const catalog = await renderPanel();
     await click(buttonWithText("Browse"));
-    await click(Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Track")) as HTMLButtonElement | undefined);
+    await click(container?.querySelector<HTMLButtonElement>('button[aria-label^="Track "]') || undefined);
     expect(catalog.onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ id: "pub:catalog-offer", merchantName: "Target" })]);
     expect(mocks.trackFirstOffer).toHaveBeenCalledWith(expect.objectContaining({ source: "catalog", cohort: "stage2_treatment" }));
   });
@@ -235,7 +263,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     const grandfathered = await renderPanel({ initialOffers: [activeOffer("one", "One"), activeOffer("two", "Two")] });
     const firstRow = rowFor("One");
     await click(firstRow?.querySelector("button[aria-label='Edit offer']") as HTMLButtonElement | undefined);
-    await setInput(container?.querySelector("input[aria-label='Offer merchant']"), "One edited");
+    await setInput(document.querySelector("input[aria-label='Offer merchant']"), "One edited");
     await click(buttonWithText("Continue"));
     await click(buttonWithText("Save changes"));
     expect(grandfathered.onChangeSpy).toHaveBeenCalledWith(expect.arrayContaining([
@@ -249,6 +277,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     container = null;
     mocks.trackGate.mockClear();
     const blocked = await renderPanel({ initialOffers: [activeOffer("one", "One"), usedOffer("used", "Used")] });
+    await expandRetiredOffers();
     await click(rowFor("Used")?.querySelector("button") as HTMLButtonElement | undefined);
     expect(blocked.onChangeSpy).not.toHaveBeenCalled();
     expect(mocks.trackGate).toHaveBeenCalledTimes(1);
@@ -256,9 +285,10 @@ describe("RewardOffersPanel Stage 2 gating", () => {
 
   it("blocks retired-to-active edits and expire undo when another slot is occupied", async () => {
     const edit = await renderPanel({ initialOffers: [activeOffer("one", "One"), usedOffer("used", "Used")] });
+    await expandRetiredOffers();
     await click(rowFor("Used")?.querySelector("button[aria-label='Edit offer']") as HTMLButtonElement | undefined);
     await click(buttonWithText("Continue"));
-    await setInput(container?.querySelector("input[aria-label='Offer reward already used']"), "");
+    await setInput(document.querySelector("input[aria-label='Offer reward already used']"), "");
     await click(buttonWithText("Save changes"));
     expect(edit.onChangeSpy).not.toHaveBeenCalled();
     expect(mocks.trackGate).toHaveBeenCalled();
@@ -285,6 +315,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     const future = activeOffer("future", "Future");
     future.startsAt = "2099-01-01";
     const archived = await renderPanel({ initialOffers: [future] });
+    await expandRetiredOffers();
     await click(rowFor("Future")?.querySelector("button") as HTMLButtonElement | undefined);
     const undo = mocks.toastSuccess.mock.calls.find((call) => String(call[0]).startsWith("Archived "))?.[1]?.action?.fn;
     expect(undo).toBeTypeOf("function");

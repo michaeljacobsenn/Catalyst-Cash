@@ -37,6 +37,7 @@ import {
   AddLineForm,
   BUCKET_ORDER,
   BudgetLineRow,
+  FlatBudgetAllocationCell,
   FlatBudgetMetricCell,
   buildBudgetPresentationModel,
   formatBudgetCompact,
@@ -686,7 +687,17 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 />
               </div>
 
-              <div data-budget-summary="flat-metric-row" data-budget-stat-layout="horizontal" style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(4, minmax(0, 1fr))", gap: isNarrowPhone ? 0 : 18 }}>
+              <div
+                data-budget-summary="flat-metric-row"
+                data-budget-stat-layout={isNarrowPhone ? "two-by-two" : "horizontal"}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))",
+                  gap: isNarrowPhone ? 0 : 18,
+                  borderTop: isNarrowPhone ? `1px solid ${T.border.subtle}` : "none",
+                  borderBottom: isNarrowPhone ? `1px solid ${T.border.subtle}` : "none",
+                }}
+              >
                 <FlatBudgetMetricCell
                   label="Planned"
                   value={formatBudgetMoney(totalAssigned)}
@@ -694,6 +705,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   icon={<Wallet size={15} />}
                   tone={T.text.primary}
                   isNarrowPhone={isNarrowPhone}
+                  narrowColumn={0}
+                  narrowRow={0}
                 />
                 <FlatBudgetMetricCell
                   label="Spent"
@@ -702,6 +715,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   icon={<TrendingUp size={15} />}
                   tone={hasAudit ? T.accent.primary : T.text.primary}
                   isNarrowPhone={isNarrowPhone}
+                  narrowColumn={1}
+                  narrowRow={0}
                 />
                 <FlatBudgetMetricCell
                   label="Month Progress"
@@ -710,6 +725,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   icon={<PiggyBank size={15} />}
                   tone={T.status.green}
                   isNarrowPhone={isNarrowPhone}
+                  narrowColumn={0}
+                  narrowRow={1}
                 />
                 <FlatBudgetMetricCell
                   label="Forecast"
@@ -718,6 +735,8 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                   icon={<TrendingUp size={15} />}
                   tone={forecastTone}
                   isNarrowPhone={isNarrowPhone}
+                  narrowColumn={1}
+                  narrowRow={1}
                 />
               </div>
 
@@ -833,29 +852,26 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
                   Allocation mix
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))", gap: isNarrowPhone ? 8 : 12 }}>
-                  {allocationMix.map((allocation) => (
-                    <div
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))",
+                    gap: isNarrowPhone ? 0 : 18,
+                    borderTop: isNarrowPhone ? `1px solid ${T.border.subtle}` : "none",
+                    borderBottom: isNarrowPhone ? `1px solid ${T.border.subtle}` : "none",
+                  }}
+                >
+                  {allocationMix.map((allocation, index) => (
+                    <FlatBudgetAllocationCell
                       key={allocation.label}
-                      style={{
-                        minWidth: 0,
-                        display: "grid",
-                        gap: 5,
-                        padding: "9px 0 0",
-                        borderTop: `1px solid ${allocation.tone}55`,
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                        <span style={{ width: 6, height: 6, borderRadius: 999, background: allocation.tone, flexShrink: 0 }} />
-                        <span style={{ minWidth: 0, color: allocation.tone, fontSize: 10.5, fontWeight: 900, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{allocation.label}</span>
-                      </div>
-                      <div style={{ color: T.text.primary, fontSize: 13, fontWeight: 950, fontFamily: T.font.mono, fontVariantNumeric: "tabular-nums" }}>
-                        {allocation.value > 0 ? formatBudgetCompact(allocation.value) : "$0"}
-                      </div>
-                      <div style={{ color: T.text.dim, fontSize: 10.5, fontWeight: 800 }}>
-                        {totalAssigned > 0 ? `${Math.round((allocation.value / totalAssigned) * 100)}% of plan` : "0% of plan"}
-                      </div>
-                    </div>
+                      label={allocation.label}
+                      value={allocation.value > 0 ? formatBudgetCompact(allocation.value) : "$0"}
+                      descriptor={totalAssigned > 0 ? `${Math.round((allocation.value / totalAssigned) * 100)}% of plan` : "0% of plan"}
+                      tone={allocation.tone}
+                      isNarrowPhone={isNarrowPhone}
+                      narrowColumn={(index % 2) as 0 | 1}
+                      narrowRow={(index > 1 ? 1 : 0) as 0 | 1}
+                    />
                   ))}
                 </div>
               </div>

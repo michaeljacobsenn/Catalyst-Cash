@@ -123,6 +123,19 @@ describe("transaction feed derived state", () => {
     expect(proGroups[0]?.creditTotal).toBe(10);
   });
 
+  it("sorts unsorted transaction input newest-first before grouping and preview limiting", () => {
+    const transactions = [
+      { id: "older", date: "2026-06-19", amount: 10 },
+      { id: "newest", date: "2026-07-08", amount: 20 },
+      { id: "middle", date: "2026-07-01", amount: 30 },
+    ];
+
+    const groups = groupTransactionsByDate(transactions as never[], { proEnabled: true, visibleCount: 50 });
+
+    expect(groups.map((group) => group.date)).toEqual(["2026-07-08", "2026-07-01", "2026-06-19"]);
+    expect(groups.flatMap((group) => group.txns.map((transaction) => transaction.id))).toEqual(["newest", "middle", "older"]);
+  });
+
   it("builds feed stats and category breakdown from debit transactions", () => {
     const transactions = [
       { date: "2026-04-10", amount: 25, category: "Dining", description: "Cafe" },

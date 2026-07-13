@@ -102,10 +102,10 @@ export function TrialOfferCard({ source, valueProof, onStarted }: TrialOfferCard
         style={{
           width: "100%",
           minHeight: 48,
-          border: "none",
+          border: `1px solid ${T.accent.primarySoft}`,
           borderRadius: 12,
-          background: `linear-gradient(180deg, ${T.accent.primaryDeepTop} 0%, ${T.accent.primaryDeep} 100%)`,
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(5,8,18,0.3)",
+          background: T.accent.primaryDeep,
+          boxShadow: T.shadow.sm,
           color: T.accent.onPrimary,
           fontWeight: 800,
           fontSize: 13.5,

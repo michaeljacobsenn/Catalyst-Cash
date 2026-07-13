@@ -3,6 +3,7 @@ import { Suspense, lazy } from "react";
 import { ChevronDown, Lock } from "../../icons";
 import { haptic } from "../../haptics.js";
 import { T } from "../../constants.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import { Card } from "../../ui.js";
 import { formatDateHeader } from "./helpers";
 import { TransactionRow } from "./TransactionRow";
@@ -49,6 +50,12 @@ export function TransactionResultsList({
   onShowPaywall,
   onClosePaywall,
 }: TransactionResultsListProps) {
+  const privacyMode = usePrivacyMode();
+  const displayGroupTotal = (value: number) => {
+    const formatted = value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+    return privacyMode ? maskCurrencyText(formatted) : formatted;
+  };
+
   return (
     <>
       {grouped.map((group, gi) => (
@@ -56,8 +63,8 @@ export function TransactionResultsList({
           <div className="txn-date-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 16px", background: T.bg.navGlass, borderBottom: `1px solid ${T.border.subtle}`, animationDelay: `${gi * 0.03}s` }}>
             <span style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, letterSpacing: "0.01em" }}>{formatDateHeader(group.date)}</span>
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              {group.creditTotal > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: T.status.green, fontVariantNumeric: "tabular-nums" }}>+{group.creditTotal.toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>}
-              <span style={{ fontSize: 11, fontWeight: 700, color: T.text.dim, fontVariantNumeric: "tabular-nums" }}>−{group.total.toLocaleString("en-US", { style: "currency", currency: "USD" })}</span>
+              {group.creditTotal > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: T.status.green, fontVariantNumeric: "tabular-nums" }}>+{displayGroupTotal(group.creditTotal)}</span>}
+              <span style={{ fontSize: 11, fontWeight: 700, color: T.text.dim, fontVariantNumeric: "tabular-nums" }}>−{displayGroupTotal(group.total)}</span>
             </div>
           </div>
 

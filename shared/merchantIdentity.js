@@ -406,14 +406,14 @@ const BRAND_REWARD_CATEGORY = {
   giftcards: "catch-all",
   ziprecruiter: "catch-all",
   futurepersonal: "catch-all",
-  livenation: "catch-all",
+  livenation: "entertainment",
   "1stdibs": "catch-all",
   goldbelly: "dining",
   winecom: "dining",
   wonder: "dining",
-  stubhub: "catch-all",
+  stubhub: "entertainment",
   turo: "travel",
-  viagogo: "catch-all",
+  viagogo: "entertainment",
   instacart: "groceries",
   wholefoods: "groceries",
   traderjoes: "groceries",
@@ -668,6 +668,8 @@ const VALID_REWARD_CATEGORIES = new Set([
   "drugstores",
   "utilities",
   "shipping",
+  "entertainment",
+  "office_supply",
   "catch-all",
 ]);
 
@@ -684,6 +686,8 @@ const REWARD_CATEGORY_KEYWORDS = {
   drugstores: ["pharmacy", "drugstore", "drug store"],
   utilities: ["utility", "utilities", "internet", "cable", "phone", "wireless", "telecom"],
   shipping: ["shipping", "ship", "postage", "courier", "freight"],
+  entertainment: "cinema|movie|movies|theatre|theater|concert|amusement|arcade".split("|"),
+  office_supply: "office supply|office supplies|stationery".split("|"),
 };
 
 const TRAVEL_PORTAL_PATTERNS = [
@@ -759,6 +763,11 @@ const MCC_CATEGORY_MAP = new Map([
   [5968, "online_shopping"],
   [5969, "online_shopping"],
   [4899, "streaming"],
+  // Office supply / stationery (BofA business "office supply" 3% choice category).
+  ...[5111, 5943].map((mcc) => [mcc, "office_supply"]),
+  // Entertainment (Capital One Savor 3%, US Bank live-entertainment): movie
+  // theaters, ticketing, live/sporting events, amusement parks, arcades.
+  ...[7829, 7832, 7841, 7911, 7922, 7929, 7932, 7933, 7941, 7991, 7993, 7994, 7996, 7998].map((mcc) => [mcc, "entertainment"]),
 ]);
 
 function parseMcc(value) {

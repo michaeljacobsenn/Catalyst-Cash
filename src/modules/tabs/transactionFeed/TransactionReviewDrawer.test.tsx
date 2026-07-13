@@ -37,7 +37,7 @@ function render(element: React.ReactNode) {
 }
 
 function clickByText(text: string) {
-  const button = Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || []).find(candidate => candidate.textContent?.includes(text));
+  const button = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(candidate => candidate.textContent?.includes(text));
   expect(button).toBeTruthy();
   act(() => button?.click());
 }
@@ -53,6 +53,7 @@ afterEach(() => {
 describe("TransactionReviewDrawer", () => {
   it("can reset a transaction back to automatic payment matching", () => {
     const onOverrideTransactionLink = vi.fn();
+    const onClose = vi.fn();
     const transaction: TransactionRecord = {
       id: "txn_1",
       date: "2026-06-01",
@@ -71,7 +72,7 @@ describe("TransactionReviewDrawer", () => {
         activeCreditCards={[]}
         paymentCardSearch=""
         setPaymentCardSearch={vi.fn()}
-        onClose={vi.fn()}
+        onClose={onClose}
         onSaveCategoryRule={vi.fn()}
         onOverrideTransactionLink={onOverrideTransactionLink}
         gestureHandlers={noopGestures}
@@ -79,8 +80,36 @@ describe("TransactionReviewDrawer", () => {
     );
 
     clickByText("Auto Match");
+    expect(onOverrideTransactionLink).not.toHaveBeenCalled();
+    clickByText("Save changes");
 
     expect(onOverrideTransactionLink).toHaveBeenCalledWith(transaction, { linkedCardId: null, linkedBankAccountId: null });
-    expect(container?.textContent).toContain("No cards match that search.");
+    expect(document.body.textContent).toContain("No cards match that search.");
+  });
+
+  it("cancels staged payment changes without persisting them", () => {
+    const onOverrideTransactionLink = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <TransactionReviewDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        transaction={{ id: "txn_2", date: "2026-06-01", amount: 20, description: "Cafe", linkedCardId: "card_1", rewardComparison: { usedDisplayName: "Card", actualYield: 1, optimalYield: 2, actualRewardValue: 0.2, optimalRewardValue: 0.4, incrementalRewardValue: 0.2, usedCardMatched: true }, optimalCard: { name: "Card" } }}
+        categoryOptions={["dining"]}
+        cardGroups={[]}
+        activeCreditCards={[]}
+        paymentCardSearch=""
+        setPaymentCardSearch={vi.fn()}
+        onClose={onClose}
+        onSaveCategoryRule={vi.fn()}
+        onOverrideTransactionLink={onOverrideTransactionLink}
+        gestureHandlers={noopGestures}
+      />
+    );
+
+    clickByText("Auto Match");
+    clickByText("Cancel");
+
+    expect(onOverrideTransactionLink).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -55,6 +55,51 @@ function createExportBlob(content, mimeType, isBase64) {
   return new Blob([content], { type: mimeType });
 }
 
+function createExportDataUrl(content, mimeType, isBase64) {
+  const base64Content = isBase64
+    ? String(content)
+    : encodeBinaryToBase64(isBinaryContent(content) ? content : new TextEncoder().encode(String(content ?? "")));
+  return `data:${mimeType};base64,${base64Content}`;
+}
+
+function getExportExtension(filename) {
+  const extensionIndex = filename.lastIndexOf(".");
+  return extensionIndex >= 0 ? filename.slice(extensionIndex) : "";
+}
+
+export function prepareBrowserExport(filename, mimeType = "text/plain") {
+  if (Capacitor.isNativePlatform() || typeof window === "undefined" || typeof window.showSaveFilePicker !== "function") {
+    return null;
+  }
+
+  const extension = getExportExtension(filename);
+  const types = extension
+    ? [{
+        description: "Catalyst Cash export",
+        accept: { [mimeType]: [extension] },
+      }]
+    : undefined;
+  const handleFailure = (error) => {
+    if (isUserCancelledShare(error)) {
+      return { completed: false, source: "browser-file-picker" };
+    }
+    void log.error("export", "Browser save picker failed", { error });
+    return null;
+  };
+
+  try {
+    return Promise.resolve(window.showSaveFilePicker({
+      suggestedName: filename,
+      ...(types ? { types } : {}),
+    })).then((handle) => ({
+      completed: true,
+      handle,
+    })).catch(handleFailure);
+  } catch (error) {
+    return Promise.resolve(handleFailure(error));
+  }
+}
+
 function normalizeNativeExportPayload(content, isBase64) {
   if (isBase64 || !isBinaryContent(content)) {
     return { content, isBase64 };
@@ -66,22 +111,45 @@ function normalizeNativeExportPayload(content, isBase64) {
   };
 }
 
-async function triggerBrowserDownload(filename, content, mimeType, isBase64 = false) {
+async function triggerBrowserDownload(
+  filename,
+  content,
+  mimeType,
+  isBase64 = false,
+  browserDestination = null,
+  browserDownloadMode = "blob"
+) {
   const blob = createExportBlob(content, mimeType, isBase64);
-  const url = URL.createObjectURL(blob);
+  const destination = browserDestination ? await browserDestination : null;
+  if (destination?.completed === false) {
+    return destination;
+  }
+  if (destination?.handle) {
+    const writable = await destination.handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    return { completed: true, source: "browser-file-picker" };
+  }
+
+  const file = new File([blob], filename, {
+    type: mimeType,
+    lastModified: Date.now(),
+  });
+  const useDataUrl = browserDownloadMode === "data-url";
+  const url = useDataUrl ? createExportDataUrl(content, mimeType, isBase64) : URL.createObjectURL(file);
   try {
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = filename;
-    anchor.target = "_blank";
-    anchor.rel = "noopener";
+    anchor.download = file.name;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!useDataUrl) {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
-  return { completed: true, source: "browser" };
+  return { completed: true, source: useDataUrl ? "browser-data-url" : "browser" };
 }
 
 async function writeNativeExportFile(filename, content, isBase64 = false) {
@@ -113,11 +181,12 @@ async function cleanupNativeExportFile(path) {
 }
 
 function isUserCancelledShare(error) {
+  const name = String(error?.name || "").toLowerCase();
   const message = String(error?.message || error || "").toLowerCase();
-  return message.includes("cancel") || message.includes("user interaction");
+  return name === "aborterror" || message.includes("cancel") || message.includes("user interaction");
 }
 
-export async function nativeExport(filename, content, mimeType = "text/plain", isBase64 = false) {
+export async function nativeExport(filename, content, mimeType = "text/plain", isBase64 = false, options = {}) {
   if (exportRequests.has(filename)) {
     return await exportRequests.get(filename);
   }
@@ -169,7 +238,14 @@ export async function nativeExport(filename, content, mimeType = "text/plain", i
           }
           if (nativeUnavailable) {
             if (window.toast?.info) window.toast.info(EXPORT_ERROR_MESSAGES.nativeUnavailable);
-            return await triggerBrowserDownload(filename, content, mimeType, isBase64);
+            return await triggerBrowserDownload(
+              filename,
+              content,
+              mimeType,
+              isBase64,
+              options.browserDestination,
+              options.browserDownloadMode
+            );
           }
           if (window.toast?.error) window.toast.error("Export failed. Please check permissions.");
           throw fallbackError;
@@ -183,7 +259,14 @@ export async function nativeExport(filename, content, mimeType = "text/plain", i
       }
     }
 
-    return await triggerBrowserDownload(filename, content, mimeType, isBase64);
+    return await triggerBrowserDownload(
+      filename,
+      content,
+      mimeType,
+      isBase64,
+      options.browserDestination,
+      options.browserDownloadMode
+    );
   })().finally(() => {
     exportRequests.delete(filename);
   });

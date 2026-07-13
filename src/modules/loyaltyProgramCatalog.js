@@ -4,12 +4,18 @@
  * replace the runtime set until the next launch.
  */
 
-export const LOYALTY_PROGRAM_CATALOG_SCHEMA_VERSION = 1;
+export const LOYALTY_PROGRAM_CATALOG_SCHEMA_VERSION = 2;
 
-const PROGRAM_TYPES = new Set(["hotel", "airline", "rental", "other"]);
+const PROGRAM_TYPES = new Set(["bank", "hotel", "airline", "rental", "other"]);
 const MAX_PROGRAMS = 100;
 
 const BUNDLED_LOYALTY_PROGRAMS = [
+  { id: "chase-ultimate-rewards", name: "Chase Ultimate Rewards", type: "bank", currency: "CHASE_UR", defaultCentsPerPoint: 1.5 },
+  { id: "amex-membership-rewards", name: "American Express Membership Rewards", type: "bank", currency: "AMEX_MR", defaultCentsPerPoint: 1.5 },
+  { id: "capital-one-miles", name: "Capital One Miles", type: "bank", currency: "CAPITAL_ONE", defaultCentsPerPoint: 1.45 },
+  { id: "citi-thankyou-points", name: "Citi ThankYou Points", type: "bank", currency: "CITI_TYP", defaultCentsPerPoint: 1.5 },
+  { id: "bilt-points", name: "Bilt Points", type: "bank", currency: "BILT", defaultCentsPerPoint: 1.55 },
+  { id: "wells-fargo-rewards", name: "Wells Fargo Rewards", type: "bank", currency: "WELLS_FARGO", defaultCentsPerPoint: 1.4 },
   { id: "marriott-bonvoy", name: "Marriott Bonvoy", type: "hotel", currency: "MARRIOTT_BONVOY", defaultCentsPerPoint: 0.77 },
   { id: "hilton-honors", name: "Hilton Honors", type: "hotel", currency: "HILTON_HONORS", defaultCentsPerPoint: 0.41 },
   { id: "world-of-hyatt", name: "World of Hyatt", type: "hotel", currency: "HYATT_POINTS", defaultCentsPerPoint: 1.65 },

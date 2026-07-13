@@ -72,7 +72,7 @@ function render(element: React.ReactNode) {
 }
 
 function clickByText(text: string) {
-  const button = Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
+  const button = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
     .find(candidate => candidate.textContent?.includes(text));
   expect(button).toBeTruthy();
   act(() => button?.click());
@@ -274,6 +274,8 @@ describe("transaction feed render components", () => {
     );
 
     clickByText("Savor");
+    expect(onOverrideTransactionLink).not.toHaveBeenCalled();
+    clickByText("Save changes");
 
     expect(onOverrideTransactionLink).toHaveBeenCalledWith(transaction, { linkedCardId: "card_1", linkedBankAccountId: null });
   });
@@ -304,7 +306,7 @@ describe("transaction feed render components", () => {
       />
     );
 
-    const categorySelect = container?.querySelector<HTMLSelectElement>("select");
+    const categorySelect = document.body.querySelector<HTMLSelectElement>("select");
     expect(categorySelect).toBeTruthy();
     act(() => {
       if (categorySelect) {
@@ -312,10 +314,10 @@ describe("transaction feed render components", () => {
         categorySelect.dispatchEvent(new Event("change", { bubbles: true }));
       }
     });
-    clickByText("Save Merchant Rule");
+    clickByText("Save changes");
 
     expect(onSaveCategoryRule).toHaveBeenCalledWith(transaction, "health and wellness", "contains");
-    expect(container?.textContent).not.toContain("Search cards");
+    expect(document.body.textContent).not.toContain("Search cards");
   });
 
   it("deletes category rules from the management drawer", () => {
@@ -339,7 +341,7 @@ describe("transaction feed render components", () => {
       />
     );
 
-    expect(container?.textContent).toContain("target");
+    expect(container?.textContent).toContain("Target");
     const deleteButton = container?.querySelector<HTMLButtonElement>('button[aria-label="Delete target category rule"]');
     expect(deleteButton).toBeTruthy();
     act(() => deleteButton?.click());
@@ -375,6 +377,8 @@ describe("transaction feed render components", () => {
 
     expect(container?.textContent).toContain("Bookstore");
     expect(container?.textContent).toContain("$••••••");
+    expect(container?.textContent).not.toContain("$45.67");
+    expect(container?.textContent).not.toContain("$0.92");
     clickByText("Set card");
     clickByText("Show More");
 

@@ -1,12 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { T } from "../constants.js";
-import { VAULT_PAGE_GUTTER, vaultBalanceTone, vaultInstitutionBannerStyle, vaultInstitutionGroupStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
+import { VAULT_PAGE_GUTTER, VAULT_ROW_LEFT, vaultBalanceTone, vaultHeaderRowStyle, vaultInstitutionBannerStyle, vaultInstitutionGroupStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
 
 describe("vaultHeaderStyles", () => {
   it("extends category frames through the shared page gutter", () => {
     expect(VAULT_PAGE_GUTTER).toContain("clamp(");
     expect(vaultSectionFrameStyle().marginInline).toBe(`calc(-1 * ${VAULT_PAGE_GUTTER})`);
+    expect(vaultSectionFrameStyle().marginBottom).toBe(0);
+    expect(vaultSectionFrameStyle().borderTop).toBe(`1px solid ${T.border.default}`);
+    expect(vaultSectionFrameStyle().borderBottom).toBeUndefined();
+  });
+
+  it("uses the shared centered row rhythm for Vault category headers", () => {
+    expect(vaultHeaderRowStyle(T.status.green, true)).toMatchObject({
+      minHeight: 56,
+      padding: `10px ${VAULT_ROW_LEFT}px`,
+      alignContent: "center",
+      alignItems: "center",
+    });
   });
 
   it("reserves the debt tone for balances actually owed", () => {

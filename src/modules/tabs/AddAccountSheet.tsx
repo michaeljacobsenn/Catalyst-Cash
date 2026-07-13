@@ -14,7 +14,11 @@ import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceE
 import { getCardCatalogDefaults } from "../rewardsCatalog.js";
 import { getTickerOptions } from "../tickerCatalog.js";
 import UiGlyph from "../UiGlyph.js";
-import { FormGroup, FormRow } from "../ui.js";
+import {
+  ManualEntryRow as FormRow,
+  ManualEntrySection as FormGroup,
+  ManualEntrySurface,
+} from "../portfolio/manualEntry.js";
 import { AddAccountMenu } from "./addAccount/AddAccountMenu.js";
 import { INSTITUTIONS, SHEET_DISMISS_ANIMATION_MS, SHEET_DISMISS_THRESHOLD_PX } from "./addAccount/constants.js";
 import {
@@ -24,6 +28,7 @@ import {
   PrimaryActionButton,
   SegmentedControl,
   formInputStyle,
+  formValueRailStyle,
 } from "./addAccount/controls.js";
 import {
   buildBankPayload,
@@ -275,7 +280,12 @@ export default function AddAccountSheet({
               );
               const selectedCardName = (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim();
               return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <ManualEntrySurface
+                  compact
+                  title="Set up a card you can actually use"
+                  description="Add what you know now. You can refine rates and billing details anytime."
+                  accent={T.accent.primary}
+                >
                   <SegmentedControl
                     steps={[
                       { label: "Card", filled: !!(addForm.institution || addForm.cardChoice) },
@@ -417,7 +427,7 @@ export default function AddAccountSheet({
                   {addCardStep === 2 && (
                     <FormGroup label="Rates & Billing">
                       <FormRow label="APR">
-                        <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                        <div data-form-value-rail="percentage" style={{ ...formValueRailStyle, gap: 2 }}>
                           <input
                             type="text"
                             inputMode="decimal"
@@ -425,18 +435,21 @@ export default function AddAccountSheet({
                             value={addForm.apr}
                             onChange={e => setAddForm(p => ({ ...p, apr: e.target.value }))}
                             placeholder="0.00"
-                            data-align="right" style={{ ...formInputStyle, flex: "none", width: 60, textAlign: "right" }}
+                            data-align="right" style={{ ...formInputStyle, flex: "0 1 82px", width: 82, textAlign: "right" }}
                           />
                           <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>%</span>
                         </div>
                       </FormRow>
                       <FormRow label="Promo APR">
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
+                        <div data-form-value-rail="toggle" style={formValueRailStyle}>
                           <button
                             type="button"
                             onClick={() => setAddForm(p => ({ ...p, hasPromoApr: !p.hasPromoApr }))}
                             style={{
-                              padding: "6px 12px",
+                              width: 64,
+                              minWidth: 64,
+                              minHeight: 44,
+                              padding: "0 12px",
                               borderRadius: T.radius.sm,
                               border: `1px solid ${addForm.hasPromoApr ? T.accent.primary : T.border.default}`,
                               background: addForm.hasPromoApr ? `${T.accent.primary}14` : T.bg.card,
@@ -453,7 +466,7 @@ export default function AddAccountSheet({
                       {addForm.hasPromoApr && (
                         <>
                           <FormRow label="Promo Rate">
-                            <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                            <div data-form-value-rail="percentage" style={{ ...formValueRailStyle, gap: 2 }}>
                               <input
                                 type="text"
                                 inputMode="decimal"
@@ -461,7 +474,7 @@ export default function AddAccountSheet({
                                 value={addForm.promoAprAmount}
                                 onChange={e => setAddForm(p => ({ ...p, promoAprAmount: e.target.value }))}
                                 placeholder="0.00"
-                                data-align="right" style={{ ...formInputStyle, flex: "none", width: 60, textAlign: "right" }}
+                                data-align="right" style={{ ...formInputStyle, flex: "0 1 82px", width: 82, textAlign: "right" }}
                               />
                               <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>%</span>
                             </div>
@@ -473,18 +486,21 @@ export default function AddAccountSheet({
                               placeholder="Select date"
                               ariaLabel="Promo APR expiration"
                               title="Select promo APR expiration date"
-                              data-align="right" style={{ ...formInputStyle, fontFamily: T.font.sans, color: addForm.promoAprExp ? T.text.primary : T.text.muted }}
+                              data-align="right" style={{ ...formInputStyle, justifyContent: "flex-end", gap: 10, fontFamily: T.font.sans, color: addForm.promoAprExp ? T.text.primary : T.text.muted }}
                             />
                           </FormRow>
                         </>
                       )}
                       <FormRow label="Fee Waived">
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
+                        <div data-form-value-rail="toggle" style={formValueRailStyle}>
                           <button
                             type="button"
                             onClick={() => setAddForm(p => ({ ...p, annualFeeWaived: !p.annualFeeWaived }))}
                             style={{
-                              padding: "6px 12px",
+                              width: 64,
+                              minWidth: 64,
+                              minHeight: 44,
+                              padding: "0 12px",
                               borderRadius: T.radius.sm,
                               border: `1px solid ${addForm.annualFeeWaived ? T.accent.emerald : T.border.default}`,
                               background: addForm.annualFeeWaived ? `${T.accent.emerald}14` : T.bg.card,
@@ -505,7 +521,7 @@ export default function AddAccountSheet({
                           placeholder="Select date"
                           ariaLabel="Annual fee due date"
                           title="Select annual fee due date"
-                          data-align="right" style={{ ...formInputStyle, fontFamily: T.font.sans, color: addForm.annualFeeDue ? T.text.primary : T.text.muted }}
+                          data-align="right" style={{ ...formInputStyle, justifyContent: "flex-end", gap: 10, fontFamily: T.font.sans, color: addForm.annualFeeDue ? T.text.primary : T.text.muted }}
                         />
                       </FormRow>
                       <FormRow label="Statement Closes">
@@ -602,7 +618,7 @@ export default function AddAccountSheet({
                     canSubmit={canAdd}
                     color={T.accent.primary}
                   />
-                </div>
+                </ManualEntrySurface>
               );
             })()}
 
@@ -613,7 +629,12 @@ export default function AddAccountSheet({
               const bList = addBankForm.accountType === "checking" ? bProds.checking : bProds.savings;
               const canAdd = canSubmitBankForm(addBankForm);
               return (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <ManualEntrySurface
+                  compact
+                  title="Bring this account into focus"
+                  description="A name and current balance are enough to start tracking it."
+                  accent={T.status.blue}
+                >
                   <SegmentedControl
                     steps={[
                       { label: "Account", filled: !!(addBankForm.bank || addBankForm.productName) },
@@ -728,13 +749,18 @@ export default function AddAccountSheet({
                     canSubmit={canAdd}
                     color={T.status.blue}
                   />
-                </div>
+                </ManualEntrySurface>
               );
             })()}
 
           {/* ── INVESTMENT FORM ── */}
           {step === "invest" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <ManualEntrySurface
+              compact
+              title="Add a holding to your bigger picture"
+              description="Use shares for market-priced assets, or enter a value when you prefer to track it yourself."
+              accent={T.accent.emerald}
+            >
               <ChoiceControl
                 ariaLabel="Investment account type"
                 value={investKey}
@@ -823,12 +849,17 @@ export default function AddAccountSheet({
               >
                 Add Holding
               </PrimaryActionButton>
-            </div>
+            </ManualEntrySurface>
           )}
 
           {/* ── SAVINGS GOAL FORM ── */}
           {step === "goal" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <ManualEntrySurface
+              compact
+              title="Give this goal a finish line"
+              description="Start with a name and target. Progress can be updated whenever life changes."
+              accent={T.accent.primary}
+            >
               <FormGroup label="Goal Details">
                 <FormRow label="Name">
                   <input
@@ -887,12 +918,17 @@ export default function AddAccountSheet({
               >
                 Add Goal
               </PrimaryActionButton>
-            </div>
+            </ManualEntrySurface>
           )}
 
           {/* ── DEBT FORM ── */}
           {step === "debt" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <ManualEntrySurface
+              compact
+              title="Turn a balance into a plan"
+              description="Enter the terms you know. Clear details make payoff guidance more useful."
+              accent={T.status.amber}
+            >
               <SegmentedControl
                 steps={[
                   { label: "Debt", filled: !!(debtForm.name || debtForm.type) },
@@ -1030,12 +1066,17 @@ export default function AddAccountSheet({
                 canSubmit={!!debtForm.name.trim()}
                 color={T.status.amber}
               />
-            </div>
+            </ManualEntrySurface>
           )}
 
           {/* ── OTHER ASSET FORM ── */}
           {step === "asset" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <ManualEntrySurface
+              compact
+              title="Count the value beyond your accounts"
+              description="Add property or valuables you want included in your net-worth picture."
+              accent={T.accent.copper}
+            >
               <FormGroup label="Asset Details">
                 <FormRow label="Name">
                   <input
@@ -1088,7 +1129,7 @@ export default function AddAccountSheet({
               >
                 Add Asset
               </PrimaryActionButton>
-            </div>
+            </ManualEntrySurface>
           )}
         </div>
       </div>

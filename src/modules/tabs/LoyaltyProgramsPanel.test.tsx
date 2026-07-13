@@ -51,13 +51,13 @@ async function flush() {
 }
 
 function byLabel<T extends Element>(label: string) {
-  const element = container?.querySelector(`[aria-label="${label}"]`) as T | null;
+  const element = document.querySelector(`[aria-label="${label}"]`) as T | null;
   expect(element).toBeTruthy();
   return element as T;
 }
 
 function buttonByText(text: string) {
-  const button = Array.from(container?.querySelectorAll("button") || []).find((candidate) => candidate.textContent?.trim() === text);
+  const button = Array.from(document.querySelectorAll("button")).find((candidate) => candidate.textContent?.trim() === text);
   expect(button).toBeTruthy();
   return button as HTMLButtonElement;
 }
@@ -79,10 +79,12 @@ afterEach(() => {
   root = null;
   container?.remove();
   container = null;
+  (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
   vi.restoreAllMocks();
 });
 
 beforeEach(() => {
+  (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
   dbStore.clear();
   toast.info.mockClear();
   toast.success.mockClear();
@@ -92,7 +94,16 @@ beforeEach(() => {
 });
 
 describe("LoyaltyProgramsPanel", () => {
-  it("updates a balance from the list with one open action and one save action", async () => {
+  it("hides zero-value loyalty details until a balance is tracked", async () => {
+    await renderPanel();
+    await flush();
+
+    expect(document.querySelector('[data-rewards-metric-grid="loyalty-programs"]')).toBeNull();
+    expect(document.querySelector('[data-loyalty-net-worth-toggle="true"]')).toBeNull();
+    expect(container?.textContent).not.toContain("Add your first airline");
+  });
+
+  it("sets an official balance from the list with one open action and one save action", async () => {
     dbStore.set("loyalty-programs", [{
       id: "hyatt",
       catalogId: "world-of-hyatt",
@@ -106,21 +117,60 @@ describe("LoyaltyProgramsPanel", () => {
     await renderPanel();
     await flush();
 
-    click(byLabel<HTMLButtonElement>("Update World of Hyatt balance"));
-    change(byLabel<HTMLInputElement>("New World of Hyatt balance"), "13500");
-    click(byLabel<HTMLButtonElement>("Save World of Hyatt balance"));
+    const row = document.querySelector<HTMLElement>('[data-loyalty-program-row="hyatt"]');
+    expect(row?.textContent).toContain("Hotel");
+    expect(row?.textContent).not.toContain("hotel");
+    const brandMark = row?.querySelector<HTMLElement>('[data-brand-identifier="hyatt"]');
+    expect(brandMark).toBeTruthy();
+    expect(brandMark?.style.width).toBe("32px");
+    expect(brandMark?.style.boxShadow).toBe("none");
+    const risk = row?.querySelector('[data-loyalty-row-risk="true"]');
+    const actions = row?.querySelector('[data-loyalty-row-actions="true"]');
+    expect(risk?.nextElementSibling).toBe(actions);
+    expect(row?.querySelector('[aria-label="Set official World of Hyatt balance"]')?.textContent).toBe("Official");
+
+    click(byLabel<HTMLButtonElement>("Set official World of Hyatt balance"));
+    change(byLabel<HTMLInputElement>("New World of Hyatt official balance"), "13,500");
+    const saveBalanceButton = byLabel<HTMLButtonElement>("Save World of Hyatt official balance");
+    expect(saveBalanceButton.dataset.variant).toBe("tertiary");
+    expect(saveBalanceButton.closest("form")?.dataset.loyaltyQuickBalance).toBe("true");
+    click(saveBalanceButton);
     await flush();
 
     expect((dbStore.get("loyalty-programs") as Array<{ balance: number }>)[0]?.balance).toBe(13500);
-    expect(trackUpdated).toHaveBeenCalledWith(expect.objectContaining({ source: "quick_balance" }));
+    expect(trackUpdated).toHaveBeenCalledWith(expect.objectContaining({ source: "official_balance" }));
+  });
+
+  it("masks loyalty balances, points totals, and estimated value in Privacy Mode", async () => {
+    (window as Window & { __privacyMode?: boolean }).__privacyMode = true;
+    dbStore.set("loyalty-programs", [{
+      id: "hyatt-private",
+      catalogId: "world-of-hyatt",
+      name: "World of Hyatt",
+      type: "hotel",
+      balance: 19500,
+      rewardCurrency: "HYATT_POINTS",
+      expirationMode: "none",
+      status: "active",
+    }]);
+
+    await renderPanel();
+    await flush();
+
+    expect(container?.textContent).toContain("•••••• pts");
+    expect(container?.textContent).toContain("$••••••");
+    expect(container?.textContent).not.toContain("19,500");
+    expect(container?.textContent).not.toContain("$321.75");
   });
 
   it("adds, edits, deletes, and toggles the net-worth estimate", async () => {
     const onIncludeInNetWorthChange = vi.fn();
     await renderPanel({ onIncludeInNetWorthChange });
 
-    click(buttonByText("Add program"));
-    change(byLabel<HTMLSelectElement>("Common program"), "world-of-hyatt");
+    const addProgramButton = buttonByText("Add");
+    expect(addProgramButton.dataset.variant).toBe("tertiary");
+    click(addProgramButton);
+    change(byLabel<HTMLSelectElement>("Select Program"), "world-of-hyatt");
     change(byLabel<HTMLInputElement>("Point balance"), "22000");
     click(buttonByText("Save program"));
     await flush();
@@ -134,13 +184,153 @@ describe("LoyaltyProgramsPanel", () => {
     await flush();
     expect(container?.textContent).toContain("Discoverist");
 
-    const checkbox = container?.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    click(checkbox);
+    const toggle = byLabel<HTMLButtonElement>("Include estimated points value in net worth");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    click(toggle);
     expect(onIncludeInNetWorthChange).toHaveBeenCalledWith(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.textContent).toContain("+$363.00");
+    expect(toggle.textContent).toContain("Future audit snapshots");
 
     click(buttonByText("Delete"));
     await flush();
     expect(container?.textContent).not.toContain("22,000 pts");
     expect(dbStore.get("loyalty-programs")).toEqual([]);
+  });
+
+  it("sorts program choices and only shows custom fields for Other", async () => {
+    await renderPanel();
+
+    click(buttonByText("Add"));
+    const programSelect = byLabel<HTMLSelectElement>("Select Program");
+    const optionLabels = Array.from(programSelect.options, (option) => option.text);
+    expect(optionLabels).toEqual([...optionLabels].sort((left, right) => left.localeCompare(right)));
+    expect(document.querySelector('[aria-label="Program name"]')).toBeTruthy();
+
+    change(programSelect, "world-of-hyatt");
+    expect(document.querySelector('[aria-label="Program name"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Program type"]')).toBeNull();
+
+    change(programSelect, "");
+    expect(document.querySelector('[aria-label="Program name"]')).toBeTruthy();
+    expect(document.querySelector('[aria-label="Program type"]')).toBeTruthy();
+  });
+
+  it("keeps card-earned balance estimates behind Pro", async () => {
+    const onUpgrade = vi.fn();
+    await renderPanel({
+      proEnabled: false,
+      onUpgrade,
+      activeCreditCards: [{
+        id: "sapphire",
+        institution: "Chase",
+        name: "Chase Sapphire Preferred",
+        _plaidAccountId: "plaid-sapphire",
+      }],
+    });
+
+    click(buttonByText("Add"));
+    change(byLabel<HTMLSelectElement>("Select Program"), "chase-ultimate-rewards");
+    change(byLabel<HTMLInputElement>("Point balance"), "10000");
+    const toggle = byLabel<HTMLButtonElement>("Estimate points from card activity");
+    click(toggle);
+
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.querySelector<HTMLElement>("span")?.style.transform).toBe("translateX(20px)");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 320)));
+    expect(toggle.querySelector<HTMLElement>("span")?.style.transform).toBe("translateX(0)");
+    expect(toast.info).toHaveBeenCalledWith("Card-earned balance estimates are a Pro feature.");
+    expect(onUpgrade).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[aria-label="Linked card for estimate"]')).toBeNull();
+  });
+
+  it("bounces the estimate switch off when no eligible card exists", async () => {
+    await renderPanel({ activeCreditCards: [] });
+
+    click(buttonByText("Add"));
+    change(byLabel<HTMLSelectElement>("Select Program"), "world-of-hyatt");
+    const toggle = byLabel<HTMLButtonElement>("Estimate points from card activity");
+    click(toggle);
+
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.querySelector<HTMLElement>("span")?.style.transform).toBe("translateX(20px)");
+    expect(document.querySelector('[aria-label="Linked card for estimate"]')).toBeNull();
+    expect(toast.info).toHaveBeenCalledWith("No linked card directly earns this program's currency. Link or identify the exact card product first.");
+
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 320)));
+    expect(toggle.querySelector<HTMLElement>("span")?.style.transform).toBe("translateX(0)");
+  });
+
+  it("tracks transferable card rewards manually and resets them on an official update", async () => {
+    const chaseCard = {
+      id: "sapphire",
+      institution: "Chase",
+      name: "Chase Sapphire Preferred",
+      _plaidAccountId: "plaid-sapphire",
+    };
+    await renderPanel({
+      activeCreditCards: [chaseCard],
+      transactions: [{
+        id: "future-dining",
+        date: "2099-01-02",
+        amount: 100,
+        category: "dining",
+        merchantName: "Local Cafe",
+        linkedCardId: "sapphire",
+      }],
+    });
+
+    click(buttonByText("Add"));
+    change(byLabel<HTMLSelectElement>("Select Program"), "chase-ultimate-rewards");
+    change(byLabel<HTMLInputElement>("Point balance"), "10000");
+    click(byLabel<HTMLButtonElement>("Estimate points from card activity"));
+    change(byLabel<HTMLSelectElement>("Linked card for estimate"), "sapphire");
+    click(buttonByText("Save program"));
+    await flush();
+
+    const row = document.querySelector<HTMLElement>('[data-loyalty-program-row]');
+    expect(row?.textContent).toContain("Card rewards");
+    expect(row?.textContent).toContain("Estimated");
+    expect(row?.textContent).toContain("10,000 official + 0 est.");
+
+    click(byLabel<HTMLButtonElement>("Update Chase Ultimate Rewards estimate"));
+    await flush();
+
+    expect(row?.textContent).toContain("10,300 pts");
+    expect(row?.textContent).toContain("10,000 official + 300 est.");
+    expect(row?.textContent).toContain("1 purchases");
+
+    click(byLabel<HTMLButtonElement>("Set official Chase Ultimate Rewards balance"));
+    change(byLabel<HTMLInputElement>("New Chase Ultimate Rewards official balance"), "12000");
+    click(byLabel<HTMLButtonElement>("Save Chase Ultimate Rewards official balance"));
+    await flush();
+
+    expect(row?.textContent).toContain("12,000 pts");
+    expect(row?.textContent).toContain("12,000 official + 0 est.");
+    expect(trackUpdated).toHaveBeenCalledWith(expect.objectContaining({ source: "official_balance" }));
+  });
+
+  it("renders the saved net-worth preference and can turn it off", async () => {
+    const onIncludeInNetWorthChange = vi.fn();
+    dbStore.set("loyalty-programs", [{
+      id: "hyatt",
+      catalogId: "world-of-hyatt",
+      name: "World of Hyatt",
+      type: "hotel",
+      balance: 12000,
+      rewardCurrency: "HYATT_POINTS",
+      expirationMode: "none",
+      status: "active",
+    }]);
+    await renderPanel({ includeInNetWorth: true, onIncludeInNetWorthChange });
+    await flush();
+
+    const toggle = byLabel<HTMLButtonElement>("Include estimated points value in net worth");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    click(toggle);
+
+    expect(onIncludeInNetWorthChange).toHaveBeenCalledWith(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.textContent).toContain("Off");
   });
 });

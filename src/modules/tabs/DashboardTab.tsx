@@ -24,6 +24,7 @@ import SetupChecklistCard, { type DashboardSetupStep } from "../dashboard/SetupC
 import { useDashboardChrome } from "../dashboard/useDashboardChrome.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
 import YourPlanCard from "../dashboard/YourPlanCard.js";
+import { isDemoAuditRecord } from "../demoReset.js";
 import { DEMO_SCENARIO_ORDER, buildDemoScenario } from "../demoScenario.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { T } from "../constants.js";
@@ -61,7 +62,7 @@ import { db, fmt } from "../utils.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import "./DashboardTab.css";
 
-import type { CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
+import type { AuditRecord, CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyConfetti = lazy(() => import("react-confetti"));
@@ -195,7 +196,7 @@ function getAuditTrendTime(record: { date?: string | null; ts?: string | number 
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-interface MoneySnapshotTrendPoint {
+export interface MoneySnapshotTrendPoint {
   time: number;
   capital: number | null;
   score: number | null;
@@ -296,7 +297,15 @@ function getTrendDelta(values: number[]) {
   return (values[values.length - 1] ?? 0) - (values[0] ?? 0);
 }
 
-function MoneySnapshotTrendChart({
+const MIN_MONEY_JOURNEY_AUDITS = 3;
+
+export function isRealMoneyJourneyAudit(
+  audit: Pick<AuditRecord, "isTest" | "isDemoHistory" | "demoScenarioId"> | null | undefined
+) {
+  return Boolean(audit && !isDemoAuditRecord(audit) && !audit.demoScenarioId);
+}
+
+export function MoneySnapshotTrendChart({
   points,
   journeyColor,
   privacyMode,
@@ -305,10 +314,12 @@ function MoneySnapshotTrendChart({
   journeyColor: string;
   privacyMode: boolean;
 }) {
-  if (points.length < 2) return null;
   const scoreValues = points.map((point) => point.score).filter((value): value is number => typeof value === "number");
-  const showScore = scoreValues.length >= 2;
-  if (!showScore) return null;
+  const observedScorePoints = points.filter(
+    (point): point is MoneySnapshotTrendPoint & { score: number } => !point.isFuture && typeof point.score === "number"
+  );
+  const observedAuditCount = observedScorePoints.length;
+  const showChart = observedAuditCount >= MIN_MONEY_JOURNEY_AUDITS;
 
   const width = 320;
   const height = 104;
@@ -331,7 +342,7 @@ function MoneySnapshotTrendChart({
       })
       .filter((point): point is string => Boolean(point));
   };
-  const scoreLine = showScore ? buildLine("score", scoreScale) : [];
+  const scoreLine = buildLine("score", scoreScale);
   const renderDots = (linePoints: string[], color: string) => linePoints.map((point, index) => {
     const [cx, cy] = point.split(",").map(Number);
     const sourcePoint = points[index];
@@ -356,15 +367,16 @@ function MoneySnapshotTrendChart({
   const displayJourneyColor = privacyMode ? T.text.dim : journeyColor;
   const currentPoint =
     points.find((point) => point.isCurrent) ||
-    points[points.length - 1] ||
+    observedScorePoints[observedScorePoints.length - 1] ||
     null;
   const previousPoint =
-    currentPoint ? points[Math.max(0, points.indexOf(currentPoint) - 1)] : null;
-  const latestScore = scoreValues[scoreValues.length - 1] ?? 0;
+    observedScorePoints.length >= 2 ? observedScorePoints[observedScorePoints.length - 2] : null;
+  const latestScore = observedScorePoints[observedScorePoints.length - 1]?.score ?? scoreValues[scoreValues.length - 1] ?? 0;
   const scoreDelta = getTrendDelta(scoreValues);
   const formatScoreDelta = (value: number) => `${value >= 0 ? "+" : ""}${Math.round(value)}`;
   const currentScore = currentPoint?.score ?? latestScore;
   const currentScoreDelta = currentPoint?.score != null && previousPoint?.score != null ? currentPoint.score - previousPoint.score : scoreDelta;
+  const auditsNeeded = Math.max(0, MIN_MONEY_JOURNEY_AUDITS - observedAuditCount);
   const storyLabel =
     currentPoint?.stage ? `${currentPoint.stage} phase`
     : currentScore >= 75 ? "Strong phase"
@@ -384,6 +396,7 @@ function MoneySnapshotTrendChart({
   return (
     <div
       aria-label="Money Snapshot journey through debt payoff, cash buffer, investing progress, and freedom score"
+      data-money-journey-state={showChart ? "ready" : "building"}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -404,7 +417,7 @@ function MoneySnapshotTrendChart({
           </span>
         </span>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "6px 10px", flexWrap: "wrap" }}>
-          {showScore && (
+          {showChart && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayJourneyColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
               <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: displayJourneyColor }} />
               {Math.round(currentScore)}/100 ({formatScoreDelta(currentScoreDelta)}) · {storyLabel}
@@ -412,26 +425,43 @@ function MoneySnapshotTrendChart({
           )}
         </div>
       </div>
-      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}>
-        <line x1={padX} y1={height - 28} x2={width - padX} y2={height - 28} stroke={T.border.subtle} strokeWidth="1" opacity="0.54" />
-        <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.38" />
-        <line x1={padX} y1={yForValue(75, scoreScale)} x2={width - padX} y2={yForValue(75, scoreScale)} stroke={T.status.green} strokeWidth="1" strokeDasharray="3 5" opacity="0.22" />
-        <line x1={padX} y1={yForValue(55, scoreScale)} x2={width - padX} y2={yForValue(55, scoreScale)} stroke={T.status.amber} strokeWidth="1" strokeDasharray="3 5" opacity="0.2" />
-        {visibleLinePoints.length > 1 && <polyline points={visibleLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
-        {futureLinePoints.length > 1 && <polyline points={futureLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 6" opacity="0.45" />}
-        {showScore ? renderDots(scoreLine, lineColor) : null}
-        {points.map((point, index) => {
-          const x = padX + index * step;
-          return (
-            <g key={`${point.label || index}-label`} opacity={point.isFuture ? 0.46 : 1}>
-              <text x={x} y={height - 9} textAnchor="middle" fill={point.isCurrent ? lineColor : T.text.dim} fontSize="7.5" fontWeight="850" fontFamily={T.font.mono}>
-                {point.label || index + 1}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-      {currentPoint ? (
+      {showChart ? (
+        <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}>
+          <line x1={padX} y1={height - 28} x2={width - padX} y2={height - 28} stroke={T.border.subtle} strokeWidth="1" opacity="0.54" />
+          <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.38" />
+          <line x1={padX} y1={yForValue(75, scoreScale)} x2={width - padX} y2={yForValue(75, scoreScale)} stroke={T.status.green} strokeWidth="1" strokeDasharray="3 5" opacity="0.22" />
+          <line x1={padX} y1={yForValue(55, scoreScale)} x2={width - padX} y2={yForValue(55, scoreScale)} stroke={T.status.amber} strokeWidth="1" strokeDasharray="3 5" opacity="0.2" />
+          {visibleLinePoints.length > 1 && <polyline points={visibleLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+          {futureLinePoints.length > 1 && <polyline points={futureLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 6" opacity="0.45" />}
+          {renderDots(scoreLine, lineColor)}
+          {points.map((point, index) => {
+            const x = padX + index * step;
+            return (
+              <g key={`${point.label || index}-label`} opacity={point.isFuture ? 0.46 : 1}>
+                <text x={x} y={height - 9} textAnchor="middle" fill={point.isCurrent ? lineColor : T.text.dim} fontSize="7.5" fontWeight="850" fontFamily={T.font.mono}>
+                  {point.label || index + 1}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      ) : (
+        <div style={{ display: "grid", gap: 4, padding: "7px 0 2px", fontFamily: T.font.mono }}>
+          {observedAuditCount === 2 ? (
+            <span style={{ color: displayJourneyColor, fontSize: 9.5, fontWeight: 850 }}>
+              Since last audit {formatScoreDelta(currentScoreDelta)} points
+            </span>
+          ) : (
+            <span style={{ color: T.text.dim, fontSize: 9.5, fontWeight: 800 }}>
+              Your first audit set the baseline
+            </span>
+          )}
+          <span style={{ color: T.text.dim, fontSize: 9, fontWeight: 800 }}>
+            Complete {auditsNeeded} more {auditsNeeded === 1 ? "audit" : "audits"} to unlock your trend
+          </span>
+        </div>
+      )}
+      {showChart && currentPoint ? (
         <div style={{ display: "flex", alignItems: "center", gap: "7px 12px", flexWrap: "wrap", fontSize: 9, lineHeight: 1.35, fontWeight: 850, fontFamily: T.font.mono }}>
           {metric("Debt", currentPoint.debt, T.status.red)}
           {metric("Buffer", currentPoint.reserves, T.status.amber)}
@@ -726,11 +756,11 @@ export default memo(function DashboardTab({
   const capitalPositionColor = getCapitalPositionColor(latestCapitalPosition, freedomScoreColor);
   const moneySnapshotTrend = useMemo(
     () => {
-      if (current?.isTest) {
+      if (current && !isRealMoneyJourneyAudit(current)) {
         const demoStage = (financialConfig as CatalystCashConfig & { _demoStage?: string })?._demoStage;
         return buildDemoJourneyTrend(current.demoScenarioId || demoStage || null);
       }
-      const auditRecords = [...(history || []), ...(current ? [current] : [])];
+      const auditRecords = [...(history || []), ...(current ? [current] : [])].filter(isRealMoneyJourneyAudit);
       const trendRecords = auditRecords.map((audit) => {
         const auditForm = (audit as { form?: Record<string, unknown> | null })?.form || null;
         const auditCards = (audit as unknown as { cards?: unknown }).cards;

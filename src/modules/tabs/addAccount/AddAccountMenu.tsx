@@ -49,33 +49,19 @@ export function AddAccountMenu({
             width: "100%",
             padding: "14px",
             borderRadius: T.radius.sm,
-            border: "none",
+            border: "1px solid rgba(255,255,255,0.16)",
             cursor: plaidLoading ? "wait" : "pointer",
-            background: plaidLoading ? T.bg.card : "linear-gradient(135deg, #1a7cda 0%, #12b886 100%)",
+            background: plaidLoading ? T.bg.card : "#1A6FC4",
             position: "relative",
             overflow: "hidden",
             display: "flex",
             alignItems: "center",
             gap: 14,
             textAlign: "left",
-            boxShadow: plaidLoading
-              ? "none"
-              : "0 8px 28px rgba(26,124,218,0.35), inset 0 1px 0 rgba(255,255,255,0.15)",
+            boxShadow: plaidLoading ? "none" : T.shadow.card,
             transition: "transform .25s, opacity .25s, background-color .25s, border-color .25s, color .25s, box-shadow .25s",
           }}
         >
-          {!plaidLoading && (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                background:
-                  "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.12) 50%, transparent 100%)",
-                backgroundSize: "200% 100%",
-                animation: "shimmerSlide 2.4s linear infinite",
-              }}
-            />
-          )}
           <div
             style={{
               width: 42,

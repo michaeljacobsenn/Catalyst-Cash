@@ -1,6 +1,7 @@
 import { forwardRef } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { T } from "../constants.js";
+import { sectionRowRhythmStyle } from "../sectionFrame.js";
 import { motionTransition } from "./motion.js";
 import { maskCurrencyNode, usePrivacyMode } from "../privacyDisplay.js";
 
@@ -120,10 +121,13 @@ export const FinancialRow = forwardRef<HTMLDivElement, FinancialRowProps>(functi
       onBlur={onBlur}
       tabIndex={interactive ? 0 : undefined}
       style={{
+        ...sectionRowRhythmStyle({
+          minHeight: isChild || density === "compact" ? 44 : 52,
+          paddingBlock: rowPaddingY,
+          paddingInline: T.spacing.sm,
+        }),
         position: "relative",
-        display: "grid",
         gap: T.spacing.xs,
-        padding: `${rowPaddingY}px ${T.spacing.sm}px`,
         paddingLeft: showAccentRail ? T.spacing.lg : T.spacing.sm,
         borderRadius: isFlat ? 0 : T.radius.md,
         border: isFlat ? "none" : `1px solid ${variant === "edit-mode" ? T.border.focus : T.border.subtle}`,
@@ -174,12 +178,12 @@ export const FinancialRow = forwardRef<HTMLDivElement, FinancialRowProps>(functi
           gridTemplateRows: "auto auto",
           columnGap: T.spacing.sm,
           rowGap: 5,
-          alignItems: "start",
+          alignItems: "center",
           minWidth: 0,
           ...gridStyle,
         }}
       >
-        {hasVisual ? <div style={{ gridColumn: 1, gridRow: "1 / 3", alignSelf: "start", minWidth: 0, ...visualStyle }}>{visual}</div> : null}
+        {hasVisual ? <div style={{ gridColumn: 1, gridRow: "1 / 3", alignSelf: "center", minWidth: 0, ...visualStyle }}>{visual}</div> : null}
         <div style={{ gridColumn: hasVisual ? 2 : 1, gridRow: 1, minWidth: 0, ...titleStyle }}>{title}</div>
         {meta ? <div style={{ gridColumn: hasVisual ? 2 : 1, gridRow: 2, minWidth: 0, ...metaStyle }}>{meta}</div> : null}
         {renderedValue ? <div style={{ gridColumn: hasVisual ? 3 : 2, gridRow: 1, justifySelf: "end", minWidth: 0, ...valueStyle }}>{renderedValue}</div> : null}

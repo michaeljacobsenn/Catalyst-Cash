@@ -14,9 +14,8 @@
   import { T } from "../constants.js";
   import { getPriorRealAuditCountBucket, trackHistoryGateHit } from "../funnelAnalytics.js";
   import { haptic } from "../haptics.js";
-  import { ArrowLeft,Calendar,CheckCircle,FileText,Filter,type LucideIcon } from "../icons";
+  import { ArrowLeft,Calendar,FileText,Filter,type LucideIcon } from "../icons";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
-  import { vaultColorAlpha } from "../portfolio/vaultHeaderStyles.js";
   import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../sectionFrame.js";
   import { shouldShowGating } from "../subscription.js";
   import { Badge as UIBadge } from "../ui.js";
@@ -28,6 +27,7 @@
   import type { AuditFormDebt,AuditFormInvestment,AuditRecord } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useNavigation } from "../contexts/NavigationContext.js";
+  import { getMonthKey, relativeTime } from "./history/dateLabels.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
@@ -41,6 +41,7 @@ interface HistoryTabProps {
   toast: ToastApi;
   proEnabled?: boolean;
   themeTick?: number;
+  onBack?: () => void;
 }
 
 interface NavigationApi {
@@ -79,30 +80,6 @@ const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
 const Mono = UIMono as unknown as (props: MonoProps) => ReactNode;
 const EmptyState = UIEmptyState as unknown as (props: EmptyStateProps) => ReactNode;
 const TypedLazyProPaywall = LazyProPaywall as unknown as (props: ProPaywallProps) => ReactNode;
-
-const relativeTime = (dateValue: string | null | undefined): string => {
-  if (!dateValue) return "";
-  const timestamp = new Date(dateValue).getTime();
-  if (!Number.isFinite(timestamp)) return "";
-  const diff = Math.max(0, Date.now() - timestamp);
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1) return "Yesterday";
-  if (days < 7) return `${days}d ago`;
-  const weeks = Math.floor(days / 7);
-  return `${weeks}w ago`;
-};
-
-const getMonthKey = (dateValue: string | null | undefined): string => {
-  if (!dateValue) return "Unknown";
-  const parsed = new Date(dateValue);
-  if (Number.isNaN(parsed.getTime())) return "Unknown";
-  return parsed.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-};
 
 const getAuditKey = (audit: AuditRecord | null | undefined, index = 0): string => {
   const ts = String(audit?.ts || "").trim();
@@ -151,7 +128,7 @@ export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnable
   proEnabled ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
 );
 
-export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0 }: HistoryTabProps) {
+export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0, onBack }: HistoryTabProps) {
   void _themeTick;
   const { current, history: audits, deleteHistoryItem: onDelete } = useAudit();
   const { navTo, setResultsBackTarget } = useNavigation() as NavigationApi;
@@ -168,6 +145,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const [statusFilter, setStatusFilter] = useState<AuditStatusFilter>(null);
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [exportAuditRecord, setExportAuditRecord] = useState<AuditRecord | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
 
   const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled);
   const realAuditCount = audits.filter((audit) => !audit.isTest && !audit.isDemoHistory && !audit.demoScenarioId).length;
@@ -207,29 +185,26 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
     setSelMode(false);
     setSel(new Set());
     setConfirmDelete(null);
+    setExportMenuOpen(false);
   };
 
-  const doExportSel = async (): Promise<void> => {
+  const doBulkExport = async (format: "csv" | "json"): Promise<void> => {
     try {
-      const { exportSelectedAudits } = await import("../auditExports.js");
-      await exportSelectedAudits(filteredAudits.filter((audit, index) => sel.has(getAuditKey(audit, index))));
-      exitSel();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
-    }
-  };
-  const handleExportCsv = async (): Promise<void> => {
-    try {
-      const { exportAuditCSV } = await import("../auditExports.js");
-      await exportAuditCSV(visibleAudits);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Export failed");
-    }
-  };
-  const handleExportJson = async (): Promise<void> => {
-    try {
-      const { exportAllAudits } = await import("../auditExports.js");
-      await exportAllAudits(visibleAudits);
+      const scopedAudits = selMode
+        ? filteredAudits.filter((audit, index) => sel.has(getAuditKey(audit, index)))
+        : visibleAudits;
+      if (format === "csv") {
+        const { exportAuditCSV } = await import("../auditExports.js");
+        await exportAuditCSV(scopedAudits);
+      } else if (selMode) {
+        const { exportSelectedAudits } = await import("../auditExports.js");
+        await exportSelectedAudits(scopedAudits);
+      } else {
+        const { exportAllAudits } = await import("../auditExports.js");
+        await exportAllAudits(scopedAudits);
+      }
+      if (selMode) exitSel();
+      else setExportMenuOpen(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Export failed");
     }
@@ -239,12 +214,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
       || audits.find((audit, index) => getAuditKey(audit, index) === confirmDelete)
       || null
     : null;
-  const auditStatusCounts = {
-    green: visibleAudits.filter((audit) => getAuditColor(audit) === "GREEN").length,
-    yellow: visibleAudits.filter((audit) => getAuditColor(audit) === "YELLOW").length,
-    red: visibleAudits.filter((audit) => getAuditColor(audit) === "RED").length,
-  };
-
   return (
     <div
       className="safe-scroll-body safe-bottom page-body"
@@ -257,7 +226,16 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
         ["--page-bottom-clearance" as string]: "calc(env(safe-area-inset-bottom, 0px) + 112px)",
       }}
     >
-      <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
+      <div
+        style={{
+          width: "min(900px, 100%)",
+          maxWidth: 900,
+          boxSizing: "border-box",
+          paddingInline: "clamp(14px, 3vw, 24px)",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
         {shouldShowGating() && historyGateActive && (
           <button type="button"
             onClick={() => setShowPaywall(true)}
@@ -284,51 +262,51 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
         {exportAuditRecord && (
           <AuditExportSheet audit={exportAuditRecord} onClose={() => setExportAuditRecord(null)} toast={toast} />
         )}
-        <div style={{ paddingTop: 6, paddingBottom: 12, display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 12, minWidth: 0 }}>
+        <div style={{ paddingTop: 6, paddingBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ minHeight: 32, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
             <button type="button"
-              onClick={() => navTo("audit")}
+              onClick={onBack ?? (() => navTo("audit"))}
               aria-label="Back"
               style={{
-                width: 44,
-                height: 44,
-                borderRadius: 16,
-                background: T.bg.elevated,
-                border: `1px solid ${T.border.subtle}`,
+                width: 24,
+                height: 32,
+                background: "transparent",
+                border: "none",
                 color: T.text.primary,
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "center",
+                justifyContent: "flex-start",
                 cursor: "pointer",
                 flexShrink: 0,
+                padding: 0,
               }}
             >
               <ArrowLeft size={18} strokeWidth={2.4} />
             </button>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.08em", marginBottom: 4 }}>
-                AUDIT HISTORY
-              </div>
-              <h1 style={{ fontSize: 28, fontWeight: 850, margin: 0, letterSpacing: "-0.04em", lineHeight: 1.02 }}>Briefing Archive</h1>
-              <p style={{ margin: "8px 0 0", fontSize: 13, color: T.text.secondary, lineHeight: 1.55, maxWidth: 500 }}>
-                Review how the system has changed over time, keep the useful briefings, and export or clean the archive when needed.
-              </p>
-            </div>
+            <Mono size={10} color={T.text.dim} style={{ display: "block", flexShrink: 0, whiteSpace: "nowrap", textAlign: "right" }}>
+              {!proEnabled && audits.length > visibleAudits.length
+                ? `${visibleAudits.length} shown · ${audits.length} stored`
+                : `${audits.length} stored`}
+            </Mono>
           </div>
-          <Mono size={11} color={T.text.dim} style={{ display: "block", marginTop: 4, flexShrink: 0 }}>
-            {!proEnabled && audits.length > visibleAudits.length
-              ? `${visibleAudits.length} shown · ${audits.length} stored`
-              : `${audits.length} stored`}
-          </Mono>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 9, fontWeight: 800, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.08em", marginBottom: 2 }}>
+              AUDIT HISTORY
+            </div>
+            <h1 style={{ fontSize: "clamp(22px, 5vw, 28px)", fontWeight: 850, margin: 0, letterSpacing: "-0.04em", lineHeight: 1.02 }}>Briefing Archive</h1>
+          </div>
+          <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5, maxWidth: 660 }}>
+            Review changes over time, keep useful briefings, and export or clean the archive.
+          </p>
         </div>
 
-        <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0 }), borderBottom: `1px solid ${T.border.subtle}` }}>
+        <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }), borderBottom: `1px solid ${T.border.subtle}` }}>
           <div
             style={{
-              minHeight: 76,
-              padding: "14px 0",
+              minHeight: 80,
+              padding: "16px 0",
               display: "grid",
-              gridTemplateColumns: "34px minmax(0, 1fr) auto",
+              gridTemplateColumns: "34px max-content minmax(0, 1fr)",
               alignItems: "center",
               gap: 8,
               borderBottom: `1px solid ${T.border.subtle}`,
@@ -337,62 +315,26 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             <div style={sectionIconTileStyle(archiveAccent, 34)}>
               <FileText size={14} color={archiveAccent} />
             </div>
-            <div style={{ minWidth: 0, display: "grid", gap: 6 }}>
-              <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 850, color: T.text.prominent || T.text.primary, letterSpacing: 0, lineHeight: 1.12 }}>
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 850, color: T.text.prominent || T.text.primary, letterSpacing: 0, lineHeight: 1.12, whiteSpace: "nowrap" }}>
                 Archive Tools
               </h2>
-              <span
-                style={{
-                  justifySelf: "start",
-                  height: 24,
-                  padding: "0 9px",
-                  borderRadius: 999,
-                  border: `1px solid ${T._mode === "light" ? T.border.subtle : vaultColorAlpha(archiveAccent, "30")}`,
-                  background: T._mode === "light" ? T.bg.surface : vaultColorAlpha(archiveAccent, "12"),
-                  color: T._mode === "light" ? T.text.dim : archiveAccent,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  fontFamily: T.font.mono,
-                  fontSize: 10,
-                  fontWeight: 800,
-                  lineHeight: 1,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Export
-              </span>
             </div>
             {visibleAudits.length > 0 && (
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                {selMode && sel.size > 0 && (
-                  <button type="button"
-                    onClick={() => void doExportSel()}
-                    style={{
-                      padding: 0,
-                      border: "none",
-                      background: "transparent",
-                      color: T.accent.primary,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                      transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-                    }}
-                  >
-                    Export {sel.size}
-                  </button>
-                )}
+              <div style={{ minWidth: 0, display: "grid", gridAutoFlow: "column", gridAutoColumns: "max-content", gap: "clamp(7px, 1.6vw, 12px)", justifyContent: "end", alignItems: "center" }}>
                 <button type="button"
                   onClick={() => {
                     setSelMode(!selMode);
                     setSel(new Set());
                     setConfirmDelete(null);
+                    setExportMenuOpen(false);
                   }}
                   style={{
                     padding: 0,
                     border: "none",
                     background: "transparent",
                     color: selMode ? T.accent.primary : T.text.dim,
-                    fontSize: 11,
+                    fontSize: 10.5,
                     fontWeight: 700,
                     cursor: "pointer",
                     transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
@@ -400,38 +342,71 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                 >
                   {selMode ? "Cancel selection" : "Select"}
                 </button>
-                <button type="button"
-                  onClick={() => void handleExportCsv()}
-                  title="Export CSV"
-                  style={{
-                    padding: 0,
-                    border: "none",
-                    background: "transparent",
-                    color: T.text.dim,
-                    cursor: "pointer",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-                  }}
-                >
-                  CSV
-                </button>
-                <button type="button"
-                  onClick={() => void handleExportJson()}
-                  title="Export All JSON"
-                  style={{
-                    padding: 0,
-                    border: "none",
-                    background: "transparent",
-                    color: T.text.dim,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    transition: "transform .2s ease, opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease",
-                  }}
-                >
-                  JSON
-                </button>
+                <div style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    disabled={selMode && sel.size === 0}
+                    aria-label={selMode ? `Export ${sel.size} selected audits` : "Export audit archive"}
+                    aria-expanded={exportMenuOpen}
+                    onClick={() => setExportMenuOpen((open) => !open)}
+                    style={{
+                      padding: 0,
+                      border: "none",
+                      background: "transparent",
+                      color: selMode && sel.size === 0 ? T.text.muted : T.accent.primary,
+                      cursor: selMode && sel.size === 0 ? "default" : "pointer",
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      opacity: selMode && sel.size === 0 ? 0.55 : 1,
+                    }}
+                  >
+                    {selMode ? `Export ${sel.size}` : "Export"}
+                  </button>
+                  {exportMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label={selMode ? `Export ${sel.size} selected audits` : "Export audit archive"}
+                      style={{
+                        position: "absolute",
+                        top: "calc(100% + 8px)",
+                        right: 0,
+                        zIndex: 4,
+                        minWidth: 116,
+                        padding: 6,
+                        borderRadius: 10,
+                        border: `1px solid ${T.border.default}`,
+                        background: T.bg.elevated,
+                        boxShadow: T.shadow.card,
+                        display: "grid",
+                        gap: 2,
+                      }}
+                    >
+                      {(["csv", "json"] as const).map((format) => (
+                        <button
+                          key={format}
+                          type="button"
+                          role="menuitem"
+                          aria-label={`${selMode ? "Export selected" : "Export all"} as ${format.toUpperCase()}`}
+                          onClick={() => void doBulkExport(format)}
+                          style={{
+                            width: "100%",
+                            padding: "8px 10px",
+                            border: "none",
+                            borderRadius: 7,
+                            background: "transparent",
+                            color: T.text.primary,
+                            cursor: "pointer",
+                            fontSize: 10.5,
+                            fontWeight: 750,
+                            textAlign: "left",
+                          }}
+                        >
+                          {format.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -439,36 +414,48 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           <div>
 
           {selMode && visibleAudits.length > 0 && (
-            <div
-              onClick={toggleAll}
+            <label
               style={{
+                width: "100%",
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
-                padding: "10px 14px",
-                marginTop: 12,
-                borderRadius: T.radius.md,
+                minHeight: 42,
+                padding: "7px 10px",
+                marginTop: 8,
+                borderRadius: 10,
                 background: T.bg.card,
                 cursor: "pointer",
                 border: `1px solid ${T.border.subtle}`,
+                color: T.text.secondary,
+                textAlign: "left",
               }}
             >
-              <div
+              <input
+                type="checkbox"
+                aria-label={allSel ? "Deselect All" : "Select All"}
+                checked={allSel}
+                onChange={toggleAll}
                 style={{
                   width: 18,
                   height: 18,
-                  borderRadius: 5,
+                  minWidth: 18,
+                  minHeight: 18,
                   flexShrink: 0,
-                  border: `2px solid ${allSel ? "transparent" : T.text.dim}`,
-                  background: allSel ? T.accent.primary : "transparent",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transition: "transform .2s, opacity .2s, background-color .2s, border-color .2s, color .2s, box-shadow .2s",
+                  margin: 0,
+                  padding: 0,
+                  appearance: "none",
+                  WebkitAppearance: "none",
+                  borderRadius: "50%",
+                  border: `2px solid ${allSel ? T.accent.primary : T.text.dim}`,
+                  background: allSel
+                    ? `radial-gradient(circle, ${T.accent.primary} 0 4px, transparent 5px)`
+                    : "transparent",
+                  boxShadow: "none",
+                  outline: "none",
+                  cursor: "pointer",
                 }}
-              >
-                {allSel && <CheckCircle size={11} color={T.bg.base} strokeWidth={3} />}
-              </div>
+              />
               <span style={{ fontSize: 11, fontWeight: 600, color: T.text.secondary }}>
                 {allSel ? "Deselect All" : "Select All"}
               </span>
@@ -477,7 +464,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                   {sel.size} selected
                 </Mono>
               )}
-            </div>
+            </label>
           )}
 
           {visibleAudits.length > 0 && (
@@ -486,9 +473,9 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                 const active = statusFilter === filterValue;
                 const label =
                   filterValue === "YELLOW"
-                    ? "Warnings"
+                    ? "Yellow"
                     : filterValue === "RED"
-                      ? "Failures"
+                      ? "Red"
                       : filterValue === "GREEN"
                         ? "Green"
                         : "All";
@@ -528,11 +515,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                   </button>
                 );
               })}
-            </div>
-          )}
-          {visibleAudits.length > 0 && (
-            <div style={{ marginTop: 10, fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, lineHeight: 1.5 }}>
-              {visibleAudits.length} audits · {visibleAudits.filter((audit) => !audit.isTest).length} live · {visibleAudits.filter((audit) => audit.isTest).length} test · {auditStatusCounts.yellow} warnings · {auditStatusCounts.red} failures
             </div>
           )}
           </div>
@@ -629,21 +611,35 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
                         <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 0, flexWrap: "wrap" }}>
                           {selMode && (
-                            <span
-                              style={{
-                                width: 16,
-                                height: 16,
-                                borderRadius: 4,
-                                flexShrink: 0,
-                                border: `2px solid ${sel.has(auditKey) ? "transparent" : T.text.dim}`,
-                                background: sel.has(auditKey) ? T.accent.primary : "transparent",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
+                            <input
+                              type="checkbox"
+                              aria-label={`${sel.has(auditKey) ? "Deselect" : "Select"} audit ${fmtDate(audit.date || audit.ts)}`}
+                              checked={sel.has(auditKey)}
+                              onChange={(event) => {
+                                event.stopPropagation();
+                                toggle(auditKey);
                               }}
-                            >
-                              {sel.has(auditKey) && <CheckCircle size={10} color={T.bg.base} strokeWidth={3} />}
-                            </span>
+                              onClick={(event) => event.stopPropagation()}
+                              style={{
+                                width: 18,
+                                height: 18,
+                                minWidth: 18,
+                                minHeight: 18,
+                                padding: 0,
+                                margin: 0,
+                                flexShrink: 0,
+                                appearance: "none",
+                                WebkitAppearance: "none",
+                                borderRadius: "50%",
+                                border: `2px solid ${sel.has(auditKey) ? T.accent.primary : T.text.dim}`,
+                                background: sel.has(auditKey)
+                                  ? `radial-gradient(circle, ${T.accent.primary} 0 4px, transparent 5px)`
+                                  : "transparent",
+                                boxShadow: sel.has(auditKey) ? `0 0 0 2px ${T.accent.primary}18` : "none",
+                                outline: "none",
+                                cursor: "pointer",
+                              }}
+                            />
                           )}
                           {audit.parsed?.healthScore?.score != null && (() => {
                             const score = audit.parsed.healthScore.score;

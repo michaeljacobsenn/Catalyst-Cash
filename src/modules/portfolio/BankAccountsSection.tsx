@@ -11,12 +11,25 @@
   import { getConnections } from "../plaid/connectionState.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import { getVaultSyncTone } from "./plaidStatus.js";
-  import UiGlyph from "../UiGlyph.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
   import { formatPortfolioMoney } from "./display.js";
+  import ManualEntryDialog from "./ManualEntryDialog.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
+  import {
+    ManagedValueNotice,
+    ManualAffixField,
+    ManualEntrySection,
+    ManualEntrySurface,
+    ManualField,
+    ManualFieldGrid,
+    manualEntryInputStyle,
+    manualEntryDialogSurfaceStyle,
+    manualEntryMonoInputStyle,
+    manualEntryPrimaryActionStyle,
+    manualEntrySecondaryActionStyle,
+  } from "./manualEntry.js";
   import {
     vaultEntityIconStyle,
     vaultInstitutionBannerStyle,
@@ -404,86 +417,112 @@ export default function BankAccountsSection({
                 <div
                     style={vaultLeafEditorStyle()}
                 >
-                {(
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                        <input
-                            value={editBankForm.bank}
-                            onChange={e => setEditBankForm(p => ({ ...p, bank: e.target.value }))}
-                            placeholder="Institution (e.g. Chase)"
-                            aria-label="Institution name"
-                            style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, outline: "none", boxSizing: "border-box" }}
-                        />
-                        <input
-                            value={editBankForm.name}
-                            onChange={e => setEditBankForm(p => ({ ...p, name: e.target.value }))}
-                            placeholder="Account name"
-                            aria-label="Account name"
-                            style={{ width: "100%", fontSize: 13, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, outline: "none", boxSizing: "border-box" }}
-                        />
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                            {(["checking", "savings"] as const).map((accountType) => {
-                                const selected = editBankForm.accountType === accountType;
-                                const label = accountType === "checking" ? "Checking" : "Savings";
-                                return (
-                                    <button
-                                        key={accountType}
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            setEditBankForm(p => ({ ...p, accountType }));
-                                        }}
-                                        style={{
-                                            height: 34,
-                                            minHeight: 34,
-                                            borderRadius: T.radius.md,
-                                            border: `1px solid ${selected ? sectionColor : T.border.default}`,
-                                            background: selected ? `${sectionColor}18` : T.bg.elevated,
-                                            color: selected ? sectionColor : T.text.secondary,
-                                            fontSize: 11,
-                                            fontWeight: 850,
-                                            letterSpacing: "0.04em",
-                                            textTransform: "uppercase",
-                                            cursor: "pointer",
-                                        }}
-                                    >
-                                        {label}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        {acct._plaidAccountId && editBankForm.accountType !== acct.accountType && (
-                            <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.45 }}>
-                                This saves a Plaid category override, so future syncs keep this account under {editBankForm.accountType === "savings" ? "Savings" : "Checking"}.
-                            </div>
-                        )}
-                        {!hasLivePlaidBalance ? (
-                            <div style={{ position: "relative" }}>
-                                <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontSize: 12, fontWeight: 600 }}>$</span>
-                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.balance} onChange={e => setEditBankForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current balance" aria-label="Current account balance" style={{ width: "100%", padding: "8px 10px 8px 22px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
-                            </div>
-                        ) : (
-                                <div style={{ padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.dim, fontSize: 11, lineHeight: 1.5 }}>
-                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                                        <UiGlyph glyph="⚡" size={11} color={T.accent.primary} />
-                                    Plaid-managed balance. This amount stays read-only unless the connection needs reconnecting or you switch back to manual tracking.
-                                    </span>
+                <ManualEntryDialog
+                    open
+                    onClose={() => setEditingBank(null)}
+                    eyebrow="Cash account"
+                    title={`Edit ${acct.name || "cash account"}`}
+                    description={acct._plaidAccountId
+                        ? "Linked balances stay current. You can personalize the account and add planning details here."
+                        : "A clear name, balance, and yield are enough to keep your cash picture useful."}
+                    accent={sectionColor}
+                >
+                <ManualEntrySurface compact style={manualEntryDialogSurfaceStyle}>
+                    <ManualEntrySection label="Account identity" description="Use the name you expect to see when making a money decision." accent={sectionColor}>
+                        <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                            <ManualFieldGrid>
+                                <ManualField label="Institution">
+                                    <input
+                                        value={editBankForm.bank}
+                                        onChange={e => setEditBankForm(p => ({ ...p, bank: e.target.value }))}
+                                        placeholder="Chase"
+                                        aria-label="Institution name"
+                                        style={manualEntryInputStyle}
+                                    />
+                                </ManualField>
+                                <ManualField label="Account name" hint="Make it familiar">
+                                    <input
+                                        value={editBankForm.name}
+                                        onChange={e => setEditBankForm(p => ({ ...p, name: e.target.value }))}
+                                        placeholder="Everyday checking"
+                                        aria-label="Account name"
+                                        style={manualEntryInputStyle}
+                                    />
+                                </ManualField>
+                            </ManualFieldGrid>
+                            <ManualField label="Account type">
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                                    {(["checking", "savings"] as const).map((accountType) => {
+                                        const selected = editBankForm.accountType === accountType;
+                                        const label = accountType === "checking" ? "Checking" : "Savings";
+                                        return (
+                                            <button
+                                                key={accountType}
+                                                type="button"
+                                                aria-pressed={selected}
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    setEditBankForm(p => ({ ...p, accountType }));
+                                                }}
+                                                style={{
+                                                    minHeight: 46,
+                                                    borderRadius: 14,
+                                                    border: `1px solid ${selected ? `${sectionColor}55` : T.border.default}`,
+                                                    background: selected ? `linear-gradient(180deg, ${sectionColor}1C, ${sectionColor}0D)` : T.bg.surface,
+                                                    color: selected ? sectionColor : T.text.secondary,
+                                                    fontSize: 11,
+                                                    fontWeight: 850,
+                                                    cursor: "pointer",
+                                                }}
+                                            >
+                                                {label}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-                        )}
-                        <div style={{ display: "flex", gap: 8 }}>
-                            <div style={{ flex: 0.4, position: "relative" }}>
-                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.apy} onChange={e => setEditBankForm(p => ({ ...p, apy: e.target.value }))} placeholder="APY" aria-label="APY percentage" style={{ width: "100%", padding: "8px 24px 8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, fontSize: 13, outline: "none", boxSizing: "border-box" }} />
-                                <span style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontSize: 12 }}>%</span>
-                            </div>
-                            <input value={editBankForm.notes} onChange={e => setEditBankForm(p => ({ ...p, notes: e.target.value }))} placeholder="Notes" aria-label="Account notes" style={{ flex: 1, fontSize: 13, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, outline: "none", boxSizing: "border-box" }} />
+                            </ManualField>
+                            {acct._plaidAccountId && editBankForm.accountType !== acct.accountType && (
+                                <ManagedValueNotice accent={sectionColor}>
+                                    This saves a category override, so future Plaid syncs keep the account under {editBankForm.accountType === "savings" ? "Savings" : "Checking"}.
+                                </ManagedValueNotice>
+                            )}
                         </div>
-                        <div style={{ display: "flex", gap: 8 }}>
-                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); saveEditBank(acct.id); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: `${sectionColor}18`, color: sectionColor, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Check size={14} /> Save</button>
-                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeBankAccount(acct.id); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: T.status.redDim, color: T.status.red, fontSize: 11, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>Delete</button>
-                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingBank(null); }} style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>Cancel</button>
+                    </ManualEntrySection>
+
+                    <ManualEntrySection label="Balance & planning" description="These details power cash totals and interest estimates." accent={sectionColor}>
+                        <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                            {!hasLivePlaidBalance ? (
+                                <ManualField label="Current balance">
+                                    <ManualAffixField prefix="$">
+                                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.balance} onChange={e => setEditBankForm(p => ({ ...p, balance: e.target.value }))} placeholder="0.00" aria-label="Current account balance" style={{ ...manualEntryMonoInputStyle, paddingLeft: 32 }} />
+                                    </ManualAffixField>
+                                </ManualField>
+                            ) : (
+                                <ManagedValueNotice>
+                                    Current balance is managed by Plaid and stays read-only while this connection is healthy.
+                                </ManagedValueNotice>
+                            )}
+                            <ManualFieldGrid>
+                                <ManualField label="APY" hint="Optional">
+                                    <ManualAffixField suffix="%">
+                                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.apy} onChange={e => setEditBankForm(p => ({ ...p, apy: e.target.value }))} placeholder="4.25" aria-label="APY percentage" style={{ ...manualEntryMonoInputStyle, paddingRight: 34 }} />
+                                    </ManualAffixField>
+                                </ManualField>
+                                <ManualField label="Notes" hint="Optional and private">
+                                    <input value={editBankForm.notes} onChange={e => setEditBankForm(p => ({ ...p, notes: e.target.value }))} placeholder="Emergency fund" aria-label="Account notes" style={manualEntryInputStyle} />
+                                </ManualField>
+                            </ManualFieldGrid>
                         </div>
+                    </ManualEntrySection>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", gap: 8 }}>
+                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); saveEditBank(acct.id); }} style={{ ...manualEntryPrimaryActionStyle(sectionColor), minWidth: 0 }}><Check size={14} /> Save account</button>
+                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingBank(null); }} style={manualEntrySecondaryActionStyle}>Cancel</button>
+                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeBankAccount(acct.id); }} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}>Delete</button>
                     </div>
-                )}
+                </ManualEntrySurface>
+                </ManualEntryDialog>
                 </div>
             </div>
         );
@@ -555,8 +594,7 @@ export default function BankAccountsSection({
 
     const checkingSection =
         checkingAccounts.length > 0 ? (
-        <div style={{ paddingBottom: 16 }}>
-            <div style={vaultSectionFrameStyle(assetHeaderAccent)}>
+        <div style={vaultSectionFrameStyle(assetHeaderAccent)}>
                 {renderSectionHeader(
                     "Checking",
                     `${checkingAccounts.length} ${checkingAccounts.length === 1 ? "account" : "accounts"}`,
@@ -569,14 +607,12 @@ export default function BankAccountsSection({
                 <AnimatedCollapse collapsed={Boolean(collapsedSections.bankAccounts)} className="stagger-container">
                     {checkingGroups.map((group) => renderInstitutionGroup(group, assetHeaderAccent))}
                 </AnimatedCollapse>
-            </div>
         </div>
         ) : null;
 
     const savingsSection =
         savingsAccounts.length > 0 ? (
-        <div style={{ paddingBottom: 16 }}>
-            <div style={vaultSectionFrameStyle(assetHeaderAccent)}>
+        <div style={vaultSectionFrameStyle(assetHeaderAccent)}>
                 {renderSectionHeader(
                     "Savings",
                     `${savingsAccounts.length} ${savingsAccounts.length === 1 ? "account" : "accounts"}`,
@@ -589,7 +625,6 @@ export default function BankAccountsSection({
                 <AnimatedCollapse collapsed={Boolean(collapsedSections.savingsAccounts)} className="stagger-container">
                     {savingsGroups.map((group) => renderInstitutionGroup(group, assetHeaderAccent))}
                 </AnimatedCollapse>
-            </div>
         </div>
         ) : null;
 

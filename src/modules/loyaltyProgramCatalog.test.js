@@ -10,14 +10,28 @@ import {
 afterEach(() => resetLoyaltyProgramCatalogToBundled());
 
 describe("loyalty program catalog", () => {
-  it("ships common hotel, airline, and rental programs", () => {
+  it("ships transferable bank, hotel, airline, and rental programs", () => {
     const programs = getBundledLoyaltyProgramCatalog();
     expect(programs.map((program) => program.name)).toEqual(expect.arrayContaining([
+      "Chase Ultimate Rewards",
+      "American Express Membership Rewards",
+      "Capital One Miles",
+      "Citi ThankYou Points",
+      "Bilt Points",
+      "Wells Fargo Rewards",
       "Marriott Bonvoy",
       "World of Hyatt",
       "American Airlines AAdvantage",
       "National Emerald Club",
     ]));
+    expect(programs.filter((program) => program.type === "bank").map((program) => program.currency)).toEqual([
+      "CHASE_UR",
+      "AMEX_MR",
+      "CAPITAL_ONE",
+      "CITI_TYP",
+      "BILT",
+      "WELLS_FARGO",
+    ]);
   });
 
   it("hot-swaps a valid OTA payload and rejects malformed replacements", () => {

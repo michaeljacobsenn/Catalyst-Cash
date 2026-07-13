@@ -20,6 +20,7 @@
   import { Badge } from "../ui.js";
   import { SECTION_TONES } from "../sectionFrame.js";
   import { formatPortfolioMoney } from "./display.js";
+  import ManualEntryDialog from "./ManualEntryDialog.js";
   import {
     buildInvestmentAllocation,
     buildInvestmentSourceIds,
@@ -36,6 +37,17 @@
   } from "./investments/model.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
+  import {
+    ManualAffixField,
+    ManualEntrySection,
+    ManualEntrySurface,
+    ManualField,
+    ManualFieldGrid,
+    manualEntryDialogSurfaceStyle,
+    manualEntryMonoInputStyle,
+    manualEntryPrimaryActionStyle,
+    manualEntrySecondaryActionStyle,
+  } from "./manualEntry.js";
   import {
     VAULT_ROW_ICON_SIZE,
     VAULT_ROW_LEFT,
@@ -1113,47 +1125,59 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                 key={h.id || `${h.symbol}-${originalIndex}`}
                                                                 style={investmentRowStyle(i === sortedManualItems.length - 1)}
                                                             >
-                                                                {(
-                                                                    <div
-                                                                        style={{
-                                                                            display: "grid",
-                                                                            gridTemplateColumns: "minmax(0, 1fr)",
-                                                                            gap: 8,
-                                                                            padding: "8px 0",
-                                                                        }}
-                                                                    >
-                                                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                                                                            <input
-                                                                                value={editHoldingForm.symbol}
-                                                                                onChange={(e) => setEditHoldingForm(p => ({ ...p, symbol: e.target.value.toUpperCase() }))}
-                                                                                placeholder="Ticker"
-                                                                                aria-label="Investment ticker"
-                                                                                style={{ minWidth: 0, fontSize: 12, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, outline: "none" }}
-                                                                            />
-                                                                            <input
-                                                                                type="text"
-                                                                                inputMode="decimal"
-                                                                                pattern="[0-9]*[.,]?[0-9]*"
-                                                                                enterKeyHint="done"
-                                                                                value={editHoldingForm.shares}
-                                                                                onChange={(e) => setEditHoldingForm(p => ({ ...p, shares: e.target.value }))}
-                                                                                placeholder={key === "crypto" ? "Units" : "Shares"}
-                                                                                aria-label={key === "crypto" ? "Investment units" : "Investment shares"}
-                                                                                style={{ minWidth: 0, fontSize: 12, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, outline: "none" }}
-                                                                            />
+                                                                <ManualEntryDialog
+                                                                    open
+                                                                    onClose={() => setEditingHoldingKey(null)}
+                                                                    eyebrow="Manual holding"
+                                                                    title={`Edit ${h.symbol?.replace("-USD", "") || "holding"}`}
+                                                                    description="Use shares for market pricing, or enter a current value when you want full control."
+                                                                    accent={color}
+                                                                >
+                                                                <ManualEntrySurface compact style={manualEntryDialogSurfaceStyle}>
+                                                                    <ManualEntrySection label="Position details" description="Ticker and quantity identify what you own." accent={color}>
+                                                                        <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                                                                            <ManualFieldGrid>
+                                                                                <ManualField label="Ticker or symbol">
+                                                                                    <input
+                                                                                        value={editHoldingForm.symbol}
+                                                                                        onChange={(e) => setEditHoldingForm(p => ({ ...p, symbol: e.target.value.toUpperCase() }))}
+                                                                                        placeholder="VTI"
+                                                                                        aria-label="Investment ticker"
+                                                                                        style={manualEntryMonoInputStyle}
+                                                                                    />
+                                                                                </ManualField>
+                                                                                <ManualField label={key === "crypto" ? "Units" : "Shares"}>
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        inputMode="decimal"
+                                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                                        enterKeyHint="done"
+                                                                                        value={editHoldingForm.shares}
+                                                                                        onChange={(e) => setEditHoldingForm(p => ({ ...p, shares: e.target.value }))}
+                                                                                        placeholder="0.00"
+                                                                                        aria-label={key === "crypto" ? "Investment units" : "Investment shares"}
+                                                                                        style={manualEntryMonoInputStyle}
+                                                                                    />
+                                                                                </ManualField>
+                                                                            </ManualFieldGrid>
+                                                                            <ManualField label="Current value" hint="Optional manual override">
+                                                                                <ManualAffixField prefix="$">
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        inputMode="decimal"
+                                                                                        pattern="[0-9]*[.,]?[0-9]*"
+                                                                                        enterKeyHint="done"
+                                                                                        value={editHoldingForm.manualValue}
+                                                                                        onChange={(e) => setEditHoldingForm(p => ({ ...p, manualValue: e.target.value }))}
+                                                                                        placeholder="0.00"
+                                                                                        aria-label="Investment current value"
+                                                                                        style={{ ...manualEntryMonoInputStyle, paddingLeft: 32 }}
+                                                                                    />
+                                                                                </ManualAffixField>
+                                                                            </ManualField>
                                                                         </div>
-                                                                        <input
-                                                                            type="text"
-                                                                            inputMode="decimal"
-                                                                            pattern="[0-9]*[.,]?[0-9]*"
-                                                                            enterKeyHint="done"
-                                                                            value={editHoldingForm.manualValue}
-                                                                            onChange={(e) => setEditHoldingForm(p => ({ ...p, manualValue: e.target.value }))}
-                                                                            placeholder="Current value"
-                                                                            aria-label="Investment current value"
-                                                                            style={{ width: "100%", fontSize: 12, padding: "8px 10px", borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: T.bg.elevated, color: T.text.primary, fontFamily: T.font.mono, outline: "none", boxSizing: "border-box" }}
-                                                                        />
-                                                                        <div style={{ display: "flex", gap: 8 }}>
+                                                                    </ManualEntrySection>
+                                                                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
                                                                             <button
                                                                                 type="button"
                                                                 onClick={(e) => {
@@ -1178,9 +1202,9 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                     });
                                                                                     setEditingHoldingKey(null);
                                                                                 }}
-                                                                                style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: "none", background: vaultColorAlpha(color, "18"), color, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+                                                                                style={{ ...manualEntryPrimaryActionStyle(color), minWidth: 0 }}
                                                                             >
-                                                                                <Check size={13} /> Save
+                                                                                <Check size={13} /> Save holding
                                                                             </button>
                                                                             <button
                                                                                 type="button"
@@ -1189,13 +1213,13 @@ export default function InvestmentsSection({ collapsedSections, setCollapsedSect
                                                                                     e.stopPropagation();
                                                                                     setEditingHoldingKey(null);
                                                                                 }}
-                                                                                style={{ flex: 1, padding: 8, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 700 }}
+                                                                                style={manualEntrySecondaryActionStyle}
                                                                             >
                                                                                 Cancel
                                                                             </button>
-                                                                        </div>
                                                                     </div>
-                                                                )}
+                                                                </ManualEntrySurface>
+                                                                </ManualEntryDialog>
                                                             </div>
                                                         );
                                                     })}

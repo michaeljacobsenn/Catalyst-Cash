@@ -2,9 +2,42 @@ import type { CustomValuations } from "../types/index.js";
 import { getActiveLoyaltyProgramCatalog } from "./loyaltyProgramCatalog.js";
 import { VALUATIONS } from "./rewardsCatalog.js";
 
-export type LoyaltyProgramType = "hotel" | "airline" | "rental" | "other";
+export type LoyaltyProgramType = "bank" | "hotel" | "airline" | "rental" | "other";
 export type LoyaltyExpirationMode = "none" | "fixed" | "inactivity";
 export type LoyaltyProgramStatus = "active" | "archived";
+export type LoyaltyEstimateAnchorReason = "initial" | "official_update" | "restore";
+
+export interface LoyaltyEstimateCardLink {
+  cardId: string;
+  activeAfterDate: string;
+  inactiveOnDate: string | null;
+}
+
+export interface LoyaltyEstimateEntry {
+  transactionKey: string;
+  sourceFingerprint: string;
+  cardId: string;
+  date: string;
+  points: number;
+  multiplier: number;
+  currency: string;
+  catalogVersion: string | null;
+  category: string | null;
+}
+
+export interface LoyaltyCardEstimate {
+  enabled: boolean;
+  anchorId: string;
+  anchoredAt: string;
+  startsAfterDate: string;
+  anchorReason: LoyaltyEstimateAnchorReason;
+  cardLinks: LoyaltyEstimateCardLink[];
+  entries: LoyaltyEstimateEntry[];
+  estimatedPoints: number;
+  countedTransactionCount: number;
+  excludedTransactionCount: number;
+  lastCalculatedAt: string | null;
+}
 
 export interface LoyaltyProgram {
   id: string;
@@ -21,6 +54,7 @@ export interface LoyaltyProgram {
   notes: string | null;
   status: LoyaltyProgramStatus;
   updatedAt: string | null;
+  cardEstimate: LoyaltyCardEstimate | null;
 }
 
 export interface LoyaltyProgramCatalogEntry {
@@ -52,7 +86,7 @@ function cleanDate(value: unknown) {
 }
 
 function cleanType(value: unknown): LoyaltyProgramType {
-  if (value === "hotel" || value === "airline" || value === "rental") return value;
+  if (value === "bank" || value === "hotel" || value === "airline" || value === "rental") return value;
   return "other";
 }
 
@@ -75,6 +109,72 @@ function cleanTimestamp(value: unknown) {
   if (!text) return null;
   const date = new Date(text);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function cleanAnchorReason(value: unknown): LoyaltyEstimateAnchorReason {
+  if (value === "official_update" || value === "restore") return value;
+  return "initial";
+}
+
+function normalizeCardEstimate(value: unknown): LoyaltyCardEstimate | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const anchorId = cleanText(raw.anchorId, 120);
+  const anchoredAt = cleanTimestamp(raw.anchoredAt);
+  const startsAfterDate = cleanDate(raw.startsAfterDate);
+  if (!anchorId || !anchoredAt || !startsAfterDate) return null;
+
+  const cardLinks = (Array.isArray(raw.cardLinks) ? raw.cardLinks : []).slice(0, 20).flatMap((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const link = item as Record<string, unknown>;
+    const cardId = cleanText(link.cardId, 120);
+    const activeAfterDate = cleanDate(link.activeAfterDate);
+    const inactiveOnDate = cleanDate(link.inactiveOnDate);
+    if (!cardId || !activeAfterDate) return [];
+    return [{ cardId, activeAfterDate, inactiveOnDate }];
+  });
+
+  const entries = (Array.isArray(raw.entries) ? raw.entries : []).slice(0, 5000).flatMap((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const entry = item as Record<string, unknown>;
+    const transactionKey = cleanText(entry.transactionKey, 80);
+    const sourceFingerprint = cleanText(entry.sourceFingerprint, 80);
+    const cardId = cleanText(entry.cardId, 120);
+    const date = cleanDate(entry.date);
+    const currency = cleanText(entry.currency, 80);
+    const points = cleanPoints(entry.points);
+    const multiplier = Number(entry.multiplier);
+    if (!transactionKey || !sourceFingerprint || !cardId || !date || !currency || !Number.isFinite(multiplier) || multiplier < 0 || multiplier > 20) {
+      return [];
+    }
+    return [{
+      transactionKey,
+      sourceFingerprint,
+      cardId,
+      date,
+      points,
+      multiplier: Math.round(multiplier * 100) / 100,
+      currency,
+      catalogVersion: cleanText(entry.catalogVersion, 80),
+      category: cleanText(entry.category, 80),
+    }];
+  });
+
+  const derivedPoints = Math.round(entries.reduce((sum, entry) => sum + entry.points, 0) * 100) / 100;
+  const fallbackPoints = cleanPoints(raw.estimatedPoints);
+  return {
+    enabled: raw.enabled === true,
+    anchorId,
+    anchoredAt,
+    startsAfterDate,
+    anchorReason: cleanAnchorReason(raw.anchorReason),
+    cardLinks,
+    entries,
+    estimatedPoints: entries.length > 0 ? derivedPoints : fallbackPoints,
+    countedTransactionCount: entries.length > 0 ? entries.length : Math.max(0, Math.floor(Number(raw.countedTransactionCount) || 0)),
+    excludedTransactionCount: Math.max(0, Math.floor(Number(raw.excludedTransactionCount) || 0)),
+    lastCalculatedAt: cleanTimestamp(raw.lastCalculatedAt),
+  };
 }
 
 function fallbackId(index: number, name: string) {
@@ -107,6 +207,7 @@ export function normalizeLoyaltyPrograms(value: unknown): LoyaltyProgram[] {
       notes: cleanText(raw.notes),
       status: cleanStatus(raw.status),
       updatedAt: cleanTimestamp(raw.updatedAt),
+      cardEstimate: normalizeCardEstimate(raw.cardEstimate),
     }];
   });
 }
@@ -137,6 +238,14 @@ export function getLoyaltyProgramDaysUntilRisk(program: LoyaltyProgram, referenc
   return Math.round((risk.getTime() - today) / 86400000);
 }
 
+export function getLoyaltyProgramEstimatedPoints(program: LoyaltyProgram) {
+  return cleanPoints(program.cardEstimate?.estimatedPoints);
+}
+
+export function getLoyaltyProgramDisplayBalance(program: LoyaltyProgram) {
+  return Math.round((cleanPoints(program.balance) + getLoyaltyProgramEstimatedPoints(program)) * 100) / 100;
+}
+
 function findCatalogEntry(program: LoyaltyProgram, catalog: LoyaltyProgramCatalogEntry[]) {
   return catalog.find((entry) => entry.id === program.catalogId) || null;
 }
@@ -159,7 +268,7 @@ export function getLoyaltyProgramEstimatedValue(
   return {
     currency,
     centsPerPoint: hasEstimate ? centsPerPoint : null,
-    value: hasEstimate ? Math.round(program.balance * centsPerPoint) / 100 : 0,
+    value: hasEstimate ? Math.round(getLoyaltyProgramDisplayBalance(program) * centsPerPoint) / 100 : 0,
     hasEstimate,
     usesCustomValuation: overridden !== undefined,
   };
@@ -181,7 +290,7 @@ export function summarizeLoyaltyPrograms(
   );
   return {
     total: programs.length,
-    totalPoints: Math.round(programs.reduce((sum, program) => sum + program.balance, 0) * 100) / 100,
+    totalPoints: Math.round(programs.reduce((sum, program) => sum + getLoyaltyProgramDisplayBalance(program), 0) * 100) / 100,
     estimatedValue: Math.round(estimatedValue * 100) / 100,
     nearestRisk: risks[0] || null,
   };

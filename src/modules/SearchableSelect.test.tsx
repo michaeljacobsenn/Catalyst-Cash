@@ -56,6 +56,7 @@ describe("SearchableSelect", () => {
 
     expect(trigger?.getAttribute("aria-expanded")).toBe("true");
     expect(document.body.querySelector('[role="listbox"]')).toBeTruthy();
+    expect((document.body.querySelector("[data-ss-portal]") as HTMLElement | null)?.style.zIndex).toBe("100010");
 
     const searchInput = document.body.querySelector('input[aria-label="Filter options"]');
     expect(searchInput).toBeTruthy();

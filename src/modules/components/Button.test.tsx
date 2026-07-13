@@ -66,7 +66,8 @@ describe("Button", () => {
     );
 
     const [primary, secondary, tertiary, destructive, icon] = Array.from(container?.querySelectorAll("button") || []) as HTMLButtonElement[];
-    expect(primary.style.background).toContain("linear-gradient");
+    expect(primary.style.background).toBe("rgb(108, 61, 244)");
+    expect(primary.style.background).not.toContain("gradient");
     expect(secondary.style.background).toBe("rgb(17, 24, 39)");
     expect(tertiary.style.background).toBe("transparent");
     expect(destructive.style.color).toBe("rgb(222, 107, 114)");

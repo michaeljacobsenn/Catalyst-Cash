@@ -83,7 +83,7 @@ describe("shared merchant identity", () => {
     ["CLEAR Plus", "clearplus", "travel"],
     ["Sapphire Exclusive Tables", "opentable", "dining"],
     ["Oura Ring", "ouraring", "catch-all"],
-    ["StubHub", "stubhub", "catch-all"],
+    ["StubHub", "stubhub", "entertainment"],
     ["Acura ZDX", "acura", "catch-all"],
     ["iCloud+", "icloud", "catch-all"],
     ["AppleCare One", "applecare", "catch-all"],
@@ -103,5 +103,36 @@ describe("shared merchant identity", () => {
       merchantBrand,
       rewardCategory,
     });
+  });
+
+  // Regression guard for the "orphaned bonus category" fix: entertainment and
+  // office_supply are live card bonus categories (Capital One Savor 3%,
+  // BofA business office-supply 3%) that no classifier path could previously
+  // produce, so those bonuses never fired in Best Card.
+  it.each([
+    ["Live Nation Tickets", "livenation", "entertainment"],
+    ["StubHub", "stubhub", "entertainment"],
+    ["Viagogo", "viagogo", "entertainment"],
+  ])("routes entertainment ticket/event brands: %s", (input, merchantBrand, rewardCategory) => {
+    expect(inferMerchantIdentity({ merchantName: input })).toMatchObject({ merchantBrand, rewardCategory });
+  });
+
+  it.each([
+    [7832, "entertainment"], // motion picture theaters
+    [7922, "entertainment"], // theatrical producers / ticket agencies
+    [7996, "entertainment"], // amusement parks, carnivals
+    [5943, "office_supply"], // stationery / office & school supply stores
+    [5111, "office_supply"], // commercial stationery / office supplies
+  ])("maps issuer MCC %i to its bonus reward category %s", (mcc, rewardCategory) => {
+    const identity = inferMerchantIdentity({ merchantName: "Unbranded Merchant", mcc });
+    expect(identity.rewardCategory).toBe(rewardCategory);
+    expect(identity.confidence).toBe("high");
+  });
+
+  it.each([
+    ["AMC Cinema 12", "entertainment"],
+    ["Downtown Office Supply Co", "office_supply"],
+  ])("classifies %s by keyword when there is no MCC or brand", (input, rewardCategory) => {
+    expect(inferMerchantIdentity({ merchantName: input }).rewardCategory).toBe(rewardCategory);
   });
 });

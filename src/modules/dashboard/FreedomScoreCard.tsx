@@ -416,14 +416,14 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
                   style={{
                     padding: "10px 24px",
                     borderRadius: 999,
-                    border: "none",
-                    background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.primarySoft || T.accent.primary})`,
-                    color: "#fff",
+                    border: `1px solid ${T.accent.primarySoft}`,
+                    background: T.accent.primaryDeep,
+                    color: T.accent.onPrimary,
                     fontSize: 12,
                     fontWeight: 800,
                     cursor: "pointer",
                     letterSpacing: "0.02em",
-                    boxShadow: `0 4px 16px ${T.accent.primary}40`,
+                    boxShadow: T.shadow.sm,
                   }}
                 >
                   Upgrade to Pro

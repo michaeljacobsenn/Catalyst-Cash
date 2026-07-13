@@ -289,14 +289,14 @@ describe("Vault brand visuals", () => {
       editButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    const cancelledCheckbox = container?.querySelector("input[aria-label='Mark card as cancelled']") as HTMLInputElement | null;
+    const cancelledCheckbox = document.body.querySelector("input[aria-label='Mark card as cancelled']") as HTMLInputElement | null;
     expect(cancelledCheckbox).toBeTruthy();
-    expect(container?.textContent).toContain("Stops Plaid from re-importing this account.");
+    expect(document.body.textContent).toContain("Stops Plaid from re-importing this account.");
     await act(async () => {
       cancelledCheckbox?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    const saveButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Save"));
+    const saveButton = Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent?.includes("Save"));
     expect(saveButton).toBeTruthy();
     await act(async () => {
       saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

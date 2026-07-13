@@ -51,9 +51,9 @@ function getVariantStyle(variant: ButtonVariant, pressed: boolean, hovered: bool
   if (variant === "primary") {
     return {
       ...base,
-      background: disabled ? T.bg.surface : T.accent.gradient,
-      borderColor: disabled ? T.border.subtle : T.border.glow,
-      color: T.text.prominent,
+      background: disabled ? T.bg.surface : hovered ? T.accent.primary : T.accent.primaryDeep,
+      borderColor: disabled ? T.border.subtle : T.accent.primarySoft,
+      color: disabled ? T.text.muted : T.accent.onPrimary,
     };
   }
   if (variant === "destructive") {

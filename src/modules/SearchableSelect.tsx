@@ -28,6 +28,7 @@ interface SearchableSelectProps {
 }
 
 const MENU_MARGIN = 12;
+const NESTED_OVERLAY_Z_INDEX = 100010;
 const MOBILE_QUERY = "(max-width: 640px), (pointer: coarse)";
 
 function clamp(value: number, min: number, max: number) {
@@ -522,7 +523,7 @@ export default function SearchableSelect({
             style={{
               position: "fixed",
               inset: 0,
-              zIndex: 99999,
+              zIndex: NESTED_OVERLAY_Z_INDEX,
               background: "rgba(0,0,0,0.46)",
               backdropFilter: "blur(10px)",
               WebkitBackdropFilter: "blur(10px)",
@@ -617,7 +618,7 @@ export default function SearchableSelect({
                 ? { bottom: window.innerHeight - dropPos.top, left: dropPos.left }
                 : { top: dropPos.top, left: dropPos.left }),
               width: dropPos.width,
-              zIndex: 99999,
+              zIndex: NESTED_OVERLAY_Z_INDEX,
               borderRadius: 18,
               border: `1px solid ${T.border.default}`,
               background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
@@ -638,7 +639,7 @@ export default function SearchableSelect({
     : null;
 
   return (
-    <div ref={ref} style={{ position: "relative", width: "100%", ...style }}>
+    <div ref={ref} style={{ position: "relative", width: "100%", minWidth: 0, maxWidth: "100%", ...style }}>
       <button
         type="button"
         aria-expanded={open}
@@ -668,6 +669,8 @@ export default function SearchableSelect({
         }}
         style={{
           width: "100%",
+          minWidth: 0,
+          maxWidth: "100%",
           minHeight: 44,
           padding: "10px 11px",
           borderRadius: 14,

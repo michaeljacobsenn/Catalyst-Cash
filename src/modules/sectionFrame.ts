@@ -23,6 +23,25 @@ export const SECTION_TONES = {
   neutral: T.border.default,
 } as const;
 
+export const SECTION_ROW_MIN_HEIGHT = 52;
+export const SECTION_ROW_PADDING_BLOCK = 10;
+
+export function sectionRowRhythmStyle(options: {
+  minHeight?: number;
+  paddingBlock?: number;
+  paddingInline?: number;
+} = {}): CSSProperties {
+  const paddingBlock = options.paddingBlock ?? SECTION_ROW_PADDING_BLOCK;
+  const paddingInline = options.paddingInline ?? 0;
+  return {
+    minHeight: options.minHeight ?? SECTION_ROW_MIN_HEIGHT,
+    padding: `${paddingBlock}px ${paddingInline}px`,
+    display: "grid",
+    alignContent: "center",
+    boxSizing: "border-box",
+  };
+}
+
 export function sectionIconTileStyle(color: string, size = 34): CSSProperties {
   return {
     width: size,
@@ -63,11 +82,10 @@ export function sectionFormWellStyle(): CSSProperties {
 
 export function sectionListRowStyle(): CSSProperties {
   return {
-    padding: "12px 0",
+    ...sectionRowRhythmStyle({ paddingBlock: 12 }),
     borderTop: `1px solid ${T.border.subtle}`,
     borderRadius: 0,
     background: "transparent",
-    display: "grid",
     gap: 10,
     boxShadow: "none",
   };

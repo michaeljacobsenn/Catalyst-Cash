@@ -51,7 +51,7 @@ describe("Best Card surface structure", () => {
     expect(resultSource).toContain("Bonus impact");
     expect(resultSource).toContain("Cap status");
     expect(resultSource).toContain("No caps");
-    expect(resultSource).toContain('data-best-card-result-category="true"');
+    expect(resultSource).toContain('resolvedCategoryLabel || "Selected category"');
     expect(resultSource).toContain('aria-label="Dismiss best card result"');
     expect(resultSource).not.toContain("Matched to");
     expect(source).toContain("!showDedicatedResult && <form data-best-card-command-area");
@@ -72,21 +72,26 @@ describe("Best Card surface structure", () => {
     expect(resultSource).not.toContain("<CardBrandVisual");
     expect(componentSource).toContain("<BrandMark");
     expect(componentSource).toContain('data-best-card-result-card-face="true"');
+    expect(componentSource).toContain('data-card-display-mode="physical"');
+    expect(componentSource).toContain('aspectRatio: "3.375 / 2.125"');
+    expect(componentSource).toContain('compact ? "min(100%, 160px)" : 220');
     expect(componentSource).toContain("winnerLastFour");
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
   it("places the card face before a tightly paired expected-value metric", async () => {
     const resultSource = await readBestCardResultSurfaceSource();
-    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "132px minmax(0, 1fr)"');
+    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "160px minmax(0, 1fr)"');
     const pairEnd = resultSource.indexOf("data-best-card-result-stats", pairStart);
     const pairSource = resultSource.slice(pairStart, pairEnd);
 
     expect(pairStart).toBeGreaterThanOrEqual(0);
     expect(pairSource.indexOf("<BestCardFace")).toBeLessThan(pairSource.indexOf("<HeroMetric"));
     expect(pairSource).toContain('justifyContent: "center"');
-    expect(pairSource).toContain("columnGap: isNarrowPhone ? 16 : 28");
-    expect(pairSource).toContain('"164px minmax(0, 210px)"');
+    expect(pairSource).toContain('justifyItems: "center"');
+    expect(pairSource).toContain("columnGap: isNarrowPhone ? 18 : 28");
+    expect(pairSource).toContain('"220px minmax(0, 210px)"');
+    expect(pairSource).toContain('width: "100%", textAlign: "center"');
   });
 
   it("keeps modernFrameStyle as pass-through and eliminates modernInsetStyle", async () => {
@@ -97,6 +102,38 @@ describe("Best Card surface structure", () => {
     expect(frameBody).not.toContain("background:");
     expect(frameBody).not.toContain("boxShadow:");
     expect(source).not.toContain("function modernInsetStyle");
+  });
+
+  it("retires first-search education after persisted merchant history exists", async () => {
+    const source = await readBestCardSource();
+    const message = "Search a merchant or tap a category to see the best card in your wallet";
+
+    expect(source).toContain("loadSearchHistory");
+    expect(source).toContain("setHasCompletedMerchantSearch(history.length > 0)");
+    expect(source).toContain("setHasCompletedMerchantSearch(true)");
+    expect(source).toContain("!hasCompletedMerchantSearch &&");
+    expect(source).toContain(message);
+  });
+
+  it("keeps catalog verification inline between rules status and point values", async () => {
+    const source = await readBestCardSource();
+    const headerStart = source.indexOf("{/* Header */}");
+    const commandStart = source.indexOf("{/* Search Bar */}", headerStart);
+    const headerSource = source.slice(headerStart, commandStart);
+    const firstRules = headerSource.indexOf("{runtimeStatus.statusLabel}");
+    const firstFreshness = headerSource.indexOf("<CatalogFreshnessPill cards={cards} micro />", firstRules);
+    const firstValues = headerSource.indexOf("<PointValuesButton />", firstFreshness);
+
+    expect(firstRules).toBeGreaterThanOrEqual(0);
+    expect(firstFreshness).toBeGreaterThan(firstRules);
+    expect(firstValues).toBeGreaterThan(firstFreshness);
+    expect(headerSource.match(/<CatalogFreshnessPill cards=\{cards\} micro \/>/g)).toHaveLength(2);
+    expect(headerSource).not.toContain("runtimeStatus.detailLines.map");
+    expect(headerSource).toContain('flexWrap: "nowrap", justifyContent: "flex-start"');
+
+    const quickStart = source.indexOf('data-best-card-quick-picks="true"');
+    const quickEnd = source.indexOf("{/* Rewards snapshot", quickStart);
+    expect(source.slice(quickStart, quickEnd)).not.toContain("<CatalogFreshnessPill");
   });
 
   it("structures Quick picks as a canonical Card action-tile section", async () => {

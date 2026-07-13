@@ -145,11 +145,11 @@ describe("SubscriptionRow", () => {
     expect(container?.querySelector('[role="menu"]')).toBeTruthy();
     expect(Array.from(container?.querySelectorAll('[role="menuitem"]') || []).map((item) => item.textContent)).toEqual([
       "Edit",
-      "Skip Renewal",
-      "Manage",
-      "Change Stack",
       "Cancel",
+      "Change Stack",
       "Delete",
+      "Manage",
+      "Skip Renewal",
     ]);
 
     const skip = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((item) => item.textContent === "Skip Renewal");

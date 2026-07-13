@@ -337,6 +337,26 @@
   text-transform: none;
 }
 
+.txn-merchant-rule-choice {
+  grid-template-columns: 22px minmax(0, 1fr) 38px;
+  width: 100%;
+  max-width: 100%;
+  padding-right: 10px;
+  box-sizing: border-box;
+}
+
+.txn-merchant-rule-choice .txn-filter-inline-clear {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  justify-self: end;
+}
+
 .txn-filter-strip-professional {
   gap: 8px;
   padding-bottom: 4px;
@@ -412,6 +432,13 @@
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: txnFadeIn 0.18s ease-out;
+  box-sizing: border-box;
+}
+
+.txn-transaction-review-backdrop {
+  z-index: 100002;
+  align-items: center;
+  padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
 }
 
 .txn-payment-drawer {
@@ -436,6 +463,80 @@
   backface-visibility: hidden;
   contain: layout paint;
   will-change: transform;
+}
+
+.txn-transaction-review-drawer {
+  width: min(calc(100vw - 20px), 720px);
+  height: min(92dvh, 880px);
+  max-height: min(92dvh, 880px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  touch-action: auto;
+}
+
+.txn-transaction-review-drawer .txn-payment-drawer-swipe-surface {
+  margin: 0;
+  padding: 8px 16px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.txn-transaction-review-body {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  align-content: start;
+  gap: 13px;
+  padding: 13px 16px 18px;
+  scrollbar-width: thin;
+}
+
+.txn-transaction-review-rule-panel {
+  margin: 0;
+}
+
+.txn-transaction-review-footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(7, 12, 24, 0.96);
+  box-shadow: 0 -14px 28px rgba(0, 0, 0, 0.18);
+  position: relative;
+  z-index: 2;
+}
+
+.txn-transaction-review-footer button {
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.txn-transaction-review-cancel {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.66);
+  color: rgba(203, 213, 225, 0.86);
+}
+
+.txn-transaction-review-save {
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  background: rgba(139, 92, 246, 0.16);
+  color: #c4b5fd;
+}
+
+.txn-transaction-review-save:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .txn-payment-drawer[data-dragging="true"] {
@@ -639,6 +740,12 @@
   scrollbar-width: thin;
 }
 
+.txn-transaction-review-drawer .txn-payment-card-list {
+  overflow: visible;
+  padding-right: 0;
+  padding-left: 0;
+}
+
 .txn-payment-card-group {
   display: grid;
   gap: 8px;
@@ -656,6 +763,13 @@
 .txn-payment-card-choice {
   min-height: 56px;
   padding: 11px 12px;
+  grid-template-columns: 52px minmax(0, 1fr) 20px;
+  overflow: hidden;
+}
+
+.txn-payment-card-choice > :first-child {
+  max-width: 48px;
+  overflow: hidden;
 }
 
 .txn-payment-empty {
@@ -674,6 +788,7 @@
   display: grid;
   gap: 12px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 2px 2px 4px;
   scrollbar-width: thin;
 }
@@ -707,6 +822,35 @@
   padding: 11px 12px;
   text-align: left;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .txn-transaction-review-backdrop {
+    padding: 6px;
+  }
+
+  .txn-transaction-review-drawer {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 24px;
+  }
+
+  .txn-transaction-review-drawer .txn-payment-drawer-swipe-surface {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .txn-transaction-review-body {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .txn-transaction-review-footer {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
 }
 
 .txn-filter-picker-choice[data-active="true"] {

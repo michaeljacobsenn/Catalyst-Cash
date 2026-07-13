@@ -192,14 +192,14 @@ export default function BankConnectedPopup() {
                   width: "100%",
                   padding: "13px 18px",
                   borderRadius: T.radius.md,
-                  border: "none",
+                  border: `1px solid ${T.accent.primarySoft}`,
                   cursor: "pointer",
-                  background: `linear-gradient(180deg, ${T.accent.primaryDeepTop}, ${T.accent.primaryDeep})`,
-                  color: "#fff",
+                  background: T.accent.primaryDeep,
+                  color: T.accent.onPrimary,
                   fontSize: 15,
                   fontWeight: 800,
                   letterSpacing: "-0.01em",
-                  boxShadow: `0 10px 24px ${T.accent.primaryDeep}40`,
+                  boxShadow: T.shadow.card,
                 }}
               >
                 Review Details

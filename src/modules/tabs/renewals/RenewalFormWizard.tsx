@@ -56,12 +56,14 @@ export default function RenewalFormWizard({
   ];
   const isAdd = variant === "add";
   const buttonPadding = isAdd ? 12 : 10;
+  const footerColumns = !isAdd && step < 2 ? 3 : 2;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: isAdd ? 12 : 8 }}>
+    <div style={{ width: "100%", minWidth: 0, maxWidth: "100%", overflowX: "hidden", display: "flex", flexDirection: "column", gap: isAdd ? 12 : 8 }}>
       <div
         style={{
-          display: "flex",
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
           borderRadius: 0,
           background: "transparent",
           border: "none",
@@ -93,7 +95,7 @@ export default function RenewalFormWizard({
               onStepChange(idx);
             }}
             style={{
-              flex: 1,
+              minWidth: 0,
               padding: "8px 0",
               border: "none",
               background: "transparent",
@@ -142,14 +144,26 @@ export default function RenewalFormWizard({
         />
       )}
 
-      <div data-add-renewal-footer={isAdd ? "true" : undefined} style={{ display: "flex", gap: 8, marginTop: isAdd ? 4 : 2 }}>
+      <div
+        data-add-renewal-footer={isAdd ? "true" : undefined}
+        style={{
+          width: "100%",
+          minWidth: 0,
+          display: "grid",
+          gridTemplateColumns: `repeat(${footerColumns}, minmax(0, 1fr))`,
+          gap: 8,
+          marginTop: isAdd ? 4 : 2,
+        }}
+      >
         {step === 0 && (
           <button
             type="button"
             onClick={onCancel}
             className="btn-secondary"
             style={{
-              flex: isAdd ? 0.65 : 0.5,
+              width: "100%",
+              minWidth: 0,
+              minHeight: 44,
               padding: buttonPadding,
               fontSize: 11,
             }}
@@ -167,7 +181,9 @@ export default function RenewalFormWizard({
             aria-label="Previous page"
             className="btn-secondary"
             style={{
-              flex: 0.6,
+              width: "100%",
+              minWidth: 0,
+              minHeight: 44,
               padding: buttonPadding,
               fontSize: 11,
             }}
@@ -188,7 +204,9 @@ export default function RenewalFormWizard({
           disabled={submitDisabled}
           className="hover-lift"
           style={{
-            flex: 1,
+            width: "100%",
+            minWidth: 0,
+            minHeight: 44,
             padding: buttonPadding,
             borderRadius: 0,
             border: "none",
@@ -217,7 +235,7 @@ export default function RenewalFormWizard({
             }}
             aria-label="Next page"
             className="btn-secondary"
-            style={{ flex: 0.6, padding: buttonPadding, fontSize: 11 }}
+            style={{ width: "100%", minWidth: 0, minHeight: 44, padding: buttonPadding, fontSize: 11 }}
           >
             Next →
           </button>

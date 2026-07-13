@@ -24,7 +24,7 @@ export default function SubscriptionPlanSection({
   settingsRowAccent,
 }: SubscriptionPlanSectionProps) {
   return (
-    <div>
+    <div data-settings-promo-section="subscription">
       <span
         style={{
           fontSize: 13,

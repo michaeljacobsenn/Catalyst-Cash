@@ -17,10 +17,12 @@ export const rewardsResponsiveBrowseStyle: CSSProperties = {
 };
 
 export const rewardsResponsiveHeaderStyle: CSSProperties = {
+  position: "relative",
   display: "grid",
   gridTemplateColumns: "minmax(0, 1fr) auto",
-  alignItems: "start",
+  alignItems: "center",
   gap: 10,
+  paddingRight: 32,
   minWidth: 0,
   maxWidth: "100%",
 };

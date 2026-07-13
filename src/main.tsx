@@ -40,12 +40,10 @@ const BootFallback = () => (
       justifyContent: "center",
       height: "100dvh",
       background: BOOT_BG,
-      position: "relative",
       overflow: "hidden",
       padding: 32,
       fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
       width: "100%",
-      maxHeight: "100dvh",
       boxSizing: "border-box",
     }}
   >
