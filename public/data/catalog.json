@@ -8309,6 +8309,16 @@
       "source": "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
       "sourcedAt": "2026-07-08"
     },
+    "American Express Graphite Business Cash Unlimited Card": {
+      "slug": "american-express-graphite-business-cash-unlimited-card",
+      "path": "/img/card-art/american-express-graphite-business-cash-unlimited-card.f94af819f6b1.webp",
+      "bundled": false,
+      "aspect": 1.575,
+      "orientation": "landscape",
+      "accent": "#4F5D68",
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/45094/",
+      "sourcedAt": "2026-07-13"
+    },
     "American Express Green Card": {
       "slug": "american-express-green-card",
       "path": "/img/card-art/american-express-green-card.e0fed27d75dd.webp",

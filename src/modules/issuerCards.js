@@ -327,6 +327,7 @@ export const DEFAULT_CATALOG = {
       business: [
         "The Business Platinum Card from American Express",
         "American Express Business Gold Card",
+        "American Express Graphite Business Cash Unlimited Card",
         "American Express Business Green Rewards Card",
         "The Plum Card",
         "American Express Blue Business Plus Card",
