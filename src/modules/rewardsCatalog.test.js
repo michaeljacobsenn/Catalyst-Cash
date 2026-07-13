@@ -50,6 +50,20 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(withCard.effectiveYield).toBe(baseline.effectiveYield);
   });
 
+  it("preserves an explicit zero catch-all multiplier", () => {
+    const normalCardBefore = getCardMultiplier("Chase Freedom Unlimited", "dining");
+
+    injectOTACatalog({
+      "Synthetic Zero Rewards Card": { currency: "CASH", "catch-all": 0 },
+    });
+
+    expect(getCardMultiplier("Synthetic Zero Rewards Card", "dining")).toMatchObject({
+      multiplier: 0,
+      effectiveYield: 0,
+    });
+    expect(getCardMultiplier("Chase Freedom Unlimited", "dining")).toEqual(normalCardBefore);
+  });
+
   it("clamps absurd local earn-rate overrides before ranking", () => {
     const ranked = rankOptimalCards(
       [
