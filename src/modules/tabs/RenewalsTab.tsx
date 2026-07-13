@@ -54,7 +54,6 @@ import { fmt } from "../utils.js";
 import { clearDeletedRenewal, recordCancelledRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
 import {
   endSubscriptionSavingsOutcomeForRenewal,
-  getStableRenewalSavingsId,
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
   type SubscriptionSavingsOutcome,
@@ -101,10 +100,9 @@ import {
 } from "./renewals/model";
 import RenewalSpendDetail from "./renewals/RenewalSpendDetail";
 import SavingsSection from "./renewals/SavingsSection";
+import { buildCancelledSavingsOutcome, buildNegotiatedSavingsOutcome } from "./renewals/savingsOutcomeBuilders";
 import { useRenewalLedgerTransactions } from "./renewals/useRenewalLedgerTransactions";
 import {
-  amountToCents,
-  annualizeRenewalCents,
   detectRenewalSavingsOpportunities,
   type RenewalSavingsOpportunity,
 } from "./renewals/savingsModel";
@@ -862,15 +860,7 @@ export default memo(function RenewalsTab({
       const today = new Date().toISOString().slice(0, 10);
       const renewalToCancel = (renewals || [])[renewalIndex] || item;
       void recordCancelledRenewal(renewalToCancel).catch(() => {});
-      const beforeCents = annualizeRenewalCents(amountToCents(renewalToCancel.amount), renewalToCancel.interval, renewalToCancel.intervalUnit);
-      recordSavingsOutcome({
-        kind: "cancelled",
-        renewalId: getStableRenewalSavingsId(renewalToCancel),
-        label: renewalToCancel.name,
-        beforeCents,
-        afterCents: 0,
-        ts: Date.now(),
-      });
+      recordSavingsOutcome(buildCancelledSavingsOutcome(renewalToCancel));
       setRenewals((prev) =>
         (prev || []).map((renewal, idx) =>
           idx === renewalIndex
@@ -1331,21 +1321,13 @@ export default memo(function RenewalsTab({
         window.alert("Enter a valid negotiated amount.");
         return;
       }
-      const beforeCents = annualizeRenewalCents(amountToCents(renewal.amount), renewal.interval, renewal.intervalUnit);
-      const afterCents = annualizeRenewalCents(amountToCents(nextAmount), renewal.interval, renewal.intervalUnit);
-      if (afterCents >= beforeCents) {
+      const outcome = buildNegotiatedSavingsOutcome(renewal, nextAmount);
+      if (!outcome) {
         window.alert("Negotiated outcomes count only when the confirmed amount is lower.");
         return;
       }
       const now = new Date().toISOString();
-      recordSavingsOutcome({
-        kind: "negotiated",
-        renewalId: getStableRenewalSavingsId(renewal),
-        label: renewal.name,
-        beforeCents,
-        afterCents,
-        ts: Date.parse(now),
-      });
+      recordSavingsOutcome({ ...outcome, ts: Date.parse(now) });
       setRenewals((prev) =>
         (prev || []).map((item, index) =>
           index === opportunity.renewalIndex
@@ -1837,6 +1819,7 @@ export default memo(function RenewalsTab({
           <SavingsSection
             opportunities={savingsOpportunities}
             outcomes={savingsOutcomes}
+            renewals={renewals}
             privacyMode={privacyMode}
             onManageOpportunity={manageSavingsOpportunity}
             onNegotiateOpportunity={openSavingsNegotiation}

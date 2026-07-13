@@ -22,6 +22,7 @@ const budgets = {
   shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
   negotiation: 45000,
   decisionRules: 30000,
+  merchantIdentity: 24200, // Shared merchant normalization split from rewards catalog (2026-07-13)
   rewardsCatalog: 86800, // +card variants/resolver + Wave 2 override support, confirmed at 86435 B merged (2026-07-10)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
@@ -80,6 +81,7 @@ function main() {
     auditHtmlFallback: findByPrefix(assets, "auditHtmlDocument-"),
     negotiation: findByPrefix(assets, "negotiation-"),
     decisionRules: findByPrefix(assets, "decision-rules-"),
+    merchantIdentity: findByPrefix(assets, "merchant-identity-"),
     rewardsCatalog: findByPrefix(assets, "rewards-catalog-"),
     rewardOffers: findByPrefix(assets, "reward-offers-"),
     merchantDatabase: findByPrefix(assets, "merchant-database-"),
@@ -108,6 +110,7 @@ function main() {
     { metric: "auditHtmlFallback", file: selected.auditHtmlFallback.name, size: formatKb(selected.auditHtmlFallback.bytes), budget: formatKb(budgets.auditHtmlFallback) },
     { metric: "negotiation", file: selected.negotiation.name, size: formatKb(selected.negotiation.bytes), budget: formatKb(budgets.negotiation) },
     { metric: "decisionRules", file: selected.decisionRules.name, size: formatKb(selected.decisionRules.bytes), budget: formatKb(budgets.decisionRules) },
+    { metric: "merchantIdentity", file: selected.merchantIdentity.name, size: formatKb(selected.merchantIdentity.bytes), budget: formatKb(budgets.merchantIdentity) },
     { metric: "rewardsCatalog", file: selected.rewardsCatalog.name, size: formatKb(selected.rewardsCatalog.bytes), budget: formatKb(budgets.rewardsCatalog) },
     { metric: "rewardOffers", file: selected.rewardOffers.name, size: formatKb(selected.rewardOffers.bytes), budget: formatKb(budgets.rewardOffers) },
     { metric: "merchantDatabase", file: selected.merchantDatabase.name, size: formatKb(selected.merchantDatabase.bytes), budget: formatKb(budgets.merchantDatabase) },
@@ -140,6 +143,7 @@ function main() {
     auditHtmlFallback: selected.auditHtmlFallback.bytes,
     negotiation: selected.negotiation.bytes,
     decisionRules: selected.decisionRules.bytes,
+    merchantIdentity: selected.merchantIdentity.bytes,
     rewardsCatalog: selected.rewardsCatalog.bytes,
     rewardOffers: selected.rewardOffers.bytes,
     merchantDatabase: selected.merchantDatabase.bytes,

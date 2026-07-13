@@ -68,6 +68,8 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("normalizes bonus titles for display", () => {
     expect(formatPublicWelcomeBonusTitle("sapphire preferred welcome bonus")).toBe("Sapphire Preferred Welcome Bonus");
     expect(formatPublicWelcomeBonusTitle("amex platinum card offer")).toBe("Amex Platinum Card Offer");
+    expect(formatPublicWelcomeBonusTitle("disney inspire egift on approval")).toBe("Disney Inspire eGift On Approval");
+    expect(formatPublicWelcomeBonusTitle("at&t points plus statement credit")).toBe("AT&T Points Plus Statement Credit");
   });
 
   it("round-trips its bundled envelope through validation", () => {
@@ -136,7 +138,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...instant, instantOffer: "yes" }])).valid).toBe(false);
   });
 
-  it("bundles the Prime Visa instant offer and the Citi Strata Premier bonus", () => {
+  it("bundles the Prime Visa, Disney Inspire, and Citi Strata Premier offers", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
     expect(byId.get("bonus:chase-prime-visa-150-instant")).toMatchObject({
       issuer: "Chase",
@@ -148,6 +150,25 @@ describe("publicWelcomeBonusCatalog validation", () => {
       instantOffer: true,
       verifiedAt: "2026-07-08",
     });
+    expect(byId.get("bonus:chase-disney-inspire-300-instant")).toMatchObject({
+      issuer: "Chase",
+      cardName: "Disney Inspire Visa",
+      rewardAmount: 300,
+      rewardCurrency: "CASH",
+      spendRequired: 0,
+      spendWindowDays: 0,
+      instantOffer: true,
+      verifiedAt: "2026-07-13",
+    });
+    expect(byId.get("bonus:chase-disney-inspire-200-1000-90")).toMatchObject({
+      issuer: "Chase",
+      cardName: "Disney Inspire Visa",
+      rewardAmount: 200,
+      rewardCurrency: "CASH",
+      spendRequired: 1000,
+      spendWindowDays: 90,
+      verifiedAt: "2026-07-13",
+    });
     expect(byId.get("bonus:citi-strata-premier-60000-4000-90")).toMatchObject({
       issuer: "Citi",
       cardName: "Citi Strata Premier Card",
@@ -157,6 +178,63 @@ describe("publicWelcomeBonusCatalog validation", () => {
       spendWindowDays: 90,
       verifiedAt: "2026-07-08",
     });
+
+    const disneyMatches = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "disney-inspire-card", institution: "Chase", name: "Disney Inspire Visa" },
+    ]);
+    expect(disneyMatches.map((bonus) => bonus.id)).toEqual([
+      "bonus:chase-disney-inspire-300-instant",
+      "bonus:chase-disney-inspire-200-1000-90",
+    ]);
+  });
+
+  it("bundles the browser-verified Citi offer set", () => {
+    const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
+    const expected = [
+      ["bonus:citi-strata-20000-1000-90", 20000, "CITI_TYP", 1000, 90],
+      ["bonus:citi-strata-elite-75000-6000-90", 75000, "CITI_TYP", 6000, 90],
+      ["bonus:citi-aadvantage-globe-60000-4000-90", 60000, "AA_AADVANTAGE", 4000, 90],
+      ["bonus:citi-aadvantage-platinum-select-80000-3500-120", 80000, "AA_AADVANTAGE", 3500, 120],
+      ["bonus:citi-aadvantage-executive-70000-7000-90", 70000, "AA_AADVANTAGE", 7000, 90],
+      ["bonus:citi-att-points-plus-200-1000-90", 200, "CASH", 1000, 90],
+    ];
+
+    for (const [id, rewardAmount, rewardCurrency, spendRequired, spendWindowDays] of expected) {
+      expect(byId.get(id)).toMatchObject({
+        issuer: "Citi",
+        rewardAmount,
+        rewardCurrency,
+        spendRequired,
+        spendWindowDays,
+        verifiedAt: "2026-07-13",
+      });
+    }
+  });
+
+  it("bundles the source-verified Amex offer set", () => {
+    const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
+    const expected = [
+      ["bonus:amex-delta-reserve-100000-5000-180", 100000, "DELTA_SKYMILES", 5000, 180, true],
+      ["bonus:amex-delta-platinum-90000-3000-180", 90000, "DELTA_SKYMILES", 3000, 180, true],
+      ["bonus:amex-business-platinum-300000-20000-90", 300000, "AMEX_MR", 20000, 90, true],
+      ["bonus:amex-business-gold-200000-15000-90", 200000, "AMEX_MR", 15000, 90, true],
+      ["bonus:amex-blue-business-plus-15000-3000-90", 15000, "AMEX_MR", 3000, 90, undefined],
+      ["bonus:amex-blue-business-cash-250-3000-90", 250, "CASH", 3000, 90, undefined],
+      ["bonus:amex-graphite-business-cash-1500-50000-180", 1500, "CASH", 50000, 180, undefined],
+    ];
+
+    for (const [id, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, isVariableOffer] of expected) {
+      const expectedOffer = {
+        issuer: "American Express",
+        rewardAmount,
+        rewardCurrency,
+        spendRequired,
+        spendWindowDays,
+        verifiedAt: "2026-07-13",
+      };
+      if (isVariableOffer === true) expectedOffer.isVariableOffer = true;
+      expect(byId.get(id)).toMatchObject(expectedOffer);
+    }
   });
 
   it("bundles the current limited-time Royal ONE offer set", () => {

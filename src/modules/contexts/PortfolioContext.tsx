@@ -28,7 +28,6 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
-  import { filterDeletedRenewals,getDeletedRenewalKeys } from "../renewalTombstones.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
     FULL_PROFILE_QA_ACTIVE_KEY,
@@ -303,7 +302,13 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
       if (loadedBadges) setBadges((previous) => keepIdentityIfEqual(previous, loadedBadges));
 
-      const deletedRenewalKeys = await getDeletedRenewalKeys();
+      const [deletedRenewalTombstones, tombstoneReconciliation] = await Promise.all([
+        import("../renewalTombstones.js").then(async (mod) => ({
+          keys: await mod.getDeletedRenewalKeys(),
+          intents: await mod.getDeletedRenewalIntents(),
+        })),
+        import("../renewalTombstoneReconciliation.js"),
+      ]);
       const seedVersion = renewalsSeedVersion || null;
       let activeRenewals: Renewal[] | null = rn ?? null;
 
@@ -317,11 +322,19 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
 
       let renewalsChanged = false;
-      const renewalCountBeforeTombstones = activeRenewals.length;
-      activeRenewals = filterDeletedRenewals(activeRenewals, deletedRenewalKeys);
-      if (activeRenewals.length !== renewalCountBeforeTombstones) renewalsChanged = true;
+      const renewalsBeforeTombstones: Renewal[] = activeRenewals || [];
+      const reconciledRenewals: Renewal[] = tombstoneReconciliation.reconcilePortfolioRenewalsWithTombstones(
+        renewalsBeforeTombstones,
+        deletedRenewalTombstones.keys,
+        deletedRenewalTombstones.intents,
+        new Date().toISOString().slice(0, 10)
+      );
+      if (
+        reconciledRenewals.length !== renewalsBeforeTombstones.length ||
+        reconciledRenewals.some((renewal, index) => renewal !== renewalsBeforeTombstones[index])
+      ) renewalsChanged = true;
 
-      activeRenewals = activeRenewals.map((renewal: Renewal) => {
+      activeRenewals = reconciledRenewals.map((renewal: Renewal) => {
         const rollover = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
         if (rollover.changed) renewalsChanged = true;
         return rollover.renewal;

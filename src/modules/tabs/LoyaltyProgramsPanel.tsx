@@ -46,10 +46,7 @@ import {
   rewardsSectionTitleContentStyle,
   rewardsSectionTitleStyle,
 } from "./rewardsCompactRecords.js";
-import {
-  rewardsResponsiveHeaderStyle,
-  rewardsResponsivePanelStyle,
-} from "./rewardsResponsiveStyles.js";
+import { rewardsResponsiveHeaderStyle, rewardsResponsivePanelStyle } from "./rewardsResponsiveStyles.js";
 
 interface LoyaltyProgramsPanelProps {
   customValuations?: CustomValuations;
@@ -76,7 +73,6 @@ const EMPTY_FORM = {
   trackingEnabled: false,
   trackingCardId: "",
 };
-
 function createId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `loyalty-${crypto.randomUUID()}`;
   return `loyalty-${Date.now().toString(36)}`;

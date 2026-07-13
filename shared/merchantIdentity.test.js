@@ -92,11 +92,23 @@ describe("shared merchant identity", () => {
     ["Perplexity Pro", "perplexity", "catch-all"],
     ["Microsoft Copilot Pro", "microsoftcopilot", "catch-all"],
     ["Midjourney Inc", "midjourney", "catch-all"],
+    ["Peloton Interactive", "peloton", "catch-all"],
     ["NYTIMES Subscription", "newyorktimes", "catch-all"],
     ["WSJ Digital", "wallstreetjournal", "catch-all"],
     ["Nintendo Switch Online", "nintendo", "catch-all"],
     ["Microsoft OneDrive", "onedrive", "catch-all"],
+    ["AT&T Wireless", "att", "utilities"],
+    ["T-Mobile", "tmobile", "utilities"],
+    ["Spectrum Internet", "spectrum", "utilities"],
+    ["Cox Communications", "cox", "utilities"],
     ["USAA Insurance", "usaa", "catch-all"],
+    ["Staples", "staples", "office_supply"],
+    ["Office Depot", "officedepot", "office_supply"],
+    ["FedEx Office", "fedex", "shipping"],
+    ["The UPS Store", "upsstore", "shipping"],
+    ["Royal Caribbean", "royal_caribbean", "travel"],
+    ["Celebrity Cruises", "celebrity_cruises", "travel"],
+    ["Silversea Cruises", "silversea", "travel"],
     ["Apple Music", "applemusic", "streaming"],
     ["Apple TV+", "appletv", "streaming"],
     ["G2A Com", "g2a", "online_shopping"],
@@ -131,6 +143,9 @@ describe("shared merchant identity", () => {
     [7996, "entertainment"], // amusement parks, carnivals
     [5943, "office_supply"], // stationery / office & school supply stores
     [5111, "office_supply"], // commercial stationery / office supplies
+    [4215, "shipping"], // courier services
+    [9402, "shipping"], // government postal services
+    [4900, "utilities"], // electric, gas, water, and sanitary utilities
   ])("maps issuer MCC %i to its bonus reward category %s", (mcc, rewardCategory) => {
     const identity = inferMerchantIdentity({ merchantName: "Unbranded Merchant", mcc });
     expect(identity.rewardCategory).toBe(rewardCategory);

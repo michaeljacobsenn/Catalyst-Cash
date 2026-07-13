@@ -394,6 +394,7 @@ describe("value proof model", () => {
       amount: 45,
       interval: 1,
       intervalUnit: "months",
+      nextDue: "2026-05-15",
       status: "cancelled" as const,
     };
     const withoutOutcome = buildValueProof({
@@ -407,7 +408,7 @@ describe("value proof model", () => {
       referenceDate: "2026-06-11",
       deletedRenewalKeys: ["merchant:gym membership|amount:4500", "id:ren-gym"],
       trackedRenewals: [cancelledGym],
-      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym", label: "Gym Membership" }],
+      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, cycleSavingsCents: 4500, nextDue: "2026-05-15", interval: 1, intervalUnit: "months", ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym", label: "Gym Membership" }],
     });
 
     expect(withoutOutcome.totalFoundCents).toBe(4500);
@@ -417,7 +418,7 @@ describe("value proof model", () => {
     ]);
     expect(withOutcome.foundLines[0]).toMatchObject({
       label: "Gym Membership",
-      detail: "$45 accrued from confirmed savings",
+      detail: "$45 realized after scheduled renewals passed",
     });
   });
 
@@ -426,7 +427,7 @@ describe("value proof model", () => {
       period: "ytd",
       referenceDate: "2026-04-15",
       explicitSavingsOutcomes: [
-        { kind: "renewal", beforeCents: 12000, afterCents: 0, ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan" },
+        { kind: "renewal", beforeCents: 12000, afterCents: 0, cycleSavingsCents: 1000, nextDue: "2026-01-15", interval: 1, intervalUnit: "months", ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan" },
         { kind: "renewal", beforeCents: 1000, afterCents: 1000, ts: "2026-04-02T00:00:00Z", renewalId: "ren-2" },
         { kind: "renewal", beforeCents: 500, afterCents: 1000, ts: "2026-04-03T00:00:00Z", renewalId: "ren-3" },
       ],
@@ -435,7 +436,7 @@ describe("value proof model", () => {
     expect(result.totalFoundCents).toBe(3000);
     expect(result.foundLines[0]).toMatchObject({
       label: "Plan",
-      detail: "$30 accrued from confirmed savings",
+      detail: "$30 realized after scheduled renewals passed",
     });
   });
 

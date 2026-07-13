@@ -1,15 +1,18 @@
 import type { RenewalSavingsOpportunity } from "./savingsModel";
 import type { SubscriptionSavingsOutcome } from "../../subscriptionSavingsOutcomes.js";
+import type { Renewal } from "../../../types/index.js";
 
 import { Button } from "../../components/Button.js";
 import { T } from "../../constants.js";
 import { PiggyBank } from "../../icons";
+import { sumProjectedAnnualSubscriptionSavingsCents, sumRealizedSubscriptionSavingsCents } from "../../subscriptionSavingsRealization.js";
 import { fmt } from "../../utils.js";
-import { sumConfirmedAnnualSavingsCents } from "./savingsModel";
 
 interface SavingsSectionProps {
   opportunities: RenewalSavingsOpportunity[];
   outcomes: SubscriptionSavingsOutcome[];
+  renewals?: Renewal[];
+  referenceDate?: Date | string | number;
   privacyMode?: boolean;
   onManageOpportunity?: (opportunity: RenewalSavingsOpportunity) => void;
   onCancelOpportunity?: (opportunity: RenewalSavingsOpportunity) => void;
@@ -41,14 +44,17 @@ function opportunityDetail(opportunity: RenewalSavingsOpportunity) {
 export default function SavingsSection({
   opportunities,
   outcomes,
+  renewals = [],
+  referenceDate = new Date(),
   privacyMode = false,
   onManageOpportunity,
   onCancelOpportunity,
   onNegotiateOpportunity,
   onRecordNegotiatedOpportunity,
 }: SavingsSectionProps) {
-  const totalSavedCents = sumConfirmedAnnualSavingsCents(outcomes);
-  const hasSavings = totalSavedCents > 0;
+  const projectedAnnualCents = sumProjectedAnnualSubscriptionSavingsCents(outcomes);
+  const realizedCents = sumRealizedSubscriptionSavingsCents(outcomes, { renewals, referenceDate });
+  const hasSavings = projectedAnnualCents > 0 || realizedCents > 0;
   const visibleOpportunities = opportunities.slice(0, 5);
   if (!hasSavings && visibleOpportunities.length === 0) return null;
 
@@ -83,10 +89,10 @@ export default function SavingsSection({
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ color: T.text.primary, fontSize: T.type.base.fontSize, fontWeight: 900 }}>
-              {hasSavings ? `Saved ${privacyMode ? "Private" : formatCents(totalSavedCents)}/yr from subscriptions` : "Subscription savings"}
+              {hasSavings ? `Projected annual reduction ${privacyMode ? "Private" : formatCents(projectedAnnualCents)}/yr` : "Subscription savings"}
             </div>
             <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: T.type.xs.lineHeight }}>
-              Confirmed outcomes only. Missed charges do not count as savings.
+              Realized {privacyMode ? "Private" : formatCents(realizedCents)} so far · counted only after each renewal date passes.
             </div>
           </div>
         </div>

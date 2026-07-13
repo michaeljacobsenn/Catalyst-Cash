@@ -49,6 +49,10 @@ describe("subscription savings outcomes", () => {
       renewalId: "streaming-plus",
       beforeCents: 18000,
       afterCents: 0,
+      cycleSavingsCents: 1500,
+      nextDue: "2026-06-15",
+      interval: 1,
+      intervalUnit: "months",
       ts: "2026-06-11T12:00:00Z",
       label: "Streaming Plus",
     });
@@ -59,6 +63,10 @@ describe("subscription savings outcomes", () => {
         renewalId: "streaming-plus",
         beforeCents: 18000,
         afterCents: 0,
+        cycleSavingsCents: 1500,
+        nextDue: "2026-06-15",
+        interval: 1,
+        intervalUnit: "months",
         label: "Streaming Plus",
       }),
     ]);
@@ -164,6 +172,31 @@ describe("subscription savings outcomes", () => {
         renewalId,
         label: "Streaming Plus",
         endedAt: Date.parse("2026-07-12T12:00:00Z"),
+      }),
+    ]);
+  });
+
+  it("ends one uniquely matching legacy cancellation after its hidden renewal is recovered", async () => {
+    await recordSubscriptionSavingsOutcome({
+      kind: "cancelled",
+      renewalId: "0",
+      beforeCents: 26112,
+      afterCents: 0,
+      ts: "2026-07-09T15:33:37Z",
+    });
+
+    const outcomes = await endSubscriptionSavingsOutcomeForRenewal({
+      id: "cancelled-tombstone-chatgpt-2176",
+      name: "ChatGPT",
+      amount: 21.76,
+      interval: 1,
+      intervalUnit: "months",
+    }, "2026-07-13T19:00:00Z");
+
+    expect(outcomes).toEqual([
+      expect.objectContaining({
+        renewalId: "0",
+        endedAt: Date.parse("2026-07-13T19:00:00Z"),
       }),
     ]);
   });

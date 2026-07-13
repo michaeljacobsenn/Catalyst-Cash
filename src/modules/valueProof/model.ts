@@ -5,7 +5,7 @@ import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { toCents } from "../moneyMath.js";
-import { doesSavingsOutcomeMatchRenewal } from "../subscriptionSavingsOutcomes.js";
+import { getRealizedSubscriptionSavingsCents, resolveSavingsOutcomeRenewal } from "../subscriptionSavingsRealization.js";
 import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
 import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
 import { compactCurrency, formatEffectiveYield } from "./format";
@@ -19,6 +19,10 @@ export interface ExplicitSavingsOutcome {
   kind: string;
   beforeCents: number;
   afterCents: number;
+  cycleSavingsCents?: number | null;
+  nextDue?: string | null;
+  interval?: number | null;
+  intervalUnit?: string | null;
   ts: number | string;
   renewalId?: string | null;
   endedAt?: number | string | null;
@@ -102,8 +106,6 @@ const COMPONENT_ORDER: ValueProofComponent[] = [
   "missed_rewards",
 ];
 const MERCHANT_REWARD_BREAKDOWN_LIMIT = 4;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const AVERAGE_MONTH_DAYS = 365.2425 / 12;
 
 function cleanCents(value: number) {
   if (!Number.isFinite(value)) return 0;
@@ -320,39 +322,8 @@ function isActiveTrackedRenewal(renewal: Renewal | null | undefined) {
   );
 }
 
-function findTrackedRenewalForOutcome(renewals: Renewal[], renewalId: unknown) {
-  return renewals.find((renewal) => doesSavingsOutcomeMatchRenewal(renewalId, renewal)) || null;
-}
-
 function outcomeLabel(outcome: ExplicitSavingsOutcome, renewal?: Renewal | null) {
   return sourceLabel(outcome.label || renewal?.name, "Cancelled subscription");
-}
-
-function accruedOutcomeCents({
-  annualDeltaCents,
-  ts,
-  endedAt,
-  period,
-  referenceDate,
-}: {
-  annualDeltaCents: number;
-  ts: number | null;
-  endedAt: number | null;
-  period: ValueProofPeriod;
-  referenceDate: Date;
-}) {
-  if (!ts || annualDeltaCents <= 0) return 0;
-  const referenceMs = referenceDate.getTime();
-  const periodStart = period === "ytd" ? getYearStartMs(referenceDate) : ts;
-  const windowStart = Math.max(ts, periodStart);
-  const windowEnd = Math.min(referenceMs, endedAt || referenceMs);
-  if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd) || windowEnd <= windowStart) return 0;
-
-  const elapsedDays = Math.floor((windowEnd - windowStart) / DAY_MS);
-  const accruedCycles = Math.floor(elapsedDays / AVERAGE_MONTH_DAYS);
-  if (accruedCycles <= 0) return 0;
-  const cycleCents = Math.max(1, Math.round(annualDeltaCents / 12));
-  return cleanCents(Math.min(annualDeltaCents, cycleCents * accruedCycles));
 }
 
 export function getEmptyValueProof(period: ValueProofPeriod = "ytd", excludedDemo = false): ValueProofResult {
@@ -496,8 +467,8 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     if (annualDeltaCents <= 0) continue;
     const ts = parseDateMs(outcome.ts);
     const endedAt = parseDateMs(outcome.endedAt);
-    const trackedRenewal = findTrackedRenewalForOutcome(trackedRenewals, outcome.renewalId);
-    if (!endedAt && isActiveTrackedRenewal(trackedRenewal)) {
+    const trackedRenewal = resolveSavingsOutcomeRenewal(outcome, trackedRenewals);
+    if (!endedAt && outcome.kind === "cancelled" && isActiveTrackedRenewal(trackedRenewal)) {
       addUncountedLine(componentMap, {
         id: `outcome:uncounted:${outcome.renewalId || outcome.kind}:${ts || annualDeltaCents}`,
         component: "renewal_savings",
@@ -510,7 +481,11 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       });
       continue;
     }
-    const cents = accruedOutcomeCents({ annualDeltaCents, ts, endedAt, period, referenceDate });
+    const cents = getRealizedSubscriptionSavingsCents(outcome, {
+      renewal: trackedRenewal,
+      referenceDate,
+      ...(period === "ytd" ? { periodStart: getYearStartMs(referenceDate) } : {}),
+    });
     if (cents <= 0) continue;
     addLine(componentMap, {
       id: `outcome:${outcome.renewalId || outcome.kind}:${ts || cents}`,
@@ -518,7 +493,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       kind: "found",
       cents,
       label: outcomeLabel(outcome, trackedRenewal),
-      detail: `${compactCurrency(cents)} accrued from confirmed savings`,
+      detail: `${compactCurrency(cents)} realized after scheduled renewals passed`,
       source: "Savings outcome provider",
       ...(ts ? { ts } : {}),
     });

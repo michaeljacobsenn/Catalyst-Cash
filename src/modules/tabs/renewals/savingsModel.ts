@@ -1,6 +1,7 @@
 import type { Renewal } from "../../../types/index.js";
 
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
+import { sumProjectedAnnualSubscriptionSavingsCents } from "../../subscriptionSavingsRealization.js";
 import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit } from "./helpers";
 
 export type RenewalSavingsOpportunityKind = "price_hike" | "bundle";
@@ -292,10 +293,5 @@ export function detectRenewalSavingsOpportunities(input: DetectRenewalSavingsInp
 }
 
 export function sumConfirmedAnnualSavingsCents(outcomes: Array<{ beforeCents?: number; afterCents?: number; endedAt?: number | string | null }> = []): number {
-  return outcomes.reduce((sum, outcome) => {
-    if (outcome.endedAt) return sum;
-    const beforeCents = Math.max(0, Math.round(Number(outcome.beforeCents) || 0));
-    const afterCents = Math.max(0, Math.round(Number(outcome.afterCents) || 0));
-    return sum + Math.max(0, beforeCents - afterCents);
-  }, 0);
+  return sumProjectedAnnualSubscriptionSavingsCents(outcomes);
 }

@@ -103,14 +103,20 @@ export function recordCancelledRenewal(renewal) {
 export async function clearDeletedRenewal(renewal) {
   const keys = getRenewalTombstoneKeys(renewal);
   if (!keys.length) return;
+  const exactKeys = new Set(keys);
+  const familyPrefixes = keys.filter((key) => /^merchant:[^|]+\|amount:\d+$/.test(key));
+  const matchesRenewalFamily = (key) =>
+    exactKeys.has(key) || familyPrefixes.some((prefix) => key === prefix || key.startsWith(`${prefix}|`));
   const deletedKeys = await getDeletedRenewalKeys();
   const intents = await getDeletedRenewalIntents();
   let changed = false;
   let intentsChanged = false;
-  keys.forEach((key) => {
-    if (deletedKeys.delete(key)) changed = true;
-    if (intents.delete(key)) intentsChanged = true;
-  });
+  for (const key of [...deletedKeys]) {
+    if (matchesRenewalFamily(key) && deletedKeys.delete(key)) changed = true;
+  }
+  for (const key of [...intents.keys()]) {
+    if (matchesRenewalFamily(key) && intents.delete(key)) intentsChanged = true;
+  }
   if (changed) await db.set(DELETED_RENEWAL_KEYS_STORAGE_KEY, Array.from(deletedKeys));
   if (intentsChanged) await db.set(DELETED_RENEWAL_INTENTS_STORAGE_KEY, Object.fromEntries(intents));
 }
