@@ -28,6 +28,7 @@ import { shouldShowGating } from "../subscription.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { useToast } from "../Toast.js";
 import { db } from "../utils.js";
+import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import LoyaltyProgramEditor from "./loyalty/LoyaltyProgramEditor.js";
 import LoyaltyNotificationPreview from "./loyalty/LoyaltyNotificationPreview.js";
@@ -402,22 +403,31 @@ export default function LoyaltyProgramsPanel({
       )}
 
       {showForm && (
-        <LoyaltyProgramEditor
-          editing={Boolean(editingId)}
-          form={form}
-          setForm={setForm}
-          programOptions={programOptions}
-          hasSelectedCatalogEntry={Boolean(selectedCatalogEntry)}
-          eligibleEstimateCards={eligibleEstimateCards}
-          gateProEnabled={gateProEnabled}
-          trackingToggleActive={trackingToggleActive}
-          onSelectCatalogProgram={selectCatalogProgram}
-          onTrackingPreview={() => setTrackingTogglePreview(true)}
-          onUpgrade={showUpgrade}
-          onInfo={(message) => toast.info(message)}
+        <RewardsEntrySheet
+          open
           onClose={resetForm}
-          onSubmit={submitProgram}
-        />
+          eyebrow="Loyalty workspace"
+          title={editingId ? "Edit loyalty balance" : "Add loyalty balance"}
+          description="Keep the balance current and add only the expiration details you want Catalyst to monitor."
+          accent={T.accent.primary}
+        >
+          <LoyaltyProgramEditor
+            editing={Boolean(editingId)}
+            form={form}
+            setForm={setForm}
+            programOptions={programOptions}
+            hasSelectedCatalogEntry={Boolean(selectedCatalogEntry)}
+            eligibleEstimateCards={eligibleEstimateCards}
+            gateProEnabled={gateProEnabled}
+            trackingToggleActive={trackingToggleActive}
+            onSelectCatalogProgram={selectCatalogProgram}
+            onTrackingPreview={() => setTrackingTogglePreview(true)}
+            onUpgrade={showUpgrade}
+            onInfo={(message) => toast.info(message)}
+            onClose={resetForm}
+            onSubmit={submitProgram}
+          />
+        </RewardsEntrySheet>
       )}
 
       {programs.length > 0 && (

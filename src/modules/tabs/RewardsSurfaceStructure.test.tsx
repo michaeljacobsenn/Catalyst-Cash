@@ -438,16 +438,19 @@ describe("Rewards surface structure", () => {
   });
 
   it("uses one top-layer entry sheet for every Rewards add and edit flow", async () => {
-    const sources = await Promise.all([
+    const [bonusSource, offerSource, loyaltySource, loyaltyEditorSource] = await Promise.all([
       readText("src/modules/tabs/SignupBonusPanel.tsx"),
       readText("src/modules/tabs/RewardOffersPanel.tsx"),
       readText("src/modules/tabs/LoyaltyProgramsPanel.tsx"),
+      readText("src/modules/tabs/loyalty/LoyaltyProgramEditor.tsx"),
     ]);
 
-    for (const source of sources) {
+    for (const source of [bonusSource, offerSource, loyaltySource]) {
       expect(source).toContain('import RewardsEntrySheet from "./RewardsEntrySheet.js"');
       expect(source).toContain("<RewardsEntrySheet");
     }
+    expect(loyaltySource.indexOf("<RewardsEntrySheet")).toBeLessThan(loyaltySource.indexOf("<LoyaltyProgramEditor"));
+    expect(loyaltyEditorSource).not.toContain("RewardsEntrySheet");
   });
 
   it("Rewards categories share one compact professional header rhythm", async () => {
