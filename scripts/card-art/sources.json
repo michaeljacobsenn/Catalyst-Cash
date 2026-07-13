@@ -1448,6 +1448,24 @@
       "sourceImage": "https://offeroptimist.com/images/synchrony/verizon-visa.png",
       "sourceNote": "Offeroptimist mirror of the clean current 505x317 black face, visually verified against Verizon's live card tile.",
       "sourcedAt": "2026-07-10"
+    },
+    "Royal ONE Visa Signature Credit Card": {
+      "slug": "royal-one-visa-signature-credit-card",
+      "raw": "assets/card-art-raw/royal-one-visa-signature-credit-card.png",
+      "bundled": false,
+      "source": "https://www.royalcaribbean.com/royal-one-visa-card",
+      "sourceImage": "https://www.royalcaribbean.com/content/dam/royal/content/visa-signature/royal-one-card-art-2x-new.png",
+      "sourceNote": "Official Royal Caribbean product-page flat transparent 2x PNG, 1117x696 (1.6049:1), with a clean straight-on face. No permissive reuse license is stated; Royal Caribbean Group, Bank of America, and Visa retain their respective copyright and trademark rights. Review-only pending Michael approval.",
+      "sourcedAt": "2026-07-13"
+    },
+    "Royal ONE Plus Visa Signature Credit Card": {
+      "slug": "royal-one-plus-visa-signature-credit-card",
+      "raw": "assets/card-art-raw/royal-one-plus-visa-signature-credit-card.png",
+      "bundled": false,
+      "source": "https://www.royalcaribbean.com/royal-one-visa-card",
+      "sourceImage": "https://www.royalcaribbean.com/content/dam/royal/content/visa-signature/royal-one-card-art-plus-2x-new.png",
+      "sourceNote": "Official Royal Caribbean product-page flat transparent 2x PNG, 1117x698 (1.6003:1), with a clean straight-on face. No permissive reuse license is stated; Royal Caribbean Group, Bank of America, and Visa retain their respective copyright and trademark rights. Review-only pending Michael approval.",
+      "sourcedAt": "2026-07-13"
     }
   },
   "priorityTodo": [
@@ -1478,6 +1496,16 @@
     "Bilt World Elite Mastercard",
     "Apple Card",
     "U.S. Bank Cash+ Visa Signature Card",
-    "U.S. Bank Altitude Reserve Visa Infinite Card"
-  ]
+    "U.S. Bank Altitude Reserve Visa Infinite Card",
+    "American Express Graphite Business Cash Unlimited Card"
+  ],
+  "deferredLeads": {
+    "American Express Graphite Business Cash Unlimited Card": {
+      "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/45094/",
+      "sourceImage": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/graphite.png",
+      "sourceNote": "Official American Express flat transparent face is only 315x200 (1.5750:1), below the 480px build floor. A focused 2026-07-13 recheck of the product page, Amex Business Intel article, newsroom launch release, and predictable 2x/large asset variants found no clean official flat face at or above 480px. Do not build until a larger official original appears.",
+      "sourcedAt": "2026-07-13",
+      "minimumLongEdge": 480
+    }
+  }
 }

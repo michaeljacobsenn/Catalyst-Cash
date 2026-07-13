@@ -411,6 +411,8 @@ export const DEFAULT_CATALOG = {
         "Bank of America Premium Rewards Elite credit card",
         "Alaska Airlines Visa Signature credit card",
         "Free Spirit Travel More World Elite Mastercard",
+        "Royal ONE Visa Signature Credit Card",
+        "Royal ONE Plus Visa Signature Credit Card",
       ],
       business: [
         "Business Advantage Customized Cash Rewards Mastercard",

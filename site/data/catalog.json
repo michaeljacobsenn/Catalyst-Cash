@@ -9375,6 +9375,28 @@
       "source": "https://ramp.com/corporate-cards",
       "sourcedAt": "2026-07-09"
     },
+    "Royal ONE Plus Visa Signature Credit Card": {
+      "slug": "royal-one-plus-visa-signature-credit-card",
+      "path": "/img/card-art/royal-one-plus-visa-signature-credit-card.269d82d76680.webp",
+      "retinaPath": "/img/card-art/royal-one-plus-visa-signature-credit-card.48026f2287af@2x.webp",
+      "bundled": false,
+      "aspect": 1.599,
+      "orientation": "landscape",
+      "accent": "#383A3D",
+      "source": "https://www.royalcaribbean.com/royal-one-visa-card",
+      "sourcedAt": "2026-07-13"
+    },
+    "Royal ONE Visa Signature Credit Card": {
+      "slug": "royal-one-visa-signature-credit-card",
+      "path": "/img/card-art/royal-one-visa-signature-credit-card.2e6f78cd5bc0.webp",
+      "retinaPath": "/img/card-art/royal-one-visa-signature-credit-card.fcdc28ad37a4@2x.webp",
+      "bundled": false,
+      "aspect": 1.603,
+      "orientation": "landscape",
+      "accent": "#24467E",
+      "source": "https://www.royalcaribbean.com/royal-one-visa-card",
+      "sourcedAt": "2026-07-13"
+    },
     "Sapphire Reserve for Business": {
       "slug": "sapphire-reserve-for-business",
       "path": "/img/card-art/sapphire-reserve-for-business.1b3991efbbf3.webp",
@@ -10034,17 +10056,6 @@
       "accent": "#D0D0D0",
       "source": "https://x1creditcard.com/",
       "sourcedAt": "2026-07-10"
-    },
-    "U.S. Bank Altitude Reserve Visa Infinite Card": {
-      "slug": "us-bank-altitude-reserve-visa-infinite-card",
-      "path": "/img/card-art/us-bank-altitude-reserve-visa-infinite-card.ecfad4875071.webp",
-      "retinaPath": "/img/card-art/us-bank-altitude-reserve-visa-infinite-card.ecfad4875071@2x.webp",
-      "bundled": false,
-      "aspect": 0.629,
-      "orientation": "portrait",
-      "accent": "#76777B",
-      "source": "https://rewards.usbank.com/benefits/card/AltitudeReserveBenefits",
-      "sourcedAt": "2026-07-09"
     }
   }
 }
