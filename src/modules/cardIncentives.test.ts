@@ -4,6 +4,7 @@ import {
   CARD_INCENTIVES_KEY,
   archiveCardIncentive,
   getConfirmedCardIncentiveValue,
+  getEffectiveCardIncentiveStatus,
   loadCardIncentives,
   normalizeCardIncentives,
   saveCardIncentives,
@@ -107,6 +108,16 @@ describe("card incentive persistence and value separation", () => {
       projectedValueUsd: 0,
       realizedValueUsd: 115,
     });
+  });
+
+  it("moves an earnings match to awaiting-post only after its exact issuer deadline", () => {
+    const tracked = incentive({ matchEndsAt: "2027-07-13" });
+    expect(getEffectiveCardIncentiveStatus(tracked, "2027-07-13T23:59:59.000Z")).toBe("tracking");
+    expect(getEffectiveCardIncentiveStatus(tracked, "2027-07-14T00:00:00.000Z")).toBe("awaiting_post");
+    expect(getEffectiveCardIncentiveStatus(incentive({
+      status: "received",
+      matchEndsAt: "2027-07-13",
+    }), "2027-07-14T00:00:00.000Z")).toBe("received");
   });
 
   it("drops malformed rows and invalid confirmation objects", () => {

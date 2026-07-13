@@ -1756,6 +1756,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               bonuses={signupBonuses}
               transactions={rewardTransactions}
               customValuations={customValuations}
+              activeOffers={activeOffers}
               proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
               onChange={persistSignupBonuses}
               onUpgrade={() => setShowPaywall(true)}

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   getActivePublicCardIncentives,
+  getBrowseablePublicCardIncentivesForCards,
   getBundledPublicCardIncentivesPayloadEnvelope,
   injectOTAPublicCardIncentives,
   resetPublicCardIncentivesToBundled,
@@ -60,12 +61,13 @@ afterEach(() => {
 });
 
 describe("public card incentive catalog", () => {
-  it("accepts empty bundled data while the build rolls out before production OTA publication", () => {
+  it("bundles only issuer-confirmed Discover products for build-first rollout", () => {
     const envelope = getBundledPublicCardIncentivesPayloadEnvelope();
-    expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toEqual([]);
+    expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toHaveLength(6);
+    expect(envelope.payload.PUBLIC_CARD_INCENTIVES.map((entry) => entry.cardName)).not.toContain("Discover it Secured");
     expect(validatePublicCardIncentivesOtaEnvelope(envelope, {
-      now: new Date("2026-07-13T20:03:19.000Z"),
-    })).toMatchObject({ valid: true, count: 0 });
+      now: new Date(new Date(envelope.generatedAt).getTime() + 60_000),
+    })).toMatchObject({ valid: true, count: 6 });
   });
 
   it("validates earnings-match and task-chain definitions", () => {
@@ -83,6 +85,35 @@ describe("public card incentive catalog", () => {
     })).toBe(false);
   });
 
+  it("matches definitions only to exact vault products", () => {
+    const matches = getBrowseablePublicCardIncentivesForCards([
+      { id: "cash", institution: "Discover", name: "Discover it Cash Back" },
+      { id: "miles", institution: "Discover", name: "Discover it Miles" },
+      { id: "generic", institution: "Discover", name: "Discover Card" },
+      { id: "secured", institution: "Discover", name: "Discover it Secured" },
+    ]);
+
+    expect(matches.map((entry) => entry.matchedCardId).sort()).toEqual(["cash", "miles"]);
+  });
+
+  it("accepts the exact fixed-day Miles window and rejects mixed fixed-day metadata", () => {
+    const fixed = {
+      ...EARNINGS_MATCH,
+      qualification: {
+        ...EARNINGS_MATCH.qualification,
+        window: { minimumDays: 365, billingCycles: null, rule: "fixed_days" },
+      },
+    };
+    expect(validatePublicCardIncentiveDefinition(fixed)).toBe(true);
+    expect(validatePublicCardIncentiveDefinition({
+      ...fixed,
+      qualification: {
+        ...fixed.qualification,
+        window: { ...fixed.qualification.window, billingCycles: 12 },
+      },
+    })).toBe(false);
+  });
+
   it("injects only validated runtime definitions and resets to the bundled set", () => {
     expect(injectOTAPublicCardIncentives([EARNINGS_MATCH])).toBe(true);
     expect(getActivePublicCardIncentives()).toEqual([EARNINGS_MATCH]);
@@ -92,6 +123,6 @@ describe("public card incentive catalog", () => {
     expect(getActivePublicCardIncentives()).toEqual([EARNINGS_MATCH]);
 
     resetPublicCardIncentivesToBundled();
-    expect(getActivePublicCardIncentives()).toEqual([]);
+    expect(getActivePublicCardIncentives()).toHaveLength(6);
   });
 });

@@ -23,8 +23,10 @@ import {
 } from "../portfolio/manualEntry.js";
 import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
+import type { RewardOffer } from "../rewardOffers.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
+import IncentivesPanel from "./CardIncentivesPanel.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
@@ -78,6 +80,7 @@ interface SignupBonusPanelProps {
   bonuses: SignupBonus[];
   transactions: unknown[];
   customValuations?: CustomValuations;
+  activeOffers?: RewardOffer[];
   isNarrowPhone: boolean;
   proEnabled?: boolean;
   onChange: (bonuses: SignupBonus[]) => void;
@@ -242,7 +245,7 @@ function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | nu
   return getShortCardLabel(cards, card) || card.name || fallback;
 }
 
-export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, proEnabled = false, onChange, onUpgrade }: SignupBonusPanelProps) {
+export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, activeOffers = [], proEnabled = false, onChange, onUpgrade }: SignupBonusPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
@@ -580,6 +583,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   };
 
   return (
+    <>
     <section
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
@@ -1012,6 +1016,13 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       )}
       </div>
     </section>
+    <IncentivesPanel
+      activeCreditCards={activeCreditCards}
+      transactions={transactions}
+      customValuations={customValuations}
+      activeOffers={activeOffers}
+    />
+    </>
   );
 }
 

@@ -5,8 +5,8 @@
  */
 
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.1";
-export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T20:02:19.000Z";
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.2";
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T20:19:24.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const MAX_PUBLIC_CARD_INCENTIVES = 100;
@@ -14,11 +14,107 @@ const MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const ALLOWED_KINDS = new Set(["earnings_match", "task_chain"]);
 const ALLOWED_REWARD_TYPES = new Set(["match", "fixed"]);
-const ALLOWED_WINDOW_RULES = new Set(["whichever_longer"]);
+const ALLOWED_WINDOW_RULES = new Set(["whichever_longer", "fixed_days"]);
 const ALLOWED_TASK_ANCHORS = new Set(["account_opened"]);
 const ALLOWED_TASK_COMPLETION_MODES = new Set(["manual"]);
 
-const BUNDLED_PUBLIC_CARD_INCENTIVES = [];
+const DISCOVER_CASHBACK_QUALIFICATION = {
+  kind: "earnings_match",
+  window: { minimumDays: 365, billingCycles: 12, rule: "whichever_longer" },
+  postingWindow: { billingCycles: 2 },
+  requiresManualEligibilityConfirmation: true,
+};
+
+const DISCOVER_MILES_QUALIFICATION = {
+  kind: "earnings_match",
+  window: { minimumDays: 365, billingCycles: null, rule: "fixed_days" },
+  postingWindow: { billingCycles: 2 },
+  requiresManualEligibilityConfirmation: true,
+};
+
+const DISCOVER_MATCH_NOTES =
+  "Estimate only; Discover determines eligible rewards when transactions process. Excludes out-of-window rewards, statement credits, deposit-account transfers, closed accounts, and promotional rewards outside the standard program. Mark received only after the award posts.";
+
+const BUNDLED_PUBLIC_CARD_INCENTIVES = [
+  {
+    id: "incentive:discover-it-cash-back-cashback-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover it Cash Back",
+    title: "Unlimited Cashback Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover it Cash Back"] }],
+    source: "https://www.discover.com/credit-cards/cash-back/it-card/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: DISCOVER_CASHBACK_QUALIFICATION,
+    notes: DISCOVER_MATCH_NOTES,
+  },
+  {
+    id: "incentive:discover-it-chrome-cashback-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover it Chrome",
+    title: "Unlimited Cashback Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover it Chrome", "Discover it Chrome Gas & Restaurant"] }],
+    source: "https://www.discover.com/credit-cards/card-smarts/how-to-use-discover-it-chrome-card/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: DISCOVER_CASHBACK_QUALIFICATION,
+    notes: DISCOVER_MATCH_NOTES,
+  },
+  {
+    id: "incentive:discover-it-student-cash-back-cashback-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover it Student Cash Back",
+    title: "Unlimited Cashback Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover it Student Cash Back"] }],
+    source: "https://www.discover.com/credit-cards/student-credit-card/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: DISCOVER_CASHBACK_QUALIFICATION,
+    notes: DISCOVER_MATCH_NOTES,
+  },
+  {
+    id: "incentive:discover-it-student-chrome-cashback-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover it Student Chrome",
+    title: "Unlimited Cashback Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover it Student Chrome", "Discover it Chrome for Students"] }],
+    source: "https://www.discover.com/credit-cards/student-credit-card/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: DISCOVER_CASHBACK_QUALIFICATION,
+    notes: DISCOVER_MATCH_NOTES,
+  },
+  {
+    id: "incentive:discover-nhl-cashback-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover NHL Credit Card",
+    title: "Unlimited Cashback Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover NHL Credit Card", "NHL Discover it"] }],
+    source: "https://www.discover.com/credit-cards/cash-back/nhl-card/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: DISCOVER_CASHBACK_QUALIFICATION,
+    notes: DISCOVER_MATCH_NOTES,
+  },
+  {
+    id: "incentive:discover-it-miles-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover it Miles",
+    title: "Unlimited first-year Miles Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover it Miles"] }],
+    source: "https://www.discover.com/credit-cards/travel/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: DISCOVER_MILES_QUALIFICATION,
+    notes: "Estimate only; Discover matches miles earned from approval through day 365 and adds them within two billing periods. It excludes late-processed rewards, statement credits, deposit-account transfers, and closed accounts. Mark received only after the award posts.",
+  },
+];
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -86,8 +182,15 @@ function isValidEarningsMatchQualification(qualification) {
   if (!isPlainObject(qualification) || qualification.kind !== "earnings_match") return false;
   if (!isPlainObject(qualification.window)) return false;
   if (!isPositiveNumber(qualification.window.minimumDays, 730)) return false;
-  if (!isPositiveNumber(qualification.window.billingCycles, 36)) return false;
   if (!ALLOWED_WINDOW_RULES.has(qualification.window.rule)) return false;
+  if (
+    qualification.window.rule === "whichever_longer" &&
+    !isPositiveNumber(qualification.window.billingCycles, 36)
+  ) return false;
+  if (
+    qualification.window.rule === "fixed_days" &&
+    qualification.window.billingCycles != null
+  ) return false;
   if (!isPlainObject(qualification.postingWindow)) return false;
   if (!isPositiveNumber(qualification.postingWindow.billingCycles, 12)) return false;
   return qualification.requiresManualEligibilityConfirmation === true;
@@ -155,6 +258,73 @@ let RUNTIME_PUBLIC_CARD_INCENTIVES = copyIncentives();
 
 export function getActivePublicCardIncentives() {
   return copyIncentives(RUNTIME_PUBLIC_CARD_INCENTIVES);
+}
+
+function normalizeMatcherText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function cardMatchesIncentiveMatcher(card, matcher) {
+  if (!isPlainObject(card) || !isPlainObject(matcher)) return false;
+  const issuerKey = normalizeMatcherText(matcher.issuer);
+  const issuerCandidates = [card.issuer, card.institution, card.name, card.nickname]
+    .map(normalizeMatcherText)
+    .filter(Boolean);
+  if (
+    issuerKey &&
+    !issuerCandidates.some(
+      (candidate) =>
+        candidate === issuerKey ||
+        candidate.includes(issuerKey) ||
+        issuerKey.includes(candidate)
+    )
+  ) return false;
+
+  const names = Array.isArray(matcher.names) ? matcher.names : [];
+  if (names.length === 0 || matcher.requiresProductMatch === false) return true;
+  const productText = normalizeMatcherText(`${card.name || ""} ${card.nickname || ""}`);
+  return names.some((name) => {
+    const nameKey = normalizeMatcherText(name);
+    return Boolean(
+      nameKey &&
+        (productText === nameKey ||
+          productText.includes(nameKey) ||
+          nameKey.includes(productText))
+    );
+  });
+}
+
+export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {
+  const matchers = Array.isArray(incentive?.cardMatchers) ? incentive.cardMatchers : [];
+  if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
+  return cards.filter((card) =>
+    matchers.some((matcher) => cardMatchesIncentiveMatcher(card, matcher))
+  );
+}
+
+export function getBrowseablePublicCardIncentivesForCards(cards = [], referenceDate = new Date()) {
+  return getActivePublicCardIncentives()
+    .filter((incentive) => isPublicCardIncentiveActive(incentive, referenceDate))
+    .flatMap((incentive) => {
+      const matches = getPublicCardIncentiveVaultMatches(incentive, cards);
+      if (!matches.length) return [];
+      const primary = matches[0];
+      return [{
+        ...incentive,
+        matchedCardId: primary?.id == null ? null : String(primary.id),
+        matchedCardName: primary?.nickname || primary?.name || incentive.cardName || null,
+        matchedCardCount: matches.length,
+      }];
+    })
+    .sort((left, right) => {
+      const issuerCompare = String(left.issuer || "").localeCompare(String(right.issuer || ""));
+      if (issuerCompare) return issuerCompare;
+      return String(left.cardName || "").localeCompare(String(right.cardName || ""));
+    });
 }
 
 export function isPublicCardIncentiveActive(incentive, referenceDate = new Date()) {

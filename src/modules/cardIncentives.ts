@@ -36,6 +36,7 @@ export interface TrackedCardIncentive {
   createdAt: string;
   updatedAt: string;
   accountOpenedAt?: string;
+  matchEndsAt?: string;
   eligibilityConfirmedAt?: string;
   projection?: CardIncentiveProjection;
   confirmedPayout?: ConfirmedCardIncentivePayout;
@@ -133,6 +134,7 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
   const projection = normalizeProjection(raw.projection);
   const confirmedPayout = normalizeConfirmedPayout(raw.confirmedPayout);
   const accountOpenedAt = normalizeIsoDate(raw.accountOpenedAt);
+  const matchEndsAt = normalizeIsoDate(raw.matchEndsAt);
   const eligibilityConfirmedAt = normalizeTimestamp(raw.eligibilityConfirmedAt);
   const archivedAt = normalizeTimestamp(raw.archivedAt);
 
@@ -147,6 +149,7 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
     createdAt,
     updatedAt,
     ...(accountOpenedAt ? { accountOpenedAt } : {}),
+    ...(matchEndsAt ? { matchEndsAt } : {}),
     ...(eligibilityConfirmedAt ? { eligibilityConfirmedAt } : {}),
     ...(projection ? { projection } : {}),
     ...(confirmedPayout ? { confirmedPayout } : {}),
@@ -207,6 +210,28 @@ export async function archiveCardIncentive(
     ),
     storage
   );
+}
+
+export function getEffectiveCardIncentiveStatus(
+  incentive: unknown,
+  referenceDate: string | Date = new Date()
+): CardIncentiveStatus | null {
+  const normalized = normalizeCardIncentive(incentive);
+  if (!normalized) return null;
+  if (
+    normalized.status === "received" ||
+    normalized.status === "cancelled" ||
+    normalized.status === "missed"
+  ) {
+    return normalized.status;
+  }
+  if (normalized.kind !== "earnings_match" || !normalized.matchEndsAt) {
+    return normalized.status;
+  }
+  const now = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  if (!Number.isFinite(now.getTime())) return normalized.status;
+  const today = now.toISOString().slice(0, 10);
+  return today > normalized.matchEndsAt ? "awaiting_post" : "tracking";
 }
 
 export function getConfirmedCardIncentiveValue(incentive: unknown): number {
