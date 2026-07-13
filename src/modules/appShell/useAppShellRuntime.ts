@@ -10,6 +10,7 @@ import { getReferralCodeFromUrl } from "../deepLinks/referralLink.js";
 import { log } from "../logger.js";
 import { registerNotificationDeepLinks, triggerStoreArrivalNotification } from "../notifications.js";
 import { getGatingMode, isPro, SUBSCRIPTION_STATE_CHANGED_EVENT, syncRemoteGatingMode } from "../subscription.js";
+import { useTrackedCardIncentives } from "../useTrackedCardIncentives.js";
 import type { ToastApi } from "../Toast.js";
 type AppTab = "dashboard" | "cashflow" | "audit" | "portfolio" | "chat" | "settings" | "history" | "results" | "input";
 
@@ -160,6 +161,7 @@ export function useSimulatedGeofenceNotification(
   valuations: Record<string, unknown> | undefined
 ) {
   const [simulatedNotification, setSimulatedNotification] = useState<SimulatedNotification | null>(null);
+  const cardIncentives = useTrackedCardIncentives();
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -167,21 +169,31 @@ export function useSimulatedGeofenceNotification(
       const detail = (event as CustomEvent<{ store?: string }>).detail;
       const store = detail?.store || "Store";
       void (async () => {
-        const [{ extractCategoryByKeywords }, { getOptimalCard }] =
+        const [{ extractCategoryByKeywords }, { rankOptimalCards }, { rankCardsWithProjectedIncentives }] =
           await Promise.all([
             import("../merchantDatabase.js"),
             import("../rewardsCatalog.js"),
+            import("../cardIncentiveRecommendation.js"),
           ]);
         const categoryStr = extractCategoryByKeywords(store) || "catch-all";
-        const optimal = getOptimalCard(cards || [], categoryStr, valuations || {}, {
+        const baseRanked = rankOptimalCards(cards || [], categoryStr, valuations || {}, {
           merchantName: store,
           capMode: "conservative",
-        });
+          spendAmount: 100,
+        }) || [];
+        const optimal = rankCardsWithProjectedIncentives({
+          cards: baseRanked,
+          cardIncentives,
+          spendAmountUsd: 100,
+          transactionDate: new Date(),
+        })[0] || null;
 
         let recommendation = "Open Catalyst Cash to see the best card in your wallet.";
         if (optimal?.effectiveYield) {
           recommendation = `Use ${optimal.name} here for ${parseFloat(optimal.effectiveYield.toFixed(1))}% back.`;
-          if (optimal?.rewardNotes) {
+          if (optimal?.cardIncentiveProjection) {
+            recommendation = `Use ${optimal.name}. Earned now: ${parseFloat(optimal.effectiveYield.toFixed(1))}% back. Projected first-year match: +${parseFloat(optimal.cardIncentiveProjection.projectedMatchYield.toFixed(1))}% after issuer reporting; not realized until Confirmed received.`;
+          } else if (optimal?.rewardNotes) {
             recommendation += " Check Catalyst for issuer-specific conditions.";
           }
         }
@@ -209,7 +221,7 @@ export function useSimulatedGeofenceNotification(
       window.removeEventListener("simulate-geo-fence", handleSimulate);
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
     };
-  }, [cards, valuations]);
+  }, [cardIncentives, cards, valuations]);
 
   return {
     simulatedNotification,

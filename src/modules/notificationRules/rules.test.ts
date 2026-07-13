@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateNotificationRules,
   evaluateBenefitCreditExpiryRule,
+  evaluateCardIncentiveDeadlineRule,
   evaluatePromoEndingRule,
   evaluateTrackedOfferExpiryRule,
   evaluateMissedRewardsWeeklyRule,
@@ -96,6 +97,56 @@ describe("notification rule evaluators", () => {
         { bonus: { id: "bonus-2", cardId: "card-2", rewardAmount: 500, rewardCurrency: "USD", spendRequired: 3000 }, daysLeft: 5, remainingSpend: 0, status: "completed" } as never,
       ],
     })).toMatchObject({ ruleId: "signupBonusDeadline", dedupeKey: "signup-bonus:bonus-1" });
+  });
+
+  it("labels match deadlines as projected and waits for user confirmation before realization", () => {
+    const candidate = evaluateCardIncentiveDeadlineRule({
+      now: new Date("2026-07-13T12:00:00.000Z"),
+      config: { ...baseConfig, id: 6110, daysBefore: 21 },
+      incentives: [{
+        id: "tracked-discover",
+        definitionId: "incentive:discover-it-cash-back-cashback-match",
+        kind: "earnings_match",
+        cardId: "discover",
+        cardName: "Discover it Cash Back",
+        issuer: "Discover",
+        status: "tracking",
+        createdAt: "2026-07-01T12:00:00.000Z",
+        updatedAt: "2026-07-13T12:00:00.000Z",
+        accountOpenedAt: "2025-07-20",
+        matchEndsAt: "2026-07-20",
+        eligibilityConfirmedAt: "2025-07-20T12:00:00.000Z",
+      }],
+    });
+
+    expect(candidate).toMatchObject({
+      ruleId: "cardIncentiveDeadline",
+      notificationId: 6110,
+      title: "Projected Match Deadline",
+      dedupeKey: "card-incentive:tracked-discover:2026-07-20",
+    });
+    expect(candidate?.body).toContain("Earned now");
+    expect(candidate?.body).toContain("Projected first-year match");
+    expect(candidate?.body).toContain("Issuer-reported");
+    expect(candidate?.body).toContain("not realized");
+    expect(candidate?.body).toContain("Confirmed received");
+    expect(evaluateCardIncentiveDeadlineRule({
+      now: new Date("2026-07-13T12:00:00.000Z"),
+      config: { ...baseConfig, id: 6110, daysBefore: 21 },
+      incentives: [{
+        id: "unconfirmed",
+        definitionId: "incentive:discover-it-cash-back-cashback-match",
+        kind: "earnings_match",
+        cardId: "discover",
+        cardName: "Discover it Cash Back",
+        issuer: "Discover",
+        status: "tracking",
+        createdAt: "2026-07-01T12:00:00.000Z",
+        updatedAt: "2026-07-13T12:00:00.000Z",
+        accountOpenedAt: "2025-07-20",
+        matchEndsAt: "2026-07-20",
+      }],
+    })).toBeNull();
   });
 
   it("selects unused benefit credits before reset or expiry", () => {

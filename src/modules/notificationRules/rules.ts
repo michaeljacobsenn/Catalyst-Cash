@@ -1,5 +1,6 @@
 import type { Card as PortfolioCard, Renewal } from "../../types/index.js";
 import type { CardBenefitCredit } from "../cardBenefits.js";
+import type { TrackedCardIncentive } from "../cardIncentives.js";
 import { getLoyaltyProgramDaysUntilRisk, getLoyaltyProgramRiskDate, type LoyaltyProgram } from "../loyaltyPrograms.js";
 import {
   getEffectiveRewardOfferUsedValue,
@@ -13,6 +14,7 @@ export const NOTIFICATION_RULE_IDS = [
   "renewalPriceRise",
   "rewardCapNearing",
   "signupBonusDeadline",
+  "cardIncentiveDeadline",
   "benefitCreditExpiry",
   "trackedOfferExpiry",
   "loyaltyExpiry",
@@ -262,6 +264,52 @@ export function evaluateSignupBonusDeadlineRule({
   return buildCandidate("signupBonusDeadline", config, `signup-bonus:${bonusId}`, 30 + (selected.daysLeft ?? 0));
 }
 
+export function evaluateCardIncentiveDeadlineRule({
+  incentives = [],
+  config,
+  now = new Date(),
+}: {
+  incentives?: TrackedCardIncentive[] | null | undefined;
+  config: NotificationRuleConfig;
+  now?: Date;
+}): NotificationRuleCandidate | null {
+  if (!config.enabled) return null;
+  const today = toDateOnly(now);
+  const daysBefore = Math.max(0, Number(config.daysBefore ?? 21));
+  const matches = (Array.isArray(incentives) ? incentives : [])
+    .filter((incentive) =>
+      incentive &&
+      incentive.kind === "earnings_match" &&
+      !incentive.archivedAt &&
+      Boolean(incentive.eligibilityConfirmedAt) &&
+      incentive.status !== "received" &&
+      incentive.status !== "cancelled" &&
+      incentive.status !== "missed"
+    )
+    .map((incentive) => {
+      const deadline = parseIsoDate(incentive.matchEndsAt);
+      if (!deadline) return null;
+      const daysUntilDeadline = daysBetween(new Date(`${today}T12:00:00Z`), deadline);
+      if (daysUntilDeadline < 0 || daysUntilDeadline > daysBefore) return null;
+      return { incentive, daysUntilDeadline };
+    })
+    .filter(Boolean) as Array<{ incentive: TrackedCardIncentive; daysUntilDeadline: number }>;
+
+  if (!matches.length) return null;
+  matches.sort((left, right) => left.daysUntilDeadline - right.daysUntilDeadline);
+  const selected = matches[0] as { incentive: TrackedCardIncentive; daysUntilDeadline: number };
+  return buildCandidate(
+    "cardIncentiveDeadline",
+    config,
+    `card-incentive:${safeKey(selected.incentive.id, "incentive")}:${selected.incentive.matchEndsAt}`,
+    32 + selected.daysUntilDeadline,
+    {
+      title: "Projected Match Deadline",
+      body: "A confirmed first-year match window is ending soon. Earned now remains separate. Projected first-year match is Issuer-reported later and is not realized until you mark it Confirmed received.",
+    }
+  );
+}
+
 export function evaluateBenefitCreditExpiryRule({
   benefits = [],
   config,
@@ -436,6 +484,7 @@ export function evaluateNotificationRules({
   cards,
   usedCaps,
   signupBonusProgress,
+  cardIncentives,
   cardBenefits,
   trackedOffers,
   loyaltyPrograms,
@@ -449,6 +498,7 @@ export function evaluateNotificationRules({
   cards?: PortfolioCard[] | null | undefined;
   usedCaps?: UsedCaps | null | undefined;
   signupBonusProgress?: SignupBonusProgress[] | null | undefined;
+  cardIncentives?: TrackedCardIncentive[] | null | undefined;
   cardBenefits?: CardBenefitCredit[] | null | undefined;
   trackedOffers?: RewardOffer[] | null | undefined;
   loyaltyPrograms?: LoyaltyProgram[] | null | undefined;
@@ -463,6 +513,7 @@ export function evaluateNotificationRules({
   if (configs.promoEnding) candidates.push(evaluatePromoEndingRule({ renewals, config: configs.promoEnding, now }));
   if (configs.rewardCapNearing) candidates.push(evaluateRewardCapNearingRule({ cards, usedCaps, config: configs.rewardCapNearing }));
   if (configs.signupBonusDeadline) candidates.push(evaluateSignupBonusDeadlineRule({ progress: signupBonusProgress, config: configs.signupBonusDeadline }));
+  if (configs.cardIncentiveDeadline) candidates.push(evaluateCardIncentiveDeadlineRule({ incentives: cardIncentives, config: configs.cardIncentiveDeadline, now }));
   if (configs.benefitCreditExpiry) candidates.push(evaluateBenefitCreditExpiryRule({ benefits: cardBenefits, config: configs.benefitCreditExpiry, now }));
   if (configs.trackedOfferExpiry) candidates.push(evaluateTrackedOfferExpiryRule({ offers: trackedOffers, config: configs.trackedOfferExpiry, now }));
   if (configs.loyaltyExpiry) candidates.push(evaluateLoyaltyExpiryRule({ programs: loyaltyPrograms, config: configs.loyaltyExpiry, now, proEnabled }));

@@ -1,4 +1,5 @@
 import type React from "react";
+import type { CardIncentivePurchaseProjection } from "../../cardIncentiveRecommendation.js";
 
 export interface TransactionRewardComparison {
   usedDisplayName: string;
@@ -8,6 +9,12 @@ export interface TransactionRewardComparison {
   actualRewardValue: number;
   optimalRewardValue: number;
   incrementalRewardValue: number;
+  projectedOptimalMatchValue?: number;
+  projectedActualMatchValue?: number;
+  projectedGuidanceIncrementalValue?: number;
+  optimalGuidanceYield?: number;
+  actualGuidanceYield?: number;
+  incentiveProjection?: CardIncentivePurchaseProjection | null;
   recommendationReasoning?: string | null;
   usedCardMatched: boolean;
   usedCardMatchConfidence?: "high" | "medium" | "low" | "none" | "bank";
@@ -41,7 +48,7 @@ export interface TransactionRecord {
   merchantConfidence?: string | null;
   merchantWebsite?: string | null;
   isCredit?: boolean;
-  optimalCard?: { name?: string; effectiveYield?: number; rewardNotes?: string | null; rewardReasoning?: string | null } | null;
+  optimalCard?: { name?: string; effectiveYield?: number; guidanceYield?: number; rewardNotes?: string | null; rewardReasoning?: string | null } | null;
   usedOptimal?: boolean;
   rewardComparison?: TransactionRewardComparison | null;
 }

@@ -1,6 +1,14 @@
 import type { Card as PortfolioCard, CustomValuations } from "../types/index.js";
 
 import {
+  CONFIRMED_RECEIVED_LABEL,
+  EARNED_NOW_LABEL,
+  ISSUER_REPORTED_LABEL,
+  PROJECTED_MATCH_CAVEAT,
+  PROJECTED_MATCH_LABEL,
+} from "./cardIncentiveRecommendation.js";
+import { loadCardIncentives, normalizeCardIncentives } from "./cardIncentives.js";
+import {
   getEffectiveRewardOfferUsedValue,
   getRewardOfferPeriod,
   getRewardOfferUtilizationTarget,
@@ -78,12 +86,13 @@ export async function loadRewardDecisionContext({
   customValuations?: CustomValuations | null;
   includeLoyaltyPointsEstimate?: boolean;
 }) {
-  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache, merchantCategoryRules] = await Promise.all([
+  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache, merchantCategoryRules, cardIncentives] = await Promise.all([
     db.get(ACTIVE_OFFERS_KEY),
     db.get(SIGNUP_BONUSES_KEY),
     getHydratedStoredTransactions().catch(() => ({ data: [] })),
     db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
     loadMerchantCategoryRules().catch(() => []),
+    loadCardIncentives().catch(() => []),
   ]);
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
   const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
@@ -101,7 +110,7 @@ export async function loadRewardDecisionContext({
     Array.isArray(cards) ? cards : [],
     customValuations || {},
     activeOffers,
-    { lookbackDays: 90, merchantCategoryRules }
+    { lookbackDays: 90, merchantCategoryRules, cardIncentives }
   );
   const missedTransactions = buildRewardReviewTransactions(rewardAnalysis.transactions as RewardDecisionTransaction[])
     .map((transaction) => ({
@@ -133,6 +142,7 @@ export async function loadRewardDecisionContext({
     activeOffers,
     signupBonusProgress,
     loyaltyEstimate,
+    cardIncentives,
     missedRewards: {
       lookbackDays: 90,
       totalMissedValue,
@@ -150,10 +160,12 @@ export function buildRewardDecisionPromptContext({
   activeOffers,
   signupBonusProgress,
   missedRewards,
+  cardIncentives,
   referenceDate = new Date(),
 }: {
   activeOffers?: RewardOffer[] | null;
   signupBonusProgress?: SignupBonusProgress[] | null;
+  cardIncentives?: unknown;
   missedRewards?: {
     lookbackDays?: number;
     totalMissedValue?: number;
@@ -208,17 +220,69 @@ export function buildRewardDecisionPromptContext({
   const welcomeBonuses = progressItems.filter((progress) => !isRetiredBonus(progress)).slice(0, 8).map(mapWelcomeBonus);
   const retiredWelcomeBonuses = progressItems.filter(isRetiredBonus).slice(0, 6).map(mapWelcomeBonus);
 
+  const incentiveItems = normalizeCardIncentives(cardIncentives)
+    .filter((incentive) => !incentive.archivedAt)
+    .slice(0, 12)
+    .map((incentive) => {
+      const confirmedValue =
+        incentive.status === "received" ? money(incentive.confirmedPayout?.valueUsd) : 0;
+      const projectedValue =
+        confirmedValue > 0 || incentive.status === "cancelled" || incentive.status === "missed"
+          ? 0
+          : money(incentive.projection?.estimatedValueUsd);
+      const projectedLabel =
+        incentive.kind === "earnings_match"
+          ? PROJECTED_MATCH_LABEL
+          : "Projected checklist credit — not realized";
+      return {
+        kind: incentive.kind,
+        cardId: incentive.cardId,
+        cardName: incentive.cardName,
+        issuer: incentive.issuer,
+        status: incentive.status,
+        accountOpenedAt: incentive.accountOpenedAt || null,
+        matchEndsAt: incentive.matchEndsAt || null,
+        earnedNowLabel: EARNED_NOW_LABEL,
+        projectedLabel,
+        issuerReportedLabel: ISSUER_REPORTED_LABEL,
+        confirmedLabel: CONFIRMED_RECEIVED_LABEL,
+        projectedValue,
+        confirmedValue,
+        valueStatus:
+          confirmedValue > 0
+            ? CONFIRMED_RECEIVED_LABEL
+            : incentive.status === "awaiting_post"
+              ? ISSUER_REPORTED_LABEL
+              : projectedValue > 0
+                ? projectedLabel
+                : "Tracking only",
+        purchaseProjectionEligible: Boolean(
+          incentive.kind === "earnings_match" &&
+          incentive.eligibilityConfirmedAt &&
+          incentive.accountOpenedAt &&
+          incentive.matchEndsAt &&
+          !incentive.archivedAt &&
+          incentive.status !== "received" &&
+          incentive.status !== "cancelled" &&
+          incentive.status !== "missed"
+        ),
+        delayedPostingCaveat: PROJECTED_MATCH_CAVEAT,
+      };
+    });
+
   const hasMissedRewards = Number(missedRewards?.totalMissedValue || 0) > 0;
-  if (offers.length === 0 && welcomeBonuses.length === 0 && retiredWelcomeBonuses.length === 0 && !hasMissedRewards) return null;
+  if (offers.length === 0 && welcomeBonuses.length === 0 && retiredWelcomeBonuses.length === 0 && incentiveItems.length === 0 && !hasMissedRewards) return null;
   return {
     activeOfferCount: offers.length,
     activeWelcomeBonusCount: welcomeBonuses.length,
     retiredWelcomeBonusCount: retiredWelcomeBonuses.length,
+    activeCardIncentiveCount: incentiveItems.length,
     rankingInstruction:
-      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Expired or fully used activated offers are hidden from active ranking value. Completed or expired welcome bonuses are follow-up cleanup items, not active ranking value.",
+      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Apply an eligible earnings-match projection only after normal catalog, cap, and activated-offer math. Label base purchase rewards Earned now and the delayed estimate Projected first-year match. Projected value is never realized; issuer-reported value remains uncounted until the user marks it Confirmed received. Never turn a fixed checklist credit into per-purchase yield. Expired or fully used activated offers are hidden from active ranking value. Completed or expired welcome bonuses are follow-up cleanup items, not active ranking value.",
     offers,
     welcomeBonuses,
     retiredWelcomeBonuses,
+    cardIncentives: incentiveItems,
     missedRewards: hasMissedRewards
       ? {
           lookbackDays: missedRewards?.lookbackDays || 90,

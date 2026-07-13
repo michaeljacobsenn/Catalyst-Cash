@@ -45,7 +45,7 @@ function componentTitle(component: string) {
     case "realized_rewards":
       return "Known-card rewards";
     case "signup_bonus":
-      return "Welcome bonuses";
+      return "Bonuses and incentives";
     case "renewal_savings":
       return "Renewal savings";
     case "missed_rewards":

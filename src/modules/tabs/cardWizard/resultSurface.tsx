@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import type { Card as PortfolioCard } from "../../../types/index.js";
+import { EARNED_NOW_LABEL, type CardIncentivePurchaseProjection } from "../../cardIncentiveRecommendation.js";
 import BrandMark from "../../components/BrandMark.js";
 import { HeroMetric } from "../../components/HeroMetric.js";
 import { T } from "../../constants.js";
@@ -42,6 +43,8 @@ export type BestCardResultCard = Omit<PortfolioCard, "notes"> & {
   issuerCategory: string | null;
   effectiveCategory: string;
   signupBonusYield?: number;
+  cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
+  guidanceYield?: number;
 };
 
 interface BestCardResultSurfaceProps {
@@ -99,7 +102,19 @@ export function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: s
   return `${earnDetail}${issuerCoding}`;
 }
 
-function buildContextSlot(winner: BestCardResultCard, privacyMode = false) {
+function buildContextSlot(winner: BestCardResultCard, privacyMode = false, spendAmountValue = 0) {
+  if (winner.cardIncentiveProjection) {
+    const projected = winner.cardIncentiveProjection;
+    const projectedAmount = privacyMode
+      ? maskCurrencyText(formatExactCurrencyWithCents(projected.projectedMatchValueUsd))
+      : formatExactCurrencyWithCents(projected.projectedMatchValueUsd);
+    return {
+      label: projected.projectedLabel,
+      value: `+${formatRewardNumber(projected.projectedMatchYield)}%`,
+      detail: `${projectedAmount} estimate${spendAmountValue > 0 ? " on this purchase" : " per $100"}. Issuer-reported later; not realized until Confirmed received.`,
+      tone: SECTION_TONES.primary,
+    };
+  }
   if (winner.signupBonusYield && winner.signupBonusYield > 0) {
     const baseYield = Math.max(0, winner.effectiveYield - winner.signupBonusYield);
     return {
@@ -165,12 +180,16 @@ export function BestCardResultSurface({
 }: BestCardResultSurfaceProps) {
   const displayWinnerLabel = winnerLabel || winner.name;
   const winnerValueLabel = `${formatRewardNumber(winner.effectiveYield)}%`;
-  const winnerEdge = runnerUp ? Math.max(0, winner.effectiveYield - runnerUp.effectiveYield) : 0;
+  const winnerGuidanceYield = Number(winner.guidanceYield || winner.effectiveYield);
+  const runnerGuidanceYield = Number(runnerUp?.guidanceYield || runnerUp?.effectiveYield || 0);
+  const winnerEdge = runnerUp ? Math.max(0, winnerGuidanceYield - runnerGuidanceYield) : 0;
+  const projectionAffectsGuidance = Boolean(winner.cardIncentiveProjection);
   const winnerReturnValue = spendAmountValue > 0 ? (spendAmountValue * winner.effectiveYield) / 100 : null;
-  const runnerUpReturnValue = runnerUp && spendAmountValue > 0 ? (spendAmountValue * runnerUp.effectiveYield) / 100 : null;
-  const rewardGapValue = winnerReturnValue != null && runnerUpReturnValue != null ? winnerReturnValue - runnerUpReturnValue : null;
+  const rewardGapValue = runnerUp && spendAmountValue > 0
+    ? (spendAmountValue * Math.max(0, winnerGuidanceYield - runnerGuidanceYield)) / 100
+    : null;
   const perHundredReturn = winner.effectiveYield;
-  const contextSlot = buildContextSlot(winner, privacyMode);
+  const contextSlot = buildContextSlot(winner, privacyMode, spendAmountValue);
   const displayRewardGap = rewardGapValue != null
     ? privacyMode ? maskCurrencyText(formatExactCurrencyWithCents(rewardGapValue)) : formatExactCurrencyWithCents(rewardGapValue)
     : null;
@@ -294,11 +313,11 @@ export function BestCardResultSurface({
             <BestCardFace card={winner} label={displayWinnerLabel} compact={isNarrowPhone} />
             <div style={{ minWidth: 0, width: "100%", textAlign: "center" }}>
               <HeroMetric
-                label="Expected value"
+                label={EARNED_NOW_LABEL}
                 value={winnerValueLabel}
                 support={buildHeroSupport(winner, resolvedCategory)}
-                pill={winner.signupBonusYield ? "Bonus included" : null}
-                pillVariant={winner.signupBonusYield ? "purple" : "outline"}
+                pill={winner.cardIncentiveProjection ? "Projection shown separately" : winner.signupBonusYield ? "Bonus included" : null}
+                pillVariant={winner.cardIncentiveProjection || winner.signupBonusYield ? "purple" : "outline"}
                 size={isNarrowPhone ? "md" : "lg"}
                 gradient
                 emphasis="high"
@@ -318,10 +337,13 @@ export function BestCardResultSurface({
               Lead over backup
             </div>
             <div style={{ marginTop: 6, color: winnerEdge > 0 ? T.status.green : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-              {runnerUp ? `+${winnerEdge.toFixed(1)} pts` : "Only option"}
+              {runnerUp ? `+${winnerEdge.toFixed(1)} pts${projectionAffectsGuidance ? " projected" : ""}` : "Only option"}
             </div>
             <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
-              {runnerUp ? displayRewardGap != null ? `About ${displayRewardGap} more than ${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} on this purchase.` : `${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} is next in line.` : "No second card in this wallet."}
+              {runnerUp ? displayRewardGap != null ? projectionAffectsGuidance
+                ? `About ${displayRewardGap} more in combined guidance after the delayed projected match; issuer posting is not realized yet.`
+                : `About ${displayRewardGap} more than ${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} on this purchase.`
+              : `${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} is next in line.` : "No second card in this wallet."}
             </div>
           </div>
           <button
@@ -347,7 +369,7 @@ export function BestCardResultSurface({
             }}
           >
             <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850, lineHeight: T.type.xs.lineHeight, textTransform: "uppercase", letterSpacing: 0, fontFamily: T.font.mono }}>
-              Estimated return
+              {EARNED_NOW_LABEL}
             </div>
             <div style={{ marginTop: 6, color: winnerReturnValue != null ? T.accent.primary : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
               {displayWinnerReturn}

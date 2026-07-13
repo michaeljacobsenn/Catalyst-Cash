@@ -4,6 +4,8 @@ import type { MerchantCategoryRule } from "../tabs/transactionFeed/merchantCateg
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
+import { CONFIRMED_RECEIVED_LABEL, ISSUER_REPORTED_LABEL } from "../cardIncentiveRecommendation.js";
+import { normalizeCardIncentives } from "../cardIncentives.js";
 import { toCents } from "../moneyMath.js";
 import { getRealizedSubscriptionSavingsCents, resolveSavingsOutcomeRenewal } from "../subscriptionSavingsRealization.js";
 import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
@@ -89,6 +91,7 @@ export interface BuildValueProofInput {
   activeOffers?: RewardOffer[] | null;
   merchantCategoryRules?: MerchantCategoryRule[] | null;
   signupBonusArchive?: SignupBonusArchiveEntry[] | null;
+  cardIncentives?: unknown;
   deletedRenewalKeys?: Iterable<string> | string[] | null;
   deletedRenewalIntents?: Map<string, string> | Record<string, string> | null;
   trackedRenewals?: Renewal[] | null;
@@ -437,6 +440,23 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       label: sourceLabel(entry.cardName, "Welcome bonus"),
       detail: `${compactCurrency(cents)} completed welcome bonus`,
       source: "Welcome bonus archive",
+      ...(ts ? { ts } : {}),
+    });
+  }
+
+  for (const incentive of normalizeCardIncentives(input.cardIncentives)) {
+    if (incentive.status !== "received" || !incentive.confirmedPayout || incentive.archivedAt) continue;
+    const cents = cleanCents(toCents(incentive.confirmedPayout.valueUsd));
+    const ts = parseDateMs(incentive.confirmedPayout.postedAt);
+    if (cents <= 0 || !isInPeriod(ts, period, referenceDate)) continue;
+    addLine(componentMap, {
+      id: `card-incentive:${incentive.id}:${incentive.confirmedPayout.postedAt}`,
+      component: "signup_bonus",
+      kind: "found",
+      cents,
+      label: `${CONFIRMED_RECEIVED_LABEL} · ${incentive.cardName}`,
+      detail: `${ISSUER_REPORTED_LABEL} payout confirmed by the user on ${incentive.confirmedPayout.postedAt}. Projected value is excluded.`,
+      source: "Issuer-reported · user confirmed",
       ...(ts ? { ts } : {}),
     });
   }

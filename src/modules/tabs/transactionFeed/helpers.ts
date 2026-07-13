@@ -4,7 +4,8 @@ import type { Card as PortfolioCard, CustomValuations } from "../../../types/ind
 import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { inferMerchantIdentity } from "../../../../shared/merchantIdentity.js";
-import { getCardMultiplier, getOptimalCard } from "../../rewardsCatalog.js";
+import { rankCardsWithProjectedIncentives } from "../../cardIncentiveRecommendation.js";
+import { getCardMultiplier, getOptimalCard, rankOptimalCards } from "../../rewardsCatalog.js";
 import type { RewardOffer } from "../../rewardOffers.js";
 import type { CategoryMeta } from "./types";
 
@@ -12,6 +13,7 @@ interface TransactionRewardInput {
   date?: string;
   amount: number;
   isCredit?: boolean;
+  pending?: boolean;
   category?: string | null;
   subcategory?: string | null;
   accountId?: string | null;
@@ -482,7 +484,7 @@ export function buildRewardComparison(
   txn: TransactionRewardInput,
   cards: PortfolioCard[],
   customValuations: CustomValuations | undefined,
-  options: { usedCaps?: Record<string, Record<string, number> | number | string>; activeOffers?: RewardOffer[]; transactionDate?: string | Date } = {}
+  options: { usedCaps?: Record<string, Record<string, number> | number | string>; activeOffers?: RewardOffer[]; transactionDate?: string | Date; cardIncentives?: unknown } = {}
 ) {
   if (!isRewardEligibleTransaction(txn) || !Array.isArray(cards) || cards.length === 0) {
     return null;
@@ -496,7 +498,7 @@ export function buildRewardComparison(
     subcategory: txn.subcategory || "",
     mcc: txn.merchantMcc,
   }));
-  const bestCard = getOptimalCard(cards, merchantIdentity.rewardCategory || txn.category || "catch-all", customValuations, {
+  const rankingOptions = {
     merchantIdentity,
     merchantId: txn.merchantId,
     merchantName: txn.merchantName || txn.description || txn.name || "",
@@ -505,7 +507,32 @@ export function buildRewardComparison(
     capMode: "conservative",
     usedCaps: options.usedCaps || {},
     activeOffers: options.activeOffers || [],
+  };
+  const baseRankedCards = rankOptimalCards(
+    cards,
+    merchantIdentity.rewardCategory || txn.category || "catch-all",
+    customValuations,
+    rankingOptions
+  ) || [];
+  const incentiveTransaction: import("./types").TransactionRecord = {
+    date: txn.date || new Date(options.transactionDate || Date.now()).toISOString().slice(0, 10),
+    amount: txn.amount,
+    category: txn.category || "catch-all",
+    ...(txn.description ? { description: txn.description } : {}),
+    ...(txn.name ? { name: txn.name } : {}),
+    ...(txn.merchantName ? { merchantName: txn.merchantName } : {}),
+    ...(txn.subcategory ? { subcategory: txn.subcategory } : {}),
+    ...(txn.isCredit !== undefined ? { isCredit: txn.isCredit } : {}),
+    ...(txn.pending !== undefined ? { pending: txn.pending } : {}),
+  };
+  const rankedCards = rankCardsWithProjectedIncentives({
+    cards: baseRankedCards,
+    cardIncentives: options.cardIncentives,
+    spendAmountUsd: txn.amount,
+    ...(options.transactionDate || txn.date ? { transactionDate: options.transactionDate || txn.date } : {}),
+    transaction: incentiveTransaction,
   });
+  const bestCard = rankedCards[0] || null;
   if (!bestCard) return null;
 
   const usedCardMatch = findUsedCard(txn, cards);
@@ -528,11 +555,28 @@ export function buildRewardComparison(
       actualYield = usedCardData.effectiveYield;
     }
   }
+  const rankedUsedCard = usedCard
+    ? rankCardsWithProjectedIncentives({
+        cards: [{
+          ...usedCard,
+          effectiveYield: actualYield,
+        }],
+        cardIncentives: options.cardIncentives,
+        spendAmountUsd: txn.amount,
+        ...(options.transactionDate || txn.date ? { transactionDate: options.transactionDate || txn.date } : {}),
+        transaction: incentiveTransaction,
+      })[0] || null
+    : null;
 
   const optimalYield = bestCard.effectiveYield || 0;
   const actualRewardValue = (txn.amount * actualYield) / 100;
   const optimalRewardValue = (txn.amount * optimalYield) / 100;
   const incrementalRewardValue = Math.max(0, optimalRewardValue - actualRewardValue);
+  const projectedOptimalMatchValue = Number(bestCard.cardIncentiveProjection?.projectedMatchValueUsd || 0);
+  const projectedActualMatchValue = Number(rankedUsedCard?.cardIncentiveProjection?.projectedMatchValueUsd || 0);
+  const optimalGuidanceValue = optimalRewardValue + projectedOptimalMatchValue;
+  const actualGuidanceValue = actualRewardValue + projectedActualMatchValue;
+  const projectedGuidanceIncrementalValue = Math.max(0, optimalGuidanceValue - actualGuidanceValue);
   const usedDisplayName =
     usedCard?.name || txn.accountName || txn.institution || "Used payment method";
 
@@ -547,7 +591,13 @@ export function buildRewardComparison(
     actualRewardValue,
     optimalRewardValue,
     incrementalRewardValue,
-    usedOptimal: optimalYield <= actualYield,
+    projectedOptimalMatchValue,
+    projectedActualMatchValue,
+    projectedGuidanceIncrementalValue,
+    optimalGuidanceYield: Number(bestCard.guidanceYield || optimalYield),
+    actualGuidanceYield: Number(rankedUsedCard?.guidanceYield || actualYield),
+    incentiveProjection: bestCard.cardIncentiveProjection || null,
+    usedOptimal: Number(bestCard.guidanceYield || optimalYield) <= Number(rankedUsedCard?.guidanceYield || actualYield),
     usedCardMatched: Boolean(usedCard),
     usedCardMatchConfidence: isKnownBankAccount ? "bank" : usedCardMatch.confidence,
     usedCardMatchSource: isKnownBankAccount ? "linked_bank_account_id" : usedCardMatch.source,
@@ -572,6 +622,15 @@ export function shouldHighlightRewardMiss(comparison: {
     return incrementalValue >= MIN_REWARD_MISS_INCREMENTAL_VALUE;
   }
   return incrementalValue >= MIN_REWARD_MISS_INCREMENTAL_VALUE_UNCERTAIN;
+}
+
+export function shouldHighlightProjectedIncentiveOpportunity(comparison: {
+  projectedGuidanceIncrementalValue?: number;
+  incentiveProjection?: unknown;
+  potentialExcluded?: boolean;
+} | null | undefined) {
+  if (!comparison?.incentiveProjection || comparison.potentialExcluded) return false;
+  return Number(comparison.projectedGuidanceIncrementalValue || 0) >= MIN_REWARD_MISS_INCREMENTAL_VALUE;
 }
 
 function padDay(value: number) {

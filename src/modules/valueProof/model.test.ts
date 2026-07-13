@@ -317,6 +317,79 @@ describe("value proof model", () => {
     expect(result.components.find((component) => component.component === "signup_bonus")?.foundCents).toBe(25000);
   });
 
+  it("counts only user-confirmed issuer payouts and never projected incentive value", () => {
+    const projected = {
+      id: "tracked-discover",
+      definitionId: "incentive:discover-match",
+      kind: "earnings_match",
+      cardId: "discover",
+      cardName: "Discover it Cash Back",
+      issuer: "Discover",
+      status: "tracking",
+      createdAt: "2026-07-13T20:00:00.000Z",
+      updatedAt: "2026-07-13T20:00:00.000Z",
+      accountOpenedAt: "2026-07-01",
+      matchEndsAt: "2027-07-01",
+      eligibilityConfirmedAt: "2026-07-13T20:00:00.000Z",
+      projection: {
+        estimatedValueUsd: 999,
+        calculatedAt: "2026-07-13T20:00:00.000Z",
+        label: "estimate",
+      },
+      realizedValueUsd: 999,
+    };
+    const projectedOnly = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-20",
+      cardIncentives: [
+        projected,
+        {
+          ...projected,
+          id: "tracked-rise",
+          definitionId: "incentive:rise",
+          kind: "task_chain",
+          cardId: "rise",
+          cardName: "Chase Freedom Rise",
+          issuer: "Chase",
+          status: "holding",
+          projection: {
+            estimatedValueUsd: 25,
+            calculatedAt: "2026-07-13T20:00:00.000Z",
+            label: "estimate",
+          },
+        },
+      ],
+    });
+
+    expect(projectedOnly.totalFoundCents).toBe(0);
+    expect(projectedOnly.foundLines).toEqual([]);
+
+    const confirmed = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-20",
+      cardIncentives: [{
+        ...projected,
+        status: "received",
+        confirmedPayout: {
+          valueUsd: 12.34,
+          postedAt: "2026-07-18",
+          confirmedAt: "2026-07-19T12:00:00.000Z",
+          confirmationSource: "user",
+        },
+      }],
+    });
+
+    expect(confirmed.totalFoundCents).toBe(1234);
+    expect(confirmed.foundLines).toEqual([
+      expect.objectContaining({
+        cents: 1234,
+        label: "Confirmed received · Discover it Cash Back",
+        detail: expect.stringContaining("Projected value is excluded"),
+        source: "Issuer-reported · user confirmed",
+      }),
+    ]);
+  });
+
   it("counts evidence-backed renewal tombstones once, one cycle, all-time only", () => {
     const huluCharges = [
       txn({ id: "hulu-1", date: "2026-02-14", amount: 18.99, merchantName: "Hulu" }),

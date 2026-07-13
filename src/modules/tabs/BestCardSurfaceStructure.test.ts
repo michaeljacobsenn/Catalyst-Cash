@@ -38,14 +38,16 @@ describe("Best Card surface structure", () => {
 
     expect(source).toContain("<BestCardResultSurface");
     expect(resultSource).toContain("<HeroMetric");
-    expect(resultSource).toContain('label="Expected value"');
+    expect(resultSource).toContain("label={EARNED_NOW_LABEL}");
     expect(resultSource).toContain("value={winnerValueLabel}");
     expect(resultSource).toContain("buildHeroSupport");
     expect(resultSource).toContain("data-best-card-estimated-return-cell");
     expect(resultSource).not.toContain("<StatCard");
     expect(resultSource).toContain("sectionMetricCellStyle");
     expect(resultSource).toContain("Lead over backup");
-    expect(resultSource).toContain("Estimated return");
+    expect(resultSource).toContain("{EARNED_NOW_LABEL}");
+    expect(resultSource).toContain("Projection shown separately");
+    expect(resultSource).toContain("Issuer-reported later; not realized until Confirmed received.");
     expect(resultSource).toContain("+${winnerEdge.toFixed(1)} pts");
     expect(resultSource).toContain("per $100 spent, add an amount below for exact dollars.");
     expect(resultSource).toContain("Bonus impact");
@@ -79,7 +81,7 @@ describe("Best Card surface structure", () => {
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
-  it("places the card face before a tightly paired expected-value metric", async () => {
+  it("places the card face before a tightly paired earned-now metric", async () => {
     const resultSource = await readBestCardResultSurfaceSource();
     const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "160px minmax(0, 1fr)"');
     const pairEnd = resultSource.indexOf("data-best-card-result-stats", pairStart);

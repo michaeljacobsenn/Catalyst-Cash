@@ -1,6 +1,7 @@
   import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { getShortCardLabel } from "../cards.js";
+  import { buildCardIncentivePurchaseProjection, type CardIncentivePurchaseProjection } from "../cardIncentiveRecommendation.js";
   import BrandMark from "../components/BrandMark.js";
   import InputClearButton from "../components/InputClearButton.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
@@ -53,6 +54,7 @@
 import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
   import { Badge,Card,InlineTooltip,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
+  import { useTrackedCardIncentives } from "../useTrackedCardIncentives.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
@@ -159,6 +161,8 @@ type Recommendation = Omit<PortfolioCard, "notes"> & {
   signupBonusProgress?: SignupBonusProgress | null;
   signupBonusYield?: number;
   rateAttribution?: string | null;
+  cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
+  guidanceYield?: number;
 };
 
 interface RewardSnapshotSummary {
@@ -266,6 +270,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const { current, history } = useAudit();
   const { financialConfig, setFinancialConfig } = useSettings();
   const learnedMerchants = useLearnedMerchantPreferences();
+  const cardIncentives = useTrackedCardIncentives();
 
   const [showPaywall, setShowPaywall] = useState(false);
   const [rewardOfferStage2, setRewardOfferStage2] = useState<FreeRewardOfferStage2Resolution>(FREE_REWARD_OFFER_STAGE2_OFF);
@@ -1162,6 +1167,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       if (offerBoost.yieldBoost > 0) {
         finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
       }
+      const incentiveSpend = spend > 0 ? spend : 100;
+      const cardIncentiveProjection = buildCardIncentivePurchaseProjection({
+        card,
+        earnedRewardValueUsd: (incentiveSpend * finalYield) / 100,
+        spendAmountUsd: incentiveSpend,
+        transactionDate: new Date(),
+        cardIncentives,
+      });
       let signupBonusYield = 0;
       let signupBonusPurchaseValue = 0;
       if (signupProgress && signupProgress.remainingSpend > 0) {
@@ -1198,6 +1211,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         signupBonusProgress: signupProgress,
         signupBonusYield,
         rateAttribution: finalYield === rewardInfo.effectiveYield ? rewardInfo.rateAttribution ?? null : null,
+        cardIncentiveProjection,
+        guidanceYield: parseFloat((finalYield + (cardIncentiveProjection?.projectedMatchYield || 0)).toFixed(2)),
         // Issuer-specific category scoring
         issuerCategory: issuerCategory || null,
         effectiveCategory,
@@ -1210,14 +1225,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     });
 
     scored.sort((a, b) => {
-      if (b.effectiveYield !== a.effectiveYield) {
-        return b.effectiveYield - a.effectiveYield;
+      if (Number(b.guidanceYield || b.effectiveYield) !== Number(a.guidanceYield || a.effectiveYield)) {
+        return Number(b.guidanceYield || b.effectiveYield) - Number(a.guidanceYield || a.effectiveYield);
       }
       return a.utilization - b.utilization;
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, customValuations, proEnabled, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, cardIncentives, customValuations, proEnabled, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);

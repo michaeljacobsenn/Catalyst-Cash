@@ -2,6 +2,7 @@ import type { TaskProgressEntry } from "./cardIncentiveTaskChain.js";
 import { db } from "./utils.js";
 
 export const CARD_INCENTIVES_KEY = "cw-card-incentives";
+export const CARD_INCENTIVES_UPDATED_EVENT = "card-incentives-updated";
 
 export type CardIncentiveKind = "earnings_match" | "task_chain" | "category_rate_boost";
 export type CardIncentiveStatus =
@@ -197,6 +198,9 @@ export async function saveCardIncentives(
 ): Promise<TrackedCardIncentive[]> {
   const normalized = normalizeCardIncentives(incentives);
   await storage.set(CARD_INCENTIVES_KEY, normalized);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CARD_INCENTIVES_UPDATED_EVENT, { detail: normalized }));
+  }
   return normalized;
 }
 
