@@ -8,7 +8,7 @@ import { T } from "../../constants.js";
 import CatalogFreshnessPill from "../../rewards/CatalogFreshnessPill.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../../sectionFrame.js";
-import { Card } from "../../ui.js";
+import { Badge, Card } from "../../ui.js";
 import { Check, X } from "../../icons";
 import { BestCardFace } from "./components.js";
 import {
@@ -303,8 +303,9 @@ export function BestCardResultSurface({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: isNarrowPhone ? "160px minmax(0, 1fr)" : "220px minmax(0, 210px)",
+              gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr)" : "220px minmax(0, 210px)",
               alignItems: "center",
+              rowGap: isNarrowPhone ? 14 : 0,
               justifyContent: "center",
               justifyItems: "center",
               columnGap: isNarrowPhone ? 18 : 28,
@@ -316,12 +317,17 @@ export function BestCardResultSurface({
                 label={EARNED_NOW_LABEL}
                 value={winnerValueLabel}
                 support={buildHeroSupport(winner, resolvedCategory)}
-                pill={winner.cardIncentiveProjection ? "Projection shown separately" : winner.signupBonusYield ? "Bonus included" : null}
-                pillVariant={winner.cardIncentiveProjection || winner.signupBonusYield ? "purple" : "outline"}
                 size={isNarrowPhone ? "md" : "lg"}
                 gradient
                 emphasis="high"
               />
+              {winner.cardIncentiveProjection || winner.signupBonusYield ? (
+                <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
+                  <Badge variant="purple" size="sm">
+                    {winner.cardIncentiveProjection ? "Projection shown separately" : "Bonus included"}
+                  </Badge>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>

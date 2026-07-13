@@ -81,9 +81,9 @@ describe("Best Card surface structure", () => {
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
-  it("places the card face before a tightly paired earned-now metric", async () => {
+  it("stacks the card face above the earned-now metric on narrow phones", async () => {
     const resultSource = await readBestCardResultSurfaceSource();
-    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "160px minmax(0, 1fr)"');
+    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr)"');
     const pairEnd = resultSource.indexOf("data-best-card-result-stats", pairStart);
     const pairSource = resultSource.slice(pairStart, pairEnd);
 
@@ -91,7 +91,7 @@ describe("Best Card surface structure", () => {
     expect(pairSource.indexOf("<BestCardFace")).toBeLessThan(pairSource.indexOf("<HeroMetric"));
     expect(pairSource).toContain('justifyContent: "center"');
     expect(pairSource).toContain('justifyItems: "center"');
-    expect(pairSource).toContain("columnGap: isNarrowPhone ? 18 : 28");
+    expect(pairSource).toContain("rowGap: isNarrowPhone ? 14 : 0");
     expect(pairSource).toContain('"220px minmax(0, 210px)"');
     expect(pairSource).toContain('width: "100%", textAlign: "center"');
   });
