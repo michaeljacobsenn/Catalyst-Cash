@@ -22,10 +22,11 @@ import {
   upsertCardIncentive,
   type TrackedCardIncentive,
 } from "../cardIncentives.js";
+import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Gift, Plus } from "../icons";
+import { ChevronUp, Gift, Plus } from "../icons";
 import {
   ManualAffixField,
   ManualEntrySection,
@@ -44,6 +45,34 @@ import type { RewardOffer } from "../rewardOffers.js";
 import { useToast } from "../Toast.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
+import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
+import {
+  rewardsCatalogRowHeaderStyle,
+  rewardsCatalogRowIdentityStyle,
+  rewardsResponsiveHeaderStyle,
+  rewardsResponsivePanelStyle,
+} from "./rewardsResponsiveStyles.js";
+import {
+  rewardsCompactActionClusterStyle,
+  rewardsCompactBrowseRowStyle,
+  rewardsCompactBrowseShellStyle,
+  rewardsCompactInlineActionStyle,
+  rewardsCompactListStyle,
+  rewardsCompactMetaStyle,
+  rewardsCompactRecordFooterStyle,
+  rewardsCompactRecordStyle,
+  rewardsCompactTrackButtonStyle,
+  rewardsSectionActionClusterStyle,
+  rewardsSectionActionStyle,
+  rewardsSectionBoundaryStyle,
+  rewardsSectionHeaderStyle,
+  rewardsSectionHelperTextStyle,
+  rewardsSectionIconStyle,
+  rewardsSectionStatusPillStyle,
+  rewardsSectionTitleClusterStyle,
+  rewardsSectionTitleContentStyle,
+  rewardsSectionTitleStyle,
+} from "./rewardsCompactRecords.js";
 
 interface CardIncentivesPanelProps {
   activeCreditCards: PortfolioCard[];
@@ -125,6 +154,7 @@ export default function CardIncentivesPanel({
   activeOffers = [],
 }: CardIncentivesPanelProps) {
   const toast = useToast();
+  const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("card-incentives");
   const [tracked, setTracked] = useState<TrackedCardIncentive[]>([]);
   const [showBrowse, setShowBrowse] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -486,143 +516,233 @@ export default function CardIncentivesPanel({
 
   return (
     <section
+      className="fade-in"
+      data-rewards-open-section="card-incentives"
       data-rewards-panel-card="card-incentives"
-      style={{
-        marginTop: 12,
-        padding: 14,
-        borderRadius: 18,
-        border: `1px solid ${T.border.subtle}`,
-        background: T.bg.card,
-        display: "grid",
-        gap: 12,
-      }}
+      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 7, color: T.text.primary, fontWeight: 950 }}>
-            <Gift size={16} /> Card incentives
-          </div>
-          <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 11, lineHeight: 1.35 }}>
-            Track issuer programs that need deadlines, tasks, or a confirmed payout.
+      <div data-rewards-tracker-section-header="card-incentives" style={rewardsSectionHeaderStyle}>
+        <div style={rewardsResponsiveHeaderStyle}>
+          <RewardsSectionDisclosureToggle
+            sectionId="card-incentives"
+            label="Card incentives"
+            expanded={sectionExpanded}
+            onToggle={() => {
+              toggleSectionExpanded();
+              haptic.selection();
+            }}
+          >
+            <div style={rewardsSectionTitleClusterStyle}>
+              <span style={rewardsSectionIconStyle(T.status.purple)}>
+                <Gift size={16} />
+              </span>
+              <div style={rewardsSectionTitleContentStyle}>
+                <div style={rewardsSectionTitleStyle}>Card incentives</div>
+                <span style={rewardsSectionStatusPillStyle(T.status.purple)}>
+                  {visibleTracked.length} tracked
+                </span>
+              </div>
+            </div>
+          </RewardsSectionDisclosureToggle>
+          <div style={rewardsSectionActionClusterStyle}>
+            {browseable.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSectionExpanded(true);
+                  setShowBrowse((value) => !value);
+                  haptic.selection();
+                }}
+                aria-expanded={showBrowse}
+                style={rewardsSectionActionStyle(T.accent.primary)}
+              >
+                {showBrowse ? <ChevronUp size={12} /> : <Plus size={12} />}
+                {showBrowse ? "Close" : "Add"}
+              </button>
+            ) : null}
           </div>
         </div>
-        {browseable.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setShowBrowse((value) => !value)}
-            aria-expanded={showBrowse}
-            style={smallButtonStyle(T.accent.primary)}
-          >
-            <Plus size={12} /> {showBrowse ? "Close" : "Add"}
-          </button>
+        {sectionExpanded && visibleTracked.length === 0 ? (
+          <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
+            <div style={rewardsSectionHelperTextStyle}>
+              No incentive programs are being tracked yet. Add a confirmed issuer program to begin.
+            </div>
+          </div>
         ) : null}
       </div>
 
-      {showBrowse ? (
-        <div data-card-incentive-browse style={{ display: "grid", gap: 8 }}>
-          {browseable.map((definition) => (
-            <div key={`${definition.id}:${definition.matchedCardId}`} style={rowStyle}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary }}>
-                  {definition.title}
-                </div>
-                <div style={{ fontSize: 11, color: T.text.secondary, marginTop: 2 }}>
-                  {definition.matchedCardName || definition.cardName} · verified {definition.verifiedAt}
-                </div>
+      <div
+        id="card-incentives-content"
+        data-rewards-section-content="card-incentives"
+        hidden={!sectionExpanded}
+        style={{ display: sectionExpanded ? "contents" : "none" }}
+      >
+        {showBrowse && browseable.length > 0 ? (
+          <div data-card-incentive-browse style={rewardsCompactBrowseShellStyle}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
+                <Gift size={14} /> Available card incentives
               </div>
-              <button
-                type="button"
-                onClick={() => openTrack(definition)}
-                aria-label={`Track ${definition.title} for ${definition.matchedCardName || definition.cardName}`}
-                style={smallButtonStyle(T.status.purple)}
-              >
-                Track
-              </button>
+              <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
+                Matched to eligible cards already in your vault.
+              </div>
             </div>
-          ))}
-        </div>
-      ) : null}
-
-      {visibleTracked.length > 0 ? (
-        <div data-card-incentive-list style={{ display: "grid", gap: 8 }}>
-          {visibleTracked.map((incentive) => {
-            const definition = definitionForTracked(incentive, activeCreditCards);
-            if (!definition) return null;
-            const isTaskChain = definition.kind === "task_chain";
-            const reward = definition.reward as {
-              rate?: number;
-              capAmount?: number | null;
-              amount?: number;
-            };
-            const estimate =
-              !isTaskChain && incentive.accountOpenedAt && incentive.matchEndsAt
-                ? estimateEarningsMatchFromCatalogMath({
-                    transactions: transactions as TransactionRecord[],
-                    cards: activeCreditCards,
-                    cardId: incentive.cardId,
-                    windowStart: incentive.accountOpenedAt,
-                    windowEnd: incentive.matchEndsAt,
-                    matchRate: reward.rate,
-                    capAmount: reward.capAmount,
-                    customValuations,
-                    activeOffers,
-                  })
-                : null;
-            const timeline = isTaskChain ? taskChainTimeline(definition, incentive) : null;
-            const status =
-              isTaskChain && timeline
-                ? getTaskChainStatus(timeline, incentive.status)
-                : getEffectiveCardIncentiveStatus(incentive) || incentive.status;
-            const received = status === "received" && incentive.confirmedPayout;
-            const canConfirmHold = Boolean(
-              timeline?.enrolledAt &&
-              timeline.holdEndsAt &&
-              todayKey() >= timeline.holdEndsAt &&
-              !timeline.holdConfirmedAt
-            );
-            return (
-              <div
-                key={incentive.id}
-                data-card-incentive-row={status}
-                data-card-incentive-kind={definition.kind}
-                style={rowStyle}
-              >
-                <div style={{ minWidth: 0, display: "grid", gap: 5 }}>
-                  <div style={{ fontSize: 13, fontWeight: 950, color: T.text.primary }}>
-                    {definition.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: T.text.secondary }}>
-                    {incentive.cardName}
-                    {isTaskChain
-                      ? ` · enroll by ${dateLabel(timeline?.enrollmentDeadlineAt)}`
-                      : ` · match ends ${incentive.matchEndsAt || "not set"}`}
-                  </div>
-                  <div style={{ fontSize: 11, fontWeight: 850, color: received ? T.status.green : T.status.purple }}>
-                    {received
-                      ? `${money(incentive.confirmedPayout?.valueUsd || 0)} received · user confirmed`
-                      : isTaskChain
-                        ? `Expected issuer credit — not realized: ${money(Number(reward.amount) || 0)}`
-                        : `${CARD_INCENTIVE_ESTIMATE_LABEL}: ${money(estimate?.estimatedMatchValueUsd || 0)}`}
-                  </div>
-                  {!received ? (
-                    <div style={{ fontSize: 10, color: T.text.dim }}>
-                      {isTaskChain
-                        ? "Checklist progress and the expected credit are not included in realized Value Proof."
-                        : `Based on ${money(estimate?.eligibleRewardValueUsd || 0)} of eligible post-cap rewards. Not included in realized Value Proof.`}
+            <div style={rewardsCompactListStyle}>
+              {browseable.map((definition) => {
+                const issuerLabel = definition.issuer || definition.matchedCardName || definition.cardName;
+                return (
+                  <div key={`${definition.id}:${definition.matchedCardId}`} data-rewards-list-row="catalog-incentive" style={rewardsCompactBrowseRowStyle}>
+                    <div style={rewardsCatalogRowHeaderStyle}>
+                      <div style={rewardsCatalogRowIdentityStyle}>
+                        <BrandMark
+                          identifier={issuerLabel}
+                          kind="institution"
+                          size="sm"
+                          fallback={issuerLabel}
+                          style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
+                            {definition.title}
+                          </div>
+                          <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
+                            {definition.matchedCardName || definition.cardName} · verified {definition.verifiedAt}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openTrack(definition)}
+                        aria-label={`Track ${definition.title} for ${definition.matchedCardName || definition.cardName}`}
+                        style={rewardsCompactTrackButtonStyle(T.status.purple, false)}
+                      >
+                        Track
+                      </button>
                     </div>
-                  ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {visibleTracked.length > 0 ? (
+          <div data-card-incentive-list data-rewards-list="card-incentives" style={rewardsCompactListStyle}>
+            {visibleTracked.map((incentive) => {
+              const definition = definitionForTracked(incentive, activeCreditCards);
+              if (!definition) return null;
+              const isTaskChain = definition.kind === "task_chain";
+              const reward = definition.reward as {
+                rate?: number;
+                capAmount?: number | null;
+                amount?: number;
+              };
+              const estimate =
+                !isTaskChain && incentive.accountOpenedAt && incentive.matchEndsAt
+                  ? estimateEarningsMatchFromCatalogMath({
+                      transactions: transactions as TransactionRecord[],
+                      cards: activeCreditCards,
+                      cardId: incentive.cardId,
+                      windowStart: incentive.accountOpenedAt,
+                      windowEnd: incentive.matchEndsAt,
+                      matchRate: reward.rate,
+                      capAmount: reward.capAmount,
+                      customValuations,
+                      activeOffers,
+                    })
+                  : null;
+              const timeline = isTaskChain ? taskChainTimeline(definition, incentive) : null;
+              const status =
+                isTaskChain && timeline
+                  ? getTaskChainStatus(timeline, incentive.status)
+                  : getEffectiveCardIncentiveStatus(incentive) || incentive.status;
+              const received = status === "received" && incentive.confirmedPayout;
+              const canConfirmHold = Boolean(
+                timeline?.enrolledAt &&
+                timeline.holdEndsAt &&
+                todayKey() >= timeline.holdEndsAt &&
+                !timeline.holdConfirmedAt
+              );
+              const tone = received
+                ? T.status.green
+                : status === "cancelled" || status === "missed"
+                  ? T.status.red
+                  : status === "action_required" || status === "awaiting_post"
+                    ? T.status.amber
+                    : T.status.purple;
+              const statusLabel = received
+                ? "Received"
+                : status === "action_required"
+                  ? "Action needed"
+                  : status === "awaiting_post"
+                    ? "Awaiting post"
+                    : status === "cancelled"
+                      ? "Cancelled"
+                      : status === "missed"
+                        ? "Missed"
+                        : status === "holding"
+                          ? "In progress"
+                          : "Tracking";
+              return (
+                <div
+                  key={incentive.id}
+                  data-card-incentive-row={status}
+                  data-card-incentive-kind={definition.kind}
+                  data-rewards-list-row="card-incentive"
+                  style={rewardsCompactRecordStyle}
+                >
+                  <div style={rewardsCatalogRowHeaderStyle}>
+                    <div style={rewardsCatalogRowIdentityStyle}>
+                      <BrandMark
+                        identifier={incentive.issuer || incentive.cardName}
+                        kind="institution"
+                        size="sm"
+                        fallback={incentive.issuer || incentive.cardName}
+                        style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
+                          {definition.title}
+                        </div>
+                        <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
+                          {incentive.cardName}
+                          {isTaskChain
+                            ? ` · enroll by ${dateLabel(timeline?.enrollmentDeadlineAt)}`
+                            : ` · match ends ${incentive.matchEndsAt || "not set"}`}
+                        </div>
+                      </div>
+                    </div>
+                    <span style={{ padding: "2px 6px", borderRadius: 999, border: `1px solid ${tone}24`, background: "transparent", color: tone, fontSize: 9, fontWeight: 900, whiteSpace: "nowrap" }}>
+                      {statusLabel}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "grid", gap: 3 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 850, color: tone, lineHeight: 1.25 }}>
+                      {received
+                        ? `${money(incentive.confirmedPayout?.valueUsd || 0)} received · user confirmed`
+                        : isTaskChain
+                          ? `Expected issuer credit — not realized: ${money(Number(reward.amount) || 0)}`
+                          : `${CARD_INCENTIVE_ESTIMATE_LABEL}: ${money(estimate?.estimatedMatchValueUsd || 0)}`}
+                    </div>
+                    {!received ? (
+                      <div style={{ ...rewardsCompactMetaStyle, whiteSpace: "normal", overflow: "visible", textOverflow: "clip" }}>
+                        {isTaskChain
+                          ? "Checklist progress and the expected credit are not included in realized Value Proof."
+                          : `Based on ${money(estimate?.eligibleRewardValueUsd || 0)} of eligible post-cap rewards. Not included in realized Value Proof.`}
+                      </div>
+                    ) : null}
+                  </div>
 
                   {isTaskChain && timeline ? (
                     <div
                       data-card-incentive-checklist
                       style={{
-                        marginTop: 4,
-                        padding: 10,
-                        borderRadius: 12,
-                        border: `1px solid ${T.border.subtle}`,
-                        background: T.bg.elevated,
+                        marginTop: 2,
+                        padding: "8px 0 0",
+                        borderTop: `1px solid ${T.border.subtle}`,
                         display: "grid",
-                        gap: 7,
+                        gap: 6,
                       }}
                     >
                       <div style={{ fontSize: 10.5, color: timeline.enrolledAt ? T.status.green : T.text.secondary }}>
@@ -643,54 +763,56 @@ export default function CardIncentivesPanel({
                       </div>
                     </div>
                   ) : null}
-                </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-start" }}>
-                  {status !== "received" && status !== "cancelled" ? (
-                    <>
-                      <button type="button" onClick={() => openEdit(incentive, definition)} style={smallButtonStyle(T.text.secondary)}>
-                        Edit
+
+                  <div data-rewards-record-footer="card-incentive" style={rewardsCompactRecordFooterStyle}>
+                    <div style={{ ...rewardsCompactMetaStyle, whiteSpace: "normal", overflow: "visible", textOverflow: "clip" }}>
+                      {isTaskChain ? "Issuer checklist · manual confirmation" : "Issuer match · eligible rewards only"}
+                    </div>
+                    <div style={{ ...rewardsCompactActionClusterStyle, flexWrap: "wrap" }}>
+                      {status !== "received" && status !== "cancelled" ? (
+                        <>
+                          <button type="button" onClick={() => openEdit(incentive, definition)} style={rewardsCompactInlineActionStyle(T.text.secondary)}>
+                            Edit
+                          </button>
+                          {isTaskChain && timeline && !timeline.enrolledAt ? (
+                            <button
+                              type="button"
+                              onClick={() => openTaskCompletion(incentive, definition, timeline.enrollmentTaskId)}
+                              style={rewardsCompactInlineActionStyle(T.status.purple)}
+                            >
+                              Mark auto-pay enrolled
+                            </button>
+                          ) : null}
+                          {isTaskChain && timeline?.holdTaskId && canConfirmHold ? (
+                            <button
+                              type="button"
+                              onClick={() => openTaskCompletion(incentive, definition, timeline.holdTaskId!)}
+                              style={rewardsCompactInlineActionStyle(T.status.purple)}
+                            >
+                              Confirm 90 days
+                            </button>
+                          ) : null}
+                          {!isTaskChain || timeline?.holdConfirmedAt ? (
+                            <button type="button" onClick={() => openConfirmation(incentive, definition)} style={rewardsCompactInlineActionStyle(T.status.green)}>
+                              Confirm posted
+                            </button>
+                          ) : null}
+                          <button type="button" onClick={() => void cancelTracking(incentive)} style={rewardsCompactInlineActionStyle(T.status.red)}>
+                            Cancel
+                          </button>
+                        </>
+                      ) : null}
+                      <button type="button" onClick={() => void archiveTracking(incentive)} style={rewardsCompactInlineActionStyle(T.text.dim)}>
+                        Archive
                       </button>
-                      {isTaskChain && timeline && !timeline.enrolledAt ? (
-                        <button
-                          type="button"
-                          onClick={() => openTaskCompletion(incentive, definition, timeline.enrollmentTaskId)}
-                          style={smallButtonStyle(T.status.purple)}
-                        >
-                          Mark auto-pay enrolled
-                        </button>
-                      ) : null}
-                      {isTaskChain && timeline?.holdTaskId && canConfirmHold ? (
-                        <button
-                          type="button"
-                          onClick={() => openTaskCompletion(incentive, definition, timeline.holdTaskId!)}
-                          style={smallButtonStyle(T.status.purple)}
-                        >
-                          Confirm 90 days
-                        </button>
-                      ) : null}
-                      {!isTaskChain || timeline?.holdConfirmedAt ? (
-                        <button type="button" onClick={() => openConfirmation(incentive, definition)} style={smallButtonStyle(T.status.green)}>
-                          Confirm posted
-                        </button>
-                      ) : null}
-                      <button type="button" onClick={() => void cancelTracking(incentive)} style={smallButtonStyle(T.status.red)}>
-                        Cancel
-                      </button>
-                    </>
-                  ) : null}
-                  <button type="button" onClick={() => void archiveTracking(incentive)} style={smallButtonStyle(T.text.dim)}>
-                    Archive
-                  </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div style={{ color: T.text.dim, fontSize: 11 }}>
-          No incentive programs are being tracked yet.
-        </div>
-      )}
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
 
       {editor ? (
         <RewardsEntrySheet
@@ -857,33 +979,3 @@ export default function CardIncentivesPanel({
     </section>
   );
 }
-
-function smallButtonStyle(color: string) {
-  return {
-    minHeight: 30,
-    padding: "0 10px",
-    borderRadius: 10,
-    border: `1px solid ${color}38`,
-    background: `${color}0d`,
-    color,
-    fontSize: 10.5,
-    fontWeight: 900,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    cursor: "pointer",
-    whiteSpace: "nowrap",
-  } as const;
-}
-
-const rowStyle = {
-  padding: 11,
-  borderRadius: 14,
-  border: `1px solid ${T.border.subtle}`,
-  background: T.bg.surface,
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr)",
-  alignItems: "stretch",
-  gap: 10,
-} as const;

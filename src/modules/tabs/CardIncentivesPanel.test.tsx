@@ -117,6 +117,45 @@ beforeEach(() => {
 });
 
 describe("CardIncentivesPanel", () => {
+  it("uses the shared Rewards section and compact row styling", async () => {
+    dbStore.set("cw-card-incentives", [{
+      id: "incentive:discover-it-cash-back-cashback-match:discover",
+      definitionId: "incentive:discover-it-cash-back-cashback-match",
+      kind: "earnings_match",
+      cardId: "discover",
+      cardName: "Discover it Cash Back",
+      issuer: "Discover",
+      status: "tracking",
+      createdAt: "2026-07-13T12:00:00.000Z",
+      updatedAt: "2026-07-13T12:00:00.000Z",
+      accountOpenedAt: "2026-07-13",
+      matchEndsAt: "2027-07-13",
+      eligibilityConfirmedAt: "2026-07-13T12:00:00.000Z",
+    }]);
+
+    await renderPanel();
+    await flush();
+
+    const panel = container?.querySelector<HTMLElement>('[data-rewards-open-section="card-incentives"]');
+    const header = container?.querySelector<HTMLElement>('[data-rewards-tracker-section-header="card-incentives"]');
+    const disclosure = container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="card-incentives"]');
+    const row = container?.querySelector<HTMLElement>('[data-rewards-list-row="card-incentive"]');
+    const footer = container?.querySelector<HTMLElement>('[data-rewards-record-footer="card-incentive"]');
+
+    expect(panel).toBeTruthy();
+    expect(panel?.style.background).toBe("transparent");
+    expect(header?.style.borderRadius).toBe("12px");
+    expect(disclosure?.getAttribute("aria-expanded")).toBe("true");
+    expect(row?.style.background).toBe("transparent");
+    expect(row?.style.borderRadius).toBe("0px");
+    expect(footer).toBeTruthy();
+
+    click(disclosure as HTMLButtonElement);
+    expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
+    expect(container?.querySelector<HTMLElement>("#card-incentives-content")?.hidden).toBe(true);
+    expect(window.localStorage.getItem("rewards-section-expanded:card-incentives")).toBe("false");
+  });
+
   it("drives add, validation, edit-cancel, posting confirmation, archive, and cancellation through the shared sheet", async () => {
     await renderPanel();
     await flush();
