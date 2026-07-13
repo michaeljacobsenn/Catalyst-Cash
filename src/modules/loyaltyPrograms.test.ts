@@ -57,7 +57,7 @@ describe("loyalty programs", () => {
         excludedTransactionCount: 2,
       },
     });
-    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(211.15);
+    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(154.5);
   });
 
   it("computes inactivity risk dates deterministically across month ends", () => {

@@ -48,13 +48,14 @@ const travelPortalBonus = (merchantTypes, portalPrograms, multiplier) => travelT
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
-// Practical-average defaults remain user-overridable in Best Card. The seven
-// largest transferable/hotel currencies follow TPG's current monthly values.
+// Deliberately conservative practical-average defaults avoid high-end,
+// aspirational redemption values (including TPG ceilings) and remain
+// user-overridable in Best Card.
 export let VALUATIONS = {
-  CHASE_UR: 2.05,
-  AMEX_MR: 2.0,
-  CAPITAL_ONE: 1.85,
-  CITI_TYP: 1.9,
+  CHASE_UR: 1.5,
+  AMEX_MR: 1.5,
+  CAPITAL_ONE: 1.45,
+  CITI_TYP: 1.5,
   BILT: 1.55,
   CASH: 1.0,
   // Airline & Hotel Currencies
@@ -86,7 +87,7 @@ export let VALUATIONS_METADATA = Object.fromEntries(
         ? "2026-07-13"
         : "2026-05-25",
       source: ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"].includes(currency)
-        ? "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+        ? "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
         : "Catalyst Cash practical-average defaults",
     },
   ])

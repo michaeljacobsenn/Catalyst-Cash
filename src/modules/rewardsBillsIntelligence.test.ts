@@ -175,7 +175,7 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.action).toBe("move");
     expect(recommendation.bestCard?.id).toBe("offer-card");
     expect(recommendation.activeOfferLabel).toContain("$10.00");
-    expect(recommendation.valueEstimate).toBe(7.7);
+    expect(recommendation.valueEstimate).toBe(8.5);
   });
 
   it("routes Amazon Prime Student to a Prime Visa rather than a generic catch-all card", () => {
@@ -355,6 +355,6 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.action).toBe("move");
     expect(recommendation.bestCard?.id).toBe("new-card");
     expect(recommendation.signupBonusLabel).toContain("$100 remaining");
-    expect(recommendation.valueEstimate).toBe(18.85);
+    expect(recommendation.valueEstimate).toBe(19.25);
   });
 });

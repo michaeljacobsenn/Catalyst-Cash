@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-13.6",
-  "generatedAt": "2026-07-13T16:16:49.000Z",
-  "reviewedAt": "2026-07-13T16:16:49.000Z",
+  "version": "2026-07-13.7",
+  "generatedAt": "2026-07-13T18:12:24.000Z",
+  "reviewedAt": "2026-07-13T18:12:24.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -7936,10 +7936,10 @@
     }
   ],
   "VALUATIONS": {
-    "CHASE_UR": 2.05,
-    "AMEX_MR": 2,
-    "CAPITAL_ONE": 1.85,
-    "CITI_TYP": 1.9,
+    "CHASE_UR": 1.5,
+    "AMEX_MR": 1.5,
+    "CAPITAL_ONE": 1.45,
+    "CITI_TYP": 1.5,
     "BILT": 1.55,
     "CASH": 1,
     "DELTA_SKYMILES": 1.1,
@@ -7963,19 +7963,19 @@
   "VALUATIONS_METADATA": {
     "CHASE_UR": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "AMEX_MR": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "CAPITAL_ONE": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "CITI_TYP": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "BILT": {
       "reviewedAt": "2026-05-25",
@@ -8003,15 +8003,15 @@
     },
     "HILTON_HONORS": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "MARRIOTT_BONVOY": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "HYATT_POINTS": {
       "reviewedAt": "2026-07-13",
-      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
+      "source": "Catalyst Cash conservative practical-average default; TPG July 2026 valuations are an aspirational upper-bound reference, not the target: https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "IHG_POINTS": {
       "reviewedAt": "2026-05-25",
