@@ -67,11 +67,35 @@ export default function IssuerBoostTierPicker({ issuer = null, cardName = "", in
         const program = PROGRAMS[issuerKey];
         const selected = issuerBoosts[issuerKey];
         return (
-          <section key={issuerKey} style={{ padding: compact ? "11px 10px" : "14px", borderRadius: T.radius.lg, border: `1px solid ${selected ? `${T.accent.primary}48` : T.border.subtle}`, background: selected ? `${T.accent.primary}08` : T.bg.elevated }}>
-            <div style={{ fontSize: compact ? 11.5 : 13, fontWeight: 850, color: T.text.primary }}>{program.title}</div>
-            <div style={{ marginTop: 4, fontSize: compact ? 9.5 : 10.5, lineHeight: 1.45, color: T.text.secondary }}>{program.description}</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-              <TierButton active={!selected} label="Off" detail="Default" onClick={() => selectTier(issuerKey, null)} />
+          <section
+            key={issuerKey}
+            style={{
+              padding: compact ? "11px 0 0" : "14px 0 0",
+              borderRadius: 0,
+              border: "none",
+              borderTop: `1px solid ${selected ? `${T.accent.primary}48` : T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+              background: "transparent",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ padding: compact ? "0 10px" : "0 12px" }}>
+              <div style={{ fontSize: compact ? 11.5 : 13, fontWeight: 850, color: T.text.primary }}>{program.title}</div>
+              <div style={{ marginTop: 4, fontSize: compact ? 9.5 : 10.5, lineHeight: 1.45, color: T.text.secondary }}>{program.description}</div>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={`${program.title} relationship tier`}
+              style={{
+                display: "grid",
+                gridTemplateColumns: compact ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))",
+                gap: 1,
+                marginTop: 11,
+                background: T.border.subtle,
+                borderTop: `1px solid ${T.border.subtle}`,
+              }}
+            >
+              <TierButton active={!selected} label="Off" detail="Default rate" onClick={() => selectTier(issuerKey, null)} />
               {program.options.map((option) => (
                 <TierButton
                   key={option.tier}
@@ -91,9 +115,31 @@ export default function IssuerBoostTierPicker({ issuer = null, cardName = "", in
 
 function TierButton({ active, label, detail, onClick }: { active: boolean; label: string; detail: string; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={active} aria-label={`${label}, ${detail}`} onClick={onClick} style={{ minHeight: 38, padding: "6px 9px", borderRadius: T.radius.md, border: `1px solid ${active ? T.accent.primary : T.border.default}`, background: active ? T.accent.primaryDim : T.bg.surface, color: active ? T.accent.primary : T.text.secondary, cursor: "pointer", textAlign: "left" }}>
-      <span style={{ display: "block", fontSize: 10.5, fontWeight: 850 }}>{label}</span>
-      <span style={{ display: "block", marginTop: 1, fontSize: 8.5, fontFamily: T.font.mono, opacity: 0.82 }}>{detail}</span>
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      aria-pressed={active}
+      aria-label={`${label}, ${detail}`}
+      onClick={onClick}
+      style={{
+        width: "100%",
+        minWidth: 0,
+        minHeight: 52,
+        padding: "9px 12px",
+        borderRadius: 0,
+        border: "none",
+        boxShadow: active ? `inset 3px 0 0 ${T.accent.primary}` : "none",
+        background: active ? T.accent.primaryDim : T.bg.elevated,
+        color: active ? T.accent.primary : T.text.secondary,
+        cursor: "pointer",
+        textAlign: "left",
+      }}
+    >
+      <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "baseline", gap: 8, width: "100%", minWidth: 0 }}>
+        <span style={{ minWidth: 0, fontSize: 10.5, fontWeight: 850, lineHeight: 1.25 }}>{label}</span>
+        <span style={{ fontSize: 8.5, fontFamily: T.font.mono, lineHeight: 1.25, opacity: 0.86, whiteSpace: "nowrap" }}>{detail}</span>
+      </span>
     </button>
   );
 }

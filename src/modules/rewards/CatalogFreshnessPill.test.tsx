@@ -77,6 +77,9 @@ describe("CatalogFreshnessPill", () => {
     expect(container?.textContent).toContain("Rates verified 06-11-2026");
 
     const button = container?.querySelector("button") as HTMLButtonElement | null;
+    expect(button?.style.borderRadius).toBe("0px");
+    expect(button?.style.background).toBe("transparent");
+    expect(button?.style.borderTopStyle).toBe("none");
     await act(async () => {
       button?.click();
     });

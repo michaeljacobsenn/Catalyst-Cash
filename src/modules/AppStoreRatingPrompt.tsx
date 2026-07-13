@@ -213,10 +213,10 @@ const actionStackStyle: CSSProperties = {
 
 const primaryButtonStyle: CSSProperties = {
   minHeight: 48,
-  border: 0,
+  border: `1px solid ${T.accent.primarySoft}`,
   borderRadius: 16,
-  background: T.accent.gradient,
-  color: "#FFFFFF",
+  background: T.accent.primaryDeep,
+  color: T.accent.onPrimary,
   fontWeight: 850,
   fontSize: 14,
   display: "inline-flex",
@@ -224,7 +224,7 @@ const primaryButtonStyle: CSSProperties = {
   justifyContent: "center",
   gap: 8,
   cursor: "pointer",
-  boxShadow: "0 16px 36px rgba(67, 241, 154, 0.16)",
+  boxShadow: T.shadow.card,
 };
 
 const secondaryButtonStyle: CSSProperties = {

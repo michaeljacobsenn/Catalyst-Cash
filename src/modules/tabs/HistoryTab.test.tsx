@@ -114,23 +114,18 @@ function fakeAudits(count: number): AuditRecord[] {
   return Array.from({ length: count }, (_, index) => fakeAudit(index));
 }
 
-function renderHistoryTab(proEnabled = false) {
+function renderHistoryTab(proEnabled = false, onBack?: () => void) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root?.render(<HistoryTab toast={{ error: mocks.toastError }} proEnabled={proEnabled} />);
+    root?.render(<HistoryTab toast={{ error: mocks.toastError }} proEnabled={proEnabled} onBack={onBack} />);
   });
 }
 
 function buttonsNamed(label: string): HTMLButtonElement[] {
   return Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
     .filter((button) => button.textContent?.trim() === label);
-}
-
-function elementsNamed(label: string): HTMLElement[] {
-  return Array.from(container?.querySelectorAll<HTMLElement>("button, div, span") || [])
-    .filter((element) => element.textContent?.trim() === label);
 }
 
 async function clickElement(element: HTMLElement | undefined) {
@@ -250,15 +245,42 @@ describe("HistoryTab tier visibility limits", () => {
     mocks.history = audits;
     renderHistoryTab(false);
 
-    await clickElement(buttonsNamed("CSV")[0]);
-    await clickElement(buttonsNamed("JSON")[0]);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export audit archive"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export all as CSV"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export audit archive"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export all as JSON"]') || undefined);
     await clickElement(buttonsNamed("Select")[0]);
-    await clickElement(elementsNamed("Select All")[0]);
-    await clickElement(buttonsNamed("Export 4")[0]);
+    await clickElement(container?.querySelector<HTMLInputElement>('input[aria-label="Select All"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export 4 selected audits"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export selected as JSON"]') || undefined);
 
     expect(mocks.exportAuditCSV).toHaveBeenCalledWith(newestVisible);
     expect(mocks.exportAllAudits).toHaveBeenCalledWith(newestVisible);
     expect(mocks.exportSelectedAudits).toHaveBeenCalledWith(newestVisible);
+  });
+
+  it("selects individual audits with functional checkboxes", async () => {
+    mocks.history = fakeAudits(3);
+    renderHistoryTab(true);
+
+    await clickElement(buttonsNamed("Select")[0]);
+    const checkbox = container?.querySelector<HTMLInputElement>('input[aria-label^="Select audit"]');
+    expect(checkbox?.checked).toBe(false);
+
+    await clickElement(checkbox || undefined);
+
+    expect(checkbox?.checked).toBe(true);
+    expect(buttonsNamed("Export 1")).toHaveLength(1);
+  });
+
+  it("returns through the overlay-provided back action", async () => {
+    const onBack = vi.fn();
+    renderHistoryTab(false, onBack);
+
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Back"]') || undefined);
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(mocks.navTo).not.toHaveBeenCalled();
   });
 
   it("Pro sees and exports the full stored archive up to retention", async () => {
@@ -270,8 +292,10 @@ describe("HistoryTab tier visibility limits", () => {
     expect(getTierVisibleAuditHistory(audits, true)).toEqual(newestFirst);
     expect(buttonsNamed("Delete")).toHaveLength(15);
 
-    await clickElement(buttonsNamed("CSV")[0]);
-    await clickElement(buttonsNamed("JSON")[0]);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export audit archive"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export all as CSV"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export audit archive"]') || undefined);
+    await clickElement(container?.querySelector<HTMLButtonElement>('button[aria-label="Export all as JSON"]') || undefined);
 
     expect(mocks.exportAuditCSV).toHaveBeenCalledWith(newestFirst);
     expect(mocks.exportAllAudits).toHaveBeenCalledWith(newestFirst);
@@ -282,7 +306,7 @@ describe("HistoryTab tier visibility limits", () => {
     mocks.history = audits;
     renderHistoryTab(true);
 
-    await clickElement(buttonsNamed("Export")[0]);
+    await clickElement(buttonsNamed("Export")[1]);
     expect(container?.textContent).toContain(`Export sheet ${audits[1].date}`);
 
     await clickElement(buttonsNamed("Close export")[0]);

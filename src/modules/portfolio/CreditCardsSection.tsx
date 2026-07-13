@@ -10,7 +10,7 @@
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
-  import { Check,CheckCircle2,ChevronDown,CreditCard,Edit3 } from "../icons";
+  import { ArrowLeft,ArrowRight,Check,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getShortCardLabel } from "../cards.js";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
@@ -18,12 +18,26 @@
   import RewardCategoryPreferenceEditor, { IssuerBoostTierPicker } from "../rewards/RewardCategoryPreferenceEditor.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import { getVaultSyncTone } from "./plaidStatus.js";
-  import UiGlyph from "../UiGlyph.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
   import { SECTION_TONES } from "../sectionFrame.js";
   import { getVisibleCardBalance } from "./cardBalances.js";
   import { formatPortfolioMoney } from "./display.js";
   import CardArtThumbnail from "./CardArtThumbnail.js";
+  import ManualEntryDialog from "./ManualEntryDialog.js";
+  import {
+    ManagedValueNotice,
+    ManualAffixField,
+    ManualEntrySection,
+    ManualEntrySteps,
+    ManualEntrySurface,
+    ManualField,
+    ManualFieldGrid,
+    manualEntryInputStyle,
+    manualEntryDialogSurfaceStyle,
+    manualEntryMonoInputStyle,
+    manualEntryPrimaryActionStyle,
+    manualEntrySecondaryActionStyle,
+  } from "./manualEntry.js";
   import type { PortfolioCollapsedSections } from "./types.js";
   import { CategoryRow } from "./CategoryRow.js";
   import {
@@ -84,24 +98,10 @@ interface PlaidConnectionLike {
     id?: string;
     _needsReconnect?: boolean;
 }
-const compactInputStyle = {
-    width: "100%",
-    minHeight: 42,
-    padding: "10px 12px",
-    borderRadius: T.radius.md,
-    border: `1px solid ${T.border.default}`,
-    background: T.bg.elevated,
-    color: T.text.primary,
-    fontSize: 13,
-    outline: "none",
-    boxSizing: "border-box" as const,
-    boxShadow: "none",
-};
+const compactInputStyle = manualEntryInputStyle;
 
 const compactMonoInputStyle = {
-    ...compactInputStyle,
-    fontFamily: T.font.mono,
-    fontWeight: 600,
+    ...manualEntryMonoInputStyle,
 };
 
 function getCardLastFour(card: Pick<CardRecord, "last4" | "mask" | "notes">) {
@@ -114,9 +114,9 @@ function getCardLastFour(card: Pick<CardRecord, "last4" | "mask" | "notes">) {
 
 const compactMiniInputStyle = {
     ...compactInputStyle,
-    minHeight: 36,
-    padding: "8px 10px",
-    fontSize: 12,
+    minHeight: 44,
+    padding: "10px 12px",
+    fontSize: 16,
 };
 
 const optionalNumber = (value: string) => {
@@ -454,10 +454,10 @@ export default function CreditCardsSection({
                 alignItems: "center",
                 gap: 8,
                 cursor: "pointer",
-                padding: "9px 10px",
+                padding: "9px 0",
                 borderRadius: T.radius.md,
-                border: `1px solid ${checked ? `${T.status.red}55` : T.border.subtle}`,
-                background: checked ? `${T.status.red}12` : T.bg.elevated,
+                border: "none",
+                background: checked ? `${T.status.red}12` : "transparent",
                 transition: "background-color .2s, border-color .2s",
             }}
         >
@@ -536,7 +536,10 @@ export default function CreditCardsSection({
                                     <button
                                         type="button"
                                         onClick={() => setCollapsedIssuerGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))}
-                                        style={vaultInstitutionBannerStyle(groupAccent, { expanded: !groupCollapsed })}
+                                        style={{
+                                            ...vaultInstitutionBannerStyle(groupAccent, { expanded: !groupCollapsed }),
+                                            gridTemplateColumns: "44px minmax(0, 1fr) auto",
+                                        }}
                                     >
                                         <BrandMark
                                             identifier={group.issuer}
@@ -796,6 +799,7 @@ export default function CreditCardsSection({
 	                                        value={cardValue}
                                         style={{
                                             ...vaultLeafRowStyle(groupIndex === group.cards.length - 1),
+                                            paddingLeft: 14,
                                             transition: "opacity 0.2s",
                                         }}
                                         gridStyle={{
@@ -818,196 +822,234 @@ export default function CreditCardsSection({
                                     }}
                                 >
                                     <div
-                                        style={vaultLeafEditorStyle()}
+                                        style={{
+                                            ...vaultLeafEditorStyle(),
+                                            padding: "14px clamp(8px, 2.6vw, 14px) 20px",
+                                        }}
                                     >
-                                    {(
-                                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                            {(() => {
-                                                const tabs = [
-                                                    { label: "Card", filled: !!(editForm.institution || editForm.name || editForm.limit || editForm.balance) },
-                                                    { label: "Rates", filled: !!(editForm.annualFee || editForm.apr) },
-                                                    { label: "Billing", filled: !!(editForm.paymentDueDay || editForm.statementCloseDay || editForm.minPayment) },
-                                                ];
-                                                return (
-                                                    <div style={{ display: "flex", borderRadius: T.radius.md, background: T.bg.elevated, border: `1px solid ${T.border.default}`, padding: 2, position: "relative" }}>
-                                                        <div style={{ position: "absolute", top: 2, left: `calc(${editStep * 33.33}% + 2px)`, width: "calc(33.33% - 4px)", height: "calc(100% - 4px)", borderRadius: T.radius.sm, background: T.accent.primaryDim, transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)", zIndex: 0 }} />
-                                                        {tabs.map((tab, idx) => (
-                                                            <button type="button" key={idx} onClick={() => { haptic.selection(); setEditStep(idx); }} style={{ flex: 1, padding: "7px 0", border: "none", background: "transparent", color: editStep === idx ? T.accent.primary : T.text.dim, fontSize: 10, fontWeight: editStep === idx ? 800 : 600, cursor: "pointer", fontFamily: T.font.mono, position: "relative", zIndex: 1, transition: "color 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
-                                                                {tab.filled && editStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-                                                                {tab.label}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                );
-                                            })()}
+                                    <ManualEntryDialog
+                                        open
+                                        onClose={() => setEditingCard(null)}
+                                        eyebrow="Card workspace"
+                                        title={`Edit ${getCardDisplayName(card)}`}
+                                        description={card._plaidAccountId
+                                            ? "We keep linked balances current. You control the name, rewards, fees, and billing details."
+                                            : "Use the details you know today. Better inputs make payoff and rewards guidance more useful."}
+                                        accent={T.accent.primary}
+                                    >
+                                    <ManualEntrySurface style={{ ...manualEntryDialogSurfaceStyle, gap: 20 }}>
+                                        <ManualEntrySteps
+                                            steps={[
+                                                { label: "Card", filled: !!(editForm.institution || editForm.name || editForm.limit || editForm.balance) },
+                                                { label: "Rewards", filled: !!(editForm.annualFee || editForm.apr || Object.keys(editForm.rewardRateOverrides).length) },
+                                                { label: "Billing", filled: !!(editForm.paymentDueDay || editForm.statementCloseDay || editForm.minPayment) },
+                                            ]}
+                                            currentStep={editStep}
+                                            accent={T.accent.primary}
+                                            ariaLabel="Edit card steps"
+                                            variant="line"
+                                            onStepChange={(next) => {
+                                                haptic.selection();
+                                                setEditStep(next);
+                                            }}
+                                        />
 
-                                            {editStep === 0 && (
-                                                <>
-                                                    <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, fontWeight: 700, letterSpacing: 0.5 }}>CARD DETAILS</span>
-                                                    {(() => {
-                                                        const hasLivePlaidSync = !!card._plaidAccountId && !card._plaidManualFallback && !needsReconnect && card._plaidBalance != null;
-                                                        if (hasLivePlaidSync) {
+                                        {editStep === 0 && (
+                                            <>
+                                                <ManualEntrySection
+                                                    label="The essentials"
+                                                    description="These details identify the card and power utilization guidance."
+                                                    variant="plain"
+                                                    style={{ gap: 10 }}
+                                                >
+                                                    <div style={{ display: "grid", gap: 18, padding: "8px 0 0" }}>
+                                                        {(() => {
+                                                            const hasLivePlaidSync = !!card._plaidAccountId && !card._plaidManualFallback && !needsReconnect && card._plaidBalance != null;
+                                                            if (hasLivePlaidSync) {
+                                                                return (
+                                                                    <ManagedValueNotice>
+                                                                        Current balance is securely managed by your linked account and refreshes with Plaid.
+                                                                    </ManagedValueNotice>
+                                                                );
+                                                            }
                                                             return (
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: T.radius.md, border: `1px solid ${T.border.subtle}`, background: T.bg.elevated }}>
-                                                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: T.text.dim }}>
-                                                                        <UiGlyph glyph="⚡" size={11} color={T.accent.primary} />
-                                                                        Plaid-managed balance
-                                                                    </span>
-                                                                </div>
+                                                                <ManualField label="Current balance" hint="What you owe now">
+                                                                    <ManualAffixField prefix="$">
+                                                                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.balance} onChange={e => setEditForm(p => ({ ...p, balance: e.target.value }))} placeholder="0.00" aria-label="Current card balance" style={{ ...compactMonoInputStyle, paddingLeft: 32 }} />
+                                                                    </ManualAffixField>
+                                                                </ManualField>
                                                             );
-                                                        }
-                                                        return (
-                                                            <div style={{ position: "relative" }}>
-                                                                <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 14, fontWeight: 600 }}>$</span>
-                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.balance} onChange={e => setEditForm(p => ({ ...p, balance: e.target.value }))} placeholder="Current Balance" aria-label="Current card balance" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
-                                                            </div>
-                                                        );
-                                                    })()}
-                                                    <div style={{ display: "flex", gap: 8 }}>
-                                                        <SearchableSelect value={editForm.institution} onChange={v => setEditForm(p => ({
-                                                            ...p,
-                                                            institution: v,
-                                                            selectedBonusCategories: [],
-                                                            activeRotatingCategories: [],
-                                                            activeHighestSpendCategories: [],
-                                                            rewardRateOverrides: {},
-                                                        }))} placeholder="Issuer" options={INSTITUTIONS.map(i => ({ value: i, label: i }))} />
-                                                        <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({
-                                                            ...p,
-                                                            name: v,
-                                                            selectedBonusCategories: [],
-                                                            activeRotatingCategories: [],
-                                                            activeHighestSpendCategories: [],
-                                                            rewardRateOverrides: {},
-                                                        }))} placeholder="Select Card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
-                                                            const list = getIssuerCards(editForm.institution, cardCatalog);
-                                                            const pinned = getPinnedForIssuer(editForm.institution, cardCatalog);
-                                                            const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
-                                                            const stripInst = n => n.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || n;
-                                                            const pinnedItems = list.filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued");
-                                                            const restActive = list.filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued").sort((a, b) => a.name.localeCompare(b.name));
-                                                            return [...pinnedItems.map(c => ({ value: c.name, label: stripInst(c.name), group: "Popular" })), ...restActive.map(c => ({ value: c.name, label: stripInst(c.name), group: "All Cards" }))];
-                                                        })()} />
+                                                        })()}
+                                                        <ManualFieldGrid>
+                                                            <ManualField label="Issuer">
+                                                                <SearchableSelect value={editForm.institution} onChange={v => setEditForm(p => ({
+                                                                    ...p,
+                                                                    institution: v,
+                                                                    selectedBonusCategories: [],
+                                                                    activeRotatingCategories: [],
+                                                                    activeHighestSpendCategories: [],
+                                                                    rewardRateOverrides: {},
+                                                                }))} placeholder="Choose issuer" options={INSTITUTIONS.map(i => ({ value: i, label: i }))} />
+                                                            </ManualField>
+                                                            <ManualField label="Card product">
+                                                                <SearchableSelect value={editForm.name} onChange={v => setEditForm(p => ({
+                                                                    ...p,
+                                                                    name: v,
+                                                                    selectedBonusCategories: [],
+                                                                    activeRotatingCategories: [],
+                                                                    activeHighestSpendCategories: [],
+                                                                    rewardRateOverrides: {},
+                                                                }))} placeholder="Choose card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
+                                                                    const list = getIssuerCards(editForm.institution, cardCatalog);
+                                                                    const pinned = getPinnedForIssuer(editForm.institution, cardCatalog);
+                                                                    const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
+                                                                    const stripInst = n => n.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || n;
+                                                                    const pinnedItems = list.filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued");
+                                                                    const restActive = list.filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued").sort((a, b) => a.name.localeCompare(b.name));
+                                                                    return [...pinnedItems.map(c => ({ value: c.name, label: stripInst(c.name), group: "Popular" })), ...restActive.map(c => ({ value: c.name, label: stripInst(c.name), group: "All Cards" }))];
+                                                                })()} />
+                                                            </ManualField>
+                                                        </ManualFieldGrid>
+                                                        <ManualFieldGrid>
+                                                            <ManualField label="Credit limit" hint="Optional">
+                                                                <ManualAffixField prefix="$">
+                                                                    <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.limit} onChange={e => setEditForm(p => ({ ...p, limit: e.target.value }))} placeholder="5,000" aria-label="Credit limit" style={{ ...compactMonoInputStyle, paddingLeft: 32 }} />
+                                                                </ManualAffixField>
+                                                            </ManualField>
+                                                            <ManualField label="Nickname" hint="Make it recognizable">
+                                                                <input value={editForm.nickname} onChange={e => setEditForm(p => ({ ...p, nickname: e.target.value }))} placeholder="Travel card" aria-label="Card nickname" style={compactInputStyle} />
+                                                            </ManualField>
+                                                        </ManualFieldGrid>
+                                                        <ManualField label="Owned since" hint={card.ownedSinceEstimated && editForm.ownedSince ? "Estimated from Plaid" : "Helps historical rewards stay honest"}>
+                                                            <input type="date" value={editForm.ownedSince} onChange={e => setEditForm(p => ({ ...p, ownedSince: e.target.value }))} aria-label="Owned since" style={compactInputStyle} />
+                                                        </ManualField>
                                                     </div>
-                                                    <div style={{ display: "flex", gap: 8 }}>
-                                                        <div style={{ flex: 1, position: "relative" }}>
-                                                            <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 14, fontWeight: 600 }}>$</span>
-                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.limit} onChange={e => setEditForm(p => ({ ...p, limit: e.target.value }))} placeholder="Limit" aria-label="Credit limit" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
-                                                        </div>
-                                                        <div style={{ flex: 1 }}>
-                                                            <input value={editForm.nickname} onChange={e => setEditForm(p => ({ ...p, nickname: e.target.value }))} placeholder="Nickname" aria-label="Card nickname" style={compactInputStyle} />
-                                                        </div>
-                                                    </div>
-                                                    <input type="date" value={editForm.ownedSince} onChange={e => setEditForm(p => ({ ...p, ownedSince: e.target.value }))} aria-label="Owned since" style={compactInputStyle} />
-                                                    {card.ownedSinceEstimated && editForm.ownedSince && <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 600 }}>Estimate</span>}
-                                                    {card._plaidAccountId && <span style={{ color: T.text.dim, fontSize: 11, fontWeight: 600 }}>Plaid</span>}
-                                                    <CancelledCardCheckbox
-                                                        checked={editForm.isCancelled}
-                                                        linkedByPlaid={!!card._plaidAccountId}
-                                                        onChange={() => setEditForm(p => ({ ...p, isCancelled: !p.isCancelled }))}
-                                                    />
-                                                    <RewardCategoryPreferenceEditor
-                                                        cardName={editForm.name}
-                                                        linkedByPlaid={!!card._plaidAccountId}
-                                                        compact
-                                                        value={{
-                                                            selectedBonusCategories: editForm.selectedBonusCategories,
-                                                            activeRotatingCategories: editForm.activeRotatingCategories,
-                                                            activeHighestSpendCategories: editForm.activeHighestSpendCategories,
-                                                        }}
-                                                        onChange={(next) => setEditForm(p => ({
-                                                            ...p,
-                                                            selectedBonusCategories: next.selectedBonusCategories || [],
-                                                            activeRotatingCategories: next.activeRotatingCategories || [],
-                                                            activeHighestSpendCategories: next.activeHighestSpendCategories || [],
-                                                        }))}
-                                                    />
-                                                    <IssuerBoostTierPicker cardName={editForm.name} institution={editForm.institution} compact />
-                                                    <Suspense fallback={null}>
-                                                        <RewardRateOverrideEditor
-                                                            cardName={editForm.name}
-                                                            compact
-                                                            value={editForm.rewardRateOverrides}
-                                                            onChange={(rewardRateOverrides) => setEditForm(p => ({ ...p, rewardRateOverrides }))}
+                                                </ManualEntrySection>
+
+                                                <ManualEntrySection label="Card status" description="Cancelled cards stay in your history but disappear from active card picks." variant="plain" style={{ gap: 10, paddingTop: 18, borderTop: `1px solid ${T.border.subtle}` }}>
+                                                    <div style={{ padding: "6px 0 0" }}>
+                                                        <CancelledCardCheckbox
+                                                            checked={editForm.isCancelled}
+                                                            linkedByPlaid={!!card._plaidAccountId}
+                                                            onChange={() => setEditForm(p => ({ ...p, isCancelled: !p.isCancelled }))}
                                                         />
-                                                    </Suspense>
-                                                </>
-                                            )}
-
-                                            {editStep === 1 && (
-                                                <>
-                                                    <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, fontWeight: 700, letterSpacing: 0.5 }}>FEES & INTEREST</span>
-                                                    <div style={{ display: "flex", gap: 8 }}>
-                                                        <div style={{ flex: 0.5, position: "relative" }}>
-                                                            <span style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 13, fontWeight: 600 }}>$</span>
-                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.annualFee} onChange={e => setEditForm(p => ({ ...p, annualFee: e.target.value }))} placeholder="Annual Fee" aria-label="Annual fee" style={{ ...compactMonoInputStyle, paddingLeft: 28 }} />
-                                                        </div>
-                                                        <div style={{ flex: 0.5, position: "relative" }}>
-                                                            <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>AF DUE</span>
-                                                            <DatePickerField compact value={editForm.annualFeeDue} onChange={(annualFeeDue) => setEditForm(p => ({ ...p, annualFeeDue }))} placeholder="Select date" ariaLabel="Annual fee due date" title="Select annual fee due date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%", textAlign: "center", justifyContent: "center" }} />
-                                                        </div>
                                                     </div>
-                                                    <div style={{ marginTop: -4, paddingLeft: 4 }}>
+                                                </ManualEntrySection>
+                                            </>
+                                        )}
+
+                                        {editStep === 1 && (
+                                            <>
+                                                <ManualEntrySection label="Fees & interest" description="Optional details that improve true-cost and payoff guidance." variant="plain" style={{ gap: 10 }}>
+                                                    <div style={{ display: "grid", gap: 18, padding: "8px 0 0" }}>
+                                                        <ManualFieldGrid>
+                                                            <ManualField label="Annual fee">
+                                                                <ManualAffixField prefix="$">
+                                                                    <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.annualFee} onChange={e => setEditForm(p => ({ ...p, annualFee: e.target.value }))} placeholder="0" aria-label="Annual fee" style={{ ...compactMonoInputStyle, paddingLeft: 32 }} />
+                                                                </ManualAffixField>
+                                                            </ManualField>
+                                                            <ManualField label="Fee due date">
+                                                                <DatePickerField compact value={editForm.annualFeeDue} onChange={(annualFeeDue) => setEditForm(p => ({ ...p, annualFeeDue }))} placeholder="Select date" ariaLabel="Annual fee due date" title="Select annual fee due date" style={{ ...compactInputStyle, minHeight: 48 }} />
+                                                            </ManualField>
+                                                        </ManualFieldGrid>
                                                         <WaivedCheckbox checked={editForm.annualFeeWaived} onChange={() => setEditForm(p => ({ ...p, annualFeeWaived: !p.annualFeeWaived }))} />
-                                                    </div>
-                                                    <div style={{ display: "flex", gap: 8 }}>
-                                                        <div style={{ flex: 1, position: "relative" }}>
-                                                            <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 12 }}>%</span>
-                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.apr} onChange={e => setEditForm(p => ({ ...p, apr: e.target.value }))} placeholder="Standard APR (%)" aria-label="Standard APR percentage" style={{ ...compactMonoInputStyle, padding: "10px 24px 10px 10px" }} />
-                                                        </div>
-                                                    </div>
-                                                    <div style={{ marginTop: -4, paddingLeft: 4 }}>
+                                                        <ManualField label="Standard APR" hint="Purchase APR">
+                                                            <ManualAffixField suffix="%">
+                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.apr} onChange={e => setEditForm(p => ({ ...p, apr: e.target.value }))} placeholder="24.99" aria-label="Standard APR percentage" style={{ ...compactMonoInputStyle, paddingRight: 34 }} />
+                                                            </ManualAffixField>
+                                                        </ManualField>
                                                         <PromoCheckbox checked={editForm.hasPromoApr} onChange={() => setEditForm(p => ({ ...p, hasPromoApr: !p.hasPromoApr }))} />
+                                                        {editForm.hasPromoApr && (
+                                                            <ManualFieldGrid>
+                                                                <ManualField label="Promo APR">
+                                                                    <ManualAffixField suffix="%">
+                                                                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.promoAprAmount} onChange={e => setEditForm(p => ({ ...p, promoAprAmount: e.target.value }))} placeholder="0" aria-label="Promo APR percentage" style={{ ...compactMonoInputStyle, paddingRight: 34 }} />
+                                                                    </ManualAffixField>
+                                                                </ManualField>
+                                                                <ManualField label="Promo expires">
+                                                                    <DatePickerField compact value={editForm.promoAprExp} onChange={(promoAprExp) => setEditForm(p => ({ ...p, promoAprExp }))} placeholder="Select date" ariaLabel="Promo APR expiration date" title="Select promo APR expiration date" style={{ ...compactInputStyle, minHeight: 48 }} />
+                                                                </ManualField>
+                                                            </ManualFieldGrid>
+                                                        )}
                                                     </div>
-                                                    {editForm.hasPromoApr && (
-                                                        <div style={{ display: "flex", gap: 8, marginTop: -4 }}>
-                                                            <div style={{ flex: 0.5, position: "relative" }}>
-                                                                <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", color: T.text.dim, fontFamily: T.font.mono, fontSize: 12 }}>%</span>
-                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.promoAprAmount} onChange={e => setEditForm(p => ({ ...p, promoAprAmount: e.target.value }))} placeholder="Promo APR" aria-label="Promo APR percentage" style={{ ...compactMonoInputStyle, padding: "10px 24px 10px 10px" }} />
-                                                            </div>
-                                                            <div style={{ flex: 0.5, position: "relative" }}>
-                                                                <span style={{ position: "absolute", left: 10, top: "8px", color: T.text.dim, fontSize: 11, fontWeight: 700, pointerEvents: "none" }}>PROMO EXP</span>
-                                                                <DatePickerField compact value={editForm.promoAprExp} onChange={(promoAprExp) => setEditForm(p => ({ ...p, promoAprExp }))} placeholder="Select date" ariaLabel="Promo APR expiration date" title="Select promo APR expiration date" style={{ ...compactInputStyle, padding: "20px 10px 6px 10px", height: "100%", textAlign: "center", justifyContent: "center" }} />
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                </>
-                                            )}
+                                                </ManualEntrySection>
 
-                                            {editStep === 2 && (
-                                                <>
-                                                    <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, fontWeight: 700, letterSpacing: 0.5 }}>BILLING & NOTES</span>
-                                                    <div style={{ display: "flex", gap: 6 }}>
-                                                        <div style={{ flex: 1 }}>
-                                                            <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, display: "block", marginBottom: 2 }}>STMT CLOSES</span>
-                                                            <input type="text" inputMode="numeric" pattern="[0-9]*" min="1" max="31" enterKeyHint="done" value={editForm.statementCloseDay} onChange={e => setEditForm(p => ({ ...p, statementCloseDay: e.target.value.replace(/[^0-9]/g, "") }))} placeholder="Day" aria-label="Statement close day" style={compactMiniInputStyle} />
-                                                        </div>
-                                                        <div style={{ flex: 1 }}>
-                                                            <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, display: "block", marginBottom: 2 }}>PMT DUE</span>
-                                                            <input type="text" inputMode="numeric" pattern="[0-9]*" min="1" max="31" enterKeyHint="done" value={editForm.paymentDueDay} onChange={e => setEditForm(p => ({ ...p, paymentDueDay: e.target.value.replace(/[^0-9]/g, "") }))} placeholder="Day" aria-label="Payment due day" style={compactMiniInputStyle} />
-                                                        </div>
-                                                        <div style={{ flex: 1, position: "relative" }}>
-                                                            <span style={{ fontSize: 9, color: T.text.dim, fontFamily: T.font.mono, display: "block", marginBottom: 2 }}>MIN PMT</span>
-                                                            <span style={{ position: "absolute", left: 8, bottom: 9, color: T.text.dim, fontSize: 11, fontWeight: 600 }}>$</span>
-                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.minPayment} onChange={e => setEditForm(p => ({ ...p, minPayment: e.target.value }))} placeholder="35" aria-label="Minimum payment" style={{ ...compactMiniInputStyle, padding: "8px 8px 8px 18px" }} />
-                                                        </div>
+                                                <ManualEntrySection label="Rewards profile" description="Catalog rates stay automatic. Only customize what is truly different for your account." variant="plain" style={{ gap: 10, paddingTop: 18, borderTop: `1px solid ${T.border.subtle}` }}>
+                                                    <div style={{ display: "grid", gap: 18, padding: "8px 0 0" }}>
+                                                        <RewardCategoryPreferenceEditor
+                                                            cardName={editForm.name}
+                                                            linkedByPlaid={!!card._plaidAccountId}
+                                                            compact
+                                                            value={{
+                                                                selectedBonusCategories: editForm.selectedBonusCategories,
+                                                                activeRotatingCategories: editForm.activeRotatingCategories,
+                                                                activeHighestSpendCategories: editForm.activeHighestSpendCategories,
+                                                            }}
+                                                            onChange={(next) => setEditForm(p => ({
+                                                                ...p,
+                                                                selectedBonusCategories: next.selectedBonusCategories || [],
+                                                                activeRotatingCategories: next.activeRotatingCategories || [],
+                                                                activeHighestSpendCategories: next.activeHighestSpendCategories || [],
+                                                            }))}
+                                                        />
+                                                        <IssuerBoostTierPicker cardName={editForm.name} institution={editForm.institution} compact />
+                                                        <Suspense fallback={null}>
+                                                            <RewardRateOverrideEditor
+                                                                cardName={editForm.name}
+                                                                compact
+                                                                value={editForm.rewardRateOverrides}
+                                                                onChange={(rewardRateOverrides) => setEditForm(p => ({ ...p, rewardRateOverrides }))}
+                                                            />
+                                                        </Suspense>
                                                     </div>
-                                                    <input value={editForm.notes} onChange={e => setEditForm(p => ({ ...p, notes: e.target.value }))} placeholder="Notes" aria-label="Card notes" style={{ ...compactMiniInputStyle, padding: "8px 12px" }} />
-                                                </>
-                                            )}
+                                                </ManualEntrySection>
+                                            </>
+                                        )}
 
-                                            {/* ── Actions ── */}
-                                            <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
-                                                {editStep > 0 && <button type="button" onClick={() => { haptic.selection(); setEditStep(s => s - 1); }} aria-label="Previous page" style={{ flex: 0.6, padding: 10, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>← Back</button>}
-                                                <button type="button" onClick={() => saveEdit(card.id)} style={{ flex: 1, padding: 10, borderRadius: T.radius.sm, border: "none", background: T.accent.primaryDim, color: T.accent.primary, fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Check size={12} /> Save</button>
-                                                {editStep < 2 && <button type="button" onClick={() => { haptic.selection(); setEditStep(s => s + 1); }} aria-label="Next page" style={{ flex: 0.6, padding: 10, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.primary, fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Next →</button>}
-                                                <button type="button" onClick={() => setEditingCard(null)} style={{ flex: 0.5, padding: 10, borderRadius: T.radius.sm, border: `1px solid ${T.border.default}`, background: "transparent", color: T.text.dim, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>Cancel</button>
-                                            </div>
-                                            <div style={{ textAlign: "center", paddingTop: 2 }}>
-                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeCard(card.id); }} style={{ background: "none", border: "none", color: T.status.red, fontSize: 10, cursor: "pointer", fontWeight: 600, opacity: 0.6, padding: "2px 8px" }}>Delete card</button>
-                                            </div>
+                                        {editStep === 2 && (
+                                            <ManualEntrySection label="Billing rhythm" description="Dates make cash-flow reminders timely instead of generic." variant="plain" style={{ gap: 10 }}>
+                                                <div style={{ display: "grid", gap: 18, padding: "8px 0 0" }}>
+                                                    <ManualFieldGrid minWidth={150}>
+                                                        <ManualField label="Statement closes" hint="Day of month">
+                                                            <input type="text" inputMode="numeric" pattern="[0-9]*" min="1" max="31" enterKeyHint="done" value={editForm.statementCloseDay} onChange={e => setEditForm(p => ({ ...p, statementCloseDay: e.target.value.replace(/[^0-9]/g, "") }))} placeholder="20" aria-label="Statement close day" style={compactMiniInputStyle} />
+                                                        </ManualField>
+                                                        <ManualField label="Payment due" hint="Day of month">
+                                                            <input type="text" inputMode="numeric" pattern="[0-9]*" min="1" max="31" enterKeyHint="done" value={editForm.paymentDueDay} onChange={e => setEditForm(p => ({ ...p, paymentDueDay: e.target.value.replace(/[^0-9]/g, "") }))} placeholder="15" aria-label="Payment due day" style={compactMiniInputStyle} />
+                                                        </ManualField>
+                                                        <ManualField label="Minimum payment" style={{ gridColumn: "1 / -1" }}>
+                                                            <ManualAffixField prefix="$">
+                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.minPayment} onChange={e => setEditForm(p => ({ ...p, minPayment: e.target.value }))} placeholder="35" aria-label="Minimum payment" style={{ ...compactMiniInputStyle, paddingLeft: 30 }} />
+                                                            </ManualAffixField>
+                                                        </ManualField>
+                                                    </ManualFieldGrid>
+                                                    <ManualField label="Notes" hint="Optional and private">
+                                                        <input value={editForm.notes} onChange={e => setEditForm(p => ({ ...p, notes: e.target.value }))} placeholder="Anything worth remembering about this card" aria-label="Card notes" style={compactMiniInputStyle} />
+                                                    </ManualField>
+                                                </div>
+                                            </ManualEntrySection>
+                                        )}
+
+                                        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                                            <button type="button" onClick={() => saveEdit(card.id)} style={{ ...manualEntryPrimaryActionStyle(T.accent.primary), flex: "1 0 100%", minWidth: 0 }}>
+                                                <Check size={13} /> Save card
+                                            </button>
+                                            {editStep > 0 && (
+                                                <button type="button" onClick={() => { haptic.selection(); setEditStep(s => s - 1); }} aria-label="Previous page" style={{ ...manualEntrySecondaryActionStyle, flex: "1 1 96px", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+                                                    <ArrowLeft size={13} /> Back
+                                                </button>
+                                            )}
+                                            {editStep < 2 && (
+                                                <button type="button" onClick={() => { haptic.selection(); setEditStep(s => s + 1); }} aria-label="Next page" style={{ ...manualEntrySecondaryActionStyle, flex: "1 1 96px", borderColor: `${T.accent.primary}45`, color: T.accent.primary, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+                                                    Next <ArrowRight size={13} />
+                                                </button>
+                                            )}
+                                            <button type="button" onClick={() => setEditingCard(null)} style={{ ...manualEntrySecondaryActionStyle, flex: "1 1 96px" }}>Cancel</button>
                                         </div>
-                                    )}
+                                        <div style={{ textAlign: "center" }}>
+                                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeCard(card.id); }} style={{ background: "none", border: "none", color: T.status.red, fontSize: 10, cursor: "pointer", fontWeight: 700, opacity: 0.72, padding: "4px 10px" }}>Delete this card</button>
+                                        </div>
+                                    </ManualEntrySurface>
+                                    </ManualEntryDialog>
                                     </div>
                                 </div>
                             );

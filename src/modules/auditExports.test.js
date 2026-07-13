@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockNativeExport,
   mockLogError,
+  mockBuildAuditPdfBase64,
 } = vi.hoisted(() => ({
   mockNativeExport: vi.fn(),
   mockLogError: vi.fn(),
+  mockBuildAuditPdfBase64: vi.fn(),
 }));
 
 vi.mock("./nativeExport.js", () => ({
@@ -18,7 +20,11 @@ vi.mock("./logger.js", () => ({
   },
 }));
 
-import { exportAudit, exportAuditCsv } from "./auditExports.js";
+vi.mock("./auditPdfExport.js", () => ({
+  buildAuditPdfBase64: mockBuildAuditPdfBase64,
+}));
+
+import { exportAudit, exportAuditCsv, exportAuditJson } from "./auditExports.js";
 
 describe("auditExports", () => {
   let originalWindow;
@@ -26,6 +32,8 @@ describe("auditExports", () => {
   beforeEach(() => {
     mockNativeExport.mockReset();
     mockLogError.mockReset();
+    mockBuildAuditPdfBase64.mockReset();
+    mockBuildAuditPdfBase64.mockResolvedValue(Buffer.from("%PDF-1.4\nmock").toString("base64"));
     originalWindow = global.window;
     global.window = {
       __privacyMode: false,
@@ -80,11 +88,31 @@ describe("auditExports", () => {
     expect(Buffer.from(payload, "base64").toString("utf8")).toContain("%PDF-1.4");
   });
 
-  it("falls back to html export when pdf generation fails", async () => {
-    mockNativeExport.mockImplementationOnce(() => {
-      throw new Error("render failed");
+  it("exports a structured single-audit json file", async () => {
+    mockNativeExport.mockResolvedValue({ completed: true, source: "browser" });
+
+    await exportAuditJson({
+      date: "2026-03-26",
+      parsed: { status: "GREEN" },
     });
-    mockNativeExport.mockResolvedValueOnce({ completed: true, source: "browser" });
+
+    expect(mockNativeExport).toHaveBeenCalledTimes(1);
+    const [filename, payload, mimeType] = mockNativeExport.mock.calls[0];
+    expect(filename).toBe("CatalystCash_Audit_2026-03-26.json");
+    expect(mimeType).toBe("application/json");
+    expect(JSON.parse(payload)).toMatchObject({
+      app: "Catalyst Cash",
+      type: "single-audit",
+      audit: {
+        date: "2026-03-26",
+        parsed: { status: "GREEN" },
+      },
+    });
+  });
+
+  it("falls back to html export only when pdf generation fails", async () => {
+    mockBuildAuditPdfBase64.mockRejectedValue(new Error("render failed"));
+    mockNativeExport.mockResolvedValue({ completed: true, source: "browser" });
 
     await exportAudit({
       date: "2026-03-26",
@@ -98,11 +126,24 @@ describe("auditExports", () => {
     });
 
     expect(mockLogError).toHaveBeenCalledTimes(1);
-    expect(mockNativeExport).toHaveBeenCalledTimes(2);
-    const [filename, html, mimeType] = mockNativeExport.mock.calls[1];
+    expect(mockNativeExport).toHaveBeenCalledTimes(1);
+    const [filename, html, mimeType] = mockNativeExport.mock.calls[0];
     expect(filename).toBe("CatalystCash_Audit_2026-03-26.html");
     expect(mimeType).toBe("text/html");
     expect(html).toContain("Catalyst Cash");
     expect(html).toContain("Finances are healthy and stable.");
+  });
+
+  it("surfaces pdf delivery failures instead of silently downloading html", async () => {
+    mockNativeExport.mockRejectedValue(new Error("Share permission denied"));
+
+    await expect(exportAudit({
+      date: "2026-03-26",
+      parsed: { status: "GREEN" },
+    })).rejects.toThrow("Share permission denied");
+
+    expect(mockLogError).not.toHaveBeenCalled();
+    expect(mockNativeExport).toHaveBeenCalledTimes(1);
+    expect(mockNativeExport.mock.calls[0][0]).toBe("CatalystCash_CPA_TearSheet_2026-03-26.pdf");
   });
 });

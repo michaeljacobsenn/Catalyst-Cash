@@ -348,6 +348,24 @@ describe("CardPortfolioTab component wiring", () => {
     expect(container?.textContent).toContain("25%");
   });
 
+  it("shows the manual-balance hint only while the Vault has fewer than two tracked items", async () => {
+    renderPortfolio({ proEnabled: true });
+    await flush();
+    expect(container?.textContent).toContain("Manual balances are saved on this iPhone");
+
+    act(() => root?.unmount());
+    root = null;
+    container?.remove();
+    container = null;
+    mocks.financialConfig = {
+      savingsGoals: [{ name: "Emergency fund", targetAmount: 5000, currentAmount: 500 }],
+    };
+
+    renderPortfolio({ proEnabled: true });
+    await flush();
+    expect(container?.textContent).not.toContain("Manual balances are saved on this iPhone");
+  });
+
   it("masks balances and limits when privacy mode is enabled", async () => {
     mocks.privacyMode = true;
     renderPortfolio({ proEnabled: true });
@@ -394,6 +412,20 @@ describe("CardPortfolioTab component wiring", () => {
     expect(container?.textContent).toContain("Demo Bank");
     expect(container?.textContent).toContain("$88.00");
     expect(container?.textContent).not.toContain("Chase");
+  });
+
+  it("leads the populated Vault with cards, then cash accounts and assets", async () => {
+    renderPortfolio({ proEnabled: true });
+    await flush();
+
+    const cardsGroup = container?.querySelector("[data-vault-content-group='credit-cards']");
+    const assetsGroup = container?.querySelector("[data-vault-content-group='cash-and-assets']");
+    expect(cardsGroup?.textContent).toContain("Credit Cards");
+    expect(assetsGroup?.textContent).toContain("Bank accounts section");
+    expect(assetsGroup?.textContent).toContain("Investments section");
+    expect(assetsGroup?.textContent).toContain("Other assets section");
+    expect(assetsGroup?.textContent).toContain("Transactions section");
+    expect(cardsGroup?.compareDocumentPosition(assetsGroup as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("renders the empty vault entry points and demo action", async () => {

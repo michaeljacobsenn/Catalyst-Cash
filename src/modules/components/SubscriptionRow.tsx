@@ -227,7 +227,13 @@ export function SubscriptionRow({
   const financialRowDensity = density || (isFlatVariant ? "default" : undefined);
   const financialRowDivider = divider || (variant === "flat" ? "bottom" : "none");
   const rowStyle = isFlatVariant && inset === "flush"
-    ? { padding: `${T.spacing.sm}px 0`, ...style }
+    ? {
+        paddingTop: T.spacing.sm,
+        paddingBottom: T.spacing.sm,
+        paddingLeft: 0,
+        paddingRight: 0,
+        ...style,
+      }
     : style;
   const hasRecommendation = Boolean(recommendationReasoning || bestCardCallout);
   const labels: Record<SubscriptionRowOverflowKey, string> = {
@@ -243,17 +249,23 @@ export function SubscriptionRow({
     delete: overflowLabels?.delete || "Delete",
   };
   const overflowActions = [
-    ...(showEditAction ? [{ label: labels.edit, onClick: onEdit }] : []),
-    { label: labels.skip, onClick: onSkip },
-    { label: labels.pause, onClick: onPause },
-    { label: labels.manage, onClick: onManage },
-    { label: labels.addToStack, onClick: onAddToStack },
-    { label: labels.editCard, onClick: onEditCard },
-    { label: labels.changeStack, onClick: onChangeStack },
-    { label: labels.restore, onClick: onRestore },
-    { label: labels.cancel, onClick: onCancel, destructive: true },
-    { label: labels.delete, onClick: onDelete, destructive: true },
-  ].filter((action) => Boolean(action.onClick));
+    ...(showEditAction ? [{ key: "edit", label: labels.edit, onClick: onEdit }] : []),
+    { key: "skip", label: labels.skip, onClick: onSkip },
+    { key: "pause", label: labels.pause, onClick: onPause },
+    { key: "manage", label: labels.manage, onClick: onManage },
+    { key: "addToStack", label: labels.addToStack, onClick: onAddToStack },
+    { key: "editCard", label: labels.editCard, onClick: onEditCard },
+    { key: "changeStack", label: labels.changeStack, onClick: onChangeStack },
+    { key: "restore", label: labels.restore, onClick: onRestore },
+    { key: "cancel", label: labels.cancel, onClick: onCancel, destructive: true },
+    { key: "delete", label: labels.delete, onClick: onDelete, destructive: true },
+  ]
+    .filter((action) => Boolean(action.onClick))
+    .sort((left, right) => {
+      if (left.key === "edit") return -1;
+      if (right.key === "edit") return 1;
+      return left.label.localeCompare(right.label, undefined, { sensitivity: "base" });
+    });
 
   // Dismiss the overflow menu whenever the row's expanded state changes so a
   // menu opened while collapsed does not silently reappear after toggling.
@@ -467,8 +479,6 @@ export function SubscriptionRow({
       }}
     >
       {overflowActions.map((action, index) => {
-        const firstDestructive =
-          action.destructive && !overflowActions.slice(0, index).some((prior) => prior.destructive);
         const isHovered = menuHoverIndex === index;
         return (
           <button
@@ -495,13 +505,6 @@ export function SubscriptionRow({
               textAlign: "left",
               whiteSpace: "nowrap",
               transition: "background 130ms ease, color 130ms ease",
-              ...(firstDestructive && index > 0
-                ? {
-                    marginTop: T.spacing.xs,
-                    paddingTop: T.spacing.sm,
-                    borderTop: `1px solid ${T.border.subtle}`,
-                  }
-                : {}),
             }}
           >
             {action.label}

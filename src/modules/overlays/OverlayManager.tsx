@@ -373,7 +373,12 @@ export default function OverlayManager({
         >
           <ErrorBoundary name="History">
             <Suspense fallback={<TabFallback />}>
-              <HistoryTab toast={toast} proEnabled={proEnabled} themeTick={themeTick} />
+              <HistoryTab
+                toast={toast}
+                proEnabled={proEnabled}
+                themeTick={themeTick}
+                onBack={() => navTo(overlaySourceTab ?? lastCenterTab.current)}
+              />
             </Suspense>
           </ErrorBoundary>
         </InteractiveStackPane>

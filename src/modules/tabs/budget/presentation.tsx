@@ -32,7 +32,7 @@ export {
   type Bucket,
 } from "./model";
 
-export { FlatBudgetMetricCell } from "./MetricCell";
+export { FlatBudgetAllocationCell, FlatBudgetMetricCell } from "./MetricCell";
 
 interface AddLineFormProps {
   bucket: Bucket;

@@ -248,8 +248,8 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
             ) : null}
 
             {/* ═══ 5. HISTORY ARCHIVE ═══ */}
-            <div style={{ marginTop: 26, ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 12, padding: "14px 0 0" }) }}>
-              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ marginTop: 18, ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 10, padding: "10px 0 0" }) }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 12 }}>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 850, color: T.text.primary, letterSpacing: "-0.01em" }}>
                     Recent Audits
@@ -260,15 +260,14 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                 </div>
                 <button type="button"
                   onClick={onOpenHistory}
-                  className="hover-btn"
                   style={{
-                    minHeight: 40,
-                    padding: "8px 0",
+                    minHeight: 28,
+                    padding: 0,
                     border: "none",
-                    borderTop: `1px solid ${SECTION_TONES.primary}4A`,
-                    borderBottom: `1px solid ${SECTION_TONES.primary}4A`,
                     borderRadius: 0,
                     background: "transparent",
+                    boxShadow: "none",
+                    outline: "none",
                     color: SECTION_TONES.primary,
                     fontSize: 12,
                     fontWeight: 850,
@@ -280,7 +279,7 @@ export default memo(function AuditTab({ proEnabled = false, privacyMode: _privac
                     transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
                   }}
                 >
-                  View all
+                  View All
                   <ArrowRight size={13} strokeWidth={2.4} />
                 </button>
               </div>

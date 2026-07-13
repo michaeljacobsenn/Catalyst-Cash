@@ -49,9 +49,11 @@ afterEach(() => {
   root = null;
   container?.remove();
   container = null;
+  (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
 });
 
 beforeEach(() => {
+  (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
   dbStore.clear();
   hapticSelection.mockClear();
   hapticSuccess.mockClear();
@@ -126,15 +128,15 @@ describe("Rewards surface structure", () => {
 
     await render(<RewardsTrackerHeader summary={summary} />);
 
-    expect(container?.querySelector("[data-rewards-tracker-header='true']")).toBeTruthy();
+    const header = container?.querySelector<HTMLElement>("[data-rewards-tracker-header='true']");
+    expect(header).toBeTruthy();
     expect(container?.querySelector("[data-rewards-operational-summary='true']")).toBeTruthy();
-    expect(container?.textContent).toContain("Bonuses and activated offers");
+    expect(container?.textContent).toContain("Bonuses & Offers");
     expect(container?.textContent).toContain("Active bonuses");
     expect(container?.textContent).toContain("Active offers");
     expect(container?.textContent).toContain("Next deadline");
-    const description = Array.from(container?.querySelectorAll("p") || []).find((node) => node.textContent?.includes("Track welcome bonuses"));
-    expect(description?.style.width).toBe("100%");
-    expect(description?.style.maxWidth).toBe("760px");
+    expect(header?.querySelector("h1")?.textContent).toBe("Bonuses & Offers");
+    expect(header?.querySelector("p")).toBeNull();
   });
 
   it("builds compact operational summary values from bonus and offer state", () => {
@@ -167,15 +169,43 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='welcome-bonuses']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body?.textContent).toContain("Track welcome bonuses");
-    expect(body?.textContent).toContain("Track issuer welcome offers");
-    expect(Array.from(body?.querySelectorAll("button") || []).some((button) => /^(Browse|Add|Close)$/.test(button.textContent || ""))).toBe(false);
+    expect(body).toBeNull();
     expect(container?.querySelector("[data-rewards-metric-grid='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
     expect(container?.textContent).toContain("Active value");
     expect(container?.textContent).toContain("Remaining");
     expect(container?.textContent).toContain("Deadline");
+  });
+
+  it("masks tracked bonus and offer values while Privacy Mode is active", async () => {
+    (window as Window & { __privacyMode?: boolean }).__privacyMode = true;
+    await render(
+      <>
+        <SignupBonusPanel
+          activeCreditCards={[sampleCard]}
+          bonuses={[sampleBonus]}
+          transactions={[]}
+          isNarrowPhone={false}
+          proEnabled
+          onChange={vi.fn()}
+        />
+        <RewardOffersPanel
+          activeCreditCards={[sampleCard]}
+          activeOffers={[{ ...sampleOffer, fixedValue: 20, expiresAt: "2099-06-20" }]}
+          isNarrowPhone={false}
+          proEnabled
+          onChange={vi.fn()}
+        />
+      </>,
+    );
+    await flushEffects();
+
+    expect(container?.textContent).toContain("$••••••");
+    expect(container?.textContent).toContain("••% back");
+    expect(container?.textContent).not.toContain("$200");
+    expect(container?.textContent).not.toContain("$500");
+    expect(container?.textContent).not.toContain("10% back");
   });
 
   it("shows known welcome bonuses only for matching vault cards and can track one", async () => {
@@ -192,6 +222,8 @@ describe("Rewards surface structure", () => {
     );
     await flushEffects();
 
+    expect(container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"] [data-rewards-tracker-body="true"]')?.textContent).toContain("Track spend and deadlines automatically");
+
     const browseButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Browse")) as HTMLButtonElement | undefined;
     expect(browseButton).toBeTruthy();
     await act(async () => {
@@ -203,7 +235,7 @@ describe("Rewards surface structure", () => {
     expect(container?.textContent).toContain("Freedom Unlimited");
     expect(container?.textContent).not.toContain("Sapphire Reserve welcome bonus");
 
-    const trackButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Track")) as HTMLButtonElement | undefined;
+    const trackButton = container?.querySelector<HTMLButtonElement>('button[aria-label^="Track "]') || undefined;
     expect(trackButton).toBeTruthy();
     await act(async () => {
       trackButton?.click();
@@ -237,7 +269,8 @@ describe("Rewards surface structure", () => {
     const addButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.trim() === "Add") as HTMLButtonElement | undefined;
     expect(addButton).toBeTruthy();
     await act(async () => addButton?.click());
-    expect(container?.textContent).toContain("Add sign-up bonus");
+    expect(document.body.textContent).toContain("Add welcome bonus");
+    expect(document.body.querySelector('[role="dialog"][aria-modal="true"]')).toBeTruthy();
     expect(container?.textContent).toContain("Manual tracking");
 
     const browsePro = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Browse Pro")) as HTMLButtonElement | undefined;
@@ -260,6 +293,12 @@ describe("Rewards surface structure", () => {
       />,
     );
     await flushEffects();
+
+    const retiredToggle = container?.querySelector("[data-rewards-subgroup-toggle='retired-welcome-bonuses']") as HTMLButtonElement | null;
+    expect(retiredToggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(container?.querySelector("[data-rewards-bonus-archive-action='true']")).toBeNull();
+    await act(async () => retiredToggle?.click());
+    expect(retiredToggle?.getAttribute("aria-expanded")).toBe("true");
 
     const archiveButton = container?.querySelector("[data-rewards-bonus-archive-action='true']") as HTMLButtonElement | null;
     expect(archiveButton).toBeTruthy();
@@ -284,7 +323,7 @@ describe("Rewards surface structure", () => {
     expect(hapticSuccess).toHaveBeenCalled();
   });
 
-  it("renders Activated offers as an open empty state when tracked offers are expired", async () => {
+  it("hides Activated offers onboarding copy when a retired offer is still tracked", async () => {
     await render(
       <RewardOffersPanel
         activeCreditCards={[sampleCard]}
@@ -298,10 +337,7 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='activated-offers']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="activated-offers"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body?.textContent).toContain("Track activated offers");
-    expect(body?.textContent).toContain("Track activated offers you plan to use");
-    expect(body?.textContent).toContain("Activate in your card app first, then add the terms here");
-    expect(Array.from(body?.querySelectorAll("button") || []).some((button) => /^(Browse|Add|Close)$/.test(button.textContent || ""))).toBe(false);
+    expect(body).toBeNull();
     expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeNull();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(0);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
@@ -346,6 +382,10 @@ describe("Rewards surface structure", () => {
     );
     await flushEffects();
 
+    const retiredOfferToggle = container?.querySelector("[data-rewards-subgroup-toggle='retired-offers']") as HTMLButtonElement | null;
+    expect(retiredOfferToggle?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => retiredOfferToggle?.click());
+
     const bonusRow = container?.querySelector("[data-rewards-list-row='welcome-bonus']") as HTMLElement | null;
     const offerRow = container?.querySelector("[data-rewards-list-row='activated-offer']") as HTMLElement | null;
 
@@ -376,33 +416,58 @@ describe("Rewards surface structure", () => {
     expect(source).not.toContain("<StatCard");
   });
 
-  it("Welcome bonuses uses the shared cash tone and icon tile", async () => {
-    const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
-    const frameSource = await readText("src/modules/sectionFrame.ts");
-    const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
+  it("renders rewards tracking in welcome, activated-offer, then loyalty order", async () => {
+    const source = await readText("src/modules/tabs/CardWizardTab.tsx");
+    const welcomeIndex = source.indexOf("<LazySignupBonusPanel");
+    const offersIndex = source.indexOf("<LazyRewardOffersPanel");
+    const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
 
-    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.cash");
-    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.cash, 34)");
-    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.cash)");
-    expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
-    expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
-    expect(openSectionHelper).toContain('background: "transparent"');
-    expect(openSectionHelper).toContain('boxShadow: "none"');
-    expect(openSectionHelper).not.toContain("borderBottom: `1px solid ${tone}");
+    expect(welcomeIndex).toBeGreaterThan(-1);
+    expect(offersIndex).toBeGreaterThan(welcomeIndex);
+    expect(loyaltyIndex).toBeGreaterThan(offersIndex);
   });
 
-  it("Activated offers uses the shared action tone and icon tile", async () => {
-    const source = await readText("src/modules/tabs/RewardOffersPanel.tsx");
-    const frameSource = await readText("src/modules/sectionFrame.ts");
-    const openSectionHelper = sliceHelper(frameSource, "sectionOpenStyle");
+  it("Loyalty balances uses the same open-section and header contract", async () => {
+    const source = await readText("src/modules/tabs/LoyaltyProgramsPanel.tsx");
 
-    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.action");
-    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.action, 34)");
-    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.action)");
-    expect(openSectionHelper).toContain('const separatorAlpha = tone === T.status.purple || tone === T.accent.primary ? "52" : "32";');
-    expect(openSectionHelper).toContain("borderTop: `1px solid ${sectionColorAlpha(tone, separatorAlpha)}`");
-    expect(openSectionHelper).toContain('background: "transparent"');
-    expect(openSectionHelper).toContain('boxShadow: "none"');
+    expect(source).toContain('data-rewards-open-section="loyalty-balances"');
+    expect(source).toContain('data-rewards-panel-card="loyalty-balances"');
+    expect(source).toContain('data-rewards-tracker-section-header="loyalty-balances"');
+    expect(source).toContain("rewardsResponsiveHeaderStyle");
+    expect(source).toContain("rewardsResponsivePanelStyle");
+  });
+
+  it("uses one top-layer entry sheet for every Rewards add and edit flow", async () => {
+    const sources = await Promise.all([
+      readText("src/modules/tabs/SignupBonusPanel.tsx"),
+      readText("src/modules/tabs/RewardOffersPanel.tsx"),
+      readText("src/modules/tabs/loyalty/LoyaltyProgramEditor.tsx"),
+    ]);
+
+    for (const source of sources) {
+      expect(source).toContain("import RewardsEntrySheet");
+      expect(source).toContain("<RewardsEntrySheet");
+    }
+  });
+
+  it("Rewards categories share one compact professional header rhythm", async () => {
+    const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
+    const offersSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
+    const loyaltySource = await readText("src/modules/tabs/LoyaltyProgramsPanel.tsx");
+    const compactSource = await readText("src/modules/tabs/rewardsCompactRecords.ts");
+
+    expect(source).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(source).toContain("marginTop: REWARDS_SECTION_SPACING");
+    expect(offersSource).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(loyaltySource).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(compactSource).toContain('borderTop: "none"');
+    expect(compactSource).toContain("padding: `0 0 ${REWARDS_SECTION_SPACING}px`");
+    expect(compactSource).toContain("border: `1px solid ${T.border.subtle}`");
+    expect(compactSource).toContain("borderRadius: 12");
+    expect(compactSource).toContain("rewardsSectionTitleStyle");
+    expect(compactSource).toContain("rewardsSectionStatusPillStyle");
+    expect(compactSource).toContain('borderRadius: 8');
+    expect(compactSource).toContain('background: "transparent"');
   });
 
   it("Welcome metrics use the shared compact three-column strip", async () => {
@@ -412,6 +477,7 @@ describe("Rewards surface structure", () => {
     expect(panelSource).toContain('name="welcome-bonuses"');
     expect(stripSource).toContain("data-rewards-metric-cell={name}");
     expect(stripSource).toContain("gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`");
+    expect(stripSource).toContain("marginTop: -REWARDS_SECTION_CONTENT_GAP");
     expect(stripSource).toContain("borderLeft: index > 0");
   });
 
@@ -449,20 +515,16 @@ describe("Rewards surface structure", () => {
     expect(loyaltyStart).toBeGreaterThan(offersStart);
   });
 
-  it("keeps loyalty identity, compact actions, and the switch geometry on shared primitives", async () => {
+  it("keeps loyalty identity, compact actions, and disclosure geometry on shared primitives", async () => {
     const source = await readText("src/modules/tabs/LoyaltyProgramsPanel.tsx");
+    const rowSource = await readText("src/modules/tabs/loyalty/LoyaltyProgramRows.tsx");
 
-    expect(source).toContain("rewardsOpenSectionStyle(SECTION_TONES.primary");
-    expect(source).toContain("rewardsIconTileStyle(SECTION_TONES.primary, 34)");
-    expect(source).toContain("rewardsEyebrowStyle(SECTION_TONES.primary)");
-    expect(source).toContain("<AnimatedCollapse collapsed={!isExpanded}");
-    expect(source).toContain('data-loyalty-program-summary={program.id}');
-    expect(source).toContain('justifyItems: "stretch"');
-    expect(source).toContain('data-loyalty-program-action-grid="true"');
-    expect(source).toContain('gridTemplateColumns: "minmax(0, 1.35fr) repeat(2, minmax(0, 1fr))"');
-    expect(source).toContain('position: "absolute"');
-    expect(source).toContain('left: 3');
-    expect(source).toContain('top: "50%"');
+    expect(source).toContain("RewardsSectionDisclosureToggle");
+    expect(source).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(source).toContain('gridTemplateColumns: "36px minmax(0, 1fr) auto"');
+    expect(rowSource).toContain("LoyaltyProgramLogo");
+    expect(rowSource).toContain('data-loyalty-row-actions="true"');
+    expect(rowSource).toContain('justifyContent: "flex-end"');
   });
 
   it("Welcome saved rows render as divider rows", async () => {
@@ -480,7 +542,8 @@ describe("Rewards surface structure", () => {
 
     const bonusRow = container?.querySelector("[data-rewards-list-row='welcome-bonus']") as HTMLElement | null;
     expect(bonusRow).toBeTruthy();
-    expect(bonusRow?.style.borderTop).toContain("1px solid");
+    expect(bonusRow?.style.borderTopStyle).toBe("none");
+    expect(bonusRow?.style.borderBottom).toContain("1px solid");
     expect(bonusRow?.style.background).toBe("transparent");
     expect(bonusRow?.style.boxShadow).toBe("none");
   });
@@ -495,9 +558,16 @@ describe("Rewards surface structure", () => {
       />,
     );
 
+    const retiredOfferToggle = container?.querySelector("[data-rewards-subgroup-toggle='retired-offers']") as HTMLButtonElement | null;
+    expect(retiredOfferToggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(container?.querySelector("[data-rewards-list-row='activated-offer']")).toBeNull();
+    await act(async () => retiredOfferToggle?.click());
+    expect(retiredOfferToggle?.getAttribute("aria-expanded")).toBe("true");
+
     const offerRow = container?.querySelector("[data-rewards-list-row='activated-offer']") as HTMLElement | null;
     expect(offerRow).toBeTruthy();
-    expect(offerRow?.style.borderTop).toContain("1px solid");
+    expect(offerRow?.style.borderTopStyle).toBe("none");
+    expect(offerRow?.style.borderBottom).toContain("1px solid");
     expect(offerRow?.style.background).toBe("transparent");
     expect(offerRow?.style.boxShadow).toBe("none");
   });
@@ -542,12 +612,12 @@ describe("Rewards surface structure", () => {
     expect(header?.style.borderBottom).toContain("1px solid");
   });
 
-  it("Rewards panels preserve tone identity through dividers without elevation", async () => {
+  it("Rewards panels preserve tone identity through compact boundaries without elevation", async () => {
     const signupSource = await readText("src/modules/tabs/SignupBonusPanel.tsx");
     const offersSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
 
-    expect(signupSource).toContain("SECTION_TONES.cash");
-    expect(offersSource).toContain("SECTION_TONES.action");
+    expect(signupSource).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(offersSource).toContain("rewardsSectionBoundaryStyle(10)");
     expect(signupSource).not.toContain("boxShadow: T.shadow");
     expect(offersSource).not.toContain("boxShadow: T.shadow");
   });

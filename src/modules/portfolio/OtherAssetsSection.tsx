@@ -23,6 +23,20 @@ import { Badge } from "../ui.js";
 import { getDebtSourceId, getOtherAssetSourceId } from "../assetSourceIds.js";
 import { CategoryRow } from "./CategoryRow.js";
 import { formatPortfolioMoney } from "./display.js";
+import ManualEntryDialog from "./ManualEntryDialog.js";
+import {
+    ManagedValueNotice,
+    ManualAffixField,
+    ManualEntrySection,
+    ManualEntrySurface,
+    ManualField,
+    ManualFieldGrid,
+    manualEntryInputStyle,
+    manualEntryDialogSurfaceStyle,
+    manualEntryMonoInputStyle,
+    manualEntryPrimaryActionStyle,
+    manualEntrySecondaryActionStyle,
+} from "./manualEntry.js";
 import {
     buildDebtEditPatch,
     getCountedDebtBalanceTotal,
@@ -392,233 +406,73 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             <div key={i}>
                                                 <div style={editingGoalIndex === i ? vaultLeafRowStyle(i >= savingsGoals.length - 1) : { ...vaultLeafRowStyle(i >= savingsGoals.length - 1), paddingTop: 4, paddingBottom: 4 }}>
                                                     {editingGoalIndex === i ? (
-                                                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                                            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                                                                <input
-                                                                    value={goal.name || ""}
-                                                                    onChange={e => updateGoal(i, "name", e.target.value)}
-                                                                    placeholder="Goal name"
-                                                                    style={{
-                                                                        flex: 1,
-                                                                        padding: "8px 10px",
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: T.bg.elevated,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 12,
-                                                                    }}
-                                                                />
-                                                                <button type="button"
-                                                                    onClick={(e) => {
-                                                                        e.preventDefault();
-                                                                        e.stopPropagation();
-                                                                        if (window.confirm(`Delete "${goal.name || "this goal"}"?`)) {
-                                                                            removeGoal(i);
-                                                                            setEditingGoalIndex(null);
-                                                                        }
-                                                                    }}
-                                                                    aria-label={`Delete ${goal.name || "savings goal"}`}
-                                                                    style={{
-                                                                        width: 32,
-                                                                        height: 32,
-                                                                        minHeight: 32,
-                                                                        minWidth: 32,
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${T.status.red}2E`,
-                                                                        background: `${T.status.red}10`,
-                                                                        color: T.status.red,
-                                                                        cursor: "pointer",
-                                                                        display: "inline-flex",
-                                                                        alignItems: "center",
-                                                                        justifyContent: "center",
-                                                                        flexShrink: 0,
-                                                                    }}
-                                                                >
-                                                                    <Trash2 size={13} />
-                                                                </button>
-                                                            </div>
-                                                            <div style={{ display: "grid", gridTemplateColumns: goalMode === "manual" ? "1fr" : "0.8fr 1.2fr", gap: 6 }}>
-                                                                <select
-                                                                    value={goalMode}
-                                                                    onChange={e => updateGoalMode(i, e.target.value as NonNullable<SavingsGoal["mode"]>)}
-                                                                    aria-label="Savings goal tracking mode"
-                                                                    style={{
-                                                                        width: "100%",
-                                                                        padding: "7px 8px",
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: T.bg.card,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 10,
-                                                                        fontWeight: 750,
-                                                                    }}
-                                                                >
-                                                                    <option value="manual">Manual</option>
-                                                                    <option value="linked">Linked account</option>
-                                                                    <option value="allocated">Allocated slice</option>
-                                                                </select>
-                                                                {goalMode !== "manual" && (
-                                                                    <select
-                                                                        value={goal.linkedAccountId || ""}
-                                                                        onChange={e => updateGoal(i, "linkedAccountId", e.target.value || null)}
-                                                                        aria-label="Savings goal source account"
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            minWidth: 0,
-                                                                            padding: "7px 8px",
-                                                                            borderRadius: T.radius.sm,
-                                                                            border: `1px solid ${overAllocated ? `${T.status.red}80` : T.border.default}`,
-                                                                            background: T.bg.card,
-                                                                            color: T.text.primary,
-                                                                            fontSize: 10,
-                                                                            fontWeight: 750,
-                                                                        }}
-                                                                    >
-                                                                        <option value="">Select source account</option>
-                                                                        {goalSourceAccounts.map((account) => {
-                                                                            const accountId = getGoalAccountOptionId(account);
-                                                                            return (
-                                                                                <option key={accountId} value={accountId}>
-                                                                                    {getGoalAccountLabel(account)}
-                                                                                </option>
-                                                                            );
-                                                                        })}
-                                                                    </select>
-                                                                )}
-                                                            </div>
-                                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
-                                                                <div style={{ position: "relative" }}>
-                                                                    <span
-                                                                        style={{
-                                                                            position: "absolute",
-                                                                            left: 6,
-                                                                            top: "50%",
-                                                                            transform: "translateY(-50%)",
-                                                                            color: T.text.dim,
-                                                                            fontSize: 10,
-                                                                            fontWeight: 600,
-                                                                        }}
-                                                                    >
-                                                                        $
-                                                                    </span>
-                                                                    <input
-                                                                        type="text"
-                                                                        inputMode="decimal"
-                                                                        pattern="[0-9]*[.,]?[0-9]*"
-                                                                        enterKeyHint="done"
-                                                                        value={goal.targetAmount || ""}
-                                                                        onChange={e => updateGoal(i, "targetAmount", parseFloat(e.target.value) || 0)}
-                                                                        placeholder="Target"
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            padding: "6px 6px 6px 16px",
-                                                                            borderRadius: T.radius.sm,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.card,
-                                                                            color: T.text.primary,
-                                                                            fontSize: 10,
-                                                                        }}
-                                                                    />
+                                                        <ManualEntryDialog
+                                                            open
+                                                            onClose={() => setEditingGoalIndex(null)}
+                                                            eyebrow="Savings goal"
+                                                            title={`Edit ${goal.name || "savings goal"}`}
+                                                            description="Choose how progress is tracked, then set the amount and timing that feel realistic."
+                                                            accent={T.accent.primary}
+                                                        >
+                                                        <ManualEntrySurface compact style={manualEntryDialogSurfaceStyle}>
+                                                            <ManualEntrySection label="Goal identity" description="A familiar name and tracking source keep progress understandable.">
+                                                                <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                                                                    <ManualField label="Goal name">
+                                                                        <input value={goal.name || ""} onChange={e => updateGoal(i, "name", e.target.value)} placeholder="Emergency fund" style={manualEntryInputStyle} />
+                                                                    </ManualField>
+                                                                    <ManualFieldGrid>
+                                                                        <ManualField label="Progress tracking">
+                                                                            <select value={goalMode} onChange={e => updateGoalMode(i, e.target.value as NonNullable<SavingsGoal["mode"]>)} aria-label="Savings goal tracking mode" style={manualEntryInputStyle}>
+                                                                                <option value="manual">Manual</option>
+                                                                                <option value="linked">Linked account</option>
+                                                                                <option value="allocated">Allocated slice</option>
+                                                                            </select>
+                                                                        </ManualField>
+                                                                        {goalMode !== "manual" && (
+                                                                            <ManualField label="Source account">
+                                                                                <select value={goal.linkedAccountId || ""} onChange={e => updateGoal(i, "linkedAccountId", e.target.value || null)} aria-label="Savings goal source account" style={{ ...manualEntryInputStyle, borderColor: overAllocated ? `${T.status.red}80` : T.border.default }}>
+                                                                                    <option value="">Select source account</option>
+                                                                                    {goalSourceAccounts.map((account) => {
+                                                                                        const accountId = getGoalAccountOptionId(account);
+                                                                                        return <option key={accountId} value={accountId}>{getGoalAccountLabel(account)}</option>;
+                                                                                    })}
+                                                                                </select>
+                                                                            </ManualField>
+                                                                        )}
+                                                                    </ManualFieldGrid>
                                                                 </div>
-                                                                <div style={{ position: "relative" }}>
-                                                                    <span
-                                                                        style={{
-                                                                            position: "absolute",
-                                                                            left: 6,
-                                                                            top: "50%",
-                                                                            transform: "translateY(-50%)",
-                                                                            color: T.text.dim,
-                                                                            fontSize: 10,
-                                                                            fontWeight: 600,
-                                                                        }}
-                                                                    >
-                                                                        $
-                                                                    </span>
-                                                                    <input
-                                                                        type="text"
-                                                                        inputMode="decimal"
-                                                                        pattern="[0-9]*[.,]?[0-9]*"
-                                                                        enterKeyHint="done"
-                                                                        value={goalMode === "linked" ? (linkedGoalAccount ? goalAccountBalance.toFixed(2) : "") : goal.currentAmount || ""}
-                                                                        onChange={e => {
-                                                                            if (goalMode !== "linked") updateGoal(i, "currentAmount", parseFloat(e.target.value) || 0);
-                                                                        }}
-                                                                        placeholder={goalMode === "linked" ? "Linked" : "Current"}
-                                                                        disabled={goalMode === "linked"}
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            padding: "6px 6px 6px 16px",
-                                                                            borderRadius: T.radius.sm,
-                                                                            border: `1px solid ${overAllocated ? `${T.status.red}80` : T.border.default}`,
-                                                                            background: goalMode === "linked" ? `${T.bg.surface}A8` : T.bg.card,
-                                                                            color: goalMode === "linked" ? T.text.dim : T.text.primary,
-                                                                            fontSize: 10,
-                                                                        }}
-                                                                    />
+                                                            </ManualEntrySection>
+                                                            <ManualEntrySection label="Progress & timing" description="Targets are planning aids, not promises.">
+                                                                <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                                                                    <ManualFieldGrid minWidth={130}>
+                                                                        <ManualField label="Target amount">
+                                                                            <ManualAffixField prefix="$">
+                                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={goal.targetAmount || ""} onChange={e => updateGoal(i, "targetAmount", parseFloat(e.target.value) || 0)} placeholder="10,000" style={{ ...manualEntryMonoInputStyle, paddingLeft: 32 }} />
+                                                                            </ManualAffixField>
+                                                                        </ManualField>
+                                                                        <ManualField label="Saved so far" hint={goalMode === "linked" ? "Synced" : undefined}>
+                                                                            <ManualAffixField prefix="$">
+                                                                                <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={goalMode === "linked" ? (linkedGoalAccount ? goalAccountBalance.toFixed(2) : "") : goal.currentAmount || ""} onChange={e => { if (goalMode !== "linked") updateGoal(i, "currentAmount", parseFloat(e.target.value) || 0); }} placeholder={goalMode === "linked" ? "Linked" : "0.00"} disabled={goalMode === "linked"} style={{ ...manualEntryMonoInputStyle, paddingLeft: 32, borderColor: overAllocated ? `${T.status.red}80` : T.border.default, opacity: goalMode === "linked" ? 0.72 : 1 }} />
+                                                                            </ManualAffixField>
+                                                                        </ManualField>
+                                                                        <ManualField label="Target date" hint="Optional">
+                                                                            <DatePickerField compact value={goal.targetDate || ""} onChange={(targetDate) => updateGoal(i, "targetDate", targetDate)} placeholder="Choose date" ariaLabel="Goal target date" title="Select goal target date" style={{ ...manualEntryInputStyle, minHeight: 48 }} />
+                                                                        </ManualField>
+                                                                    </ManualFieldGrid>
+                                                                    {goalMode === "linked" && <ManagedValueNotice>Progress comes from the linked account balance and is not counted twice in portfolio value.</ManagedValueNotice>}
+                                                                    {goalMode === "allocated" && (
+                                                                        <ManagedValueNotice accent={overAllocated ? T.status.red : T.accent.primary}>
+                                                                            {overAllocated ? "Allocated goals exceed this source account balance. Lower one allocation or choose another account." : "This amount is a visual slice of the linked account and is not counted twice."}
+                                                                        </ManagedValueNotice>
+                                                                    )}
                                                                 </div>
-                                                                <DatePickerField
-                                                                    compact
-                                                                    value={goal.targetDate || ""}
-                                                                    onChange={(targetDate) => updateGoal(i, "targetDate", targetDate)}
-                                                                    placeholder="Select target"
-                                                                    ariaLabel="Goal target date"
-                                                                    title="Select goal target date"
-                                                                    style={{
-                                                                        width: "100%",
-                                                                        padding: "6px",
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: T.bg.card,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 10,
-                                                                    }}
-                                                                />
+                                                            </ManualEntrySection>
+                                                            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
+                                                                <button type="button" onClick={() => setEditingGoalIndex(null)} className="hover-lift" style={{ ...manualEntryPrimaryActionStyle(T.accent.primary), minWidth: 0 }}><Check size={14} /> Done</button>
+                                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${goal.name || "this goal"}"?`)) { removeGoal(i); setEditingGoalIndex(null); } }} aria-label={`Delete ${goal.name || "savings goal"}`} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}><Trash2 size={13} /></button>
                                                             </div>
-                                                            <div
-                                                                style={{
-                                                                    display: "grid",
-                                                                    gridTemplateColumns: "1fr 1fr 1fr",
-                                                                    gap: 6,
-                                                                    fontSize: 8,
-                                                                    color: T.text.muted,
-                                                                }}
-                                                            >
-                                                                <span style={{ minWidth: 0 }}>Target $</span>
-                                                                <span style={{ minWidth: 0 }}>Current $</span>
-                                                                <span style={{ minWidth: 0 }}>Target Date</span>
-                                                            </div>
-                                                            {goalMode === "linked" && (
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 9, color: T.text.muted }}>
-                                                                    <Link2 size={10} />
-                                                                    Current progress is read from the linked account balance and is not added to portfolio value.
-                                                                </div>
-                                                            )}
-                                                            {goalMode === "allocated" && (
-                                                                <div style={{ fontSize: 9, color: overAllocated ? T.status.red : T.text.muted }}>
-                                                                    {overAllocated
-                                                                        ? "Allocated goals exceed this source account balance. Lower one allocation or choose another account."
-                                                                        : "Allocated amount is a visual slice of the linked account and is not added to portfolio value."}
-                                                                </div>
-                                                            )}
-                                                            <button type="button"
-                                                                onClick={() => setEditingGoalIndex(null)}
-                                                                className="hover-lift"
-                                                                style={{
-                                                                    width: "100%",
-                                                                    minHeight: 34,
-                                                                    borderRadius: T.radius.md,
-                                                                    border: `1px solid ${T.accent.primary}44`,
-                                                                    background: `${T.accent.primary}14`,
-                                                                    color: T.accent.primary,
-                                                                    fontSize: 12,
-                                                                    fontWeight: 800,
-                                                                    cursor: "pointer",
-                                                                    fontFamily: T.font.sans,
-                                                                }}
-                                                            >
-                                                                Done
-                                                            </button>
-                                                        </div>
+                                                        </ManualEntrySurface>
+                                                        </ManualEntryDialog>
                                                     ) : (
                                                         <div data-vault-row="savings-goal" style={compactRowSummaryStackStyle}>
                                                             <div
@@ -850,149 +704,58 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                         >
                                             <div style={vaultLeafEditorStyle()}>
                                                 {editingAssetIndex === i ? (
-                                                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                                                            <input
-                                                                value={asset.name || ""}
-                                                                onChange={e => updateAsset(i, "name", e.target.value)}
-                                                                placeholder="e.g. Vehicle, Property"
-                                                                style={{
-                                                                    flex: 1,
-                                                                    padding: "8px 10px",
-                                                                    borderRadius: T.radius.sm,
-                                                                    border: `1px solid ${T.border.default}`,
-                                                                    background: T.bg.elevated,
-                                                                    color: T.text.primary,
-                                                                    fontSize: 12,
-                                                                }}
-                                                            />
-                                                            <div style={{ position: "relative", width: 100, flexShrink: 0 }}>
-                                                                <span
-                                                                    style={{
-                                                                        position: "absolute",
-                                                                        left: 8,
-                                                                        top: "50%",
-                                                                        transform: "translateY(-50%)",
-                                                                        color: T.text.dim,
-                                                                        fontSize: 11,
-                                                                        fontWeight: 600,
-                                                                    }}
-                                                                >
-                                                                    $
-                                                                </span>
-                                                                <input
-                                                                    type="text"
-                                                                    inputMode="decimal"
-                                                                    pattern="[0-9]*[.,]?[0-9]*"
-                                                                    enterKeyHint="done"
-                                                                    value={asset.value || ""}
-                                                                    onChange={e => updateAsset(i, "value", parseFloat(e.target.value) || 0)}
-                                                                    placeholder="Value"
-                                                                    style={{
-                                                                        width: "100%",
-                                                                        padding: "8px 8px 8px 20px",
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: T.bg.elevated,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 11,
-                                                                    }}
-                                                                />
+                                                    <ManualEntryDialog
+                                                        open
+                                                        onClose={() => setEditingAssetIndex(null)}
+                                                        eyebrow="Other asset"
+                                                        title={`Edit ${asset.name || "other asset"}`}
+                                                        description="Use a realistic current value and tell Catalyst whether this money is readily available."
+                                                        accent={T.accent.copper}
+                                                    >
+                                                    <ManualEntrySurface compact style={manualEntryDialogSurfaceStyle}>
+                                                        <ManualEntrySection label="Asset details" description="A clear name and conservative value keep net worth grounded." accent={T.accent.copper}>
+                                                            <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                                                                <ManualFieldGrid>
+                                                                    <ManualField label="Asset name">
+                                                                        <input value={asset.name || ""} onChange={e => updateAsset(i, "name", e.target.value)} placeholder="Vehicle or property" style={manualEntryInputStyle} />
+                                                                    </ManualField>
+                                                                    <ManualField label="Estimated value">
+                                                                        <ManualAffixField prefix="$">
+                                                                            <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={asset.value || ""} onChange={e => updateAsset(i, "value", parseFloat(e.target.value) || 0)} placeholder="0.00" style={{ ...manualEntryMonoInputStyle, paddingLeft: 32 }} />
+                                                                        </ManualAffixField>
+                                                                    </ManualField>
+                                                                </ManualFieldGrid>
+                                                                <ManualField label="Liquidity" hint="Can you use the value quickly?">
+                                                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                                                                        {[
+                                                                            { value: true, label: "Liquid", glyph: "💧" },
+                                                                            { value: false, label: "Illiquid", glyph: "🔒" },
+                                                                        ].map((option) => {
+                                                                            const selected = asset.liquid === option.value;
+                                                                            return (
+                                                                                <button key={option.label} type="button" aria-pressed={selected} onClick={() => updateAsset(i, "liquid", option.value)} style={{ minHeight: 46, borderRadius: 14, border: `1px solid ${selected ? `${T.accent.copper}55` : T.border.default}`, background: selected ? `linear-gradient(180deg, ${T.accent.copper}1C, ${T.accent.copper}0D)` : T.bg.surface, color: selected ? T.accent.copper : T.text.secondary, fontSize: 11, fontWeight: 850, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
+                                                                                    <UiGlyph glyph={option.glyph} size={12} color={selected ? T.accent.copper : T.text.muted} /> {option.label}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                </ManualField>
+                                                                {nonCardDebts.length > 0 && (
+                                                                    <ManualField label="Related debt" hint="Optional equity pairing">
+                                                                        <select value={asset.linkedDebtId || ""} onChange={e => updateAsset(i, "linkedDebtId", e.target.value || null)} aria-label="Link to debt" style={{ ...manualEntryInputStyle, borderColor: asset.linkedDebtId ? `${T.accent.emerald}66` : T.border.default }}>
+                                                                            <option value="">No linked debt</option>
+                                                                            {nonCardDebts.map(d => <option key={d.id || d.name} value={d.id || d.name}>{d.name} ({formatPortfolioMoney(d.balance || 0, privacyMode)})</option>)}
+                                                                        </select>
+                                                                    </ManualField>
+                                                                )}
                                                             </div>
-                                                            <button type="button"
-                                                                onClick={() => updateAsset(i, "liquid", !asset.liquid)}
-                                                                title={asset.liquid ? "Liquid" : "Illiquid"}
-                                                                style={{
-                                                                    width: 32,
-                                                                    height: 32,
-                                                                    minHeight: 32,
-                                                                    minWidth: 32,
-                                                                    borderRadius: T.radius.sm,
-                                                                    border: `1px solid ${asset.liquid ? T.accent.emerald : T.border.default}`,
-                                                                    background: asset.liquid ? `${T.accent.emerald}15` : T.bg.elevated,
-                                                                    color: asset.liquid ? T.accent.emerald : T.text.muted,
-                                                                    cursor: "pointer",
-                                                                    display: "flex",
-                                                                    alignItems: "center",
-                                                                    justifyContent: "center",
-                                                                    fontSize: 12,
-                                                                    flexShrink: 0,
-                                                                }}
-                                                            >
-                                                                <UiGlyph glyph={asset.liquid ? "💧" : "🔒"} size={12} color={asset.liquid ? T.accent.emerald : T.text.muted} />
-                                                            </button>
-                                                            <button type="button"
-                                                                onClick={(e) => {
-                                                                    e.preventDefault();
-                                                                    e.stopPropagation();
-                                                                    if (window.confirm(`Delete "${asset.name || "this asset"}"?`)) {
-                                                                        removeAsset(i);
-                                                                        setEditingAssetIndex(null);
-                                                                    }
-                                                                }}
-                                                                style={{
-                                                                    width: 32,
-                                                                    height: 32,
-                                                                    minHeight: 32,
-                                                                    minWidth: 32,
-                                                                    borderRadius: T.radius.sm,
-                                                                    border: "none",
-                                                                    background: "transparent",
-                                                                    color: T.status.red,
-                                                                    cursor: "pointer",
-                                                                    display: "flex",
-                                                                    alignItems: "center",
-                                                                    justifyContent: "center",
-                                                                    flexShrink: 0,
-                                                                }}
-                                                            >
-                                                                <Trash2 size={13} />
-                                                            </button>
+                                                        </ManualEntrySection>
+                                                        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
+                                                            <button type="button" onClick={() => setEditingAssetIndex(null)} className="hover-lift" style={{ ...manualEntryPrimaryActionStyle(T.accent.copper), minWidth: 0 }}><Check size={14} /> Done</button>
+                                                            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${asset.name || "this asset"}"?`)) { removeAsset(i); setEditingAssetIndex(null); } }} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}><Trash2 size={13} /></button>
                                                         </div>
-                                                        {/* Link to Debt */}
-                                                        {nonCardDebts.length > 0 && (
-                                                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                                                <Link2 size={13} color={T.text.dim} style={{ flexShrink: 0 }} />
-                                                                <select
-                                                                    value={asset.linkedDebtId || ""}
-                                                                    onChange={e => updateAsset(i, "linkedDebtId", e.target.value || null)}
-                                                                    aria-label="Link to debt"
-                                                                    style={{
-                                                                        flex: 1,
-                                                                        padding: "6px 10px",
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${asset.linkedDebtId ? T.accent.emerald : T.border.default}`,
-                                                                        background: T.bg.elevated,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 11,
-                                                                        outline: "none",
-                                                                    }}
-                                                                >
-                                                                    <option value="">No linked debt</option>
-                                                                    {nonCardDebts.map(d => (
-                                                                        <option key={d.id || d.name} value={d.id || d.name}>{d.name} ({formatPortfolioMoney(d.balance || 0, privacyMode)})</option>
-                                                                    ))}
-                                                                </select>
-                                                            </div>
-                                                        )}
-                                                        <button type="button"
-                                                            onClick={() => setEditingAssetIndex(null)}
-                                                            className="hover-lift"
-                                                            style={{
-                                                                width: "100%",
-                                                                minHeight: 34,
-                                                                borderRadius: T.radius.md,
-                                                                border: `1px solid ${T.accent.copper}44`,
-                                                                background: `${T.accent.copper}14`,
-                                                                color: T.accent.copper,
-                                                                fontSize: 12,
-                                                                fontWeight: 800,
-                                                                cursor: "pointer",
-                                                            }}
-                                                        >
-                                                            Done
-                                                        </button>
-                                                    </div>
+                                                    </ManualEntrySurface>
+                                                    </ManualEntryDialog>
                                                 ) : null}
                                             </div>
                                         </div>
@@ -1173,314 +936,69 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                             >
                                                 <div style={vaultLeafEditorStyle()}>
                                                     {editingDebt === i ? (
-                                                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
-                                                                <input
-                                                                    value={editDebtForm.name}
-                                                                    onChange={e => setEditDebtForm(p => ({ ...p, name: e.target.value }))}
-                                                                    placeholder="Debt name"
-                                                                    aria-label="Debt name"
-                                                                    style={{
-                                                                        width: "100%",
-                                                                        minWidth: 0,
-                                                                        padding: "10px 12px",
-                                                                        borderRadius: T.radius.md,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: T.bg.elevated,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 13,
-                                                                        outline: "none",
-                                                                        boxSizing: "border-box",
-                                                                    }}
-                                                                />
-                                                                <select
-                                                                    value={editDebtForm.type}
-                                                                    onChange={e => setEditDebtForm(p => ({ ...p, type: e.target.value }))}
-                                                                    aria-label="Debt type"
-                                                                    style={{
-                                                                        width: "100%",
-                                                                        minWidth: 0,
-                                                                        padding: "10px 8px",
-                                                                        borderRadius: T.radius.md,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: T.bg.elevated,
-                                                                        color: T.text.primary,
-                                                                        fontSize: 12,
-                                                                        outline: "none",
-                                                                    }}
-                                                                >
-                                                                    {DEBT_TYPE_OPTIONS.map((option) => (
-                                                                        <option key={option.key} value={option.key}>{option.label}</option>
-                                                                    ))}
-                                                                </select>
+                                                        <ManualEntryDialog
+                                                            open
+                                                            onClose={() => setEditingDebt(null)}
+                                                            eyebrow="Debt account"
+                                                            title={`Edit ${editDebtForm.name || "debt account"}`}
+                                                            description={debt._plaidAccountId ? "Linked terms stay current where available. Add the planning details your lender does not provide." : "Accurate balance, rate, and payment details make payoff guidance meaningfully better."}
+                                                            accent={debtHeaderAccent}
+                                                        >
+                                                        <ManualEntrySurface compact style={manualEntryDialogSurfaceStyle}>
+                                                            <ManualEntrySection label="Debt identity" description="Name the account the way you think about it." accent={debtHeaderAccent}>
+                                                                <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                                                                    <ManualFieldGrid>
+                                                                        <ManualField label="Debt name"><input value={editDebtForm.name} onChange={e => setEditDebtForm(p => ({ ...p, name: e.target.value }))} placeholder="Auto loan" aria-label="Debt name" style={manualEntryInputStyle} /></ManualField>
+                                                                        <ManualField label="Debt type">
+                                                                            <select value={editDebtForm.type} onChange={e => setEditDebtForm(p => ({ ...p, type: e.target.value }))} aria-label="Debt type" style={manualEntryInputStyle}>
+                                                                                {DEBT_TYPE_OPTIONS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                                                                            </select>
+                                                                        </ManualField>
+                                                                    </ManualFieldGrid>
+                                                                    {isCollectionsDebtType(editDebtForm.type) && (
+                                                                        <ManualFieldGrid>
+                                                                            <ManualField label="Original creditor"><input value={editDebtForm.originalCreditor} onChange={e => setEditDebtForm(p => ({ ...p, originalCreditor: e.target.value }))} placeholder="Original creditor" aria-label="Original creditor" style={manualEntryInputStyle} /></ManualField>
+                                                                            <ManualField label="Collection agency"><input value={editDebtForm.collectionAgency} onChange={e => setEditDebtForm(p => ({ ...p, collectionAgency: e.target.value }))} placeholder="Collection agency" aria-label="Collection agency" style={manualEntryInputStyle} /></ManualField>
+                                                                            <ManualField label="Collection status">
+                                                                                <select value={editDebtForm.collectionStatus} onChange={e => setEditDebtForm(p => ({ ...p, collectionStatus: e.target.value }))} aria-label="Collection status" style={manualEntryInputStyle}>
+                                                                                    {COLLECTION_STATUS_OPTIONS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+                                                                                </select>
+                                                                            </ManualField>
+                                                                        </ManualFieldGrid>
+                                                                    )}
+                                                                </div>
+                                                            </ManualEntrySection>
+                                                            <ManualEntrySection label="Balance & terms" description="Synced values are intentionally read-only." accent={debtHeaderAccent}>
+                                                                <div style={{ display: "grid", gap: 12, padding: 14 }}>
+                                                                    <ManualFieldGrid minWidth={125}>
+                                                                        <ManualField label="Balance" hint={debt._plaidAccountId ? "Synced" : undefined}>
+                                                                            <ManualAffixField prefix="$"><input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editDebtForm.balance} onChange={e => setEditDebtForm(p => ({ ...p, balance: e.target.value }))} placeholder="0.00" readOnly={Boolean(debt._plaidAccountId)} title={debt._plaidAccountId ? "Balance syncs automatically from your linked account" : undefined} style={{ ...manualEntryMonoInputStyle, paddingLeft: 32, opacity: debt._plaidAccountId ? 0.72 : 1 }} /></ManualAffixField>
+                                                                        </ManualField>
+                                                                        <ManualField label="APR" hint={debt._plaidLiability?.apr != null ? "Synced" : undefined}>
+                                                                            <ManualAffixField suffix="%"><input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editDebtForm.apr} onChange={e => setEditDebtForm(p => ({ ...p, apr: e.target.value }))} placeholder="6.5" readOnly={debt._plaidLiability?.apr != null} title={debt._plaidLiability?.apr != null ? "APR syncs automatically from your linked loan" : undefined} style={{ ...manualEntryMonoInputStyle, paddingRight: 34, opacity: debt._plaidLiability?.apr != null ? 0.72 : 1 }} /></ManualAffixField>
+                                                                        </ManualField>
+                                                                        <ManualField label="Minimum payment" hint={debt._plaidLiability?.minimumPayment != null ? "Synced" : undefined}>
+                                                                            <ManualAffixField prefix="$"><input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editDebtForm.minPayment} onChange={e => setEditDebtForm(p => ({ ...p, minPayment: e.target.value }))} placeholder="0.00" readOnly={debt._plaidLiability?.minimumPayment != null} title={debt._plaidLiability?.minimumPayment != null ? "Minimum payment syncs automatically from your linked loan" : undefined} style={{ ...manualEntryMonoInputStyle, paddingLeft: 32, opacity: debt._plaidLiability?.minimumPayment != null ? 0.72 : 1 }} /></ManualAffixField>
+                                                                        </ManualField>
+                                                                    </ManualFieldGrid>
+                                                                    {debt._plaidAccountId && <ManagedValueNotice>Available lender values refresh with Plaid. Your manual details remain yours.</ManagedValueNotice>}
+                                                                    {otherAssets.length > 0 && (
+                                                                        <ManualField label="Related asset" hint="Optional equity pairing">
+                                                                            <select value={editDebtForm.linkedAssetId || ""} onChange={e => setEditDebtForm(p => ({ ...p, linkedAssetId: e.target.value }))} aria-label="Link to asset" style={{ ...manualEntryInputStyle, borderColor: editDebtForm.linkedAssetId ? `${T.accent.emerald}66` : T.border.default }}>
+                                                                                <option value="">No linked asset</option>
+                                                                                {otherAssets.map(a => <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({formatPortfolioMoney(a.value || 0, privacyMode)})</option>)}
+                                                                            </select>
+                                                                        </ManualField>
+                                                                    )}
+                                                                </div>
+                                                            </ManualEntrySection>
+                                                            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", gap: 8 }}>
+                                                                <button type="button" onClick={() => saveEditDebt(i)} style={{ ...manualEntryPrimaryActionStyle(debtHeaderAccent), minWidth: 0 }}><Check size={14} /> Save debt</button>
+                                                                <button type="button" onClick={() => setEditingDebt(null)} style={manualEntrySecondaryActionStyle}>Cancel</button>
+                                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${editDebtForm.name}"?`)) removeDebt(i); }} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}>Delete</button>
                                                             </div>
-                                                            {isCollectionsDebtType(editDebtForm.type) && (
-                                                                <div style={{ display: "grid", gap: 8 }}>
-                                                                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
-                                                                        <input
-                                                                            value={editDebtForm.originalCreditor}
-                                                                            onChange={e => setEditDebtForm(p => ({ ...p, originalCreditor: e.target.value }))}
-                                                                            placeholder="Original creditor"
-                                                                            aria-label="Original creditor"
-                                                                            style={{
-                                                                                minWidth: 0,
-                                                                                padding: "10px 12px",
-                                                                                borderRadius: T.radius.md,
-                                                                                border: `1px solid ${T.border.default}`,
-                                                                                background: T.bg.elevated,
-                                                                                color: T.text.primary,
-                                                                                fontSize: 12,
-                                                                                outline: "none",
-                                                                                boxSizing: "border-box",
-                                                                            }}
-                                                                        />
-                                                                        <input
-                                                                            value={editDebtForm.collectionAgency}
-                                                                            onChange={e => setEditDebtForm(p => ({ ...p, collectionAgency: e.target.value }))}
-                                                                            placeholder="Collection agency"
-                                                                            aria-label="Collection agency"
-                                                                            style={{
-                                                                                minWidth: 0,
-                                                                                padding: "10px 12px",
-                                                                                borderRadius: T.radius.md,
-                                                                                border: `1px solid ${T.border.default}`,
-                                                                                background: T.bg.elevated,
-                                                                                color: T.text.primary,
-                                                                                fontSize: 12,
-                                                                                outline: "none",
-                                                                                boxSizing: "border-box",
-                                                                            }}
-                                                                        />
-                                                                    </div>
-                                                                    <select
-                                                                        value={editDebtForm.collectionStatus}
-                                                                        onChange={e => setEditDebtForm(p => ({ ...p, collectionStatus: e.target.value }))}
-                                                                        aria-label="Collection status"
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            padding: "10px 8px",
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.primary,
-                                                                            fontSize: 12,
-                                                                            outline: "none",
-                                                                        }}
-                                                                    >
-                                                                        {COLLECTION_STATUS_OPTIONS.map((option) => (
-                                                                            <option key={option.key} value={option.key}>{option.label}</option>
-                                                                        ))}
-                                                                    </select>
-                                                                </div>
-                                                            )}
-                                                            <div style={{ display: "flex", gap: 8 }}>
-                                                                <div style={{ flex: 1, position: "relative" }}>
-                                                                    <span
-                                                                        style={{
-                                                                            position: "absolute",
-                                                                            left: 10,
-                                                                            top: "50%",
-                                                                            transform: "translateY(-50%)",
-                                                                            color: T.text.dim,
-                                                                            fontSize: 12,
-                                                                            fontWeight: 600,
-                                                                        }}
-                                                                    >
-                                                                        $
-                                                                    </span>
-                                                                    <input
-                                                                        type="text"
-                                                                        inputMode="decimal"
-                                                                        pattern="[0-9]*[.,]?[0-9]*"
-                                                                        enterKeyHint="done"
-                                                                        value={editDebtForm.balance}
-                                                                        onChange={e => setEditDebtForm(p => ({ ...p, balance: e.target.value }))}
-                                                                        placeholder="Balance"
-                                                                        readOnly={Boolean(debt._plaidAccountId)}
-                                                                        title={debt._plaidAccountId ? "Balance syncs automatically from your linked account" : undefined}
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            padding: "10px 10px 10px 22px",
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: debt._plaidAccountId ? T.bg.base : T.bg.elevated,
-                                                                            color: debt._plaidAccountId ? T.text.dim : T.text.primary,
-                                                                            fontFamily: T.font.mono,
-                                                                            fontSize: 13,
-                                                                            boxSizing: "border-box",
-                                                                            outline: "none",
-                                                                            cursor: debt._plaidAccountId ? "not-allowed" : "text",
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                                <div style={{ flex: 0.7, position: "relative" }}>
-                                                                    <input
-                                                                        type="text"
-                                                                        inputMode="decimal"
-                                                                        pattern="[0-9]*[.,]?[0-9]*"
-                                                                        enterKeyHint="done"
-                                                                        value={editDebtForm.apr}
-                                                                        onChange={e => setEditDebtForm(p => ({ ...p, apr: e.target.value }))}
-                                                                        placeholder="APR"
-                                                                        readOnly={debt._plaidLiability?.apr != null}
-                                                                        title={debt._plaidLiability?.apr != null ? "APR syncs automatically from your linked loan" : undefined}
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            padding: "10px 24px 10px 10px",
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: debt._plaidLiability?.apr != null ? T.bg.base : T.bg.elevated,
-                                                                            color: debt._plaidLiability?.apr != null ? T.text.dim : T.text.primary,
-                                                                            fontFamily: T.font.mono,
-                                                                            fontSize: 13,
-                                                                            boxSizing: "border-box",
-                                                                            outline: "none",
-                                                                            cursor: debt._plaidLiability?.apr != null ? "not-allowed" : "text",
-                                                                        }}
-                                                                    />
-                                                                    <span
-                                                                        style={{
-                                                                            position: "absolute",
-                                                                            right: 10,
-                                                                            top: "50%",
-                                                                            transform: "translateY(-50%)",
-                                                                            color: T.text.dim,
-                                                                            fontSize: 12,
-                                                                        }}
-                                                                    >
-                                                                        %
-                                                                    </span>
-                                                                </div>
-                                                                <div style={{ flex: 1, position: "relative" }}>
-                                                                    <span
-                                                                        style={{
-                                                                            position: "absolute",
-                                                                            left: 10,
-                                                                            top: "50%",
-                                                                            transform: "translateY(-50%)",
-                                                                            color: T.text.dim,
-                                                                            fontSize: 11,
-                                                                            fontWeight: 600,
-                                                                        }}
-                                                                    >
-                                                                        $
-                                                                    </span>
-                                                                    <input
-                                                                        type="text"
-                                                                        inputMode="decimal"
-                                                                        pattern="[0-9]*[.,]?[0-9]*"
-                                                                        enterKeyHint="done"
-                                                                        value={editDebtForm.minPayment}
-                                                                        onChange={e => setEditDebtForm(p => ({ ...p, minPayment: e.target.value }))}
-                                                                        placeholder="Min Pmt"
-                                                                        readOnly={debt._plaidLiability?.minimumPayment != null}
-                                                                        title={debt._plaidLiability?.minimumPayment != null ? "Minimum payment syncs automatically from your linked loan" : undefined}
-                                                                        style={{
-                                                                            width: "100%",
-                                                                            padding: "10px 10px 10px 22px",
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${T.border.default}`,
-                                                                            background: debt._plaidLiability?.minimumPayment != null ? T.bg.base : T.bg.elevated,
-                                                                            color: debt._plaidLiability?.minimumPayment != null ? T.text.dim : T.text.primary,
-                                                                            fontFamily: T.font.mono,
-                                                                            fontSize: 13,
-                                                                            boxSizing: "border-box",
-                                                                            outline: "none",
-                                                                            cursor: debt._plaidLiability?.minimumPayment != null ? "not-allowed" : "text",
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                            </div>
-                                                            {/* Link to Asset */}
-                                                            {otherAssets.length > 0 && (
-                                                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                                                    <Link2 size={13} color={T.text.dim} style={{ flexShrink: 0 }} />
-                                                                    <select
-                                                                        value={editDebtForm.linkedAssetId || ""}
-                                                                        onChange={e => setEditDebtForm(p => ({ ...p, linkedAssetId: e.target.value }))}
-                                                                        aria-label="Link to asset"
-                                                                        style={{
-                                                                            flex: 1,
-                                                                            padding: "8px 10px",
-                                                                            borderRadius: T.radius.md,
-                                                                            border: `1px solid ${editDebtForm.linkedAssetId ? T.accent.emerald : T.border.default}`,
-                                                                            background: T.bg.elevated,
-                                                                            color: T.text.primary,
-                                                                            fontSize: 12,
-                                                                            outline: "none",
-                                                                        }}
-                                                                    >
-                                                                        <option value="">No linked asset</option>
-                                                                        {otherAssets.map(a => (
-                                                                            <option key={a.id || a.name} value={a.id || a.name}>{a.name} ({formatPortfolioMoney(a.value || 0, privacyMode)})</option>
-                                                                        ))}
-                                                                    </select>
-                                                                </div>
-                                                            )}
-                                                            <div style={{ display: "flex", gap: 8 }}>
-                                                                <button type="button"
-                                                                    onClick={() => saveEditDebt(i)}
-                                                                    style={{
-                                                                        flex: 1,
-                                                                        padding: 12,
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: "none",
-                                                                        background: T.accent.primaryDim,
-                                                                        color: T.accent.primary,
-                                                                        fontSize: 11,
-                                                                        fontWeight: 800,
-                                                                        cursor: "pointer",
-                                                                        display: "flex",
-                                                                        alignItems: "center",
-                                                                        justifyContent: "center",
-                                                                        gap: 6,
-                                                                    }}
-                                                                >
-                                                                    <Check size={14} />
-                                                                    Save
-                                                                </button>
-                                                                <button type="button"
-                                                                    onClick={(e) => {
-                                                                        e.preventDefault();
-                                                                        e.stopPropagation();
-                                                                        if (window.confirm(`Delete "${editDebtForm.name}"?`)) removeDebt(i);
-                                                                    }}
-                                                                    style={{
-                                                                        flex: 1,
-                                                                        padding: 12,
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: "none",
-                                                                        background: T.status.redDim,
-                                                                        color: T.status.red,
-                                                                        fontSize: 11,
-                                                                        fontWeight: 700,
-                                                                        cursor: "pointer",
-                                                                        display: "flex",
-                                                                        alignItems: "center",
-                                                                        justifyContent: "center",
-                                                                        gap: 6,
-                                                                    }}
-                                                                >
-                                                                    Delete
-                                                                </button>
-                                                                <button type="button"
-                                                                    onClick={() => setEditingDebt(null)}
-                                                                    style={{
-                                                                        flex: 1,
-                                                                        padding: 12,
-                                                                        borderRadius: T.radius.sm,
-                                                                        border: `1px solid ${T.border.default}`,
-                                                                        background: "transparent",
-                                                                        color: T.text.dim,
-                                                                        fontSize: 11,
-                                                                        cursor: "pointer",
-                                                                        fontWeight: 600,
-                                                                    }}
-                                                                >
-                                                                    Cancel
-                                                                </button>
-                                                            </div>
-                                                        </div>
+                                                        </ManualEntrySurface>
+                                                        </ManualEntryDialog>
                                                     ) : null}
                                                 </div>
                                             </div>

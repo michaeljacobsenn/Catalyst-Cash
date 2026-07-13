@@ -198,14 +198,15 @@ describe("AddAccountSheet manual bank accounts", () => {
 });
 
 describe("AddAccountSheet presentation system", () => {
-  it("uses one flat account-type control instead of rounded bank pills", () => {
+  it("uses a clearly selected rounded account-type control", () => {
     renderSheet();
 
     const group = document.body.querySelector('[role="group"][aria-label="Account type"]');
     const buttons = Array.from(group?.querySelectorAll("button") || []) as HTMLButtonElement[];
     expect(buttons.map((button) => button.textContent)).toEqual(["Checking", "Savings"]);
     expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true");
-    expect(buttons.every((button) => button.style.borderRadius === "0px")).toBe(true);
+    expect(buttons.every((button) => button.style.borderRadius === "13px")).toBe(true);
+    expect(buttons[0]?.style.background).toContain("linear-gradient");
   });
 
   it("keeps the three multi-step sheets on the shared navigation system", () => {
@@ -226,17 +227,46 @@ describe("AddAccountSheet presentation system", () => {
     });
   });
 
-  it("uses the shared flat primary action on each single-step sheet", () => {
+  it("uses the shared elevated primary action on each single-step sheet", () => {
     (["invest", "goal", "asset"] as const).forEach((step) => {
       renderSheet({ step });
       const action = document.body.querySelector<HTMLButtonElement>('[data-manual-add-primary-action="true"]');
       expect(action, step).toBeTruthy();
-      expect(action?.style.borderRadius).toBe("0px");
+      expect(action?.style.borderRadius).toBe("14px");
+      expect(document.body.querySelector('[data-manual-entry-surface="true"]')).toBeTruthy();
       act(() => root?.unmount());
       root = null;
       container?.remove();
       container = null;
       document.body.innerHTML = "";
     });
+  });
+
+  it("keeps card rates and billing controls on one right-aligned value rail", () => {
+    renderSheet({ step: "card" });
+    clickButton("Rates");
+
+    const section = Array.from(document.body.querySelectorAll("section"))
+      .find((item) => item.textContent?.includes("Rates & Billing"));
+    expect(section).toBeTruthy();
+
+    const rows = Array.from(section?.querySelectorAll<HTMLElement>('[data-manual-entry-row="true"]') || []);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((row) => row.style.gridTemplateColumns)).size).toBe(1);
+
+    const rails = Array.from(section?.querySelectorAll<HTMLElement>("[data-form-value-rail]") || []);
+    expect(rails.length).toBeGreaterThanOrEqual(4);
+    expect(rails.every((rail) => rail.style.justifyContent === "flex-end")).toBe(true);
+
+    const toggles = rails
+      .filter((rail) => rail.dataset.formValueRail === "toggle")
+      .map((rail) => rail.querySelector<HTMLButtonElement>("button"));
+    expect(toggles.every((toggle) => toggle?.style.width === "64px")).toBe(true);
+
+    const feeDate = section?.querySelector<HTMLButtonElement>('button[aria-label="Annual fee due date"]');
+    expect(feeDate?.style.justifyContent).toBe("flex-end");
+
+    const moneyInput = section?.querySelector<HTMLInputElement>('[data-form-value-rail="money"] input');
+    expect(moneyInput?.style.width).toBe("4.5ch");
   });
 });

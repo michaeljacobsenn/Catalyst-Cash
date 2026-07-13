@@ -13,6 +13,14 @@ interface MerchantCategoryRulesDrawerProps {
   gestureHandlers: DrawerGestureHandlers;
 }
 
+function formatRuleName(value: string) {
+  return String(value || "")
+    .trim()
+    .split(/([\s_-]+)/)
+    .map((part) => /^[a-z0-9]/i.test(part) ? `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}` : part)
+    .join("");
+}
+
 export function MerchantCategoryRulesDrawer({
   drawerRef,
   rules,
@@ -37,7 +45,7 @@ export function MerchantCategoryRulesDrawer({
             <div>
               <span className="txn-filter-kicker">Category Rules</span>
               <h3>Merchant Rules</h3>
-              <p>Review explicit category choices and reward-potential exclusions that apply to matching ledger activity.</p>
+              <p>Saved rules automatically categorize matching Ledger transactions. Delete one to stop applying it to current and future matches.</p>
             </div>
             <button type="button" className="txn-payment-drawer-close" aria-label="Close category rules" onClick={onClose}>
               <X size={18} />
@@ -50,10 +58,10 @@ export function MerchantCategoryRulesDrawer({
             rules.map(rule => {
               const isExclusion = isPotentialExclusionRule(rule);
               return (
-                <div className="txn-filter-picker-choice" key={rule.id} data-active="false" style={{ cursor: "default" }}>
+                <div className="txn-filter-picker-choice txn-merchant-rule-choice" key={rule.id} data-active="false" style={{ cursor: "default" }}>
                   <ListOrdered size={18} />
                   <span>
-                    <strong>{rule.pattern}</strong>
+                    <strong>{formatRuleName(rule.pattern)}</strong>
                     <small>
                       {isExclusion
                         ? `${rule.matchMode === "exact" ? "Exact match" : "Contains"} excluded from reward potential`

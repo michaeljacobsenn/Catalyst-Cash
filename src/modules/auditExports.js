@@ -104,31 +104,24 @@ function buildSingleAuditCsv(audit) {
   return buildCsvContent(rows);
 }
 
-function isUserCancelledShare(error) {
-  const message = String(error?.message || error || "").toLowerCase();
-  return message.includes("cancel") || message.includes("user interaction");
-}
-
-export async function exportAudit(audit) {
+export async function exportAudit(audit, options = {}) {
   const dateStr = audit?.date || new Date().toISOString().split("T")[0];
+  let pdfBase64;
 
   try {
     const { buildAuditPdfBase64 } = await import("./auditPdfExport.js");
-    const pdfBase64 = await buildAuditPdfBase64(audit, dateStr);
-    return await nativeExport(`CatalystCash_CPA_TearSheet_${dateStr}.pdf`, pdfBase64, "application/pdf", true);
+    pdfBase64 = await buildAuditPdfBase64(audit, dateStr);
   } catch (error) {
-    const isCancel = isUserCancelledShare(error);
-    if (!isCancel) {
-      void log.error("export", "PDF generation or Share sheet failed", { error });
-      const { buildAuditHtmlDocument } = await import("./auditHtmlDocument.js");
-      const fallbackHtml = buildAuditHtmlDocument(audit, dateStr);
-      return await nativeExport(`CatalystCash_Audit_${dateStr}.html`, fallbackHtml, "text/html");
-    }
-    return { completed: false, source: "native" };
+    void log.error("export", "PDF generation failed", { error });
+    const { buildAuditHtmlDocument } = await import("./auditHtmlDocument.js");
+    const fallbackHtml = buildAuditHtmlDocument(audit, dateStr);
+    return await nativeExport(`CatalystCash_Audit_${dateStr}.html`, fallbackHtml, "text/html", false, options);
   }
+
+  return await nativeExport(`CatalystCash_CPA_TearSheet_${dateStr}.pdf`, pdfBase64, "application/pdf", true, options);
 }
 
-export async function exportAuditJson(audit) {
+export async function exportAuditJson(audit, options = {}) {
   if (!audit) return;
   const payload = {
     app: "Catalyst Cash",
@@ -140,17 +133,21 @@ export async function exportAuditJson(audit) {
   return await nativeExport(
     `CatalystCash_Audit_${audit.date || new Date().toISOString().split("T")[0]}.json`,
     JSON.stringify(payload, null, 2),
-    "application/json"
+    "application/json",
+    false,
+    options
   );
 }
 
-export async function exportAuditCsv(audit) {
+export async function exportAuditCsv(audit, options = {}) {
   if (!audit) return;
   const csv = buildSingleAuditCsv(audit);
   return await nativeExport(
     `CatalystCash_Audit_${audit.date || new Date().toISOString().split("T")[0]}.csv`,
     csv,
-    "text/csv"
+    "text/csv",
+    false,
+    options
   );
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "../icons.js";
 import { T } from "../constants.js";
+import { sectionRowRhythmStyle } from "../sectionFrame.js";
 import { VAULT_ROW_GAP, VAULT_ROW_ICON_SIZE, VAULT_ROW_LEFT, vaultColorAlpha, vaultHeaderSurfaceBackground } from "./vaultHeaderStyles.js";
 
 type CategoryRowVariant = "default" | "flat";
@@ -46,10 +47,8 @@ export function CategoryRow({
         onClick={onToggle}
         className="hover-card"
         style={{
+          ...sectionRowRhythmStyle({ minHeight: 56, paddingBlock: 10, paddingInline: VAULT_ROW_LEFT }),
           width: "100%",
-          minHeight: 56,
-          padding: `10px ${VAULT_ROW_LEFT}px`,
-          display: "grid",
           gridTemplateColumns: icon
             ? `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) auto 16px`
             : `minmax(0, 1fr) auto 16px`,
@@ -98,9 +97,7 @@ export function CategoryRow({
       onClick={onToggle}
       className="hover-card"
       style={{
-        minHeight: 52,
-        padding: `8px ${VAULT_ROW_LEFT}px`,
-        display: "grid",
+        ...sectionRowRhythmStyle({ minHeight: 56, paddingBlock: 10, paddingInline: VAULT_ROW_LEFT }),
         gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) 96px 16px`,
         alignItems: "center",
         columnGap: VAULT_ROW_GAP,

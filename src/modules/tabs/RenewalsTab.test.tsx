@@ -353,11 +353,11 @@ function clickButtonContaining(label: string) {
 }
 
 function getExpenseNameInput() {
-  return container?.querySelector('input[aria-label="Expense name"]') as HTMLInputElement | null;
+  return document.body.querySelector('input[aria-label="Expense name"]') as HTMLInputElement | null;
 }
 
 function getCostInput() {
-  return container?.querySelector('input[aria-label="Cost per cycle"]') as HTMLInputElement | null;
+  return document.body.querySelector('input[aria-label="Cost per cycle"]') as HTMLInputElement | null;
 }
 
 describe("RenewalsTab redesign", () => {
@@ -402,7 +402,7 @@ describe("RenewalsTab redesign", () => {
 
     expect(container?.textContent).toContain("Since when? Set a start date to see lifetime spend");
     clickButtonContaining("Set start date");
-    expect(container?.querySelector('button[aria-label="Subscribed since"]')).toBeTruthy();
+    expect(document.body.querySelector('button[aria-label="Subscribed since"]')).toBeTruthy();
   });
 
   it("opens detected subscriptions in the add form for review before saving", async () => {
@@ -435,10 +435,10 @@ describe("RenewalsTab redesign", () => {
     expect(subscriptionHookMock.dismissSuggestion).not.toHaveBeenCalled();
     expect(getExpenseNameInput()?.value).toBe("Acura");
     expect(getCostInput()?.value).toBe("682");
-    expect(container?.textContent).toContain("Details");
+    expect(document.body.textContent).toContain("Details");
 
     const clickButtonContaining = (label: string) => {
-      const next = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes(label));
+      const next = Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent?.includes(label));
       expect(next).toBeTruthy();
       act(() => {
         next?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -508,7 +508,7 @@ describe("RenewalsTab redesign", () => {
     clickSubscriptionOptions("Spotify");
     clickMenuItem("Edit");
     clickButtonContaining("Schedule");
-    const freeTrial = container?.querySelector('input[aria-label="Free trial"]') as HTMLInputElement | null;
+    const freeTrial = document.body.querySelector('[role="switch"][aria-label="Free trial"]');
     act(() => {
       freeTrial?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -597,33 +597,33 @@ describe("RenewalsTab redesign", () => {
       addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    const openText = container?.textContent || "";
+    const openText = document.body.textContent || "";
     expect(openText).toContain("Close Add Form");
     expect(openText).toContain("Details");
     expect(openText).toContain("Cancel");
-    expect(openText.indexOf("Details")).toBeLessThan(openText.indexOf("Find bills you forgot to track"));
+    expect(document.body.querySelector('[data-manual-entry-dialog="true"]')).toBeTruthy();
 
-    const firstStepFooter = container?.querySelector("[data-add-renewal-footer='true']");
+    const firstStepFooter = document.body.querySelector("[data-add-renewal-footer='true']");
     const nextButton = Array.from(firstStepFooter?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Next"));
     act(() => {
       nextButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const addFooter = container?.querySelector("[data-add-renewal-footer='true']");
+    const addFooter = document.body.querySelector("[data-add-renewal-footer='true']");
     expect(Array.from(addFooter?.querySelectorAll("button") || []).some((button) => button.textContent === "Cancel")).toBe(false);
-    expect(container?.textContent).toContain("Back");
-    expect(container?.textContent).toContain("Next");
+    expect(document.body.textContent).toContain("Back");
+    expect(document.body.textContent).toContain("Next");
 
     const backButton = Array.from(addFooter?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Back"));
     act(() => {
       backButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const cancelButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Cancel");
+    const cancelButton = Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent === "Cancel");
     act(() => {
       cancelButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     expect(container?.textContent).toContain("Add Bills");
-    expect(container?.textContent).not.toContain("Details");
+    expect(document.body.querySelector('[data-manual-entry-dialog="true"]')).toBeNull();
   });
 
   it("surfaces Phase 2B signals in the top layer and inline rows", async () => {

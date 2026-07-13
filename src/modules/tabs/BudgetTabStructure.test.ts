@@ -448,14 +448,14 @@ describe("Budget tab structure", () => {
     expect(branchSource).toContain('? "over budget this cycle"');
   });
 
-  it("populated state command center renders a horizontal flat metric row for Planned, Spent, Month Progress, and Forecast", async () => {
+  it("populated state command center renders a compact two-by-two phone grid for Planned, Spent, Month Progress, and Forecast", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
     const rowStart = populatedSource.indexOf('data-budget-summary="flat-metric-row"');
     const rowSource = populatedSource.slice(rowStart, populatedSource.indexOf('data-budget-allocation-row="flat"', rowStart));
 
     expect(rowStart).toBeGreaterThanOrEqual(0);
-    expect(rowSource).toContain('data-budget-stat-layout="horizontal"');
-    expect(rowSource).toContain('gridTemplateColumns: isNarrowPhone ? "1fr" : "repeat(4, minmax(0, 1fr))"');
+    expect(rowSource).toContain('data-budget-stat-layout={isNarrowPhone ? "two-by-two" : "horizontal"}');
+    expect(rowSource).toContain('gridTemplateColumns: isNarrowPhone ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))"');
     expect(rowSource.match(/<FlatBudgetMetricCell/g)).toHaveLength(4);
     expect(rowSource).not.toContain("<StatCard");
     expect(rowSource).toContain('label="Planned"');
@@ -490,12 +490,13 @@ describe("Budget tab structure", () => {
     expect(commandSource).not.toContain("metric.label");
   });
 
-  it("populated state allocation mix renders as horizontal chip row inside the flat command center", async () => {
+  it("populated state allocation mix uses the same responsive metric-cell system as the summary", async () => {
     const commandSource = getBudgetCommandCenterSource(await readBudgetSource());
 
     expect(commandSource).toContain('data-budget-allocation-row="flat"');
     expect(commandSource).toContain("allocationMix.map");
     expect(commandSource).toContain("gridTemplateColumns: isNarrowPhone ? \"repeat(2, minmax(0, 1fr))\" : \"repeat(4, minmax(0, 1fr))\"");
+    expect(commandSource).toContain("<FlatBudgetAllocationCell");
   });
 
   it("populated state allocation mix chips have no nested panel background", async () => {
@@ -505,6 +506,7 @@ describe("Budget tab structure", () => {
 
     expect(rowStart).toBeGreaterThanOrEqual(0);
     expect(rowSource).toContain("allocationMix.map");
+    expect(rowSource).toContain("<FlatBudgetAllocationCell");
     expect(rowSource).not.toContain("border: `1px solid ${allocation.tone}");
     expect(rowSource).not.toContain("background: `${allocation.tone}");
     expect(rowSource).not.toContain("minHeight: 34");

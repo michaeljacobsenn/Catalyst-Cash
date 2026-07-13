@@ -44,7 +44,7 @@ vi.mock("./logger.js", () => ({
   },
 }));
 
-import { nativeExport } from "./nativeExport.js";
+import { nativeExport, prepareBrowserExport } from "./nativeExport.js";
 
 describe("nativeExport", () => {
   let createObjectUrlSpy;
@@ -99,7 +99,95 @@ describe("nativeExport", () => {
 
     expect(result).toEqual({ completed: true, source: "browser" });
     expect(fakeAnchor.click).toHaveBeenCalledTimes(1);
+    expect(fakeAnchor.download).toBe("ledger-browser.csv");
+    expect(fakeAnchor.target).toBe("");
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    const [downloadFile] = createObjectUrlSpy.mock.calls[0];
+    expect(downloadFile).toBeInstanceOf(File);
+    expect(downloadFile.name).toBe("ledger-browser.csv");
+    expect(downloadFile.type).toBe("text/csv");
+  });
+
+  it("writes to the browser file picker with the suggested filename", async () => {
+    const writable = {
+      write: vi.fn(),
+      close: vi.fn(),
+    };
+    const handle = {
+      createWritable: vi.fn().mockResolvedValue(writable),
+    };
+    global.window.showSaveFilePicker = vi.fn().mockResolvedValue(handle);
+
+    const browserDestination = prepareBrowserExport("CatalystCash_Audit_2026-03-26.csv", "text/csv");
+    const result = await nativeExport(
+      "CatalystCash_Audit_2026-03-26.csv",
+      "a,b,c",
+      "text/csv",
+      false,
+      { browserDestination }
+    );
+
+    expect(global.window.showSaveFilePicker).toHaveBeenCalledWith({
+      suggestedName: "CatalystCash_Audit_2026-03-26.csv",
+      types: [{
+        description: "Catalyst Cash export",
+        accept: { "text/csv": [".csv"] },
+      }],
+    });
+    expect(handle.createWritable).toHaveBeenCalledTimes(1);
+    expect(writable.write).toHaveBeenCalledWith(expect.any(Blob));
+    expect(writable.close).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ completed: true, source: "browser-file-picker" });
+    expect(fakeAnchor.click).not.toHaveBeenCalled();
+    expect(createObjectUrlSpy).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a named data URL when the browser picker throws synchronously", async () => {
+    const pickerError = Object.assign(new Error("Picker is unavailable"), { name: "SecurityError" });
+    global.window.showSaveFilePicker = vi.fn(() => {
+      throw pickerError;
+    });
+
+    const browserDestination = prepareBrowserExport("CatalystCash_Audit_2026-03-26.csv", "text/csv");
+    const result = await nativeExport(
+      "CatalystCash_Audit_2026-03-26.csv",
+      "a,b,c",
+      "text/csv",
+      false,
+      {
+        browserDestination,
+        browserDownloadMode: "data-url",
+      }
+    );
+
+    expect(result).toEqual({ completed: true, source: "browser-data-url" });
+    expect(fakeAnchor.download).toBe("CatalystCash_Audit_2026-03-26.csv");
+    expect(fakeAnchor.href).toBe("data:text/csv;base64,YSxiLGM=");
+    expect(fakeAnchor.click).toHaveBeenCalledTimes(1);
+    expect(createObjectUrlSpy).not.toHaveBeenCalled();
+    expect(mockLogError).toHaveBeenCalledWith(
+      "export",
+      "Browser save picker failed",
+      { error: pickerError }
+    );
+  });
+
+  it("treats a canceled browser file picker as a canceled export", async () => {
+    const cancelError = Object.assign(new Error("The user aborted the request"), { name: "AbortError" });
+    global.window.showSaveFilePicker = vi.fn().mockRejectedValue(cancelError);
+
+    const browserDestination = prepareBrowserExport("CatalystCash_Audit_2026-03-26.json", "application/json");
+    const result = await nativeExport(
+      "CatalystCash_Audit_2026-03-26.json",
+      "{}",
+      "application/json",
+      false,
+      { browserDestination }
+    );
+
+    expect(result).toEqual({ completed: false, source: "browser-file-picker" });
+    expect(fakeAnchor.click).not.toHaveBeenCalled();
+    expect(mockLogError).not.toHaveBeenCalled();
   });
 
   it("reuses the same in-flight export request for duplicate taps", async () => {
@@ -120,7 +208,8 @@ describe("nativeExport", () => {
 
     expect(result).toEqual({ completed: true, source: "browser" });
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
-    expect(createObjectUrlSpy.mock.calls[0][0]).toBeInstanceOf(Blob);
+    expect(createObjectUrlSpy.mock.calls[0][0]).toBeInstanceOf(File);
+    expect(createObjectUrlSpy.mock.calls[0][0].name).toBe("ledger-binary.xlsx");
   });
 
   it("returns a non-throwing incomplete result when the native share sheet is cancelled", async () => {

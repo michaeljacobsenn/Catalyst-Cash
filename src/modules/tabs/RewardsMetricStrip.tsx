@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { T } from "../constants.js";
+import { REWARDS_SECTION_CONTENT_GAP } from "./rewardsCompactRecords.js";
 
 export interface RewardsMetricStripItem {
   label: string;
@@ -12,9 +13,11 @@ export interface RewardsMetricStripItem {
 export default function RewardsMetricStrip({
   name,
   metrics,
+  compact = false,
 }: {
   name: string;
   metrics: RewardsMetricStripItem[];
+  compact?: boolean;
 }) {
   return (
     <div
@@ -24,6 +27,7 @@ export default function RewardsMetricStrip({
         gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`,
         borderTop: `1px solid ${T.border.subtle}`,
         borderBottom: `1px solid ${T.border.subtle}`,
+        marginTop: -REWARDS_SECTION_CONTENT_GAP,
         minWidth: 0,
       }}
     >
@@ -33,14 +37,14 @@ export default function RewardsMetricStrip({
           data-rewards-metric-cell={name}
           style={{
             minWidth: 0,
-            padding: "9px 8px 8px",
+            padding: compact ? "7px 8px 6px" : "9px 8px 8px",
             borderLeft: index > 0 ? `1px solid ${T.border.subtle}` : "none",
           }}
         >
           <div style={labelStyle}>{metric.label}</div>
           <div
             style={{
-              marginTop: 4,
+              marginTop: compact ? 3 : 4,
               fontSize: "clamp(12px, 3.7vw, 15px)",
               fontWeight: 950,
               color: metric.tone,
@@ -52,7 +56,7 @@ export default function RewardsMetricStrip({
           >
             {metric.value}
           </div>
-          <div style={detailStyle}>{metric.detail}</div>
+          <div style={{ ...detailStyle, marginTop: compact ? 2 : detailStyle.marginTop }}>{metric.detail}</div>
         </div>
       ))}
     </div>

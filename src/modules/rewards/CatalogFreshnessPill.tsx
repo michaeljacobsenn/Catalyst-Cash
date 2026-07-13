@@ -13,6 +13,7 @@ interface CatalogFreshnessPillProps {
   cards?: Card[];
   enabled?: boolean;
   compact?: boolean;
+  micro?: boolean;
   showHealthy?: boolean;
 }
 
@@ -62,7 +63,7 @@ function isDemoRewardsCard(card: Card) {
   return String((card as { id?: unknown } | null | undefined)?.id || "").startsWith("demo-");
 }
 
-export default function CatalogFreshnessPill({ cards = [], enabled = true, compact = false, showHealthy = true }: CatalogFreshnessPillProps) {
+export default function CatalogFreshnessPill({ cards = [], enabled = true, compact = false, micro = false, showHealthy = true }: CatalogFreshnessPillProps) {
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState(false);
 
@@ -92,7 +93,7 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
         healthy,
         status: metadata.status,
         surface: "rewards_catalog",
-        variant: compact ? "compact" : "default",
+        variant: micro ? "micro" : compact ? "compact" : "default",
       });
     }
     setOpen(true);
@@ -103,7 +104,7 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
   if (!healthy && !metadata.isStale && !metadata.rotatingGaps?.length && !verifiedDate) return null;
 
   const tone = getTone(metadata.status);
-  const label = healthy && verifiedDate ? `Rates verified ${verifiedDate}` : metadata.label;
+  const label = healthy && verifiedDate ? `${micro ? "Verified" : "Rates verified"} ${verifiedDate}` : metadata.label;
   const sheetTitle = healthy ? "Your rewards data is current" : "Rewards data needs attention";
   const sheetDetail = healthy && verifiedDate
     ? `Checked ${verifiedDate}. Best Card picks, reward estimates, and tracked offers are using reviewed catalog data.`
@@ -112,17 +113,19 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
   const reviewPeriod = String(metadata.currentQuarter || "Current").replace(/^(\d{4})-Q([1-4])$/i, "Q$2 $1");
   const Icon = healthy ? ShieldCheck : AlertTriangle;
   const shellStyle: CSSProperties = {
-    minHeight: compact ? 28 : 32,
-    padding: compact ? "0 9px" : "0 11px",
-    borderRadius: 999,
-    border: `1px solid ${tone.border}`,
-    background: tone.bg,
+    minHeight: micro ? 18 : compact ? 22 : 24,
+    padding: micro ? "0 1px 2px" : "0 2px 3px",
+    borderRadius: 0,
+    border: "none",
+    borderBottom: `1px solid ${tone.border}`,
+    background: "transparent",
     color: tone.color,
     display: "inline-flex",
     alignItems: "center",
-    gap: 6,
-    fontSize: compact ? 10 : 11,
+    gap: micro ? 4 : 6,
+    fontSize: micro ? 8.5 : compact ? 10 : 11,
     fontWeight: 850,
+    fontFamily: T.font.mono,
     cursor: "pointer",
     whiteSpace: "nowrap",
   };
@@ -231,7 +234,7 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
   return (
     <>
       <button type="button" onClick={handleOpen} style={shellStyle}>
-        <Icon size={compact ? 12 : 14} />
+        <Icon size={micro ? 10 : compact ? 12 : 14} />
         {label}
       </button>
       {sheet}

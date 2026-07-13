@@ -54,9 +54,29 @@ interface IntervalDropdownProps {
 
 const SearchableSelect = SearchableSelectBase as unknown as (props: SearchableSelectProps) => ReactNode;
 
+const editorGroupStyle: CSSProperties = {
+  width: "100%",
+  minWidth: 0,
+  marginBottom: 0,
+};
+
+const editorRowStyle: CSSProperties = {
+  minHeight: 60,
+  gap: 12,
+  padding: "12px 8px",
+};
+
+function formatDropdownLabel(value: string) {
+  return String(value || "")
+    .trim()
+    .split(/([\s-]+)/)
+    .map((part) => (/^[a-z]/i.test(part) ? `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}` : part))
+    .join("");
+}
+
 export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownProps) {
   return (
-    <div style={{ display: "flex", gap: 6, flex: 1 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 8, width: "100%", minWidth: 0 }}>
       <select
         value={interval}
         onChange={(event: ChangeEvent<HTMLSelectElement>) =>
@@ -64,7 +84,8 @@ export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownP
         }
         aria-label="Interval count"
         style={{
-          flex: 0.4,
+          width: "100%",
+          minWidth: 0,
           padding: "10px 10px",
           borderRadius: 0,
           border: "none",
@@ -97,7 +118,8 @@ export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownP
         }
         aria-label="Interval unit"
         style={{
-          flex: 0.6,
+          width: "100%",
+          minWidth: 0,
           padding: "10px 10px",
           borderRadius: 0,
           border: "none",
@@ -110,11 +132,11 @@ export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownP
           overflow: "hidden",
         }}
       >
-        <option value="days">{interval === 1 ? "day" : "days"}</option>
-        <option value="weeks">{interval === 1 ? "week" : "weeks"}</option>
-        <option value="months">{interval === 1 ? "month" : "months"}</option>
-        <option value="years">{interval === 1 ? "year" : "years"}</option>
-        <option value="one-time">one-time</option>
+        <option value="days">{interval === 1 ? "Day" : "Days"}</option>
+        <option value="weeks">{interval === 1 ? "Week" : "Weeks"}</option>
+        <option value="months">{interval === 1 ? "Month" : "Months"}</option>
+        <option value="years">{interval === 1 ? "Year" : "Years"}</option>
+        <option value="one-time">One-Time</option>
       </select>
     </div>
   );
@@ -185,8 +207,9 @@ export function RenewalDetailsFields({
   formInputStyle,
   categorySelectOptions,
 }: Omit<SharedRenewalEditorProps, "cards" | "bankAccounts">) {
-  const categoryLabel =
-    value.category ? categorySelectOptions.find((option) => option.value === value.category)?.label || "" : "";
+  const categoryLabel = value.category
+    ? categorySelectOptions.find((option) => option.value === value.category)?.label || formatDropdownLabel(value.category)
+    : "";
   const fieldShellStyle: CSSProperties = {
     flex: 1,
     display: "flex",
@@ -211,8 +234,8 @@ export function RenewalDetailsFields({
   };
 
   return (
-    <FormGroup>
-      <FormRow label="Expense">
+    <FormGroup style={editorGroupStyle}>
+      <FormRow label="Expense" style={editorRowStyle}>
         <div style={fieldShellStyle}>
           <input
             data-unstyled="true"
@@ -224,7 +247,7 @@ export function RenewalDetailsFields({
           />
         </div>
       </FormRow>
-      <FormRow label="Cost per cycle">
+      <FormRow label="Cost per cycle" style={editorRowStyle}>
         <div style={fieldShellStyle}>
           <span
             aria-hidden="true"
@@ -252,8 +275,8 @@ export function RenewalDetailsFields({
           />
         </div>
       </FormRow>
-      <FormRow label="Category" isLast>
-        <div style={{ width: "100%", maxWidth: 160 }}>
+      <FormRow label="Category" isLast style={editorRowStyle}>
+        <div style={{ width: "100%", minWidth: 0, maxWidth: 220 }}>
           <SearchableSelect
             value={value.category || ""}
             onChange={(nextValue) => onChange({ category: nextValue })}
@@ -274,9 +297,9 @@ export function RenewalScheduleFields({
 }: Pick<SharedRenewalEditorProps, "value" | "onChange" | "formInputStyle">) {
   const isOneTime = value.intervalUnit === "one-time";
   return (
-    <FormGroup>
-      <FormRow label="Cycle">
-        <div style={{ display: "flex", justifyContent: "flex-end", flex: 1 }}>
+    <FormGroup style={editorGroupStyle}>
+      <FormRow label="Cycle" style={editorRowStyle}>
+        <div style={{ display: "flex", justifyContent: "flex-end", flex: 1, minWidth: 0 }}>
           <IntervalDropdown
             interval={value.interval}
             unit={value.intervalUnit}
@@ -284,7 +307,7 @@ export function RenewalScheduleFields({
           />
         </div>
       </FormRow>
-      <FormRow label={isOneTime ? "Date" : "Next Due Date"}>
+      <FormRow label={isOneTime ? "Date" : "Next Due Date"} style={editorRowStyle}>
         <DatePickerField
           value={value.nextDue}
           onChange={(nextDue) => onChange({ nextDue })}
@@ -300,7 +323,7 @@ export function RenewalScheduleFields({
       </FormRow>
       {!isOneTime ? (
         <>
-          <FormRow label="Subscribed since">
+          <FormRow label="Subscribed since" style={editorRowStyle}>
             <DatePickerField
               value={value.startedAt}
               onChange={(startedAt) => onChange({ startedAt })}
@@ -314,21 +337,52 @@ export function RenewalScheduleFields({
               }}
             />
           </FormRow>
-          <FormRow label="Free trial">
-            <label style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, width: "100%", color: T.text.secondary, fontSize: 12, fontWeight: 800 }}>
-              <input
-                type="checkbox"
-                checked={value.freeTrial}
-                onChange={(event) => onChange({
-                  freeTrial: event.target.checked,
-                  ...(event.target.checked ? { introPrice: "0" } : {}),
-                })}
-                aria-label="Free trial"
-              />
+          <FormRow label="Free trial" style={editorRowStyle}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={value.freeTrial}
+              aria-label="Free trial"
+              onClick={() => onChange({
+                freeTrial: !value.freeTrial,
+                ...(!value.freeTrial ? { introPrice: "0" } : {}),
+              })}
+              style={{
+                width: "100%",
+                minWidth: 0,
+                minHeight: 36,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 9,
+                border: 0,
+                background: "transparent",
+                color: value.freeTrial ? T.accent.primary : T.text.secondary,
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 34,
+                  height: 20,
+                  padding: 2,
+                  borderRadius: 999,
+                  border: `1px solid ${value.freeTrial ? T.accent.primary : T.border.default}`,
+                  background: value.freeTrial ? `${T.accent.primary}24` : T.bg.surface,
+                  display: "flex",
+                  justifyContent: value.freeTrial ? "flex-end" : "flex-start",
+                  flexShrink: 0,
+                }}
+              >
+                <span style={{ width: 14, height: 14, borderRadius: 999, background: value.freeTrial ? T.accent.primary : T.text.dim }} />
+              </span>
               $0 intro
-            </label>
+            </button>
           </FormRow>
-          <FormRow label="Intro price">
+          <FormRow label="Intro price" style={editorRowStyle}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, width: "100%" }}>
               <span aria-hidden="true" style={{ color: T.text.muted, fontSize: 13, fontWeight: 800 }}>$</span>
               <input
@@ -349,7 +403,7 @@ export function RenewalScheduleFields({
               />
             </div>
           </FormRow>
-          <FormRow label="Intro ends">
+          <FormRow label="Intro ends" style={editorRowStyle}>
             <DatePickerField
               value={value.introEndsAt}
               onChange={(introEndsAt) => onChange({ introEndsAt })}
@@ -363,7 +417,7 @@ export function RenewalScheduleFields({
               }}
             />
           </FormRow>
-          <FormRow label="Intro cycles" isLast>
+          <FormRow label="Intro cycles" isLast style={editorRowStyle}>
             <input
               data-unstyled="true"
               type="number"
@@ -383,7 +437,7 @@ export function RenewalScheduleFields({
           </FormRow>
         </>
       ) : (
-        <FormRow label="First charged" isLast>
+        <FormRow label="First charged" isLast style={editorRowStyle}>
           <DatePickerField
             value={value.startedAt}
             onChange={(startedAt) => onChange({ startedAt })}
@@ -410,9 +464,9 @@ export function RenewalPaymentFields({
   formInputStyle,
 }: Pick<SharedRenewalEditorProps, "value" | "onChange" | "cards" | "bankAccounts" | "formInputStyle">) {
   return (
-    <FormGroup>
-      <FormRow label="Payment Method">
-        <div style={{ width: "100%", maxWidth: 320 }}>
+    <FormGroup style={editorGroupStyle}>
+      <FormRow label="Payment Method" style={editorRowStyle}>
+        <div style={{ width: "100%", minWidth: 0, maxWidth: "100%" }}>
           <PaymentMethodSelect
             value={value}
             onChange={onChange}
@@ -421,7 +475,7 @@ export function RenewalPaymentFields({
           />
         </div>
       </FormRow>
-      <FormRow label="Notes" isLast>
+      <FormRow label="Notes" isLast style={editorRowStyle}>
         <input
           value={value.source || ""}
           onChange={(event) => onChange({ source: event.target.value })}

@@ -51,8 +51,9 @@ describe("DeferredTrialCallout", () => {
     stateMock.mockResolvedValue({ visible: true });
     const onOpenPro = await renderCallout();
 
-    expect(document.body.textContent).toContain("Your free Pro week is waiting");
-    const open = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.includes("Open Pro"));
+    expect(document.body.textContent).toContain("Your Pro week is ready");
+    expect(document.body.textContent).toContain("No card required · No auto-renewal");
+    const open = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "View");
     act(() => open?.click());
     expect(onOpenPro).toHaveBeenCalledTimes(1);
   });

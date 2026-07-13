@@ -29,9 +29,11 @@ describe("IssuerBoostTierPicker", () => {
 
   it("defaults off and saves a tier in one tap", () => {
     render(<IssuerBoostTierPicker issuer="bank_of_america" />);
-    expect(screen.getByRole("button", { name: "Off, Default" }).getAttribute("aria-pressed")).toBe("true");
+    const offChoice = screen.getByRole("radio", { name: "Off, Default rate" });
+    expect(offChoice.getAttribute("aria-checked")).toBe("true");
+    expect(offChoice.style.borderRadius).toBe("0px");
 
-    fireEvent.click(screen.getByRole("button", { name: "Platinum Honors, +75%" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Platinum Honors, +75%" }));
     expect(selectionMock).toHaveBeenCalledOnce();
     const updater = setFinancialConfigMock.mock.calls[0]?.[0];
     expect(updater({ issuerBoosts: {} })).toEqual({
@@ -44,6 +46,6 @@ describe("IssuerBoostTierPicker", () => {
   it("shows current Smartly balance tiers and cap copy", () => {
     render(<IssuerBoostTierPicker issuer="us_bank" compact />);
     expect(screen.getByText("up to $10,000 each billing cycle.", { exact: false })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "$100k+, 4% total" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "$100k+, 4% total" })).toBeTruthy();
   });
 });

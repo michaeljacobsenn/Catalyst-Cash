@@ -81,6 +81,7 @@ import { buildRewardsOperationalSummary } from "./cardWizard/operationalSummary.
 import {
   addToHistory,
   clearSearchHistory,
+  loadSearchHistory,
   loadUsedCaps,
   removeFromHistory,
   saveUsedCaps,
@@ -282,6 +283,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [spendAmount, setSpendAmount] = useState("");
   const [showAllRunners, setShowAllRunners] = useState(false);
   const [searchHistoryRevision, setSearchHistoryRevision] = useState(0);
+  const [hasCompletedMerchantSearch, setHasCompletedMerchantSearch] = useState(() => searchHistory.length > 0);
   const [selectedInsight, setSelectedInsight] = useState<"missed" | null>(null);
   const [nearbySearchExpanded, setNearbySearchExpanded] = useState(false);
   const [rewardsStatusExpanded, setRewardsStatusExpanded] = useState(false);
@@ -340,6 +342,18 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     return () => {
       window.removeEventListener("resize", syncViewport);
       window.removeEventListener("orientationchange", syncViewport);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadSearchHistory().then((history) => {
+      if (cancelled) return;
+      setHasCompletedMerchantSearch(history.length > 0);
+      setSearchHistoryRevision((value) => value + 1);
+    });
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -784,6 +798,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
   const recordSearchHistory = (merchant: MerchantOption) => {
     addToHistory(merchant);
+    setHasCompletedMerchantSearch(true);
     refreshSearchHistory();
   };
 
@@ -867,7 +882,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     setShowAllRunners(false);
     setResolvedCategory(categoryId);
     setResolvedMerchant({ name: query || categoryId.replace("_", " "), category: categoryId, color: null });
-    if (query) addToHistory({ name: query, category: categoryId, color: null });
+    if (query) recordSearchHistory({ name: query, category: categoryId, color: null });
     trackBestCardLookupOnce(categoryId, "manual");
   };
 
@@ -1398,7 +1413,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       <div
         className="fade-in"
         data-best-card-nearby-entry={nearbySearchExpanded ? "expanded" : "collapsed"}
-        style={{ display: "flex", justifyContent: isNarrowPhone ? "flex-start" : "flex-end", width: "100%" }}
+        style={{ display: "flex", justifyContent: "flex-start", width: "100%" }}
       >
         <button
           type="button"
@@ -1540,12 +1555,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                 >
                   {runtimeStatus.statusLabel}
                 </Badge>
+                <CatalogFreshnessPill cards={cards} micro />
                 <PointValuesButton />
               </div>
               {renderLocationControl()}
             </div>
           ) : (
-            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: isNarrowPhone ? "wrap" : "nowrap" }}>
+            <div style={{ display: "grid", gap: 10 }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ ...eyebrowStyle(), marginBottom: 8 }}>
                   Rewards
@@ -1553,12 +1569,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                 <h1 style={{ fontSize: headerTitleSize, fontWeight: 900, color: T.text.primary, marginBottom: denseEmbedded ? 4 : 6, letterSpacing: 0, lineHeight: 1.04 }}>
                   Choose the right card
                 </h1>
-                <p style={{ fontSize: headerCopySize, color: T.text.secondary, maxWidth: 470, lineHeight: 1.55, margin: 0 }}>
-                  Search a merchant or tap a category to see the best card in your wallet, then compare the return before you pay.
-                </p>
+                {!hasCompletedMerchantSearch && (
+                  <p style={{ fontSize: headerCopySize, color: T.text.secondary, maxWidth: 470, lineHeight: 1.55, margin: 0 }}>
+                    Search a merchant or tap a category to see the best card in your wallet, then compare the return before you pay.
+                  </p>
+                )}
               </div>
-              <div style={{ display: "grid", gap: 8, justifyItems: isNarrowPhone ? "start" : "end" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap", justifyContent: isNarrowPhone ? "flex-start" : "flex-end" }}>
+              <div style={{ display: "grid", gap: 8, justifyItems: "start" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "nowrap", justifyContent: "flex-start" }}>
                   <Badge
                     variant="outline"
                     style={{
@@ -1569,12 +1587,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                   >
                     {runtimeStatus.statusLabel}
                   </Badge>
+                  <CatalogFreshnessPill cards={cards} micro />
                   <PointValuesButton />
-                </div>
-                <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35, textAlign: isNarrowPhone ? "left" : "right", fontFamily: T.font.mono, minWidth: 154, whiteSpace: "nowrap" }}>
-                  {runtimeStatus.detailLines.map((line) => (
-                    <div key={line}>{line}</div>
-                  ))}
                 </div>
                 {renderLocationControl()}
               </div>
@@ -1726,7 +1740,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
           </>
         ) : (
           <RewardsTrackerHeader
-            denseEmbedded={denseEmbedded}
+            cards={activeCreditCards}
             embedded={embedded}
             isNarrowPhone={isNarrowPhone}
             rewardsTrackerTitleSize={rewardsTrackerTitleSize}
@@ -1771,6 +1785,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               customValuations={customValuations}
               proEnabled={proEnabled}
               demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
+              activeCreditCards={activeCreditCards}
+              transactions={rewardTransactions}
               includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
               onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
                 ...current,
@@ -1795,11 +1811,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
             }}
           >
             <div style={{ display: "grid", gap: 4 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 2 }}>
-                <div style={eyebrowStyle()}>
-                  Quick picks
-                </div>
-                <CatalogFreshnessPill cards={cards} compact />
+              <div style={{ ...eyebrowStyle(), marginBottom: 2 }}>
+                Quick picks
               </div>
               <div style={{ fontSize: 18, fontWeight: 850, color: T.text.primary, letterSpacing: 0 }}>
                 Best card by everyday category
@@ -2229,6 +2242,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               isNarrowPhone={isNarrowPhone}
               matchSource={matchSource}
               onDismiss={dismissResult}
+              privacyMode={privacyMode}
               resolvedCategory={resolvedCategory}
               resolvedCategoryLabel={resolvedCategoryLabel}
               resolvedMerchantLabel={resolvedMerchantLabel}

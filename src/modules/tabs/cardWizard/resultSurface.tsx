@@ -2,12 +2,12 @@ import type { RefObject } from "react";
 
 import type { Card as PortfolioCard } from "../../../types/index.js";
 import BrandMark from "../../components/BrandMark.js";
-import { DynamicFitText } from "../../components/DynamicFitText.js";
 import { HeroMetric } from "../../components/HeroMetric.js";
 import { T } from "../../constants.js";
 import CatalogFreshnessPill from "../../rewards/CatalogFreshnessPill.js";
+import { maskCurrencyText } from "../../privacyDisplay.js";
 import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../../sectionFrame.js";
-import { Badge, Card } from "../../ui.js";
+import { Card } from "../../ui.js";
 import { Check, X } from "../../icons";
 import { BestCardFace } from "./components.js";
 import {
@@ -50,6 +50,7 @@ interface BestCardResultSurfaceProps {
   isNarrowPhone: boolean;
   matchSource: string;
   onDismiss: () => void;
+  privacyMode: boolean;
   resolvedCategory: string | null;
   resolvedCategoryLabel: string;
   resolvedMerchantLabel: string;
@@ -98,7 +99,7 @@ export function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: s
   return `${earnDetail}${issuerCoding}`;
 }
 
-function buildContextSlot(winner: BestCardResultCard) {
+function buildContextSlot(winner: BestCardResultCard, privacyMode = false) {
   if (winner.signupBonusYield && winner.signupBonusYield > 0) {
     const baseYield = Math.max(0, winner.effectiveYield - winner.signupBonusYield);
     return {
@@ -114,7 +115,7 @@ function buildContextSlot(winner: BestCardResultCard) {
       ? `${formatExactCurrency(winner.cap)}/${formatCapPeriod(winner.capPeriod)} ${winner.rotating ? "rotating" : "category"} cap`
       : "Rotating category";
     const usedLabel = winner.usedCap > 0
-      ? `Tracked ${formatExactCurrency(winner.usedCap)} used.`
+      ? `Tracked ${privacyMode ? maskCurrencyText(formatExactCurrency(winner.usedCap)) : formatExactCurrency(winner.usedCap)} used.`
       : winner.cap
         ? "No tracked cap use yet."
         : "Confirm activation before checkout.";
@@ -150,6 +151,7 @@ export function BestCardResultSurface({
   isNarrowPhone,
   matchSource,
   onDismiss,
+  privacyMode,
   resolvedCategory,
   resolvedCategoryLabel,
   resolvedMerchantLabel,
@@ -168,7 +170,14 @@ export function BestCardResultSurface({
   const runnerUpReturnValue = runnerUp && spendAmountValue > 0 ? (spendAmountValue * runnerUp.effectiveYield) / 100 : null;
   const rewardGapValue = winnerReturnValue != null && runnerUpReturnValue != null ? winnerReturnValue - runnerUpReturnValue : null;
   const perHundredReturn = winner.effectiveYield;
-  const contextSlot = buildContextSlot(winner);
+  const contextSlot = buildContextSlot(winner, privacyMode);
+  const displayRewardGap = rewardGapValue != null
+    ? privacyMode ? maskCurrencyText(formatExactCurrencyWithCents(rewardGapValue)) : formatExactCurrencyWithCents(rewardGapValue)
+    : null;
+  const displayWinnerReturn = winnerReturnValue != null
+    ? privacyMode ? maskCurrencyText(formatExactCurrencyWithCents(winnerReturnValue)) : formatExactCurrencyWithCents(winnerReturnValue)
+    : formatExactCurrencyWithCents(perHundredReturn);
+  const displaySpendAmount = privacyMode ? maskCurrencyText(formatCompactCurrency(spendAmountValue)) : formatCompactCurrency(spendAmountValue);
 
   return (
     <Card
@@ -179,67 +188,59 @@ export function BestCardResultSurface({
         ...sectionOpenStyle(SECTION_TONES.primary, { gap: 16, padding: "18px 0 0" }),
       }}
     >
-      <div data-best-card-consolidated-result="true" style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "grid", gap: 16 }}>
         <div style={{ display: "grid", gap: 14, alignItems: "start" }}>
           <div style={{ minWidth: 0, display: "grid", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ ...eyebrowStyle(), marginBottom: 6 }}>
+            <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 8 }}>
+                <div style={eyebrowStyle()}>
                   Best card for
                 </div>
-                <div
-                  data-best-card-result-category="true"
-                  style={{
-                    fontSize: isNarrowPhone ? 30 : 36,
-                    fontWeight: 950,
-                    color: T.text.primary,
-                    fontFamily: T.font.display,
-                    letterSpacing: "-0.02em",
-                    lineHeight: 1,
-                  }}
-                >
-                  {resolvedCategoryLabel || "Selected category"}
+                <div style={{ display: "grid", gridTemplateColumns: "auto 26px", alignItems: "start", justifyContent: "end", gap: 6, flexShrink: 0 }}>
+                  <div style={{ display: "grid", justifyItems: "end", gap: 4 }}>
+                    <span style={{ minHeight: 22, padding: "0 6px", borderRadius: 999, border: `1px solid ${T.accent.primary}24`, color: T.accent.primary, display: "inline-flex", alignItems: "center", fontSize: 8.5, fontWeight: 900, whiteSpace: "nowrap" }}>
+                      {formatMatchSourceLabel(matchSource)}
+                    </span>
+                    <CatalogFreshnessPill cards={cards} micro />
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss best card result"
+                    onClick={onDismiss}
+                    style={{
+                      width: 26,
+                      minWidth: 26,
+                      height: 26,
+                      minHeight: 26,
+                      border: "none",
+                      borderTop: `1px solid ${T.border.subtle}`,
+                      borderBottom: `1px solid ${T.border.subtle}`,
+                      borderRadius: 0,
+                      background: "transparent",
+                      color: T.text.secondary,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
                 </div>
-                {resolvedMerchantLabel && resolvedMerchantLabel !== resolvedCategoryLabel ? (
-                  <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45, marginTop: 7 }}>
-                    Based on {resolvedMerchantLabel}
-                  </div>
-                ) : null}
-                {showYtdRewardsContext ? (
-                  <div style={{ fontSize: 11, color: T.accent.emerald, lineHeight: 1.45, marginTop: 6, fontWeight: 750 }}>
-                    Catalyst has tracked {displayYtdRewardsLabel} in YTD known-card rewards.
-                  </div>
-                ) : null}
               </div>
-              <div style={{ flexShrink: 0 }}>
-                <button
-                  type="button"
-                  aria-label="Dismiss best card result"
-                  onClick={onDismiss}
-                  style={{
-                    width: 32,
-                    minWidth: 32,
-                    height: 32,
-                    minHeight: 32,
-                    border: "none",
-                    borderTop: `1px solid ${T.border.subtle}`,
-                    borderBottom: `1px solid ${T.border.subtle}`,
-                    borderRadius: 0,
-                    background: "transparent",
-                    color: T.text.secondary,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                  }}
-                >
-                  <X size={17} />
-                </button>
+              <div style={{ fontSize: isNarrowPhone ? 30 : 36, fontWeight: 950, color: T.text.primary, fontFamily: T.font.display, letterSpacing: "-0.02em", lineHeight: 1 }}>
+                {resolvedCategoryLabel || "Selected category"}
               </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <CatalogFreshnessPill cards={cards} compact />
-                <Badge variant="purple">{formatMatchSourceLabel(matchSource)}</Badge>
+              {resolvedMerchantLabel && resolvedMerchantLabel !== resolvedCategoryLabel ? (
+                <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4 }}>
+                  Based on {resolvedMerchantLabel}
+                </div>
+              ) : null}
+              {showYtdRewardsContext ? (
+                <div style={{ fontSize: 11, color: T.accent.emerald, lineHeight: 1.4, fontWeight: 750 }}>
+                  Catalyst has tracked {displayYtdRewardsLabel} in YTD known-card rewards.
+                </div>
+              ) : null}
             </div>
 
             <div style={{ display: "grid", alignItems: "center", gap: 12 }}>
@@ -263,21 +264,18 @@ export function BestCardResultSurface({
                     boxShadow: "none",
                   }}
                 />
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
+                  <span style={{ fontSize: 11, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0, whiteSpace: "nowrap" }}>
                     {winner.institution || "Credit Card"}
                   </span>
-                  <Badge variant="teal" size="sm">
+                  <span aria-hidden="true" style={{ color: T.text.dim, fontSize: 10 }}>·</span>
+                  <span style={{ minWidth: 0, fontSize: 11, fontWeight: 850, color: T.text.primary, fontFamily: T.font.mono, lineHeight: 1.2 }}>
+                    {displayWinnerLabel}
+                  </span>
+                  <span style={{ minHeight: 20, padding: "0 6px", borderRadius: 999, border: `1px solid ${T.accent.teal}24`, color: T.accent.teal, display: "inline-flex", alignItems: "center", fontSize: 8.5, fontWeight: 900, whiteSpace: "nowrap" }}>
                     <Check size={10} style={{ marginRight: 4 }} />
                     Best pick
-                  </Badge>
-                  <DynamicFitText
-                    dataRole="best-card-name"
-                    steps={[{ fontSize: isNarrowPhone ? 22 : 24, lineHeight: 1.05 }, T.type.xl, T.type.lg, T.type.base]}
-                    style={{ flexBasis: "100%", marginTop: 0, fontWeight: 950, color: T.text.primary, letterSpacing: 0, fontFamily: T.font.display }}
-                  >
-                    {displayWinnerLabel}
-                  </DynamicFitText>
+                  </span>
                 </div>
               </div>
             </div>
@@ -286,23 +284,26 @@ export function BestCardResultSurface({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: isNarrowPhone ? "132px minmax(0, 1fr)" : "164px minmax(0, 210px)",
+              gridTemplateColumns: isNarrowPhone ? "160px minmax(0, 1fr)" : "220px minmax(0, 210px)",
               alignItems: "center",
               justifyContent: "center",
-              columnGap: isNarrowPhone ? 16 : 28,
+              justifyItems: "center",
+              columnGap: isNarrowPhone ? 18 : 28,
             }}
           >
             <BestCardFace card={winner} label={displayWinnerLabel} compact={isNarrowPhone} />
-            <HeroMetric
-              label="Expected value"
-              value={winnerValueLabel}
-              support={buildHeroSupport(winner, resolvedCategory)}
-              pill={winner.signupBonusYield ? "Bonus included" : null}
-              pillVariant={winner.signupBonusYield ? "purple" : "outline"}
-              size={isNarrowPhone ? "md" : "lg"}
-              gradient
-              emphasis="high"
-            />
+            <div style={{ minWidth: 0, width: "100%", textAlign: "center" }}>
+              <HeroMetric
+                label="Expected value"
+                value={winnerValueLabel}
+                support={buildHeroSupport(winner, resolvedCategory)}
+                pill={winner.signupBonusYield ? "Bonus included" : null}
+                pillVariant={winner.signupBonusYield ? "purple" : "outline"}
+                size={isNarrowPhone ? "md" : "lg"}
+                gradient
+                emphasis="high"
+              />
+            </div>
           </div>
         </div>
 
@@ -320,7 +321,7 @@ export function BestCardResultSurface({
               {runnerUp ? `+${winnerEdge.toFixed(1)} pts` : "Only option"}
             </div>
             <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
-              {runnerUp ? rewardGapValue != null ? `About ${formatExactCurrencyWithCents(rewardGapValue)} more than ${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} on this purchase.` : `${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} is next in line.` : "No second card in this wallet."}
+              {runnerUp ? displayRewardGap != null ? `About ${displayRewardGap} more than ${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} on this purchase.` : `${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} is next in line.` : "No second card in this wallet."}
             </div>
           </div>
           <button
@@ -349,10 +350,10 @@ export function BestCardResultSurface({
               Estimated return
             </div>
             <div style={{ marginTop: 6, color: winnerReturnValue != null ? T.accent.primary : T.text.primary, fontFamily: T.font.mono, fontSize: 15, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-              {winnerReturnValue != null ? formatExactCurrencyWithCents(winnerReturnValue) : formatExactCurrencyWithCents(perHundredReturn)}
+              {displayWinnerReturn}
             </div>
             <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
-              {winnerReturnValue != null ? `On a ${formatCompactCurrency(spendAmountValue)} purchase.` : "per $100 spent, add an amount below for exact dollars."}
+              {winnerReturnValue != null ? `On a ${displaySpendAmount} purchase.` : "per $100 spent, add an amount below for exact dollars."}
             </div>
           </button>
           <div

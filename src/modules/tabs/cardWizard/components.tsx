@@ -6,11 +6,11 @@ import BrandMark from "../../components/BrandMark.js";
 import CardArtImage from "../../components/CardArtImage.js";
 import { DynamicFitText } from "../../components/DynamicFitText.js";
 import { T } from "../../constants.js";
+import CatalogFreshnessPill from "../../rewards/CatalogFreshnessPill.js";
 import type { RewardsOperationalSummaryMetric } from "./operationalSummary.js";
-import { eyebrowStyle } from "./styles.js";
 
 interface RewardsTrackerHeaderProps {
-  denseEmbedded?: boolean;
+  cards?: PortfolioCard[];
   embedded?: boolean;
   isNarrowPhone?: boolean;
   rewardsTrackerTitleSize?: number;
@@ -18,7 +18,7 @@ interface RewardsTrackerHeaderProps {
 }
 
 export function RewardsTrackerHeader({
-  denseEmbedded = false,
+  cards = [],
   embedded = false,
   isNarrowPhone = false,
   rewardsTrackerTitleSize = 28,
@@ -26,16 +26,13 @@ export function RewardsTrackerHeader({
 }: RewardsTrackerHeaderProps) {
   const hasSummaryActivity = summary.some((metric) => metric.value !== "0" && metric.value !== "None");
   return (
-    <div className="fade-in" data-rewards-tracker-header="true" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 12, paddingBottom: 4, borderBottom: `1px solid ${T.border.subtle}` }}>
-      <div style={eyebrowStyle()}>
-        Rewards
+    <div className="fade-in" data-rewards-tracker-header="true" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 8, paddingBottom: 4, borderBottom: `1px solid ${T.border.subtle}` }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <h1 style={{ fontSize: Math.min(rewardsTrackerTitleSize, 21), fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.1 }}>
+          Bonuses &amp; Offers
+        </h1>
+        <CatalogFreshnessPill cards={cards} micro />
       </div>
-      <h1 style={{ fontSize: rewardsTrackerTitleSize, fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.08 }}>
-        Bonuses and activated offers
-      </h1>
-      <p style={{ fontSize: denseEmbedded ? 11.5 : 12.5, color: T.text.secondary, width: "100%", maxWidth: isNarrowPhone ? "100%" : 760, lineHeight: 1.45, margin: 0 }}>
-        Track welcome bonuses and the few issuer offers worth remembering. Best-card search lives in the Best Card tab.
-      </p>
       {hasSummaryActivity && (
         <div
           data-rewards-operational-summary="true"
@@ -87,18 +84,22 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
     setFailedArtPath(null);
   }, [cardArt?.path]);
 
+  const cardFaceWidth = compact ? "min(100%, 160px)" : 220;
+  const cardFaceRadius = compact ? 8 : 13;
+
   if (cardArt && failedArtPath !== cardArt.path) {
     return (
       <div
         data-best-card-result-card-face="true"
-        data-card-art-card-face="true"
+        data-card-display-mode="physical"
         aria-hidden="true"
         style={{
-          justifySelf: "end",
+          justifySelf: "center",
           alignSelf: "center",
-          width: compact ? 132 : 164,
+          width: cardFaceWidth,
+          maxWidth: "100%",
           display: "grid",
-          gap: 6,
+          gap: 8,
           minWidth: 0,
         }}
       >
@@ -107,10 +108,11 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
           imageLoading="eager"
           onError={handleArtError}
           style={{
-            borderRadius: T.radius.lg,
-            border: "none",
-            background: "transparent",
-            boxShadow: "none",
+            aspectRatio: "3.375 / 2.125",
+            borderRadius: cardFaceRadius,
+            border: `1px solid ${T.border.default}`,
+            background: T.bg.surface,
+            boxShadow: "0 16px 34px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.08)",
           }}
         />
         {winnerLastFour.length === 4 ? (
@@ -124,17 +126,17 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
 
   return (
     <div
-      data-best-card-result-card-face="true"
       aria-hidden="true"
       style={{
-        justifySelf: "end",
+        justifySelf: "center",
         alignSelf: "center",
-        width: compact ? 132 : 164,
+        width: cardFaceWidth,
+        maxWidth: "100%",
         // Content-driven height: a fixed card-ratio height clipped the bottom
         // row (last-four digits cut mid-glyph on device, build-71 QA).
         height: "auto",
-        minHeight: compact ? 82 : 98,
-        borderRadius: T.radius.lg,
+        minHeight: compact ? 96 : 136,
+        borderRadius: cardFaceRadius,
         border: `1px solid ${fallbackTheme.border}`,
         background: fallbackTheme.gradient,
         boxShadow: fallbackTheme.shadow,
@@ -143,7 +145,7 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
       }}
     >
       <div style={{ position: "absolute", inset: 0, borderTop: `2px solid ${cardFaceAccent}55` }} />
-      <div style={{ position: "relative", zIndex: 1, minHeight: compact ? 60 : 74, padding: compact ? "11px 12px" : "12px 14px", display: "grid", alignContent: "space-between", gap: 8 }}>
+      <div style={{ position: "relative", zIndex: 1, minHeight: compact ? 94 : 134, padding: compact ? "10px 11px" : "14px 16px", display: "grid", alignContent: "space-between", gap: compact ? 7 : 10 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <BrandMark
             identifier={cardIssuer}
@@ -173,10 +175,10 @@ export function BestCardFace({ card, label, compact }: { card: PortfolioCard; la
             dataRole="best-card-face-name"
             title={label}
             steps={[
-              { fontSize: compact ? 10.5 : 11.5, lineHeight: 1.08 },
-              { fontSize: compact ? 9.5 : 10.5, lineHeight: 1.08 },
-              { fontSize: compact ? 8.5 : 9.5, lineHeight: 1.08 },
-              { fontSize: compact ? 7.5 : 8.5, lineHeight: 1.08 },
+              { fontSize: compact ? 10.5 : 13, lineHeight: 1.08 },
+              { fontSize: compact ? 9.5 : 11.5, lineHeight: 1.08 },
+              { fontSize: compact ? 8.5 : 10.5, lineHeight: 1.08 },
+              { fontSize: compact ? 7.5 : 9.5, lineHeight: 1.08 },
             ]}
             style={{
               color: fallbackTheme.text,

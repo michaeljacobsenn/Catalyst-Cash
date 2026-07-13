@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 import type { Card } from "../../../types/index.js";
 import { getShortCardLabel } from "../../cards.js";
 import BrandMark from "../../components/BrandMark.js";
 import { BadgePercent, Check, ListOrdered, Search, X } from "../../icons";
 import RewardCardVisual from "../../RewardCardVisual.js";
+import { usePrivacyMode } from "../../privacyDisplay.js";
 import { formatRewardRate, getCategoryLabel, getNormalizedCategoryKey } from "./helpers";
 import type { DrawerGestureHandlers } from "./FilterPickerDrawer";
 import type { MerchantCategoryRuleMatchMode } from "./merchantCategoryRules";
@@ -37,10 +39,17 @@ export function TransactionReviewDrawer({
   onOverrideTransactionLink,
   gestureHandlers,
 }: TransactionReviewDrawerProps) {
+  const privacyMode = usePrivacyMode();
   const rewardComparison = transaction.rewardComparison;
   const currentCategory = getNormalizedCategoryKey(transaction.category, transaction.description);
   const [selectedCategory, setSelectedCategory] = useState(currentCategory);
   const [matchMode, setMatchMode] = useState<MerchantCategoryRuleMatchMode>("contains");
+  const [saveMerchantRule, setSaveMerchantRule] = useState(false);
+  const [selectedLink, setSelectedLink] = useState({
+    linkedCardId: transaction.linkedCardId || null,
+    linkedBankAccountId: transaction.linkedBankAccountId || null,
+  });
+  const [saving, setSaving] = useState(false);
   const availableCategories = useMemo(
     () => Array.from(new Set([currentCategory, ...categoryOptions].filter(Boolean))).sort(),
     [categoryOptions, currentCategory]
@@ -49,13 +58,34 @@ export function TransactionReviewDrawer({
   useEffect(() => {
     setSelectedCategory(currentCategory);
     setMatchMode("contains");
-  }, [currentCategory, transaction.id]);
+    setSaveMerchantRule(false);
+    setSelectedLink({
+      linkedCardId: transaction.linkedCardId || null,
+      linkedBankAccountId: transaction.linkedBankAccountId || null,
+    });
+    setSaving(false);
+  }, [currentCategory, transaction.id, transaction.linkedBankAccountId, transaction.linkedCardId]);
 
-  return (
-    <div className="txn-payment-drawer-backdrop" onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}>
+  const linkChanged =
+    (selectedLink.linkedCardId || null) !== (transaction.linkedCardId || null)
+    || (selectedLink.linkedBankAccountId || null) !== (transaction.linkedBankAccountId || null);
+  const canSave = saveMerchantRule || linkChanged;
+
+  const handleSave = async () => {
+    if (!canSave || saving) return;
+    setSaving(true);
+    await Promise.all([
+      saveMerchantRule ? onSaveCategoryRule(transaction, selectedCategory, matchMode) : Promise.resolve(),
+      linkChanged ? onOverrideTransactionLink(transaction, selectedLink) : Promise.resolve(),
+    ]);
+    onClose();
+  };
+
+  const drawer = (
+    <div className="txn-payment-drawer-backdrop txn-transaction-review-backdrop" onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}>
       <section
         ref={drawerRef}
-        className="txn-payment-drawer"
+        className="txn-payment-drawer txn-transaction-review-drawer"
         aria-label="Review transaction"
         onMouseDown={event => event.stopPropagation()}
         onTouchStart={gestureHandlers.stopTouchPropagation}
@@ -70,106 +100,117 @@ export function TransactionReviewDrawer({
               <h3>Review Transaction</h3>
               <p>Set category rules or payment details for {transaction.description || transaction.name || "this transaction"}.</p>
             </div>
-            <button type="button" className="txn-payment-drawer-close" aria-label="Close payment card selector" onClick={onClose}>
+            <button type="button" className="txn-payment-drawer-close" aria-label="Cancel transaction review" onClick={onClose}>
               <X size={18} />
             </button>
           </div>
         </div>
 
-        <div className="txn-payment-drawer-summary">
-          <span>{transaction.accountName || transaction.institution || "Current source"}</span>
-          <strong>{getCategoryLabel(transaction.category, transaction.description)}</strong>
-        </div>
-
-        <div className="txn-filter-panel" style={{ margin: "0 16px 12px" }}>
-          <div className="txn-filter-section">
-            <div className="txn-filter-label-row"><ListOrdered size={13} /><span>Category Rule</span></div>
-            <div className="txn-date-range-grid">
-              <label className="txn-date-field">
-                <span>Category</span>
-                <select value={selectedCategory} onChange={event => setSelectedCategory(event.target.value)}>
-                  {availableCategories.map(category => (
-                    <option value={category} key={category}>{getCategoryLabel(category)}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="txn-date-field">
-                <span>Match</span>
-                <select value={matchMode} onChange={event => setMatchMode(event.target.value === "exact" ? "exact" : "contains")}>
-                  <option value="contains">Contains</option>
-                  <option value="exact">Exact</option>
-                </select>
-              </label>
-            </div>
-            <button type="button" className="txn-filter-select-button" onClick={() => void onSaveCategoryRule(transaction, selectedCategory, matchMode)}>
-              <span><strong>Save Merchant Rule</strong><small>Applies to existing and future matching transactions</small></span>
-              <Check size={16} />
-            </button>
+        <div className="txn-transaction-review-body">
+          <div className="txn-payment-drawer-summary">
+            <span>{transaction.accountName || transaction.institution || "Current source"}</span>
+            <strong>{getCategoryLabel(transaction.category, transaction.description)}</strong>
           </div>
+
+          <div className="txn-filter-panel txn-transaction-review-rule-panel">
+            <div className="txn-filter-section">
+              <div className="txn-filter-label-row"><ListOrdered size={13} /><span>Category Rule</span></div>
+              <div className="txn-date-range-grid">
+                <label className="txn-date-field">
+                  <span>Category</span>
+                  <select value={selectedCategory} onChange={event => { setSelectedCategory(event.target.value); setSaveMerchantRule(true); }}>
+                    {availableCategories.map(category => (
+                      <option value={category} key={category}>{getCategoryLabel(category)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="txn-date-field">
+                  <span>Match</span>
+                  <select value={matchMode} onChange={event => { setMatchMode(event.target.value === "exact" ? "exact" : "contains"); setSaveMerchantRule(true); }}>
+                    <option value="contains">Contains</option>
+                    <option value="exact">Exact</option>
+                  </select>
+                </label>
+              </div>
+              <button type="button" className="txn-filter-select-button" data-active={String(saveMerchantRule)} aria-pressed={saveMerchantRule} onClick={() => setSaveMerchantRule(current => !current)}>
+                <span><strong>Apply Merchant Rule</strong><small>Also updates existing and future matching transactions</small></span>
+                {saveMerchantRule && <Check size={16} />}
+              </button>
+            </div>
+          </div>
+
+          {rewardComparison && (
+            <>
+              <div className="txn-payment-drawer-summary">
+                <span>Payment method</span>
+                <strong>Best available: {transaction.optimalCard?.name || "No card match"} · {formatRewardRate(rewardComparison.optimalYield)}</strong>
+              </div>
+
+              <div className="txn-payment-search">
+                <Search size={17} />
+                <input type="text" value={paymentCardSearch} onChange={event => setPaymentCardSearch(event.target.value)} placeholder="Search cards" autoComplete="off" />
+                {paymentCardSearch && <button type="button" aria-label="Clear card search" onClick={() => setPaymentCardSearch("")}><X size={14} /></button>}
+              </div>
+
+              <div className="txn-payment-primary-actions">
+                <button
+                  type="button"
+                  className="txn-payment-option"
+                  data-active={String(Boolean(selectedLink.linkedBankAccountId && !selectedLink.linkedCardId))}
+                  onClick={() => setSelectedLink({ linkedCardId: null, linkedBankAccountId: transaction.linkedBankAccountId || "manual-bank" })}
+                >
+                  <BrandMark identifier={transaction.institution || transaction.accountName || "Bank Account"} kind="institution" size="sm" fallback={transaction.accountName || "Bank Account"} />
+                  <span><strong>Use Bank Account</strong><small>{transaction.accountName || "Debit or cash transaction"}</small></span>
+                  {selectedLink.linkedBankAccountId && !selectedLink.linkedCardId && <Check size={17} />}
+                </button>
+                <button
+                  type="button"
+                  className="txn-payment-option"
+                  data-active={String(!selectedLink.linkedCardId && !selectedLink.linkedBankAccountId)}
+                  onClick={() => setSelectedLink({ linkedCardId: null, linkedBankAccountId: null })}
+                >
+                  <BadgePercent size={18} />
+                  <span><strong>Auto Match</strong><small>Let Catalyst use the linked account</small></span>
+                  {!selectedLink.linkedCardId && !selectedLink.linkedBankAccountId && <Check size={17} />}
+                </button>
+              </div>
+
+              <div className="txn-payment-card-list">
+                {cardGroups.length ? (
+                  cardGroups.map(group => (
+                    <div className="txn-payment-card-group" key={group.label}>
+                      <div className="txn-payment-card-group-label">{group.label}</div>
+                      {group.cards.map(cardOption => {
+                        const cardId = String(cardOption.id);
+                        const isActive = selectedLink.linkedCardId === cardId;
+                        const cardMask = privacyMode ? null : cardOption.last4 || cardOption.mask;
+                        return (
+                          <button type="button" className="txn-payment-card-choice" data-active={String(isActive)} key={cardId} onClick={() => setSelectedLink({ linkedCardId: cardId, linkedBankAccountId: null })}>
+                            <RewardCardVisual card={cardOption} size="mini" subtitle={cardMask ? `•••• ${cardMask}` : "Tracked"} style={{ width: 48, height: 30, borderRadius: 7, boxShadow: "none", flexShrink: 0 }} />
+                            <span><strong>{getShortCardLabel(activeCreditCards, cardOption) || cardOption.nickname || cardOption.name}</strong><small>{cardMask ? `•••• ${cardMask}` : "Tracked card"}</small></span>
+                            {isActive && <Check size={17} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))
+                ) : (
+                  <div className="txn-payment-empty">No cards match that search.</div>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
-        {rewardComparison && (
-          <>
-            <div className="txn-payment-drawer-summary">
-              <span>Payment method</span>
-              <strong>Best available: {transaction.optimalCard?.name || "No card match"} · {formatRewardRate(rewardComparison.optimalYield)}</strong>
-            </div>
-
-            <div className="txn-payment-search">
-              <Search size={17} />
-              <input type="text" value={paymentCardSearch} onChange={event => setPaymentCardSearch(event.target.value)} placeholder="Search cards" autoComplete="off" />
-              {paymentCardSearch && <button type="button" aria-label="Clear card search" onClick={() => setPaymentCardSearch("")}><X size={14} /></button>}
-            </div>
-
-            <div className="txn-payment-primary-actions">
-              <button
-                type="button"
-                className="txn-payment-option"
-                data-active={String(Boolean(transaction.linkedBankAccountId && !transaction.linkedCardId))}
-                onClick={() => void onOverrideTransactionLink(transaction, { linkedCardId: null, linkedBankAccountId: transaction.linkedBankAccountId || "manual-bank" })}
-              >
-                <BrandMark identifier={transaction.institution || transaction.accountName || "Bank Account"} kind="institution" size="sm" fallback={transaction.accountName || "Bank Account"} />
-                <span><strong>Use Bank Account</strong><small>{transaction.accountName || "Debit or cash transaction"}</small></span>
-                {transaction.linkedBankAccountId && !transaction.linkedCardId && <Check size={17} />}
-              </button>
-              <button
-                type="button"
-                className="txn-payment-option"
-                data-active={String(!transaction.linkedCardId && !transaction.linkedBankAccountId)}
-                onClick={() => void onOverrideTransactionLink(transaction, { linkedCardId: null, linkedBankAccountId: null })}
-              >
-                <BadgePercent size={18} />
-                <span><strong>Auto Match</strong><small>Let Catalyst use the linked account</small></span>
-                {!transaction.linkedCardId && !transaction.linkedBankAccountId && <Check size={17} />}
-              </button>
-            </div>
-
-            <div className="txn-payment-card-list">
-              {cardGroups.length ? (
-                cardGroups.map(group => (
-                  <div className="txn-payment-card-group" key={group.label}>
-                    <div className="txn-payment-card-group-label">{group.label}</div>
-                    {group.cards.map(cardOption => {
-                      const cardId = String(cardOption.id);
-                      const isActive = transaction.linkedCardId === cardId;
-                      const cardMask = cardOption.last4 || cardOption.mask;
-                      return (
-                        <button type="button" className="txn-payment-card-choice" data-active={String(isActive)} key={cardId} onClick={() => void onOverrideTransactionLink(transaction, { linkedCardId: cardId, linkedBankAccountId: null })}>
-                          <RewardCardVisual card={cardOption} size="mini" subtitle={cardMask ? `•••• ${cardMask}` : "Tracked"} style={{ width: 48, height: 30, borderRadius: 7, boxShadow: "none", flexShrink: 0 }} />
-                          <span><strong>{getShortCardLabel(activeCreditCards, cardOption) || cardOption.nickname || cardOption.name}</strong><small>{cardMask ? `•••• ${cardMask}` : "Tracked card"}</small></span>
-                          {isActive && <Check size={17} />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))
-              ) : (
-                <div className="txn-payment-empty">No cards match that search.</div>
-              )}
-            </div>
-          </>
-        )}
+        <div className="txn-transaction-review-footer">
+          <button type="button" className="txn-transaction-review-cancel" onClick={onClose}>Cancel</button>
+          <button type="button" className="txn-transaction-review-save" disabled={!canSave || saving} onClick={() => void handleSave()}>
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+        </div>
       </section>
     </div>
   );
+
+  return typeof document === "undefined" ? drawer : createPortal(drawer, document.body);
 }

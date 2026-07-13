@@ -301,7 +301,7 @@ export function ReferralCard() {
   const hasActivity = stats.totalReferred > 0 || stats.pendingReferred > 0;
 
   return (
-    <div>
+    <div data-settings-promo-section="referral">
       <style>{`
         @keyframes catalystReferralGoldGlow {
           0%, 100% { opacity: 0.56; transform: translate3d(-10%, -6%, 0) scale(0.96); }
@@ -315,7 +315,7 @@ export function ReferralCard() {
       `}</style>
       <span
         style={{
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: 800,
           color: T.text.secondary,
           marginLeft: 16,
@@ -328,13 +328,14 @@ export function ReferralCard() {
         Refer a Friend
       </span>
       <div
+        data-settings-promo-panel="referral"
         style={{
           position: "relative",
           overflow: "hidden",
           background: `radial-gradient(circle at 14% 0%, ${settingsColorAlpha(referralGold, "24")}, transparent 34%), radial-gradient(circle at 88% 18%, ${settingsColorAlpha(referralGreen, "18")}, transparent 30%), radial-gradient(circle at 50% 100%, ${settingsColorAlpha(settingsRowAccent, "20")}, transparent 34%)`,
           borderTop: `1px solid ${settingsColorAlpha(referralGold, "54")}`,
           borderBottom: `1px solid ${settingsColorAlpha(referralGold, "2E")}`,
-          padding: "16px 2px 14px",
+          padding: "18px 16px 16px",
           boxShadow: `0 0 34px ${settingsColorAlpha(referralGold, "14")}`,
         }}
       >
@@ -362,28 +363,28 @@ export function ReferralCard() {
           }}
         />
         <div style={{ position: "relative", zIndex: 1 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 13 }}>
           <div
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 999,
-              background: settingsColorAlpha(referralGold, "16"),
-              border: "none",
+              width: 38,
+              height: 38,
+              borderRadius: 18,
+              background: settingsColorAlpha(referralGold, "1D"),
+              border: `1px solid ${settingsColorAlpha(referralGold, "3D")}`,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
-              boxShadow: `0 0 22px ${settingsColorAlpha(referralGold, "28")}`,
+              boxShadow: `0 0 22px ${settingsColorAlpha(referralGold, "22")}`,
             }}
           >
             <UiGlyph glyph="🎁" size={18} color={referralGold} />
           </div>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 900, color: referralGold, letterSpacing: 0 }}>
+            <div style={{ fontSize: 17, fontWeight: 900, color: referralGold, letterSpacing: 0, lineHeight: 1.12, marginTop: 1 }}>
               Give a month, get a month
             </div>
-            <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4, marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.42, marginTop: 4, maxWidth: 420 }}>
               Share your code. After their first eligible purchase, you both bank a month of Pro.
             </div>
           </div>

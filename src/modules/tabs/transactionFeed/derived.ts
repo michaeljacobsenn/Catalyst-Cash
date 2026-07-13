@@ -20,6 +20,7 @@ import type {
   TransactionRecord,
   TransactionStats,
 } from "./types";
+import { sortTransactionsNewestFirst } from "./sortTransactions";
 
 function normalizeId(value: unknown) {
   return String(value || "").trim();
@@ -272,7 +273,8 @@ export function groupTransactionsByDate(
     visibleCount?: number;
   } = {}
 ): TransactionGroup[] {
-  const allowedList = proEnabled ? transactions : transactions.slice(0, 5);
+  const sortedTransactions = sortTransactionsNewestFirst(transactions);
+  const allowedList = proEnabled ? sortedTransactions : sortedTransactions.slice(0, 5);
   const visibleTransactions = allowedList.slice(0, visibleCount);
   const map = new Map<string, TransactionGroup>();
 

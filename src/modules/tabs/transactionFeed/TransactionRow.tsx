@@ -80,6 +80,7 @@ export function TransactionRow({
   const brandDomain = !isPeerTransfer || txn.merchantBrand ? txn.merchantWebsite : null;
   const shouldShowRewardCallout = !txn.isCredit && Boolean(txn.optimalCard) && shouldHighlightRewardMiss(txn.rewardComparison);
   const deltaRewardText = txn.rewardComparison?.incrementalRewardValue.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const displayDeltaRewardText = deltaRewardText && privacyMode ? maskCurrencyText(deltaRewardText) : deltaRewardText;
 
   const visual = (
     <BrandMark
@@ -286,7 +287,7 @@ export function TransactionRow({
                 >
                   <BadgePercent size={10} style={{ flexShrink: 0 }} />
                   <span style={{ minWidth: 0, whiteSpace: "normal", overflowWrap: "break-word" }}>
-                    {txn.optimalCard.name || "Best Card"} +{deltaRewardText}
+                    {txn.optimalCard.name || "Best Card"} +{displayDeltaRewardText}
                   </span>
                 </span>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 6, justifySelf: "end", flexShrink: 0 }}>

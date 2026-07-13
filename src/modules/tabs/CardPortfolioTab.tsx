@@ -178,6 +178,27 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     [bankAccounts, cards, plaidInvestments]
   );
   const hasPlaidLinkedItems = plaidLinkedItems.length > 0;
+  const trackedVaultItemCount = useMemo(() => {
+    const listCount = (value: unknown) => Array.isArray(value) ? value.length : 0;
+    const holdingCount = Object.values(financialConfig?.holdings || {}).reduce(
+      (sum, bucket) => sum + listCount(bucket),
+      0
+    );
+    const manualInvestmentCount = [
+      financialConfig?.investmentBrokerage,
+      financialConfig?.investmentRoth,
+      financialConfig?.k401Balance,
+      financialConfig?.hsaBalance,
+    ].filter((value) => Number(value || 0) > 0).length;
+
+    return cards.length
+      + bankAccounts.length
+      + listCount(financialConfig?.savingsGoals)
+      + listCount(financialConfig?.nonCardDebts)
+      + listCount(financialConfig?.otherAssets)
+      + holdingCount
+      + manualInvestmentCount;
+  }, [bankAccounts.length, cards.length, financialConfig]);
   const hasManualPortfolioItems = Boolean(
     cards.length > 0 ||
     bankAccounts.length > 0 ||
@@ -283,11 +304,12 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     if (hasPlaidLinkedItems) {
       return "Linked balances are current. Add manual accounts anytime for items Plaid cannot track.";
     }
-    if (hasManualPortfolioItems) {
+    if (hasManualPortfolioItems && trackedVaultItemCount < 2) {
       return "Manual balances are saved on this iPhone. Tap + to add more, or choose Link with Plaid from the add sheet.";
     }
+    if (hasManualPortfolioItems) return null;
     return "Tap + to add accounts manually or link a bank for automatic balances and ledger sync.";
-  }, [hasManualPortfolioItems, hasPlaidLinkedItems, lastPlaidSyncDateShort, connectedButCachedEntries.length]);
+  }, [hasManualPortfolioItems, hasPlaidLinkedItems, lastPlaidSyncDateShort, connectedButCachedEntries.length, trackedVaultItemCount]);
   const portfolioFreshnessTone = connectedButCachedEntries.length > 0 ? T.status.amber : T.text.secondary;
 
   useEffect(() => {
@@ -735,7 +757,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       <div style={{
         display: "flex", flexDirection: "column", gap: embedded ? 10 : 12,
         ...sectionOpenStyle(SECTION_TONES.primary, { gap: embedded ? 10 : 12, padding: embedded ? "12px 0 0" : "16px 0 0" }),
-        borderBottom: `1px solid ${T.border.subtle}`,
+        borderBottom: "none",
         paddingBottom: embedded ? 14 : 18,
       }}>
         <div
@@ -800,39 +822,41 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                 height: isTablet ? 38 : 36,
                 minHeight: isTablet ? 38 : 36,
                 borderRadius: 999,
-                background: `linear-gradient(135deg, ${T.accent.primary}, ${T.accent.emerald})`,
-                color: T.text.prominent,
-                border: `1px solid ${T.accent.emerald}55`,
-                boxShadow: `0 12px 30px ${T.accent.emerald}18, 0 0 0 3px ${T.accent.primaryDim}`,
+                background: T.accent.primaryDeep,
+                color: T.accent.onPrimary,
+                border: `1px solid ${T.accent.primarySoft}`,
+                boxShadow: T.shadow.sm,
               }}
               title="Add account"
             >
-              <Plus size={17} strokeWidth={2.7} color={T.text.prominent} />
+              <Plus size={17} strokeWidth={2.7} color={T.accent.onPrimary} />
             </button>
           </div>
-          <div style={{ gridColumn: "1 / -1", fontSize: 11.5, color: portfolioFreshnessTone, lineHeight: 1.45, maxWidth: 520 }}>
-            {portfolioFreshnessLabel}
-          </div>
+          {portfolioFreshnessLabel ? (
+            <div style={{ gridColumn: "1 / -1", fontSize: 11.5, color: portfolioFreshnessTone, lineHeight: 1.45, maxWidth: 520 }}>
+              {portfolioFreshnessLabel}
+            </div>
+          ) : null}
         </div>
 
         {/* Wealth Breakdown */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: embedded ? "6px 16px" : "8px 20px", paddingTop: 2 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: embedded ? "6px 16px" : "8px 20px", paddingTop: 2 }}>
           {[
             { label: "LIQUID CASH", value: formatPortfolioMoney(totalCash, privacyMode), color: T.accent.emerald },
             { label: "INVESTMENTS", value: formatPortfolioMoney(investTotalValue, privacyMode), color: T.status.blue },
             { label: "LIABILITIES", value: formatPortfolioMoney(Math.abs(totalDebtBalance), privacyMode), color: T.status.red },
           ].map((item) => (
-            <div key={item.label} style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: isNarrowPhone ? "calc(50% - 12px)" : undefined }}>
+            <div key={item.label} style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0 }}>
               <span style={{ ...BREAKDOWN_LABEL_STYLE, marginBottom: 0 }}>{item.label}</span>
               <span style={{ ...breakdownValueStyle, color: item.color }}>{item.value}</span>
             </div>
           ))}
+          <GoalSnapshotStrip
+            goals={financialConfig.savingsGoals}
+            bankAccounts={bankAccounts}
+            privacyMode={privacyMode}
+          />
         </div>
-        <GoalSnapshotStrip
-          goals={financialConfig.savingsGoals}
-          bankAccounts={bankAccounts}
-          privacyMode={privacyMode}
-        />
       </div>
 
       {/* ─── Top Level Credit Health ─── */}
@@ -1410,11 +1434,15 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             />
         </EmptyStateTopAnchor>
       ) : null}
-      {bankAccountsSectionContent}
-      {creditCardsSection}
+      <div data-vault-content-group="credit-cards" style={{ display: "grid", gap: 0 }}>
+        {creditCardsSection}
+      </div>
+      <div data-vault-content-group="cash-and-assets" style={{ display: "grid", gap: 0 }}>
+        {bankAccountsSectionContent}
       {investmentsSection}
       {combinedOtherAssetsSection}
       {transactionsSection}
+      </div>
 
       {/* ═══ UNIFIED ADD BOTTOM SHEET ═══ */}
       {showAddSheet && (

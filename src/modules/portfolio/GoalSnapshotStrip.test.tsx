@@ -53,9 +53,21 @@ describe("GoalSnapshotStrip", () => {
     });
 
     expect(container.querySelector("[data-portfolio-goal-snapshot='true']")).toBeTruthy();
-    expect(container.textContent).toContain("Goals · 1");
+    expect(container.textContent).toContain("Goals (1)");
     expect(container.textContent).toContain("$1.3k / $5.0k");
     expect(container.querySelector("[aria-label='Savings goals $1.3k of $5.0k']")).toBeTruthy();
+
+    act(() => {
+      root?.render(
+        <GoalSnapshotStripContent
+          goals={[{ name: "Long range", targetAmount: 25_000_000, currentAmount: 1_250_000 }]}
+          bankAccounts={[]}
+        />
+      );
+    });
+    expect(container.textContent).toContain("Goals (1)");
+    expect(container.textContent).toContain("$1.3m / $25m");
+    expect(container.querySelector("[data-fit-text='portfolio-goal-value']")).toBeTruthy();
 
     act(() => {
       root?.render(<GoalSnapshotStripContent goals={[{ name: "Someday" }]} bankAccounts={[]} />);

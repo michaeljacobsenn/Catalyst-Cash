@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { T } from "../constants.js";
-import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { SECTION_TONES, sectionOpenStyle, sectionRowRhythmStyle } from "../sectionFrame.js";
 
 export const VAULT_ROW_ICON_SIZE = 30;
 export const VAULT_ROW_LEFT = 22;
@@ -54,15 +54,14 @@ export function vaultSectionFrameStyle(tone: string = SECTION_TONES.neutral): CS
     overflow: "hidden",
     position: "relative",
     marginInline: `calc(-1 * ${VAULT_PAGE_GUTTER})`,
-    borderBottom: `1px solid ${vaultColorAlpha(T.border.subtle, "66")}`,
+    marginBottom: 0,
+    borderTop: `1px solid ${T.border.default}`,
   };
 }
 
 export function vaultHeaderRowStyle(color: string, collapsed: boolean): CSSProperties {
   return {
-    minHeight: 52,
-    padding: `8px ${VAULT_ROW_LEFT}px`,
-    display: "grid",
+    ...sectionRowRhythmStyle({ minHeight: 56, paddingBlock: 10, paddingInline: VAULT_ROW_LEFT }),
     gridTemplateColumns: `${VAULT_ROW_ICON_SIZE}px minmax(0, 1fr) minmax(92px, auto)`,
     alignItems: "center",
     gap: VAULT_ROW_GAP,

@@ -2,7 +2,12 @@ import type { CSSProperties, InputHTMLAttributes, ReactNode } from "react";
 
 import { T } from "../../constants.js";
 import { haptic } from "../../haptics.js";
-import { CheckCircle2 } from "../../icons";
+import { ArrowLeft, ArrowRight } from "../../icons";
+import {
+  ManualEntrySteps,
+  manualEntryPrimaryActionStyle,
+  manualEntrySecondaryActionStyle,
+} from "../../portfolio/manualEntry.js";
 
 export const formInputStyle: CSSProperties = {
   flex: 1,
@@ -20,11 +25,21 @@ export const formInputStyle: CSSProperties = {
   boxShadow: "none",
 };
 
+export const formValueRailStyle: CSSProperties = {
+  width: "100%",
+  minWidth: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-end",
+};
+
 export function DollarInput(props: InputHTMLAttributes<HTMLInputElement>) {
+  const displayLength = String(props.value ?? props.placeholder ?? "").length;
+  const inputWidth = `${Math.min(14, Math.max(4.5, displayLength + 0.5))}ch`;
   return (
-    <div style={{ display: "flex", alignItems: "center", flex: 1, gap: 4, minWidth: 0 }}>
+    <div data-form-value-rail="money" style={{ ...formValueRailStyle, gap: 4 }}>
       <span style={{ color: T.text.muted, fontSize: 14, fontWeight: 600, flexShrink: 0, userSelect: "none" }}>$</span>
-      <input data-align="right" {...props} style={{ ...formInputStyle, padding: 0, ...props.style }} />
+      <input data-align="right" {...props} style={{ ...formInputStyle, flex: "none", width: inputWidth, maxWidth: "calc(100% - 18px)", minWidth: 0, padding: 0, fontVariantNumeric: "tabular-nums", ...props.style }} />
     </div>
   );
 }
@@ -43,59 +58,17 @@ interface SegmentedControlProps {
 
 export function SegmentedControl({ steps, currentStep, onStepChange, color = T.accent.primary }: SegmentedControlProps) {
   return (
-    <div
-      data-manual-add-step-control="true"
-      style={{
-        display: "flex",
-        background: "transparent",
-        borderTop: `1px solid ${T.border.subtle}`,
-        borderBottom: `1px solid ${T.border.subtle}`,
-        position: "relative",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          bottom: -1,
-          left: `${currentStep * (100 / steps.length)}%`,
-          width: `${100 / steps.length}%`,
-          height: 2,
-          background: color,
-          transition: "left 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-          zIndex: 0,
+    <div data-manual-add-step-control="true">
+      <ManualEntrySteps
+        steps={steps}
+        currentStep={currentStep}
+        accent={color}
+        ariaLabel="Account details steps"
+        onStepChange={(next) => {
+          haptic.selection();
+          onStepChange(next);
         }}
       />
-      {steps.map((step, idx) => (
-        <button
-          type="button"
-          key={idx}
-          onClick={() => {
-            haptic.selection();
-            onStepChange(idx);
-          }}
-          style={{
-            flex: 1,
-            padding: "10px 0 9px",
-            border: "none",
-            background: "transparent",
-            color: currentStep === idx ? color : T.text.dim,
-            fontSize: 10.5,
-            fontWeight: currentStep === idx ? 800 : 600,
-            cursor: "pointer",
-            fontFamily: T.font.mono,
-            position: "relative",
-            zIndex: 1,
-            transition: "color 0.2s",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 4,
-          }}
-        >
-          {step.filled && currentStep !== idx && <CheckCircle2 size={9} style={{ opacity: 0.6 }} />}
-          {step.label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -131,11 +104,10 @@ export function ChoiceControl({
       style={{
         display: "grid",
         gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))`,
-        borderTop: `1px solid ${T.border.subtle}`,
-        borderBottom: `1px solid ${T.border.subtle}`,
+        gap: 7,
       }}
     >
-      {options.map((option, index) => {
+      {options.map((option) => {
         const selected = value === option.value;
         return (
           <button
@@ -147,12 +119,11 @@ export function ChoiceControl({
               onChange(option.value);
             }}
             style={{
-              minHeight: 38,
-              padding: "8px 10px",
-              border: "none",
-              borderLeft: index % columns === 0 ? "none" : `1px solid ${T.border.subtle}`,
-              borderRadius: 0,
-              background: selected ? `${color}12` : "transparent",
+              minHeight: 44,
+              padding: "9px 10px",
+              border: `1px solid ${selected ? `${color}52` : T.border.subtle}`,
+              borderRadius: 13,
+              background: selected ? `linear-gradient(180deg, ${color}1C, ${color}0E)` : T.bg.surface,
               color: selected ? color : T.text.secondary,
               fontSize: 11,
               fontWeight: selected ? 850 : 700,
@@ -162,6 +133,8 @@ export function ChoiceControl({
               justifyContent: "center",
               gap: 6,
               textTransform: "none",
+              boxShadow: selected ? `inset 0 1px 0 ${color}20` : "none",
+              transition: "background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease",
             }}
           >
             {option.icon}
@@ -194,18 +167,13 @@ export function PrimaryActionButton({
       disabled={disabled}
       data-manual-add-primary-action="true"
       style={{
+        ...manualEntryPrimaryActionStyle(color),
         width: "100%",
-        minHeight: 44,
-        padding: "12px 16px",
-        borderRadius: 0,
-        border: "none",
-        borderTop: `1px solid ${disabled ? T.border.subtle : `${color}70`}`,
-        borderBottom: `1px solid ${disabled ? T.border.subtle : `${color}70`}`,
-        background: disabled ? "transparent" : `${color}10`,
+        background: disabled ? T.bg.surface : `linear-gradient(180deg, ${color}28, ${color}14)`,
+        borderColor: disabled ? T.border.subtle : `${color}5C`,
         color: disabled ? T.text.muted : color,
-        fontSize: 12,
-        fontWeight: 850,
         cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.7 : 1,
       }}
     >
       {children}
@@ -235,26 +203,19 @@ export function NavButtons({
   color = T.accent.primary,
 }: NavButtonsProps) {
   return (
-    <div data-manual-add-navigation="true" style={{ display: "flex", gap: 8, marginTop: 4 }}>
+    <div data-manual-add-navigation="true" style={{ display: "grid", gridTemplateColumns: step > 0 ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) auto", gap: 8, marginTop: 2 }}>
       {step > 0 && (
         <button
           type="button"
           onClick={onPrev}
           style={{
-            flex: 0.6,
-            padding: 12,
-            borderRadius: 0,
-            border: "none",
-            borderTop: `1px solid ${T.border.subtle}`,
-            borderBottom: `1px solid ${T.border.subtle}`,
-            background: "transparent",
-            color: T.text.dim,
-            fontSize: 11,
-            cursor: "pointer",
-            fontWeight: 600,
+            ...manualEntrySecondaryActionStyle,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
           }}
         >
-          ← Back
+          <ArrowLeft size={13} /> Back
         </button>
       )}
       <button
@@ -263,21 +224,13 @@ export function NavButtons({
         onClick={onSubmit}
         disabled={!canSubmit}
         style={{
-          flex: 1,
-          padding: 12,
-          borderRadius: 0,
-          border: "none",
-          borderTop: `1px solid ${canSubmit ? color : T.border.subtle}`,
-          borderBottom: `1px solid ${canSubmit ? color : T.border.subtle}`,
-          background: canSubmit ? `${color}12` : "transparent",
+          ...manualEntryPrimaryActionStyle(color),
+          minWidth: 0,
+          background: canSubmit ? `linear-gradient(180deg, ${color}28, ${color}14)` : T.bg.surface,
+          borderColor: canSubmit ? `${color}5C` : T.border.subtle,
           color: canSubmit ? color : T.text.muted,
-          fontSize: 12,
-          fontWeight: 800,
           cursor: canSubmit ? "pointer" : "not-allowed",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
+          opacity: canSubmit ? 1 : 0.7,
         }}
       >
         {submitLabel}
@@ -287,20 +240,16 @@ export function NavButtons({
           type="button"
           onClick={onNext}
           style={{
-            flex: 0.6,
-            padding: 12,
-            borderRadius: 0,
-            border: "none",
-            borderTop: `1px solid ${color}70`,
-            borderBottom: `1px solid ${color}70`,
-            background: `${color}10`,
+            ...manualEntrySecondaryActionStyle,
+            borderColor: `${color}45`,
+            background: `${color}0D`,
             color,
-            fontSize: 11,
-            fontWeight: 700,
-            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
           }}
         >
-          Next →
+          Next <ArrowRight size={13} />
         </button>
       )}
     </div>

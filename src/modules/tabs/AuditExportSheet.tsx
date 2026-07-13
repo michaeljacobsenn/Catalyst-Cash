@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../constants.js";
+import { useToast } from "../Toast.js";
 import { Download, FileSpreadsheet, FileText, Loader2, Share2 } from "../icons";
 
 import type { AuditRecord } from "../../types/index.js";
@@ -45,30 +46,36 @@ const ACTIONS = [
 ];
 
 export default function AuditExportSheet({ audit, onClose, toast }: AuditExportSheetProps) {
+  const appToast = useToast();
+  const notifier = toast ?? appToast;
   const [activeExportId, setActiveExportId] = useState<string | null>(null);
 
   if (typeof document === "undefined") return null;
 
-  const handleExport = async (id: string, exporter: string, label: string) => {
-    setActiveExportId(id);
+  const handleExport = async (action: typeof ACTIONS[number]) => {
+    setActiveExportId(action.id);
     try {
       const exporters = await import("../auditExports.js");
-      const run = exporters[exporter as keyof typeof exporters] as ((audit: AuditRecord) => Promise<{ completed?: boolean } | void>) | undefined;
+      const run = exporters[action.exporter as keyof typeof exporters] as ((
+        audit: AuditRecord,
+        options?: { browserDownloadMode?: "data-url" },
+      ) => Promise<{ completed?: boolean; source?: string } | void>) | undefined;
       if (typeof run !== "function") throw new Error("Export action unavailable");
-      const result = await run(audit);
+      const result = await run(audit, { browserDownloadMode: "data-url" });
       if (result?.completed === false) {
-        toast?.info?.("Export canceled");
         return;
       }
-      toast?.success?.(`${label} ready`);
+      const format = action.title.replace(/^Export\s+/, "");
+      notifier.success?.(result?.source?.startsWith("browser")
+        ? `${format} saved to your device`
+        : `${format} exported`);
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Export failed";
       if (message.toLowerCase().includes("canceled")) {
-        toast?.info?.("Export canceled");
         return;
       }
-      toast?.error?.(message);
+      notifier.error?.(message);
     } finally {
       setActiveExportId(null);
     }
@@ -141,7 +148,7 @@ export default function AuditExportSheet({ audit, onClose, toast }: AuditExportS
           {ACTIONS.map(action => (
             <button type="button"
               key={action.id}
-              onClick={() => void handleExport(action.id, action.exporter, action.title)}
+              onClick={() => void handleExport(action)}
               disabled={Boolean(activeExportId)}
               style={{
                 width: "100%",
