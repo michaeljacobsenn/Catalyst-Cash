@@ -1,3 +1,4 @@
+import type { TaskProgressEntry } from "./cardIncentiveTaskChain.js";
 import { db } from "./utils.js";
 
 export const CARD_INCENTIVES_KEY = "cw-card-incentives";
@@ -38,6 +39,7 @@ export interface TrackedCardIncentive {
   accountOpenedAt?: string;
   matchEndsAt?: string;
   eligibilityConfirmedAt?: string;
+  taskProgress?: TaskProgressEntry[];
   projection?: CardIncentiveProjection;
   confirmedPayout?: ConfirmedCardIncentivePayout;
   archivedAt?: string;
@@ -84,6 +86,21 @@ function normalizeUsd(value: unknown) {
   return Number.isFinite(amount) && amount > 0 && amount <= 1_000_000
     ? Math.round(amount * 100) / 100
     : 0;
+}
+
+function normalizeTaskProgress(value: unknown): TaskProgressEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seenIds = new Set<string>();
+  const entries = value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const raw = entry as Record<string, unknown>;
+    const taskId = normalizeText(raw.taskId, 80);
+    const completedAt = normalizeIsoDate(raw.completedAt);
+    if (!taskId || !completedAt || seenIds.has(taskId)) return [];
+    seenIds.add(taskId);
+    return [{ taskId, completedAt }];
+  });
+  return entries.length > 0 ? entries : undefined;
 }
 
 function normalizeProjection(value: unknown): CardIncentiveProjection | undefined {
@@ -136,6 +153,7 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
   const accountOpenedAt = normalizeIsoDate(raw.accountOpenedAt);
   const matchEndsAt = normalizeIsoDate(raw.matchEndsAt);
   const eligibilityConfirmedAt = normalizeTimestamp(raw.eligibilityConfirmedAt);
+  const taskProgress = normalizeTaskProgress(raw.taskProgress);
   const archivedAt = normalizeTimestamp(raw.archivedAt);
 
   return {
@@ -151,6 +169,7 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
     ...(accountOpenedAt ? { accountOpenedAt } : {}),
     ...(matchEndsAt ? { matchEndsAt } : {}),
     ...(eligibilityConfirmedAt ? { eligibilityConfirmedAt } : {}),
+    ...(taskProgress ? { taskProgress } : {}),
     ...(projection ? { projection } : {}),
     ...(confirmedPayout ? { confirmedPayout } : {}),
     ...(archivedAt ? { archivedAt } : {}),

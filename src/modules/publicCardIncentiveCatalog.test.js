@@ -42,17 +42,43 @@ const TASK_CHAIN = {
   qualification: {
     kind: "task_chain",
     startAnchor: "account_opened",
-    completionWindowDays: 90,
+    completionWindow: { months: 3 },
     tasks: [
       {
         id: "enroll",
         title: "Enroll",
         completionMode: "manual",
-        dueOffsetDays: 90,
-        holdDays: 90,
+        dueOffsetMonths: 3,
       },
     ],
     postingWindowDays: { minimum: 42, maximum: 56 },
+    requiresManualEligibilityConfirmation: true,
+  },
+};
+
+const CATEGORY_RATE_BOOST = {
+  id: "incentive:test-rate-boost",
+  kind: "category_rate_boost",
+  issuer: "Issuer",
+  cardName: "Boost Card",
+  title: "Category rate boost",
+  cardMatchers: [{ issuer: "Issuer", names: ["Boost Card"] }],
+  source: "https://issuer.example/boost",
+  verifiedAt: "2026-07-13",
+  reward: {
+    type: "rate_boost",
+    currency: "CASH",
+    categories: ["dining"],
+    baseMultiplier: 1.5,
+    boostedMultiplier: 3,
+    capSpendAmount: 6000,
+  },
+  qualification: {
+    kind: "category_rate_boost",
+    startAnchor: "account_opened",
+    durationDays: 180,
+    activationRequired: false,
+    requiresManualEligibilityConfirmation: true,
   },
 };
 
@@ -61,19 +87,42 @@ afterEach(() => {
 });
 
 describe("public card incentive catalog", () => {
-  it("bundles only issuer-confirmed Discover products for build-first rollout", () => {
+  it("bundles only issuer-confirmed products for build-first rollout", () => {
     const envelope = getBundledPublicCardIncentivesPayloadEnvelope();
-    expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toHaveLength(6);
+    expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toHaveLength(7);
     expect(envelope.payload.PUBLIC_CARD_INCENTIVES.map((entry) => entry.cardName)).not.toContain("Discover it Secured");
+    expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toContainEqual(
+      expect.objectContaining({
+        id: "incentive:chase-freedom-rise-autopay-25",
+        verifiedAt: "2026-07-13",
+        reward: { type: "fixed", currency: "CASH", amount: 25 },
+      })
+    );
+    expect(envelope.payload.PUBLIC_CARD_INCENTIVES.some((entry) => entry.kind === "category_rate_boost")).toBe(false);
     expect(validatePublicCardIncentivesOtaEnvelope(envelope, {
       now: new Date(new Date(envelope.generatedAt).getTime() + 60_000),
-    })).toMatchObject({ valid: true, count: 6 });
+    })).toMatchObject({ valid: true, count: 7 });
   });
 
   it("validates earnings-match and task-chain definitions", () => {
     expect(validatePublicCardIncentiveDefinition(EARNINGS_MATCH)).toBe(true);
     expect(validatePublicCardIncentiveDefinition(TASK_CHAIN)).toBe(true);
-    expect(validatePublicCardIncentivesPayload([EARNINGS_MATCH, TASK_CHAIN])).toBe(true);
+    expect(validatePublicCardIncentivesPayload([EARNINGS_MATCH, TASK_CHAIN, CATEGORY_RATE_BOOST])).toBe(true);
+  });
+
+  it("validates the generic category-rate-boost schema without seeding a promotion", () => {
+    expect(validatePublicCardIncentiveDefinition(CATEGORY_RATE_BOOST)).toBe(true);
+    expect(validatePublicCardIncentiveDefinition({
+      ...CATEGORY_RATE_BOOST,
+      reward: { ...CATEGORY_RATE_BOOST.reward, boostedMultiplier: 1 },
+    })).toBe(false);
+    expect(validatePublicCardIncentiveDefinition({
+      ...CATEGORY_RATE_BOOST,
+      qualification: {
+        ...CATEGORY_RATE_BOOST.qualification,
+        requiresManualEligibilityConfirmation: false,
+      },
+    })).toBe(false);
   });
 
   it("rejects duplicate ids and unsafe or incomplete definitions", () => {
@@ -123,6 +172,6 @@ describe("public card incentive catalog", () => {
     expect(getActivePublicCardIncentives()).toEqual([EARNINGS_MATCH]);
 
     resetPublicCardIncentivesToBundled();
-    expect(getActivePublicCardIncentives()).toHaveLength(6);
+    expect(getActivePublicCardIncentives()).toHaveLength(7);
   });
 });

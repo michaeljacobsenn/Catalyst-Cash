@@ -5,15 +5,15 @@
  */
 
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.2";
-export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T20:19:24.000Z";
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.3";
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T20:46:12.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const MAX_PUBLIC_CARD_INCENTIVES = 100;
 const MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
-const ALLOWED_KINDS = new Set(["earnings_match", "task_chain"]);
-const ALLOWED_REWARD_TYPES = new Set(["match", "fixed"]);
+const ALLOWED_KINDS = new Set(["earnings_match", "task_chain", "category_rate_boost"]);
+const ALLOWED_REWARD_TYPES = new Set(["match", "fixed", "rate_boost"]);
 const ALLOWED_WINDOW_RULES = new Set(["whichever_longer", "fixed_days"]);
 const ALLOWED_TASK_ANCHORS = new Set(["account_opened"]);
 const ALLOWED_TASK_COMPLETION_MODES = new Set(["manual"]);
@@ -36,6 +36,40 @@ const DISCOVER_MATCH_NOTES =
   "Estimate only; Discover determines eligible rewards when transactions process. Excludes out-of-window rewards, statement credits, deposit-account transfers, closed accounts, and promotional rewards outside the standard program. Mark received only after the award posts.";
 
 const BUNDLED_PUBLIC_CARD_INCENTIVES = [
+  {
+    id: "incentive:chase-freedom-rise-autopay-25",
+    kind: "task_chain",
+    issuer: "Chase",
+    cardName: "Chase Freedom Rise",
+    title: "$25 automatic payments statement credit",
+    cardMatchers: [{ issuer: "Chase", names: ["Chase Freedom Rise", "Freedom Rise"] }],
+    source: "https://creditcards.chase.com/cash-back-credit-cards/freedom/rise",
+    verifiedAt: "2026-07-13",
+    reward: { type: "fixed", currency: "CASH", amount: 25 },
+    qualification: {
+      kind: "task_chain",
+      startAnchor: "account_opened",
+      completionWindow: { months: 3 },
+      tasks: [
+        {
+          id: "enroll-autopay",
+          title: "Enroll in automatic payments",
+          completionMode: "manual",
+          dueOffsetMonths: 3,
+        },
+        {
+          id: "remain-enrolled",
+          title: "Remain enrolled for 90 consecutive days",
+          completionMode: "manual",
+          dependsOn: "enroll-autopay",
+          waitAfterDependencyDays: 90,
+        },
+      ],
+      postingWindowDays: { minimum: 42, maximum: 56 },
+      requiresManualEligibilityConfirmation: true,
+    },
+    notes: "Set up automatic payments in the first three months from account opening and remain enrolled for at least 90 consecutive days. After qualifying, allow 6 to 8 weeks for the credit to post. The account must be open and not in default at fulfillment. Mark received only after the statement credit posts.",
+  },
   {
     id: "incentive:discover-it-cash-back-cashback-match",
     kind: "earnings_match",
@@ -175,6 +209,19 @@ function isValidReward(reward, kind) {
   if (kind === "task_chain") {
     return reward.type === "fixed" && isPositiveNumber(reward.amount, 1_000_000);
   }
+  if (kind === "category_rate_boost") {
+    return (
+      reward.type === "rate_boost" &&
+      Array.isArray(reward.categories) &&
+      reward.categories.length > 0 &&
+      reward.categories.length <= 20 &&
+      reward.categories.every((category) => isSafeText(category, 60) && /^[a-z0-9_-]+$/.test(category)) &&
+      isPositiveNumber(reward.baseMultiplier, 25) &&
+      isPositiveNumber(reward.boostedMultiplier, 25) &&
+      reward.boostedMultiplier >= reward.baseMultiplier &&
+      isNonNegativeNumberOrNull(reward.capSpendAmount, 1_000_000)
+    );
+  }
   return false;
 }
 
@@ -199,21 +246,49 @@ function isValidEarningsMatchQualification(qualification) {
 function isValidTaskChainQualification(qualification) {
   if (!isPlainObject(qualification) || qualification.kind !== "task_chain") return false;
   if (!ALLOWED_TASK_ANCHORS.has(qualification.startAnchor)) return false;
-  if (!isPositiveNumber(qualification.completionWindowDays, 730)) return false;
+  if (!isPlainObject(qualification.completionWindow)) return false;
+  const windowDays = qualification.completionWindow.days;
+  const windowMonths = qualification.completionWindow.months;
+  const hasDays = isPositiveNumber(windowDays, 730);
+  const hasMonths = isPositiveNumber(windowMonths, 24);
+  if (hasDays === hasMonths) return false;
   if (!Array.isArray(qualification.tasks) || qualification.tasks.length === 0 || qualification.tasks.length > 20) return false;
   const taskIds = new Set();
+  let hasDeadlineTask = false;
   for (const task of qualification.tasks) {
     if (!isPlainObject(task) || !isSafeText(task.id, 80) || !isSafeText(task.title, 180)) return false;
     if (taskIds.has(task.id)) return false;
-    taskIds.add(task.id);
     if (!ALLOWED_TASK_COMPLETION_MODES.has(task.completionMode)) return false;
-    if (!isNonNegativeNumberOrNull(task.dueOffsetDays, 730)) return false;
-    if (!isNonNegativeNumberOrNull(task.holdDays, 730)) return false;
+    const hasDueDays = task.dueOffsetDays != null;
+    const hasDueMonths = task.dueOffsetMonths != null;
+    if (hasDueDays && !isNonNegativeNumberOrNull(task.dueOffsetDays, 730)) return false;
+    if (hasDueMonths && !isNonNegativeNumberOrNull(task.dueOffsetMonths, 24)) return false;
+    if (hasDueDays && hasDueMonths) return false;
+    if (hasDueDays || hasDueMonths) hasDeadlineTask = true;
+    if (task.dependsOn != null) {
+      if (!isSafeText(task.dependsOn, 80) || !taskIds.has(task.dependsOn)) return false;
+      if (!isPositiveNumber(task.waitAfterDependencyDays, 730)) return false;
+    } else if (task.waitAfterDependencyDays != null) {
+      return false;
+    }
+    taskIds.add(task.id);
   }
+  if (!hasDeadlineTask || qualification.requiresManualEligibilityConfirmation !== true) return false;
   if (!isPlainObject(qualification.postingWindowDays)) return false;
   const minimum = qualification.postingWindowDays.minimum;
   const maximum = qualification.postingWindowDays.maximum;
   return isNonNegativeNumberOrNull(minimum, 365) && isPositiveNumber(maximum, 365) && Number(minimum || 0) <= maximum;
+}
+
+function isValidCategoryRateBoostQualification(qualification) {
+  return (
+    isPlainObject(qualification) &&
+    qualification.kind === "category_rate_boost" &&
+    ALLOWED_TASK_ANCHORS.has(qualification.startAnchor) &&
+    isPositiveNumber(qualification.durationDays, 730) &&
+    typeof qualification.activationRequired === "boolean" &&
+    qualification.requiresManualEligibilityConfirmation === true
+  );
 }
 
 export function validatePublicCardIncentiveDefinition(incentive) {
@@ -234,6 +309,9 @@ export function validatePublicCardIncentiveDefinition(incentive) {
   }
   if (incentive.kind === "task_chain") {
     return isValidTaskChainQualification(incentive.qualification);
+  }
+  if (incentive.kind === "category_rate_boost") {
+    return isValidCategoryRateBoostQualification(incentive.qualification);
   }
   return false;
 }

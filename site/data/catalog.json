@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-13.10",
-  "generatedAt": "2026-07-13T20:19:24.000Z",
-  "reviewedAt": "2026-07-13T20:19:24.000Z",
+  "version": "2026-07-13.11",
+  "generatedAt": "2026-07-13T20:46:12.000Z",
+  "reviewedAt": "2026-07-13T20:46:12.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -4489,6 +4489,57 @@
     }
   ],
   "PUBLIC_CARD_INCENTIVES": [
+    {
+      "id": "incentive:chase-freedom-rise-autopay-25",
+      "kind": "task_chain",
+      "issuer": "Chase",
+      "cardName": "Chase Freedom Rise",
+      "title": "$25 automatic payments statement credit",
+      "cardMatchers": [
+        {
+          "issuer": "Chase",
+          "names": [
+            "Chase Freedom Rise",
+            "Freedom Rise"
+          ]
+        }
+      ],
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/freedom/rise",
+      "verifiedAt": "2026-07-13",
+      "reward": {
+        "type": "fixed",
+        "currency": "CASH",
+        "amount": 25
+      },
+      "qualification": {
+        "kind": "task_chain",
+        "startAnchor": "account_opened",
+        "completionWindow": {
+          "months": 3
+        },
+        "tasks": [
+          {
+            "id": "enroll-autopay",
+            "title": "Enroll in automatic payments",
+            "completionMode": "manual",
+            "dueOffsetMonths": 3
+          },
+          {
+            "id": "remain-enrolled",
+            "title": "Remain enrolled for 90 consecutive days",
+            "completionMode": "manual",
+            "dependsOn": "enroll-autopay",
+            "waitAfterDependencyDays": 90
+          }
+        ],
+        "postingWindowDays": {
+          "minimum": 42,
+          "maximum": 56
+        },
+        "requiresManualEligibilityConfirmation": true
+      },
+      "notes": "Set up automatic payments in the first three months from account opening and remain enrolled for at least 90 consecutive days. After qualifying, allow 6 to 8 weeks for the credit to post. The account must be open and not in default at fulfillment. Mark received only after the statement credit posts."
+    },
     {
       "id": "incentive:discover-it-cash-back-cashback-match",
       "kind": "earnings_match",

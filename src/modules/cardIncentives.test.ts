@@ -47,6 +47,31 @@ describe("card incentive persistence and value separation", () => {
     await expect(loadCardIncentives(store)).resolves.toEqual([incentive()]);
   });
 
+  it("normalizes checklist progress while keeping a fixed expected credit projected only", () => {
+    const tracked = incentive({
+      kind: "task_chain",
+      status: "holding",
+      taskProgress: [
+        { taskId: "enroll-autopay", completedAt: "2026-07-13" },
+        { taskId: "enroll-autopay", completedAt: "2026-07-14" },
+        { taskId: "", completedAt: "2026-07-14" },
+      ],
+      projection: {
+        estimatedValueUsd: 25,
+        calculatedAt: "2026-07-13T20:00:00.000Z",
+        label: "estimate",
+      },
+    });
+    const normalized = normalizeCardIncentives([tracked]);
+    expect(normalized[0]?.taskProgress).toEqual([
+      { taskId: "enroll-autopay", completedAt: "2026-07-13" },
+    ]);
+    expect(summarizeCardIncentiveValues(normalized)).toEqual({
+      projectedValueUsd: 25,
+      realizedValueUsd: 0,
+    });
+  });
+
   it("upserts and archives without changing payout state", async () => {
     const store = storage();
     await upsertCardIncentive(incentive(), store);

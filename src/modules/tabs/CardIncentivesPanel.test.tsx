@@ -37,12 +37,20 @@ async function renderPanel() {
   await act(async () => {
     root?.render(
       <CardIncentivesPanel
-        activeCreditCards={[{
-          id: "discover",
-          institution: "Discover",
-          name: "Discover it Cash Back",
-          ownedSince: "2026-07-13",
-        }]}
+        activeCreditCards={[
+          {
+            id: "discover",
+            institution: "Discover",
+            name: "Discover it Cash Back",
+            ownedSince: "2026-07-13",
+          },
+          {
+            id: "rise",
+            institution: "Chase",
+            name: "Chase Freedom Rise",
+            ownedSince: "2026-04-13",
+          },
+        ]}
         transactions={[{
           id: "purchase",
           date: "2026-07-13",
@@ -191,5 +199,137 @@ describe("CardIncentivesPanel", () => {
 
     stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
     expect(stored[0]).toMatchObject({ status: "cancelled" });
+  });
+
+  it("drives Freedom Rise add, validation, enrollment, cancellation, and archive through shared sheets", async () => {
+    await renderPanel();
+    await flush();
+
+    click(buttonByText("Add"));
+    click(byLabel<HTMLButtonElement>(
+      "Track $25 automatic payments statement credit for Chase Freedom Rise"
+    ));
+    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
+      "Track card incentive"
+    );
+    expect(document.body.textContent).toContain("Auto-pay enrollment deadline: Jul 13, 2026");
+
+    click(buttonByText("Start tracking"));
+    expect(toast.warning).toHaveBeenCalledWith("Confirm this account received the issuer incentive.");
+
+    const eligibilityCheckbox = byLabel<HTMLInputElement>("Confirm new cardmember incentive eligibility");
+    expect(eligibilityCheckbox.style.width).toBe("16px");
+    expect(eligibilityCheckbox.style.height).toBe("16px");
+    click(eligibilityCheckbox);
+    click(buttonByText("Start tracking"));
+    await flush();
+
+    let stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      kind: "task_chain",
+      cardId: "rise",
+      status: "action_required",
+      accountOpenedAt: "2026-04-13",
+      projection: { estimatedValueUsd: 25, label: "estimate" },
+    });
+    expect(summarizeCardIncentiveValues(stored)).toEqual({
+      projectedValueUsd: 25,
+      realizedValueUsd: 0,
+    });
+    expect(container?.textContent).toContain("Expected issuer credit — not realized: $25.00");
+
+    click(buttonByText("Mark auto-pay enrolled"));
+    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
+      "Record auto-pay enrollment"
+    );
+    click(buttonByText("Save checklist progress"));
+    await flush();
+
+    stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored[0]).toMatchObject({
+      status: "holding",
+      taskProgress: [{ taskId: "enroll-autopay", completedAt: "2026-07-13" }],
+    });
+    expect(summarizeCardIncentiveValues(stored).realizedValueUsd).toBe(0);
+    expect(container?.textContent).toContain("through Oct 11, 2026");
+
+    click(buttonByText("Cancel"));
+    await flush();
+    stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored[0]).toMatchObject({ status: "cancelled" });
+
+    click(buttonByText("Archive"));
+    await flush();
+    expect(container?.textContent).toContain("No incentive programs are being tracked yet.");
+  });
+
+  it("requires 90-day completion and a user-confirmed posting before realizing Freedom Rise value", async () => {
+    dbStore.set("cw-card-incentives", [{
+      id: "incentive:chase-freedom-rise-autopay-25:rise",
+      definitionId: "incentive:chase-freedom-rise-autopay-25",
+      kind: "task_chain",
+      cardId: "rise",
+      cardName: "Chase Freedom Rise",
+      issuer: "Chase",
+      status: "holding",
+      createdAt: "2026-01-13T12:00:00.000Z",
+      updatedAt: "2026-04-13T12:00:00.000Z",
+      accountOpenedAt: "2026-01-13",
+      eligibilityConfirmedAt: "2026-01-13T12:00:00.000Z",
+      taskProgress: [{ taskId: "enroll-autopay", completedAt: "2026-04-13" }],
+      projection: {
+        estimatedValueUsd: 25,
+        calculatedAt: "2026-04-13T12:00:00.000Z",
+        label: "estimate",
+      },
+    }]);
+
+    await renderPanel();
+    await flush();
+    expect(container?.textContent).toContain("through Jul 12, 2026");
+    expect(summarizeCardIncentiveValues(dbStore.get("cw-card-incentives")).realizedValueUsd).toBe(0);
+
+    click(buttonByText("Confirm 90 days"));
+    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
+      "Confirm 90-day enrollment"
+    );
+    click(buttonByText("Save checklist progress"));
+    await flush();
+
+    let stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored[0]).toMatchObject({
+      status: "awaiting_post",
+      taskProgress: [
+        { taskId: "enroll-autopay", completedAt: "2026-04-13" },
+        { taskId: "remain-enrolled", completedAt: "2026-07-13" },
+      ],
+    });
+    expect(summarizeCardIncentiveValues(stored)).toEqual({
+      projectedValueUsd: 25,
+      realizedValueUsd: 0,
+    });
+    expect(container?.textContent).toContain("Posting window: Aug 23, 2026 to Sep 6, 2026");
+
+    click(buttonByText("Confirm posted"));
+    change(byLabel<HTMLInputElement>("Posted incentive amount"), "25");
+    click(byLabel<HTMLButtonElement>("Incentive posted date"));
+    click(buttonByText("Today"));
+    click(buttonByText("Confirm posted payout"));
+    await flush();
+
+    stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored[0]).toMatchObject({
+      status: "received",
+      confirmedPayout: {
+        valueUsd: 25,
+        postedAt: "2026-07-13",
+        confirmationSource: "user",
+      },
+    });
+    expect(summarizeCardIncentiveValues(stored)).toEqual({
+      projectedValueUsd: 0,
+      realizedValueUsd: 25,
+    });
   });
 });
