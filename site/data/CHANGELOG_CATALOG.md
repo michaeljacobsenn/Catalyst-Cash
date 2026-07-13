@@ -2,6 +2,34 @@
 
 ## 2026-07-13
 
+- ADD seven approved loyalty programs to the bundled and OTA catalogs (18 -> 25 total): Wyndham Rewards (0.67 cpp, existing `WYNDHAM`), Choice Privileges (0.50 cpp, new `CHOICE_POINTS`), Aeroplan (1.40 cpp, existing `AEROPLAN`), British Airways Club (Avios) (1.30 cpp, existing `AVIOS`, with British Airways Executive Club/Avios aliases), Amtrak Guest Rewards (1.00 cpp, new `AMTRAK_POINTS`), Enterprise Plus (null currency/value), and Avis Preferred (null currency/value). Each addition has a verified square local logo asset and OTA `logoUrl`.
+- RENAME Alaska Airlines Mileage Plan -> Atmos Rewards while retaining `ALASKA_MILES` at 1.50 cpp. Normalize legacy `alaska-mileage-plan`, Alaska Mileage Plan/Alaska Airlines Mileage Plan names, and saved `ALASKA_MILES` records to the `atmos-rewards` catalog identity without changing user record IDs, balances, reward currency, or custom account names.
+- VALUE the two genuinely new currencies conservatively: Choice Privileges absent -> 0.50 cpp, discounted below the 0.70 cpp July upper-bound reference and grounded in Choice redemption pricing; Amtrak Guest Rewards absent -> 1.00 cpp, matching Amtrak’s published 2,500-points-for-$25 gift-card redemption floor. Reuse existing conservative Aeroplan 1.40, Avios 1.30, Wyndham 0.67, and Atmos/Alaska 1.50 defaults.
+- REBUILD catalog payload `2026-07-13.7` -> `2026-07-13.8`; public/site payloads remain byte-identical. All 254 card records and all 182 `CARD_ART` records are unchanged (record hashes preserved).
+
+Loyalty program and valuation sources reviewed 2026-07-13:
+
+- Wyndham Rewards redemption terms: https://www.wyndhamhotels.com/wyndham-rewards/terms/redeeming
+- Choice Privileges redemption structure (reward nights from 8,000 points): https://www.choicehotels.com/choice-privileges/redeem-points
+- Aeroplan flight-reward chart: https://www.aircanada.com/content/dam/aircanada/loyalty-content/documents/flight-rewards-chart-en.pdf
+- British Airways Club / Avios program: https://www.britishairways.com/content/the-british-airways-club/avios
+- Amtrak Guest Rewards redemptions (gift cards from 2,500 points for $25): https://www.amtrak.com/guestrewards/ways-to-redeem
+- Enterprise Plus: https://www.enterprise.com/en/car-rental/loyalty.html
+- Avis Preferred: https://www.avis.com/en/loyalty-profile/avis-preferred
+- Atmos Rewards rename and one-to-one mileage conversion: https://news.alaskaair.com/company/introducing-atmos-rewards/
+- July 2026 published upper-bound valuation reference used only as a ceiling: https://thepointsguy.com/loyalty-programs/monthly-valuations/
+
+Logo sources reviewed 2026-07-13:
+
+- Wyndham Rewards official SVG: https://www.wyndhamhotels.com/content/dam/images/global/logos/wr_logo_RGB_solid.svg
+- Choice Privileges official press-kit PNG: https://media.choicehotels.com/download/choice-logo-privileges.png
+- Aeroplan official-logo SVG via Wikimedia Commons: https://commons.wikimedia.org/wiki/Special:Redirect/file/Aeroplan%202020%20Logo.svg
+- British Airways CC0 icon path via Simple Icons: https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/britishairways.svg
+- Amtrak official-logo SVG via Wikimedia Commons: https://commons.wikimedia.org/wiki/Special:Redirect/file/Amtrak%20logo%202.svg
+- Enterprise official-logo SVG via Wikimedia Commons: https://commons.wikimedia.org/wiki/Special:Redirect/file/Enterprise%20Rent-A-Car%20Logo.svg
+- Avis Preferred official image: https://s7d1.scene7.com/is/image/abggwebprod/avis-preferred-logo?wid=338&fmt=png-alpha
+- Atmos Rewards official press-kit lockup: https://news.alaskaair.com/wp-content/uploads/2025/08/AtmosRewards-lockup-ASHA-presskit_02_AtmosRewards-ASHA-spbl-Alt-01.png
+
 - CORRECT the Big-7 valuation review after Michael’s final policy call: Chase Ultimate Rewards 2.05 -> 1.50 cents per point, American Express Membership Rewards 2.00 -> 1.50, Capital One miles 1.85 -> 1.45, and Citi ThankYou points 1.90 -> 1.50. Keep the legitimate hotel refreshes unchanged at Hilton Honors 0.40, Marriott Bonvoy 0.80, and World of Hyatt 1.60. TPG July 2026 valuations remain an aspirational upper-bound reference, not the app default; the conservative practical-average values avoid overstating displayed rewards and reshuffling Best Card away from the app’s safe-to-spend positioning. Rebuild payload `2026-07-13.6` -> `2026-07-13.7`; public/site remain byte-identical, and `CARD_ART`, `LOYALTY_PROGRAMS`, and all card records remain unchanged.
 
 - ADD approved card source records so the bundled source now matches catalog payload `2026-07-13.5`: American Express Graphite Business Cash Unlimited (source absent -> unlimited 2% cash back on eligible purchases and 5% on eligible flights/prepaid hotels booked through American Express Travel Online), Royal ONE (source absent -> 3x eligible Royal Caribbean/Celebrity/Silversea, 2x grocery/gas/EV charging, 1x other), and Royal ONE Plus (source absent -> 4x eligible Royal Caribbean/Celebrity/Silversea, 2x airline/hotel/dining/grocery/gas/EV charging, 1x other). Added Royal ONE points valuation (source absent -> 1.0 cent per point) and regression coverage.

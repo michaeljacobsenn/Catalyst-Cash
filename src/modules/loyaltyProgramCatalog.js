@@ -20,14 +20,21 @@ const BUNDLED_LOYALTY_PROGRAMS = [
   { id: "hilton-honors", name: "Hilton Honors", type: "hotel", currency: "HILTON_HONORS", defaultCentsPerPoint: 0.41 },
   { id: "world-of-hyatt", name: "World of Hyatt", type: "hotel", currency: "HYATT_POINTS", defaultCentsPerPoint: 1.65 },
   { id: "ihg-one-rewards", name: "IHG One Rewards", type: "hotel", currency: "IHG_POINTS", defaultCentsPerPoint: 0.61 },
+  { id: "wyndham-rewards", name: "Wyndham Rewards", type: "hotel", currency: "WYNDHAM", defaultCentsPerPoint: 0.67, logoUrl: "/img/loyalty-logos/wyndham-rewards.webp" },
+  { id: "choice-privileges", name: "Choice Privileges", type: "hotel", currency: "CHOICE_POINTS", defaultCentsPerPoint: 0.5, logoUrl: "/img/loyalty-logos/choice-privileges.webp" },
   { id: "american-aadvantage", name: "American Airlines AAdvantage", type: "airline", currency: "AA_AADVANTAGE", defaultCentsPerPoint: 1.4 },
   { id: "delta-skymiles", name: "Delta SkyMiles", type: "airline", currency: "DELTA_SKYMILES", defaultCentsPerPoint: 1.1 },
   { id: "united-mileageplus", name: "United MileagePlus", type: "airline", currency: "UNITED_MILES", defaultCentsPerPoint: 1.3 },
   { id: "southwest-rapid-rewards", name: "Southwest Rapid Rewards", type: "airline", currency: "SOUTHWEST_RR", defaultCentsPerPoint: 1.3 },
   { id: "jetblue-trueblue", name: "JetBlue TrueBlue", type: "airline", currency: "JETBLUE_POINTS", defaultCentsPerPoint: 1.3 },
-  { id: "alaska-mileage-plan", name: "Alaska Airlines Mileage Plan", type: "airline", currency: "ALASKA_MILES", defaultCentsPerPoint: 1.5 },
+  { id: "atmos-rewards", name: "Atmos Rewards", type: "airline", currency: "ALASKA_MILES", defaultCentsPerPoint: 1.5, aliases: ["Alaska Mileage Plan", "Alaska Airlines Mileage Plan"], logoUrl: "/img/loyalty-logos/atmos-rewards.webp" },
+  { id: "aeroplan", name: "Aeroplan", type: "airline", currency: "AEROPLAN", defaultCentsPerPoint: 1.4, aliases: ["Air Canada Aeroplan"], logoUrl: "/img/loyalty-logos/aeroplan.webp" },
+  { id: "british-airways-club-avios", name: "British Airways Club (Avios)", type: "airline", currency: "AVIOS", defaultCentsPerPoint: 1.3, aliases: ["British Airways Executive Club", "Avios"], logoUrl: "/img/loyalty-logos/british-airways-club-avios.webp" },
+  { id: "amtrak-guest-rewards", name: "Amtrak Guest Rewards", type: "other", currency: "AMTRAK_POINTS", defaultCentsPerPoint: 1.0, logoUrl: "/img/loyalty-logos/amtrak-guest-rewards.webp" },
   { id: "national-emerald-club", name: "National Emerald Club", type: "rental", currency: null, defaultCentsPerPoint: null },
   { id: "hertz-gold-plus-rewards", name: "Hertz Gold Plus Rewards", type: "rental", currency: null, defaultCentsPerPoint: null },
+  { id: "enterprise-plus", name: "Enterprise Plus", type: "rental", currency: null, defaultCentsPerPoint: null, logoUrl: "/img/loyalty-logos/enterprise-plus.webp" },
+  { id: "avis-preferred", name: "Avis Preferred", type: "rental", currency: null, defaultCentsPerPoint: null, logoUrl: "/img/loyalty-logos/avis-preferred.webp" },
 ];
 
 let runtimePrograms = copyPrograms(BUNDLED_LOYALTY_PROGRAMS);
@@ -38,7 +45,10 @@ function cleanText(value, maxLength = 120) {
 }
 
 function copyPrograms(programs = BUNDLED_LOYALTY_PROGRAMS) {
-  return programs.map((program) => ({ ...program }));
+  return programs.map((program) => ({
+    ...program,
+    ...(Array.isArray(program.aliases) ? { aliases: [...program.aliases] } : {}),
+  }));
 }
 
 function normalizeCatalogProgram(value) {
@@ -47,6 +57,8 @@ function normalizeCatalogProgram(value) {
   const name = cleanText(value.name);
   const type = PROGRAM_TYPES.has(value.type) ? value.type : null;
   const currency = cleanText(value.currency, 80);
+  const aliases = [...new Set((Array.isArray(value.aliases) ? value.aliases : []).slice(0, 12).map((alias) => cleanText(alias)).filter(Boolean))];
+  const logoUrl = cleanText(value.logoUrl, 240);
   const valuation = value.defaultCentsPerPoint == null ? null : Number(value.defaultCentsPerPoint);
   if (!id || !/^[a-z0-9-]+$/.test(id) || !name || !type) return null;
   if (valuation != null && (!Number.isFinite(valuation) || valuation < 0.01 || valuation > 25)) return null;
@@ -57,6 +69,8 @@ function normalizeCatalogProgram(value) {
     type,
     currency,
     defaultCentsPerPoint: valuation == null ? null : Math.round(valuation * 100) / 100,
+    ...(aliases.length > 0 ? { aliases } : {}),
+    ...(logoUrl ? { logoUrl } : {}),
   };
 }
 

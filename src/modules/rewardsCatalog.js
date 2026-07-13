@@ -66,11 +66,13 @@ export let VALUATIONS = {
   HILTON_HONORS: 0.4,
   MARRIOTT_BONVOY: 0.8,
   HYATT_POINTS: 1.6,
+  CHOICE_POINTS: 0.5,
   IHG_POINTS: 0.61,
   JETBLUE_POINTS: 1.3,
   ALASKA_MILES: 1.5,
   AEROPLAN: 1.4,
   AVIOS: 1.3,
+  AMTRAK_POINTS: 1.0,
   WYNDHAM: 0.67,
   // Other Bank Currencies
   WELLS_FARGO: 1.4,
@@ -96,6 +98,16 @@ export let VALUATIONS_METADATA = Object.fromEntries(
 VALUATIONS_METADATA.ROYAL_ONE_POINTS = {
   reviewedAt: "2026-07-13",
   source: "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+};
+
+VALUATIONS_METADATA.CHOICE_POINTS = {
+  reviewedAt: "2026-07-13",
+  source: "Catalyst Cash conservative practical-average default, discounted below published upper-bound valuations; official redemption structure: https://www.choicehotels.com/choice-privileges/redeem-points",
+};
+
+VALUATIONS_METADATA.AMTRAK_POINTS = {
+  reviewedAt: "2026-07-13",
+  source: "Catalyst Cash conservative practical-average default from Amtrak's published 2,500 points for a $25 gift card floor: https://www.amtrak.com/guestrewards/ways-to-redeem",
 };
 
 function matchesBonusRule(rule, category, merchantProfile) {
