@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const { dbStore, getDisconnectedPlaidItemIds } = vi.hoisted(() => ({
+const { dbStore, getDisconnectedPlaidItemIds, pruneStoredCardIncentiveReferencesForActiveCards } = vi.hoisted(() => ({
   dbStore: new Map<string, unknown>(),
   getDisconnectedPlaidItemIds: vi.fn(),
+  pruneStoredCardIncentiveReferencesForActiveCards: vi.fn(async () => ({ changed: false })),
 }));
 
 vi.mock("@capacitor/app", () => ({
@@ -116,6 +117,10 @@ vi.mock("../plaid/portfolioFlow.js", () => ({
   saveConnectionLinks: vi.fn(async () => false),
 }));
 
+vi.mock("../cardIncentiveCleanup.js", () => ({
+  pruneStoredCardIncentiveReferencesForActiveCards,
+}));
+
 vi.mock("../signupBonusCleanup.js", () => ({
   pruneStoredSignupBonusReferencesForActiveCards: vi.fn(async () => ({ changed: false })),
 }));
@@ -188,10 +193,21 @@ function Probe({ onSnapshot }: { onSnapshot: (snapshot: { ready: boolean; cards:
   return null;
 }
 
+function RemoveCardsProbe() {
+  const portfolio = usePortfolio();
+
+  useEffect(() => {
+    if (portfolio.isPortfolioReady) portfolio.setCards([]);
+  }, [portfolio.isPortfolioReady, portfolio.setCards]);
+
+  return null;
+}
+
 describe("PortfolioProvider launch hydration", () => {
   beforeEach(() => {
     dbStore.clear();
     getDisconnectedPlaidItemIds.mockReset();
+    pruneStoredCardIncentiveReferencesForActiveCards.mockClear();
   });
 
   afterEach(() => {
@@ -227,6 +243,24 @@ describe("PortfolioProvider launch hydration", () => {
     await waitForAssertion(() => {
       const stored = dbStore.get("renewals") as Array<{ id?: string }>;
       expect(stored[0]?.id).toMatch(/^renewal-test-/);
+    });
+  });
+
+  it("runs card-incentive cleanup immediately when a card is deleted", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbStore.set("card-portfolio", [{ id: "card-to-delete", name: "Delete Me" }]);
+
+    renderInDom(
+      <PortfolioProvider>
+        <RemoveCardsProbe />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => {
+      expect(pruneStoredCardIncentiveReferencesForActiveCards).toHaveBeenCalledWith(
+        expect.anything(),
+        []
+      );
     });
   });
 

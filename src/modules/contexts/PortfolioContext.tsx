@@ -27,6 +27,7 @@ import { hasDemoRecords, stripDemoRecords } from "../demoReset.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
+  import { pruneStoredCardIncentiveReferencesForActiveCards } from "../cardIncentiveCleanup.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
@@ -211,6 +212,11 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       const next = typeof nextValue === "function" ? (nextValue as (value: Card[]) => Card[])(previous) : nextValue;
       cardsRef.current = next;
       persistPortfolioSlice("card-portfolio", next);
+      void pruneStoredCardIncentiveReferencesForActiveCards(db, next).catch((error) => {
+        void log.warn("portfolio", "Card incentive cleanup failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       return next;
     });
   }, [persistPortfolioSlice]);
@@ -548,6 +554,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         }
       }
       await pruneStoredSignupBonusReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
+      await pruneStoredCardIncentiveReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
       activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
       activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
       activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);

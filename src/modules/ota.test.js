@@ -14,6 +14,7 @@ import {
 } from "./merchantDatabase.js";
 import { resetPublicOffersToBundled } from "./publicOffersCatalog.js";
 import { resetPublicWelcomeBonusesToBundled } from "./publicWelcomeBonusCatalog.js";
+import { resetPublicCardIncentivesToBundled } from "./publicCardIncentiveCatalog.js";
 import { resetLoyaltyProgramCatalogToBundled } from "./loyaltyProgramCatalog.js";
 
 const storage = new Map();
@@ -82,6 +83,25 @@ const TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD = [
     cardMatchers: [{ issuer: "Chase", names: ["Freedom Unlimited"] }],
   },
 ];
+const TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD = [
+  {
+    id: "incentive:test-cashback-match",
+    kind: "earnings_match",
+    issuer: "Discover",
+    cardName: "Discover it Cash Back",
+    title: "Cashback Match",
+    cardMatchers: [{ issuer: "Discover", names: ["Discover it Cash Back"] }],
+    source: "https://www.discover.com/credit-cards/card-smarts/earn-more-rewards-with-cashback-match/",
+    verifiedAt: "2026-07-13",
+    reward: { type: "match", currency: "CASH", rate: 1, capAmount: null },
+    qualification: {
+      kind: "earnings_match",
+      window: { minimumDays: 365, billingCycles: 12, rule: "whichever_longer" },
+      postingWindow: { billingCycles: 2 },
+      requiresManualEligibilityConfirmation: true,
+    },
+  },
+];
 const TEST_LOYALTY_PROGRAMS_PAYLOAD = [
   { id: "test-program", name: "Test Program", type: "other", currency: "TEST_POINTS", defaultCentsPerPoint: 1.2 },
 ];
@@ -129,6 +149,11 @@ describe("signed OTA catalog envelope validation", () => {
         payload: { PUBLIC_WELCOME_BONUSES: [] },
       }), { now: VALID_SIGNED_CATALOG_NOW }).reason
     ).not.toBe("payload_empty");
+    expect(
+      validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
+        payload: { PUBLIC_CARD_INCENTIVES: {} },
+      }), { now: VALID_SIGNED_CATALOG_NOW }).reason
+    ).toBe("public_card_incentives_payload_not_array");
     expect(
       validateSignedOtaCatalogEnvelope(cloneValidSignedEnvelope({
         payload: { LOYALTY_PROGRAMS: {} },
@@ -252,6 +277,7 @@ describe("OTA rewards catalog sync", () => {
     resetMerchantDatabaseToBundled();
     resetPublicOffersToBundled();
     resetPublicWelcomeBonusesToBundled();
+    resetPublicCardIncentivesToBundled();
     resetLoyaltyProgramCatalogToBundled();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -379,7 +405,7 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
-  it("caches public offers, welcome bonuses, and loyalty programs when the catalog envelope is valid", async () => {
+  it("caches public offers, welcome bonuses, card incentives, and loyalty programs when the catalog envelope is valid", async () => {
     const generatedAt = new Date().toISOString();
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -391,6 +417,7 @@ describe("OTA rewards catalog sync", () => {
             reviewedAt: generatedAt,
             PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
             PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            PUBLIC_CARD_INCENTIVES: TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD,
             LOYALTY_PROGRAMS: TEST_LOYALTY_PROGRAMS_PAYLOAD,
             signature: {
               algorithm: "Ed25519",
@@ -411,6 +438,7 @@ describe("OTA rewards catalog sync", () => {
 
     expect(JSON.parse(localStorage.getItem("ota_public_offers"))).toEqual(TEST_PUBLIC_OFFERS_PAYLOAD);
     expect(JSON.parse(localStorage.getItem("ota_public_welcome_bonuses"))).toEqual(TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD);
+    expect(JSON.parse(localStorage.getItem("ota_public_card_incentives"))).toEqual(TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD);
     expect(JSON.parse(localStorage.getItem("ota_loyalty_programs"))).toEqual(TEST_LOYALTY_PROGRAMS_PAYLOAD);
   });
 

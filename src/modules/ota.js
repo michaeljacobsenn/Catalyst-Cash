@@ -33,6 +33,7 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "NEGOTIATION_TEMPLATES",
   "PUBLIC_OFFERS",
   "PUBLIC_WELCOME_BONUSES",
+  "PUBLIC_CARD_INCENTIVES",
   "LOYALTY_PROGRAMS",
   "CARD_ART",
 ];
@@ -55,6 +56,11 @@ async function injectPublicOffersPayload(payload) {
 async function injectPublicWelcomeBonusesPayload(payload) {
   const { injectOTAPublicWelcomeBonuses } = await import("./publicWelcomeBonusCatalog.js");
   return injectOTAPublicWelcomeBonuses(payload);
+}
+
+async function injectPublicCardIncentivesPayload(payload) {
+  const { injectOTAPublicCardIncentives } = await import("./publicCardIncentiveCatalog.js");
+  return injectOTAPublicCardIncentives(payload);
 }
 
 async function injectLoyaltyProgramsPayload(payload) {
@@ -99,6 +105,7 @@ function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
     localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
     localStorage.removeItem("ota_card_art");
     localStorage.removeItem("ota_loyalty_programs");
+    localStorage.removeItem("ota_public_card_incentives");
     localStorage.removeItem("ota_catalog_version");
     localStorage.removeItem("ota_catalog_reviewed_at");
     localStorage.removeItem("ota_catalog_synced_at");
@@ -228,13 +235,16 @@ export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
   if (payload.PUBLIC_WELCOME_BONUSES != null && !Array.isArray(payload.PUBLIC_WELCOME_BONUSES)) {
     return signedCatalogValidationFailure("public_welcome_bonuses_payload_not_array");
   }
+  if (payload.PUBLIC_CARD_INCENTIVES != null && !Array.isArray(payload.PUBLIC_CARD_INCENTIVES)) {
+    return signedCatalogValidationFailure("public_card_incentives_payload_not_array");
+  }
   if (payload.LOYALTY_PROGRAMS != null && !Array.isArray(payload.LOYALTY_PROGRAMS)) {
     return signedCatalogValidationFailure("loyalty_programs_payload_not_array");
   }
   if (payload.CARD_ART != null && !isPlainObject(payload.CARD_ART)) {
     return signedCatalogValidationFailure("card_art_payload_not_object");
   }
-  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART) {
+  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART) {
     return signedCatalogValidationFailure("payload_empty");
   }
 
@@ -612,6 +622,22 @@ export function injectCachedOTA() {
         });
     }
 
+    const cachedPublicCardIncentives = localStorage.getItem("ota_public_card_incentives");
+    if (cachedPublicCardIncentives) {
+      void injectPublicCardIncentivesPayload(JSON.parse(cachedPublicCardIncentives))
+        .then((applied) => {
+          if (applied) {
+            log.info("ota", "Injected cached Public Card Incentives.");
+            return;
+          }
+          log.warn("ota", "Cached public card incentives failed validation. Using built-in defaults.");
+          localStorage.removeItem("ota_public_card_incentives");
+        })
+        .catch((error) => {
+          log.warn("ota", "Failed to inject cached Public Card Incentives.", { error: error?.message || String(error) });
+        });
+    }
+
     const cachedLoyaltyPrograms = localStorage.getItem("ota_loyalty_programs");
     if (cachedLoyaltyPrograms) {
       void injectLoyaltyProgramsPayload(JSON.parse(cachedLoyaltyPrograms))
@@ -757,6 +783,14 @@ export async function syncOTAData() {
           log.info("ota", "Cached + applied latest Public Welcome Bonuses payload.");
         } else {
           log.warn("ota", "Remote public welcome bonuses failed validation. Not caching.");
+        }
+      }
+      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.PUBLIC_CARD_INCENTIVES != null) {
+        if (await injectPublicCardIncentivesPayload(payload.PUBLIC_CARD_INCENTIVES)) {
+          localStorage.setItem("ota_public_card_incentives", JSON.stringify(payload.PUBLIC_CARD_INCENTIVES));
+          log.info("ota", "Cached + applied latest Public Card Incentives payload.");
+        } else {
+          log.warn("ota", "Remote public card incentives failed validation. Not caching.");
         }
       }
       if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.LOYALTY_PROGRAMS != null) {

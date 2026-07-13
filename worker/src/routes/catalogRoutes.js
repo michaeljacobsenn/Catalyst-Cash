@@ -4,6 +4,7 @@ const PUBLIC_CATALOG_REFRESH_MAX_AGE_MS = 25 * 60 * 60 * 1000;
 const PUBLIC_CATALOG_SOURCE_TIMEOUT_MS = 10_000;
 const PUBLIC_CATALOG_MAX_REVIEW_AGE_DAYS = 90;
 const PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS = 65;
+const PUBLIC_CARD_INCENTIVE_MAX_VERIFIED_AGE_DAYS = 180;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
 const CATALOG_ROUTE_PATHS = new Set(["/data/catalog.json", "/catalog.json", "/api/catalog"]);
@@ -94,7 +95,8 @@ function getCatalogGeneratedAtMs(catalog) {
 function catalogHasOutOfWindowRows(catalog, now) {
   return (
     (Array.isArray(catalog?.PUBLIC_OFFERS) && catalog.PUBLIC_OFFERS.some((offer) => isExpiredByDate(offer?.expiresAt, now) || isNotStartedByDate(offer?.startsAt, now))) ||
-    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now) || isNotStartedByDate(bonus?.startsAt, now)))
+    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now) || isNotStartedByDate(bonus?.startsAt, now))) ||
+    (Array.isArray(catalog?.PUBLIC_CARD_INCENTIVES) && catalog.PUBLIC_CARD_INCENTIVES.some((incentive) => isExpiredByDate(incentive?.endsAt, now) || isNotStartedByDate(incentive?.startsAt, now)))
   );
 }
 
@@ -119,6 +121,7 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
   const catalogVersion = normalizeVersion(`${sourceVersion}.server-${dateKey}`, sourceVersion);
   const publicOffers = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_OFFERS, { startField: "startsAt", endField: "expiresAt" }, now);
   const publicWelcomeBonuses = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_WELCOME_BONUSES, { startField: "startsAt", endField: "endsAt" }, now);
+  const publicCardIncentives = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_CARD_INCENTIVES, { startField: "startsAt", endField: "endsAt" }, now);
   const generatedAt = now.toISOString();
 
   const envelope = {
@@ -154,6 +157,17 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
           now,
         }),
       },
+      publicCardIncentives: {
+        before: publicCardIncentives.before,
+        after: publicCardIncentives.after,
+        removedExpired: publicCardIncentives.removedExpired,
+        removedNotStarted: publicCardIncentives.removedNotStarted,
+        reviewFreshness: buildFreshnessReview(publicCardIncentives.kept, {
+          dateField: "verifiedAt",
+          maxAgeDays: PUBLIC_CARD_INCENTIVE_MAX_VERIFIED_AGE_DAYS,
+          now,
+        }),
+      },
     },
   };
   delete envelope.signature;
@@ -161,6 +175,7 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
 
   if (publicOffers.kept) envelope.PUBLIC_OFFERS = publicOffers.kept;
   if (publicWelcomeBonuses.kept) envelope.PUBLIC_WELCOME_BONUSES = publicWelcomeBonuses.kept;
+  if (publicCardIncentives.kept) envelope.PUBLIC_CARD_INCENTIVES = publicCardIncentives.kept;
 
   return {
     envelope,

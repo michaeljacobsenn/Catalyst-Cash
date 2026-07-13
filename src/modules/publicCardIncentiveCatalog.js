@@ -1,0 +1,231 @@
+/**
+ * Public card incentives are issuer-documented programs that do not fit the
+ * spend-threshold welcome-bonus model. They are definitions only: local user
+ * progress and payout confirmations live under cw-card-incentives.
+ */
+
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.1";
+export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T20:02:19.000Z";
+
+const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
+const MAX_PUBLIC_CARD_INCENTIVES = 100;
+const MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const ALLOWED_KINDS = new Set(["earnings_match", "task_chain"]);
+const ALLOWED_REWARD_TYPES = new Set(["match", "fixed"]);
+const ALLOWED_WINDOW_RULES = new Set(["whichever_longer"]);
+const ALLOWED_TASK_ANCHORS = new Set(["account_opened"]);
+const ALLOWED_TASK_COMPLETION_MODES = new Set(["manual"]);
+
+const BUNDLED_PUBLIC_CARD_INCENTIVES = [];
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSafeText(value, maxLength) {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
+}
+
+function isIsoDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return Number.isFinite(new Date(`${value}T00:00:00.000Z`).getTime());
+}
+
+function isHttpsUrl(value) {
+  if (!isSafeText(value, 300)) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isPositiveNumber(value, maximum = Number.MAX_SAFE_INTEGER) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= maximum;
+}
+
+function isNonNegativeNumberOrNull(value, maximum = Number.MAX_SAFE_INTEGER) {
+  return value == null || (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= maximum);
+}
+
+function isValidCardMatchers(matchers) {
+  if (!Array.isArray(matchers) || matchers.length === 0 || matchers.length > 16) return false;
+  return matchers.every((matcher) => {
+    if (!isPlainObject(matcher)) return false;
+    const hasIssuer = isSafeText(matcher.issuer, 100);
+    const hasNames =
+      Array.isArray(matcher.names) &&
+      matcher.names.length > 0 &&
+      matcher.names.length <= 16 &&
+      matcher.names.every((name) => isSafeText(name, 140));
+    if (!hasIssuer && !hasNames) return false;
+    if (matcher.requiresProductMatch != null && typeof matcher.requiresProductMatch !== "boolean") return false;
+    return true;
+  });
+}
+
+function isValidReward(reward, kind) {
+  if (!isPlainObject(reward) || !ALLOWED_REWARD_TYPES.has(reward.type)) return false;
+  if (!isSafeText(reward.currency, 60)) return false;
+  if (kind === "earnings_match") {
+    return (
+      reward.type === "match" &&
+      isPositiveNumber(reward.rate, 10) &&
+      isNonNegativeNumberOrNull(reward.capAmount, 1_000_000)
+    );
+  }
+  if (kind === "task_chain") {
+    return reward.type === "fixed" && isPositiveNumber(reward.amount, 1_000_000);
+  }
+  return false;
+}
+
+function isValidEarningsMatchQualification(qualification) {
+  if (!isPlainObject(qualification) || qualification.kind !== "earnings_match") return false;
+  if (!isPlainObject(qualification.window)) return false;
+  if (!isPositiveNumber(qualification.window.minimumDays, 730)) return false;
+  if (!isPositiveNumber(qualification.window.billingCycles, 36)) return false;
+  if (!ALLOWED_WINDOW_RULES.has(qualification.window.rule)) return false;
+  if (!isPlainObject(qualification.postingWindow)) return false;
+  if (!isPositiveNumber(qualification.postingWindow.billingCycles, 12)) return false;
+  return qualification.requiresManualEligibilityConfirmation === true;
+}
+
+function isValidTaskChainQualification(qualification) {
+  if (!isPlainObject(qualification) || qualification.kind !== "task_chain") return false;
+  if (!ALLOWED_TASK_ANCHORS.has(qualification.startAnchor)) return false;
+  if (!isPositiveNumber(qualification.completionWindowDays, 730)) return false;
+  if (!Array.isArray(qualification.tasks) || qualification.tasks.length === 0 || qualification.tasks.length > 20) return false;
+  const taskIds = new Set();
+  for (const task of qualification.tasks) {
+    if (!isPlainObject(task) || !isSafeText(task.id, 80) || !isSafeText(task.title, 180)) return false;
+    if (taskIds.has(task.id)) return false;
+    taskIds.add(task.id);
+    if (!ALLOWED_TASK_COMPLETION_MODES.has(task.completionMode)) return false;
+    if (!isNonNegativeNumberOrNull(task.dueOffsetDays, 730)) return false;
+    if (!isNonNegativeNumberOrNull(task.holdDays, 730)) return false;
+  }
+  if (!isPlainObject(qualification.postingWindowDays)) return false;
+  const minimum = qualification.postingWindowDays.minimum;
+  const maximum = qualification.postingWindowDays.maximum;
+  return isNonNegativeNumberOrNull(minimum, 365) && isPositiveNumber(maximum, 365) && Number(minimum || 0) <= maximum;
+}
+
+export function validatePublicCardIncentiveDefinition(incentive) {
+  if (!isPlainObject(incentive)) return false;
+  if (!isSafeText(incentive.id, 160) || !incentive.id.startsWith("incentive:")) return false;
+  if (!ALLOWED_KINDS.has(incentive.kind)) return false;
+  for (const key of ["issuer", "cardName", "title"]) {
+    if (!isSafeText(incentive[key], 180)) return false;
+  }
+  if (!isHttpsUrl(incentive.source) || !isIsoDate(incentive.verifiedAt)) return false;
+  if (incentive.startsAt != null && !isIsoDate(incentive.startsAt)) return false;
+  if (incentive.endsAt != null && !isIsoDate(incentive.endsAt)) return false;
+  if (incentive.notes != null && !isSafeText(incentive.notes, 600)) return false;
+  if (!isValidCardMatchers(incentive.cardMatchers)) return false;
+  if (!isValidReward(incentive.reward, incentive.kind)) return false;
+  if (incentive.kind === "earnings_match") {
+    return isValidEarningsMatchQualification(incentive.qualification);
+  }
+  if (incentive.kind === "task_chain") {
+    return isValidTaskChainQualification(incentive.qualification);
+  }
+  return false;
+}
+
+export function validatePublicCardIncentivesPayload(incentives) {
+  if (!Array.isArray(incentives) || incentives.length > MAX_PUBLIC_CARD_INCENTIVES) return false;
+  const seenIds = new Set();
+  return incentives.every((incentive) => {
+    if (!validatePublicCardIncentiveDefinition(incentive)) return false;
+    const key = incentive.id.toLowerCase();
+    if (seenIds.has(key)) return false;
+    seenIds.add(key);
+    return true;
+  });
+}
+
+function copyIncentives(incentives = BUNDLED_PUBLIC_CARD_INCENTIVES) {
+  return incentives.map((incentive) => structuredClone(incentive));
+}
+
+let RUNTIME_PUBLIC_CARD_INCENTIVES = copyIncentives();
+
+export function getActivePublicCardIncentives() {
+  return copyIncentives(RUNTIME_PUBLIC_CARD_INCENTIVES);
+}
+
+export function isPublicCardIncentiveActive(incentive, referenceDate = new Date()) {
+  const startsAt = incentive?.startsAt ? new Date(`${incentive.startsAt}T00:00:00.000Z`) : null;
+  const endsAt = incentive?.endsAt ? new Date(`${incentive.endsAt}T23:59:59.999Z`) : null;
+  if (startsAt && startsAt.getTime() > referenceDate.getTime()) return false;
+  if (endsAt && endsAt.getTime() < referenceDate.getTime()) return false;
+  return true;
+}
+
+export function getPublicCardIncentivesFromOtaEnvelope(envelope) {
+  if (!isPlainObject(envelope)) return null;
+  if (Array.isArray(envelope.PUBLIC_CARD_INCENTIVES)) return envelope.PUBLIC_CARD_INCENTIVES;
+  if (Array.isArray(envelope.payload?.PUBLIC_CARD_INCENTIVES)) return envelope.payload.PUBLIC_CARD_INCENTIVES;
+  return null;
+}
+
+export function getBundledPublicCardIncentivesPayloadEnvelope() {
+  return {
+    schemaVersion: PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION,
+    publicCardIncentivesVersion: PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION,
+    generatedAt: PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT,
+    payload: {
+      PUBLIC_CARD_INCENTIVES: copyIncentives(),
+    },
+  };
+}
+
+function envelopeFailure(reason) {
+  return { valid: false, reason };
+}
+
+export function validatePublicCardIncentivesOtaEnvelope(envelope, options = {}) {
+  if (!isPlainObject(envelope)) return envelopeFailure("envelope_not_object");
+  const expectedSchemaVersion = Number.isInteger(options.expectedSchemaVersion)
+    ? options.expectedSchemaVersion
+    : PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION;
+  if (envelope.schemaVersion !== expectedSchemaVersion) return envelopeFailure("unsupported_schema_version");
+
+  const version = envelope.publicCardIncentivesVersion || envelope.catalogVersion || envelope.version;
+  if (typeof version !== "string" || !SAFE_VERSION_PATTERN.test(version.trim())) {
+    return envelopeFailure("invalid_catalog_version");
+  }
+
+  const generatedAt = new Date(String(envelope.generatedAt || ""));
+  if (!Number.isFinite(generatedAt.getTime())) return envelopeFailure("invalid_generated_at");
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : MAX_AGE_MS;
+  const futureSkewMs = Number.isFinite(options.futureSkewMs) ? options.futureSkewMs : MAX_FUTURE_SKEW_MS;
+  if (generatedAt.getTime() > now.getTime() + futureSkewMs) return envelopeFailure("generated_at_in_future");
+  if (maxAgeMs >= 0 && now.getTime() - generatedAt.getTime() > maxAgeMs) return envelopeFailure("generated_at_stale");
+
+  const incentives = getPublicCardIncentivesFromOtaEnvelope(envelope);
+  if (!validatePublicCardIncentivesPayload(incentives)) return envelopeFailure("invalid_public_card_incentives");
+  return {
+    valid: true,
+    schemaVersion: envelope.schemaVersion,
+    publicCardIncentivesVersion: String(version),
+    generatedAt: generatedAt.toISOString(),
+    count: incentives.length,
+    signed: Boolean(envelope.signature),
+  };
+}
+
+export function injectOTAPublicCardIncentives(payload) {
+  const incentives = Array.isArray(payload) ? payload : getPublicCardIncentivesFromOtaEnvelope(payload);
+  if (!validatePublicCardIncentivesPayload(incentives)) return false;
+  RUNTIME_PUBLIC_CARD_INCENTIVES = copyIncentives(incentives);
+  return true;
+}
+
+export function resetPublicCardIncentivesToBundled() {
+  RUNTIME_PUBLIC_CARD_INCENTIVES = copyIncentives();
+}

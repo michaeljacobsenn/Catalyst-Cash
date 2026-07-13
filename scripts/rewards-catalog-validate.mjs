@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { validatePublicCardIncentiveDefinition } from "../src/modules/publicCardIncentiveCatalog.js";
+
 const ROOT = process.cwd();
 const CATALOG_PATHS = [
   path.join(ROOT, "public/data/catalog.json"),
@@ -253,6 +255,20 @@ function validatePublicWelcomeBonuses(bonuses, filePath, errors) {
   });
 }
 
+function validatePublicCardIncentives(incentives, filePath, errors) {
+  if (incentives == null) return;
+  assert(Array.isArray(incentives), filePath + " PUBLIC_CARD_INCENTIVES must be an array", errors);
+  if (!Array.isArray(incentives)) return;
+  const seenIds = new Set();
+  incentives.forEach((incentive, index) => {
+    const field = filePath + " PUBLIC_CARD_INCENTIVES[" + index + "]";
+    assert(validatePublicCardIncentiveDefinition(incentive), field + " is invalid", errors);
+    const id = String(incentive?.id || "").toLowerCase();
+    assert(!seenIds.has(id), field + ".id is duplicated", errors);
+    seenIds.add(id);
+  });
+}
+
 function validateCatalog(filePath) {
   const errors = [];
   const raw = fs.readFileSync(filePath, "utf8");
@@ -267,6 +283,7 @@ function validateCatalog(filePath) {
   validateValuations(payload, filePath, errors);
   validatePublicOffers(payload.PUBLIC_OFFERS, filePath, errors);
   validatePublicWelcomeBonuses(payload.PUBLIC_WELCOME_BONUSES, filePath, errors);
+  validatePublicCardIncentives(payload.PUBLIC_CARD_INCENTIVES, filePath, errors);
 
   if (catalog && typeof catalog === "object") {
     for (const [cardName, rules] of Object.entries(catalog)) {
