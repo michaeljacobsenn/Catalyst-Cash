@@ -57,7 +57,7 @@ describe("loyalty programs", () => {
         excludedTransactionCount: 2,
       },
     });
-    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(154.5);
+    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(211.15);
   });
 
   it("computes inactivity risk dates deterministically across month ends", () => {
@@ -77,7 +77,7 @@ describe("loyalty programs", () => {
       rewardCurrency: "HYATT_POINTS",
       balance: 10000,
     }])[0];
-    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(165);
+    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(160);
     expect(program && getLoyaltyProgramEstimatedValue(program, { HYATT_POINTS: 2 }).value).toBe(200);
   });
 
@@ -86,7 +86,7 @@ describe("loyalty programs", () => {
       { name: "Hyatt", catalogId: "world-of-hyatt", balance: 10000, expirationMode: "fixed", expiresAt: "2026-08-01" },
       { name: "Marriott", catalogId: "marriott-bonvoy", balance: 20000, expirationMode: "fixed", expiresAt: "2026-07-20" },
     ], {}, new Date("2026-07-09T12:00:00Z"));
-    expect(summary.estimatedValue).toBe(319);
+    expect(summary.estimatedValue).toBe(320);
     expect(summary.nearestRisk?.program.name).toBe("Marriott");
   });
 

@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-13.5",
-  "generatedAt": "2026-07-13T15:32:23.000Z",
-  "reviewedAt": "2026-07-13T15:32:23.000Z",
+  "version": "2026-07-13.6",
+  "generatedAt": "2026-07-13T16:16:49.000Z",
+  "reviewedAt": "2026-07-13T16:16:49.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -7936,19 +7936,19 @@
     }
   ],
   "VALUATIONS": {
-    "CHASE_UR": 1.5,
-    "AMEX_MR": 1.5,
-    "CAPITAL_ONE": 1.45,
-    "CITI_TYP": 1.5,
+    "CHASE_UR": 2.05,
+    "AMEX_MR": 2,
+    "CAPITAL_ONE": 1.85,
+    "CITI_TYP": 1.9,
     "BILT": 1.55,
     "CASH": 1,
     "DELTA_SKYMILES": 1.1,
     "UNITED_MILES": 1.3,
     "AA_AADVANTAGE": 1.4,
     "SOUTHWEST_RR": 1.3,
-    "HILTON_HONORS": 0.41,
-    "MARRIOTT_BONVOY": 0.77,
-    "HYATT_POINTS": 1.65,
+    "HILTON_HONORS": 0.4,
+    "MARRIOTT_BONVOY": 0.8,
+    "HYATT_POINTS": 1.6,
     "IHG_POINTS": 0.61,
     "JETBLUE_POINTS": 1.3,
     "ALASKA_MILES": 1.5,
@@ -7962,20 +7962,20 @@
   },
   "VALUATIONS_METADATA": {
     "CHASE_UR": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "AMEX_MR": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "CAPITAL_ONE": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "CITI_TYP": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "BILT": {
       "reviewedAt": "2026-05-25",
@@ -8002,16 +8002,16 @@
       "source": "Catalyst Cash practical-average defaults"
     },
     "HILTON_HONORS": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "MARRIOTT_BONVOY": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "HYATT_POINTS": {
-      "reviewedAt": "2026-05-25",
-      "source": "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+      "reviewedAt": "2026-07-13",
+      "source": "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
     },
     "IHG_POINTS": {
       "reviewedAt": "2026-05-25",

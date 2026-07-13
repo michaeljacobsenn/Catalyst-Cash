@@ -159,6 +159,33 @@ describe("publicWelcomeBonusCatalog validation", () => {
     });
   });
 
+  it("bundles the current limited-time Royal ONE offer set", () => {
+    const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
+
+    expect(byId.get("bonus:bofa-royal-one-45000-2000-90")).toMatchObject({
+      issuer: "Bank of America",
+      cardName: "Royal ONE Visa Signature Credit Card",
+      rewardAmount: 45000,
+      rewardCurrency: "ROYAL_ONE_POINTS",
+      spendRequired: 2000,
+      spendWindowDays: 90,
+      limitedTime: true,
+      endsAt: "2026-07-14",
+      verifiedAt: "2026-07-13",
+    });
+    expect(byId.get("bonus:bofa-royal-one-plus-70000-3000-90")).toMatchObject({
+      issuer: "Bank of America",
+      cardName: "Royal ONE Plus Visa Signature Credit Card",
+      rewardAmount: 70000,
+      rewardCurrency: "ROYAL_ONE_POINTS",
+      spendRequired: 3000,
+      spendWindowDays: 90,
+      limitedTime: true,
+      endsAt: "2026-07-14",
+      verifiedAt: "2026-07-13",
+    });
+  });
+
   it("falls back to bundled bonuses when an envelope is invalid", () => {
     expect(getPublicWelcomeBonusesWithBundledFallback({ schemaVersion: 999 })).toEqual(getActivePublicWelcomeBonuses());
   });

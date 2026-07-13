@@ -48,13 +48,13 @@ const travelPortalBonus = (merchantTypes, portalPrograms, multiplier) => travelT
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
-// May 2026 practical-average defaults: these intentionally avoid high-end
-// aspirational redemptions and remain user-overridable in Best Card.
+// Practical-average defaults remain user-overridable in Best Card. The seven
+// largest transferable/hotel currencies follow TPG's current monthly values.
 export let VALUATIONS = {
-  CHASE_UR: 1.5,
-  AMEX_MR: 1.5,
-  CAPITAL_ONE: 1.45,
-  CITI_TYP: 1.5,
+  CHASE_UR: 2.05,
+  AMEX_MR: 2.0,
+  CAPITAL_ONE: 1.85,
+  CITI_TYP: 1.9,
   BILT: 1.55,
   CASH: 1.0,
   // Airline & Hotel Currencies
@@ -62,9 +62,9 @@ export let VALUATIONS = {
   UNITED_MILES: 1.3,
   AA_AADVANTAGE: 1.4,
   SOUTHWEST_RR: 1.3,
-  HILTON_HONORS: 0.41,
-  MARRIOTT_BONVOY: 0.77,
-  HYATT_POINTS: 1.65,
+  HILTON_HONORS: 0.4,
+  MARRIOTT_BONVOY: 0.8,
+  HYATT_POINTS: 1.6,
   IHG_POINTS: 0.61,
   JETBLUE_POINTS: 1.3,
   ALASKA_MILES: 1.5,
@@ -75,19 +75,27 @@ export let VALUATIONS = {
   WELLS_FARGO: 1.4,
   DISCOVER: 1.0,
   BOFA_POINTS: 1.0,
+  ROYAL_ONE_POINTS: 1.0,
 };
 
 export let VALUATIONS_METADATA = Object.fromEntries(
   Object.keys(VALUATIONS).map((currency) => [
     currency,
     {
-      reviewedAt: "2026-05-25",
+      reviewedAt: ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"].includes(currency)
+        ? "2026-07-13"
+        : "2026-05-25",
       source: ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"].includes(currency)
-        ? "https://thepointsguy.com/points-and-miles/monthly-valuations/"
+        ? "https://thepointsguy.com/loyalty-programs/monthly-valuations/"
         : "Catalyst Cash practical-average defaults",
     },
   ])
 );
+
+VALUATIONS_METADATA.ROYAL_ONE_POINTS = {
+  reviewedAt: "2026-07-13",
+  source: "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+};
 
 function matchesBonusRule(rule, category, merchantProfile) {
   if (!rule) return false;
@@ -1060,6 +1068,14 @@ export let REWARDS_CATALOG = {
     capPeriods: { "catch-all": "year" },
     notes: "2% on first $50k/yr in purchases, then 1%."
   },
+  "American Express Graphite Business Cash Unlimited Card": {
+    currency: "CASH", "catch-all": 2,
+    bonusRules: [
+      travelPortalBonus(["airline", "hotel"], "amex_travel", 5),
+    ],
+    lastReviewed: "2026-07-13",
+    notes: "Unlimited 5% cash back on eligible flights and prepaid hotels booked through American Express Travel Online. Unlimited 2% cash back on other eligible purchases."
+  },
   "Amazon Business Prime Card": {
     currency: "CASH", dining: 2, gas: 2, utilities: 2, "catch-all": 1,
     caps: { amazon_business: { amount: 120000, period: "year" } },
@@ -1411,6 +1427,23 @@ export let REWARDS_CATALOG = {
     bonusRules: [
       directAirlineBonus("spirit", 3),
     ]
+  },
+  "Royal ONE Visa Signature Credit Card": {
+    currency: "ROYAL_ONE_POINTS", groceries: 2, gas: 2, "catch-all": 1,
+    bonusRules: [
+      travelBrandBonus(["royal_caribbean", "celebrity_cruises", "silversea"], 3),
+    ],
+    lastReviewed: "2026-07-13",
+    notes: "3x on eligible Royal Caribbean, Celebrity Cruises, and Silversea purchases. 2x on grocery, gas, and EV charging purchases; EV charging is modeled as gas. 1x all else."
+  },
+  "Royal ONE Plus Visa Signature Credit Card": {
+    currency: "ROYAL_ONE_POINTS", dining: 2, groceries: 2, gas: 2, "catch-all": 1,
+    bonusRules: [
+      travelBrandBonus(["royal_caribbean", "celebrity_cruises", "silversea"], 4),
+      directTravelTypeBonus(["airline", "hotel"], 2),
+    ],
+    lastReviewed: "2026-07-13",
+    notes: "4x on eligible Royal Caribbean, Celebrity Cruises, and Silversea purchases. 2x on eligible airline, hotel, dining, grocery, gas, and EV charging purchases; EV charging is modeled as gas. 1x all else."
   },
   // BofA Business
   "Business Advantage Customized Cash Rewards Mastercard": {

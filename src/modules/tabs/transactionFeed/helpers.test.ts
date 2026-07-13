@@ -212,7 +212,7 @@ describe("transaction feed helpers", () => {
     );
 
     expect(comparison?.bestCardNotes).toContain("Chase Travel");
-    expect(comparison?.optimalYield).toBe(2.25);
+    expect(comparison?.optimalYield).toBe(3.07);
   });
 
   it("falls back to a baseline estimate when the used card cannot be matched", () => {

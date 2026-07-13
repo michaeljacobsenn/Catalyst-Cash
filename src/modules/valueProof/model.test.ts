@@ -76,8 +76,8 @@ describe("value proof model", () => {
       transactions: [txn({ amount: 12.345, linkedCardId: "card-citi" })],
     });
 
-    expect(result.totalFoundCents).toBe(37);
-    expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(37);
+    expect(result.totalFoundCents).toBe(47);
+    expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(47);
   });
 
   it("counts realized rewards from stored ledger account-name card matches", () => {
@@ -165,8 +165,8 @@ describe("value proof model", () => {
       transactions: [txn({ linkedCardId: "card-chase", amount: 100 })],
     });
 
-    expect(result.totalFoundCents).toBe(225);
-    expect(result.totalMissedCents).toBe(75);
+    expect(result.totalFoundCents).toBe(307);
+    expect(result.totalMissedCents).toBe(73);
     expect(result.foundLines).toHaveLength(1);
     expect(result.missedLines).toHaveLength(1);
   });
@@ -293,7 +293,7 @@ describe("value proof model", () => {
 
     expect(result.missedLines.filter((line) => /burger king/i.test(line.label))).toHaveLength(1);
     expect(burgerKing).toMatchObject({
-      cents: 90,
+      cents: 141,
       detail: expect.stringContaining("3 purchases"),
     });
     expect(result.missedLines.at(-1)).toMatchObject({

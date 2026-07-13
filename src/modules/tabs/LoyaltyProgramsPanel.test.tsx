@@ -160,7 +160,7 @@ describe("LoyaltyProgramsPanel", () => {
     expect(container?.textContent).toContain("•••••• pts");
     expect(container?.textContent).toContain("$••••••");
     expect(container?.textContent).not.toContain("19,500");
-    expect(container?.textContent).not.toContain("$321.75");
+    expect(container?.textContent).not.toContain("$312.00");
   });
 
   it("adds, edits, deletes, and toggles the net-worth estimate", async () => {
@@ -189,7 +189,7 @@ describe("LoyaltyProgramsPanel", () => {
     click(toggle);
     expect(onIncludeInNetWorthChange).toHaveBeenCalledWith(true);
     expect(toggle.getAttribute("aria-checked")).toBe("true");
-    expect(toggle.textContent).toContain("+$363.00");
+    expect(toggle.textContent).toContain("+$352.00");
     expect(toggle.textContent).toContain("Future audit snapshots");
 
     click(buttonByText("Delete"));

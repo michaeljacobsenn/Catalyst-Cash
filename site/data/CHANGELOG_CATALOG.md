@@ -1,5 +1,27 @@
 # Rewards Catalog Changelog
 
+## 2026-07-13
+
+- ADD approved card source records so the bundled source now matches catalog payload `2026-07-13.5`: American Express Graphite Business Cash Unlimited (source absent -> unlimited 2% cash back on eligible purchases and 5% on eligible flights/prepaid hotels booked through American Express Travel Online), Royal ONE (source absent -> 3x eligible Royal Caribbean/Celebrity/Silversea, 2x grocery/gas/EV charging, 1x other), and Royal ONE Plus (source absent -> 4x eligible Royal Caribbean/Celebrity/Silversea, 2x airline/hotel/dining/grocery/gas/EV charging, 1x other). Added Royal ONE points valuation (source absent -> 1.0 cent per point) and regression coverage.
+- VERIFY the already-published Royal ONE welcome offers with no payload term change: Royal ONE remains 45,000 points after $2,000 in 90 days (a $450 reward value) and Royal ONE Plus remains 70,000 points after $3,000 in 90 days (a $700 reward value); both live program offers say they end July 14, 2026 and auto-expire through `endsAt`.
+- MODIFY July 2026 Big-7 valuations (cents per point): Chase Ultimate Rewards 1.5 -> 2.05, American Express Membership Rewards 1.5 -> 2.0, Capital One miles 1.45 -> 1.85, Citi ThankYou points 1.5 -> 1.9, Hilton Honors 0.41 -> 0.4, Marriott Bonvoy 0.77 -> 0.8, and World of Hyatt 1.65 -> 1.6. Only those seven `VALUATIONS_METADATA.reviewedAt` values advanced from 2026-05-25 -> 2026-07-13.
+- ADD Digital Federal Credit Union (DCU) as a separate institution picker entry (absent -> added) using official DCU colors `#01675A` and `#04AA84`. First Tech FCU remains unchanged; there is no rename, alias, or migration.
+- REBUILD catalog payload `2026-07-13.5` -> `2026-07-13.6`; public/site payloads are byte-identical. `CARD_ART` and `LOYALTY_PROGRAMS` were preserved exactly.
+
+Sources reviewed:
+
+- American Express Graphite product page (verified 2026-07-13): https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/45094/
+- Bank of America Royal ONE product page and live disclosures (verified 2026-07-13): https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/
+- Bank of America Royal ONE Plus product page and live disclosures (verified 2026-07-13): https://www.bankofamerica.com/credit-cards/products/royal-one-plus-credit-card/
+- Royal Caribbean Royal ONE program page, including July 14 offer end date (verified 2026-07-13): https://www.royalcaribbean.com/royal-one-visa-card
+- TPG July 2026 monthly valuations (verified 2026-07-13): https://thepointsguy.com/loyalty-programs/monthly-valuations/
+- DCU official homepage and published stylesheet (verified 2026-07-13): https://www.dcu.org/
+  - https://www.dcu.org/etc.clientlibs/dcu/clientlibs/clientlib-site.lc-9fa9edaf4b520430a8fb2a8971066842-lc.min.css
+
+Notes:
+
+- The Graphite source record intentionally models only the 2% base and Amex Travel flight/prepaid-hotel 5% rate; it does not broaden the 5% rule to other travel.
+
 ## 2026-07-09
 
 - ADD merchant swatch + brand identity for Claude (Anthropic AI subscription): `claude` in MERCHANT_DATABASE (catch-all, #D97757 sourced from the official Claude logo SVG on Wikimedia Commons), name aliases (claude/claude pro/claude max/anthropic) in shared/merchantIdentity.js, claude.ai domain in the brand registry, and an official simple-icons brand icon. Merchants payload `2026-07-08.1` -> `2026-07-09.1`. Gap reported by Michael (Claude subscription rendered with no image); ChatGPT was already covered, Claude was not.

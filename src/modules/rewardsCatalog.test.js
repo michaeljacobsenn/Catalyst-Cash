@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards } from "./rewardsCatalog.js";
+import { VALUATIONS, VALUATIONS_METADATA, getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards } from "./rewardsCatalog.js";
 import { setActiveIssuerBoosts } from "./issuerBoosts.js";
 
 afterEach(() => setActiveIssuerBoosts({}));
@@ -18,6 +18,28 @@ globalThis.localStorage = {
     storage.delete(key);
   },
 };
+
+describe("rewardsCatalog valuation defaults", () => {
+  it("uses the July 2026 Big-7 values without restamping other currencies", () => {
+    expect(VALUATIONS).toMatchObject({
+      CHASE_UR: 2.05,
+      AMEX_MR: 2.0,
+      CAPITAL_ONE: 1.85,
+      CITI_TYP: 1.9,
+      HILTON_HONORS: 0.4,
+      MARRIOTT_BONVOY: 0.8,
+      HYATT_POINTS: 1.6,
+    });
+
+    for (const currency of ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"]) {
+      expect(VALUATIONS_METADATA[currency]).toEqual({
+        reviewedAt: "2026-07-13",
+        source: "https://thepointsguy.com/loyalty-programs/monthly-valuations/",
+      });
+    }
+    expect(VALUATIONS_METADATA.BILT.reviewedAt).toBe("2026-05-25");
+  });
+});
 
 describe("rewardsCatalog merchant-aware bonuses", () => {
   afterEach(() => {
@@ -37,7 +59,7 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     });
 
     expect(result.multiplier).toBe(4.5);
-    expect(result.effectiveYield).toBe(6.75);
+    expect(result.effectiveYield).toBe(9.22);
   });
 
   it("keeps catalog rates unchanged when no local override is set", () => {
@@ -122,6 +144,33 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(
       getCardMultiplier("The Platinum Card from American Express", "travel", {}, { merchantName: "Delta Air Lines" }).multiplier
     ).toBe(5);
+  });
+
+  it("keeps Graphite's 5% Amex Travel rate scoped to eligible flights and prepaid hotels", () => {
+    const cardName = "American Express Graphite Business Cash Unlimited Card";
+
+    expect(getCardMultiplier(cardName, "travel").multiplier).toBe(2);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(2);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Amex Travel", merchantMcc: 4511 }).multiplier).toBe(5);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Amex Travel", merchantMcc: 7011 }).multiplier).toBe(5);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Amex Travel", merchantMcc: 7512 }).multiplier).toBe(2);
+  });
+
+  it("scopes Royal ONE cruise bonuses to the three eligible Royal Caribbean Group brands", () => {
+    const one = "Royal ONE Visa Signature Credit Card";
+    const plus = "Royal ONE Plus Visa Signature Credit Card";
+
+    expect(getCardMultiplier(one, "groceries").multiplier).toBe(2);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Royal Caribbean" }).multiplier).toBe(3);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Celebrity Cruises" }).multiplier).toBe(3);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Silversea Cruises" }).multiplier).toBe(3);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(1);
+
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Royal Caribbean" }).multiplier).toBe(4);
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(2);
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Hilton Garden Inn" }).multiplier).toBe(2);
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Expedia Hotel Booking" }).multiplier).toBe(1);
+    expect(getCardMultiplier(plus, "dining").effectiveYield).toBe(2);
   });
 
   it("returns cap periods for capped cards", () => {
@@ -472,7 +521,7 @@ describe("getOptimalCard", () => {
     );
 
     expect(best?.name).toBe("Citi Double Cash Credit Card");
-    expect(best?.effectiveYield).toBe(3);
+    expect(best?.effectiveYield).toBe(3.8);
   });
 
   it("reads nested cap-usage maps by card and category", () => {
@@ -493,7 +542,7 @@ describe("getOptimalCard", () => {
     );
 
     expect(best?.name).toBe("Citi Double Cash Credit Card");
-    expect(best?.effectiveYield).toBe(3);
+    expect(best?.effectiveYield).toBe(3.8);
   });
 
   it("preserves card caveat notes on the selected recommendation", () => {
@@ -505,7 +554,7 @@ describe("getOptimalCard", () => {
     );
 
     expect(best?.rewardNotes).toContain("Chase Travel");
-    expect(best?.effectiveYield).toBe(2.25);
+    expect(best?.effectiveYield).toBe(3.07);
   });
 
   it("uses credit headroom and utilization as safety tie-breakers", () => {
