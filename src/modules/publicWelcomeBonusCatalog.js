@@ -7,9 +7,11 @@
  * can edit terms before relying on an offer.
  */
 
+import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
+
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-13.5";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-13T15:32:23.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-14.3";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-14T18:02:33.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -1066,6 +1068,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Business Altitude Power", "Business Altitude Power"] }],
     notes: "Public U.S. Bank page showed 75,000 bonus points, up to a $750 value, after $10,000 in purchases within the first 120 days.",
   },
+  ...PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS,
 ];
 
 function isPlainObject(value) {

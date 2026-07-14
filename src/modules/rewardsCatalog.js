@@ -1534,6 +1534,7 @@ export let REWARDS_CATALOG = {
   },
   "Alaska Airlines Visa Signature credit card": {
     currency: "ALASKA_MILES", gas: 2, transit: 2, utilities: 2, streaming: 2, "catch-all": 1,
+    aliases: ["Atmos Rewards Ascent", "Atmos Rewards Ascent Visa Signature", "Atmos Rewards Ascent Visa Signature credit card"],
     bonusRules: [
       directAirlineBonus(["alaska_airlines", "hawaiian_airlines"], 3),
     ]

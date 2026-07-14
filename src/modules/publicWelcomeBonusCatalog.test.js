@@ -111,6 +111,55 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
     expect(matches[0].id).toBe("bonus:chase-southwest-priority-60000-2000-90");
     expect(matches[0].matchedCardId).toBe("southwest-priority-card");
   });
+  it("bundles the fixed-term expansion records verified on 2026-07-14", () => {
+    const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
+    const expected = [
+      ["bonus:chase-disney-visa-100-instant", "Disney Visa", 100, "CASH", 0, 0],
+      ["bonus:chase-disney-visa-50-500-90", "Disney Visa", 50, "CASH", 500, 90],
+      ["bonus:chase-disney-premier-200-instant", "Disney Premier Visa", 200, "CASH", 0, 0],
+      ["bonus:chase-disney-premier-100-500-90", "Disney Premier Visa", 100, "CASH", 500, 90],
+      ["bonus:chase-marriott-bonvoy-bold-60000-1000-90", "Marriott Bonvoy Bold", 60000, "MARRIOTT_BONVOY", 1000, 90],
+      ["bonus:chase-marriott-bonvoy-bountiful-85000-4000-90", "Marriott Bonvoy Bountiful", 85000, "MARRIOTT_BONVOY", 4000, 90],
+      ["bonus:chase-marriott-bonvoy-boundless-125000-3000-90", "Marriott Bonvoy Boundless", 125000, "MARRIOTT_BONVOY", 3000, 90],
+      ["bonus:chase-ihg-premier-140000-3000-90", "IHG One Rewards Premier", 140000, "IHG_POINTS", 3000, 90],
+      ["bonus:chase-ihg-traveler-80000-2000-90", "IHG One Rewards Traveler", 80000, "IHG_POINTS", 2000, 90],
+      ["bonus:chase-ihg-premier-business-140000-4000-90", "IHG One Rewards Premier Business", 140000, "IHG_POINTS", 4000, 90],
+      ["bonus:chase-aeroplan-60000-3000-90", "Aeroplan", 60000, "AEROPLAN", 3000, 90],
+      ["bonus:chase-aer-lingus-75000-5000-90", "Aer Lingus Visa Signature", 75000, "AVIOS", 5000, 90],
+      ["bonus:chase-british-airways-75000-5000-90", "British Airways Visa Signature", 75000, "AVIOS", 5000, 90],
+      ["bonus:chase-iberia-75000-5000-90", "Iberia Visa Signature", 75000, "AVIOS", 5000, 90],
+      ["bonus:chase-southwest-premier-business-60000-3000-90", "Southwest Rapid Rewards Premier Business", 60000, "SOUTHWEST_RR", 3000, 90],
+      ["bonus:chase-southwest-performance-business-80000-5000-90", "Southwest Rapid Rewards Performance Business", 80000, "SOUTHWEST_RR", 5000, 90],
+      ["bonus:chase-world-of-hyatt-business-60000-5000-90", "World of Hyatt Business", 60000, "HYATT_POINTS", 5000, 90],
+      ["bonus:bofa-business-advantage-unlimited-cash-500-5000-90", "Business Advantage Unlimited Cash Rewards Mastercard", 500, "CASH", 5000, 90],
+      ["bonus:bofa-business-advantage-customized-cash-500-5000-90", "Business Advantage Customized Cash Rewards Mastercard", 500, "CASH", 5000, 90],
+      ["bonus:bofa-atmos-ascent-50000-2000-90", "Alaska Airlines Visa Signature credit card", 50000, "ALASKA_MILES", 2000, 90],
+    ];
+
+    for (const [id, cardName, rewardAmount, rewardCurrency, spendRequired, spendWindowDays] of expected) {
+      expect(byId.get(id)).toMatchObject({
+        cardName,
+        rewardAmount,
+        rewardCurrency,
+        spendRequired,
+        spendWindowDays,
+        verifiedAt: "2026-07-14",
+      });
+    }
+
+    expect(byId.get("bonus:chase-disney-visa-100-instant")?.instantOffer).toBe(true);
+    expect(byId.get("bonus:chase-disney-premier-200-instant")?.instantOffer).toBe(true);
+    expect(byId.has("bonus:chase-world-of-hyatt-30000-3000-90")).toBe(false);
+
+    const atmosMatches = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "atmos-ascent", institution: "Bank of America", name: "Atmos Rewards Ascent" },
+    ]);
+    expect(atmosMatches).toHaveLength(1);
+    expect(atmosMatches[0]).toMatchObject({
+      id: "bonus:bofa-atmos-ascent-50000-2000-90",
+      matchedCardId: "atmos-ascent",
+    });
+  });
 });
 
 describe("publicWelcomeBonusCatalog validation", () => {

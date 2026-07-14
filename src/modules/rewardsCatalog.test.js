@@ -328,6 +328,8 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
   it("resolves transition and legacy aliases without duplicating catalog entries", () => {
     expect(getCardMultiplier("Chase Apple Card", "shopping").multiplier).toBe(2);
     expect(getCardMultiplier("Wells Fargo Bilt Mastercard", "dining").multiplier).toBe(3);
+    expect(resolveCatalogCardKey("Atmos Rewards Ascent")).toBe("Alaska Airlines Visa Signature credit card");
+    expect(resolveCatalogCardKey("Atmos Rewards Ascent Visa Signature credit card")).toBe("Alaska Airlines Visa Signature credit card");
   });
 
   it("lets high-confidence merchant identity override conflicting category labels, then ranks by effective yield", () => {

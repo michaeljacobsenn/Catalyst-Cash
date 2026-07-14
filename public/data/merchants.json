@@ -1,6 +1,6 @@
 {
-  "version": "2026-07-13.2",
-  "generatedAt": "2026-07-13T15:32:23.000Z",
+  "version": "2026-07-14.1",
+  "generatedAt": "2026-07-14T17:52:56.000Z",
   "MERCHANT_DATABASE": [
     {
       "id": "mcdonalds",
@@ -1461,6 +1461,12 @@
       "color": "#1C1C21"
     },
     {
+      "id": "washington_post",
+      "name": "The Washington Post",
+      "category": "catch-all",
+      "color": "#231F20"
+    },
+    {
       "id": "nintendo",
       "name": "Nintendo",
       "category": "catch-all",
@@ -2575,6 +2581,12 @@
       "name": "Dropbox",
       "category": "catch-all",
       "color": "#0061FF"
+    },
+    {
+      "id": "box",
+      "name": "Box",
+      "category": "catch-all",
+      "color": "#0061D5"
     },
     {
       "id": "microsoft_365",
