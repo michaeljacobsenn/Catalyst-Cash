@@ -260,6 +260,45 @@ describe("publicWelcomeBonusCatalog validation", () => {
     }
   });
 
+  it("bundles the nine newly cleared welcome bonuses", () => {
+    const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
+    const expected = [
+      ["bonus:chase-united-explorer-50000-3000-90", "Chase", 50000, "UNITED_MILES", 3000, 90],
+      ["bonus:chase-united-quest-60000-4000-90", "Chase", 60000, "UNITED_MILES", 4000, 90],
+      ["bonus:chase-united-gateway-30000-1000-90", "Chase", 30000, "UNITED_MILES", 1000, 90],
+      ["bonus:chase-united-club-infinite-80000-5000-90", "Chase", 80000, "UNITED_MILES", 5000, 90],
+      ["bonus:chase-united-business-100000-5000-90", "Chase", 100000, "UNITED_MILES", 5000, 90],
+      ["bonus:chase-united-club-business-100000-5000-90", "Chase", 100000, "UNITED_MILES", 5000, 90],
+      ["bonus:bofa-business-advantage-travel-50000-5000-90", "Bank of America", 50000, "BOFA_POINTS", 5000, 90],
+      ["bonus:citi-aadvantage-business-65000-4000-120", "Citi", 65000, "AA_AADVANTAGE", 4000, 120],
+      ["bonus:chase-world-of-hyatt-45000-5000-90", "Chase", 45000, "HYATT_POINTS", 5000, 90],
+    ];
+
+    for (const [id, issuer, rewardAmount, rewardCurrency, spendRequired, spendWindowDays] of expected) {
+      expect(byId.get(id)).toMatchObject({
+        issuer,
+        rewardAmount,
+        rewardCurrency,
+        spendRequired,
+        spendWindowDays,
+        verifiedAt: "2026-07-14",
+      });
+    }
+
+    const exactNameMatches = getBrowseablePublicWelcomeBonusesForCards([
+      { id: "united-explorer", institution: "Chase", name: "United℠ Explorer Card" },
+      { id: "bofa-business-travel", institution: "Bank of America", name: "Business Advantage Travel Rewards World Mastercard®" },
+      { id: "citi-aadvantage-business", institution: "Citi", name: "Citi® / AAdvantage Business™ World Elite Mastercard®" },
+      { id: "world-of-hyatt", institution: "Chase", name: "World of Hyatt® Credit Card" },
+    ]);
+    expect(exactNameMatches.map((bonus) => bonus.id)).toEqual(expect.arrayContaining([
+      "bonus:chase-united-explorer-50000-3000-90",
+      "bonus:bofa-business-advantage-travel-50000-5000-90",
+      "bonus:citi-aadvantage-business-65000-4000-120",
+      "bonus:chase-world-of-hyatt-45000-5000-90",
+    ]));
+  });
+
   it("bundles the source-verified Amex offer set", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
     const expected = [
