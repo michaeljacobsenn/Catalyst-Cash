@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CARD_INCENTIVE_ESTIMATE_LABEL,
@@ -17,6 +17,14 @@ function transaction(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 6, 13, 12, 0, 0), toFake: ["Date"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("earnings-match incentive math", () => {
   it("matches only the post-cap eligible reward and never the purchase amount or original reward twice", () => {
