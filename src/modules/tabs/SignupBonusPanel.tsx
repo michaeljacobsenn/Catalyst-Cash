@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
@@ -23,7 +23,6 @@ import {
 } from "../portfolio/manualEntry.js";
 import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
-import type { RewardOffer } from "../rewardOffers.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
@@ -79,7 +78,6 @@ interface SignupBonusPanelProps {
   bonuses: SignupBonus[];
   transactions: unknown[];
   customValuations?: CustomValuations;
-  activeOffers?: RewardOffer[];
   isNarrowPhone: boolean;
   proEnabled?: boolean;
   onChange: (bonuses: SignupBonus[]) => void;
@@ -89,7 +87,6 @@ interface SignupBonusPanelProps {
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
 const MAX_ARCHIVED_SIGNUP_BONUSES = 50;
 const MAX_TRACKED_SIGNUP_BONUSES = 20;
-const LazyCardIncentivesPanel = lazy(() => import("./CardIncentivesPanel.js"));
 type BrowseablePublicWelcomeBonus = ReturnType<typeof getBrowseablePublicWelcomeBonusesForCards>[number];
 const EMPTY_BONUS_FORM = {
   cardId: "",
@@ -245,7 +242,7 @@ function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | nu
   return getShortCardLabel(cards, card) || card.name || fallback;
 }
 
-export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, activeOffers = [], proEnabled = false, onChange, onUpgrade }: SignupBonusPanelProps) {
+export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, proEnabled = false, onChange, onUpgrade }: SignupBonusPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
@@ -583,7 +580,6 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   };
 
   return (
-    <>
     <section
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
@@ -1016,15 +1012,6 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       )}
       </div>
     </section>
-    <Suspense fallback={null}>
-      <LazyCardIncentivesPanel
-        activeCreditCards={activeCreditCards}
-        transactions={transactions}
-        customValuations={customValuations}
-        activeOffers={activeOffers}
-      />
-    </Suspense>
-    </>
   );
 }
 

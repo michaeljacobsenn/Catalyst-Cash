@@ -418,15 +418,17 @@ describe("Rewards surface structure", () => {
     expect(source).not.toContain("<StatCard");
   });
 
-  it("renders rewards tracking in welcome, activated-offer, then loyalty order", async () => {
+  it("renders rewards tracking in points, bonuses, offers, then card-incentive order", async () => {
     const source = await readText("src/modules/tabs/CardWizardTab.tsx");
+    const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
     const welcomeIndex = source.indexOf("<LazySignupBonusPanel");
     const offersIndex = source.indexOf("<LazyRewardOffersPanel");
-    const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
+    const incentiveIndex = source.indexOf("<LazyCardIncentivesPanel");
 
-    expect(welcomeIndex).toBeGreaterThan(-1);
+    expect(loyaltyIndex).toBeGreaterThan(-1);
+    expect(welcomeIndex).toBeGreaterThan(loyaltyIndex);
     expect(offersIndex).toBeGreaterThan(welcomeIndex);
-    expect(loyaltyIndex).toBeGreaterThan(offersIndex);
+    expect(incentiveIndex).toBeGreaterThan(offersIndex);
   });
 
   it("Loyalty balances uses the same open-section and header contract", async () => {
