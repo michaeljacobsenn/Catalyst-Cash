@@ -132,6 +132,9 @@ describe("CardIncentivesPanel", () => {
     expect(panel).toBeTruthy();
     expect(disclosure?.textContent).toContain("0 tracked");
     expect(buttonByText("Add", container as HTMLDivElement)).toBeTruthy();
+    expect(Array.from((container as HTMLDivElement).querySelectorAll("button")).some(
+      (button) => button.textContent?.trim() === "Browse"
+    )).toBe(false);
     if (disclosure?.getAttribute("aria-expanded") === "false") {
       click(disclosure);
     }
@@ -141,8 +144,87 @@ describe("CardIncentivesPanel", () => {
 
     click(buttonByText("Add", container as HTMLDivElement));
     expect(toast.info).toHaveBeenCalledWith(
-      "Add an eligible card to see available issuer incentives."
+      "Add a card to your Vault before adding an incentive."
     );
+  });
+
+  it("adds and confirms a clearly labeled manual incentive for an unlinked Vault card", async () => {
+    await renderPanel([{
+      id: "manual-card",
+      institution: "Discover",
+      name: "Discover it Cash Back",
+    }]);
+    await flush();
+
+    expect(buttonByText("Browse")).toBeTruthy();
+    click(buttonByText("Add"));
+    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
+      "Add card incentive"
+    );
+    expect(document.body.textContent).toContain(
+      "Manual entries are user-provided and are not catalog verified."
+    );
+
+    click(buttonByText("Save incentive"));
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Choose a card and enter the issuer program name."
+    );
+
+    change(byLabel<HTMLInputElement>("Manual incentive name"), "Annual Travel Credit");
+    change(byLabel<HTMLInputElement>("Manual incentive estimated value"), "300");
+    click(byLabel<HTMLButtonElement>("Manual incentive deadline"));
+    click(buttonByText("Today"));
+    click(byLabel<HTMLInputElement>("Confirm manual incentive details"));
+    click(buttonByText("Save incentive"));
+    await flush();
+
+    let stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      kind: "manual",
+      cardId: "manual-card",
+      cardName: "Discover it Cash Back",
+      title: "Annual Travel Credit",
+      manualType: "statement_credit",
+      matchEndsAt: "2026-07-13",
+      projection: { estimatedValueUsd: 300, label: "estimate" },
+    });
+    expect(container?.textContent).toContain("Annual Travel Credit");
+    expect(container?.textContent).toContain("Manual entry · not catalog verified");
+    expect(container?.textContent).toContain("Estimated value — not realized: $300.00");
+    expect(summarizeCardIncentiveValues(stored)).toEqual({
+      projectedValueUsd: 300,
+      realizedValueUsd: 0,
+    });
+
+    click(buttonByText("Edit"));
+    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
+      "Edit card incentive"
+    );
+    const manualEditSheet = document.querySelector('[data-rewards-entry-sheet="true"]') as HTMLElement;
+    click(buttonByText("Cancel", manualEditSheet));
+    await flush();
+
+    click(buttonByText("Confirm posted"));
+    change(byLabel<HTMLInputElement>("Manual incentive posted amount"), "300");
+    click(byLabel<HTMLButtonElement>("Manual incentive posted date"));
+    click(buttonByText("Today"));
+    click(buttonByText("Confirm posted payout"));
+    await flush();
+
+    stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
+    expect(stored[0]).toMatchObject({
+      status: "received",
+      confirmedPayout: {
+        valueUsd: 300,
+        postedAt: "2026-07-13",
+        confirmationSource: "user",
+      },
+    });
+    expect(summarizeCardIncentiveValues(stored)).toEqual({
+      projectedValueUsd: 0,
+      realizedValueUsd: 300,
+    });
   });
 
   it("uses the shared Rewards section and compact row styling", async () => {
@@ -188,7 +270,7 @@ describe("CardIncentivesPanel", () => {
     await renderPanel();
     await flush();
 
-    click(buttonByText("Add"));
+    click(buttonByText("Browse"));
     click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')).toBeTruthy();
 
@@ -254,7 +336,7 @@ describe("CardIncentivesPanel", () => {
     await flush();
     expect(container?.textContent).toContain("No incentive programs are being tracked yet.");
 
-    click(buttonByText("Add"));
+    click(buttonByText("Browse"));
     click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
     click(byLabel<HTMLButtonElement>("Issuer match end date"));
     click(buttonByText("Today"));
@@ -272,7 +354,7 @@ describe("CardIncentivesPanel", () => {
     await renderPanel();
     await flush();
 
-    click(buttonByText("Add"));
+    click(buttonByText("Browse"));
     click(byLabel<HTMLButtonElement>(
       "Track $25 automatic payments statement credit for Chase Freedom Rise"
     ));

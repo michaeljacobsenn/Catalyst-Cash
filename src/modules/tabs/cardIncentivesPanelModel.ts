@@ -4,7 +4,10 @@ import {
   type TaskChainQualification,
   type TaskChainTimeline,
 } from "../cardIncentiveTaskChain.js";
-import type { TrackedCardIncentive } from "../cardIncentives.js";
+import type {
+  ManualCardIncentiveType,
+  TrackedCardIncentive,
+} from "../cardIncentives.js";
 import { localIsoDate } from "../dateHelpers.js";
 import {
   getActivePublicCardIncentives,
@@ -40,6 +43,36 @@ export const EMPTY_FORM = {
 };
 
 export type CardIncentiveForm = typeof EMPTY_FORM;
+
+export type ManualEditorMode = "add" | "edit" | "confirm";
+
+export interface ManualEditorState {
+  mode: ManualEditorMode;
+  incentive?: TrackedCardIncentive;
+}
+
+export const EMPTY_MANUAL_FORM = {
+  cardId: "",
+  title: "",
+  manualType: "statement_credit" as ManualCardIncentiveType,
+  estimatedValue: "",
+  startsAt: "",
+  deadlineAt: "",
+  notes: "",
+  eligibilityConfirmed: false,
+  postedAmount: "",
+  postedAt: "",
+};
+
+export type ManualCardIncentiveForm = typeof EMPTY_MANUAL_FORM;
+
+export function manualIncentiveTypeLabel(value: ManualCardIncentiveType | undefined) {
+  if (value === "statement_credit") return "Statement credit";
+  if (value === "spend_bonus") return "Spending bonus";
+  if (value === "earnings_match") return "Earnings match";
+  if (value === "rate_boost") return "Temporary rate boost";
+  return "Other issuer incentive";
+}
 
 export function money(value: number) {
   return (Number(value) || 0).toLocaleString("en-US", {

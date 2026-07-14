@@ -72,6 +72,27 @@ describe("card incentive persistence and value separation", () => {
     });
   });
 
+  it("keeps valid manual entries explicit and rejects incomplete manual metadata", () => {
+    const manual = incentive({
+      id: "incentive:manual:card-1:1",
+      definitionId: "incentive:manual:card-1:1",
+      kind: "manual",
+      title: "Annual Travel Credit",
+      manualType: "statement_credit",
+      notes: "Enrollment required",
+      projection: {
+        estimatedValueUsd: 300,
+        calculatedAt: "2026-07-13T20:00:00.000Z",
+        label: "estimate",
+      },
+    });
+    expect(normalizeCardIncentives([manual])).toEqual([manual]);
+    expect(normalizeCardIncentives([
+      { ...manual, title: "" },
+      { ...manual, manualType: "unsupported" },
+    ])).toEqual([]);
+  });
+
   it("upserts and archives without changing payout state", async () => {
     const store = storage();
     await upsertCardIncentive(incentive(), store);

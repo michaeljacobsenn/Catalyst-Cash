@@ -12,10 +12,12 @@ import {
 } from "../cardIncentives.js";
 import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
-import { ChevronUp, Gift, Plus } from "../icons";
+import { Gift } from "../icons";
 import type { RewardOffer } from "../rewardOffers.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentiveEditorSheet from "./CardIncentiveEditorSheet.js";
+import CardIncentiveHeaderActions from "./CardIncentiveHeaderActions.js";
+import ManualCardIncentiveSheet from "./ManualCardIncentiveSheet.js";
 import { RewardsSectionDisclosureToggle } from "./RewardsSectionDisclosure.js";
 import {
   rewardsCatalogRowHeaderStyle,
@@ -33,8 +35,6 @@ import {
   rewardsCompactRecordFooterStyle,
   rewardsCompactRecordStyle,
   rewardsCompactTrackButtonStyle,
-  rewardsSectionActionClusterStyle,
-  rewardsSectionActionStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
   rewardsSectionHelperTextStyle,
@@ -47,12 +47,15 @@ import {
 import {
   dateLabel,
   definitionForTracked,
+  manualIncentiveTypeLabel,
   money,
   taskChainTimeline,
   todayKey,
   type BrowseableIncentive,
   type CardIncentiveForm,
   type EditorState,
+  type ManualCardIncentiveForm,
+  type ManualEditorState,
 } from "./cardIncentivesPanelModel.js";
 
 interface CardIncentivesPanelViewProps {
@@ -66,16 +69,22 @@ interface CardIncentivesPanelViewProps {
   visibleTracked: TrackedCardIncentive[];
   editor: EditorState | null;
   form: CardIncentiveForm;
+  manualEditor: ManualEditorState | null;
+  manualForm: ManualCardIncentiveForm;
   editorTimeline: TaskChainTimeline | null;
   setForm: Dispatch<SetStateAction<CardIncentiveForm>>;
+  setManualForm: Dispatch<SetStateAction<ManualCardIncentiveForm>>;
   onToggleSection: () => void;
   onToggleBrowse: () => void;
+  openManualAdd: () => void;
   openTrack: (definition: BrowseableIncentive) => void;
   openEdit: (incentive: TrackedCardIncentive, definition: BrowseableIncentive) => void;
+  openManualEdit: (incentive: TrackedCardIncentive) => void;
   openConfirmation: (
     incentive: TrackedCardIncentive,
     definition: BrowseableIncentive
   ) => void;
+  openManualConfirmation: (incentive: TrackedCardIncentive) => void;
   openTaskCompletion: (
     incentive: TrackedCardIncentive,
     definition: BrowseableIncentive,
@@ -84,9 +93,12 @@ interface CardIncentivesPanelViewProps {
   cancelTracking: (incentive: TrackedCardIncentive) => Promise<void>;
   archiveTracking: (incentive: TrackedCardIncentive) => Promise<void>;
   closeEditor: () => void;
+  closeManualEditor: () => void;
   confirmPosting: () => Promise<void>;
+  confirmManualPosting: () => Promise<void>;
   completeTask: () => Promise<void>;
   saveTracking: () => Promise<void>;
+  saveManual: () => Promise<void>;
 }
 
 export default function CardIncentivesPanelView({
@@ -100,20 +112,29 @@ export default function CardIncentivesPanelView({
   visibleTracked,
   editor,
   form,
+  manualEditor,
+  manualForm,
   editorTimeline,
   setForm,
+  setManualForm,
   onToggleSection,
   onToggleBrowse,
+  openManualAdd,
   openTrack,
   openEdit,
+  openManualEdit,
   openConfirmation,
+  openManualConfirmation,
   openTaskCompletion,
   cancelTracking,
   archiveTracking,
   closeEditor,
+  closeManualEditor,
   confirmPosting,
+  confirmManualPosting,
   completeTask,
   saveTracking,
+  saveManual,
 }: CardIncentivesPanelViewProps) {
   return (
     <section
@@ -142,17 +163,12 @@ export default function CardIncentivesPanelView({
               </div>
             </div>
           </RewardsSectionDisclosureToggle>
-          <div style={rewardsSectionActionClusterStyle}>
-            <button
-              type="button"
-              onClick={onToggleBrowse}
-              aria-expanded={showBrowse}
-              style={rewardsSectionActionStyle(T.status.green)}
-            >
-              {showBrowse ? <ChevronUp size={12} /> : <Plus size={12} />}
-              {showBrowse ? "Close" : "Add"}
-            </button>
-          </div>
+          <CardIncentiveHeaderActions
+            hasBrowseableIncentives={browseable.length > 0}
+            showBrowse={showBrowse}
+            onToggleBrowse={onToggleBrowse}
+            openManualAdd={openManualAdd}
+          />
         </div>
         {sectionExpanded ? (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
@@ -226,16 +242,22 @@ export default function CardIncentivesPanelView({
         {visibleTracked.length > 0 ? (
           <div data-card-incentive-list data-rewards-list="card-incentives" style={rewardsCompactListStyle}>
             {visibleTracked.map((incentive) => {
-              const definition = definitionForTracked(incentive, activeCreditCards);
-              if (!definition) return null;
-              const isTaskChain = definition.kind === "task_chain";
-              const reward = definition.reward as {
+              const isManual = incentive.kind === "manual";
+              const definition = isManual
+                ? null
+                : definitionForTracked(incentive, activeCreditCards);
+              if (!isManual && !definition) return null;
+              const isTaskChain = definition?.kind === "task_chain";
+              const reward = (definition?.reward || {}) as {
                 rate?: number;
                 capAmount?: number | null;
                 amount?: number;
               };
               const estimate =
-                !isTaskChain && incentive.accountOpenedAt && incentive.matchEndsAt
+                definition &&
+                !isTaskChain &&
+                incentive.accountOpenedAt &&
+                incentive.matchEndsAt
                   ? estimateEarningsMatchFromCatalogMath({
                       transactions: transactions as TransactionRecord[],
                       cards: activeCreditCards,
@@ -248,13 +270,19 @@ export default function CardIncentivesPanelView({
                       activeOffers,
                     })
                   : null;
-              const timeline = isTaskChain ? taskChainTimeline(definition, incentive) : null;
+              const timeline =
+                isTaskChain && definition
+                  ? taskChainTimeline(definition, incentive)
+                  : null;
               const holdTaskId = timeline?.holdTaskId;
               const status =
                 isTaskChain && timeline
                   ? getTaskChainStatus(timeline, incentive.status, todayKey())
                   : getEffectiveCardIncentiveStatus(incentive, todayKey()) || incentive.status;
               const received = status === "received" && incentive.confirmedPayout;
+              const title = isManual
+                ? incentive.title || "Manual card incentive"
+                : definition?.title || "Card incentive";
               const canConfirmHold = Boolean(
                 timeline?.enrolledAt &&
                 timeline.holdEndsAt &&
@@ -285,7 +313,7 @@ export default function CardIncentivesPanelView({
                 <div
                   key={incentive.id}
                   data-card-incentive-row={status}
-                  data-card-incentive-kind={definition.kind}
+                  data-card-incentive-kind={isManual ? "manual" : definition?.kind}
                   data-rewards-list-row="card-incentive"
                   style={rewardsCompactRecordStyle}
                 >
@@ -300,13 +328,15 @@ export default function CardIncentivesPanelView({
                       />
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
-                          {definition.title}
+                          {title}
                         </div>
                         <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
                           {incentive.cardName}
-                          {isTaskChain
-                            ? ` · enroll by ${dateLabel(timeline?.enrollmentDeadlineAt)}`
-                            : ` · match ends ${incentive.matchEndsAt || "not set"}`}
+                          {isManual
+                            ? ` · ${manualIncentiveTypeLabel(incentive.manualType)} · deadline ${dateLabel(incentive.matchEndsAt)}`
+                            : isTaskChain
+                              ? ` · enroll by ${dateLabel(timeline?.enrollmentDeadlineAt)}`
+                              : ` · match ends ${incentive.matchEndsAt || "not set"}`}
                         </div>
                       </div>
                     </div>
@@ -319,15 +349,21 @@ export default function CardIncentivesPanelView({
                     <div style={{ fontSize: 11.5, fontWeight: 850, color: tone, lineHeight: 1.25 }}>
                       {received
                         ? `${money(incentive.confirmedPayout?.valueUsd || 0)} received · user confirmed`
-                        : isTaskChain
-                          ? `Expected issuer credit — not realized: ${money(Number(reward.amount) || 0)}`
-                          : `${CARD_INCENTIVE_ESTIMATE_LABEL}: ${money(estimate?.estimatedMatchValueUsd || 0)}`}
+                        : isManual
+                          ? incentive.projection
+                            ? `Estimated value — not realized: ${money(incentive.projection.estimatedValueUsd)}`
+                            : "Manual tracking · value not estimated"
+                          : isTaskChain
+                            ? `Expected issuer credit — not realized: ${money(Number(reward.amount) || 0)}`
+                            : `${CARD_INCENTIVE_ESTIMATE_LABEL}: ${money(estimate?.estimatedMatchValueUsd || 0)}`}
                     </div>
                     {!received ? (
                       <div style={{ ...rewardsCompactMetaStyle, whiteSpace: "normal", overflow: "visible", textOverflow: "clip" }}>
-                        {isTaskChain
-                          ? "Checklist progress and the expected credit are not included in realized Value Proof."
-                          : `Based on ${money(estimate?.eligibleRewardValueUsd || 0)} of eligible post-cap rewards. Not included in realized Value Proof.`}
+                        {isManual
+                          ? "User-provided details are not catalog verified. Confirm the issuer posting before value counts."
+                          : isTaskChain
+                            ? "Checklist progress and the expected credit are not included in realized Value Proof."
+                            : `Based on ${money(estimate?.eligibleRewardValueUsd || 0)} of eligible post-cap rewards. Not included in realized Value Proof.`}
                       </div>
                     ) : null}
                   </div>
@@ -364,18 +400,30 @@ export default function CardIncentivesPanelView({
 
                   <div data-rewards-record-footer="card-incentive" style={rewardsCompactRecordFooterStyle}>
                     <div style={{ ...rewardsCompactMetaStyle, whiteSpace: "normal", overflow: "visible", textOverflow: "clip" }}>
-                      {isTaskChain ? "Issuer checklist · manual confirmation" : "Issuer match · eligible rewards only"}
+                      {isManual
+                        ? `Manual entry · not catalog verified${incentive.notes ? ` · ${incentive.notes}` : ""}`
+                        : isTaskChain
+                          ? "Issuer checklist · manual confirmation"
+                          : "Issuer match · eligible rewards only"}
                     </div>
                     <div style={{ ...rewardsCompactActionClusterStyle, flexWrap: "wrap" }}>
                       {status !== "received" && status !== "cancelled" ? (
                         <>
-                          <button type="button" onClick={() => openEdit(incentive, definition)} style={rewardsCompactInlineActionStyle(T.text.secondary)}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isManual
+                                ? openManualEdit(incentive)
+                                : definition && openEdit(incentive, definition)
+                            }
+                            style={rewardsCompactInlineActionStyle(T.text.secondary)}
+                          >
                             Edit
                           </button>
                           {isTaskChain && timeline && !timeline.enrolledAt ? (
                             <button
                               type="button"
-                              onClick={() => openTaskCompletion(incentive, definition, timeline.enrollmentTaskId)}
+                              onClick={() => definition && openTaskCompletion(incentive, definition, timeline.enrollmentTaskId)}
                               style={rewardsCompactInlineActionStyle(T.status.purple)}
                             >
                               Mark auto-pay enrolled
@@ -384,14 +432,22 @@ export default function CardIncentivesPanelView({
                           {isTaskChain && holdTaskId && canConfirmHold ? (
                             <button
                               type="button"
-                              onClick={() => openTaskCompletion(incentive, definition, holdTaskId)}
+                              onClick={() => definition && openTaskCompletion(incentive, definition, holdTaskId)}
                               style={rewardsCompactInlineActionStyle(T.status.purple)}
                             >
                               Confirm 90 days
                             </button>
                           ) : null}
                           {!isTaskChain || timeline?.holdConfirmedAt ? (
-                            <button type="button" onClick={() => openConfirmation(incentive, definition)} style={rewardsCompactInlineActionStyle(T.status.green)}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                isManual
+                                  ? openManualConfirmation(incentive)
+                                  : definition && openConfirmation(incentive, definition)
+                              }
+                              style={rewardsCompactInlineActionStyle(T.status.green)}
+                            >
                               Confirm posted
                             </button>
                           ) : null}
@@ -411,6 +467,18 @@ export default function CardIncentivesPanelView({
           </div>
         ) : null}
       </div>
+
+      {manualEditor ? (
+        <ManualCardIncentiveSheet
+          activeCreditCards={activeCreditCards}
+          editor={manualEditor}
+          form={manualForm}
+          setForm={setManualForm}
+          closeEditor={closeManualEditor}
+          saveManual={saveManual}
+          confirmManualPosting={confirmManualPosting}
+        />
+      ) : null}
 
       {editor ? (
         <CardIncentiveEditorSheet

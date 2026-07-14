@@ -210,11 +210,11 @@ export default function BottomNavBar({
             boxShadow: "none",
             transform: `translateX(${activeIndex * 100}%)`,
             transition: "transform .42s cubic-bezier(0.16, 1, 0.3, 1), width .3s ease, opacity .25s ease",
-            opacity: tab === "audit" ? 0 : 1,
+            opacity: 1,
             pointerEvents: "none",
           }}
         />
-        {navItems.map((n) => {
+        {navItems.map((n, index) => {
           const Icon = n.icon;
           const isCenter = n.isCenter;
           const active = tab === n.id;
@@ -295,55 +295,44 @@ export default function BottomNavBar({
                 WebkitTouchCallout: "none",
               }}
             >
-              {isCenter ? (
+              {index < navItems.length - 1 && (
                 <div
-                  className={active ? "gesture-shadow-heavy" : "gesture-shadow-soft"}
+                  aria-hidden="true"
                   style={{
-                    width: 46,
-                    height: 46,
-                    borderRadius: 18,
-                    background: active ? T.accent.primarySoft : T.bg.elevated,
-                    border: `1px solid ${active ? T.accent.primary : T.border.default}`,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    boxShadow: "none",
-                    transition: "transform .3s cubic-bezier(0.16, 1, 0.3, 1), opacity .3s cubic-bezier(0.16, 1, 0.3, 1), background-color .3s cubic-bezier(0.16, 1, 0.3, 1), border-color .3s cubic-bezier(0.16, 1, 0.3, 1), color .3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow .3s cubic-bezier(0.16, 1, 0.3, 1)",
-                    transform: active ? "translateY(-1px)" : "translateY(0)",
+                    position: "absolute",
+                    top: 12,
+                    right: 0,
+                    bottom: 12,
+                    width: 1,
+                    background: T.border.subtle,
+                    opacity: 0.72,
+                    pointerEvents: "none",
                   }}
-                >
-                  <Icon
-                    size={22}
-                    strokeWidth={active ? 2.15 : 1.95}
-                    color={active ? T.accent.primary : T.text.secondary}
-                  />
-                </div>
-              ) : (
-                <div
-                  style={{
-                    width: 34,
-                    height: 34,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    background: "transparent",
-                    border: "1px solid transparent",
-                    transform: active ? "translateY(-1px)" : "translateY(0)",
-                    opacity: active ? 1 : 0.74,
-                    transition: "transform .3s cubic-bezier(0.16, 1, 0.3, 1), opacity .25s ease",
-                  }}
-                >
-                  <Icon
-                    size={22}
-                    strokeWidth={active ? 2.1 : 1.9}
-                    color={active ? T.accent.primary : T.text.dim}
-                  />
-                </div>
+                />
               )}
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "transparent",
+                  border: "1px solid transparent",
+                  transform: active ? "translateY(-1px)" : "translateY(0)",
+                  opacity: active ? 1 : 0.74,
+                  transition: "transform .3s cubic-bezier(0.16, 1, 0.3, 1), opacity .25s ease",
+                }}
+              >
+                <Icon
+                  size={22}
+                  strokeWidth={active ? 2.1 : 1.9}
+                  color={active ? T.accent.primary : T.text.dim}
+                />
+              </div>
 
-              {!isCenter && (
-                <div
-                  style={{
+              <div
+                style={{
                     height: active ? 18 : 0,
                     overflow: "hidden",
                     transition: "height .3s cubic-bezier(0.16, 1, 0.3, 1)",
@@ -366,10 +355,9 @@ export default function BottomNavBar({
                   >
                     {n.label}
                   </span>
-                </div>
-              )}
+              </div>
 
-              {active && !isCenter && (
+              {active && (
                 <div
                   style={{
                     position: "absolute",

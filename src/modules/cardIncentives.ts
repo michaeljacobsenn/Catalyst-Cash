@@ -4,7 +4,13 @@ import { db } from "./utils.js";
 export const CARD_INCENTIVES_KEY = "cw-card-incentives";
 export const CARD_INCENTIVES_UPDATED_EVENT = "card-incentives-updated";
 
-export type CardIncentiveKind = "earnings_match" | "task_chain" | "category_rate_boost";
+export type CardIncentiveKind = "earnings_match" | "task_chain" | "category_rate_boost" | "manual";
+export type ManualCardIncentiveType =
+  | "statement_credit"
+  | "spend_bonus"
+  | "earnings_match"
+  | "rate_boost"
+  | "other";
 export type CardIncentiveStatus =
   | "tracking"
   | "action_required"
@@ -44,6 +50,9 @@ export interface TrackedCardIncentive {
   projection?: CardIncentiveProjection;
   confirmedPayout?: ConfirmedCardIncentivePayout;
   archivedAt?: string;
+  title?: string;
+  manualType?: ManualCardIncentiveType;
+  notes?: string;
 }
 
 export interface CardIncentiveStorage {
@@ -55,6 +64,14 @@ const INCENTIVE_KINDS = new Set<CardIncentiveKind>([
   "earnings_match",
   "task_chain",
   "category_rate_boost",
+  "manual",
+]);
+const MANUAL_INCENTIVE_TYPES = new Set<ManualCardIncentiveType>([
+  "statement_credit",
+  "spend_bonus",
+  "earnings_match",
+  "rate_boost",
+  "other",
 ]);
 const INCENTIVE_STATUSES = new Set<CardIncentiveStatus>([
   "tracking",
@@ -156,6 +173,10 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
   const eligibilityConfirmedAt = normalizeTimestamp(raw.eligibilityConfirmedAt);
   const taskProgress = normalizeTaskProgress(raw.taskProgress);
   const archivedAt = normalizeTimestamp(raw.archivedAt);
+  const title = normalizeText(raw.title, 160);
+  const manualType = normalizeText(raw.manualType, 40) as ManualCardIncentiveType;
+  const notes = normalizeText(raw.notes, 500);
+  if (kind === "manual" && (!title || !MANUAL_INCENTIVE_TYPES.has(manualType))) return null;
 
   return {
     id,
@@ -174,6 +195,9 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
     ...(projection ? { projection } : {}),
     ...(confirmedPayout ? { confirmedPayout } : {}),
     ...(archivedAt ? { archivedAt } : {}),
+    ...(title ? { title } : {}),
+    ...(MANUAL_INCENTIVE_TYPES.has(manualType) ? { manualType } : {}),
+    ...(notes ? { notes } : {}),
   };
 }
 

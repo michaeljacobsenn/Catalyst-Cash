@@ -22,6 +22,7 @@ import { getBrowseablePublicCardIncentivesForCards } from "../publicCardIncentiv
 import { useToast } from "../Toast.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentivesPanelView from "./CardIncentivesPanelView.js";
+import useManualCardIncentiveEditor from "./useManualCardIncentiveEditor.js";
 import { useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import {
   EMPTY_FORM,
@@ -82,6 +83,25 @@ export default function CardIncentivesPanel({
     setEditor(null);
     setForm(EMPTY_FORM);
   };
+
+  const {
+    manualEditor,
+    manualForm,
+    setManualForm,
+    closeManualEditor,
+    openManualAdd,
+    openManualEdit,
+    openManualConfirmation,
+    saveManual,
+    confirmManualPosting,
+  } = useManualCardIncentiveEditor({
+    activeCreditCards,
+    setTracked,
+    setSectionExpanded,
+    setShowBrowse,
+    closeCatalogEditor: closeEditor,
+    toast,
+  });
 
   const openTrack = (definition: BrowseableIncentive) => {
     const card = activeCreditCards.find(
@@ -405,6 +425,7 @@ export default function CardIncentivesPanel({
       toast.info("Add an eligible card to see available issuer incentives.");
       return;
     }
+    closeManualEditor();
     setShowBrowse((value) => !value);
     haptic.selection();
   };
@@ -421,23 +442,32 @@ export default function CardIncentivesPanel({
       visibleTracked={visibleTracked}
       editor={editor}
       form={form}
+      manualEditor={manualEditor}
+      manualForm={manualForm}
       editorTimeline={editorTimeline}
       setForm={setForm}
+      setManualForm={setManualForm}
       onToggleSection={() => {
         toggleSectionExpanded();
         haptic.selection();
       }}
       onToggleBrowse={toggleBrowse}
+      openManualAdd={openManualAdd}
       openTrack={openTrack}
       openEdit={openEdit}
+      openManualEdit={openManualEdit}
       openConfirmation={openConfirmation}
+      openManualConfirmation={openManualConfirmation}
       openTaskCompletion={openTaskCompletion}
       cancelTracking={cancelTracking}
       archiveTracking={archiveTracking}
       closeEditor={closeEditor}
+      closeManualEditor={closeManualEditor}
       confirmPosting={confirmPosting}
+      confirmManualPosting={confirmManualPosting}
       completeTask={completeTask}
       saveTracking={saveTracking}
+      saveManual={saveManual}
     />
   );
 }
