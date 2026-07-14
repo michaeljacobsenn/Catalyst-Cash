@@ -681,7 +681,7 @@ export const DEFAULT_CATALOG = {
   },
 };
 
-const defaultPopular = {
+export const DEFAULT_POPULAR = {
   "American Express": [
     "American Express Gold Credit Card",
     "The Platinum Card from American Express",
@@ -781,6 +781,6 @@ export function getIssuerCards(issuer, catalog) {
 }
 
 export function getPinnedForIssuer(issuer, catalog) {
-  const pinned = (catalog?.popular && catalog.popular[issuer]) || defaultPopular[issuer] || [];
+  const pinned = (catalog?.popular && catalog.popular[issuer]) || DEFAULT_POPULAR[issuer] || [];
   return pinned;
 }

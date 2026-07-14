@@ -908,13 +908,13 @@ const MERCHANT_DATABASE_DOMAINS: Record<string, string> = {
   thefreshmarket: "thefreshmarket.com",
 };
 
-const CURATED_MERCHANT_DOMAINS: Record<string, string> = {
+export const CURATED_MERCHANT_DOMAINS: Record<string, string> = {
   ...MERCHANT_DOMAINS,
   ...EXPANDED_MERCHANT_DOMAINS,
   ...MERCHANT_DATABASE_DOMAINS,
 };
 
-const INSTITUTION_DOMAINS: Record<string, string> = {
+export const INSTITUTION_DOMAINS: Record<string, string> = {
   chase: "chase.com",
   bankofamerica: "bankofamerica.com",
   wellsfargo: "wellsfargo.com",
@@ -1004,12 +1004,12 @@ const INSTITUTION_DOMAINS: Record<string, string> = {
   cryptocom: "crypto.com",
 };
 
-const ISSUER_DOMAINS: Record<string, string> = {
+export const ISSUER_DOMAINS: Record<string, string> = {
   ...INSTITUTION_DOMAINS,
   apple: "apple.com",
 };
 
-const ASSET_DOMAINS: Record<string, string> = {
+export const ASSET_DOMAINS: Record<string, string> = {
   btc: "bitcoin.org",
   eth: "ethereum.org",
   sol: "solana.com",
@@ -1023,13 +1023,13 @@ const ASSET_DOMAINS: Record<string, string> = {
   avax: "avax.network",
 };
 
-const BRAND_DOMAIN_METADATA: Record<string, BrandDomainMetadata> = {
+export const BRAND_DOMAIN_METADATA: Record<string, BrandDomainMetadata> = {
   "chain.link": { needsLightPlate: true },
   "coinbase.com": { needsLightPlate: true },
   "citi.com": { needsLightPlate: true },
 };
 
-const INSTITUTION_ALIASES: Record<string, string> = {
+export const INSTITUTION_ALIASES: Record<string, string> = {
   "american express": "americanexpress",
   amex: "amex",
   "bank of america": "bankofamerica",

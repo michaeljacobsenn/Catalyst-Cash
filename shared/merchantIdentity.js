@@ -1,4 +1,4 @@
-const BRAND_ALIASES = {
+export const BRAND_ALIASES = {
   doordash: ["doordash", "dashpass", "caviar"],
   instacart: ["instacart"],
   jetblue: ["jetblue", "jet blue"],
@@ -385,7 +385,7 @@ const BRAND_ALIASES = {
 // Brand → reward category mapping. Centralizes what used to be a chain of
 // inline `if (brand === "x") rewardCategory = "y"` checks so adding new
 // brands stays a single-line change.
-const BRAND_REWARD_CATEGORY = {
+export const BRAND_REWARD_CATEGORY = {
   amazon: "online_shopping",
   aws: "online_shopping",
   doordash: "dining",
@@ -641,7 +641,7 @@ const BRAND_REWARD_CATEGORY = {
 // reward-category taxonomy. Normalize a few common shapes; anything not
 // listed falls through to null (catch-all), which is safer than letting a
 // junk string like "food drink" leak into the rewards engine.
-const PLAID_CATEGORY_TO_REWARD = {
+export const PLAID_CATEGORY_TO_REWARD = {
   "food and drink": "dining",
   "food drink": "dining",
   "food drink restaurants": "dining",
@@ -695,7 +695,7 @@ const PLAID_CATEGORY_TO_REWARD = {
 // leak into ranking. Without this gate, "food drink" or "services" used
 // to be passed verbatim and ranking degenerated to catch-all (a strong
 // catch-all card would win everything by default).
-const VALID_REWARD_CATEGORIES = new Set([
+export const VALID_REWARD_CATEGORIES = new Set([
   "dining",
   "groceries",
   "gas",
@@ -713,7 +713,7 @@ const VALID_REWARD_CATEGORIES = new Set([
   "catch-all",
 ]);
 
-const REWARD_CATEGORY_KEYWORDS = {
+export const REWARD_CATEGORY_KEYWORDS = {
   dining: ["restaurant", "dining", "coffee", "cafe", "eatery", "bar", "grill"],
   groceries: ["grocery", "market", "supermarket", "foods"],
   gas: ["fuel", "gas", "gasoline"],
@@ -759,7 +759,7 @@ const AIRLINE_BRANDS = new Set([
 ]);
 const HOTEL_BRANDS = new Set(["marriott", "hilton", "hyatt", "ihg", "wyndham", "choice_hotels"]);
 
-const MCC_CATEGORY_MAP = new Map([
+export const MCC_CATEGORY_MAP = new Map([
   [5411, "groceries"],
   [5422, "groceries"],
   [5441, "groceries"],

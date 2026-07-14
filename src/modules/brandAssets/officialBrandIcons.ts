@@ -59,7 +59,7 @@ const openAiIcon: OfficialBrandIcon = {
   scale: 0.72,
 };
 
-const OFFICIAL_BRAND_ICONS: Record<string, OfficialBrandIcon> = {
+export const OFFICIAL_BRAND_ICONS: Record<string, OfficialBrandIcon> = {
   apple: simpleIcon("Apple", APPLE_PATH, "#000000", { background: "#FFFFFF", border: "rgba(15, 23, 42, 0.12)", scale: 0.66 }),
   applemusic: simpleIcon("Apple", APPLE_PATH, "#000000", { background: "#FFFFFF", border: "rgba(15, 23, 42, 0.12)", scale: 0.66 }),
   appletv: simpleIcon("Apple", APPLE_PATH, "#000000", { background: "#FFFFFF", border: "rgba(15, 23, 42, 0.12)", scale: 0.66 }),
