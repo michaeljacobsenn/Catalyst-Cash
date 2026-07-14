@@ -30,27 +30,29 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-async function renderPanel() {
+async function renderPanel(
+  activeCreditCards: React.ComponentProps<typeof CardIncentivesPanel>["activeCreditCards"] = [
+    {
+      id: "discover",
+      institution: "Discover",
+      name: "Discover it Cash Back",
+      ownedSince: "2026-07-13",
+    },
+    {
+      id: "rise",
+      institution: "Chase",
+      name: "Chase Freedom Rise",
+      ownedSince: "2026-04-13",
+    },
+  ]
+) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root?.render(
       <CardIncentivesPanel
-        activeCreditCards={[
-          {
-            id: "discover",
-            institution: "Discover",
-            name: "Discover it Cash Back",
-            ownedSince: "2026-07-13",
-          },
-          {
-            id: "rise",
-            institution: "Chase",
-            name: "Chase Freedom Rise",
-            ownedSince: "2026-04-13",
-          },
-        ]}
+        activeCreditCards={activeCreditCards}
         transactions={[{
           id: "purchase",
           date: "2026-07-13",
@@ -117,6 +119,30 @@ beforeEach(() => {
 });
 
 describe("CardIncentivesPanel", () => {
+  it("renders the shared empty state when no cards match and nothing is tracked", async () => {
+    await renderPanel([]);
+    await flush();
+
+    const panel = container?.querySelector<HTMLElement>('[data-rewards-open-section="card-incentives"]');
+    const disclosure = container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="card-incentives"]');
+    const emptyState = container?.querySelector<HTMLElement>('[data-rewards-tracker-body="true"]');
+
+    expect(panel).toBeTruthy();
+    expect(disclosure?.textContent).toContain("0 tracked");
+    expect(buttonByText("Add", container as HTMLDivElement)).toBeTruthy();
+    if (disclosure?.getAttribute("aria-expanded") === "false") {
+      click(disclosure);
+    }
+    expect(emptyState?.textContent).toContain(
+      "No incentive programs are being tracked yet. Add a confirmed issuer program to begin."
+    );
+
+    click(buttonByText("Add", container as HTMLDivElement));
+    expect(toast.info).toHaveBeenCalledWith(
+      "Add an eligible card to see available issuer incentives."
+    );
+  });
+
   it("uses the shared Rewards section and compact row styling", async () => {
     dbStore.set("cw-card-incentives", [{
       id: "incentive:discover-it-cash-back-cashback-match:discover",

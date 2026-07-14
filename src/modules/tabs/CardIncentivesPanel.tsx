@@ -24,6 +24,7 @@ import {
 } from "../cardIncentives.js";
 import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
+import { localIsoDate } from "../dateHelpers.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
 import { ChevronUp, Gift, Plus } from "../icons";
@@ -108,7 +109,7 @@ function money(value: number) {
 }
 
 function todayKey() {
-  return new Date().toISOString().slice(0, 10);
+  return localIsoDate();
 }
 
 function taskChainTimeline(
@@ -338,7 +339,7 @@ export default function CardIncentivesPanel({
       }
       next = {
         ...draft,
-        status: getTaskChainStatus(timeline, draft.status) as TrackedCardIncentive["status"],
+        status: getTaskChainStatus(timeline, draft.status, todayKey()) as TrackedCardIncentive["status"],
       };
     } else {
       const reward = editor.definition.reward as { rate?: number; capAmount?: number | null };
@@ -439,7 +440,8 @@ export default function CardIncentivesPanel({
       ...editor.incentive,
       status: getTaskChainStatus(
         updatedTimeline,
-        editor.incentive.status
+        editor.incentive.status,
+        todayKey()
       ) as TrackedCardIncentive["status"],
       updatedAt: now,
       taskProgress,
@@ -504,8 +506,6 @@ export default function CardIncentivesPanel({
     toast.success("Incentive archived");
   };
 
-  if (matchedDefinitions.length === 0 && visibleTracked.length === 0) return null;
-
   const editorTimeline =
     editor?.definition.kind === "task_chain" && form.accountOpenedAt
       ? taskChainTimeline(editor.definition, {
@@ -545,21 +545,24 @@ export default function CardIncentivesPanel({
             </div>
           </RewardsSectionDisclosureToggle>
           <div style={rewardsSectionActionClusterStyle}>
-            {browseable.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSectionExpanded(true);
-                  setShowBrowse((value) => !value);
+            <button
+              type="button"
+              onClick={() => {
+                setSectionExpanded(true);
+                if (browseable.length === 0) {
                   haptic.selection();
-                }}
-                aria-expanded={showBrowse}
-                style={rewardsSectionActionStyle(T.accent.primary)}
-              >
-                {showBrowse ? <ChevronUp size={12} /> : <Plus size={12} />}
-                {showBrowse ? "Close" : "Add"}
-              </button>
-            ) : null}
+                  toast.info("Add an eligible card to see available issuer incentives.");
+                  return;
+                }
+                setShowBrowse((value) => !value);
+                haptic.selection();
+              }}
+              aria-expanded={showBrowse}
+              style={rewardsSectionActionStyle(T.accent.primary)}
+            >
+              {showBrowse ? <ChevronUp size={12} /> : <Plus size={12} />}
+              {showBrowse ? "Close" : "Add"}
+            </button>
           </div>
         </div>
         {sectionExpanded && visibleTracked.length === 0 ? (
@@ -654,8 +657,8 @@ export default function CardIncentivesPanel({
               const timeline = isTaskChain ? taskChainTimeline(definition, incentive) : null;
               const status =
                 isTaskChain && timeline
-                  ? getTaskChainStatus(timeline, incentive.status)
-                  : getEffectiveCardIncentiveStatus(incentive) || incentive.status;
+                  ? getTaskChainStatus(timeline, incentive.status, todayKey())
+                  : getEffectiveCardIncentiveStatus(incentive, todayKey()) || incentive.status;
               const received = status === "received" && incentive.confirmedPayout;
               const canConfirmHold = Boolean(
                 timeline?.enrolledAt &&
