@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards, resolveCatalogCardKey } from "./rewardsCatalog.js";
+import { VALUATIONS, getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards, resolveCatalogCardKey } from "./rewardsCatalog.js";
 import { setActiveIssuerBoosts } from "./issuerBoosts.js";
 
 afterEach(() => setActiveIssuerBoosts({}));
@@ -18,6 +18,17 @@ globalThis.localStorage = {
     storage.delete(key);
   },
 };
+
+describe("rewardsCatalog valuation defaults", () => {
+  it("keeps the approved conservative transferable-currency values", () => {
+    expect(VALUATIONS).toMatchObject({
+      CHASE_UR: 1.5,
+      AMEX_MR: 1.5,
+      CAPITAL_ONE: 1.45,
+      CITI_TYP: 1.5,
+    });
+  });
+});
 
 describe("rewardsCatalog merchant-aware bonuses", () => {
   afterEach(() => {
@@ -68,6 +79,20 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
 
     expect(withCard.multiplier).toBe(baseline.multiplier);
     expect(withCard.effectiveYield).toBe(baseline.effectiveYield);
+  });
+
+  it("preserves an explicit zero catch-all multiplier", () => {
+    const normalCardBefore = getCardMultiplier("Chase Freedom Unlimited", "dining");
+
+    injectOTACatalog({
+      "Synthetic Zero Rewards Card": { currency: "CASH", "catch-all": 0 },
+    });
+
+    expect(getCardMultiplier("Synthetic Zero Rewards Card", "dining")).toMatchObject({
+      multiplier: 0,
+      effectiveYield: 0,
+    });
+    expect(getCardMultiplier("Chase Freedom Unlimited", "dining")).toEqual(normalCardBefore);
   });
 
   it("clamps absurd local earn-rate overrides before ranking", () => {
@@ -128,6 +153,33 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(
       getCardMultiplier("The Platinum Card from American Express", "travel", {}, { merchantName: "Delta Air Lines" }).multiplier
     ).toBe(5);
+  });
+
+  it("keeps Graphite's 5% Amex Travel rate scoped to eligible flights and prepaid hotels", () => {
+    const cardName = "American Express Graphite Business Cash Unlimited Card";
+
+    expect(getCardMultiplier(cardName, "travel").multiplier).toBe(2);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(2);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Amex Travel", merchantMcc: 4511 }).multiplier).toBe(5);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Amex Travel", merchantMcc: 7011 }).multiplier).toBe(5);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Amex Travel", merchantMcc: 7512 }).multiplier).toBe(2);
+  });
+
+  it("scopes Royal ONE cruise bonuses to the three eligible Royal Caribbean Group brands", () => {
+    const one = "Royal ONE Visa Signature Credit Card";
+    const plus = "Royal ONE Plus Visa Signature Credit Card";
+
+    expect(getCardMultiplier(one, "groceries").multiplier).toBe(2);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Royal Caribbean" }).multiplier).toBe(3);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Celebrity Cruises" }).multiplier).toBe(3);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Silversea Cruises" }).multiplier).toBe(3);
+    expect(getCardMultiplier(one, "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(1);
+
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Royal Caribbean" }).multiplier).toBe(4);
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(2);
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Hilton Garden Inn" }).multiplier).toBe(2);
+    expect(getCardMultiplier(plus, "travel", {}, { merchantName: "Expedia Hotel Booking" }).multiplier).toBe(1);
+    expect(getCardMultiplier(plus, "dining").effectiveYield).toBe(2);
   });
 
   it("returns cap periods for capped cards", () => {
@@ -258,7 +310,7 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
   it("keeps store-specific cards scoped to their actual merchants", () => {
     expect(getCardMultiplier("Prime Visa", "online_shopping").multiplier).toBe(1);
     expect(getCardMultiplier("Amazon Business Prime Card", "online_shopping").multiplier).toBe(1);
-    expect(getCardMultiplier("Amazon Store Card", "online_shopping").multiplier).toBe(1);
+    expect(getCardMultiplier("Amazon Store Card", "online_shopping").multiplier).toBe(0);
     expect(getCardMultiplier("My Best Buy Credit Cards", "online_shopping").multiplier).toBe(1);
 
     expect(getCardMultiplier("Prime Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(5);

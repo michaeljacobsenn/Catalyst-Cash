@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getFlag, getPaywallConfig, getValueProofConfig } from "../appConfig.js";
+import { CARD_INCENTIVES_UPDATED_EVENT, loadCardIncentives } from "../cardIncentives.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
@@ -66,6 +67,7 @@ export function useValueProof() {
     loading: true,
   }));
   const [merchantRulesVersion, setMerchantRulesVersion] = useState(0);
+  const [cardIncentivesVersion, setCardIncentivesVersion] = useState(0);
   // Once a result has been produced, later dep changes (e.g. foreground
   // rehydrates swapping array identities) recompute in the background while
   // the previous result stays displayed — flipping back to loading would
@@ -77,6 +79,13 @@ export function useValueProof() {
     const refresh = () => setMerchantRulesVersion((version) => version + 1);
     window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const refresh = () => setCardIncentivesVersion((version) => version + 1);
+    window.addEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -109,7 +118,8 @@ export function useValueProof() {
       })),
       import("../subscriptionSavingsOutcomes.js").then((mod) => mod.loadExplicitSavingsOutcomeProvider().catch(() => [])),
       loadMerchantCategoryRules().catch(() => []),
-    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalTombstones, explicitSavingsOutcomes, merchantCategoryRules]) => {
+      loadCardIncentives().catch(() => []),
+    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalTombstones, explicitSavingsOutcomes, merchantCategoryRules, cardIncentives]) => {
       if (cancelled) return;
       const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
       const activeOffers = rewardOffers.hydrateRewardOffersWithTransactions(rewardOffers.normalizeRewardOffers(rawOffers), transactions as never[]);
@@ -120,6 +130,7 @@ export function useValueProof() {
         activeOffers,
         merchantCategoryRules,
         signupBonusArchive: Array.isArray(signupBonusArchive) ? signupBonusArchive : [],
+        cardIncentives,
         deletedRenewalKeys: deletedRenewalTombstones.keys,
         deletedRenewalIntents: deletedRenewalTombstones.intents,
         trackedRenewals: renewals,
@@ -140,7 +151,7 @@ export function useValueProof() {
     return () => {
       cancelled = true;
     };
-  }, [cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals]);
+  }, [cardIncentivesVersion, cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals]);
 
   const display = useMemo(
     () => chooseDisplayResult(state.ytd, state.allTime, minDisplayCents),

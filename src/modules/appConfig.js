@@ -118,6 +118,13 @@ const DEFAULT_APP_CONFIG = Object.freeze({
         "#4F8DF7",
         { daysBefore: 21 }
       ),
+      cardIncentiveDeadline: disabledPortfolioRule(
+        6110,
+        "Projected Match Deadline",
+        "A confirmed first-year match window is ending soon. The projection posts later and is not realized until you mark it Confirmed received.",
+        "#7B69D8",
+        { daysBefore: 21 }
+      ),
       benefitCreditExpiry: disabledPortfolioRule(
         6104,
         "Card Credit Expiring",

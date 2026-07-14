@@ -62,7 +62,7 @@ interface SchedulerDependencies {
   loadCardBenefits?: () => Promise<unknown[] | null>;
   loadTrackedOffers?: () => Promise<unknown[] | null>;
   loadLoyaltyPrograms?: () => Promise<unknown[] | null>;
-  loadRewardDecisionContext?: () => Promise<{ signupBonusProgress?: unknown[]; missedRewards?: unknown } | null>;
+  loadRewardDecisionContext?: () => Promise<{ signupBonusProgress?: unknown[]; cardIncentives?: unknown[]; missedRewards?: unknown } | null>;
   loadMissedRewards?: () => Promise<unknown | null>;
   loadTrialValue?: () => Promise<TrialValueNotificationInput | null>;
   markTrialValueNotification?: () => Promise<boolean>;
@@ -264,6 +264,7 @@ export async function evaluateAndScheduleNotificationRules({
     cards: normalizedCards,
     usedCaps,
     signupBonusProgress: signupBonusProgress as never[],
+    cardIncentives: Array.isArray(rewardDecisionContext?.cardIncentives) ? rewardDecisionContext.cardIncentives as never[] : [],
     cardBenefits: cardBenefits as never[],
     trackedOffers: trackedOffers as never[],
     loyaltyPrograms: loyaltyPrograms as never[],

@@ -45,6 +45,7 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) act(() => root?.unmount());
   root = null;
   container?.remove();
@@ -53,6 +54,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 6, 13, 12, 0, 0), toFake: ["Date"] });
   (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
   dbStore.clear();
   hapticSelection.mockClear();
@@ -416,15 +418,17 @@ describe("Rewards surface structure", () => {
     expect(source).not.toContain("<StatCard");
   });
 
-  it("renders rewards tracking in welcome, activated-offer, then loyalty order", async () => {
+  it("renders rewards tracking in points, bonuses, offers, then card-incentive order", async () => {
     const source = await readText("src/modules/tabs/CardWizardTab.tsx");
+    const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
     const welcomeIndex = source.indexOf("<LazySignupBonusPanel");
     const offersIndex = source.indexOf("<LazyRewardOffersPanel");
-    const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
+    const incentiveIndex = source.indexOf("<LazyCardIncentivesPanel");
 
-    expect(welcomeIndex).toBeGreaterThan(-1);
+    expect(loyaltyIndex).toBeGreaterThan(-1);
+    expect(welcomeIndex).toBeGreaterThan(loyaltyIndex);
     expect(offersIndex).toBeGreaterThan(welcomeIndex);
-    expect(loyaltyIndex).toBeGreaterThan(offersIndex);
+    expect(incentiveIndex).toBeGreaterThan(offersIndex);
   });
 
   it("Loyalty balances uses the same open-section and header contract", async () => {
@@ -438,16 +442,19 @@ describe("Rewards surface structure", () => {
   });
 
   it("uses one top-layer entry sheet for every Rewards add and edit flow", async () => {
-    const sources = await Promise.all([
+    const [bonusSource, offerSource, loyaltySource, loyaltyEditorSource] = await Promise.all([
       readText("src/modules/tabs/SignupBonusPanel.tsx"),
       readText("src/modules/tabs/RewardOffersPanel.tsx"),
+      readText("src/modules/tabs/LoyaltyProgramsPanel.tsx"),
       readText("src/modules/tabs/loyalty/LoyaltyProgramEditor.tsx"),
     ]);
 
-    for (const source of sources) {
-      expect(source).toContain("import RewardsEntrySheet");
+    for (const source of [bonusSource, offerSource, loyaltySource]) {
+      expect(source).toContain('import RewardsEntrySheet from "./RewardsEntrySheet.js"');
       expect(source).toContain("<RewardsEntrySheet");
     }
+    expect(loyaltySource.indexOf("<RewardsEntrySheet")).toBeLessThan(loyaltySource.indexOf("<LoyaltyProgramEditor"));
+    expect(loyaltyEditorSource).not.toContain("RewardsEntrySheet");
   });
 
   it("Rewards categories share one compact professional header rhythm", async () => {
@@ -502,17 +509,6 @@ describe("Rewards surface structure", () => {
     expect(stripSource).not.toContain('textTransform: "uppercase"');
     expect(stripSource).not.toContain("letterSpacing");
     expect(stripSource).toContain('fontVariantNumeric: "tabular-nums"');
-  });
-
-  it("orders rewards tracking as welcome bonuses, activated offers, then loyalty balances", async () => {
-    const source = await readText("src/modules/tabs/CardWizardTab.tsx");
-    const welcomeStart = source.indexOf("<LazySignupBonusPanel");
-    const offersStart = source.indexOf("<LazyRewardOffersPanel");
-    const loyaltyStart = source.indexOf("<LazyLoyaltyProgramsPanel");
-
-    expect(welcomeStart).toBeGreaterThanOrEqual(0);
-    expect(offersStart).toBeGreaterThan(welcomeStart);
-    expect(loyaltyStart).toBeGreaterThan(offersStart);
   });
 
   it("keeps loyalty identity, compact actions, and disclosure geometry on shared primitives", async () => {

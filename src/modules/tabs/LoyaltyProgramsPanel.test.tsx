@@ -173,7 +173,7 @@ describe("LoyaltyProgramsPanel", () => {
     expect(container?.textContent).toContain("•••••• pts");
     expect(container?.textContent).toContain("$••••••");
     expect(container?.textContent).not.toContain("19,500");
-    expect(container?.textContent).not.toContain("$321.75");
+    expect(container?.textContent).not.toContain("$312.00");
   });
 
   it("keeps routine loyalty information calm while preserving real expiration risk", async () => {
@@ -258,6 +258,10 @@ describe("LoyaltyProgramsPanel", () => {
     const addProgramButton = buttonByText("Add");
     expect(addProgramButton.dataset.variant).toBe("tertiary");
     click(addProgramButton);
+    const addSheet = document.body.querySelector<HTMLElement>("[data-rewards-entry-sheet=\"true\"]");
+    expect(addSheet?.getAttribute("aria-label")).toBe("Add loyalty balance");
+    expect(container?.querySelector("[data-loyalty-program-form=\"true\"]")).toBeNull();
+    expect(addSheet?.querySelector("[data-loyalty-program-form=\"true\"]")).toBeTruthy();
     change(byLabel<HTMLSelectElement>("Select Program"), "world-of-hyatt");
     change(byLabel<HTMLInputElement>("Point balance"), "22000");
     click(buttonByText("Save program"));
@@ -267,6 +271,7 @@ describe("LoyaltyProgramsPanel", () => {
     expect(trackAdded).toHaveBeenCalledWith(expect.objectContaining({ source: "catalog" }));
 
     click(buttonByText("Details"));
+    expect(document.body.querySelector("[data-rewards-entry-sheet=\"true\"]")?.getAttribute("aria-label")).toBe("Edit loyalty balance");
     change(byLabel<HTMLInputElement>("Elite tier"), "Discoverist");
     click(buttonByText("Save changes"));
     await flush();
@@ -284,6 +289,30 @@ describe("LoyaltyProgramsPanel", () => {
     await flush();
     expect(container?.textContent).not.toContain("22,000 pts");
     expect(dbStore.get("loyalty-programs")).toEqual([]);
+  });
+
+  it("keeps cancellation and required validation inside the top-layer sheet", async () => {
+    await renderPanel();
+
+    click(buttonByText("Add"));
+    const form = document.body.querySelector<HTMLFormElement>("[data-loyalty-program-form=\"true\"]");
+    expect(form?.closest("[data-rewards-entry-sheet=\"true\"]")).toBeTruthy();
+    expect(form?.checkValidity()).toBe(false);
+
+    click(buttonByText("Save program"));
+    expect(document.body.querySelector("[data-rewards-entry-sheet=\"true\"]")).toBeTruthy();
+    expect(dbStore.has("loyalty-programs")).toBe(false);
+
+    change(byLabel<HTMLSelectElement>("Select Program"), "world-of-hyatt");
+    change(byLabel<HTMLInputElement>("Point balance"), "12500");
+    change(byLabel<HTMLSelectElement>("Expiration tracking"), "fixed");
+    expect(form?.checkValidity()).toBe(false);
+    change(byLabel<HTMLInputElement>("Expiration date"), "2027-01-31");
+    expect(form?.checkValidity()).toBe(true);
+
+    click(buttonByText("Cancel"));
+    expect(document.body.querySelector("[data-rewards-entry-sheet=\"true\"]")).toBeNull();
+    expect(dbStore.has("loyalty-programs")).toBe(false);
   });
 
   it("sorts program choices and only shows custom fields for Other", async () => {

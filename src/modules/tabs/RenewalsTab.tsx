@@ -21,6 +21,7 @@ import { StatusPanel, type StatusPanelAction } from "../components/StatusPanel.j
 import { SubscriptionRow } from "../components/SubscriptionRow.js";
 import { computeCycleIncome, paychecksPerMonth } from "../budgetEngine.js";
 import { buildCardSelectionGroups } from "../cards.js";
+import { CARD_INCENTIVES_UPDATED_EVENT, type TrackedCardIncentive } from "../cardIncentives.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
@@ -54,7 +55,6 @@ import { fmt } from "../utils.js";
 import { clearDeletedRenewal, recordCancelledRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
 import {
   endSubscriptionSavingsOutcomeForRenewal,
-  getStableRenewalSavingsId,
   loadSubscriptionSavingsOutcomes,
   recordSubscriptionSavingsOutcome,
   type SubscriptionSavingsOutcome,
@@ -101,10 +101,9 @@ import {
 } from "./renewals/model";
 import RenewalSpendDetail from "./renewals/RenewalSpendDetail";
 import SavingsSection from "./renewals/SavingsSection";
+import { buildCancelledSavingsOutcome, buildNegotiatedSavingsOutcome } from "./renewals/savingsOutcomeBuilders";
 import { useRenewalLedgerTransactions } from "./renewals/useRenewalLedgerTransactions";
 import {
-  amountToCents,
-  annualizeRenewalCents,
   detectRenewalSavingsOpportunities,
   type RenewalSavingsOpportunity,
 } from "./renewals/savingsModel";
@@ -248,12 +247,13 @@ export default memo(function RenewalsTab({
   const [rewardDecisionContext, setRewardDecisionContext] = useState<{
     activeOffers: RewardOffer[];
     signupBonusProgress: SignupBonusProgress[];
+    cardIncentives: TrackedCardIncentive[];
     missedRewards: {
       totalMissedValue: number;
       monthlyTotals: Array<{ month: string; missedValue: number }>;
       details: MissedRewardDetail[];
     } | null;
-  }>({ activeOffers: [], signupBonusProgress: [], missedRewards: null });
+  }>({ activeOffers: [], signupBonusProgress: [], cardIncentives: [], missedRewards: null });
   const [savingsOutcomes, setSavingsOutcomes] = useState<SubscriptionSavingsOutcome[]>([]);
   const ledgerTransactions = useRenewalLedgerTransactions();
 
@@ -397,7 +397,11 @@ export default memo(function RenewalsTab({
     if (typeof window === "undefined") return;
     const handleRewardsRuntimeUpdate = () => setRewardContextTick((value) => value + 1);
     window.addEventListener(REWARDS_RUNTIME_UPDATED_EVENT, handleRewardsRuntimeUpdate);
-    return () => window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, handleRewardsRuntimeUpdate);
+    window.addEventListener(CARD_INCENTIVES_UPDATED_EVENT, handleRewardsRuntimeUpdate);
+    return () => {
+      window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, handleRewardsRuntimeUpdate);
+      window.removeEventListener(CARD_INCENTIVES_UPDATED_EVENT, handleRewardsRuntimeUpdate);
+    };
   }, []);
 
   useEffect(() => {
@@ -411,12 +415,13 @@ export default memo(function RenewalsTab({
         setRewardDecisionContext({
           activeOffers: context.activeOffers,
           signupBonusProgress: context.signupBonusProgress,
+          cardIncentives: context.cardIncentives,
           missedRewards: context.missedRewards,
         });
       })
       .catch(() => {
         if (cancelled) return;
-        setRewardDecisionContext({ activeOffers: [], signupBonusProgress: [], missedRewards: null });
+        setRewardDecisionContext({ activeOffers: [], signupBonusProgress: [], cardIncentives: [], missedRewards: null });
       });
 
     return () => {
@@ -862,15 +867,7 @@ export default memo(function RenewalsTab({
       const today = new Date().toISOString().slice(0, 10);
       const renewalToCancel = (renewals || [])[renewalIndex] || item;
       void recordCancelledRenewal(renewalToCancel).catch(() => {});
-      const beforeCents = annualizeRenewalCents(amountToCents(renewalToCancel.amount), renewalToCancel.interval, renewalToCancel.intervalUnit);
-      recordSavingsOutcome({
-        kind: "cancelled",
-        renewalId: getStableRenewalSavingsId(renewalToCancel),
-        label: renewalToCancel.name,
-        beforeCents,
-        afterCents: 0,
-        ts: Date.now(),
-      });
+      recordSavingsOutcome(buildCancelledSavingsOutcome(renewalToCancel));
       setRenewals((prev) =>
         (prev || []).map((renewal, idx) =>
           idx === renewalIndex
@@ -1331,21 +1328,13 @@ export default memo(function RenewalsTab({
         window.alert("Enter a valid negotiated amount.");
         return;
       }
-      const beforeCents = annualizeRenewalCents(amountToCents(renewal.amount), renewal.interval, renewal.intervalUnit);
-      const afterCents = annualizeRenewalCents(amountToCents(nextAmount), renewal.interval, renewal.intervalUnit);
-      if (afterCents >= beforeCents) {
+      const outcome = buildNegotiatedSavingsOutcome(renewal, nextAmount);
+      if (!outcome) {
         window.alert("Negotiated outcomes count only when the confirmed amount is lower.");
         return;
       }
       const now = new Date().toISOString();
-      recordSavingsOutcome({
-        kind: "negotiated",
-        renewalId: getStableRenewalSavingsId(renewal),
-        label: renewal.name,
-        beforeCents,
-        afterCents,
-        ts: Date.parse(now),
-      });
+      recordSavingsOutcome({ ...outcome, ts: Date.parse(now) });
       setRenewals((prev) =>
         (prev || []).map((item, index) =>
           index === opportunity.renewalIndex
@@ -1837,6 +1826,7 @@ export default memo(function RenewalsTab({
           <SavingsSection
             opportunities={savingsOpportunities}
             outcomes={savingsOutcomes}
+            renewals={renewals}
             privacyMode={privacyMode}
             onManageOpportunity={manageSavingsOpportunity}
             onNegotiateOpportunity={openSavingsNegotiation}
@@ -1964,6 +1954,7 @@ export default memo(function RenewalsTab({
                                 customValuations,
                                 activeOffers: rewardDecisionContext.activeOffers,
                                 signupBonusProgress: rewardDecisionContext.signupBonusProgress,
+                                cardIncentives: rewardDecisionContext.cardIncentives,
                               })
                             : null;
                           const childRecommendation = getVisibleRenewalRecommendation({
@@ -2147,6 +2138,7 @@ export default memo(function RenewalsTab({
                         customValuations,
                         activeOffers: rewardDecisionContext.activeOffers,
                         signupBonusProgress: rewardDecisionContext.signupBonusProgress,
+                        cardIncentives: rewardDecisionContext.cardIncentives,
                       })
                     : null;
                   const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);

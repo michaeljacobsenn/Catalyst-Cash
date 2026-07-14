@@ -22,6 +22,8 @@ const budgets = {
   shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
   negotiation: 45000,
   decisionRules: 30000,
+  merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
+  merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
   rewardsCatalog: 126400, // +v6 Tier 1-4 expansion and reviewed family consistency fixes, confirmed at 126035 B (2026-07-10)
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
@@ -47,9 +49,14 @@ function getAssets() {
   }));
 }
 
-function findByPrefix(assets, prefix) {
+function findByPrefix(assets, prefix, excludedPrefixes = []) {
   const matches = assets
-    .filter(asset => asset.name.startsWith(prefix) && asset.name.endsWith(".js"))
+    .filter(
+      asset =>
+        asset.name.startsWith(prefix) &&
+        asset.name.endsWith(".js") &&
+        excludedPrefixes.every(excluded => !asset.name.startsWith(excluded))
+    )
     .sort((a, b) => b.bytes - a.bytes);
   const match = matches[0];
   if (!match) {
@@ -80,6 +87,8 @@ function main() {
     auditHtmlFallback: findByPrefix(assets, "auditHtmlDocument-"),
     negotiation: findByPrefix(assets, "negotiation-"),
     decisionRules: findByPrefix(assets, "decision-rules-"),
+    merchantIdentity: findByPrefix(assets, "merchant-identity-", ["mi-data-"]),
+    merchantIdentityData: findByPrefix(assets, "mi-data-"),
     rewardsCatalog: findByPrefix(assets, "rewards-catalog-"),
     rewardOffers: findByPrefix(assets, "reward-offers-"),
     merchantDatabase: findByPrefix(assets, "merchant-database-"),
@@ -108,6 +117,8 @@ function main() {
     { metric: "auditHtmlFallback", file: selected.auditHtmlFallback.name, size: formatKb(selected.auditHtmlFallback.bytes), budget: formatKb(budgets.auditHtmlFallback) },
     { metric: "negotiation", file: selected.negotiation.name, size: formatKb(selected.negotiation.bytes), budget: formatKb(budgets.negotiation) },
     { metric: "decisionRules", file: selected.decisionRules.name, size: formatKb(selected.decisionRules.bytes), budget: formatKb(budgets.decisionRules) },
+    { metric: "merchantIdentity", file: selected.merchantIdentity.name, size: formatKb(selected.merchantIdentity.bytes), budget: formatKb(budgets.merchantIdentity) },
+    { metric: "merchantIdentityData", file: selected.merchantIdentityData.name, size: formatKb(selected.merchantIdentityData.bytes), budget: formatKb(budgets.merchantIdentityData) },
     { metric: "rewardsCatalog", file: selected.rewardsCatalog.name, size: formatKb(selected.rewardsCatalog.bytes), budget: formatKb(budgets.rewardsCatalog) },
     { metric: "rewardOffers", file: selected.rewardOffers.name, size: formatKb(selected.rewardOffers.bytes), budget: formatKb(budgets.rewardOffers) },
     { metric: "merchantDatabase", file: selected.merchantDatabase.name, size: formatKb(selected.merchantDatabase.bytes), budget: formatKb(budgets.merchantDatabase) },
@@ -140,6 +151,8 @@ function main() {
     auditHtmlFallback: selected.auditHtmlFallback.bytes,
     negotiation: selected.negotiation.bytes,
     decisionRules: selected.decisionRules.bytes,
+    merchantIdentity: selected.merchantIdentity.bytes,
+    merchantIdentityData: selected.merchantIdentityData.bytes,
     rewardsCatalog: selected.rewardsCatalog.bytes,
     rewardOffers: selected.rewardOffers.bytes,
     merchantDatabase: selected.merchantDatabase.bytes,

@@ -488,4 +488,51 @@ describe("transaction feed derived state", () => {
     // opportunity that should have used Gold's 4x rate.
     expect(recent?.usedOptimal === true || recent?.optimalCard == null).toBe(true);
   });
+
+  it("keeps projected match guidance out of earned Ledger value and Value Proof inputs", () => {
+    const transactionDate = currentMonthDate(12);
+    const { transactions, summary } = analyzeTransactionRewards(
+      [{
+        id: "projected-match",
+        date: transactionDate,
+        amount: 100,
+        category: "shopping",
+        description: "Eligible purchase",
+        linkedCardId: "flat",
+      }] as never[],
+      [
+        { id: "flat", institution: "Capital One", name: "Capital One Quicksilver Cash Rewards Credit Card" },
+        { id: "discover", institution: "Discover", name: "Discover it Cash Back" },
+      ] as never[],
+      undefined,
+      [],
+      {
+        referenceDate: transactionDate,
+        cardIncentives: [{
+          id: "tracked-discover",
+          definitionId: "incentive:discover-it-cash-back-cashback-match",
+          kind: "earnings_match",
+          cardId: "discover",
+          cardName: "Discover it Cash Back",
+          issuer: "Discover",
+          status: "tracking",
+          createdAt: "2026-07-13T20:00:00.000Z",
+          updatedAt: "2026-07-13T20:00:00.000Z",
+          accountOpenedAt: "2026-01-01",
+          matchEndsAt: "2027-01-01",
+          eligibilityConfirmedAt: "2026-07-13T20:00:00.000Z",
+        }],
+      }
+    );
+
+    const comparison = transactions[0]?.rewardComparison;
+    expect(transactions[0]?.optimalCard?.id).toBe("discover");
+    expect(comparison?.optimalYield).toBe(1);
+    expect(comparison?.optimalGuidanceYield).toBe(2);
+    expect(comparison?.incrementalRewardValue).toBe(0);
+    expect(comparison?.projectedGuidanceIncrementalValue).toBe(0.5);
+    expect(summary.totalMissedValue).toBe(0);
+    expect(summary.badTxns).toBe(0);
+    expect(buildRewardReviewTransactions(transactions)).toEqual([]);
+  });
 });

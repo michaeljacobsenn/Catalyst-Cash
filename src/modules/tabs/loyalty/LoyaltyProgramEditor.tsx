@@ -11,7 +11,6 @@ import {
   manualEntrySecondaryActionStyle,
 } from "../../portfolio/manualEntry.js";
 import type { LoyaltyExpirationMode, LoyaltyProgramType } from "../../loyaltyPrograms.js";
-import RewardsEntrySheet from "../RewardsEntrySheet.js";
 
 export interface LoyaltyProgramFormState {
   catalogId: string;
@@ -74,15 +73,7 @@ export default function LoyaltyProgramEditor({
   onSubmit,
 }: LoyaltyProgramEditorProps) {
   return (
-    <RewardsEntrySheet
-      open
-      onClose={onClose}
-      eyebrow="Loyalty workspace"
-      title={editing ? "Edit loyalty balance" : "Add loyalty balance"}
-      description="Keep the balance current and add only the expiration details you want Catalyst to monitor."
-      accent={T.accent.primary}
-    >
-      <form data-loyalty-program-form="true" onSubmit={onSubmit} style={{ display: "grid", gap: 15 }}>
+    <form data-loyalty-program-form="true" onSubmit={onSubmit} style={{ display: "grid", gap: 15 }}>
         <ManualEntrySection label="Program & balance" description="Select a program, or choose Other to add a custom one." variant="plain">
           <div style={{ display: "grid", gap: 11, paddingTop: 2 }}>
             <ManualField label="Select Program">
@@ -179,7 +170,6 @@ export default function LoyaltyProgramEditor({
           <button type="button" onClick={onClose} style={manualEntrySecondaryActionStyle}>Cancel</button>
           <button type="submit" style={manualEntryPrimaryActionStyle(T.accent.primary)}>{editing ? "Save changes" : "Save program"}</button>
         </div>
-      </form>
-    </RewardsEntrySheet>
+    </form>
   );
 }

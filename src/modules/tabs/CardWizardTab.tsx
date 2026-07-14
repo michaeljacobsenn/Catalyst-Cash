@@ -1,6 +1,8 @@
   import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { getShortCardLabel } from "../cards.js";
+  import { buildCardIncentivePurchaseProjection } from "../cardIncentiveRecommendation.js";
+  import type { CardIncentivePurchaseProjection } from "../cardIncentiveRecommendationTypes.js";
   import BrandMark from "../components/BrandMark.js";
   import InputClearButton from "../components/InputClearButton.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
@@ -53,6 +55,7 @@
 import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
   import { Badge,Card,InlineTooltip,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
+  import { useTrackedCardIncentives } from "../useTrackedCardIncentives.js";
   import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
@@ -92,7 +95,6 @@ import {
 import type { MerchantOption } from "./cardWizard/persistence.js";
 import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
 import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
-import { BestCardResultSurface } from "./cardWizard/resultSurface.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
 export { USED_CAPS_KEY };
@@ -103,8 +105,14 @@ const LazyProBanner = lazy(() => import("./ProBanner.js"));
 const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
 const LazyLoyaltyProgramsPanel = lazy(() => import("./LoyaltyProgramsPanel.js"));
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
+const LazyCardIncentivesPanel = lazy(() => import("./CardIncentivesPanel.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 const LazyRecentMerchantChips = lazy(() => import("./cardWizard/RecentMerchantChips.js"));
+const BestCardResultSurface = lazy(() =>
+  import("./cardWizard/resultSurface.js").then((module) => ({
+    default: module.BestCardResultSurface,
+  }))
+);
 
 export {
   buildDemoRewardArtifactsForConfig,
@@ -159,6 +167,8 @@ type Recommendation = Omit<PortfolioCard, "notes"> & {
   signupBonusProgress?: SignupBonusProgress | null;
   signupBonusYield?: number;
   rateAttribution?: string | null;
+  cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
+  guidanceYield?: number;
 };
 
 interface RewardSnapshotSummary {
@@ -266,6 +276,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const { current, history } = useAudit();
   const { financialConfig, setFinancialConfig } = useSettings();
   const learnedMerchants = useLearnedMerchantPreferences();
+  const cardIncentives = useTrackedCardIncentives();
 
   const [showPaywall, setShowPaywall] = useState(false);
   const [rewardOfferStage2, setRewardOfferStage2] = useState<FreeRewardOfferStage2Resolution>(FREE_REWARD_OFFER_STAGE2_OFF);
@@ -1162,6 +1173,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       if (offerBoost.yieldBoost > 0) {
         finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
       }
+      const incentiveSpend = spend > 0 ? spend : 100;
+      const cardIncentiveProjection = buildCardIncentivePurchaseProjection({
+        card,
+        earnedRewardValueUsd: (incentiveSpend * finalYield) / 100,
+        spendAmountUsd: incentiveSpend,
+        transactionDate: new Date(),
+        cardIncentives,
+      });
       let signupBonusYield = 0;
       let signupBonusPurchaseValue = 0;
       if (signupProgress && signupProgress.remainingSpend > 0) {
@@ -1198,6 +1217,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         signupBonusProgress: signupProgress,
         signupBonusYield,
         rateAttribution: finalYield === rewardInfo.effectiveYield ? rewardInfo.rateAttribution ?? null : null,
+        cardIncentiveProjection,
+        guidanceYield: parseFloat((finalYield + (cardIncentiveProjection?.projectedMatchYield || 0)).toFixed(2)),
         // Issuer-specific category scoring
         issuerCategory: issuerCategory || null,
         effectiveCategory,
@@ -1210,14 +1231,14 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     });
 
     scored.sort((a, b) => {
-      if (b.effectiveYield !== a.effectiveYield) {
-        return b.effectiveYield - a.effectiveYield;
+      if (Number(b.guidanceYield || b.effectiveYield) !== Number(a.guidanceYield || a.effectiveYield)) {
+        return Number(b.guidanceYield || b.effectiveYield) - Number(a.guidanceYield || a.effectiveYield);
       }
       return a.utilization - b.utilization;
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, customValuations, proEnabled, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, cardIncentives, customValuations, proEnabled, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);
@@ -1750,6 +1771,24 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
         {rewardsTrackerOnly && (
           <Suspense fallback={null}>
+            <LazyLoyaltyProgramsPanel
+              customValuations={customValuations}
+              proEnabled={proEnabled}
+              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
+              activeCreditCards={activeCreditCards}
+              transactions={rewardTransactions}
+              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
+              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
+                ...current,
+                includeLoyaltyPointsInNetWorth: enabled,
+              }))}
+              onUpgrade={() => setShowPaywall(true)}
+            />
+          </Suspense>
+        )}
+
+        {rewardsTrackerOnly && (
+          <Suspense fallback={null}>
             <LazySignupBonusPanel
               activeCreditCards={activeCreditCards}
               isNarrowPhone={isNarrowPhone}
@@ -1781,18 +1820,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
         {rewardsTrackerOnly && (
           <Suspense fallback={null}>
-            <LazyLoyaltyProgramsPanel
-              customValuations={customValuations}
-              proEnabled={proEnabled}
-              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
+            <LazyCardIncentivesPanel
               activeCreditCards={activeCreditCards}
               transactions={rewardTransactions}
-              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
-              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
-                ...current,
-                includeLoyaltyPointsInNetWorth: enabled,
-              }))}
-              onUpgrade={() => setShowPaywall(true)}
+              customValuations={customValuations}
+              activeOffers={activeOffers}
             />
           </Suspense>
         )}
@@ -2236,24 +2268,26 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         {!rewardsTrackerOnly && showDedicatedResult && winner && (
           <div className="stagger-container" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-            <BestCardResultSurface
-              cards={cards}
-              displayYtdRewardsLabel={displayYtdRewardsLabel}
-              isNarrowPhone={isNarrowPhone}
-              matchSource={matchSource}
-              onDismiss={dismissResult}
-              privacyMode={privacyMode}
-              resolvedCategory={resolvedCategory}
-              resolvedCategoryLabel={resolvedCategoryLabel}
-              resolvedMerchantLabel={resolvedMerchantLabel}
-              runnerUp={runnerUp}
-              runnerUpLabel={runnerUpLabel}
-              showYtdRewardsContext={showYtdRewardsContext}
-              spendAmountValue={spendAmountValue}
-              spendInputRef={spendInputRef}
-              winner={winner}
-              winnerLabel={winnerLabel}
-            />
+            <Suspense fallback={null}>
+              <BestCardResultSurface
+                cards={cards}
+                displayYtdRewardsLabel={displayYtdRewardsLabel}
+                isNarrowPhone={isNarrowPhone}
+                matchSource={matchSource}
+                onDismiss={dismissResult}
+                privacyMode={privacyMode}
+                resolvedCategory={resolvedCategory}
+                resolvedCategoryLabel={resolvedCategoryLabel}
+                resolvedMerchantLabel={resolvedMerchantLabel}
+                runnerUp={runnerUp}
+                runnerUpLabel={runnerUpLabel}
+                showYtdRewardsContext={showYtdRewardsContext}
+                spendAmountValue={spendAmountValue}
+                spendInputRef={spendInputRef}
+                winner={winner}
+                winnerLabel={winnerLabel}
+              />
+            </Suspense>
 
             {/* Controversial Merchant Warning */}
             {(() => {

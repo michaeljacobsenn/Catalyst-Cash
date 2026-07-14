@@ -23,7 +23,7 @@ import {
   getBillingCycleKey,
   getUsageWindowKeys,
 } from "./subscription/windows.js";
-import { db } from "./utils.js";
+import { db } from "./utils/platform.js";
 
 export {
   __setGatingModeForTests,

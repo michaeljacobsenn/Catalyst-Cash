@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import { BASE_EDGE, RETINA_EDGE, resolveCardArtResolutionPolicy } from "./resolutionPolicy.mjs";
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, "../..");
 const SOURCES_PATH = path.join(SCRIPT_DIR, "sources.json");
@@ -40,11 +42,6 @@ async function ensureCleanSlugOutputs(dir, slug) {
   );
 }
 
-// Retina output is 960px on the long edge; sources below RETINA_EDGE ship
-// soft on 2x/3x screens, and sources below BASE_EDGE are soft everywhere.
-const BASE_EDGE = 480;
-const RETINA_EDGE = 960;
-
 async function buildSizedWebp(trimmedBuffer, metadata, longEdge) {
   const resizeOptions = metadata.width >= metadata.height
     ? { width: longEdge }
@@ -68,15 +65,28 @@ async function buildEntry(cardName, sourceConfig) {
     throw new Error(`Unable to read dimensions for ${cardName}`);
   }
 
+  const sourceLongEdge = Math.max(metadata.width, metadata.height);
+  const resolutionPolicy = resolveCardArtResolutionPolicy(cardName, sourceConfig, sourceLongEdge);
+
   await ensureCleanSlugOutputs(SITE_CARD_ART_DIR, sourceConfig.slug);
   await ensureCleanSlugOutputs(PUBLIC_CARD_ART_DIR, sourceConfig.slug);
 
-  const standardBuffer = await buildSizedWebp(trimmedBuffer, metadata, BASE_EDGE);
-  const retinaBuffer = await buildSizedWebp(trimmedBuffer, metadata, RETINA_EDGE);
+  const standardBuffer = await buildSizedWebp(
+    trimmedBuffer,
+    metadata,
+    resolutionPolicy.nativeOnly ? sourceLongEdge : BASE_EDGE
+  );
+  const retinaBuffer = resolutionPolicy.nativeOnly
+    ? null
+    : await buildSizedWebp(trimmedBuffer, metadata, RETINA_EDGE);
   const standardFileName = `${sourceConfig.slug}.${contentHash(standardBuffer)}.webp`;
-  const retinaFileName = `${sourceConfig.slug}.${contentHash(retinaBuffer)}@2x.webp`;
+  const retinaFileName = retinaBuffer
+    ? `${sourceConfig.slug}.${contentHash(retinaBuffer)}@2x.webp`
+    : null;
   await fs.writeFile(path.join(SITE_CARD_ART_DIR, standardFileName), standardBuffer);
-  await fs.writeFile(path.join(SITE_CARD_ART_DIR, retinaFileName), retinaBuffer);
+  if (retinaBuffer && retinaFileName) {
+    await fs.writeFile(path.join(SITE_CARD_ART_DIR, retinaFileName), retinaBuffer);
+  }
 
   if (sourceConfig.bundled) {
     await fs.writeFile(path.join(PUBLIC_CARD_ART_DIR, standardFileName), standardBuffer);
@@ -92,7 +102,7 @@ async function buildEntry(cardName, sourceConfig) {
   const entry = {
     slug: sourceConfig.slug,
     path: `/img/card-art/${standardFileName}`,
-    retinaPath: `/img/card-art/${retinaFileName}`,
+    ...(retinaFileName ? { retinaPath: `/img/card-art/${retinaFileName}` } : {}),
     bundled: Boolean(sourceConfig.bundled),
     aspect,
     orientation: aspect >= 1 ? "landscape" : "portrait",
@@ -100,8 +110,7 @@ async function buildEntry(cardName, sourceConfig) {
     source: sourceConfig.source,
     sourcedAt: sourceConfig.sourcedAt,
   };
-  const sourceLongEdge = Math.max(metadata.width, metadata.height);
-  return { entry, sourceLongEdge };
+  return { entry, sourceLongEdge, resolutionPolicy };
 }
 
 // iCloud/Finder sync on this repo's Desktop location resurrects deleted files
@@ -163,22 +172,25 @@ async function main() {
     .sort(([, a], [, b]) => a.sourceLongEdge - b.sourceLongEdge);
   if (belowRetina.length > 0) {
     console.log(`\nResolution report (source long edge < ${RETINA_EDGE}px -> soft on retina; never upscaled):`);
-    for (const [cardName, { sourceLongEdge }] of belowRetina) {
-      const severity = sourceLongEdge < BASE_EDGE ? "BELOW-BASE" : "below-retina";
-      console.log(`  ${severity.padEnd(12)} ${String(sourceLongEdge).padStart(4)}px  ${cardName}`);
+    for (const [cardName, { sourceLongEdge, resolutionPolicy }] of belowRetina) {
+      const severity = resolutionPolicy.severity || "below-retina";
+      console.log(`  ${severity.padEnd(26)} ${String(sourceLongEdge).padStart(4)}px  ${cardName}`);
     }
     console.log(`Re-source these at >= ${RETINA_EDGE}px long edge (official issuer assets only).`);
   }
 
   console.log(`\nBuilt ${built.length} card art ${built.length === 1 ? "entry" : "entries"}.`);
+  const approvedNativeOnly = belowRetina.filter(([, result]) => result.resolutionPolicy.nativeOnly);
   console.log(`Low-res sources -> ${belowRetina.length}`);
+  console.log(`Approved native-only below-base sources -> ${approvedNativeOnly.length}`);
   console.log(`Bundled manifest entries -> ${Object.keys(bundledManifest).length}`);
   console.log(`Manifest -> ${asPosixPath(path.relative(ROOT, MANIFEST_PATH))}`);
   console.log(`Catalog payload -> ${asPosixPath(path.relative(ROOT, PUBLIC_CATALOG_PATH))}`);
   console.log(`Catalog mirror -> ${asPosixPath(path.relative(ROOT, SITE_CATALOG_PATH))}`);
 
-  if (strictRes && belowRetina.length > 0) {
-    console.error(`\n--strict-res: failing because ${belowRetina.length} source(s) are below ${RETINA_EDGE}px.`);
+  const strictResolutionFailures = belowRetina.filter(([, result]) => !result.resolutionPolicy.nativeOnly);
+  if (strictRes && strictResolutionFailures.length > 0) {
+    console.error(`\n--strict-res: failing because ${strictResolutionFailures.length} unapproved source(s) are below ${RETINA_EDGE}px.`);
     process.exit(1);
   }
 }

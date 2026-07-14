@@ -1,0 +1,548 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "2026-07-14.1",
+  "lastUpdated": "2026-02-22",
+  "institutions": [
+    "Alliant Credit Union",
+    "American Express",
+    "Bank of America",
+    "Barclays",
+    "BECU",
+    "Bread Financial",
+    "Capital One",
+    "Chase",
+    "Citi",
+    "Citizens Bank",
+    "Digital Federal Credit Union (DCU)",
+    "Discover",
+    "Elan Financial",
+    "Fifth Third Bank",
+    "First Tech FCU",
+    "FNBO",
+    "Goldman Sachs",
+    "HSBC",
+    "Navy Federal",
+    "OnePay",
+    "PenFed",
+    "PNC Bank",
+    "SchoolsFirst FCU",
+    "State Employees' CU",
+    "Synchrony",
+    "TD Bank",
+    "Truist",
+    "US Bank",
+    "USAA",
+    "Wells Fargo",
+    "Other"
+  ],
+  "issuers": {
+    "Alliant Credit Union": {
+      "personal": [
+        "Alliant Cashback Visa Signature Credit Card",
+        "Alliant Visa Platinum Rewards Credit Card",
+        "Alliant Visa Platinum Credit Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "American Express": {
+      "personal": [
+        "The Platinum Card from American Express",
+        "American Express Platinum Card for Schwab",
+        "Morgan Stanley Platinum Card from American Express",
+        "American Express Gold Credit Card",
+        "American Express Green Card",
+        "American Express Blue Cash Everyday Card",
+        "American Express Blue Cash Preferred Card",
+        "Cash Magnet Card",
+        "Delta SkyMiles Reserve American Express Card",
+        "Delta SkyMiles Platinum American Express Card",
+        "Delta SkyMiles Gold American Express Card",
+        "Delta SkyMiles Blue American Express Card",
+        "Hilton Honors American Express Card",
+        "Hilton Honors American Express Surpass Card",
+        "Hilton Honors American Express Aspire Card",
+        "Marriott Bonvoy Brilliant American Express Card",
+        "Marriott Bonvoy Bevy American Express Card",
+        "Marriott Bonvoy American Express Card"
+      ],
+      "business": [
+        "The Business Platinum Card from American Express",
+        "American Express Business Gold Card",
+        "American Express Graphite Business Cash Unlimited Card",
+        "American Express Business Green Rewards Card",
+        "The Plum Card",
+        "American Express Blue Business Plus Card",
+        "American Express Blue Business Cash Card",
+        "Amazon Business Prime Card",
+        "Amazon Business Card",
+        "Delta SkyMiles Reserve Business American Express Card",
+        "Delta SkyMiles Platinum Business American Express Card",
+        "Delta SkyMiles Gold Business American Express Card",
+        "Hilton Honors American Express Business Card",
+        "Marriott Bonvoy Business American Express Card",
+        "Lowe's Business Rewards Card",
+        "Lowe's Business Credit Card"
+      ],
+      "discontinued": []
+    },
+    "Bank of America": {
+      "personal": [
+        "Bank of America Customized Cash Rewards credit card",
+        "Bank of America Unlimited Cash Rewards credit card",
+        "Bank of America Travel Rewards credit card",
+        "Bank of America Premium Rewards credit card",
+        "Bank of America Premium Rewards Elite credit card",
+        "Alaska Airlines Visa Signature credit card",
+        "Free Spirit Travel More World Elite Mastercard",
+        "Royal ONE Visa Signature Credit Card",
+        "Royal ONE Plus Visa Signature Credit Card",
+        "Atmos Rewards Summit Visa Infinite Credit Card",
+        "Air France KLM Visa Signature Credit Card"
+      ],
+      "business": [
+        "Business Advantage Customized Cash Rewards Mastercard",
+        "Business Advantage Unlimited Cash Rewards Mastercard",
+        "Business Advantage Travel Rewards World Mastercard",
+        "Alaska Airlines Visa Business card"
+      ],
+      "discontinued": []
+    },
+    "Barclays": {
+      "personal": [
+        "JetBlue Plus Card",
+        "JetBlue Card",
+        "AAdvantage Aviator Red World Elite Mastercard",
+        "AAdvantage Aviator Silver World Elite Mastercard",
+        "Wyndham Rewards Earner Card",
+        "Wyndham Rewards Earner Plus Card",
+        "Choice Privileges Select Mastercard",
+        "Choice Privileges Mastercard",
+        "Hawaiian Airlines World Elite Mastercard",
+        "Frontier Airlines World Mastercard",
+        "Carnival World Mastercard",
+        "Holland America Line Rewards Visa Card",
+        "Princess Cruises Rewards Visa Card",
+        "Emirates Skywards Rewards World Elite Mastercard",
+        "Emirates Skywards Premium World Elite Mastercard"
+      ],
+      "business": [
+        "JetBlue Business Card",
+        "AAdvantage Aviator Business Mastercard",
+        "Wyndham Rewards Earner Business Card",
+        "Hawaiian Airlines Business Mastercard"
+      ],
+      "discontinued": []
+    },
+    "BECU": {
+      "personal": [
+        "BECU Cash Back Credit Card",
+        "BECU Low Rate Credit Card",
+        "BECU Secured Credit Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Bread Financial": {
+      "personal": [
+        "Bread Cashback American Express Credit Card",
+        "Bread Rewards American Express Credit Card",
+        "AAA Daily Advantage Visa Signature Credit Card",
+        "AAA Travel Advantage Visa Signature Credit Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Capital One": {
+      "personal": [
+        "Quicksilver Cash Rewards",
+        "QuicksilverOne Cash Rewards",
+        "SavorOne Cash Rewards",
+        "Savor Cash Rewards",
+        "Venture Rewards",
+        "Venture X Rewards",
+        "VentureOne Rewards",
+        "Platinum Mastercard"
+      ],
+      "business": [
+        "Spark Cash Plus",
+        "Spark Cash Select",
+        "Spark Miles for Business",
+        "Spark Miles Select",
+        "Venture X Business",
+        "Capital One Spark Classic for Business"
+      ],
+      "discontinued": []
+    },
+    "Chase": {
+      "personal": [
+        "Chase Sapphire Reserve",
+        "Chase Sapphire Preferred",
+        "Chase Freedom Unlimited",
+        "Chase Freedom Flex",
+        "Chase Freedom Rise",
+        "Slate",
+        "Southwest Rapid Rewards Plus",
+        "Southwest Rapid Rewards Priority",
+        "Southwest Rapid Rewards Premier",
+        "United Explorer",
+        "United Quest",
+        "United Gateway",
+        "United Club Infinite",
+        "Marriott Bonvoy Boundless",
+        "Marriott Bonvoy Bountiful",
+        "Marriott Bonvoy Bold",
+        "The Ritz-Carlton Credit Card",
+        "IHG One Rewards Premier",
+        "IHG One Rewards Traveler",
+        "Disney Inspire Visa",
+        "Disney Premier Visa",
+        "Disney Visa",
+        "World of Hyatt",
+        "Aeroplan",
+        "British Airways Visa Signature",
+        "Aer Lingus Visa Signature",
+        "Iberia Visa Signature",
+        "Prime Visa",
+        "Amazon Visa",
+        "DoorDash Rewards Mastercard",
+        "Instacart Mastercard"
+      ],
+      "business": [
+        "Sapphire Reserve for Business",
+        "Ink Business Unlimited",
+        "Ink Business Preferred",
+        "Ink Business Cash",
+        "Ink Business Premier",
+        "Southwest Rapid Rewards Performance Business",
+        "Southwest Rapid Rewards Premier Business",
+        "United Business",
+        "United Club Business",
+        "IHG One Rewards Premier Business",
+        "World of Hyatt Business"
+      ],
+      "discontinued": []
+    },
+    "Citi": {
+      "personal": [
+        "Citi Custom Cash Card",
+        "Citi / AAdvantage Platinum Select World Elite Mastercard",
+        "American Airlines AAdvantage MileUp Card",
+        "Citi / AAdvantage Executive World Elite Mastercard",
+        "Citi / AAdvantage Globe Mastercard",
+        "Citi Diamond Preferred Card",
+        "Citi Double Cash Credit Card",
+        "Costco Anywhere Visa Card by Citi",
+        "Citi Simplicity Card",
+        "Citi Strata Card",
+        "Citi Strata Premier Card",
+        "Citi Strata Elite Card",
+        "Citi Secured Mastercard",
+        "AT&T Points Plus Card From Citi",
+        "Bloomingdale's Credit Cards",
+        "Exxon Mobil Smart Card+ Credit Card",
+        "L.L.Bean Mastercard",
+        "My Best Buy Credit Cards",
+        "Macy's Credit Cards",
+        "Pro Xtra Credit Card",
+        "The Home Depot Consumer Credit Card",
+        "TSC Store Card",
+        "TSC Visa Card",
+        "Wayfair's Credit Cards"
+      ],
+      "business": [
+        "Citi / AAdvantage Business World Elite Mastercard",
+        "Costco Anywhere Visa Business Card by Citi"
+      ],
+      "discontinued": []
+    },
+    "Citizens Bank": {
+      "personal": [
+        "Citizens Cash Back Plus World Mastercard",
+        "Citizens Clear Value Mastercard",
+        "Citizens Bank Platinum Card"
+      ],
+      "business": [
+        "Citizens Everyday Business Credit Card"
+      ],
+      "discontinued": []
+    },
+    "Discover": {
+      "personal": [
+        "Discover it Cash Back",
+        "Discover it Student Cash Back",
+        "Discover it Student Chrome",
+        "Discover it Secured",
+        "Discover it Miles",
+        "Discover it Chrome",
+        "Discover NHL Credit Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Elan Financial": {
+      "personal": [
+        "Max Cash Preferred Card",
+        "Everyday Rewards+ Card",
+        "Platinum Card",
+        "Travel Rewards+ Card"
+      ],
+      "business": [
+        "Max Cash Preferred Business Card"
+      ],
+      "discontinued": []
+    },
+    "Fifth Third Bank": {
+      "personal": [
+        "1.67% Cash/Back Visa",
+        "Truly Simple Visa",
+        "Stand By Me Visa",
+        "Secured Card"
+      ],
+      "business": [
+        "Business Rewards Visa"
+      ],
+      "discontinued": []
+    },
+    "First Tech FCU": {
+      "personal": [
+        "Odyssey Rewards World Elite Mastercard",
+        "Choice Rewards World Mastercard",
+        "Platinum Rewards Mastercard",
+        "Platinum Mastercard",
+        "Platinum Secured Mastercard"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "FNBO": {
+      "personal": [
+        "FNBO Evergreen Rewards Visa Card",
+        "FNBO Getaway Rewards Visa Card"
+      ],
+      "business": [
+        "Evergreen by FNBO Business Credit Card"
+      ],
+      "discontinued": []
+    },
+    "Goldman Sachs": {
+      "personal": [
+        "Apple Card",
+        "My GM Rewards Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "HSBC": {
+      "personal": [
+        "HSBC Elite Credit Card",
+        "HSBC Premier Credit Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Navy Federal": {
+      "personal": [
+        "cashRewards Credit Card",
+        "Platinum Credit Card",
+        "GO REWARDS Credit Card",
+        "More Rewards American Express Card",
+        "Visa Signature Flagship Rewards Credit Card",
+        "nRewards Secured Credit Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "OnePay": {
+      "personal": [
+        "OnePay CashRewards World Mastercard"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Other": {
+      "personal": [
+        "Fidelity Rewards Visa Signature Card",
+        "Robinhood Gold Card",
+        "Sofi Credit Card",
+        "Gemini Credit Card",
+        "Nexo Card",
+        "Crypto.com Visa Card",
+        "Coinbase Card",
+        "Petal 1 Visa Credit Card",
+        "Petal 2 Visa Credit Card",
+        "Tomo Credit Card",
+        "Deserve EDU Mastercard",
+        "Chime Credit Builder Visa Secured Credit Card",
+        "Varo Believe Secured Credit Card",
+        "Cred.ai Guaranty Card"
+      ],
+      "business": [
+        "Brex Card",
+        "Ramp Card",
+        "Divvy Corporate Card"
+      ],
+      "discontinued": [
+        "X1 Card",
+        "BlockFi Rewards Visa Signature Card"
+      ]
+    },
+    "PenFed": {
+      "personal": [
+        "PenFed Power Cash Rewards Visa Signature",
+        "PenFed Platinum Rewards Visa Signature",
+        "PenFed Gold Visa Card"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "PNC Bank": {
+      "personal": [
+        "PNC Cash Rewards Visa",
+        "PNC Core Visa",
+        "PNC points Visa"
+      ],
+      "business": [
+        "PNC Cash Rewards Visa Signature Business",
+        "PNC points Visa Business"
+      ],
+      "discontinued": []
+    },
+    "SchoolsFirst FCU": {
+      "personal": [
+        "SchoolsFirst FCU Inspire Mastercard",
+        "SchoolsFirst FCU Rewards Mastercard",
+        "School Employee Mastercard",
+        "SchoolsFirst FCU Share-Secured Mastercard"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "State Employees' CU": {
+      "personal": [
+        "SECU Cash Rewards Visa",
+        "SECU Points Rewards Visa",
+        "SECU Classic Visa"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Synchrony": {
+      "personal": [
+        "Verizon Visa Card",
+        "Sam's Club Mastercard",
+        "PayPal Cashback Mastercard",
+        "Venmo Credit Card",
+        "Walgreens Mastercard",
+        "Rakuten Cash Back Visa",
+        "Amazon Store Card",
+        "Lowe's Advantage Card"
+      ],
+      "business": [
+        "Sam's Club Business Mastercard"
+      ],
+      "discontinued": []
+    },
+    "TD Bank": {
+      "personal": [
+        "TD Double Up Credit Card",
+        "TD Clear Credit Card",
+        "TD Cash Credit Card",
+        "Target Circle Credit Card"
+      ],
+      "business": [
+        "TD Business Solutions Credit Card"
+      ],
+      "discontinued": []
+    },
+    "Truist": {
+      "personal": [
+        "Truist Enjoy Cash",
+        "Truist Enjoy Travel",
+        "Truist Enjoy Beyond",
+        "Truist Future"
+      ],
+      "business": [
+        "Truist Business Cash Rewards"
+      ],
+      "discontinued": []
+    },
+    "US Bank": {
+      "personal": [
+        "U.S. Bank Smartly Visa Signature Card",
+        "U.S. Bank Altitude Reserve Visa Infinite Card",
+        "U.S. Bank Altitude Go Visa Signature Card",
+        "U.S. Bank Altitude Connect Visa Signature Card",
+        "U.S. Bank Cash+ Visa Signature Card",
+        "U.S. Bank Shopper Cash Rewards Visa Signature Card",
+        "U.S. Bank Cash Rewards Visa Signature Card",
+        "U.S. Bank Shield Visa Card",
+        "U.S. Bank Secured Visa Card",
+        "Kroger Rewards World Elite Mastercard",
+        "Ralphs Rewards World Elite Mastercard",
+        "U.S. Bank Altitude Go Secured Card"
+      ],
+      "business": [
+        "U.S. Bank Business Altitude Power World Elite Mastercard",
+        "U.S. Bank Business Altitude Connect World Elite Mastercard",
+        "U.S. Bank Business Leverage Visa Signature Card",
+        "U.S. Bank Triple Cash Rewards Visa Business Card"
+      ],
+      "discontinued": []
+    },
+    "USAA": {
+      "personal": [
+        "USAA Cashback Rewards Plus American Express",
+        "USAA Rate Advantage Visa Platinum",
+        "USAA Rewards Visa Signature"
+      ],
+      "business": [],
+      "discontinued": []
+    },
+    "Wells Fargo": {
+      "personal": [
+        "Wells Fargo Active Cash Card",
+        "Wells Fargo Autograph Card",
+        "Wells Fargo Autograph Journey Card",
+        "Wells Fargo Attune Card",
+        "Wells Fargo Reflect Card",
+        "Bilt World Elite Mastercard",
+        "One Key Card",
+        "One Key+ Card",
+        "Choice Privileges Mastercard",
+        "Choice Privileges Select Mastercard"
+      ],
+      "business": [
+        "Signify Business Cash Card by Wells Fargo"
+      ],
+      "discontinued": []
+    }
+  },
+  "popular": {
+    "American Express": [
+      "American Express Gold Credit Card",
+      "The Platinum Card from American Express",
+      "American Express Blue Cash Preferred Card"
+    ],
+    "Chase": [
+      "Chase Sapphire Preferred",
+      "Chase Freedom Unlimited",
+      "Chase Freedom Flex"
+    ],
+    "Capital One": [
+      "Venture Rewards",
+      "SavorOne Cash Rewards",
+      "Quicksilver Cash Rewards"
+    ],
+    "Citi": [
+      "Citi Custom Cash Card",
+      "Citi Strata Premier Card",
+      "Citi Double Cash Credit Card"
+    ],
+    "Discover": [
+      "Discover it Cash Back",
+      "Discover it Miles",
+      "Discover it Chrome"
+    ]
+  }
+}

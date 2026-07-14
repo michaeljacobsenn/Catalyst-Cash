@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -39,6 +40,18 @@ class CatalogFakeD1 {
     };
   }
 }
+
+function readOtaDataSection(fileName) {
+  return JSON.parse(
+    readFileSync(new URL(`../../../catalog/sections/${fileName}`, import.meta.url), "utf8"),
+  );
+}
+
+const OTA_DATA_SECTIONS = {
+  MERCHANT_IDENTITY_RULES: readOtaDataSection("merchant-identity-rules.json"),
+  BRAND_ASSET_REGISTRY: readOtaDataSection("brand-asset-registry.json"),
+  ISSUER_CARD_PICKER: readOtaDataSection("issuer-card-picker.json"),
+};
 
 const SOURCE_CATALOG = {
   schemaVersion: 2,
@@ -117,10 +130,15 @@ const SOURCE_CATALOG = {
       verifiedAt: "2026-06-01T00:00:00.000Z",
     },
   ],
+  PUBLIC_CARD_INCENTIVES: [
+    { id: "incentive:expired", verifiedAt: "2026-06-01", endsAt: "2026-06-06" },
+    { id: "incentive:future", verifiedAt: "2026-06-01", startsAt: "2026-06-08", endsAt: "2026-07-07" },
+    { id: "incentive:active", verifiedAt: "2026-06-01", endsAt: "2026-06-07" },
+  ],
 };
 
 describe("Worker public catalog route", () => {
-  it("prunes expired and not-yet-live public offers and welcome bonuses while keeping records live through expiry day", () => {
+  it("prunes expired and not-yet-live public offers, welcome bonuses, and card incentives while keeping records live through expiry day", () => {
     const { envelope, stats } = prunePublicCatalog(SOURCE_CATALOG, {
       now: new Date("2026-06-07T12:00:00.000Z"),
     });
@@ -128,6 +146,7 @@ describe("Worker public catalog route", () => {
     expect(envelope.version).toBe("2026-06-01.1.server-2026-06-07");
     expect(envelope.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
     expect(envelope.PUBLIC_WELCOME_BONUSES.map((bonus) => bonus.id)).toEqual(["bonus:active"]);
+    expect(envelope.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
     expect(stats.publicOffers).toEqual({
       before: 4,
       after: 2,
@@ -147,6 +166,18 @@ describe("Worker public catalog route", () => {
       removedNotStarted: 1,
       reviewFreshness: {
         maxAgeDays: 65,
+        missingDate: 0,
+        staleDate: 0,
+        needsReview: 0,
+      },
+    });
+    expect(stats.publicCardIncentives).toEqual({
+      before: 3,
+      after: 1,
+      removedExpired: 1,
+      removedNotStarted: 1,
+      reviewFreshness: {
+        maxAgeDays: 180,
         missingDate: 0,
         staleDate: 0,
         needsReview: 0,
@@ -183,6 +214,32 @@ describe("Worker public catalog route", () => {
     expect(signed.signature.value).toMatch(/^[A-Za-z0-9_-]{32,}$/);
   });
 
+  it("validates every optional OTA data section immediately before signing", async () => {
+    const { envelope } = prunePublicCatalog({
+      ...SOURCE_CATALOG,
+      ...OTA_DATA_SECTIONS,
+    }, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+    await expect(signPublicCatalogEnvelope(envelope, {
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+    }, {
+      now: new Date("2026-06-07T12:01:00.000Z"),
+    })).resolves.toMatchObject({
+      signature: { algorithm: "HMAC-SHA256" },
+    });
+
+    const truncated = structuredClone(envelope);
+    truncated.ISSUER_CARD_PICKER.issuers = Object.fromEntries(
+      Object.entries(truncated.ISSUER_CARD_PICKER.issuers).slice(0, 2),
+    );
+    await expect(signPublicCatalogEnvelope(truncated, {
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+    }, {
+      now: new Date("2026-06-07T12:01:00.000Z"),
+    })).rejects.toThrow("catalog_ota_data_sections_invalid");
+  });
+
   it("publishes a pruned signed catalog to D1", async () => {
     const db = new CatalogFakeD1();
     const result = await publishLatestPublicCatalog({
@@ -195,6 +252,7 @@ describe("Worker public catalog route", () => {
 
     expect(result.stored).toBe(true);
     expect(db.snapshot.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
+    expect(db.snapshot.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
     expect(db.snapshot.signature.algorithm).toBe("HMAC-SHA256");
   });
 
@@ -228,6 +286,7 @@ describe("Worker public catalog route", () => {
       );
       const body = await response.json();
       expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
+      expect(body.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
       expect(body.signature.algorithm).toBe("HMAC-SHA256");
     } finally {
       vi.useRealTimers();

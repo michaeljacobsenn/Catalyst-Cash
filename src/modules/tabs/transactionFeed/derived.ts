@@ -400,7 +400,7 @@ export function buildRewardReviewTransactions(transactions: TransactionRecord[] 
     });
 }
 
-type AnalyzeTransactionRewardOptions = { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null; merchantCategoryRules?: MerchantCategoryRule[] };
+type AnalyzeTransactionRewardOptions = { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null; merchantCategoryRules?: MerchantCategoryRule[]; cardIncentives?: unknown };
 
 export function analyzeTransactionRewards(
   transactions: TransactionRecord[] = [],
@@ -456,6 +456,7 @@ export function analyzeTransactionRewards(
       usedCaps: rewardCapUsage,
       activeOffers,
       transactionDate: transaction.date,
+      cardIncentives: options.cardIncentives,
     });
     if (!comparison) continue;
 
@@ -469,6 +470,12 @@ export function analyzeTransactionRewards(
       actualRewardValue: comparison.actualRewardValue,
       optimalRewardValue: comparison.optimalRewardValue,
       incrementalRewardValue: comparison.incrementalRewardValue,
+      projectedOptimalMatchValue: comparison.projectedOptimalMatchValue,
+      projectedActualMatchValue: comparison.projectedActualMatchValue,
+      projectedGuidanceIncrementalValue: comparison.projectedGuidanceIncrementalValue,
+      optimalGuidanceYield: comparison.optimalGuidanceYield,
+      actualGuidanceYield: comparison.actualGuidanceYield,
+      incentiveProjection: comparison.incentiveProjection,
       recommendationReasoning: comparison.recommendationReasoning,
       usedCardMatched: comparison.usedCardMatched,
       usedCardMatchConfidence: comparison.usedCardMatchConfidence,

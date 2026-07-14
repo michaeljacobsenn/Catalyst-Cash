@@ -68,12 +68,14 @@ export let VALUATIONS = {
   HILTON_HONORS: 0.41,
   MARRIOTT_BONVOY: 0.77,
   HYATT_POINTS: 1.65,
+  CHOICE_POINTS: 0.5,
   IHG_POINTS: 0.61,
   JETBLUE_POINTS: 1.3,
   ALASKA_MILES: 1.5,
   AEROPLAN: 1.4,
   AVIOS: 1.3,
   WYNDHAM: 0.67,
+  AMTRAK_POINTS: 1.0,
   // Other Bank Currencies
   WELLS_FARGO: 1.4,
   DISCOVER: 1.0,
@@ -106,6 +108,16 @@ for (const currency of ["FLYING_BLUE", "EMIRATES_SKYWARDS", "MILES_AND_MORE"]) {
 VALUATIONS_METADATA.AMTRAK_GUEST_REWARDS = {
   reviewedAt: "2026-07-10",
   source: "https://www.thepointcalculator.com/us/amtrak-guest-rewards-points/amtrak-guest-points-value/",
+};
+
+VALUATIONS_METADATA.CHOICE_POINTS = {
+  reviewedAt: "2026-07-13",
+  source: "Catalyst Cash conservative practical-average default, discounted below published upper-bound valuations; official redemption structure: https://www.choicehotels.com/choice-privileges/redeem-points",
+};
+
+VALUATIONS_METADATA.AMTRAK_POINTS = {
+  reviewedAt: "2026-07-13",
+  source: "Catalyst Cash conservative practical-average default from Amtrak's published 2,500 points for a $25 gift card floor: https://www.amtrak.com/guestrewards/ways-to-redeem",
 };
 
 function matchesBonusRule(rule, category, merchantProfile) {
@@ -1102,6 +1114,13 @@ export let REWARDS_CATALOG = {
     caps: { "catch-all": 50000 },
     capPeriods: { "catch-all": "year" },
     notes: "2% on first $50k/yr in purchases, then 1%."
+  },
+  "American Express Graphite Business Cash Unlimited Card": {
+    currency: "CASH", "catch-all": 2,
+    bonusRules: [travelPortalBonus(["airline", "hotel"], "amex_travel", 5)],
+    source: "https://www.americanexpress.com/en-us/business/credit-cards/graphite-business-cash-unlimited/",
+    lastReviewed: "2026-07-13",
+    notes: "Unlimited 5% cash back on eligible flights and prepaid hotels booked through American Express Travel Online. Unlimited 2% cash back on other eligible purchases."
   },
   "Amazon Business Prime Card": {
     currency: "CASH", dining: 2, gas: 2, utilities: 2, "catch-all": 1,
@@ -2176,10 +2195,20 @@ export let REWARDS_CATALOG = {
   "Royal ONE Visa Signature Credit Card": {
     currency: "CASH", groceries: 2, gas: 2, "catch-all": 1,
     aliases: ["Royal Caribbean Visa Signature Card"],
-    bonusRules: [travelBrandBonus(["royalcaribbean", "celebritycruises", "silversea"], 3)],
+    bonusRules: [travelBrandBonus(["royal_caribbean", "celebrity_cruises", "silversea"], 3)],
     source: "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
     lastReviewed: "2026-07-10",
     notes: "3x MyCruise points with Royal Caribbean, Celebrity Cruises, and Silversea; 2x groceries, gas, and EV charging; 1x otherwise. Points are modeled at their standard 1 cent cruise-redemption value."
+  },
+  "Royal ONE Plus Visa Signature Credit Card": {
+    currency: "CASH", dining: 2, groceries: 2, gas: 2, "catch-all": 1,
+    bonusRules: [
+      travelBrandBonus(["royal_caribbean", "celebrity_cruises", "silversea"], 4),
+      directTravelTypeBonus(["airline", "hotel"], 2),
+    ],
+    source: "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
+    lastReviewed: "2026-07-13",
+    notes: "4x on eligible Royal Caribbean, Celebrity Cruises, and Silversea purchases. 2x on eligible airline, hotel, dining, grocery, gas, and EV charging purchases; EV charging is modeled as gas. 1x all else."
   },
   "Emirates Skywards Premium World Elite Mastercard": {
     currency: "EMIRATES_SKYWARDS", travel: 2, "catch-all": 1,
@@ -2494,6 +2523,8 @@ export let REWARDS_CATALOG = {
     notes: "Purchasing privileges were suspended in November 2022 and the BlockFi-branded card program was wound down after BlockFi's bankruptcy. The legacy key remains for old portfolio resolution.",
   },
   "Gemini Credit Card": { currency: "CASH", dining: 3, groceries: 2, "catch-all": 1, notes: "Rewards paid in crypto." },
+  "Crypto.com Visa Card": { currency: "CASH", "catch-all": 1, notes: "Up to 5% in CRO based on staking tier." },
+  "Coinbase Card": { currency: "CASH", "catch-all": 1, notes: "Debit card with crypto rewards." },
   "Nexo Card": {
     currency: "CASH", "catch-all": 2,
     cardStatus: "discontinued",
@@ -2661,7 +2692,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     const normalizedCategory = normalizeRewardCategory(cat);
     let isFlexible = false;
     let potentialMax = null;
-    let base = cardRules["catch-all"] || 1;
+    let base = cardRules["catch-all"] ?? 1;
     let multiplier = cardRules[cat];
     let currency = cardRules.currency || "CASH";
     let capDetails = { cap: null, capPeriod: null };

@@ -533,14 +533,7 @@ export function BrandMark({
             transform: "translateZ(0)",
           }}
         >
-          {officialIcon.path ? (
-            <path d={officialIcon.path} fill={officialIcon.fill || "currentColor"} />
-          ) : officialIcon.body ? (
-            <g
-              fill={officialIcon.fill || "currentColor"}
-              dangerouslySetInnerHTML={{ __html: officialIcon.body }}
-            />
-          ) : null}
+          <path d={officialIcon.path} fill={officialIcon.fill || "currentColor"} />
         </svg>
       ) : src ? (
         <>

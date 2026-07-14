@@ -167,24 +167,13 @@ export function useSimulatedGeofenceNotification(
       const detail = (event as CustomEvent<{ store?: string }>).detail;
       const store = detail?.store || "Store";
       void (async () => {
-        const [{ extractCategoryByKeywords }, { getOptimalCard }] =
-          await Promise.all([
-            import("../merchantDatabase.js"),
-            import("../rewardsCatalog.js"),
-          ]);
-        const categoryStr = extractCategoryByKeywords(store) || "catch-all";
-        const optimal = getOptimalCard(cards || [], categoryStr, valuations || {}, {
-          merchantName: store,
-          capMode: "conservative",
+        const { buildCardIncentiveGeofenceRecommendation } =
+          await import("../cardIncentiveGeofenceRecommendation.js");
+        const recommendation = await buildCardIncentiveGeofenceRecommendation({
+          store,
+          cards,
+          valuations,
         });
-
-        let recommendation = "Open Catalyst Cash to see the best card in your wallet.";
-        if (optimal?.effectiveYield) {
-          recommendation = `Use ${optimal.name} here for ${parseFloat(optimal.effectiveYield.toFixed(1))}% back.`;
-          if (optimal?.rewardNotes) {
-            recommendation += " Check Catalyst for issuer-specific conditions.";
-          }
-        }
 
         // QA simulation bypasses cooldown with forceReset so previews always fire
         const shownNatively = await triggerStoreArrivalNotification(store, recommendation, { forceReset: true });

@@ -1,6 +1,11 @@
 import type { ExplicitSavingsOutcome } from "./valueProof/model.js";
 
 import { trackPotentialOpportunityRealized } from "./funnelAnalytics.js";
+import {
+  normalizeIsoDate,
+  normalizeRenewalIntervalAmount,
+  normalizeRenewalIntervalUnit,
+} from "./renewalSchedule.js";
 import { getRenewalTombstoneKeys } from "./renewalTombstones.js";
 import { db } from "./utils.js";
 
@@ -45,6 +50,20 @@ function cleanRenewalId(value: unknown) {
 
 function cleanLabel(value: unknown) {
   return String(value || "").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+function comparableLabel(value: unknown) {
+  return cleanLabel(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function cleanInterval(value: unknown) {
+  const interval = Math.round(Number(value) || 0);
+  return Number.isFinite(interval) && interval >= 1 && interval <= 1200 ? interval : null;
+}
+
+function cleanIntervalUnit(value: unknown) {
+  const unit = String(value || "").trim().toLowerCase().slice(0, 24);
+  return /^[a-z-]+$/.test(unit) ? unit : "";
 }
 
 type RenewalSavingsIdentityInput = Partial<Pick<SubscriptionSavingsOutcome, "renewalId">> & {
@@ -99,12 +118,20 @@ export function normalizeSubscriptionSavingsOutcome(value: unknown): Subscriptio
   const beforeCents = cleanCents(record.beforeCents);
   const afterCents = cleanCents(record.afterCents);
   if (beforeCents <= afterCents) return null;
+  const cycleSavingsCents = cleanCents(record.cycleSavingsCents);
+  const nextDue = normalizeIsoDate(record.nextDue || undefined);
+  const interval = cleanInterval(record.interval);
+  const intervalUnit = cleanIntervalUnit(record.intervalUnit);
   return {
     kind,
     renewalId,
     beforeCents,
     afterCents,
     ts: cleanTimestamp(record.ts),
+    ...(cycleSavingsCents > 0 ? { cycleSavingsCents } : {}),
+    ...(nextDue ? { nextDue } : {}),
+    ...(interval ? { interval } : {}),
+    ...(intervalUnit ? { intervalUnit } : {}),
     ...(record.endedAt ? { endedAt: cleanTimestamp(record.endedAt) } : {}),
     ...(cleanLabel(record.label) ? { label: cleanLabel(record.label) } : {}),
   };
@@ -120,6 +147,26 @@ export async function loadSubscriptionSavingsOutcomes(): Promise<SubscriptionSav
 
 function outcomeKey(outcome: Pick<SubscriptionSavingsOutcome, "kind" | "renewalId">) {
   return `${outcome.kind}:${outcome.renewalId}`;
+}
+
+function annualizedRenewalCents(renewal: RenewalSavingsIdentityInput) {
+  const cycleCents = cleanCents(Math.round((Number(renewal.amount) || 0) * 100));
+  if (cycleCents <= 0) return 0;
+  const unit = normalizeRenewalIntervalUnit(String(renewal.intervalUnit || "months"));
+  const interval = Math.max(1, normalizeRenewalIntervalAmount(Number(renewal.interval) || 1, String(renewal.intervalUnit || "months")));
+  if (unit === "one-time") return cycleCents;
+  if (unit === "days") return Math.round((cycleCents * 365) / interval);
+  if (unit === "weeks") return Math.round((cycleCents * 52) / interval);
+  if (unit === "years") return Math.round(cycleCents / interval);
+  return Math.round((cycleCents * 12) / interval);
+}
+
+function isLegacyOutcomeCandidateForRenewal(outcome: SubscriptionSavingsOutcome, renewal: RenewalSavingsIdentityInput) {
+  if (outcome.kind !== "cancelled" || outcome.endedAt) return false;
+  const annualCents = annualizedRenewalCents(renewal);
+  if (annualCents <= 0 || ![outcome.beforeCents, outcome.afterCents].includes(annualCents)) return false;
+  const outcomeLabel = comparableLabel(outcome.label);
+  return !outcomeLabel || outcomeLabel === comparableLabel(renewal.name);
 }
 
 export async function recordSubscriptionSavingsOutcome(
@@ -169,9 +216,15 @@ export async function endSubscriptionSavingsOutcomeForRenewal(
   const endedAtValue = endedAt instanceof Date ? endedAt.getTime() : endedAt;
   const endedAtTs = cleanTimestamp(endedAtValue);
   const existing = await loadSubscriptionSavingsOutcomes();
+  const directMatches = existing.filter((entry) => doesSavingsOutcomeMatchRenewal(entry.renewalId, renewal));
+  const legacyMatches = directMatches.length === 0
+    ? existing.filter((entry) => isLegacyOutcomeCandidateForRenewal(entry, renewal))
+    : [];
+  const uniqueLegacyMatch = legacyMatches.length === 1 ? legacyMatches[0] : null;
   let changed = false;
   const next = existing.map((entry) => {
-    if (entry.endedAt || !doesSavingsOutcomeMatchRenewal(entry.renewalId, renewal)) return entry;
+    const matches = directMatches.includes(entry) || entry === uniqueLegacyMatch;
+    if (entry.endedAt || !matches) return entry;
     changed = true;
     return { ...entry, endedAt: endedAtTs };
   });

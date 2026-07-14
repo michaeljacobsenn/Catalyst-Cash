@@ -801,14 +801,14 @@ async function captureRewardsState(page, outputDir) {
   const searchBox = page.getByPlaceholder("Amazon, Uber, Starbucks");
   await searchBox.fill("Amazon");
   await searchBox.press("Enter");
-  await page.locator('[data-best-card-consolidated-result="true"]').waitFor({ state: "visible", timeout: 15000 });
+  await page.locator('[data-best-card-result-card-face="true"]').waitFor({ state: "visible", timeout: 15000 });
   await page.getByPlaceholder("Spend amount (optional)").fill("125");
   await page.waitForTimeout(350);
 
   const result = await captureSamples(page, outputDir, "best-card-result", { rootSelector: MAIN_PAGE_SELECTOR });
 
   await page.getByRole("button", { name: "Rewards", exact: true }).click();
-  await page.getByText("Bonuses and activated offers").waitFor({ state: "visible", timeout: 15000 });
+  await page.locator('[data-rewards-tracker-header="true"]').waitFor({ state: "visible", timeout: 15000 });
   const tracker = await captureSamples(page, outputDir, "rewards-tracker", { rootSelector: MAIN_PAGE_SELECTOR });
 
   const loyaltyPanel = page.locator('[data-loyalty-programs-panel="true"]');
@@ -818,7 +818,7 @@ async function captureRewardsState(page, outputDir) {
   const loyaltyListPath = path.join(outputDir, "loyalty-list.png");
   await loyaltyPanel.screenshot({ path: loyaltyListPath });
 
-  await page.getByRole("button", { name: "Add program", exact: true }).click();
+  await loyaltyPanel.getByRole("button", { name: "Add", exact: true }).click();
   await page.locator('[data-loyalty-program-form="true"]').waitFor({ state: "visible", timeout: 5000 });
   const loyaltyAddPath = path.join(outputDir, "loyalty-add-flow.png");
   await loyaltyPanel.screenshot({ path: loyaltyAddPath });

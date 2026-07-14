@@ -1,98 +1,40 @@
-import type { Card as PortfolioCard, CustomValuations, Renewal } from "../../types/index.js";
-import type { RewardOffer } from "../rewardOffers.js";
-import type { MerchantCategoryRule } from "../tabs/transactionFeed/merchantCategoryRules";
+import type { Renewal } from "../../types/index.js";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
+import { CONFIRMED_RECEIVED_LABEL, ISSUER_REPORTED_LABEL } from "../cardIncentiveRecommendationTypes.js";
+import { normalizeCardIncentives } from "../cardIncentives.js";
 import { toCents } from "../moneyMath.js";
-import { doesSavingsOutcomeMatchRenewal } from "../subscriptionSavingsOutcomes.js";
+import { getRealizedSubscriptionSavingsCents, resolveSavingsOutcomeRenewal } from "../subscriptionSavingsRealization.js";
 import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
 import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
 import { compactCurrency, formatEffectiveYield } from "./format";
 import { buildRenewalSavingsLineItems, evaluateRenewalTombstones } from "./renewalSavings";
+import type {
+  BuildValueProofInput,
+  ExplicitSavingsOutcome,
+  SignupBonusArchiveEntry,
+  ValueProofComponent,
+  ValueProofComponentSummary,
+  ValueProofLineItem,
+  ValueProofLineKind,
+  ValueProofPeriod,
+  ValueProofResult,
+  ValueProofTransactionDetail,
+} from "./types.js";
 
-export type ValueProofPeriod = "ytd" | "all_time";
-export type ValueProofComponent = "realized_rewards" | "missed_rewards" | "renewal_savings" | "signup_bonus" | "move_savings";
-export type ValueProofLineKind = "found" | "missed";
-
-export interface ExplicitSavingsOutcome {
-  kind: string;
-  beforeCents: number;
-  afterCents: number;
-  ts: number | string;
-  renewalId?: string | null;
-  endedAt?: number | string | null;
-  label?: string | null;
-}
-
-export interface SignupBonusArchiveEntry {
-  status?: string | null;
-  rewardValue?: number | string | null;
-  cardName?: string | null;
-  completedAt?: string | null;
-  archivedAt?: string | null;
-}
-
-export interface ValueProofTransactionDetail {
-  id: string; date?: string;
-  amountCents: number;
-  cardUsed: string;
-  bestCardName?: string | null;
-  actualRewardCents: number; optimalRewardCents?: number; missedCents?: number;
-  earningMath: string; deltaMath?: string;
-}
-
-export interface ValueProofLineItem {
-  id: string;
-  component: ValueProofComponent;
-  kind: ValueProofLineKind;
-  cents: number;
-  label: string;
-  detail: string;
-  source: string;
-  ts?: number;
-  estimated?: boolean;
-  merchantKey?: string;
-  merchantExclusionPattern?: string;
-  transactionCount?: number;
-  transactionDetails?: ValueProofTransactionDetail[];
-  remainderLines?: ValueProofLineItem[];
-  isRemainder?: boolean;
-}
-
-export interface ValueProofComponentSummary {
-  component: ValueProofComponent;
-  foundCents: number;
-  missedCents: number;
-  lines: ValueProofLineItem[];
-  uncountedLines?: ValueProofLineItem[];
-}
-
-export interface ValueProofResult {
-  period: ValueProofPeriod;
-  totalFoundCents: number;
-  totalMissedCents: number;
-  components: ValueProofComponentSummary[];
-  foundLines: ValueProofLineItem[];
-  missedLines: ValueProofLineItem[];
-  excludedDemo: boolean;
-}
-
-export interface BuildValueProofInput {
-  transactions?: TransactionRecord[] | null;
-  cards?: PortfolioCard[] | null;
-  customValuations?: CustomValuations | null;
-  activeOffers?: RewardOffer[] | null;
-  merchantCategoryRules?: MerchantCategoryRule[] | null;
-  signupBonusArchive?: SignupBonusArchiveEntry[] | null;
-  deletedRenewalKeys?: Iterable<string> | string[] | null;
-  deletedRenewalIntents?: Map<string, string> | Record<string, string> | null;
-  trackedRenewals?: Renewal[] | null;
-  explicitSavingsOutcomes?: ExplicitSavingsOutcome[] | null;
-  period?: ValueProofPeriod;
-  referenceDate?: Date | string | number;
-  excludeDemo?: boolean;
-}
+export type {
+  BuildValueProofInput,
+  ExplicitSavingsOutcome,
+  SignupBonusArchiveEntry,
+  ValueProofComponent,
+  ValueProofComponentSummary,
+  ValueProofLineItem,
+  ValueProofLineKind,
+  ValueProofPeriod,
+  ValueProofResult,
+  ValueProofTransactionDetail,
+} from "./types.js";
 
 const COMPONENT_ORDER: ValueProofComponent[] = [
   "realized_rewards",
@@ -102,8 +44,6 @@ const COMPONENT_ORDER: ValueProofComponent[] = [
   "missed_rewards",
 ];
 const MERCHANT_REWARD_BREAKDOWN_LIMIT = 4;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const AVERAGE_MONTH_DAYS = 365.2425 / 12;
 
 function cleanCents(value: number) {
   if (!Number.isFinite(value)) return 0;
@@ -320,39 +260,8 @@ function isActiveTrackedRenewal(renewal: Renewal | null | undefined) {
   );
 }
 
-function findTrackedRenewalForOutcome(renewals: Renewal[], renewalId: unknown) {
-  return renewals.find((renewal) => doesSavingsOutcomeMatchRenewal(renewalId, renewal)) || null;
-}
-
 function outcomeLabel(outcome: ExplicitSavingsOutcome, renewal?: Renewal | null) {
   return sourceLabel(outcome.label || renewal?.name, "Cancelled subscription");
-}
-
-function accruedOutcomeCents({
-  annualDeltaCents,
-  ts,
-  endedAt,
-  period,
-  referenceDate,
-}: {
-  annualDeltaCents: number;
-  ts: number | null;
-  endedAt: number | null;
-  period: ValueProofPeriod;
-  referenceDate: Date;
-}) {
-  if (!ts || annualDeltaCents <= 0) return 0;
-  const referenceMs = referenceDate.getTime();
-  const periodStart = period === "ytd" ? getYearStartMs(referenceDate) : ts;
-  const windowStart = Math.max(ts, periodStart);
-  const windowEnd = Math.min(referenceMs, endedAt || referenceMs);
-  if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd) || windowEnd <= windowStart) return 0;
-
-  const elapsedDays = Math.floor((windowEnd - windowStart) / DAY_MS);
-  const accruedCycles = Math.floor(elapsedDays / AVERAGE_MONTH_DAYS);
-  if (accruedCycles <= 0) return 0;
-  const cycleCents = Math.max(1, Math.round(annualDeltaCents / 12));
-  return cleanCents(Math.min(annualDeltaCents, cycleCents * accruedCycles));
 }
 
 export function getEmptyValueProof(period: ValueProofPeriod = "ytd", excludedDemo = false): ValueProofResult {
@@ -470,6 +379,23 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     });
   }
 
+  for (const incentive of normalizeCardIncentives(input.cardIncentives)) {
+    if (incentive.status !== "received" || !incentive.confirmedPayout || incentive.archivedAt) continue;
+    const cents = cleanCents(toCents(incentive.confirmedPayout.valueUsd));
+    const ts = parseDateMs(incentive.confirmedPayout.postedAt);
+    if (cents <= 0 || !isInPeriod(ts, period, referenceDate)) continue;
+    addLine(componentMap, {
+      id: `card-incentive:${incentive.id}:${incentive.confirmedPayout.postedAt}`,
+      component: "signup_bonus",
+      kind: "found",
+      cents,
+      label: `${CONFIRMED_RECEIVED_LABEL} · ${incentive.cardName}`,
+      detail: `${ISSUER_REPORTED_LABEL} payout confirmed by the user on ${incentive.confirmedPayout.postedAt}. Projected value is excluded.`,
+      source: "Issuer-reported · user confirmed",
+      ...(ts ? { ts } : {}),
+    });
+  }
+
   // Tombstones are re-evaluated against these rules every time they load, so
   // legacy false positives demote to the uncounted "removed items" state
   // instead of staying inside the realized total.
@@ -496,8 +422,8 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     if (annualDeltaCents <= 0) continue;
     const ts = parseDateMs(outcome.ts);
     const endedAt = parseDateMs(outcome.endedAt);
-    const trackedRenewal = findTrackedRenewalForOutcome(trackedRenewals, outcome.renewalId);
-    if (!endedAt && isActiveTrackedRenewal(trackedRenewal)) {
+    const trackedRenewal = resolveSavingsOutcomeRenewal(outcome, trackedRenewals);
+    if (!endedAt && outcome.kind === "cancelled" && isActiveTrackedRenewal(trackedRenewal)) {
       addUncountedLine(componentMap, {
         id: `outcome:uncounted:${outcome.renewalId || outcome.kind}:${ts || annualDeltaCents}`,
         component: "renewal_savings",
@@ -510,7 +436,11 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       });
       continue;
     }
-    const cents = accruedOutcomeCents({ annualDeltaCents, ts, endedAt, period, referenceDate });
+    const cents = getRealizedSubscriptionSavingsCents(outcome, {
+      renewal: trackedRenewal,
+      referenceDate,
+      ...(period === "ytd" ? { periodStart: getYearStartMs(referenceDate) } : {}),
+    });
     if (cents <= 0) continue;
     addLine(componentMap, {
       id: `outcome:${outcome.renewalId || outcome.kind}:${ts || cents}`,
@@ -518,7 +448,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       kind: "found",
       cents,
       label: outcomeLabel(outcome, trackedRenewal),
-      detail: `${compactCurrency(cents)} accrued from confirmed savings`,
+      detail: `${compactCurrency(cents)} realized after scheduled renewals passed`,
       source: "Savings outcome provider",
       ...(ts ? { ts } : {}),
     });

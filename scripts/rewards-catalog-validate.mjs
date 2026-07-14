@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { validateOtaDataSections } from "../shared/otaDataSections.js";
+import { validatePublicCardIncentiveDefinition } from "../src/modules/publicCardIncentiveCatalog.js";
+
 const ROOT = process.cwd();
 const CATALOG_PATHS = [
   path.join(ROOT, "public/data/catalog.json"),
@@ -294,6 +297,21 @@ function validateLoyaltyPrograms(programs, filePath, errors) {
   });
 }
 
+function validatePublicCardIncentives(incentives, filePath, errors) {
+  if (incentives == null) return;
+  assert(Array.isArray(incentives), `${filePath} PUBLIC_CARD_INCENTIVES must be an array`, errors);
+  if (!Array.isArray(incentives)) return;
+
+  const seenIds = new Set();
+  incentives.forEach((incentive, index) => {
+    const field = `${filePath} PUBLIC_CARD_INCENTIVES[${index}]`;
+    assert(validatePublicCardIncentiveDefinition(incentive), `${field} is invalid`, errors);
+    const id = String(incentive?.id || "").toLowerCase();
+    assert(!seenIds.has(id), `${field}.id is duplicated`, errors);
+    seenIds.add(id);
+  });
+}
+
 function validateCatalog(filePath) {
   const errors = [];
   const raw = fs.readFileSync(filePath, "utf8");
@@ -309,6 +327,11 @@ function validateCatalog(filePath) {
   validatePublicOffers(payload.PUBLIC_OFFERS, filePath, errors);
   validatePublicWelcomeBonuses(payload.PUBLIC_WELCOME_BONUSES, filePath, errors);
   validateLoyaltyPrograms(payload.LOYALTY_PROGRAMS, filePath, errors);
+  validatePublicCardIncentives(payload.PUBLIC_CARD_INCENTIVES, filePath, errors);
+  const otaDataSections = validateOtaDataSections(payload);
+  for (const error of otaDataSections.errors) {
+    errors.push(`${filePath} ${error}`);
+  }
 
   if (catalog && typeof catalog === "object") {
     for (const [cardName, rules] of Object.entries(catalog)) {

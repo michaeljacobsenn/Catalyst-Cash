@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { TrackedCardIncentive } from "../cardIncentives.js";
 import type { Card } from "../../types/index.js";
 import { T } from "../constants.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
@@ -255,6 +256,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
   const [lastPosition, setLastPosition] = useState<NearbyPosition | null>(null);
   const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
   const [signupBonusProgress, setSignupBonusProgress] = useState<SignupBonusProgress[]>([]);
+  const [cardIncentives, setCardIncentives] = useState<TrackedCardIncentive[]>([]);
   const nearbyRequestIdRef = useRef(0);
   const nearbyTimeoutRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
 
@@ -268,6 +270,7 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
       customValuations,
       activeOffers,
       signupBonusProgress,
+      cardIncentives,
     });
   };
 
@@ -297,10 +300,12 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
       if (isCancelled) return;
       setActiveOffers(context.activeOffers);
       setSignupBonusProgress(context.signupBonusProgress);
+      setCardIncentives(context.cardIncentives);
     }).catch(() => {
       if (isCancelled) return;
       setActiveOffers([]);
       setSignupBonusProgress([]);
+      setCardIncentives([]);
     });
     return () => {
       isCancelled = true;
@@ -994,6 +999,11 @@ export default function GeoSuggestWidget({ onMerchantSelect, prominent = false }
               {selectedChoice.intelligence?.reason || `Best return nearby for ${formatCategoryLabel(category)} at ${formatRewardLabel(bestCard)}.`}
               {selectedChoice.intelligence?.edgeLabel ? ` ${selectedChoice.intelligence.edgeLabel}.` : ""}
             </div>
+            {selectedChoice.intelligence?.incentiveCaveat ? (
+              <div style={{ fontSize: 10.5, color: T.accent.purple, lineHeight: 1.4, marginTop: 6 }}>
+                {selectedChoice.intelligence.incentiveCaveat}
+              </div>
+            ) : null}
             {selectedChoice.intelligence?.confidenceReasons?.length ? (
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                 {selectedChoice.intelligence.confidenceReasons.slice(0, 3).map((reason) => (

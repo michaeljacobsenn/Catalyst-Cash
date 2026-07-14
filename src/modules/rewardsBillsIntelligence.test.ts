@@ -175,7 +175,7 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.action).toBe("move");
     expect(recommendation.bestCard?.id).toBe("offer-card");
     expect(recommendation.activeOfferLabel).toContain("$10.00");
-    expect(recommendation.valueEstimate).toBeGreaterThan(8);
+    expect(recommendation.valueEstimate).toBe(8.5);
   });
 
   it("routes Amazon Prime Student to a Prime Visa rather than a generic catch-all card", () => {
@@ -355,6 +355,70 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.action).toBe("move");
     expect(recommendation.bestCard?.id).toBe("new-card");
     expect(recommendation.signupBonusLabel).toContain("$100 remaining");
-    expect(recommendation.valueEstimate).toBeGreaterThan(19);
+    expect(recommendation.valueEstimate).toBe(19.25);
+  });
+
+  it("keeps nearby and bill match projections separate from earned-now value", () => {
+    const referenceDate = new Date("2026-07-20T12:00:00.000Z");
+    const cardIncentives = [{
+      id: "tracked-discover",
+      definitionId: "incentive:discover-it-cash-back-cashback-match",
+      kind: "earnings_match",
+      cardId: "discover",
+      cardName: "Discover it Cash Back",
+      issuer: "Discover",
+      status: "tracking",
+      createdAt: "2026-07-13T20:00:00.000Z",
+      updatedAt: "2026-07-13T20:00:00.000Z",
+      accountOpenedAt: "2026-07-01",
+      matchEndsAt: "2027-07-01",
+      eligibilityConfirmedAt: "2026-07-13T20:00:00.000Z",
+    }];
+    const cards = [
+      { id: "flat", institution: "Capital One", name: "Capital One Quicksilver Cash Rewards Credit Card" },
+      { id: "discover", institution: "Discover", name: "Discover it Cash Back" },
+    ];
+
+    const nearby = buildNearbyRewardIntelligence({
+      candidate: {
+        id: "shop",
+        name: "Local Shop",
+        category: "shopping",
+        color: null,
+        distanceMeters: 100,
+        confidence: "medium",
+        source: "inferred",
+        descriptor: "Shop",
+        areaLabel: "Nearby",
+      },
+      cards,
+      cardIncentives,
+      spendAmount: 100,
+      referenceDate,
+    });
+    expect(nearby.bestCard?.id).toBe("discover");
+    expect(nearby.bestCard?.effectiveYield).toBe(1);
+    expect(nearby.bestCard?.guidanceYield).toBe(2);
+    expect(nearby.incentiveLabel).toBe("Earned now: 1.0% · Projected first-year match: +1.0%");
+    expect(nearby.incentiveCaveat).toContain("not realized until Confirmed received");
+
+    const bill = buildBillRewardRecommendation({
+      bill: {
+        name: "Local Shop membership",
+        amount: 100,
+        category: "shopping",
+        chargedToId: "flat",
+      },
+      cards,
+      cardIncentives,
+      referenceDate,
+    });
+    expect(bill.action).toBe("move");
+    expect(bill.bestCard?.id).toBe("discover");
+    expect(bill.valueEstimate).toBe(0);
+    expect(bill.projectedValueEstimate).toBe(0.5);
+    expect(bill.incentiveLabel).toContain("Earned now: $1.00");
+    expect(bill.incentiveLabel).toContain("Projected first-year match: +$1.00");
+    expect(bill.detail).toContain("Issuer-reported later; not realized until Confirmed received");
   });
 });

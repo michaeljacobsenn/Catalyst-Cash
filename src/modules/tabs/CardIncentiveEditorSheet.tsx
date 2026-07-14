@@ -1,0 +1,206 @@
+import type { Dispatch, SetStateAction } from "react";
+
+import type { TaskChainTimeline } from "../cardIncentiveTaskChain.js";
+import { T } from "../constants.js";
+import DatePickerField from "../DatePickerField.js";
+import {
+  ManualAffixField,
+  ManualEntrySection,
+  ManualField,
+  ManualFieldGrid,
+  manualEntryInputStyle,
+  manualEntryMonoInputStyle,
+  manualEntryPrimaryActionStyle,
+  manualEntrySecondaryActionStyle,
+} from "../portfolio/manualEntry.js";
+import RewardsEntrySheet from "./RewardsEntrySheet.js";
+import {
+  dateLabel,
+  type CardIncentiveForm,
+  type EditorState,
+} from "./cardIncentivesPanelModel.js";
+
+interface CardIncentiveEditorSheetProps {
+  editor: EditorState;
+  form: CardIncentiveForm;
+  editorTimeline: TaskChainTimeline | null;
+  setForm: Dispatch<SetStateAction<CardIncentiveForm>>;
+  closeEditor: () => void;
+  confirmPosting: () => Promise<void>;
+  completeTask: () => Promise<void>;
+  saveTracking: () => Promise<void>;
+}
+
+export default function CardIncentiveEditorSheet({
+  editor,
+  form,
+  editorTimeline,
+  setForm,
+  closeEditor,
+  confirmPosting,
+  completeTask,
+  saveTracking,
+}: CardIncentiveEditorSheetProps) {
+  return (
+        <RewardsEntrySheet
+          open
+          onClose={closeEditor}
+          eyebrow="Card incentive"
+          title={
+            editor.mode === "confirm"
+              ? "Confirm issuer posting"
+              : editor.mode === "complete_task"
+                ? editor.taskId === editorTimeline?.enrollmentTaskId
+                  ? "Record auto-pay enrollment"
+                  : "Confirm 90-day enrollment"
+                : editor.mode === "edit"
+                  ? "Edit incentive tracker"
+                  : "Track card incentive"
+          }
+          description={
+            editor.mode === "confirm"
+              ? "Realized value is recorded only from the amount you confirm in the issuer account."
+              : editor.mode === "complete_task"
+                ? "Use the actual date from your account activity. Checklist completion never counts as realized value."
+                : "Use the exact dates shown by the issuer. Estimates never count as realized value."
+          }
+          accent={T.status.purple}
+        >
+          {editor.mode === "confirm" ? (
+            <>
+              <ManualEntrySection
+                label="Issuer-confirmed payout"
+                description="Copy the final posted amount and posting date from your card account."
+                accent={T.status.green}
+                variant="plain"
+              >
+                <ManualFieldGrid minWidth={140}>
+                  <ManualField label="Posted amount" hint="Required">
+                    <ManualAffixField prefix="$">
+                      <input
+                        aria-label="Posted incentive amount"
+                        inputMode="decimal"
+                        value={form.postedAmount}
+                        onChange={(event) => setForm((value) => ({ ...value, postedAmount: event.target.value }))}
+                        style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }}
+                      />
+                    </ManualAffixField>
+                  </ManualField>
+                  <ManualField label="Posted date" hint="Required">
+                    <DatePickerField
+                      value={form.postedAt}
+                      onChange={(postedAt) => setForm((value) => ({ ...value, postedAt }))}
+                      ariaLabel="Incentive posted date"
+                      title="Select incentive posted date"
+                      style={manualEntryInputStyle}
+                    />
+                  </ManualField>
+                </ManualFieldGrid>
+              </ManualEntrySection>
+              <button type="button" onClick={() => void confirmPosting()} style={manualEntryPrimaryActionStyle(T.status.green)}>
+                Confirm posted payout
+              </button>
+            </>
+          ) : editor.mode === "complete_task" ? (
+            <>
+              <ManualEntrySection
+                label={
+                  editor.taskId === editorTimeline?.enrollmentTaskId
+                    ? "Auto-pay enrollment"
+                    : "90-day enrollment"
+                }
+                description={
+                  editor.taskId === editorTimeline?.enrollmentTaskId
+                    ? `Must be completed by ${dateLabel(editorTimeline?.enrollmentDeadlineAt)}.`
+                    : `Confirm only after ${dateLabel(editorTimeline?.holdEndsAt)}.`
+                }
+                accent={T.status.purple}
+                variant="plain"
+              >
+                <ManualField label="Completed date" hint="Required">
+                  <DatePickerField
+                    value={form.taskCompletedAt}
+                    onChange={(taskCompletedAt) => setForm((value) => ({ ...value, taskCompletedAt }))}
+                    ariaLabel="Incentive task completed date"
+                    title="Select checklist completion date"
+                    style={manualEntryInputStyle}
+                  />
+                </ManualField>
+              </ManualEntrySection>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(86px, 0.4fr) minmax(0, 1fr)", gap: 8 }}>
+                <button type="button" onClick={closeEditor} style={manualEntrySecondaryActionStyle}>
+                  Cancel
+                </button>
+                <button type="button" onClick={() => void completeTask()} style={manualEntryPrimaryActionStyle(T.status.purple)}>
+                  Save checklist progress
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <ManualEntrySection
+                label="Eligibility and deadline"
+                description={
+                  editor.definition.kind === "task_chain"
+                    ? "The enrollment deadline is three calendar months from account opening; the 90-day hold starts on the actual enrollment date."
+                    : "Discover sets the exact account-specific match end. Do not infer it from the calendar alone."
+                }
+                accent={T.status.purple}
+                variant="plain"
+              >
+                <ManualFieldGrid minWidth={140}>
+                  <ManualField label="Account opened" hint="Required">
+                    <DatePickerField
+                      value={form.accountOpenedAt}
+                      onChange={(accountOpenedAt) => setForm((value) => ({ ...value, accountOpenedAt }))}
+                      ariaLabel="Incentive account opened date"
+                      title="Select account opened date"
+                      style={manualEntryInputStyle}
+                    />
+                  </ManualField>
+                  {editor.definition.kind === "earnings_match" ? (
+                    <ManualField label="Issuer match ends" hint="Required">
+                      <DatePickerField
+                        value={form.matchEndsAt}
+                        onChange={(matchEndsAt) => setForm((value) => ({ ...value, matchEndsAt }))}
+                        ariaLabel="Issuer match end date"
+                        title="Select issuer match end date"
+                        style={manualEntryInputStyle}
+                      />
+                    </ManualField>
+                  ) : null}
+                </ManualFieldGrid>
+                {editor.definition.kind === "task_chain" && editorTimeline ? (
+                  <div style={{ marginTop: 8, color: T.text.secondary, fontSize: 10.5 }}>
+                    Auto-pay enrollment deadline: <strong>{dateLabel(editorTimeline.enrollmentDeadlineAt)}</strong>
+                  </div>
+                ) : null}
+              </ManualEntrySection>
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: T.text.secondary, fontSize: 11, lineHeight: 1.4 }}>
+                <input
+                  type="checkbox"
+                  checked={form.eligibilityConfirmed}
+                  onChange={(event) => setForm((value) => ({ ...value, eligibilityConfirmed: event.target.checked }))}
+                  aria-label="Confirm new cardmember incentive eligibility"
+                  style={{ marginTop: 2, width: 16, height: 16, flex: "0 0 auto" }}
+                />
+                {editor.definition.kind === "task_chain"
+                  ? "I confirmed this account is eligible for the issuer’s automatic-payments statement credit."
+                  : "I confirmed this account received the issuer’s new-cardmember match offer."}
+              </label>
+              <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.4 }}>
+                Source: <a href={editor.definition.source} target="_blank" rel="noreferrer" style={{ color: T.accent.primary }}>issuer terms</a>. {editor.definition.notes}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(86px, 0.4fr) minmax(0, 1fr)", gap: 8 }}>
+                <button type="button" onClick={closeEditor} style={manualEntrySecondaryActionStyle}>
+                  Cancel
+                </button>
+                <button type="button" onClick={() => void saveTracking()} style={manualEntryPrimaryActionStyle(T.status.purple)}>
+                  {editor.mode === "edit" ? "Save changes" : "Start tracking"}
+                </button>
+              </div>
+            </>
+          )}
+        </RewardsEntrySheet>
+  );
+}

@@ -151,7 +151,7 @@ export function getRenewalRecommendationReasoning(
 ) {
   if (!recommendation?.bestCard) return "";
   if (recommendation.action === "keep") return "";
-  if (recommendation.action === "move" && Number(recommendation.valueEstimate || 0) <= 0) return "";
+  if (recommendation.action === "move" && Number(recommendation.valueEstimate || 0) <= 0 && Number(recommendation.projectedValueEstimate || 0) <= 0) return "";
   return recommendation.detail || "";
 }
 

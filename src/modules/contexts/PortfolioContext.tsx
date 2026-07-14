@@ -28,7 +28,6 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
   import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
-  import { filterDeletedRenewals,getDeletedRenewalKeys } from "../renewalTombstones.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
     FULL_PROFILE_QA_ACTIVE_KEY,
@@ -74,6 +73,12 @@ export interface PortfolioContextValue {
 const PortfolioContext = createContext<PortfolioContextValue | null>(null);
 
   export { PortfolioContext };
+
+async function pruneStoredCardIncentives(cards: Card[]) {
+  const { pruneStoredCardIncentiveReferencesForActiveCards } =
+    await import("../cardIncentiveCleanup.js");
+  return pruneStoredCardIncentiveReferencesForActiveCards(db, cards);
+}
 
 function mergeUniqueById<T extends { id?: string | null }>(existing: T[] = [], incoming: T[] = []) {
   if (!incoming.length) return existing;
@@ -212,6 +217,11 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       const next = typeof nextValue === "function" ? (nextValue as (value: Card[]) => Card[])(previous) : nextValue;
       cardsRef.current = next;
       persistPortfolioSlice("card-portfolio", next);
+      void pruneStoredCardIncentives(next).catch((error) => {
+        void log.warn("portfolio", "Card incentive cleanup failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       return next;
     });
   }, [persistPortfolioSlice]);
@@ -301,9 +311,21 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         { catalog?: IssuerCardCatalog; updatedAt?: number | null },
       ];
 
+      await Promise.all([
+        rn === null ? db.set("renewals", []) : Promise.resolve(),
+        cp === null ? db.set("card-portfolio", []) : Promise.resolve(),
+        ba === null ? db.set("bank-accounts", []) : Promise.resolve(),
+      ]);
+
       if (loadedBadges) setBadges((previous) => keepIdentityIfEqual(previous, loadedBadges));
 
-      const deletedRenewalKeys = await getDeletedRenewalKeys();
+      const [deletedRenewalTombstones, tombstoneReconciliation] = await Promise.all([
+        import("../renewalTombstones.js").then(async (mod) => ({
+          keys: await mod.getDeletedRenewalKeys(),
+          intents: await mod.getDeletedRenewalIntents(),
+        })),
+        import("../renewalTombstoneReconciliation.js"),
+      ]);
       const seedVersion = renewalsSeedVersion || null;
       let activeRenewals: Renewal[] | null = rn ?? null;
 
@@ -317,11 +339,19 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
 
       let renewalsChanged = false;
-      const renewalCountBeforeTombstones = activeRenewals.length;
-      activeRenewals = filterDeletedRenewals(activeRenewals, deletedRenewalKeys);
-      if (activeRenewals.length !== renewalCountBeforeTombstones) renewalsChanged = true;
+      const renewalsBeforeTombstones: Renewal[] = activeRenewals || [];
+      const reconciledRenewals: Renewal[] = tombstoneReconciliation.reconcilePortfolioRenewalsWithTombstones(
+        renewalsBeforeTombstones,
+        deletedRenewalTombstones.keys,
+        deletedRenewalTombstones.intents,
+        new Date().toISOString().slice(0, 10)
+      );
+      if (
+        reconciledRenewals.length !== renewalsBeforeTombstones.length ||
+        reconciledRenewals.some((renewal, index) => renewal !== renewalsBeforeTombstones[index])
+      ) renewalsChanged = true;
 
-      activeRenewals = activeRenewals.map((renewal: Renewal) => {
+      activeRenewals = reconciledRenewals.map((renewal: Renewal) => {
         const rollover = rolloverRenewalForToday(renewal, new Date().toISOString().slice(0, 10));
         if (rollover.changed) renewalsChanged = true;
         return rollover.renewal;
@@ -535,6 +565,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         }
       }
       await pruneStoredSignupBonusReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
+      await pruneStoredCardIncentives(activeCards).catch(() => ({ changed: false }));
       activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
       activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
       activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);

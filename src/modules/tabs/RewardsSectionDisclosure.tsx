@@ -3,7 +3,7 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from "react
 import { T } from "../constants.js";
 import { ChevronDown } from "../icons";
 
-export type RewardsSectionId = "welcome-bonuses" | "activated-offers" | "loyalty-balances";
+export type RewardsSectionId = "welcome-bonuses" | "card-incentives" | "activated-offers" | "loyalty-balances";
 
 const STORAGE_PREFIX = "rewards-section-expanded:";
 

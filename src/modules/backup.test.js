@@ -244,6 +244,30 @@ describe("backup utilities", () => {
     expect(dbStore.get("financial-config")).toEqual(expect.objectContaining({ preferredName: "Taylor", issuerBoosts }));
   });
 
+  it("round-trips separately persisted card incentives through backup restore", async () => {
+    const incentives = [
+      {
+        id: "tracked-discover-match",
+        definitionId: "incentive:discover-match",
+        kind: "earnings_match",
+        cardId: "card-discover",
+        cardName: "Discover it Cash Back",
+        issuer: "Discover",
+        status: "tracking",
+        createdAt: "2026-07-13T20:00:00.000Z",
+        updatedAt: "2026-07-13T20:00:00.000Z",
+      },
+    ];
+    dbStore.set("cw-card-incentives", incentives);
+
+    const backup = await buildBackupPayload({ exportedAt: "2026-07-13T20:00:00.000Z" });
+    expect(backup.data["cw-card-incentives"]).toEqual(incentives);
+
+    dbStore.clear();
+    await restoreBackupPayload(backup);
+    expect(dbStore.get("cw-card-incentives")).toEqual(incentives);
+  });
+
   describe("isSupportedBackupFile", () => {
     it("accepts encrypted and json backup files", () => {
       expect(isSupportedBackupFile({ name: "backup.enc", type: "application/octet-stream" })).toBe(true);

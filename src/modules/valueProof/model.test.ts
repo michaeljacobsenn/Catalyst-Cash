@@ -317,6 +317,79 @@ describe("value proof model", () => {
     expect(result.components.find((component) => component.component === "signup_bonus")?.foundCents).toBe(25000);
   });
 
+  it("counts only user-confirmed issuer payouts and never projected incentive value", () => {
+    const projected = {
+      id: "tracked-discover",
+      definitionId: "incentive:discover-match",
+      kind: "earnings_match",
+      cardId: "discover",
+      cardName: "Discover it Cash Back",
+      issuer: "Discover",
+      status: "tracking",
+      createdAt: "2026-07-13T20:00:00.000Z",
+      updatedAt: "2026-07-13T20:00:00.000Z",
+      accountOpenedAt: "2026-07-01",
+      matchEndsAt: "2027-07-01",
+      eligibilityConfirmedAt: "2026-07-13T20:00:00.000Z",
+      projection: {
+        estimatedValueUsd: 999,
+        calculatedAt: "2026-07-13T20:00:00.000Z",
+        label: "estimate",
+      },
+      realizedValueUsd: 999,
+    };
+    const projectedOnly = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-20",
+      cardIncentives: [
+        projected,
+        {
+          ...projected,
+          id: "tracked-rise",
+          definitionId: "incentive:rise",
+          kind: "task_chain",
+          cardId: "rise",
+          cardName: "Chase Freedom Rise",
+          issuer: "Chase",
+          status: "holding",
+          projection: {
+            estimatedValueUsd: 25,
+            calculatedAt: "2026-07-13T20:00:00.000Z",
+            label: "estimate",
+          },
+        },
+      ],
+    });
+
+    expect(projectedOnly.totalFoundCents).toBe(0);
+    expect(projectedOnly.foundLines).toEqual([]);
+
+    const confirmed = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-20",
+      cardIncentives: [{
+        ...projected,
+        status: "received",
+        confirmedPayout: {
+          valueUsd: 12.34,
+          postedAt: "2026-07-18",
+          confirmedAt: "2026-07-19T12:00:00.000Z",
+          confirmationSource: "user",
+        },
+      }],
+    });
+
+    expect(confirmed.totalFoundCents).toBe(1234);
+    expect(confirmed.foundLines).toEqual([
+      expect.objectContaining({
+        cents: 1234,
+        label: "Confirmed received · Discover it Cash Back",
+        detail: expect.stringContaining("Projected value is excluded"),
+        source: "Issuer-reported · user confirmed",
+      }),
+    ]);
+  });
+
   it("counts evidence-backed renewal tombstones once, one cycle, all-time only", () => {
     const huluCharges = [
       txn({ id: "hulu-1", date: "2026-02-14", amount: 18.99, merchantName: "Hulu" }),
@@ -394,6 +467,7 @@ describe("value proof model", () => {
       amount: 45,
       interval: 1,
       intervalUnit: "months",
+      nextDue: "2026-05-15",
       status: "cancelled" as const,
     };
     const withoutOutcome = buildValueProof({
@@ -407,7 +481,7 @@ describe("value proof model", () => {
       referenceDate: "2026-06-11",
       deletedRenewalKeys: ["merchant:gym membership|amount:4500", "id:ren-gym"],
       trackedRenewals: [cancelledGym],
-      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym", label: "Gym Membership" }],
+      explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, cycleSavingsCents: 4500, nextDue: "2026-05-15", interval: 1, intervalUnit: "months", ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym", label: "Gym Membership" }],
     });
 
     expect(withoutOutcome.totalFoundCents).toBe(4500);
@@ -417,7 +491,7 @@ describe("value proof model", () => {
     ]);
     expect(withOutcome.foundLines[0]).toMatchObject({
       label: "Gym Membership",
-      detail: "$45 accrued from confirmed savings",
+      detail: "$45 realized after scheduled renewals passed",
     });
   });
 
@@ -426,7 +500,7 @@ describe("value proof model", () => {
       period: "ytd",
       referenceDate: "2026-04-15",
       explicitSavingsOutcomes: [
-        { kind: "renewal", beforeCents: 12000, afterCents: 0, ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan" },
+        { kind: "renewal", beforeCents: 12000, afterCents: 0, cycleSavingsCents: 1000, nextDue: "2026-01-15", interval: 1, intervalUnit: "months", ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan" },
         { kind: "renewal", beforeCents: 1000, afterCents: 1000, ts: "2026-04-02T00:00:00Z", renewalId: "ren-2" },
         { kind: "renewal", beforeCents: 500, afterCents: 1000, ts: "2026-04-03T00:00:00Z", renewalId: "ren-3" },
       ],
@@ -435,7 +509,7 @@ describe("value proof model", () => {
     expect(result.totalFoundCents).toBe(3000);
     expect(result.foundLines[0]).toMatchObject({
       label: "Plan",
-      detail: "$30 accrued from confirmed savings",
+      detail: "$30 realized after scheduled renewals passed",
     });
   });
 

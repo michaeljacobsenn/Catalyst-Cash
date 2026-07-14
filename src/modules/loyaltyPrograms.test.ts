@@ -7,6 +7,7 @@ import {
   normalizeLoyaltyPrograms,
   summarizeLoyaltyPrograms,
 } from "./loyaltyPrograms.js";
+import { VALUATIONS, VALUATIONS_METADATA } from "./rewardsCatalog.js";
 
 describe("loyalty programs", () => {
   it("normalizes local records and strips invalid expiration fields", () => {
@@ -69,6 +70,57 @@ describe("loyalty programs", () => {
       },
     });
     expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(154.5);
+  });
+
+  it("migrates saved Alaska Mileage Plan identities to Atmos without dropping balances or currency", () => {
+    const programs = normalizeLoyaltyPrograms([
+      {
+        id: "saved-alaska",
+        catalogId: "alaska-mileage-plan",
+        name: "Alaska Airlines Mileage Plan",
+        type: "airline",
+        balance: 42000,
+        rewardCurrency: "ALASKA_MILES",
+      },
+      {
+        id: "saved-alaska-currency",
+        name: "My Alaska account",
+        type: "airline",
+        balance: 1500,
+        rewardCurrency: "ALASKA_MILES",
+      },
+    ]);
+
+    expect(programs[0]).toMatchObject({
+      id: "saved-alaska",
+      catalogId: "atmos-rewards",
+      name: "Atmos Rewards",
+      balance: 42000,
+      rewardCurrency: "ALASKA_MILES",
+    });
+    expect(programs[1]).toMatchObject({
+      id: "saved-alaska-currency",
+      catalogId: "atmos-rewards",
+      name: "My Alaska account",
+      balance: 1500,
+      rewardCurrency: "ALASKA_MILES",
+    });
+  });
+
+  it("uses conservative Choice and Amtrak valuation defaults with reviewed source notes", () => {
+    expect(VALUATIONS.CHOICE_POINTS).toBe(0.5);
+    expect(VALUATIONS.AMTRAK_POINTS).toBe(1);
+    expect(VALUATIONS_METADATA.CHOICE_POINTS).toMatchObject({ reviewedAt: "2026-07-13" });
+    expect(VALUATIONS_METADATA.CHOICE_POINTS.source).toContain("choicehotels.com/choice-privileges/redeem-points");
+    expect(VALUATIONS_METADATA.AMTRAK_POINTS).toMatchObject({ reviewedAt: "2026-07-13" });
+    expect(VALUATIONS_METADATA.AMTRAK_POINTS.source).toContain("amtrak.com/guestrewards/ways-to-redeem");
+
+    const [choice, amtrak] = normalizeLoyaltyPrograms([
+      { name: "Choice Privileges", catalogId: "choice-privileges", rewardCurrency: "CHOICE_POINTS", balance: 10000 },
+      { name: "Amtrak Guest Rewards", catalogId: "amtrak-guest-rewards", rewardCurrency: "AMTRAK_POINTS", balance: 2500 },
+    ]);
+    expect(choice && getLoyaltyProgramEstimatedValue(choice).value).toBe(50);
+    expect(amtrak && getLoyaltyProgramEstimatedValue(amtrak).value).toBe(25);
   });
 
   it("computes inactivity risk dates deterministically across month ends", () => {

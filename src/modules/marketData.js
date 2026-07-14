@@ -1,7 +1,7 @@
 import { getBackendUrl } from "./backendUrl.js";
 import { log } from "./logger.js";
 import { getMarketRefreshTTL } from "./subscription.js";
-import { db } from "./utils.js";
+import { db } from "./utils/platform.js";
 
 const CACHE_KEY = "market-data-cache";
 const CACHE_TS_KEY = "market-data-ts";

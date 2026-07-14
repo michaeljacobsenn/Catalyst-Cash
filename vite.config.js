@@ -25,6 +25,7 @@ export default defineConfig({
     outDir: "dist",
     rollupOptions: {
       output: {
+        hoistTransitiveImports: false,
         manualChunks(id) {
           // React core
           if (id.includes("node_modules/react-dom") || id.includes("node_modules/react/")) {
@@ -83,6 +84,19 @@ export default defineConfig({
           // Decision rules engine — only needed at audit time
           if (id.includes("/modules/decisionRules.js")) {
             return "decision-rules";
+          }
+          // Keep the bundled merchant fallback separate from the matching engine so
+          // data growth cannot silently consume the engine's bundle budget.
+          if (
+            id.includes("/catalog/sections/merchant-identity-rules.json") ||
+            id.includes("/shared/merchantIdentityRules.js")
+          ) {
+            return "mi-data";
+          }
+          // Shared merchant normalization is reused across rewards, bills, and
+          // transaction views; keep it independent of any one feature catalog.
+          if (id.includes("/shared/merchantIdentity.js")) {
+            return "merchant-identity";
           }
           // Rewards catalog — large static data, cold until card wizard
           if (id.includes("/modules/rewardsCatalog.js")) {

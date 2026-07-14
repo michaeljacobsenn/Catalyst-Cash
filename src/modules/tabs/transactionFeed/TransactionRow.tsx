@@ -1,3 +1,4 @@
+import { PROJECTED_MATCH_LABEL } from "../../cardIncentiveRecommendation.js";
 import { T } from "../../constants.js";
 import BrandMark from "../../components/BrandMark.js";
 import FinancialRow from "../../components/FinancialRow.js";
@@ -10,6 +11,7 @@ import {
   getCategoryMeta,
   getPeerTransferDisplayName,
   isPeerTransferLikeTransaction,
+  shouldHighlightProjectedIncentiveOpportunity,
   shouldHighlightRewardMiss,
 } from "./helpers";
 import type { IconComponent, TransactionRecord, TransactionRewardComparison } from "./types";
@@ -81,6 +83,11 @@ export function TransactionRow({
   const shouldShowRewardCallout = !txn.isCredit && Boolean(txn.optimalCard) && shouldHighlightRewardMiss(txn.rewardComparison);
   const deltaRewardText = txn.rewardComparison?.incrementalRewardValue.toLocaleString("en-US", { style: "currency", currency: "USD" });
   const displayDeltaRewardText = deltaRewardText && privacyMode ? maskCurrencyText(deltaRewardText) : deltaRewardText;
+  const shouldShowProjectedMatch = !txn.isCredit && shouldHighlightProjectedIncentiveOpportunity(txn.rewardComparison);
+  const projectedMatchText = Number(txn.rewardComparison?.projectedOptimalMatchValue || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const earnedNowText = Number(txn.rewardComparison?.optimalRewardValue || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const displayProjectedMatchText = privacyMode ? maskCurrencyText(projectedMatchText) : projectedMatchText;
+  const displayEarnedNowText = privacyMode ? maskCurrencyText(earnedNowText) : earnedNowText;
 
   const visual = (
     <BrandMark
@@ -259,6 +266,16 @@ export function TransactionRow({
         animationDelay,
       }}
     >
+        {shouldShowProjectedMatch && txn.optimalCard && txn.rewardComparison ? (
+          <div style={{ marginTop: 5, padding: "7px", borderTop: `1px solid ${T.accent.purple}30`, borderBottom: `1px solid ${T.accent.purple}22`, display: "grid", gap: 3 }}>
+            <div style={{ color: T.accent.purple, fontSize: 10, fontWeight: 900, lineHeight: 1.35 }}>
+              {PROJECTED_MATCH_LABEL}: +{displayProjectedMatchText}
+            </div>
+            <div style={{ color: T.text.secondary, fontSize: 9.5, lineHeight: 1.4 }}>
+              Earned now: {displayEarnedNowText}. Issuer-reported later; not realized until Confirmed received.
+            </div>
+          </div>
+        ) : null}
         {shouldShowRewardCallout && txn.optimalCard && txn.rewardComparison && (
           <div style={{ marginTop: 5, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 5 }}>
               <div

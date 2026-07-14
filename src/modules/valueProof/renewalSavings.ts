@@ -5,6 +5,7 @@ import type { ValueProofLineItem } from "./model";
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import { detectRecurringCharges } from "../../../shared/recurringDetection/index.js";
 import { getRenewalTombstoneKeys } from "../renewalTombstones.js";
+import { resolveSavingsOutcomeRenewal, type SavingsOutcomeLike } from "../subscriptionSavingsRealization.js";
 import {
   CREDIT_CARD_PAYMENT_ISSUER_PATTERN,
   VEHICLE_FINANCE_BRAND_PATTERN,
@@ -32,7 +33,7 @@ export interface EvaluateRenewalTombstonesInput {
   deletedRenewalIntents?: Map<string, string> | Record<string, string> | null | undefined;
   transactions?: TransactionRecord[] | null | undefined;
   trackedRenewals?: Renewal[] | null | undefined;
-  explicitSavingsOutcomes?: { renewalId?: string | null }[] | null | undefined;
+  explicitSavingsOutcomes?: SavingsOutcomeLike[] | null | undefined;
   referenceDate?: Date | string | number | null | undefined;
 }
 
@@ -255,12 +256,6 @@ export function evaluateRenewalTombstones(input: EvaluateRenewalTombstonesInput 
       if (key) activeTrackedMerchantKeys.push(key);
     }
   }
-  const outcomeRenewalIds = new Set(
-    (input.explicitSavingsOutcomes || [])
-      .map((outcome) => String(outcome?.renewalId || "").trim())
-      .filter(Boolean)
-  );
-
   const counted: RenewalSavingsEntry[] = [];
   const removed: RenewalSavingsEntry[] = [];
   for (const [merchantKey, group] of groups.entries()) {
@@ -278,7 +273,9 @@ export function evaluateRenewalTombstones(input: EvaluateRenewalTombstonesInput 
       }
       // Confirmed cancellations record an explicit savings outcome; counting
       // the tombstone too would double-count the same cancellation.
-      if (tracked.id && outcomeRenewalIds.has(String(tracked.id).trim())) continue;
+      if ((input.explicitSavingsOutcomes || []).some((outcome) =>
+        resolveSavingsOutcomeRenewal(outcome, [tracked]) === tracked
+      )) continue;
       const trackedCycleCents = Math.round(Math.abs(Number(tracked.amount) || 0) * 100);
       counted.push({ ...base, amountCents: trackedCycleCents > 0 ? trackedCycleCents : smallestCycleCents });
       continue;

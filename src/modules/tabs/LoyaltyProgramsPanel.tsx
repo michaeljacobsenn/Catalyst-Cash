@@ -19,19 +19,24 @@ import {
   getLoyaltyProgramGateDecision,
   normalizeLoyaltyPrograms,
   summarizeLoyaltyPrograms,
-  type LoyaltyExpirationMode,
   type LoyaltyProgram,
   type LoyaltyProgramCatalogEntry,
-  type LoyaltyProgramType,
 } from "../loyaltyPrograms.js";
 import { shouldShowGating } from "../subscription.js";
-import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
+import { usePrivacyMode } from "../privacyDisplay.js";
 import { useToast } from "../Toast.js";
 import { db } from "../utils.js";
+import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import LoyaltyProgramEditor from "./loyalty/LoyaltyProgramEditor.js";
 import LoyaltyNotificationPreview from "./loyalty/LoyaltyNotificationPreview.js";
 import LoyaltyProgramRows from "./loyalty/LoyaltyProgramRows.js";
+import {
+  EMPTY_LOYALTY_PROGRAM_FORM,
+  createLoyaltyProgramId,
+  formatPrivateEstimate,
+  formatPrivatePoints,
+} from "./loyalty/panelSupport.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import {
   rewardsSectionActionClusterStyle,
@@ -45,10 +50,7 @@ import {
   rewardsSectionTitleContentStyle,
   rewardsSectionTitleStyle,
 } from "./rewardsCompactRecords.js";
-import {
-  rewardsResponsiveHeaderStyle,
-  rewardsResponsivePanelStyle,
-} from "./rewardsResponsiveStyles.js";
+import { rewardsResponsiveHeaderStyle, rewardsResponsivePanelStyle } from "./rewardsResponsiveStyles.js";
 
 interface LoyaltyProgramsPanelProps {
   customValuations?: CustomValuations;
@@ -59,42 +61,6 @@ interface LoyaltyProgramsPanelProps {
   includeInNetWorth?: boolean;
   onIncludeInNetWorthChange?: (enabled: boolean) => void;
   onUpgrade?: () => void;
-}
-
-const EMPTY_FORM = {
-  catalogId: "",
-  name: "",
-  type: "other" as LoyaltyProgramType,
-  balance: "",
-  eliteTier: "",
-  expirationMode: "none" as LoyaltyExpirationMode,
-  expiresAt: "",
-  inactivityMonths: "",
-  lastActivityDate: "",
-  notes: "",
-  trackingEnabled: false,
-  trackingCardId: "",
-};
-
-function createId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `loyalty-${crypto.randomUUID()}`;
-  return `loyalty-${Date.now().toString(36)}`;
-}
-
-function formatPoints(value: number) {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value);
-}
-
-function formatEstimate(value: number) {
-  return value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
-}
-
-function formatPrivatePoints(value: number, privacyMode: boolean) {
-  return privacyMode ? PRIVATE_NUMBER_MASK : formatPoints(value);
-}
-
-function formatPrivateEstimate(value: number, privacyMode: boolean) {
-  return privacyMode ? PRIVATE_CURRENCY_MASK : formatEstimate(value);
 }
 
 export default function LoyaltyProgramsPanel({
@@ -126,7 +92,7 @@ export default function LoyaltyProgramsPanel({
   const [programs, setPrograms] = useState<LoyaltyProgram[]>(() => normalizeLoyaltyPrograms(demoPrograms));
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(EMPTY_LOYALTY_PROGRAM_FORM);
   const [trackingTogglePreview, setTrackingTogglePreview] = useState(false);
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
   const [expandedProgramId, setExpandedProgramId] = useState<string | null>(null);
@@ -195,7 +161,7 @@ export default function LoyaltyProgramsPanel({
   const resetForm = () => {
     setEditingId(null);
     setTrackingTogglePreview(false);
-    setForm(EMPTY_FORM);
+    setForm(EMPTY_LOYALTY_PROGRAM_FORM);
     setShowForm(false);
   };
 
@@ -211,7 +177,7 @@ export default function LoyaltyProgramsPanel({
       return;
     }
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm(EMPTY_LOYALTY_PROGRAM_FORM);
     setShowForm(true);
   };
 
@@ -271,7 +237,7 @@ export default function LoyaltyProgramsPanel({
     }
     const existingProgram = editingId ? programs.find((program) => program.id === editingId) || null : null;
     const normalized = normalizeLoyaltyPrograms([{
-      id: editingId || createId(),
+      id: editingId || createLoyaltyProgramId(),
       catalogId: catalogEntry?.id || null,
       name: form.name,
       type: form.type,
@@ -405,22 +371,31 @@ export default function LoyaltyProgramsPanel({
       )}
 
       {showForm && (
-        <LoyaltyProgramEditor
-          editing={Boolean(editingId)}
-          form={form}
-          setForm={setForm}
-          programOptions={programOptions}
-          hasSelectedCatalogEntry={Boolean(selectedCatalogEntry)}
-          eligibleEstimateCards={eligibleEstimateCards}
-          gateProEnabled={gateProEnabled}
-          trackingToggleActive={trackingToggleActive}
-          onSelectCatalogProgram={selectCatalogProgram}
-          onTrackingPreview={() => setTrackingTogglePreview(true)}
-          onUpgrade={showUpgrade}
-          onInfo={(message) => toast.info(message)}
+        <RewardsEntrySheet
+          open
           onClose={resetForm}
-          onSubmit={submitProgram}
-        />
+          eyebrow="Loyalty workspace"
+          title={editingId ? "Edit loyalty balance" : "Add loyalty balance"}
+          description="Keep the balance current and add only the expiration details you want Catalyst to monitor."
+          accent={T.accent.primary}
+        >
+          <LoyaltyProgramEditor
+            editing={Boolean(editingId)}
+            form={form}
+            setForm={setForm}
+            programOptions={programOptions}
+            hasSelectedCatalogEntry={Boolean(selectedCatalogEntry)}
+            eligibleEstimateCards={eligibleEstimateCards}
+            gateProEnabled={gateProEnabled}
+            trackingToggleActive={trackingToggleActive}
+            onSelectCatalogProgram={selectCatalogProgram}
+            onTrackingPreview={() => setTrackingTogglePreview(true)}
+            onUpgrade={showUpgrade}
+            onInfo={(message) => toast.info(message)}
+            onClose={resetForm}
+            onSubmit={submitProgram}
+          />
+        </RewardsEntrySheet>
       )}
 
       {programs.length > 0 && (

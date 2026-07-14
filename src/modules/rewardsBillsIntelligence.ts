@@ -1,6 +1,7 @@
 import type { Card, CustomValuations, MerchantCategory } from "../types/index.js";
 
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
+import { rankCardsWithProjectedIncentives, type CardIncentivePurchaseProjection } from "./cardIncentiveRecommendation.js";
 import type { NearbyMerchantCandidate } from "./nearbyMerchants.js";
 import { getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
 import type { RewardOffer } from "./rewardOffers.js";
@@ -30,6 +31,8 @@ export type RankedRewardCard = Card & {
   rewardOfferValue?: number;
   rewardOfferYieldBoost?: number;
   signupBonusYieldBoost?: number;
+  cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
+  guidanceYield?: number;
 };
 
 export interface NearbyRewardIntelligence {
@@ -42,6 +45,8 @@ export interface NearbyRewardIntelligence {
   edgeLabel: string | null;
   activeOfferLabel: string | null;
   signupBonusLabel: string | null;
+  incentiveLabel: string | null;
+  incentiveCaveat: string | null;
   confidenceLabel: string;
   confidenceReasons: string[];
   freshness: RewardCatalogFreshness;
@@ -68,8 +73,11 @@ export interface BillRewardRecommendation {
   headline: string;
   detail: string;
   valueEstimate: number;
+  projectedValueEstimate: number;
   activeOfferLabel: string | null;
   signupBonusLabel: string | null;
+  incentiveLabel: string | null;
+  incentiveCaveat: string | null;
   confidenceLabel: string;
   confidenceReasons: string[];
   freshness: RewardCatalogFreshness;
@@ -247,7 +255,9 @@ function sortRankedRewardCards(cards: RankedRewardCard[], spendAmount = 0) {
     const leftCanCover = leftAvailable == null || spend <= 0 || leftAvailable >= spend;
     const rightCanCover = rightAvailable == null || spend <= 0 || rightAvailable >= spend;
     if (leftCanCover !== rightCanCover) return leftCanCover ? -1 : 1;
-    if (right.effectiveYield !== left.effectiveYield) return right.effectiveYield - left.effectiveYield;
+    const leftGuidanceYield = Number(left.guidanceYield || left.effectiveYield);
+    const rightGuidanceYield = Number(right.guidanceYield || right.effectiveYield);
+    if (rightGuidanceYield !== leftGuidanceYield) return rightGuidanceYield - leftGuidanceYield;
     const leftUtilization = leftCredit > 0 ? leftBalance / leftCredit : 0;
     const rightUtilization = rightCredit > 0 ? rightBalance / rightCredit : 0;
     if (leftUtilization !== rightUtilization) return leftUtilization - rightUtilization;
@@ -268,6 +278,7 @@ function includeSignupBonusYield(cards: RankedRewardCard[], signupBonusProgress:
       effectiveYield,
       yield: effectiveYield,
       signupBonusYieldBoost: boost,
+      guidanceYield: Math.round((effectiveYield + Number(card.cardIncentiveProjection?.projectedMatchYield || 0)) * 100) / 100,
     };
   });
   return sortRankedRewardCards(enriched, spendAmount);
@@ -279,6 +290,7 @@ export function buildNearbyRewardIntelligence({
   customValuations = {},
   activeOffers = [],
   signupBonusProgress = [],
+  cardIncentives = [],
   usedCaps,
   spendAmount,
   referenceDate = new Date(),
@@ -288,6 +300,7 @@ export function buildNearbyRewardIntelligence({
   customValuations?: CustomValuations;
   activeOffers?: RewardOffer[];
   signupBonusProgress?: SignupBonusProgress[];
+  cardIncentives?: unknown;
   usedCaps?: Record<string, unknown>;
   spendAmount?: number;
   referenceDate?: Date;
@@ -297,7 +310,7 @@ export function buildNearbyRewardIntelligence({
     category: candidate.category,
   });
   const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || candidate.category);
-  const ranked = includeSignupBonusYield((rankOptimalCards(cards, rewardCategory, customValuations, {
+  const baseRanked = (rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers,
     capMode: "conservative",
     merchantIdentity,
@@ -305,7 +318,13 @@ export function buildNearbyRewardIntelligence({
     referenceDate,
     spendAmount,
     usedCaps,
-  }) || []) as RankedRewardCard[], signupBonusProgress, spendAmount);
+  }) || []) as RankedRewardCard[];
+  const ranked = includeSignupBonusYield(rankCardsWithProjectedIncentives({
+    cards: baseRanked,
+    cardIncentives,
+    ...(spendAmount !== undefined ? { spendAmountUsd: spendAmount } : {}),
+    transactionDate: referenceDate,
+  }), signupBonusProgress, spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
   const activeOfferLabel = bestCard?.rewardOffer
@@ -315,11 +334,19 @@ export function buildNearbyRewardIntelligence({
   const signupBonusLabel = activeSignupBonus
     ? `Welcome bonus in progress: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;
+  const incentiveProjection = bestCard?.cardIncentiveProjection || null;
+  const incentiveLabel = incentiveProjection
+    ? `Earned now: ${Number(bestCard?.effectiveYield || 0).toFixed(1)}% · Projected first-year match: +${incentiveProjection.projectedMatchYield.toFixed(1)}%`
+    : null;
+  const incentiveCaveat = incentiveProjection
+    ? "Issuer-reported later; not realized until Confirmed received."
+    : null;
   const edgeLabel = getYieldEdgeLabel(bestCard, runnerUp);
   const freshness = getRewardCatalogFreshness(referenceDate, { cards });
   const isCatchAll = rewardCategory === "catch-all";
   const categoryConfidence = normalizeConfidence(merchantIdentity.confidence || candidate.confidence);
   const reason =
+    incentiveLabel ||
     activeOfferLabel ||
     signupBonusLabel ||
     (bestCard
@@ -333,6 +360,7 @@ export function buildNearbyRewardIntelligence({
         : "Verify category at checkout",
     activeOfferLabel ? "Activated offer included" : null,
     signupBonusLabel ? "Welcome bonus progress included" : null,
+    incentiveLabel ? "Delayed projection shown separately" : null,
     edgeLabel ? "Meaningful edge over runner-up" : null,
     freshness.status === "stale" || freshness.status === "expired" ? "Catalog refresh recommended" : `${freshness.label}`,
   ].filter(Boolean) as string[];
@@ -345,7 +373,7 @@ export function buildNearbyRewardIntelligence({
           ? "Good match"
           : "Verify category";
   const recommendationScore =
-    Number(bestCard?.effectiveYield || 0) * 100 +
+    Number(bestCard?.guidanceYield || bestCard?.effectiveYield || 0) * 100 +
     (categoryConfidence === "high" ? 45 : categoryConfidence === "medium" ? 24 : 0) +
     (isCatchAll ? 0 : 120) +
     (activeOfferLabel ? 70 : 0) +
@@ -362,6 +390,8 @@ export function buildNearbyRewardIntelligence({
     edgeLabel,
     activeOfferLabel,
     signupBonusLabel,
+    incentiveLabel,
+    incentiveCaveat,
     confidenceLabel,
     confidenceReasons,
     freshness,
@@ -395,6 +425,7 @@ export function buildBillRewardRecommendation({
   customValuations = {},
   activeOffers = [],
   signupBonusProgress = [],
+  cardIncentives = [],
   usedCaps,
   referenceDate = new Date(),
 }: {
@@ -403,6 +434,7 @@ export function buildBillRewardRecommendation({
   customValuations?: CustomValuations;
   activeOffers?: RewardOffer[];
   signupBonusProgress?: SignupBonusProgress[];
+  cardIncentives?: unknown;
   usedCaps?: Record<string, unknown>;
   referenceDate?: Date;
 }): BillRewardRecommendation {
@@ -426,15 +458,18 @@ export function buildBillRewardRecommendation({
       headline: "Review before paying",
       detail: "",
       valueEstimate: 0,
+      projectedValueEstimate: 0,
       activeOfferLabel: null,
       signupBonusLabel: null,
+      incentiveLabel: null,
+      incentiveCaveat: null,
       confidenceLabel: "Not reward eligible",
       confidenceReasons: ["This looks like a loan, transfer, or vehicle payment, so Catalyst will not suggest a rewards-card switch."],
       freshness,
     };
   }
   const hasCategoryReasoningContext = hasSpecificRewardContext(merchantIdentity, bill?.category, rewardCategory);
-  const ranked = includeSignupBonusYield((rankOptimalCards(cards, rewardCategory, customValuations, {
+  const baseRanked = (rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers,
     capMode: "conservative",
     merchantIdentity,
@@ -442,7 +477,13 @@ export function buildBillRewardRecommendation({
     referenceDate,
     spendAmount,
     usedCaps,
-  }) || []) as RankedRewardCard[], signupBonusProgress, spendAmount);
+  }) || []) as RankedRewardCard[];
+  const ranked = includeSignupBonusYield(rankCardsWithProjectedIncentives({
+    cards: baseRanked,
+    cardIncentives,
+    spendAmountUsd: spendAmount,
+    transactionDate: referenceDate,
+  }), signupBonusProgress, spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
   const currentCard = currentRaw ? ranked.find((card) => card.id === currentRaw.id) || currentRaw : null;
@@ -453,13 +494,26 @@ export function buildBillRewardRecommendation({
   const signupBonusLabel = activeSignupBonus
     ? `Welcome bonus: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;
+  const incentiveProjection = bestCard?.cardIncentiveProjection || null;
+  const incentiveLabel = incentiveProjection
+    ? `Earned now: ${formatBillValue((spendAmount * Number(bestCard?.effectiveYield || 0)) / 100)} · Projected first-year match: +${formatBillValue(incentiveProjection.projectedMatchValueUsd)}`
+    : null;
+  const incentiveCaveat = incentiveProjection
+    ? "Issuer-reported later; not realized until Confirmed received."
+    : null;
   const currentYield = "effectiveYield" in (currentCard || {}) ? Number((currentCard as RankedRewardCard).effectiveYield || 0) : 0;
   const bestYield = Number(bestCard?.effectiveYield || 0);
   const yieldEdge = Math.max(0, bestYield - currentYield);
+  const bestGuidanceYield = Number(bestCard?.guidanceYield || bestYield);
+  const currentGuidanceYield = Number((currentCard as RankedRewardCard | null)?.guidanceYield || currentYield);
+  const guidanceYieldEdge = Math.max(0, bestGuidanceYield - currentGuidanceYield);
   const valueEstimate = spendAmount > 0 ? Math.round(((yieldEdge / 100) * spendAmount) * 100) / 100 : 0;
+  const projectedValueEstimate = spendAmount > 0
+    ? Math.round((Math.max(0, guidanceYieldEdge - yieldEdge) / 100) * spendAmount * 100) / 100
+    : 0;
   const sameCard = Boolean(bestCard && currentCard && bestCard.id === currentCard.id);
   const action: BillRewardRecommendation["action"] =
-    !bestCard ? "review" : !currentCard ? "choose" : sameCard || yieldEdge < 0.25 ? "keep" : "move";
+    !bestCard ? "review" : !currentCard ? "choose" : sameCard || guidanceYieldEdge < 0.25 ? "keep" : "move";
   const headline =
     action === "move"
       ? `Move to ${getCardDisplayName(bestCard)}`
@@ -480,6 +534,9 @@ export function buildBillRewardRecommendation({
         : action === "choose"
           ? `Use ${bestCardName} to earn ${rewardLabel} on ${categoryLabel}.`
           : "No eligible rewards card was found for this bill.";
+  const detailedRecommendation = incentiveLabel && detail
+    ? `${detail} ${incentiveLabel}. ${incentiveCaveat}`
+    : detail;
   const categoryConfidence = normalizeConfidence(merchantIdentity.confidence);
   const confidenceReasons = [
     categoryConfidence === "high"
@@ -489,7 +546,8 @@ export function buildBillRewardRecommendation({
         : "Verify bill category before changing autopay",
     activeOfferLabel,
     signupBonusLabel,
-    valueEstimate > 0 ? `${formatBillValue(valueEstimate)} estimated incremental value` : null,
+    valueEstimate > 0 ? `${formatBillValue(valueEstimate)} earned-now incremental value` : null,
+    projectedValueEstimate > 0 ? `${formatBillValue(projectedValueEstimate)} projected first-year match` : null,
     freshness.status === "stale" || freshness.status === "expired" ? "Catalog refresh recommended" : freshness.label,
   ].filter(Boolean) as string[];
 
@@ -501,10 +559,13 @@ export function buildBillRewardRecommendation({
     runnerUp,
     action,
     headline,
-    detail,
+    detail: detailedRecommendation,
     valueEstimate,
+    projectedValueEstimate,
     activeOfferLabel,
     signupBonusLabel,
+    incentiveLabel,
+    incentiveCaveat,
     confidenceLabel: freshness.status === "stale" || freshness.status === "expired" ? "Check catalog" : categoryConfidence === "low" ? "Verify category" : "Ready",
     confidenceReasons,
     freshness,

@@ -64,6 +64,7 @@ export interface LoyaltyProgramCatalogEntry {
   type: LoyaltyProgramType;
   currency: string | null;
   defaultCentsPerPoint: number | null;
+  aliases?: string[];
   logoUrl?: string | null;
 }
 
@@ -116,6 +117,7 @@ function cleanTimestamp(value: unknown) {
 function cleanLogoUrl(value: unknown) {
   const text = cleanText(value, 1000);
   if (!text) return null;
+  if (/^\/img\/loyalty-logos\/[a-z0-9-]+(?:\.[a-f0-9]{12})?\.webp$/.test(text)) return text;
   try {
     const url = new URL(text);
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
@@ -197,6 +199,21 @@ function fallbackId(index: number, name: string) {
   return `loyalty-${hash.toString(36)}`;
 }
 
+const ATMOS_REWARDS_CATALOG_ID = "atmos-rewards";
+const LEGACY_ALASKA_CATALOG_IDS = new Set(["alaska-mileage-plan", "alaska-airlines-mileage-plan", "alaska_miles"]);
+const LEGACY_ALASKA_PROGRAM_NAMES = new Set(["alaska mileage plan", "alaska airlines mileage plan"]);
+
+function migrateAtmosIdentity(catalogId: string | null, name: string, rewardCurrency: string | null) {
+  const legacyCatalogId = catalogId ? LEGACY_ALASKA_CATALOG_IDS.has(catalogId.toLowerCase()) : false;
+  const legacyName = LEGACY_ALASKA_PROGRAM_NAMES.has(name.toLowerCase());
+  const usesAlaskaCurrency = rewardCurrency === "ALASKA_MILES";
+  if (!legacyCatalogId && !legacyName && !usesAlaskaCurrency) return { catalogId, name };
+  return {
+    catalogId: ATMOS_REWARDS_CATALOG_ID,
+    name: legacyName ? "Atmos Rewards" : name,
+  };
+}
+
 export function normalizeLoyaltyPrograms(value: unknown): LoyaltyProgram[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item, index) => {
@@ -204,14 +221,16 @@ export function normalizeLoyaltyPrograms(value: unknown): LoyaltyProgram[] {
     const raw = item as Record<string, unknown>;
     const name = cleanText(raw.name, 120);
     if (!name) return [];
+    const rewardCurrency = cleanText(raw.rewardCurrency, 80);
+    const identity = migrateAtmosIdentity(cleanText(raw.catalogId, 80), name, rewardCurrency);
     const expirationMode = cleanExpirationMode(raw.expirationMode);
     return [{
       id: cleanText(raw.id, 120) || fallbackId(index, name),
-      catalogId: cleanText(raw.catalogId, 80),
-      name,
+      catalogId: identity.catalogId,
+      name: identity.name,
       type: cleanType(raw.type),
       balance: cleanPoints(raw.balance),
-      rewardCurrency: cleanText(raw.rewardCurrency, 80),
+      rewardCurrency,
       logoUrl: cleanLogoUrl(raw.logoUrl),
       eliteTier: cleanText(raw.eliteTier, 120),
       expirationMode,

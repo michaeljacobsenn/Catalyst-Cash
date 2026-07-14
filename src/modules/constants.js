@@ -204,42 +204,8 @@ export function cloneThemeTokens(mode = "dark") {
 // Mutable compatibility shim for legacy imports. ThemeProvider keeps it in sync.
 export const T = cloneThemeTokens("dark");
 
-// Single source of truth for every issuer picker (manual add + vault editor).
-// Sorted at module load so new names can be appended anywhere and every
-// dropdown stays alphabetical; "Other" always renders last.
-const INSTITUTION_NAMES = [
-  "American Express",
-  "Bank of America",
-  "Barclays",
-  "Capital One",
-  "Chase",
-  "Citi",
-  "Discover",
-  "FNBO",
-  "Goldman Sachs",
-  "HSBC",
-  "Navy Federal",
-  "OnePay",
-  "PenFed",
-  "Synchrony",
-  "TD Bank",
-  "US Bank",
-  "USAA",
-  "Wells Fargo",
-  "Citizens Bank",
-  "Elan Financial",
-  "Fifth Third Bank",
-  "PNC Bank",
-  "Truist",
-  "Alliant Credit Union",
-  "BECU",
-  "First Tech FCU",
-  "SchoolsFirst FCU",
-  "State Employees' CU",
-  "Bread Financial",
-];
-
-export const INSTITUTIONS = [...INSTITUTION_NAMES].sort((a, b) => a.localeCompare(b)).concat("Other");
+// Issuer-picker data is an atomic runtime snapshot with a bundled offline fallback.
+export { INSTITUTIONS } from "./issuerCardPickerCatalog.js";
 
 // Financial-institution brand colors. Keep every institution exposed by the
 // app's issuer picker represented here; the same palette also drives Vault
@@ -257,6 +223,7 @@ export const ISSUER_COLORS = {
   Chase: { bg: "rgba(60,80,180,0.10)", border: "rgba(60,80,180,0.20)", text: "#7080D0", accent: "#3C50B4" },
   Citi: { bg: "rgba(42,184,255,0.14)", border: "rgba(42,184,255,0.30)", text: "#7EDCFF", accent: "#2AB8FF" },
   "Citizens Bank": { bg: "rgba(0,166,81,0.10)", border: "rgba(0,166,81,0.20)", text: "#48C47F", accent: "#00A651" },
+  "Digital Federal Credit Union (DCU)": { bg: "rgba(1,103,90,0.10)", border: "rgba(1,103,90,0.20)", text: "#04AA84", accent: "#01675A" },
   Discover: { bg: "rgba(255,96,0,0.10)", border: "rgba(255,96,0,0.20)", text: "#FF8040", accent: "#FF6000" },
   "Elan Financial": { bg: "rgba(0,94,184,0.10)", border: "rgba(0,94,184,0.20)", text: "#4C91D1", accent: "#005EB8" },
   "E*TRADE": { bg: "rgba(102,45,145,0.10)", border: "rgba(102,45,145,0.20)", text: "#9B72BA", accent: "#662D91" },
@@ -276,8 +243,8 @@ export const ISSUER_COLORS = {
   "Merrill Lynch": { bg: "rgba(0,102,179,0.10)", border: "rgba(0,102,179,0.20)", text: "#4A99CE", accent: "#0066B3" },
   "Morgan Stanley": { bg: "rgba(0,43,92,0.10)", border: "rgba(0,43,92,0.20)", text: "#54779D", accent: "#002B5C" },
   "Navy Federal": { bg: "rgba(0,52,120,0.10)", border: "rgba(0,52,120,0.20)", text: "#4D78B0", accent: "#003478" },
-  OnePay: { bg: "rgba(37,99,235,0.10)", border: "rgba(37,99,235,0.20)", text: "#6699F0", accent: "#2563EB" },
   "Optum Bank": { bg: "rgba(0,112,112,0.10)", border: "rgba(0,112,112,0.20)", text: "#4CA0A0", accent: "#007070" },
+  OnePay: { bg: "rgba(0,160,100,0.10)", border: "rgba(0,160,100,0.20)", text: "#48C99A", accent: "#00A064" },
   PenFed: { bg: "rgba(0,60,110,0.10)", border: "rgba(0,60,110,0.20)", text: "#4D80B0", accent: "#003C6E" },
   "PNC Bank": { bg: "rgba(245,128,37,0.10)", border: "rgba(245,128,37,0.20)", text: "#F5A261", accent: "#F58025" },
   Robinhood: { bg: "rgba(0,170,82,0.10)", border: "rgba(0,170,82,0.20)", text: "#49C481", accent: "#00AA52" },

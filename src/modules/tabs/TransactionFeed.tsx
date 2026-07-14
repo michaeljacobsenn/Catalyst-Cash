@@ -34,6 +34,7 @@ import {
 import { saveTransactionLinkOverride } from "../transactionLinkOverrides.js";
 import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
 import { db } from "../utils.js";
+import { useTrackedCardIncentives } from "../useTrackedCardIncentives.js";
 import "./TransactionFeed.css";
 import ProBanner from "./ProBanner.js";
 import {
@@ -232,6 +233,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const [paymentCardSearch, setPaymentCardSearch] = useState("");
   const [transactionLinkOverrides, setTransactionLinkOverrides] = useState<TransactionLinkOverrideMap>({});
   const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
+  const cardIncentives = useTrackedCardIncentives();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const ledgerPreviewTelemetryKeyRef = useRef<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -464,8 +466,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     [activeOffers, categorizedTransactions]
   );
   const rewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules }),
-    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules]
+    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules, cardIncentives }),
+    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules, cardIncentives]
   );
   const { reviewTransactions, ledgerReviewMode, reviewModeActive, reviewModeGated, exitReviewMode } = useLedgerRewardReviewMode({
     ledgerFilter: ledgerFilter ?? navigationLedgerFilter,
@@ -474,6 +476,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     customValuations: financialConfig?.customValuations,
     activeOffers: trackedActiveOffers,
     merchantCategoryRules,
+    cardIncentives,
     proEnabled,
     isDemoLedger,
     onExit: () => setReviewingTransactionId(null),

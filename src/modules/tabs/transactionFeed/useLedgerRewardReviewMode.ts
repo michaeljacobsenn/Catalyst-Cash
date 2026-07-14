@@ -15,6 +15,7 @@ export function useLedgerRewardReviewMode({
   customValuations,
   activeOffers,
   merchantCategoryRules,
+  cardIncentives,
   proEnabled,
   isDemoLedger,
   onExit,
@@ -25,6 +26,7 @@ export function useLedgerRewardReviewMode({
   customValuations?: CustomValuations;
   activeOffers: RewardOffer[];
   merchantCategoryRules?: MerchantCategoryRule[];
+  cardIncentives?: unknown;
   proEnabled: boolean;
   isDemoLedger: boolean;
   onExit?: () => void;
@@ -40,8 +42,9 @@ export function useLedgerRewardReviewMode({
     () => analyzeTransactionRewards(categorizedTransactions, cards, customValuations, activeOffers, {
       lookbackDays: 90,
       ...(merchantCategoryRules ? { merchantCategoryRules } : {}),
+      cardIncentives,
     }),
-    [categorizedTransactions, cards, customValuations, activeOffers, merchantCategoryRules]
+    [categorizedTransactions, cards, customValuations, activeOffers, merchantCategoryRules, cardIncentives]
   );
   const reviewTransactions = useMemo(
     () => buildRewardReviewTransactions(reviewRewardAnalysis.transactions),

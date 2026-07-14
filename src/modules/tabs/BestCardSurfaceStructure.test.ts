@@ -38,14 +38,16 @@ describe("Best Card surface structure", () => {
 
     expect(source).toContain("<BestCardResultSurface");
     expect(resultSource).toContain("<HeroMetric");
-    expect(resultSource).toContain('label="Expected value"');
+    expect(resultSource).toContain("label={EARNED_NOW_LABEL}");
     expect(resultSource).toContain("value={winnerValueLabel}");
     expect(resultSource).toContain("buildHeroSupport");
     expect(resultSource).toContain("data-best-card-estimated-return-cell");
     expect(resultSource).not.toContain("<StatCard");
     expect(resultSource).toContain("sectionMetricCellStyle");
     expect(resultSource).toContain("Lead over backup");
-    expect(resultSource).toContain("Estimated return");
+    expect(resultSource).toContain("{EARNED_NOW_LABEL}");
+    expect(resultSource).toContain("Projection shown separately");
+    expect(resultSource).toContain("Issuer-reported later; not realized until Confirmed received.");
     expect(resultSource).toContain("+${winnerEdge.toFixed(1)} pts");
     expect(resultSource).toContain("per $100 spent, add an amount below for exact dollars.");
     expect(resultSource).toContain("Bonus impact");
@@ -79,9 +81,9 @@ describe("Best Card surface structure", () => {
     expect(resultSource).not.toContain("<RewardCardToken");
   });
 
-  it("places the card face before a tightly paired expected-value metric", async () => {
+  it("stacks the card face above the earned-now metric on narrow phones", async () => {
     const resultSource = await readBestCardResultSurfaceSource();
-    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "160px minmax(0, 1fr)"');
+    const pairStart = resultSource.indexOf('gridTemplateColumns: isNarrowPhone ? "minmax(0, 1fr)"');
     const pairEnd = resultSource.indexOf("data-best-card-result-stats", pairStart);
     const pairSource = resultSource.slice(pairStart, pairEnd);
 
@@ -89,7 +91,7 @@ describe("Best Card surface structure", () => {
     expect(pairSource.indexOf("<BestCardFace")).toBeLessThan(pairSource.indexOf("<HeroMetric"));
     expect(pairSource).toContain('justifyContent: "center"');
     expect(pairSource).toContain('justifyItems: "center"');
-    expect(pairSource).toContain("columnGap: isNarrowPhone ? 18 : 28");
+    expect(pairSource).toContain("rowGap: isNarrowPhone ? 14 : 0");
     expect(pairSource).toContain('"220px minmax(0, 210px)"');
     expect(pairSource).toContain('width: "100%", textAlign: "center"');
   });

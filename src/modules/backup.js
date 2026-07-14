@@ -26,7 +26,6 @@ import {
 import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
-import { clearDeletedRenewal } from "./renewalTombstones.js";
 import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
 import { pruneSignupBonusReferencesForActiveCards } from "./signupBonusCleanup.js";
 import { db } from "./utils.js";
@@ -685,6 +684,7 @@ export async function restoreBackupPayload(backup) {
   }
 
   if (Array.isArray(backup.data["renewals"])) {
+    const { clearDeletedRenewal } = await import("./renewalTombstones.js");
     await Promise.all(backup.data["renewals"].map((renewal) => clearDeletedRenewal(renewal).catch(() => undefined)));
   }
 

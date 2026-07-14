@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import math
 import random
-import sys
 import shutil
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIR = ROOT / "output" / "playwright" / "visual-pass-core-surfaces" / "iphone-max"
+PHONE_FRAME_DIR = ROOT / "output" / "playwright" / "app-store-phone-frames"
 OUTPUT_ROOT = ROOT / "output" / "app-store-connect"
 OUTPUT_DIR = OUTPUT_ROOT / "ios-6.5"
 UPLOAD_DIR = OUTPUT_ROOT / "upload-ios-6.5"
@@ -328,38 +330,32 @@ def icon_badge() -> Image.Image:
     return badge
 
 
+def render_official_phone_frames() -> None:
+    missing_sources = [scene.source for scene in SCENES if not (SOURCE_DIR / scene.source).exists()]
+    if missing_sources:
+        raise FileNotFoundError(f"Missing app screenshot source(s): {', '.join(missing_sources)}")
+
+    renderer = ROOT / "scripts" / "render-app-store-phone-frames.mjs"
+    source_names = ",".join(scene.source for scene in SCENES)
+    subprocess.run(
+        [
+            "node",
+            str(renderer),
+            f"--source-dir={SOURCE_DIR}",
+            f"--output-dir={PHONE_FRAME_DIR}",
+            f"--files={source_names}",
+            "--width=800",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+
+
 def make_phone(source: Path) -> Image.Image:
-    screen_src = Image.open(source).convert("RGBA")
-    screen_w = 746
-    screen_h = int(screen_w * screen_src.height / screen_src.width)
-    bezel = 44
-    top = 82
-    bottom = 44
-    phone_w = screen_w + bezel * 2
-    phone_h = screen_h + top + bottom
-
-    phone = Image.new("RGBA", (phone_w, phone_h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(phone)
-    d.rounded_rectangle((0, 0, phone_w, phone_h), radius=96, fill=(6, 8, 13, 255), outline=(124, 135, 160, 90), width=5)
-    d.rounded_rectangle((10, 10, phone_w - 10, phone_h - 10), radius=88, outline=(255, 255, 255, 26), width=2)
-    d.rounded_rectangle((phone_w // 2 - 84, 25, phone_w // 2 + 84, 53), radius=16, fill=(18, 20, 28, 255))
-
-    screen = screen_src.resize((screen_w, screen_h), Image.Resampling.LANCZOS)
-    screen_layer = Image.new("RGBA", (screen_w, screen_h), (0, 0, 0, 0))
-    screen_layer.alpha_composite(screen)
-    phone.alpha_composite(screen_layer, (bezel, top))
-    phone.putalpha(Image.alpha_composite(Image.new("RGBA", phone.size, (0, 0, 0, 0)), phone).getchannel("A"))
-
-    screen_mask = rounded_mask((screen_w, screen_h), 62)
-    clipped = Image.new("RGBA", phone.size, (0, 0, 0, 0))
-    clipped.paste(screen, (bezel, top), screen_mask)
-    base = Image.new("RGBA", phone.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(base)
-    d.rounded_rectangle((0, 0, phone_w, phone_h), radius=96, fill=(6, 8, 13, 255), outline=(124, 135, 160, 110), width=5)
-    d.rounded_rectangle((10, 10, phone_w - 10, phone_h - 10), radius=88, outline=(255, 255, 255, 30), width=2)
-    d.rounded_rectangle((phone_w // 2 - 84, 25, phone_w // 2 + 84, 53), radius=16, fill=(18, 20, 28, 255))
-    base.alpha_composite(clipped)
-    return base
+    frame_path = PHONE_FRAME_DIR / source.name
+    if not frame_path.exists():
+        raise FileNotFoundError(f"Missing rendered website phone frame: {frame_path}")
+    return Image.open(frame_path).convert("RGBA")
 
 
 def perspective_phone(phone: Image.Image, rotation: float) -> Image.Image:
@@ -483,6 +479,8 @@ def main() -> None:
     unknown = [size for size in sizes if size not in SIZE_PROFILES]
     if unknown:
         raise SystemExit(f"Unsupported App Store screenshot size(s): {', '.join(unknown)}")
+
+    render_official_phone_frames()
 
     paths: list[Path] = []
     for size in sizes:
