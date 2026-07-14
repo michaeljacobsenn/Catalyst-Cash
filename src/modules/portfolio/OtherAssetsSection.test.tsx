@@ -94,7 +94,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderSection() {
+function renderSection(visibleSections?: ReadonlyArray<"goals" | "assets" | "debts">) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -104,12 +104,21 @@ function renderSection() {
         collapsedSections={{ savingsGoals: false, otherAssets: false, debts: false }}
         setCollapsedSections={vi.fn()}
         openSheet={vi.fn()}
+        visibleSections={visibleSections}
       />
     );
   });
 }
 
 describe("OtherAssetsSection row layout", () => {
+  it("uses the rebranded headings and renders only requested Vault sections", () => {
+    renderSection(["goals", "assets"]);
+
+    const headings = Array.from(container?.querySelectorAll("h2") || []).map((heading) => heading.textContent);
+    expect(headings).toEqual(["Goals", "Assets"]);
+    expect(container?.textContent).not.toContain("Debts & Loans");
+  });
+
   it("keeps asset and debt names on the title line while chips and metadata use full-width rows", () => {
     renderSection();
 

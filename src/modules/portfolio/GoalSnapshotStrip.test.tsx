@@ -55,7 +55,7 @@ describe("GoalSnapshotStrip", () => {
     expect(container.querySelector("[data-portfolio-goal-snapshot='true']")).toBeTruthy();
     expect(container.textContent).toContain("Goals (1)");
     expect(container.textContent).toContain("$1.3k / $5.0k");
-    expect(container.querySelector("[aria-label='Savings goals $1.3k of $5.0k']")).toBeTruthy();
+    expect(container.querySelector("[aria-label='Goals $1.3k of $5.0k']")).toBeTruthy();
 
     act(() => {
       root?.render(

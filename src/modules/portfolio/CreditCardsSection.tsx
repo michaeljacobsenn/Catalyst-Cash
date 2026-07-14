@@ -19,7 +19,6 @@
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
   import { getVaultSyncTone } from "./plaidStatus.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
-  import { SECTION_TONES } from "../sectionFrame.js";
   import { getVisibleCardBalance } from "./cardBalances.js";
   import { formatPortfolioMoney } from "./display.js";
   import CardArtThumbnail from "./CardArtThumbnail.js";
@@ -42,6 +41,7 @@
   import { CategoryRow } from "./CategoryRow.js";
   import {
     vaultBalanceTone,
+    vaultCreditHeaderAccent,
     vaultEntityIconStyle,
     vaultInstitutionBannerStyle,
     vaultInstitutionGroupStyle,
@@ -496,7 +496,7 @@ export default function CreditCardsSection({
     );
 
     if (cards.length === 0) return null;
-    const creditHeaderAccent = SECTION_TONES.debt;
+    const creditHeaderAccent = vaultCreditHeaderAccent();
     const creditTotalTone = vaultBalanceTone(creditCardBalanceTotal, creditHeaderAccent);
 
     return (

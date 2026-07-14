@@ -231,8 +231,8 @@ export default function AddAccountSheet({
             {step === "card" && "Add Credit Card"}
             {step === "bank" && "Add Bank Account"}
             {step === "invest" && "Add Investment"}
-            {step === "goal" && "Add Savings Goal"}
-            {step === "asset" && "Add Other Asset"}
+            {step === "goal" && "Add Goal"}
+            {step === "asset" && "Add Asset"}
             {step === "debt" && "Add Debt / Loan"}
           </span>
         </div>

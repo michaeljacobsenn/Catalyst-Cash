@@ -49,9 +49,10 @@ describe("final elevated surfaces use shared section frames", () => {
     expect(portfolioSource).toContain("box-shadow: none !important");
   });
 
-  it("Vault group headers use semantic SECTION_TONES", () => {
+  it("Vault group headers use their dedicated shared accents", () => {
     expect(readSource("modules/portfolio/BankAccountsSection.tsx")).toContain("SECTION_TONES.cash");
-    expect(readSource("modules/portfolio/CreditCardsSection.tsx")).toContain("SECTION_TONES.debt");
+    expect(readSource("modules/portfolio/CreditCardsSection.tsx")).toContain("vaultCreditHeaderAccent");
+    expect(readSource("modules/portfolio/OtherAssetsSection.tsx")).toContain("vaultDebtHeaderAccent");
     expect(readSource("modules/portfolio/InvestmentsSection.tsx")).toContain("SECTION_TONES.investments");
   });
 });

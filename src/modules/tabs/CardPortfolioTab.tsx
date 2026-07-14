@@ -727,6 +727,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const totalCash = portfolioMetrics?.liquidCash || 0;
   const totalDebtBalance = (portfolioMetrics?.totalDebtBalance || 0) + (portfolioMetrics?.ccDebt || 0);
   const investTotalValue = portfolioMetrics?.totalInvestmentsDisplay ?? portfolioMetrics?.totalInvestments ?? 0;
+  const hasLiabilitySections = cards.length > 0 || (financialConfig.nonCardDebts?.length || 0) > 0;
+  const breakdownLabelColumnWidth = 77;
   const breakdownValueStyle = {
     fontSize: embedded ? 15 : isNarrowPhone ? 14 : 16,
     fontWeight: 800,
@@ -846,7 +848,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             { label: "INVESTMENTS", value: formatPortfolioMoney(investTotalValue, privacyMode), color: T.status.blue },
             { label: "LIABILITIES", value: formatPortfolioMoney(Math.abs(totalDebtBalance), privacyMode), color: T.status.red },
           ].map((item) => (
-            <div key={item.label} style={{ display: "flex", alignItems: "baseline", gap: 7, minWidth: 0 }}>
+            <div key={item.label} style={{ display: "grid", gridTemplateColumns: `${breakdownLabelColumnWidth}px minmax(0, 1fr)`, alignItems: "baseline", columnGap: 7, minWidth: 0 }}>
               <span style={{ ...BREAKDOWN_LABEL_STYLE, marginBottom: 0 }}>{item.label}</span>
               <span style={{ ...breakdownValueStyle, color: item.color }}>{item.value}</span>
             </div>
@@ -855,6 +857,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             goals={financialConfig.savingsGoals}
             bankAccounts={bankAccounts}
             privacyMode={privacyMode}
+            labelColumnWidth={breakdownLabelColumnWidth}
           />
         </div>
       </div>
@@ -1293,16 +1296,29 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         collapsedSections={collapsedSections}
         setCollapsedSections={setCollapsedSections}
         proEnabled={proEnabled}
+        topSpacing={8}
       />
     </Suspense>
   );
 
-  const combinedOtherAssetsSection = (
+  const debtsSection = (
     <Suspense fallback={null}>
       <OtherAssetsSection
         collapsedSections={collapsedSections}
         setCollapsedSections={setCollapsedSections}
         openSheet={openSheet}
+        visibleSections={["debts"]}
+      />
+    </Suspense>
+  );
+
+  const goalsAndAssetsSection = (
+    <Suspense fallback={null}>
+      <OtherAssetsSection
+        collapsedSections={collapsedSections}
+        setCollapsedSections={setCollapsedSections}
+        openSheet={openSheet}
+        visibleSections={["goals", "assets"]}
       />
     </Suspense>
   );
@@ -1434,14 +1450,15 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             />
         </EmptyStateTopAnchor>
       ) : null}
-      <div data-vault-content-group="credit-cards" style={{ display: "grid", gap: 0 }}>
-        {creditCardsSection}
-      </div>
-      <div data-vault-content-group="cash-and-assets" style={{ display: "grid", gap: 0 }}>
-        {bankAccountsSectionContent}
-      {investmentsSection}
-      {combinedOtherAssetsSection}
-      {transactionsSection}
+      <div data-vault-content-group="ordered-sections" style={{ display: "grid", gap: 0 }}>
+        <div data-vault-order="credit-cards">{creditCardsSection}</div>
+        <div data-vault-order="debts">{debtsSection}</div>
+        <div data-vault-order="cash" style={{ marginTop: hasLiabilitySections ? 8 : 0 }}>
+          {bankAccountsSectionContent}
+        </div>
+        <div data-vault-order="investments">{investmentsSection}</div>
+        <div data-vault-order="goals-assets">{goalsAndAssetsSection}</div>
+        <div data-vault-order="transactions">{transactionsSection}</div>
       </div>
 
       {/* ═══ UNIFIED ADD BOTTOM SHEET ═══ */}

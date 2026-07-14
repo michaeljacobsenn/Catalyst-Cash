@@ -63,10 +63,13 @@ import {
     vaultTitleStyle,
 } from "./vaultHeaderStyles.js";
 
+type VisibleVaultSection = "goals" | "assets" | "debts";
+
 interface OtherAssetsSectionProps {
     collapsedSections: PortfolioCollapsedSections;
     setCollapsedSections: Dispatch<SetStateAction<PortfolioCollapsedSections>>;
     openSheet: (step: "goal" | "asset" | "debt") => void;
+    visibleSections?: readonly VisibleVaultSection[];
 }
 
 interface EditDebtForm {
@@ -81,7 +84,11 @@ interface EditDebtForm {
     collectionStatus: string;
 }
 
-export default function OtherAssetsSection({ collapsedSections, setCollapsedSections }: OtherAssetsSectionProps) {
+export default function OtherAssetsSection({
+    collapsedSections,
+    setCollapsedSections,
+    visibleSections = ["goals", "assets", "debts"],
+}: OtherAssetsSectionProps) {
     const { financialConfig, setFinancialConfig } = useSettings();
     const { bankAccounts } = usePortfolio();
     const privacyMode = usePrivacyMode();
@@ -352,10 +359,14 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
         gap: 3,
     };
 
+    const showGoals = visibleSections.includes("goals");
+    const showAssets = visibleSections.includes("assets");
+    const showDebts = visibleSections.includes("debts");
+
     return (
         <>
-            {/* ─── SAVINGS GOALS SECTION ─── */}
-            {savingsGoals.length > 0 && (
+            {/* ─── GOALS SECTION ─── */}
+            {showGoals && savingsGoals.length > 0 && (
                 <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(SECTION_TONES.cash) }}>
                     <div
                         onClick={() => setCollapsedSections(s => ({ ...s, savingsGoals: !s.savingsGoals }))}
@@ -367,7 +378,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                         </div>
                         <div style={vaultTitleStackStyle()}>
                             <h2 style={vaultTitleStyle()}>
-                                Savings Goals
+                                Goals
                             </h2>
                             <div style={vaultMetricRailStyle()}>
                                 <span style={vaultMetricPillStyle(assetHeaderAccent, { maxWidth: 104 })}>
@@ -409,8 +420,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                         <ManualEntryDialog
                                                             open
                                                             onClose={() => setEditingGoalIndex(null)}
-                                                            eyebrow="Savings goal"
-                                                            title={`Edit ${goal.name || "savings goal"}`}
+                                                            eyebrow="Goal"
+                                                            title={`Edit ${goal.name || "goal"}`}
                                                             description="Choose how progress is tracked, then set the amount and timing that feel realistic."
                                                             accent={T.accent.primary}
                                                         >
@@ -422,7 +433,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     </ManualField>
                                                                     <ManualFieldGrid>
                                                                         <ManualField label="Progress tracking">
-                                                                            <select value={goalMode} onChange={e => updateGoalMode(i, e.target.value as NonNullable<SavingsGoal["mode"]>)} aria-label="Savings goal tracking mode" style={manualEntryInputStyle}>
+                                                                            <select value={goalMode} onChange={e => updateGoalMode(i, e.target.value as NonNullable<SavingsGoal["mode"]>)} aria-label="Goal tracking mode" style={manualEntryInputStyle}>
                                                                                 <option value="manual">Manual</option>
                                                                                 <option value="linked">Linked account</option>
                                                                                 <option value="allocated">Allocated slice</option>
@@ -430,7 +441,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         </ManualField>
                                                                         {goalMode !== "manual" && (
                                                                             <ManualField label="Source account">
-                                                                                <select value={goal.linkedAccountId || ""} onChange={e => updateGoal(i, "linkedAccountId", e.target.value || null)} aria-label="Savings goal source account" style={{ ...manualEntryInputStyle, borderColor: overAllocated ? `${T.status.red}80` : T.border.default }}>
+                                                                                <select value={goal.linkedAccountId || ""} onChange={e => updateGoal(i, "linkedAccountId", e.target.value || null)} aria-label="Goal source account" style={{ ...manualEntryInputStyle, borderColor: overAllocated ? `${T.status.red}80` : T.border.default }}>
                                                                                     <option value="">Select source account</option>
                                                                                     {goalSourceAccounts.map((account) => {
                                                                                         const accountId = getGoalAccountOptionId(account);
@@ -469,7 +480,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                             </ManualEntrySection>
                                                             <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
                                                                 <button type="button" onClick={() => setEditingGoalIndex(null)} className="hover-lift" style={{ ...manualEntryPrimaryActionStyle(T.accent.primary), minWidth: 0 }}><Check size={14} /> Done</button>
-                                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${goal.name || "this goal"}"?`)) { removeGoal(i); setEditingGoalIndex(null); } }} aria-label={`Delete ${goal.name || "savings goal"}`} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}><Trash2 size={13} /></button>
+                                                                <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (window.confirm(`Delete "${goal.name || "this goal"}"?`)) { removeGoal(i); setEditingGoalIndex(null); } }} aria-label={`Delete ${goal.name || "goal"}`} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}><Trash2 size={13} /></button>
                                                             </div>
                                                         </ManualEntrySurface>
                                                         </ManualEntryDialog>
@@ -488,7 +499,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                         e.stopPropagation();
                                                                         setEditingGoalIndex(i);
                                                                     }}
-                                                                    aria-label={`Edit ${goal.name || "savings goal"}`}
+                                                                    aria-label={`Edit ${goal.name || "goal"}`}
                                                                     style={rowEditIconButtonStyle}
                                                                     className="hover-btn"
                                                                 >
@@ -576,20 +587,20 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
             )}
 
             {/* ─── OTHER ASSETS SECTION ─── */}
-            {otherAssets.length > 0 && (
+            {showAssets && otherAssets.length > 0 && (
                 <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(SECTION_TONES.cash) }}>
                     <div
-                        title="Excluded from the Portfolio Snapshot total. Values still show in Other Assets."
+                        title="Excluded from the Portfolio Snapshot total. Values still show in Assets."
                     >
                         <CategoryRow
-                            title="Other Assets"
+                            title="Assets"
                             icon={<Wallet size={14} color={assetHeaderAccent} />}
                             color={assetHeaderAccent}
                             count={`${otherAssets.length} ${otherAssets.length === 1 ? "asset" : "assets"}`}
                             action={
                                 excludedOtherAssetCount > 0 ? (
                                     <span
-                                        title={`${excludedOtherAssetCount} excluded from the Portfolio Snapshot total. Values still show in Other Assets.`}
+                                        title={`${excludedOtherAssetCount} excluded from the Portfolio Snapshot total. Values still show in Assets.`}
                                         style={vaultMetricPillStyle(T.status.amber, { maxWidth: 92 })}
                                     >
                                         {excludedOtherAssetCount} excluded
@@ -631,7 +642,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                                     e.stopPropagation();
                                                                     setEditingAssetIndex(i);
                                                                 }}
-                                                                aria-label={`Edit ${asset.name || "other asset"}`}
+                                                                aria-label={`Edit ${asset.name || "asset"}`}
                                                                 style={rowEditIconButtonStyle}
                                                                 className="hover-btn"
                                                             >
@@ -707,8 +718,8 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
                                                     <ManualEntryDialog
                                                         open
                                                         onClose={() => setEditingAssetIndex(null)}
-                                                        eyebrow="Other asset"
-                                                        title={`Edit ${asset.name || "other asset"}`}
+                                                        eyebrow="Asset"
+                                                        title={`Edit ${asset.name || "asset"}`}
                                                         description="Use a realistic current value and tell Catalyst whether this money is readily available."
                                                         accent={T.accent.copper}
                                                     >
@@ -769,7 +780,7 @@ export default function OtherAssetsSection({ collapsedSections, setCollapsedSect
             )}
 
             {/* ─── DEBTS SECTION ─── */}
-            {nonCardDebts.length > 0 && (
+            {showDebts && nonCardDebts.length > 0 && (
                 <div style={{ marginBottom: 16, ...vaultSectionFrameStyle(debtHeaderAccent) }}>
                     <CategoryRow
                         title="Debts & Loans"

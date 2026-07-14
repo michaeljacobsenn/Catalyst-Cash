@@ -47,9 +47,10 @@ interface TransactionsSectionProps {
     collapsedSections: PortfolioCollapsedSections;
     setCollapsedSections: Dispatch<SetStateAction<PortfolioCollapsedSections>>;
     proEnabled?: boolean;
+    topSpacing?: number;
 }
 
-export default function TransactionsSection({ collapsedSections, setCollapsedSections, proEnabled = false }: TransactionsSectionProps) {
+export default function TransactionsSection({ collapsedSections, setCollapsedSections, proEnabled = false, topSpacing = 0 }: TransactionsSectionProps) {
     const [plaidTxns, setPlaidTxns] = useState<StoredTransaction[]>([]);
     const { cards, bankAccounts } = usePortfolio();
     const { financialConfig } = useSettings();
@@ -79,7 +80,7 @@ export default function TransactionsSection({ collapsedSections, setCollapsedSec
     if (visibleTxns.length === 0) return null;
 
     return (
-        <div>
+        <div style={{ marginTop: topSpacing }}>
             <div style={{ marginBottom: collapsedSections.transactions ? 8 : 16, ...vaultSectionFrameStyle() }}>
                 <div
                     onClick={() => setCollapsedSections(p => ({ ...p, transactions: !p.transactions }))}

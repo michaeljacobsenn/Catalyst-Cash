@@ -26,8 +26,8 @@ const manualOptions = [
   { id: "bank", icon: Landmark, label: "Bank Account", color: T.status.blue },
   { id: "debt", icon: AlertTriangle, label: "Debt & Loan", color: T.status.amber },
   { id: "invest", icon: TrendingUp, label: "Investment", color: T.accent.emerald },
-  { id: "goal", icon: Target, label: "Savings Goal", color: T.accent.primary },
-  { id: "asset", icon: Wallet, label: "Other Asset", color: T.accent.copper },
+  { id: "goal", icon: Target, label: "Goal", color: T.accent.primary },
+  { id: "asset", icon: Wallet, label: "Asset", color: T.accent.copper },
 ];
 
 export function AddAccountMenu({

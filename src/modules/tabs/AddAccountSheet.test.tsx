@@ -198,6 +198,16 @@ describe("AddAccountSheet manual bank accounts", () => {
 });
 
 describe("AddAccountSheet presentation system", () => {
+  it("uses Goal and Asset labels in the Vault add menu", () => {
+    renderSheet({ step: null });
+
+    const labels = Array.from(document.body.querySelectorAll("button")).map((button) => button.textContent?.trim());
+    expect(labels).toContain("Goal");
+    expect(labels).toContain("Asset");
+    expect(labels).not.toContain("Savings Goal");
+    expect(labels).not.toContain("Other Asset");
+  });
+
   it("uses a clearly selected rounded account-type control", () => {
     renderSheet();
 
@@ -228,8 +238,10 @@ describe("AddAccountSheet presentation system", () => {
   });
 
   it("uses the shared elevated primary action on each single-step sheet", () => {
+    const expectedTitles = { invest: "Add Investment", goal: "Add Goal", asset: "Add Asset" } as const;
     (["invest", "goal", "asset"] as const).forEach((step) => {
       renderSheet({ step });
+      expect(document.body.textContent).toContain(expectedTitles[step]);
       const action = document.body.querySelector<HTMLButtonElement>('[data-manual-add-primary-action="true"]');
       expect(action, step).toBeTruthy();
       expect(action?.style.borderRadius).toBe("14px");

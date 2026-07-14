@@ -180,6 +180,11 @@ vi.mock("../portfolio/BankAccountsSection.js", () => ({
   default: () => <section>Bank accounts section</section>,
 }));
 
+vi.mock("../portfolio/GoalSnapshotStrip.js", async () => {
+  const { default: GoalSnapshotStripContent } = await import("../portfolio/GoalSnapshotStripContent.js");
+  return { default: GoalSnapshotStripContent };
+});
+
 vi.mock("../portfolio/CreditUtilizationWidget.js", () => ({
   default: () => <section>Credit utilization widget</section>,
 }));
@@ -223,7 +228,13 @@ vi.mock("../portfolio/InvestmentsSection.js", () => ({
 }));
 
 vi.mock("../portfolio/OtherAssetsSection.js", () => ({
-  default: () => <section>Other assets section</section>,
+  default: ({ visibleSections = ["goals", "assets", "debts"] }: { visibleSections?: readonly string[] }) => (
+    <>
+      {visibleSections.includes("goals") ? <section>Goals section</section> : null}
+      {visibleSections.includes("assets") ? <section>Assets section</section> : null}
+      {visibleSections.includes("debts") ? <section>Debts &amp; Loans</section> : null}
+    </>
+  ),
 }));
 
 vi.mock("../portfolio/TransactionsSection.js", () => ({
@@ -314,6 +325,13 @@ async function flush() {
   });
 }
 
+async function flushLazy() {
+  await flush();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 beforeEach(() => {
   mocks.current = { parsed: { status: "GREEN" }, isTest: false };
   mocks.financialConfig = {};
@@ -366,6 +384,26 @@ describe("CardPortfolioTab component wiring", () => {
     expect(container?.textContent).not.toContain("Manual balances are saved on this iPhone");
   });
 
+  it("aligns goal progress with the investments value column", async () => {
+    mocks.financialConfig = {
+      savingsGoals: [{ name: "Emergency fund", targetAmount: 5000, currentAmount: 500 }],
+    };
+    renderPortfolio({ proEnabled: true });
+    await flushLazy();
+
+    const investmentsLabel = Array.from(container?.querySelectorAll<HTMLElement>("span") || [])
+      .find((node) => node.textContent === "INVESTMENTS");
+    const investmentsRow = investmentsLabel?.parentElement;
+    const goalsRow = container?.querySelector<HTMLElement>("[data-portfolio-goal-snapshot='true']");
+    const goalsValue = goalsRow?.querySelector<HTMLElement>("[data-fit-text='portfolio-goal-value']");
+
+    expect(investmentsRow).toBeTruthy();
+    expect(goalsRow).toBeTruthy();
+    expect(investmentsRow?.style.display).toBe("grid");
+    expect(investmentsRow?.style.gridTemplateColumns).toBe(goalsRow?.style.gridTemplateColumns);
+    expect(goalsValue?.style.textAlign).toBe("left");
+  });
+
   it("masks balances and limits when privacy mode is enabled", async () => {
     mocks.privacyMode = true;
     renderPortfolio({ proEnabled: true });
@@ -414,18 +452,26 @@ describe("CardPortfolioTab component wiring", () => {
     expect(container?.textContent).not.toContain("Chase");
   });
 
-  it("leads the populated Vault with cards, then cash accounts and assets", async () => {
+  it("orders Vault liabilities before cash, goals, assets, and recent transactions", async () => {
     renderPortfolio({ proEnabled: true });
-    await flush();
+    await flushLazy();
 
-    const cardsGroup = container?.querySelector("[data-vault-content-group='credit-cards']");
-    const assetsGroup = container?.querySelector("[data-vault-content-group='cash-and-assets']");
-    expect(cardsGroup?.textContent).toContain("Credit Cards");
-    expect(assetsGroup?.textContent).toContain("Bank accounts section");
-    expect(assetsGroup?.textContent).toContain("Investments section");
-    expect(assetsGroup?.textContent).toContain("Other assets section");
-    expect(assetsGroup?.textContent).toContain("Transactions section");
-    expect(cardsGroup?.compareDocumentPosition(assetsGroup as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const orderedGroup = container?.querySelector<HTMLElement>("[data-vault-content-group='ordered-sections']");
+    const orderedText = orderedGroup?.textContent || "";
+    const labels = [
+      "Credit Cards",
+      "Debts & Loans",
+      "Bank accounts section",
+      "Investments section",
+      "Goals section",
+      "Assets section",
+      "Transactions section",
+    ];
+    const positions = labels.map((label) => orderedText.indexOf(label));
+
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((left, right) => left - right)).toEqual(positions);
+    expect(orderedGroup?.querySelector<HTMLElement>("[data-vault-order='cash']")?.style.marginTop).toBe("8px");
   });
 
   it("renders the empty vault entry points and demo action", async () => {

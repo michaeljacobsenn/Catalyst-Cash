@@ -7,6 +7,7 @@ export interface GoalSnapshotStripProps {
   goals?: SavingsGoal[] | null;
   bankAccounts?: BankAccount[] | null;
   privacyMode?: boolean;
+  labelColumnWidth?: number;
 }
 
 function formatCompactGoalAmount(value: number, privacyMode: boolean) {
@@ -22,6 +23,7 @@ export default function GoalSnapshotStripContent({
   goals = [],
   bankAccounts = [],
   privacyMode = false,
+  labelColumnWidth = 77,
 }: GoalSnapshotStripProps) {
   const summary = buildGoalSnapshot(goals || [], bankAccounts || []);
   if (summary.goalCount === 0 || summary.targetAmount <= 0) return null;
@@ -31,11 +33,12 @@ export default function GoalSnapshotStripContent({
   return (
     <div
       data-portfolio-goal-snapshot="true"
-      aria-label={`Savings goals ${currentLabel} of ${targetLabel}`}
+      aria-label={`Goals ${currentLabel} of ${targetLabel}`}
       style={{
-        display: "flex",
+        display: "grid",
+        gridTemplateColumns: `${labelColumnWidth}px minmax(0, 1fr)`,
         alignItems: "baseline",
-        gap: 7,
+        columnGap: 7,
         minWidth: 0,
       }}
     >
@@ -52,7 +55,7 @@ export default function GoalSnapshotStripContent({
           { fontSize: 10, lineHeight: 1.05 },
         ]}
         dataRole="portfolio-goal-value"
-        style={{ color: T.accent.primary, fontWeight: 800, fontFamily: T.font.mono, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", minWidth: 0, flex: 1, textAlign: "right" }}
+        style={{ color: T.accent.primary, fontWeight: 800, fontFamily: T.font.mono, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em", minWidth: 0, width: "100%", textAlign: "left" }}
       >
         {currentLabel} / {targetLabel}
       </DynamicFitText>

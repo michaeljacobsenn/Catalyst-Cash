@@ -19,7 +19,7 @@ export function vaultAssetHeaderAccent(): string {
 }
 
 export function vaultDebtHeaderAccent(): string {
-  return SECTION_TONES.debt;
+  return vaultCreditHeaderAccent();
 }
 
 export function vaultCreditHeaderAccent(): string {

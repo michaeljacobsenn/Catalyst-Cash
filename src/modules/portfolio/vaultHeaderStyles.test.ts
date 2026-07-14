@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { T } from "../constants.js";
-import { VAULT_PAGE_GUTTER, VAULT_ROW_LEFT, vaultBalanceTone, vaultHeaderRowStyle, vaultInstitutionBannerStyle, vaultInstitutionGroupStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
+import { VAULT_PAGE_GUTTER, VAULT_ROW_LEFT, vaultBalanceTone, vaultCreditHeaderAccent, vaultDebtHeaderAccent, vaultHeaderRowStyle, vaultInstitutionBannerStyle, vaultInstitutionGroupStyle, vaultSectionFrameStyle, vaultTitleMetaTokenStyle } from "./vaultHeaderStyles.js";
 
 describe("vaultHeaderStyles", () => {
   it("extends category frames through the shared page gutter", () => {
@@ -19,6 +19,12 @@ describe("vaultHeaderStyles", () => {
       alignContent: "center",
       alignItems: "center",
     });
+  });
+
+  it("uses one friendly portfolio accent for card and debt section headers", () => {
+    expect(vaultCreditHeaderAccent()).toBe(T.accent.portfolioCredit);
+    expect(vaultDebtHeaderAccent()).toBe(vaultCreditHeaderAccent());
+    expect(vaultDebtHeaderAccent()).not.toBe(T.status.red);
   });
 
   it("reserves the debt tone for balances actually owed", () => {
