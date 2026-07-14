@@ -80,17 +80,18 @@ function normalizeBrandAliases(record) {
 
 async function generateMerchantIdentityRules() {
   const merchant = await import("../shared/merchantIdentity.js");
+  const rules = merchant.getMerchantIdentityRules();
   return {
     schemaVersion: 1,
     dataVersion: "2026-07-13.1",
     mccCategoryMap: Object.fromEntries(
-      [...merchant.MCC_CATEGORY_MAP].map(([mcc, category]) => [String(mcc), category]),
+      Object.entries(rules.mccCategoryMap).map(([mcc, category]) => [String(mcc), category]),
     ),
-    brandAliases: normalizeBrandAliases(merchant.BRAND_ALIASES),
-    brandRewardCategory: merchant.BRAND_REWARD_CATEGORY,
-    plaidCategoryToReward: merchant.PLAID_CATEGORY_TO_REWARD,
-    rewardCategoryKeywords: merchant.REWARD_CATEGORY_KEYWORDS,
-    validRewardCategories: [...merchant.VALID_REWARD_CATEGORIES],
+    brandAliases: normalizeBrandAliases(rules.brandAliases),
+    brandRewardCategory: rules.brandRewardCategory,
+    plaidCategoryToReward: rules.plaidCategoryToReward,
+    rewardCategoryKeywords: rules.rewardCategoryKeywords,
+    validRewardCategories: [...rules.validRewardCategories],
   };
 }
 

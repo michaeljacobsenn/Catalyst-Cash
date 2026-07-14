@@ -85,6 +85,14 @@ export default defineConfig({
           if (id.includes("/modules/decisionRules.js")) {
             return "decision-rules";
           }
+          // Keep the bundled merchant fallback separate from the matching engine so
+          // data growth cannot silently consume the engine's bundle budget.
+          if (
+            id.includes("/catalog/sections/merchant-identity-rules.json") ||
+            id.includes("/shared/merchantIdentityRules.js")
+          ) {
+            return "mi-data";
+          }
           // Shared merchant normalization is reused across rewards, bills, and
           // transaction views; keep it independent of any one feature catalog.
           if (id.includes("/shared/merchantIdentity.js")) {

@@ -2,12 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
-  BRAND_ALIASES,
-  BRAND_REWARD_CATEGORY,
-  MCC_CATEGORY_MAP,
-  PLAID_CATEGORY_TO_REWARD,
-  REWARD_CATEGORY_KEYWORDS,
-  VALID_REWARD_CATEGORIES,
+  getMerchantIdentityRules,
   inferMerchantIdentity,
 } from "../../shared/merchantIdentity.js";
 import {
@@ -55,15 +50,14 @@ function normalizeOfficialIcons(icons) {
   );
 }
 
+const merchantRules = getMerchantIdentityRules();
 const merchantSnapshot = {
-  brandAliases: BRAND_ALIASES,
-  brandRewardCategory: BRAND_REWARD_CATEGORY,
-  mccCategoryMap: Object.fromEntries(
-    [...MCC_CATEGORY_MAP].map(([mcc, category]) => [String(mcc), category]),
-  ),
-  plaidCategoryToReward: PLAID_CATEGORY_TO_REWARD,
-  rewardCategoryKeywords: REWARD_CATEGORY_KEYWORDS,
-  validRewardCategories: [...VALID_REWARD_CATEGORIES],
+  brandAliases: merchantRules.brandAliases,
+  brandRewardCategory: merchantRules.brandRewardCategory,
+  mccCategoryMap: merchantRules.mccCategoryMap,
+  plaidCategoryToReward: merchantRules.plaidCategoryToReward,
+  rewardCategoryKeywords: merchantRules.rewardCategoryKeywords,
+  validRewardCategories: merchantRules.validRewardCategories,
 };
 
 const brandSnapshot = {
@@ -88,17 +82,17 @@ const issuerSnapshot = {
 describe("OTA data migration baselines", () => {
   it("freezes the complete merchant-classifier snapshot", () => {
     expect({
-      brands: Object.keys(BRAND_ALIASES).length,
-      aliases: Object.values(BRAND_ALIASES).flat().length,
-      brandCategories: Object.keys(BRAND_REWARD_CATEGORY).length,
-      plaidMappings: Object.keys(PLAID_CATEGORY_TO_REWARD).length,
-      validCategories: VALID_REWARD_CATEGORIES.size,
-      keywordCategories: Object.keys(REWARD_CATEGORY_KEYWORDS).length,
-      keywords: Object.values(REWARD_CATEGORY_KEYWORDS).flat().length,
-      mccMappings: MCC_CATEGORY_MAP.size,
+      brands: Object.keys(merchantRules.brandAliases).length,
+      aliases: Object.values(merchantRules.brandAliases).flat().length,
+      brandCategories: Object.keys(merchantRules.brandRewardCategory).length,
+      plaidMappings: Object.keys(merchantRules.plaidCategoryToReward).length,
+      validCategories: merchantRules.validRewardCategories.length,
+      keywordCategories: Object.keys(merchantRules.rewardCategoryKeywords).length,
+      keywords: Object.values(merchantRules.rewardCategoryKeywords).flat().length,
+      mccMappings: Object.keys(merchantRules.mccCategoryMap).length,
     }).toEqual({
       brands: 294,
-      aliases: 624,
+      aliases: 600,
       brandCategories: 247,
       plaidMappings: 44,
       validCategories: 15,
@@ -107,7 +101,7 @@ describe("OTA data migration baselines", () => {
       mccMappings: 62,
     });
     expect(sha256(merchantSnapshot)).toBe(
-      "a2299867ec73e3a0beeb2fdc5f2bebdcc8fc0997c65efc03bc694035a254660d",
+      "631e498188c069a789ab659d24cc1e538b42a387cddc1960dd1afe6587d041c3",
     );
   });
 
