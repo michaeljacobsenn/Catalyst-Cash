@@ -66,10 +66,11 @@ describe("card incentive task-chain dates and reminders", () => {
       qualification: QUALIFICATION,
     });
     expect(beforeEnrollment).toBeTruthy();
-    expect(getTaskChainStatus(beforeEnrollment!, "action_required", "2026-04-30T23:59:59Z")).toBe(
+    if (!beforeEnrollment) throw new Error("Expected enrollment timeline");
+    expect(getTaskChainStatus(beforeEnrollment, "action_required", "2026-04-30T23:59:59Z")).toBe(
       "action_required"
     );
-    expect(getTaskChainStatus(beforeEnrollment!, "action_required", "2026-05-01T00:00:00Z")).toBe(
+    expect(getTaskChainStatus(beforeEnrollment, "action_required", "2026-05-01T00:00:00Z")).toBe(
       "missed"
     );
 
@@ -79,8 +80,9 @@ describe("card incentive task-chain dates and reminders", () => {
       taskProgress: [{ taskId: "enroll-autopay", completedAt: "2026-04-15" }],
     });
     expect(holding).toBeTruthy();
-    expect(getTaskChainStatus(holding!, "holding", "2026-07-13T23:59:59Z")).toBe("holding");
-    expect(getTaskChainStatus(holding!, "holding", "2026-07-14T00:00:00Z")).toBe("action_required");
+    if (!holding) throw new Error("Expected holding timeline");
+    expect(getTaskChainStatus(holding, "holding", "2026-07-13T23:59:59Z")).toBe("holding");
+    expect(getTaskChainStatus(holding, "holding", "2026-07-14T00:00:00Z")).toBe("action_required");
 
     const completed = deriveTaskChainTimeline({
       accountOpenedAt: "2026-01-31",
@@ -90,7 +92,8 @@ describe("card incentive task-chain dates and reminders", () => {
         { taskId: "remain-enrolled", completedAt: "2026-07-14" },
       ],
     });
-    expect(getTaskChainStatus(completed!, "awaiting_post", "2026-07-14T00:00:00Z")).toBe(
+    if (!completed) throw new Error("Expected completed timeline");
+    expect(getTaskChainStatus(completed, "awaiting_post", "2026-07-14T00:00:00Z")).toBe(
       "awaiting_post"
     );
   });
@@ -100,8 +103,9 @@ describe("card incentive task-chain dates and reminders", () => {
       accountOpenedAt: "2026-01-31",
       qualification: QUALIFICATION,
     });
+    if (!initial) throw new Error("Expected initial reminder timeline");
     expect(buildTaskChainReminderSchedule({
-      timeline: initial!,
+      timeline: initial,
       referenceDate: "2026-04-01T00:00:00Z",
     }).map((reminder) => [reminder.key, reminder.at])).toEqual([
       ["deadline_14d", "2026-04-16T09:00:00"],
@@ -114,8 +118,9 @@ describe("card incentive task-chain dates and reminders", () => {
       qualification: QUALIFICATION,
       taskProgress: [{ taskId: "enroll-autopay", completedAt: "2026-04-15" }],
     });
+    if (!holding) throw new Error("Expected holding reminder timeline");
     expect(buildTaskChainReminderSchedule({
-      timeline: holding!,
+      timeline: holding,
       referenceDate: "2026-06-01T00:00:00Z",
     }).map((reminder) => [reminder.key, reminder.at])).toEqual([
       ["hold_complete", "2026-07-14T09:00:00"],
@@ -129,8 +134,9 @@ describe("card incentive task-chain dates and reminders", () => {
         { taskId: "remain-enrolled", completedAt: "2026-07-14" },
       ],
     });
+    if (!completed) throw new Error("Expected completed reminder timeline");
     expect(buildTaskChainReminderSchedule({
-      timeline: completed!,
+      timeline: completed,
       referenceDate: "2026-08-01T00:00:00Z",
     }).map((reminder) => [reminder.key, reminder.at])).toEqual([
       ["posting_latest", "2026-09-08T09:00:00"],

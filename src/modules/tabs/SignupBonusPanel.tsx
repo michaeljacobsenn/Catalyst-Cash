@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
@@ -26,7 +26,6 @@ import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../p
 import type { RewardOffer } from "../rewardOffers.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
-import IncentivesPanel from "./CardIncentivesPanel.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
@@ -90,6 +89,7 @@ interface SignupBonusPanelProps {
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
 const MAX_ARCHIVED_SIGNUP_BONUSES = 50;
 const MAX_TRACKED_SIGNUP_BONUSES = 20;
+const LazyCardIncentivesPanel = lazy(() => import("./CardIncentivesPanel.js"));
 type BrowseablePublicWelcomeBonus = ReturnType<typeof getBrowseablePublicWelcomeBonusesForCards>[number];
 const EMPTY_BONUS_FORM = {
   cardId: "",
@@ -1016,12 +1016,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       )}
       </div>
     </section>
-    <IncentivesPanel
-      activeCreditCards={activeCreditCards}
-      transactions={transactions}
-      customValuations={customValuations}
-      activeOffers={activeOffers}
-    />
+    <Suspense fallback={null}>
+      <LazyCardIncentivesPanel
+        activeCreditCards={activeCreditCards}
+        transactions={transactions}
+        customValuations={customValuations}
+        activeOffers={activeOffers}
+      />
+    </Suspense>
     </>
   );
 }

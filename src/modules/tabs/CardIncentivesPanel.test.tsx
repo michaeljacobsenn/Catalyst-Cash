@@ -107,10 +107,12 @@ afterEach(() => {
   document.body.innerHTML = "";
   document.body.style.cssText = "";
   document.documentElement.style.cssText = "";
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 6, 13, 12, 0, 0), toFake: ["Date"] });
   dbStore.clear();
   toast.warning.mockClear();
   toast.success.mockClear();

@@ -45,6 +45,7 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) act(() => root?.unmount());
   root = null;
   container?.remove();
@@ -53,6 +54,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 6, 13, 12, 0, 0), toFake: ["Date"] });
   (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
   dbStore.clear();
   hapticSelection.mockClear();

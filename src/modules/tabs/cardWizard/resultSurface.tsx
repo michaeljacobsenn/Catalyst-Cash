@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 
 import type { Card as PortfolioCard } from "../../../types/index.js";
-import { EARNED_NOW_LABEL, type CardIncentivePurchaseProjection } from "../../cardIncentiveRecommendation.js";
+import { EARNED_NOW_LABEL, type CardIncentivePurchaseProjection } from "../../cardIncentiveRecommendationTypes.js";
 import BrandMark from "../../components/BrandMark.js";
 import { HeroMetric } from "../../components/HeroMetric.js";
 import { T } from "../../constants.js";

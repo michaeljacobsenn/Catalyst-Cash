@@ -28,6 +28,10 @@ const PUBLIC_CATALOG_PATHS = [
   path.join(ROOT, "public/data/catalog.json"),
   path.join(ROOT, "site/data/catalog.json"),
 ];
+const UNPUBLISHED_SECTION_KEYS = Object.freeze([
+  "PUBLIC_CARD_INCENTIVES",
+  ...Object.values(OTA_DATA_SECTION_KEYS),
+]);
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
@@ -159,7 +163,7 @@ function assertUnpublished() {
   const errors = [];
   for (const filePath of PUBLIC_CATALOG_PATHS) {
     const catalog = readJson(filePath);
-    for (const section of Object.values(OTA_DATA_SECTION_KEYS)) {
+    for (const section of UNPUBLISHED_SECTION_KEYS) {
       if (Object.hasOwn(catalog, section)) {
         errors.push(path.relative(ROOT, filePath) + " unexpectedly publishes " + section);
       }
@@ -212,6 +216,6 @@ if (shouldWriteSections) {
     console.log("Published 3 validated OTA data sections to public and site catalogs.");
   } else {
     if (!allowPublished) assertUnpublished();
-    console.log("Validated 3 unpublished OTA data-section snapshots with bundled-source parity.");
+    console.log("Validated 3 OTA data-section snapshots with bundled-source parity; all 4 gated sections are unpublished.");
   }
 }

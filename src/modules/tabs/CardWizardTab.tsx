@@ -1,7 +1,8 @@
   import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { getShortCardLabel } from "../cards.js";
-  import { buildCardIncentivePurchaseProjection, type CardIncentivePurchaseProjection } from "../cardIncentiveRecommendation.js";
+  import { buildCardIncentivePurchaseProjection } from "../cardIncentiveRecommendation.js";
+  import type { CardIncentivePurchaseProjection } from "../cardIncentiveRecommendationTypes.js";
   import BrandMark from "../components/BrandMark.js";
   import InputClearButton from "../components/InputClearButton.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
@@ -94,7 +95,6 @@ import {
 import type { MerchantOption } from "./cardWizard/persistence.js";
 import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
 import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
-import { BestCardResultSurface } from "./cardWizard/resultSurface.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
 export { USED_CAPS_KEY };
@@ -107,6 +107,11 @@ const LazyLoyaltyProgramsPanel = lazy(() => import("./LoyaltyProgramsPanel.js"))
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 const LazyRecentMerchantChips = lazy(() => import("./cardWizard/RecentMerchantChips.js"));
+const BestCardResultSurface = lazy(() =>
+  import("./cardWizard/resultSurface.js").then((module) => ({
+    default: module.BestCardResultSurface,
+  }))
+);
 
 export {
   buildDemoRewardArtifactsForConfig,
@@ -2252,24 +2257,26 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         {!rewardsTrackerOnly && showDedicatedResult && winner && (
           <div className="stagger-container" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-            <BestCardResultSurface
-              cards={cards}
-              displayYtdRewardsLabel={displayYtdRewardsLabel}
-              isNarrowPhone={isNarrowPhone}
-              matchSource={matchSource}
-              onDismiss={dismissResult}
-              privacyMode={privacyMode}
-              resolvedCategory={resolvedCategory}
-              resolvedCategoryLabel={resolvedCategoryLabel}
-              resolvedMerchantLabel={resolvedMerchantLabel}
-              runnerUp={runnerUp}
-              runnerUpLabel={runnerUpLabel}
-              showYtdRewardsContext={showYtdRewardsContext}
-              spendAmountValue={spendAmountValue}
-              spendInputRef={spendInputRef}
-              winner={winner}
-              winnerLabel={winnerLabel}
-            />
+            <Suspense fallback={null}>
+              <BestCardResultSurface
+                cards={cards}
+                displayYtdRewardsLabel={displayYtdRewardsLabel}
+                isNarrowPhone={isNarrowPhone}
+                matchSource={matchSource}
+                onDismiss={dismissResult}
+                privacyMode={privacyMode}
+                resolvedCategory={resolvedCategory}
+                resolvedCategoryLabel={resolvedCategoryLabel}
+                resolvedMerchantLabel={resolvedMerchantLabel}
+                runnerUp={runnerUp}
+                runnerUpLabel={runnerUpLabel}
+                showYtdRewardsContext={showYtdRewardsContext}
+                spendAmountValue={spendAmountValue}
+                spendInputRef={spendInputRef}
+                winner={winner}
+                winnerLabel={winnerLabel}
+              />
+            </Suspense>
 
             {/* Controversial Merchant Warning */}
             {(() => {
