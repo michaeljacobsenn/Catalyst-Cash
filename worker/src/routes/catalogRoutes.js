@@ -1,3 +1,5 @@
+import { validateOtaDataSections } from "../../../shared/otaDataSections.js";
+
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
 const PUBLIC_CATALOG_REFRESH_MAX_AGE_MS = 25 * 60 * 60 * 1000;
@@ -201,9 +203,11 @@ function toBase64Url(bytes) {
 }
 
 export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
+  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const otaDataSections = validateOtaDataSections(envelope, { now });
+  if (!otaDataSections.ok) throw new Error("catalog_ota_data_sections_invalid");
   const secret = String(env?.CATALOG_SIGNING_SECRET || "").trim();
   if (!secret) return envelope;
-  const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const keyId = normalizeVersion(env?.CATALOG_SIGNING_KEY_ID, "catalog-hmac-v1");
   if (!SAFE_KEY_ID_PATTERN.test(keyId)) throw new Error("catalog_signing_key_id_invalid");
   const key = await crypto.subtle.importKey(

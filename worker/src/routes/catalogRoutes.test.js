@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -39,6 +40,18 @@ class CatalogFakeD1 {
     };
   }
 }
+
+function readOtaDataSection(fileName) {
+  return JSON.parse(
+    readFileSync(new URL(`../../../catalog/sections/${fileName}`, import.meta.url), "utf8"),
+  );
+}
+
+const OTA_DATA_SECTIONS = {
+  MERCHANT_IDENTITY_RULES: readOtaDataSection("merchant-identity-rules.json"),
+  BRAND_ASSET_REGISTRY: readOtaDataSection("brand-asset-registry.json"),
+  ISSUER_CARD_PICKER: readOtaDataSection("issuer-card-picker.json"),
+};
 
 const SOURCE_CATALOG = {
   schemaVersion: 2,
@@ -199,6 +212,32 @@ describe("Worker public catalog route", () => {
       signedAt: "2026-06-07T12:01:00.000Z",
     });
     expect(signed.signature.value).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+  });
+
+  it("validates every optional OTA data section immediately before signing", async () => {
+    const { envelope } = prunePublicCatalog({
+      ...SOURCE_CATALOG,
+      ...OTA_DATA_SECTIONS,
+    }, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+    await expect(signPublicCatalogEnvelope(envelope, {
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+    }, {
+      now: new Date("2026-06-07T12:01:00.000Z"),
+    })).resolves.toMatchObject({
+      signature: { algorithm: "HMAC-SHA256" },
+    });
+
+    const truncated = structuredClone(envelope);
+    truncated.ISSUER_CARD_PICKER.issuers = Object.fromEntries(
+      Object.entries(truncated.ISSUER_CARD_PICKER.issuers).slice(0, 2),
+    );
+    await expect(signPublicCatalogEnvelope(truncated, {
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+    }, {
+      now: new Date("2026-06-07T12:01:00.000Z"),
+    })).rejects.toThrow("catalog_ota_data_sections_invalid");
   });
 
   it("publishes a pruned signed catalog to D1", async () => {
