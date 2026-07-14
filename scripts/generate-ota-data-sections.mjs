@@ -101,27 +101,8 @@ async function generateBrandAssetRegistry() {
 }
 
 async function generateIssuerCardPicker() {
-  const [{ INSTITUTIONS }, { DEFAULT_CATALOG, DEFAULT_POPULAR }] = await Promise.all([
-    import("../src/modules/constants.js"),
-    import("../src/modules/issuerCards.js"),
-  ]);
-  return {
-    schemaVersion: 1,
-    dataVersion: "2026-07-13.1",
-    lastUpdated: DEFAULT_CATALOG.lastUpdated,
-    institutions: [...INSTITUTIONS],
-    issuers: Object.fromEntries(
-      Object.entries(DEFAULT_CATALOG.issuers).map(([issuer, entry]) => [
-        issuer,
-        {
-          personal: [...(entry.personal || [])],
-          business: [...(entry.business || [])],
-          discontinued: [...(entry.discontinued || [])],
-        },
-      ]),
-    ),
-    popular: DEFAULT_POPULAR,
-  };
+  const picker = await import("../src/modules/issuerCardPickerCatalog.js");
+  return picker.getIssuerCardPicker();
 }
 
 async function generateSections() {

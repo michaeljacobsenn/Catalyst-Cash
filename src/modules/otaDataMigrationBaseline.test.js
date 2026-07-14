@@ -6,8 +6,7 @@ import {
   inferMerchantIdentity,
 } from "../../shared/merchantIdentity.js";
 import { getBrandAssetRegistry } from "./brandAssets/brandAssetRegistryCatalog.js";
-import { INSTITUTIONS } from "./constants.js";
-import { DEFAULT_CATALOG, DEFAULT_POPULAR } from "./issuerCards.js";
+import { getIssuerCardPicker } from "./issuerCardPickerCatalog.js";
 
 function canonicalize(value) {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -43,11 +42,21 @@ const brandSnapshot = {
   officialIcons: brandRegistry.officialIcons,
 };
 
+const issuerPicker = getIssuerCardPicker();
 const issuerSnapshot = {
-  lastUpdated: DEFAULT_CATALOG.lastUpdated,
-  institutions: INSTITUTIONS,
-  issuers: DEFAULT_CATALOG.issuers,
-  popular: DEFAULT_POPULAR,
+  lastUpdated: issuerPicker.lastUpdated,
+  institutions: issuerPicker.institutions,
+  issuers: Object.fromEntries(
+    Object.entries(issuerPicker.issuers).map(([issuer, entry]) => [
+      issuer,
+      {
+        personal: entry.personal,
+        business: entry.business,
+        ...(entry.discontinued.length ? { discontinued: entry.discontinued } : {}),
+      },
+    ]),
+  ),
+  popular: issuerPicker.popular,
 };
 
 describe("OTA data migration baselines", () => {
@@ -100,14 +109,14 @@ describe("OTA data migration baselines", () => {
   });
 
   it("freezes the institution and issuer-card picker snapshot", () => {
-    const issuers = Object.values(DEFAULT_CATALOG.issuers);
+    const issuers = Object.values(issuerPicker.issuers);
     expect({
-      institutions: INSTITUTIONS.length,
+      institutions: issuerPicker.institutions.length,
       issuers: issuers.length,
       personalCards: issuers.flatMap((entry) => entry.personal || []).length,
       businessCards: issuers.flatMap((entry) => entry.business || []).length,
       discontinuedTombstones: issuers.flatMap((entry) => entry.discontinued || []).length,
-      popularIssuers: Object.keys(DEFAULT_POPULAR).length,
+      popularIssuers: Object.keys(issuerPicker.popular).length,
     }).toEqual({
       institutions: 30,
       issuers: 29,
@@ -139,11 +148,11 @@ describe("OTA data migration baselines", () => {
   });
 
   it("keeps discontinued cards as tombstones and DCU picker-only", () => {
-    expect(DEFAULT_CATALOG.issuers.Other.discontinued).toEqual([
+    expect(issuerPicker.issuers.Other.discontinued).toEqual([
       "X1 Card",
       "BlockFi Rewards Visa Signature Card",
     ]);
-    expect(INSTITUTIONS).toContain("Digital Federal Credit Union (DCU)");
-    expect(DEFAULT_CATALOG.issuers["Digital Federal Credit Union (DCU)"]).toBeUndefined();
+    expect(issuerPicker.institutions).toContain("Digital Federal Credit Union (DCU)");
+    expect(issuerPicker.issuers["Digital Federal Credit Union (DCU)"]).toBeUndefined();
   });
 });

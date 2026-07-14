@@ -3,10 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const nativeSecureStore = vi.hoisted(() => new Map());
 
 // ── Mock the db module ────────────────────────────────────────
-// subscription.js imports { db } from "./utils.js"
+// subscription.js imports { db } from "./utils/platform.js"
 // We mock it to use an in-memory store so tests run without Capacitor.
 const mockStore = {};
-vi.mock("./utils.js", () => ({
+vi.mock("./utils/platform.js", () => ({
   db: {
     get: vi.fn(key => Promise.resolve(mockStore[key] ?? null)),
     set: vi.fn((key, val) => {
@@ -28,7 +28,7 @@ vi.mock("./secureStore.js", () => ({
   }),
 }));
 
-import { db } from "./utils.js";
+import { db } from "./utils/platform.js";
 
 // ── Import AFTER mocks are registered ─────────────────────────
 import {

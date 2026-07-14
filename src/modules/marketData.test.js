@@ -20,7 +20,7 @@ const marketMocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("./utils.js", () => ({
+vi.mock("./utils/platform.js", () => ({
   db: marketMocks.db,
 }));
 

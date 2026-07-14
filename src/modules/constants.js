@@ -204,42 +204,8 @@ export function cloneThemeTokens(mode = "dark") {
 // Mutable compatibility shim for legacy imports. ThemeProvider keeps it in sync.
 export const T = cloneThemeTokens("dark");
 
-// Single source of truth for every issuer picker (manual add + vault editor).
-// Sorted at module load so new names can be appended anywhere and every
-// dropdown stays alphabetical; "Other" always renders last.
-const INSTITUTION_NAMES = [
-  "American Express",
-  "Bank of America",
-  "Barclays",
-  "Capital One",
-  "Chase",
-  "Citi",
-  "Discover",
-  "Digital Federal Credit Union (DCU)",
-  "FNBO",
-  "Goldman Sachs",
-  "HSBC",
-  "Navy Federal",
-  "PenFed",
-  "Synchrony",
-  "TD Bank",
-  "US Bank",
-  "USAA",
-  "Wells Fargo",
-  "Citizens Bank",
-  "Elan Financial",
-  "Fifth Third Bank",
-  "PNC Bank",
-  "Truist",
-  "Alliant Credit Union",
-  "BECU",
-  "First Tech FCU",
-  "SchoolsFirst FCU",
-  "State Employees' CU",
-  "Bread Financial",
-];
-
-export const INSTITUTIONS = [...INSTITUTION_NAMES].sort((a, b) => a.localeCompare(b)).concat("Other");
+// Issuer-picker data is an atomic runtime snapshot with a bundled offline fallback.
+export { INSTITUTIONS } from "./issuerCardPickerCatalog.js";
 
 // Financial-institution brand colors. Keep every institution exposed by the
 // app's issuer picker represented here; the same palette also drives Vault
