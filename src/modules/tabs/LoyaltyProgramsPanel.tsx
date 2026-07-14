@@ -323,7 +323,7 @@ export default function LoyaltyProgramsPanel({
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="loyalty-balances"
-            label="Track points"
+            label="Track Points"
             expanded={sectionExpanded}
             onToggle={() => {
               toggleSectionExpanded();
@@ -335,7 +335,7 @@ export default function LoyaltyProgramsPanel({
                 <Gift size={16} />
               </span>
               <div style={rewardsSectionTitleContentStyle}>
-                <div style={rewardsSectionTitleStyle}>Track points</div>
+                <div style={rewardsSectionTitleStyle}>Track Points</div>
                 <span style={rewardsSectionStatusPillStyle(T.accent.primary)}>
                   {summary.total} {summary.total === 1 ? "program" : "programs"}
                 </span>
@@ -348,10 +348,10 @@ export default function LoyaltyProgramsPanel({
             </Button>
           </div>
         </div>
-        {sectionExpanded && programs.length === 0 && (
+        {sectionExpanded && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
           <div style={rewardsSectionHelperTextStyle}>
-            Monitor balances and expiration risk.
+            Track loyalty balances, redemption values, and expiration risk in one place.
           </div>
           </div>
         )}

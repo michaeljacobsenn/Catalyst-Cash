@@ -154,7 +154,7 @@ describe("Rewards surface structure", () => {
     ]);
   });
 
-  it("renders Welcome bonuses as an open section with flat metric cells", async () => {
+  it("renders Welcome bonuses as an open section with an explanation and flat metric cells", async () => {
     await render(
       <SignupBonusPanel
         activeCreditCards={[sampleCard]}
@@ -171,7 +171,7 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='welcome-bonuses']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body).toBeNull();
+    expect(body?.textContent).toContain("Track welcome-bonus spending progress and deadlines after opening a card.");
     expect(container?.querySelector("[data-rewards-metric-grid='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
@@ -224,7 +224,7 @@ describe("Rewards surface structure", () => {
     );
     await flushEffects();
 
-    expect(container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"] [data-rewards-tracker-body="true"]')?.textContent).toContain("Track spend and deadlines automatically");
+    expect(container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"] [data-rewards-tracker-body="true"]')?.textContent).toContain("Track welcome-bonus spending progress and deadlines after opening a card");
 
     const browseButton = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Browse")) as HTMLButtonElement | undefined;
     expect(browseButton).toBeTruthy();
@@ -325,7 +325,7 @@ describe("Rewards surface structure", () => {
     expect(hapticSuccess).toHaveBeenCalled();
   });
 
-  it("hides Activated offers onboarding copy when a retired offer is still tracked", async () => {
+  it("keeps the Activated offers explanation while hiding metrics for a retired offer", async () => {
     await render(
       <RewardOffersPanel
         activeCreditCards={[sampleCard]}
@@ -339,7 +339,7 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='activated-offers']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="activated-offers"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body).toBeNull();
+    expect(body?.textContent).toContain("Track activated card offers, eligible purchases, savings, and expiration dates.");
     expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeNull();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(0);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
@@ -457,16 +457,22 @@ describe("Rewards surface structure", () => {
     expect(loyaltyEditorSource).not.toContain("RewardsEntrySheet");
   });
 
-  it("Rewards categories share one compact professional header rhythm", async () => {
+  it("Rewards categories share one compact header rhythm and alternating accent order", async () => {
     const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
     const offersSource = await readText("src/modules/tabs/RewardOffersPanel.tsx");
     const loyaltySource = await readText("src/modules/tabs/LoyaltyProgramsPanel.tsx");
+    const incentiveSource = await readText("src/modules/tabs/CardIncentivesPanelView.tsx");
     const compactSource = await readText("src/modules/tabs/rewardsCompactRecords.ts");
 
     expect(source).toContain("rewardsSectionBoundaryStyle(10)");
-    expect(source).toContain("marginTop: REWARDS_SECTION_SPACING");
+    expect(source).not.toContain("marginTop: REWARDS_SECTION_SPACING");
     expect(offersSource).toContain("rewardsSectionBoundaryStyle(10)");
     expect(loyaltySource).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(incentiveSource).toContain("rewardsSectionBoundaryStyle(10)");
+    expect(loyaltySource).toContain("rewardsSectionIconStyle(T.accent.primary)");
+    expect(source).toContain("rewardsSectionIconStyle(T.status.green)");
+    expect(offersSource).toContain("rewardsSectionIconStyle(T.status.purple)");
+    expect(incentiveSource).toContain("rewardsSectionIconStyle(T.status.green)");
     expect(compactSource).toContain('borderTop: "none"');
     expect(compactSource).toContain("padding: `0 0 ${REWARDS_SECTION_SPACING}px`");
     expect(compactSource).toContain("border: `1px solid ${T.border.subtle}`");
@@ -616,6 +622,21 @@ describe("Rewards surface structure", () => {
     expect(offersSource).toContain("rewardsSectionBoundaryStyle(10)");
     expect(signupSource).not.toContain("boxShadow: T.shadow");
     expect(offersSource).not.toContain("boxShadow: T.shadow");
+  });
+
+  it("expanded rewards panels always explain what each category tracks", async () => {
+    const [pointsSource, bonusesSource, offersSource, incentivesSource] = await Promise.all([
+      readText("src/modules/tabs/LoyaltyProgramsPanel.tsx"),
+      readText("src/modules/tabs/SignupBonusPanel.tsx"),
+      readText("src/modules/tabs/RewardOffersPanel.tsx"),
+      readText("src/modules/tabs/CardIncentivesPanelView.tsx"),
+    ]);
+
+    expect(pointsSource).toContain("Track loyalty balances, redemption values, and expiration risk in one place.");
+    expect(bonusesSource).toContain("Track welcome-bonus spending progress and deadlines after opening a card.");
+    expect(offersSource).toContain("Track activated card offers, eligible purchases, savings, and expiration dates.");
+    expect(incentivesSource).toContain("Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.");
+    expect(incentivesSource).toContain("No incentive programs are being tracked yet. Add a confirmed issuer program to begin.");
   });
 
   it("metric cell helper encodes flat cell treatment only", async () => {

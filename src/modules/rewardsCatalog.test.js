@@ -416,19 +416,32 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.07.03");
+    expect(metadata.version).toBe("2026.07.14");
+    expect(metadata.status).toBe("fresh");
+  });
+
+  it("ignores an older cached OTA review than the bundled catalog", () => {
+    localStorage.setItem("ota_catalog_version", "2026.07.08");
+    localStorage.setItem("ota_catalog_synced_at", "2026-07-08T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-07-08T10:00:00.000Z");
+
+    const metadata = getRewardsCatalogMetadata(new Date("2026-07-14T20:00:00.000Z"));
+
+    expect(metadata.source).toBe("built-in");
+    expect(metadata.version).toBe("2026.07.14");
+    expect(metadata.reviewedAt).toBe("2026-07-14T18:36:03.000Z");
     expect(metadata.status).toBe("fresh");
   });
 
   it("reports stale live catalog metadata after the review window", () => {
-    localStorage.setItem("ota_catalog_version", "2026.04.20");
-    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
-    localStorage.setItem("ota_catalog_reviewed_at", "2026-04-20T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_version", "2026.08.01");
+    localStorage.setItem("ota_catalog_synced_at", "2026-08-01T10:00:00.000Z");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-08-01T10:00:00.000Z");
 
-    const metadata = getRewardsCatalogMetadata(new Date("2026-06-20T12:00:00.000Z"));
+    const metadata = getRewardsCatalogMetadata(new Date("2026-10-10T12:00:00.000Z"));
 
     expect(metadata.source).toBe("live");
-    expect(metadata.version).toBe("2026.04.20");
+    expect(metadata.version).toBe("2026.08.01");
     expect(metadata.status).toBe("stale");
     expect(metadata.isStale).toBe(true);
   });

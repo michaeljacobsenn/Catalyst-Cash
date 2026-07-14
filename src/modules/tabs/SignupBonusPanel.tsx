@@ -48,7 +48,6 @@ import {
   rewardsResponsivePanelStyle,
 } from "./rewardsResponsiveStyles.js";
 import {
-  REWARDS_SECTION_SPACING,
   rewardsCompactActionClusterStyle,
   rewardsCompactBrowseRowStyle,
   rewardsCompactBrowseShellStyle,
@@ -584,13 +583,13 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
       data-rewards-panel-card="welcome-bonuses"
-      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle, marginTop: REWARDS_SECTION_SPACING }}
+      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
     >
       <div data-rewards-tracker-section-header="welcome-bonuses" style={rewardsSectionHeaderStyle}>
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="welcome-bonuses"
-            label="Track bonuses"
+            label="Track Bonuses"
             expanded={sectionExpanded}
             onToggle={() => {
               toggleSectionExpanded();
@@ -598,14 +597,14 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             }}
           >
             <div style={rewardsSectionTitleClusterStyle}>
-              <span style={rewardsSectionIconStyle(T.status.purple)}>
+              <span style={rewardsSectionIconStyle(T.status.green)}>
                 <CreditCard size={16} />
               </span>
               <div style={rewardsSectionTitleContentStyle}>
                 <div style={rewardsSectionTitleStyle}>
-                  Track bonuses
+                  Track Bonuses
                 </div>
-                <span style={rewardsSectionStatusPillStyle(T.status.purple)}>
+                <span style={rewardsSectionStatusPillStyle(T.status.green)}>
                   {activeCount} active
                 </span>
               </div>
@@ -632,7 +631,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                   haptic.selection();
                 }}
                 aria-expanded={!linkedTrackingLocked && showBrowseBonuses}
-                style={rewardsSectionActionStyle(T.status.purple)}
+                style={rewardsSectionActionStyle(T.status.green)}
               >
                 {!linkedTrackingLocked && showBrowseBonuses ? <ChevronUp size={12} /> : <Gift size={12} />}
                 {linkedTrackingLocked ? "Browse Pro" : showBrowseBonuses ? "Close" : "Browse"}
@@ -650,17 +649,17 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 setShowForm(!showForm);
                 haptic.selection();
               }}
-              style={rewardsSectionActionStyle(T.accent.primary)}
+              style={rewardsSectionActionStyle(T.status.green)}
             >
               {!showForm && <Plus size={12} />}
               {showForm ? "Close" : "Add"}
             </button>
           </div>
         </div>
-        {sectionExpanded && bonuses.length === 0 && (
+        {sectionExpanded && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
           <div style={rewardsSectionHelperTextStyle}>
-            Track spend and deadlines automatically.
+            Track welcome-bonus spending progress and deadlines after opening a card.
           </div>
           {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

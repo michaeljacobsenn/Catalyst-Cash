@@ -52,8 +52,8 @@ describe("rewards and bills intelligence", () => {
   });
 
   it("marks catalog status stale after the current review window", () => {
-    localStorage.setItem("ota_catalog_synced_at", "2026-04-20T10:00:00.000Z");
-    expect(getRewardCatalogFreshness(new Date("2026-06-20T10:00:00.000Z")).status).toBe("stale");
+    localStorage.setItem("ota_catalog_synced_at", "2026-08-01T10:00:00.000Z");
+    expect(getRewardCatalogFreshness(new Date("2026-10-10T10:00:00.000Z")).status).toBe("stale");
   });
 
   it("recommends moving a recurring bill to the stronger rewards card", () => {

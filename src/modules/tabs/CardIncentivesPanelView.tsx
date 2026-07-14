@@ -126,17 +126,17 @@ export default function CardIncentivesPanelView({
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="card-incentives"
-            label="Card incentives"
+            label="Card Incentives"
             expanded={sectionExpanded}
             onToggle={onToggleSection}
           >
             <div style={rewardsSectionTitleClusterStyle}>
-              <span style={rewardsSectionIconStyle(T.status.purple)}>
+              <span style={rewardsSectionIconStyle(T.status.green)}>
                 <Gift size={16} />
               </span>
               <div style={rewardsSectionTitleContentStyle}>
-                <div style={rewardsSectionTitleStyle}>Card incentives</div>
-                <span style={rewardsSectionStatusPillStyle(T.status.purple)}>
+                <div style={rewardsSectionTitleStyle}>Card Incentives</div>
+                <span style={rewardsSectionStatusPillStyle(T.status.green)}>
                   {visibleTracked.length} tracked
                 </span>
               </div>
@@ -147,18 +147,23 @@ export default function CardIncentivesPanelView({
               type="button"
               onClick={onToggleBrowse}
               aria-expanded={showBrowse}
-              style={rewardsSectionActionStyle(T.accent.primary)}
+              style={rewardsSectionActionStyle(T.status.green)}
             >
               {showBrowse ? <ChevronUp size={12} /> : <Plus size={12} />}
               {showBrowse ? "Close" : "Add"}
             </button>
           </div>
         </div>
-        {sectionExpanded && visibleTracked.length === 0 ? (
+        {sectionExpanded ? (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
             <div style={rewardsSectionHelperTextStyle}>
-              No incentive programs are being tracked yet. Add a confirmed issuer program to begin.
+              Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.
             </div>
+            {visibleTracked.length === 0 ? (
+              <div style={rewardsSectionHelperTextStyle}>
+                No incentive programs are being tracked yet. Add a confirmed issuer program to begin.
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

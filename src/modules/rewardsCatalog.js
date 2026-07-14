@@ -2968,8 +2968,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.07.03",
-  builtInReviewedAt: "2026-07-03T00:00:00.000Z",
+  builtInVersion: "2026.07.14",
+  builtInReviewedAt: "2026-07-14T18:36:03.000Z",
   freshnessWindowDays: 14,
   currentWindowDays: 45,
   staleWindowDays: 90,
@@ -2993,6 +2993,23 @@ function parseCatalogDate(value) {
   if (!value) return null;
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function newestCatalogDate(...values) {
+  let selectedValue = null;
+  let selectedTime = Number.NEGATIVE_INFINITY;
+
+  for (const value of values) {
+    const parsed = parseCatalogDate(value);
+    if (!parsed) continue;
+    const parsedTime = parsed.getTime();
+    if (parsedTime > selectedTime) {
+      selectedValue = value;
+      selectedTime = parsedTime;
+    }
+  }
+
+  return selectedValue;
 }
 
 function daysSinceCatalogDate(value, referenceDate) {
@@ -3021,9 +3038,12 @@ export function getRewardsCatalogMetadata(referenceDate = new Date(), options = 
   const otaSyncedAt = readCatalogStorage("ota_catalog_synced_at");
   const otaReviewedAt = readCatalogStorage("ota_catalog_reviewed_at");
   const failedAt = readCatalogStorage("ota_catalog_sync_failed_at");
-  const effectiveReviewedAt = otaReviewedAt || otaSyncedAt || REWARDS_CATALOG_METADATA.builtInReviewedAt;
+  const runtimeReviewedAt = newestCatalogDate(otaReviewedAt, otaSyncedAt);
+  const effectiveReviewedAt =
+    newestCatalogDate(runtimeReviewedAt, REWARDS_CATALOG_METADATA.builtInReviewedAt) ||
+    REWARDS_CATALOG_METADATA.builtInReviewedAt;
   const ageDays = daysSinceCatalogDate(effectiveReviewedAt, referenceDate);
-  const isRuntimeCatalog = Boolean(otaSyncedAt);
+  const isRuntimeCatalog = Boolean(runtimeReviewedAt && effectiveReviewedAt === runtimeReviewedAt);
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
   const status = (() => {
     if (rotatingGaps.length > 0) return "expired";
@@ -3049,7 +3069,7 @@ export function getRewardsCatalogMetadata(referenceDate = new Date(), options = 
 
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
-    version: otaVersion || REWARDS_CATALOG_METADATA.builtInVersion,
+    version: isRuntimeCatalog ? otaVersion || REWARDS_CATALOG_METADATA.builtInVersion : REWARDS_CATALOG_METADATA.builtInVersion,
     source: isRuntimeCatalog ? "live" : "built-in",
     syncedAt: otaSyncedAt,
     reviewedAt: effectiveReviewedAt,

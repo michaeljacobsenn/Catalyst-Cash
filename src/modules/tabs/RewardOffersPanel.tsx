@@ -528,7 +528,7 @@ export default function RewardOffersPanel({
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="activated-offers"
-            label="Track offers"
+            label="Track Offers"
             expanded={sectionExpanded}
             onToggle={() => {
               toggleSectionExpanded();
@@ -536,14 +536,14 @@ export default function RewardOffersPanel({
             }}
           >
             <div style={rewardsSectionTitleClusterStyle}>
-              <span style={rewardsSectionIconStyle(T.status.green)}>
+              <span style={rewardsSectionIconStyle(T.status.purple)}>
                 <Target size={16} />
               </span>
               <div style={rewardsSectionTitleContentStyle}>
                 <div style={rewardsSectionTitleStyle}>
-                  Track offers
+                  Track Offers
                 </div>
-                <span style={rewardsSectionStatusPillStyle(T.status.green)}>
+                <span style={rewardsSectionStatusPillStyle(T.status.purple)}>
                   {activeOfferCount} active
                 </span>
               </div>
@@ -564,7 +564,7 @@ export default function RewardOffersPanel({
                   haptic.selection();
                 }}
                 aria-expanded={showBrowse}
-                style={rewardsSectionActionStyle(T.status.green)}
+                style={rewardsSectionActionStyle(T.status.purple)}
               >
                 {showBrowse ? <ChevronUp size={12} /> : <Gift size={12} />}
                 {showBrowse ? "Close" : "Browse"}
@@ -593,10 +593,10 @@ export default function RewardOffersPanel({
             </button>
           </div>
         </div>
-        {sectionExpanded && activeOffers.length === 0 && (
+        {sectionExpanded && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
           <div style={rewardsSectionHelperTextStyle}>
-            Activate in your card app, then add it here.
+            Track activated card offers, eligible purchases, savings, and expiration dates.
           </div>
           </div>
         )}

@@ -511,7 +511,7 @@ export default function CreditCardsSection({
                 icon={<CreditCard size={14} color={creditHeaderAccent} />}
                 color={creditHeaderAccent}
                 count={`${sortedCards.length} ${sortedCards.length === 1 ? "card" : "cards"}`}
-                countTone={T.text.dim}
+                countTone={creditHeaderAccent}
                 balance={formatPortfolioMoney(creditCardBalanceTotal, privacyMode)}
                 balanceTone={creditTotalTone}
                 expanded={!collapsedSections.creditCards}
