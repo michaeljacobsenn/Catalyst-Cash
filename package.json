@@ -34,6 +34,7 @@
     "card-art:build": "node scripts/card-art/build.mjs",
     "card-art:coverage": "node scripts/card-art/coverage.mjs",
     "rewards:catalog:check": "node scripts/rewards-catalog-validate.mjs",
+    "ota:data:check": "node --experimental-strip-types --loader ./scripts/node-extension-loader.mjs scripts/generate-ota-data-sections.mjs --check",
     "rewards:catalog:coverage": "node scripts/rewards-catalog-coverage.mjs",
     "prompts:profile": "node scripts/profile-prompts.cjs",
     "prompts:check": "node scripts/profile-prompts.cjs --check",

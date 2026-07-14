@@ -1,0 +1,1673 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "2026-07-13.1",
+  "mccCategoryMap": {
+    "3351": "travel",
+    "3352": "travel",
+    "3353": "travel",
+    "3354": "travel",
+    "3355": "travel",
+    "3357": "travel",
+    "3366": "travel",
+    "3387": "travel",
+    "3390": "travel",
+    "3405": "travel",
+    "3409": "travel",
+    "3412": "travel",
+    "4111": "transit",
+    "4121": "transit",
+    "4131": "transit",
+    "4215": "shipping",
+    "4722": "travel",
+    "4784": "transit",
+    "4789": "transit",
+    "4899": "streaming",
+    "4900": "utilities",
+    "5111": "office_supply",
+    "5200": "home_improvement",
+    "5211": "home_improvement",
+    "5231": "home_improvement",
+    "5251": "home_improvement",
+    "5300": "wholesale_clubs",
+    "5301": "wholesale_clubs",
+    "5411": "groceries",
+    "5422": "groceries",
+    "5441": "groceries",
+    "5451": "groceries",
+    "5462": "groceries",
+    "5499": "groceries",
+    "5541": "gas",
+    "5542": "gas",
+    "5712": "home_improvement",
+    "5713": "home_improvement",
+    "5714": "home_improvement",
+    "5812": "dining",
+    "5814": "dining",
+    "5912": "drugstores",
+    "5943": "office_supply",
+    "5968": "online_shopping",
+    "5969": "online_shopping",
+    "7011": "travel",
+    "7512": "travel",
+    "7829": "entertainment",
+    "7832": "entertainment",
+    "7841": "entertainment",
+    "7911": "entertainment",
+    "7922": "entertainment",
+    "7929": "entertainment",
+    "7932": "entertainment",
+    "7933": "entertainment",
+    "7941": "entertainment",
+    "7991": "entertainment",
+    "7993": "entertainment",
+    "7994": "entertainment",
+    "7996": "entertainment",
+    "7998": "entertainment",
+    "9402": "shipping"
+  },
+  "brandAliases": {
+    "doordash": [
+      "doordash",
+      "dashpass",
+      "caviar"
+    ],
+    "instacart": [
+      "instacart"
+    ],
+    "jetblue": [
+      "jetblue",
+      "jet blue"
+    ],
+    "united": [
+      "united",
+      "united airlines"
+    ],
+    "delta": [
+      "delta",
+      "delta air lines",
+      "delta airlines"
+    ],
+    "southwest": [
+      "southwest",
+      "southwest airlines"
+    ],
+    "american_airlines": [
+      "american airlines",
+      "aa.com"
+    ],
+    "alaska_airlines": [
+      "alaska airlines",
+      "alaska air"
+    ],
+    "hawaiian_airlines": [
+      "hawaiian airlines",
+      "hawaiian air"
+    ],
+    "spirit": [
+      "spirit airlines",
+      "spirit air",
+      "flyspirit"
+    ],
+    "air_canada": [
+      "air canada"
+    ],
+    "british_airways": [
+      "british airways",
+      "ba.com"
+    ],
+    "aer_lingus": [
+      "aer lingus",
+      "aerlingus"
+    ],
+    "iberia": [
+      "iberia",
+      "iberia airlines"
+    ],
+    "level": [
+      "level airlines",
+      "flylevel"
+    ],
+    "frontier_airlines": [
+      "frontier airlines",
+      "flyfrontier"
+    ],
+    "marriott": [
+      "marriott",
+      "jw marriott",
+      "courtyard",
+      "residence inn",
+      "fairfield inn",
+      "springhill suites",
+      "towneplace suites",
+      "ritz carlton",
+      "sheraton",
+      "westin",
+      "st regis",
+      "aloft",
+      "le meridien",
+      "autograph collection",
+      "moxy",
+      "w hotels"
+    ],
+    "hilton": [
+      "hilton",
+      "hampton",
+      "doubletree",
+      "embassy suites",
+      "homewood suites",
+      "home2 suites",
+      "tru by hilton",
+      "curio",
+      "conrad",
+      "waldorf",
+      "canopy"
+    ],
+    "hyatt": [
+      "hyatt",
+      "grand hyatt",
+      "park hyatt",
+      "hyatt place",
+      "hyatt house",
+      "andaz"
+    ],
+    "ihg": [
+      "ihg",
+      "intercontinental",
+      "holiday inn",
+      "crowne plaza",
+      "kimpton",
+      "hotel indigo",
+      "staybridge suites",
+      "candlewood suites",
+      "even hotels"
+    ],
+    "wyndham": [
+      "wyndham",
+      "la quinta",
+      "days inn",
+      "super 8",
+      "ramada"
+    ],
+    "choice_hotels": [
+      "choice hotels",
+      "comfort inn",
+      "comfort suites",
+      "quality inn",
+      "sleep inn",
+      "clarion",
+      "radisson"
+    ],
+    "amazon": [
+      "amazon",
+      "amazon.com",
+      "amazon marketplace",
+      "amazon fresh",
+      "amazon business",
+      "amzn",
+      "amazon prime",
+      "prime video",
+      "prime student",
+      "prime music",
+      "amazon music",
+      "audible",
+      "kindle",
+      "kindle unlimited",
+      "amazon photos",
+      "amazon kids"
+    ],
+    "aws": [
+      "aws",
+      "amazon web services"
+    ],
+    "wholefoods": [
+      "whole foods",
+      "whole foods market",
+      "wholefds"
+    ],
+    "walmart": [
+      "walmart",
+      "wal-mart"
+    ],
+    "target": [
+      "target"
+    ],
+    "traderjoes": [
+      "trader joe's",
+      "trader joes",
+      "traderjoes"
+    ],
+    "bestbuy": [
+      "best buy",
+      "bestbuy"
+    ],
+    "wayfair": [
+      "wayfair"
+    ],
+    "homedepot": [
+      "home depot",
+      "the home depot"
+    ],
+    "lowes": [
+      "lowe s",
+      "lowes"
+    ],
+    "menards": [
+      "menards"
+    ],
+    "acehardware": [
+      "ace hardware",
+      "ace hardware store"
+    ],
+    "harborfreight": [
+      "harbor freight"
+    ],
+    "staples": [
+      "staples"
+    ],
+    "officedepot": [
+      "office depot",
+      "officedepot"
+    ],
+    "fedex": [
+      "fedex",
+      "fedex office",
+      "fedex kinkos",
+      "fedex kinko's"
+    ],
+    "upsstore": [
+      "the ups store",
+      "ups store"
+    ],
+    "costco": [
+      "costco",
+      "costco gas"
+    ],
+    "samsclub": [
+      "sam s club"
+    ],
+    "paypal": [
+      "paypal"
+    ],
+    "airbnb": [
+      "airbnb"
+    ],
+    "vrbo": [
+      "vrbo"
+    ],
+    "chase_travel": [
+      "chase travel",
+      "chase travel portal"
+    ],
+    "capital_one_travel": [
+      "capital one travel",
+      "cap one travel"
+    ],
+    "amex_travel": [
+      "amex travel",
+      "american express travel"
+    ],
+    "citi_travel": [
+      "citi travel"
+    ],
+    "aadvantage_hotels": [
+      "aadvantage hotels",
+      "aadvantagehotels"
+    ],
+    "aadvantage_cars": [
+      "aadvantage cars",
+      "aadvantagecars"
+    ],
+    "clearplus": [
+      "clear plus"
+    ],
+    "globalentry": [
+      "global entry",
+      "nexus"
+    ],
+    "tsaprecheck": [
+      "tsa precheck",
+      "tsa pre check"
+    ],
+    "expedia": [
+      "expedia"
+    ],
+    "booking": [
+      "booking.com",
+      "booking"
+    ],
+    "hotelsdotcom": [
+      "hotels.com"
+    ],
+    "travelocity": [
+      "travelocity"
+    ],
+    "orbitz": [
+      "orbitz"
+    ],
+    "opentable": [
+      "opentable",
+      "open table",
+      "sapphire exclusive tables"
+    ],
+    "priceline": [
+      "priceline"
+    ],
+    "kayak": [
+      "kayak"
+    ],
+    "netflix": [
+      "netflix"
+    ],
+    "spotify": [
+      "spotify",
+      "spot premium",
+      "spot"
+    ],
+    "hulu": [
+      "hulu"
+    ],
+    "disneyplus": [
+      "disney plus"
+    ],
+    "max": [
+      "hbo max",
+      "max streaming"
+    ],
+    "paramountplus": [
+      "paramount plus"
+    ],
+    "peacock": [
+      "peacock tv",
+      "peacock premium"
+    ],
+    "icloud": [
+      "icloud",
+      "apple icloud",
+      "icloud storage"
+    ],
+    "appletv": [
+      "apple tv+",
+      "apple tv plus"
+    ],
+    "applemusic": [
+      "apple music"
+    ],
+    "applecare": [
+      "applecare",
+      "applecare one",
+      "apple care",
+      "apple care one"
+    ],
+    "apple": [
+      "apple.com/bill",
+      "apple bill",
+      "apl itunes",
+      "itunes",
+      "apple inc",
+      "apple"
+    ],
+    "googleone": [
+      "google one",
+      "google storage",
+      "google one storage"
+    ],
+    "googleworkspace": [
+      "google workspace",
+      "workspace google",
+      "google workplace"
+    ],
+    "googleai": [
+      "google ai",
+      "google ai pro",
+      "google one ai premium"
+    ],
+    "gemini": [
+      "gemini",
+      "gemini advanced"
+    ],
+    "chatgpt": [
+      "chatgpt",
+      "chatgpt pro",
+      "chat gpt",
+      "chat gpt pro"
+    ],
+    "openai": [
+      "openai"
+    ],
+    "claude": [
+      "claude",
+      "claude pro",
+      "claude max",
+      "claude ai",
+      "anthropic"
+    ],
+    "perplexity": [
+      "perplexity",
+      "perplexity ai",
+      "perplexity pro"
+    ],
+    "microsoftcopilot": [
+      "microsoft copilot",
+      "copilot",
+      "copilot pro"
+    ],
+    "midjourney": [
+      "midjourney",
+      "midjourney inc"
+    ],
+    "google": [
+      "google"
+    ],
+    "youtube": [
+      "googl youtube",
+      "google youtube",
+      "youtube"
+    ],
+    "youtubepremium": [
+      "youtube premium",
+      "youtube music"
+    ],
+    "youtubetv": [
+      "youtube tv"
+    ],
+    "siriusxm": [
+      "sirius xm",
+      "siriusxm",
+      "sirius"
+    ],
+    "crunchyroll": [
+      "crunchyroll"
+    ],
+    "tidal": [
+      "tidal"
+    ],
+    "deezer": [
+      "deezer"
+    ],
+    "newyorktimes": [
+      "the new york times",
+      "new york times",
+      "nytimes",
+      "nyt"
+    ],
+    "wallstreetjournal": [
+      "the wall street journal",
+      "wall street journal",
+      "wsj"
+    ],
+    "cvs": [
+      "cvs",
+      "cvs pharmacy"
+    ],
+    "walgreens": [
+      "walgreens"
+    ],
+    "hims": [
+      "hims",
+      "hims & hers",
+      "hers",
+      "for hims",
+      "for hers",
+      "hims subscription",
+      "hers subscription"
+    ],
+    "geico": [
+      "geico"
+    ],
+    "usaa": [
+      "usaa",
+      "usaa insurance"
+    ],
+    "g2a": [
+      "g2a",
+      "g2a com"
+    ],
+    "verizon": [
+      "verizon",
+      "verizon mobile",
+      "verizon wireless"
+    ],
+    "xfinity": [
+      "xfinity",
+      "xfinity internet",
+      "comcast xfinity"
+    ],
+    "att": [
+      "at&t",
+      "att",
+      "at and t",
+      "att wireless"
+    ],
+    "tmobile": [
+      "t-mobile",
+      "tmobile"
+    ],
+    "spectrum": [
+      "spectrum",
+      "spectrum internet",
+      "charter spectrum"
+    ],
+    "cox": [
+      "cox",
+      "cox communications",
+      "coxcomms"
+    ],
+    "coned": [
+      "con edison",
+      "coned",
+      "con ed"
+    ],
+    "pseg": [
+      "pseg"
+    ],
+    "dukeenergy": [
+      "duke energy"
+    ],
+    "dominionenergy": [
+      "dominion energy"
+    ],
+    "xcelenergy": [
+      "xcel energy"
+    ],
+    "fpl": [
+      "fpl",
+      "florida power and light"
+    ],
+    "nationalgrid": [
+      "national grid"
+    ],
+    "pge": [
+      "pg&e",
+      "pge",
+      "pacific gas and electric"
+    ],
+    "sdge": [
+      "sdg&e",
+      "sdge",
+      "san diego gas electric"
+    ],
+    "googlefiber": [
+      "google fiber"
+    ],
+    "optimum": [
+      "optimum"
+    ],
+    "directv": [
+      "directv",
+      "direct tv"
+    ],
+    "dish": [
+      "dish network",
+      "dish"
+    ],
+    "dentalsave": [
+      "dentalsave",
+      "dental save",
+      "dentalsave plan",
+      "dental save plan"
+    ],
+    "ezpass": [
+      "ezpass",
+      "e-zpass",
+      "ez pass",
+      "e-z pass",
+      "tolls by mail"
+    ],
+    "ipass": [
+      "ipass",
+      "i-pass",
+      "illinois tollway"
+    ],
+    "sunpass": [
+      "sunpass",
+      "sun pass"
+    ],
+    "fastrack": [
+      "fastrak",
+      "fastrack",
+      "bay area fastrak"
+    ],
+    "goodtogo": [
+      "good to go",
+      "goodtogo"
+    ],
+    "eztag": [
+      "ez tag",
+      "eztag",
+      "hctra"
+    ],
+    "peachpass": [
+      "peach pass",
+      "peachpass"
+    ],
+    "txtag": [
+      "txtag",
+      "tx tag"
+    ],
+    "parkmobile": [
+      "parkmobile",
+      "park mobile"
+    ],
+    "spothero": [
+      "spothero",
+      "spot hero"
+    ],
+    "lazparking": [
+      "laz parking"
+    ],
+    "theparkingspot": [
+      "the parking spot"
+    ],
+    "parkwhiz": [
+      "parkwhiz",
+      "park whiz"
+    ],
+    "paybyphone": [
+      "paybyphone",
+      "pay by phone"
+    ],
+    "passportparking": [
+      "passport parking",
+      "passportparking"
+    ],
+    "omny": [
+      "omny"
+    ],
+    "ncquickpass": [
+      "nc quick pass",
+      "ncquickpass"
+    ],
+    "epass": [
+      "e-pass",
+      "epass"
+    ],
+    "statefarm": [
+      "state farm"
+    ],
+    "progressive": [
+      "progressive"
+    ],
+    "allstate": [
+      "allstate"
+    ],
+    "libertymutual": [
+      "liberty mutual"
+    ],
+    "travelers": [
+      "travelers insurance",
+      "travelers"
+    ],
+    "nationwide": [
+      "nationwide"
+    ],
+    "farmers": [
+      "farmers insurance"
+    ],
+    "unitedhealthcare": [
+      "unitedhealthcare",
+      "united healthcare",
+      "uhc"
+    ],
+    "cigna": [
+      "cigna"
+    ],
+    "anthem": [
+      "anthem"
+    ],
+    "humana": [
+      "humana"
+    ],
+    "acura": [
+      "acura",
+      "acura payment",
+      "acura financial"
+    ],
+    "honda": [
+      "honda",
+      "honda financial"
+    ],
+    "toyota": [
+      "toyota",
+      "toyota financial"
+    ],
+    "ford": [
+      "ford",
+      "ford credit"
+    ],
+    "tesla": [
+      "tesla"
+    ],
+    "activefit": [
+      "active and fit",
+      "active & fit",
+      "active n fit",
+      "active and fit direct",
+      "active & fit direct",
+      "active n fit direct",
+      "activefit",
+      "activefit direct",
+      "active n fit dirsan"
+    ],
+    "classpass": [
+      "classpass",
+      "class pass"
+    ],
+    "corepower": [
+      "corepower",
+      "corepower yoga"
+    ],
+    "purebarre": [
+      "pure barre",
+      "purebarre"
+    ],
+    "clubpilates": [
+      "club pilates",
+      "clubpilates"
+    ],
+    "yogasix": [
+      "yogasix",
+      "yoga six",
+      "yoga6"
+    ],
+    "stretchlab": [
+      "stretchlab",
+      "stretch lab"
+    ],
+    "rumbleboxing": [
+      "rumble boxing",
+      "rumble"
+    ],
+    "cyclebar": [
+      "cyclebar",
+      "cycle bar"
+    ],
+    "hevy": [
+      "hevy",
+      "hevy pro",
+      "hevy workout",
+      "hevy subscription"
+    ],
+    "planetfitness": [
+      "planet fitness"
+    ],
+    "lafitness": [
+      "la fitness"
+    ],
+    "equinox": [
+      "equinox"
+    ],
+    "orangetheory": [
+      "orange theory",
+      "orangetheory"
+    ],
+    "strava": [
+      "strava"
+    ],
+    "fitbod": [
+      "fitbod"
+    ],
+    "whoop": [
+      "whoop"
+    ],
+    "peloton": [
+      "peloton",
+      "onepeloton",
+      "peloton interactive"
+    ],
+    "garmin": [
+      "garmin"
+    ],
+    "adobe": [
+      "adobe"
+    ],
+    "blacklane": [
+      "blacklane"
+    ],
+    "giftcards": [
+      "giftcards.com",
+      "gift cards.com"
+    ],
+    "onemedical": [
+      "one medical",
+      "onemedical"
+    ],
+    "carbonhealth": [
+      "carbon health"
+    ],
+    "citymd": [
+      "citymd",
+      "city md"
+    ],
+    "zocdoc": [
+      "zocdoc",
+      "zoc doc"
+    ],
+    "labcorp": [
+      "labcorp",
+      "lab corp"
+    ],
+    "questdiagnostics": [
+      "quest diagnostics",
+      "quest diag"
+    ],
+    "minuteclinic": [
+      "minuteclinic",
+      "minute clinic"
+    ],
+    "privia": [
+      "privia",
+      "privia health"
+    ],
+    "microsoft": [
+      "microsoft",
+      "office 365",
+      "microsoft 365"
+    ],
+    "onedrive": [
+      "onedrive",
+      "microsoft onedrive",
+      "microsoft 365 onedrive"
+    ],
+    "canva": [
+      "canva"
+    ],
+    "github": [
+      "github"
+    ],
+    "notion": [
+      "notion"
+    ],
+    "slack": [
+      "slack"
+    ],
+    "zoom": [
+      "zoom"
+    ],
+    "ziprecruiter": [
+      "ziprecruiter",
+      "zip recruiter"
+    ],
+    "linkedin": [
+      "linkedin",
+      "linked in"
+    ],
+    "figma": [
+      "figma"
+    ],
+    "asana": [
+      "asana"
+    ],
+    "monday": [
+      "monday.com"
+    ],
+    "squarespace": [
+      "squarespace",
+      "square space"
+    ],
+    "wix": [
+      "wix"
+    ],
+    "shopify": [
+      "shopify"
+    ],
+    "square": [
+      "squareup",
+      "square up",
+      "square"
+    ],
+    "stripe": [
+      "stripe"
+    ],
+    "mailchimp": [
+      "mailchimp",
+      "mail chimp"
+    ],
+    "quickbooks": [
+      "quickbooks",
+      "quick books"
+    ],
+    "turbotax": [
+      "turbotax",
+      "turbo tax"
+    ],
+    "intuit": [
+      "intuit"
+    ],
+    "vercel": [
+      "vercel"
+    ],
+    "cloudflare": [
+      "cloudflare",
+      "cloud flare"
+    ],
+    "cursor": [
+      "cursor"
+    ],
+    "jetbrains": [
+      "jetbrains",
+      "jet brains"
+    ],
+    "dropbox": [
+      "dropbox"
+    ],
+    "duolingo": [
+      "duolingo"
+    ],
+    "grammarly": [
+      "grammarly"
+    ],
+    "headspace": [
+      "headspace"
+    ],
+    "fitbit": [
+      "fitbit"
+    ],
+    "myfitnesspal": [
+      "myfitnesspal",
+      "my fitness pal"
+    ],
+    "noom": [
+      "noom"
+    ],
+    "weightwatchers": [
+      "weight watchers",
+      "ww"
+    ],
+    "ouraring": [
+      "oura ring",
+      "oura",
+      "ouraring"
+    ],
+    "futurepersonal": [
+      "future personal training",
+      "future training",
+      "future fitness"
+    ],
+    "livenation": [
+      "live nation",
+      "livenation"
+    ],
+    "1stdibs": [
+      "1stdibs",
+      "1st dibs"
+    ],
+    "goldbelly": [
+      "goldbelly",
+      "gold belly"
+    ],
+    "winecom": [
+      "wine.com"
+    ],
+    "wonder": [
+      "wonder"
+    ],
+    "ring": [
+      "ring"
+    ],
+    "nordvpn": [
+      "nordvpn",
+      "nord vpn"
+    ],
+    "expressvpn": [
+      "expressvpn",
+      "express vpn"
+    ],
+    "surfshark": [
+      "surfshark"
+    ],
+    "hmart": [
+      "h mart",
+      "hmart"
+    ],
+    "ranch99": [
+      "99 ranch",
+      "ranch 99",
+      "99 ranch market"
+    ],
+    "freshmarket": [
+      "fresh market",
+      "the fresh market"
+    ],
+    "freshdirect": [
+      "freshdirect",
+      "fresh direct"
+    ],
+    "thrivemarket": [
+      "thrive market"
+    ],
+    "imperfectfoods": [
+      "imperfect foods"
+    ],
+    "steam": [
+      "steam",
+      "steamgames"
+    ],
+    "playstation": [
+      "playstation",
+      "play station",
+      "psn"
+    ],
+    "xbox": [
+      "xbox",
+      "xbox live",
+      "game pass"
+    ],
+    "nintendo": [
+      "nintendo",
+      "nintendo switch online",
+      "nintendo eshop"
+    ],
+    "roblox": [
+      "roblox"
+    ],
+    "discord": [
+      "discord"
+    ],
+    "twitch": [
+      "twitch"
+    ],
+    "starbucks": [
+      "starbucks"
+    ],
+    "dunkin": [
+      "dunkin",
+      "dunkin donuts"
+    ],
+    "shakeshack": [
+      "shake shack",
+      "shakeshack"
+    ],
+    "chipotle": [
+      "chipotle"
+    ],
+    "mcdonalds": [
+      "mcdonald s",
+      "mcdonalds"
+    ],
+    "chickfila": [
+      "chick fil a",
+      "chickfila"
+    ],
+    "dominos": [
+      "domino s",
+      "dominos pizza",
+      "dominos"
+    ],
+    "pizzahut": [
+      "pizza hut"
+    ],
+    "papajohns": [
+      "papa john s",
+      "papa johns"
+    ],
+    "subway": [
+      "subway"
+    ],
+    "tacobell": [
+      "taco bell"
+    ],
+    "wendys": [
+      "wendy s",
+      "wendys"
+    ],
+    "kfc": [
+      "kfc",
+      "kentucky fried chicken"
+    ],
+    "burgerking": [
+      "burger king"
+    ],
+    "fiveguys": [
+      "five guys"
+    ],
+    "sweetgreen": [
+      "sweetgreen"
+    ],
+    "panera": [
+      "panera",
+      "panera bread"
+    ],
+    "chilis": [
+      "chili s",
+      "chilis grill"
+    ],
+    "olivegarden": [
+      "olive garden"
+    ],
+    "cheesecakefactory": [
+      "cheesecake factory"
+    ],
+    "applebees": [
+      "applebee s",
+      "applebees"
+    ],
+    "ihop": [
+      "ihop"
+    ],
+    "dennys": [
+      "denny s",
+      "dennys"
+    ],
+    "buffalowildwings": [
+      "buffalo wild wings",
+      "bww"
+    ],
+    "redrobin": [
+      "red robin"
+    ],
+    "outback": [
+      "outback steakhouse"
+    ],
+    "jerseymikes": [
+      "jersey mike s",
+      "jersey mikes"
+    ],
+    "jimmyjohns": [
+      "jimmy john s",
+      "jimmy johns"
+    ],
+    "whataburger": [
+      "whataburger"
+    ],
+    "inandout": [
+      "in n out",
+      "in and out burger"
+    ],
+    "popeyes": [
+      "popeyes"
+    ],
+    "arbys": [
+      "arby s",
+      "arbys"
+    ],
+    "panda": [
+      "panda express"
+    ],
+    "qdoba": [
+      "qdoba"
+    ],
+    "shell": [
+      "shell",
+      "shell oil",
+      "shell gas"
+    ],
+    "chevron": [
+      "chevron"
+    ],
+    "exxon": [
+      "exxon",
+      "exxonmobil"
+    ],
+    "mobil": [
+      "mobil gas"
+    ],
+    "bp_gas": [
+      "bp gas",
+      "bp fuel"
+    ],
+    "speedway": [
+      "speedway gas"
+    ],
+    "sunoco": [
+      "sunoco"
+    ],
+    "arco": [
+      "arco gas"
+    ],
+    "ubereats": [
+      "uber eats",
+      "ubereats"
+    ],
+    "grubhub": [
+      "grubhub"
+    ],
+    "postmates": [
+      "postmates"
+    ],
+    "stubhub": [
+      "stubhub"
+    ],
+    "turo": [
+      "turo"
+    ],
+    "viagogo": [
+      "viagogo"
+    ],
+    "royal_caribbean": [
+      "royal caribbean",
+      "royalcaribbean"
+    ],
+    "celebrity_cruises": [
+      "celebrity cruises",
+      "celebritycruises"
+    ],
+    "silversea": [
+      "silversea",
+      "silversea cruises"
+    ],
+    "carnival": [
+      "carnival cruise"
+    ],
+    "holland_america": [
+      "holland america"
+    ],
+    "princess_cruises": [
+      "princess cruises"
+    ]
+  },
+  "brandRewardCategory": {
+    "amazon": "online_shopping",
+    "aws": "online_shopping",
+    "doordash": "dining",
+    "ubereats": "dining",
+    "grubhub": "dining",
+    "postmates": "dining",
+    "aadvantage_hotels": "travel",
+    "aadvantage_cars": "travel",
+    "jetblue": "travel",
+    "united": "travel",
+    "delta": "travel",
+    "southwest": "travel",
+    "american_airlines": "travel",
+    "alaska_airlines": "travel",
+    "hawaiian_airlines": "travel",
+    "spirit": "travel",
+    "air_canada": "travel",
+    "british_airways": "travel",
+    "aer_lingus": "travel",
+    "iberia": "travel",
+    "level": "travel",
+    "frontier_airlines": "travel",
+    "marriott": "travel",
+    "hilton": "travel",
+    "hyatt": "travel",
+    "ihg": "travel",
+    "wyndham": "travel",
+    "choice_hotels": "travel",
+    "carnival": "travel",
+    "holland_america": "travel",
+    "princess_cruises": "travel",
+    "clearplus": "travel",
+    "globalentry": "travel",
+    "tsaprecheck": "travel",
+    "opentable": "dining",
+    "ouraring": "catch-all",
+    "blacklane": "travel",
+    "giftcards": "catch-all",
+    "ziprecruiter": "catch-all",
+    "futurepersonal": "catch-all",
+    "livenation": "entertainment",
+    "1stdibs": "catch-all",
+    "goldbelly": "dining",
+    "winecom": "dining",
+    "wonder": "dining",
+    "stubhub": "entertainment",
+    "turo": "travel",
+    "viagogo": "entertainment",
+    "royal_caribbean": "travel",
+    "celebrity_cruises": "travel",
+    "silversea": "travel",
+    "instacart": "groceries",
+    "wholefoods": "groceries",
+    "traderjoes": "groceries",
+    "netflix": "streaming",
+    "spotify": "streaming",
+    "hulu": "streaming",
+    "disneyplus": "streaming",
+    "max": "streaming",
+    "paramountplus": "streaming",
+    "peacock": "streaming",
+    "icloud": "catch-all",
+    "appletv": "streaming",
+    "applemusic": "streaming",
+    "applecare": "catch-all",
+    "apple": "catch-all",
+    "googleone": "catch-all",
+    "googleworkspace": "utilities",
+    "googleai": "catch-all",
+    "gemini": "catch-all",
+    "chatgpt": "catch-all",
+    "openai": "catch-all",
+    "claude": "catch-all",
+    "perplexity": "catch-all",
+    "microsoftcopilot": "catch-all",
+    "midjourney": "catch-all",
+    "google": "catch-all",
+    "newyorktimes": "catch-all",
+    "wallstreetjournal": "catch-all",
+    "onedrive": "catch-all",
+    "linkedin": "catch-all",
+    "figma": "catch-all",
+    "asana": "catch-all",
+    "monday": "catch-all",
+    "squarespace": "catch-all",
+    "wix": "catch-all",
+    "shopify": "catch-all",
+    "square": "catch-all",
+    "stripe": "catch-all",
+    "mailchimp": "catch-all",
+    "quickbooks": "catch-all",
+    "turbotax": "catch-all",
+    "intuit": "catch-all",
+    "vercel": "catch-all",
+    "cloudflare": "catch-all",
+    "cursor": "catch-all",
+    "jetbrains": "catch-all",
+    "steam": "catch-all",
+    "playstation": "catch-all",
+    "xbox": "catch-all",
+    "nintendo": "catch-all",
+    "roblox": "catch-all",
+    "discord": "catch-all",
+    "twitch": "streaming",
+    "youtube": "streaming",
+    "youtubepremium": "streaming",
+    "youtubetv": "streaming",
+    "siriusxm": "streaming",
+    "crunchyroll": "streaming",
+    "tidal": "streaming",
+    "deezer": "streaming",
+    "cvs": "drugstores",
+    "walgreens": "drugstores",
+    "hims": "drugstores",
+    "geico": "insurance",
+    "g2a": "online_shopping",
+    "dentalsave": "drugstores",
+    "ezpass": "transit",
+    "ipass": "transit",
+    "sunpass": "transit",
+    "fastrack": "transit",
+    "goodtogo": "transit",
+    "eztag": "transit",
+    "peachpass": "transit",
+    "txtag": "transit",
+    "parkmobile": "transit",
+    "spothero": "transit",
+    "lazparking": "transit",
+    "theparkingspot": "transit",
+    "parkwhiz": "transit",
+    "paybyphone": "transit",
+    "passportparking": "transit",
+    "omny": "transit",
+    "ncquickpass": "transit",
+    "epass": "transit",
+    "statefarm": "insurance",
+    "progressive": "insurance",
+    "allstate": "insurance",
+    "libertymutual": "insurance",
+    "travelers": "insurance",
+    "nationwide": "insurance",
+    "farmers": "insurance",
+    "usaa": "catch-all",
+    "acura": "catch-all",
+    "honda": "catch-all",
+    "toyota": "catch-all",
+    "ford": "catch-all",
+    "tesla": "catch-all",
+    "verizon": "utilities",
+    "xfinity": "utilities",
+    "att": "utilities",
+    "tmobile": "utilities",
+    "spectrum": "utilities",
+    "cox": "utilities",
+    "coned": "utilities",
+    "pseg": "utilities",
+    "dukeenergy": "utilities",
+    "dominionenergy": "utilities",
+    "xcelenergy": "utilities",
+    "fpl": "utilities",
+    "nationalgrid": "utilities",
+    "pge": "utilities",
+    "sdge": "utilities",
+    "googlefiber": "utilities",
+    "optimum": "utilities",
+    "directv": "utilities",
+    "dish": "utilities",
+    "homedepot": "home_improvement",
+    "lowes": "home_improvement",
+    "menards": "home_improvement",
+    "acehardware": "home_improvement",
+    "harborfreight": "home_improvement",
+    "staples": "office_supply",
+    "officedepot": "office_supply",
+    "fedex": "shipping",
+    "upsstore": "shipping",
+    "costco": "wholesale_clubs",
+    "samsclub": "wholesale_clubs",
+    "activefit": "catch-all",
+    "classpass": "catch-all",
+    "corepower": "catch-all",
+    "purebarre": "catch-all",
+    "clubpilates": "catch-all",
+    "yogasix": "catch-all",
+    "stretchlab": "catch-all",
+    "rumbleboxing": "catch-all",
+    "cyclebar": "catch-all",
+    "peloton": "catch-all",
+    "myfitnesspal": "catch-all",
+    "noom": "catch-all",
+    "weightwatchers": "catch-all",
+    "hmart": "groceries",
+    "ranch99": "groceries",
+    "freshmarket": "groceries",
+    "freshdirect": "groceries",
+    "thrivemarket": "groceries",
+    "imperfectfoods": "groceries",
+    "onemedical": "catch-all",
+    "carbonhealth": "catch-all",
+    "citymd": "catch-all",
+    "zocdoc": "catch-all",
+    "labcorp": "catch-all",
+    "questdiagnostics": "catch-all",
+    "minuteclinic": "drugstores",
+    "privia": "catch-all",
+    "starbucks": "dining",
+    "dunkin": "dining",
+    "shakeshack": "dining",
+    "chipotle": "dining",
+    "mcdonalds": "dining",
+    "chickfila": "dining",
+    "dominos": "dining",
+    "pizzahut": "dining",
+    "papajohns": "dining",
+    "subway": "dining",
+    "tacobell": "dining",
+    "wendys": "dining",
+    "kfc": "dining",
+    "burgerking": "dining",
+    "fiveguys": "dining",
+    "sweetgreen": "dining",
+    "panera": "dining",
+    "chilis": "dining",
+    "olivegarden": "dining",
+    "cheesecakefactory": "dining",
+    "applebees": "dining",
+    "ihop": "dining",
+    "dennys": "dining",
+    "buffalowildwings": "dining",
+    "redrobin": "dining",
+    "outback": "dining",
+    "jerseymikes": "dining",
+    "jimmyjohns": "dining",
+    "whataburger": "dining",
+    "inandout": "dining",
+    "popeyes": "dining",
+    "arbys": "dining",
+    "panda": "dining",
+    "qdoba": "dining",
+    "shell": "gas",
+    "chevron": "gas",
+    "exxon": "gas",
+    "mobil": "gas",
+    "bp_gas": "gas",
+    "speedway": "gas",
+    "sunoco": "gas",
+    "arco": "gas"
+  },
+  "plaidCategoryToReward": {
+    "food and drink": "dining",
+    "food drink": "dining",
+    "food drink restaurants": "dining",
+    "food and drink restaurants": "dining",
+    "food and drink fast food": "dining",
+    "food and drink coffee": "dining",
+    "restaurants": "dining",
+    "fast food": "dining",
+    "coffee shop": "dining",
+    "coffee": "dining",
+    "groceries": "groceries",
+    "grocery": "groceries",
+    "grocery stores": "groceries",
+    "supermarkets and groceries": "groceries",
+    "food and drink groceries": "groceries",
+    "food and drink supermarkets and groceries": "groceries",
+    "gas stations": "gas",
+    "gas": "gas",
+    "fuel": "gas",
+    "transport": "gas",
+    "transportation gas": "gas",
+    "transportation gas stations": "gas",
+    "transportation": "transit",
+    "ride share": "transit",
+    "taxi and ride shares": "transit",
+    "taxi": "transit",
+    "public transportation": "transit",
+    "travel": "travel",
+    "airlines and aviation services": "travel",
+    "lodging": "travel",
+    "hotels": "travel",
+    "car rental": "travel",
+    "drugstore": "drugstores",
+    "pharmacies": "drugstores",
+    "shops online marketplaces": "online_shopping",
+    "online shopping": "online_shopping",
+    "home improvement": "home_improvement",
+    "home improvement stores": "home_improvement",
+    "shops hardware stores": "home_improvement",
+    "hardware stores": "home_improvement",
+    "building materials": "home_improvement",
+    "wholesale clubs": "wholesale_clubs",
+    "subscription": "catch-all",
+    "entertainment streaming services": "streaming"
+  },
+  "rewardCategoryKeywords": {
+    "dining": [
+      "restaurant",
+      "dining",
+      "coffee",
+      "cafe",
+      "eatery",
+      "bar",
+      "grill"
+    ],
+    "groceries": [
+      "grocery",
+      "market",
+      "supermarket",
+      "foods"
+    ],
+    "gas": [
+      "fuel",
+      "gas",
+      "gasoline"
+    ],
+    "travel": [
+      "travel",
+      "airline",
+      "flight",
+      "hotel",
+      "lodging",
+      "resort",
+      "rental car",
+      "vacation"
+    ],
+    "transit": [
+      "transit",
+      "uber",
+      "lyft",
+      "metro",
+      "train",
+      "rail",
+      "railway",
+      "parking",
+      "garage",
+      "toll",
+      "taxi"
+    ],
+    "online_shopping": [
+      "online",
+      "ecommerce",
+      "marketplace",
+      "retail",
+      "shopping"
+    ],
+    "home_improvement": [
+      "home improvement",
+      "hardware",
+      "lumber",
+      "building supply",
+      "building materials"
+    ],
+    "wholesale_clubs": [
+      "wholesale"
+    ],
+    "streaming": [
+      "streaming",
+      "video",
+      "music"
+    ],
+    "drugstores": [
+      "pharmacy",
+      "drugstore",
+      "drug store"
+    ],
+    "utilities": [
+      "utility",
+      "utilities",
+      "internet",
+      "cable",
+      "phone",
+      "wireless",
+      "telecom"
+    ],
+    "shipping": [
+      "shipping",
+      "ship",
+      "postage",
+      "courier",
+      "freight"
+    ],
+    "entertainment": [
+      "cinema",
+      "movie",
+      "movies",
+      "theatre",
+      "theater",
+      "concert",
+      "amusement",
+      "arcade"
+    ],
+    "office_supply": [
+      "office supply",
+      "office supplies",
+      "stationery"
+    ]
+  },
+  "validRewardCategories": [
+    "dining",
+    "groceries",
+    "gas",
+    "travel",
+    "transit",
+    "online_shopping",
+    "home_improvement",
+    "wholesale_clubs",
+    "streaming",
+    "drugstores",
+    "utilities",
+    "shipping",
+    "entertainment",
+    "office_supply",
+    "catch-all"
+  ]
+}
