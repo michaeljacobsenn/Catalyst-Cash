@@ -95,45 +95,9 @@ async function generateMerchantIdentityRules() {
   };
 }
 
-function normalizeIcon(icon, identifier) {
-  if (!icon.body) return { ...icon };
-  const match = icon.body.match(/^<path d="([^"]+)"\/>$/);
-  if (!match) throw new Error("Unsupported legacy icon body for " + identifier);
-  const { body: ignoredBody, ...rest } = icon;
-  void ignoredBody;
-  return { ...rest, path: match[1] };
-}
-
 async function generateBrandAssetRegistry() {
-  const [domains, icons] = await Promise.all([
-    import("../src/modules/brandAssets/domainRegistry.ts"),
-    import("../src/modules/brandAssets/officialBrandIcons.ts"),
-  ]);
-  const normalizeDomains = (record) =>
-    Object.fromEntries(
-      Object.entries(record).map(([identifier, domain]) => [
-        identifier,
-        domains.normalizeBrandDomain(domain),
-      ]),
-    );
-  return {
-    schemaVersion: 1,
-    dataVersion: "2026-07-13.1",
-    domains: {
-      merchant: normalizeDomains(domains.CURATED_MERCHANT_DOMAINS),
-      institution: normalizeDomains(domains.INSTITUTION_DOMAINS),
-      issuer: normalizeDomains(domains.ISSUER_DOMAINS),
-      asset: normalizeDomains(domains.ASSET_DOMAINS),
-    },
-    institutionAliases: domains.INSTITUTION_ALIASES,
-    domainMetadata: domains.BRAND_DOMAIN_METADATA,
-    officialIcons: Object.fromEntries(
-      Object.entries(icons.OFFICIAL_BRAND_ICONS).map(([identifier, icon]) => [
-        identifier,
-        normalizeIcon(icon, identifier),
-      ]),
-    ),
-  };
+  const registry = await import("../src/modules/brandAssets/brandAssetRegistryCatalog.ts");
+  return registry.getBrandAssetRegistry();
 }
 
 async function generateIssuerCardPicker() {

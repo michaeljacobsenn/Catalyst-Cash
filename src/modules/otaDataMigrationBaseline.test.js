@@ -5,16 +5,7 @@ import {
   getMerchantIdentityRules,
   inferMerchantIdentity,
 } from "../../shared/merchantIdentity.js";
-import {
-  ASSET_DOMAINS,
-  BRAND_DOMAIN_METADATA,
-  CURATED_MERCHANT_DOMAINS,
-  INSTITUTION_ALIASES,
-  INSTITUTION_DOMAINS,
-  ISSUER_DOMAINS,
-  normalizeBrandDomain,
-} from "./brandAssets/domainRegistry.js";
-import { OFFICIAL_BRAND_ICONS } from "./brandAssets/officialBrandIcons.js";
+import { getBrandAssetRegistry } from "./brandAssets/brandAssetRegistryCatalog.js";
 import { INSTITUTIONS } from "./constants.js";
 import { DEFAULT_CATALOG, DEFAULT_POPULAR } from "./issuerCards.js";
 
@@ -34,22 +25,6 @@ function sha256(value) {
   return createHash("sha256").update(JSON.stringify(canonicalize(value))).digest("hex");
 }
 
-function normalizeDomains(domains) {
-  return Object.fromEntries(
-    Object.entries(domains).map(([key, value]) => [key, normalizeBrandDomain(value)]),
-  );
-}
-
-function normalizeOfficialIcons(icons) {
-  return Object.fromEntries(
-    Object.entries(icons).map(([key, icon]) => {
-      if (!icon.body) return [key, icon];
-      const path = icon.body.match(/^<path d="([^"]+)"\/>$/)?.[1];
-      return [key, { ...icon, body: undefined, path }];
-    }),
-  );
-}
-
 const merchantRules = getMerchantIdentityRules();
 const merchantSnapshot = {
   brandAliases: merchantRules.brandAliases,
@@ -60,16 +35,12 @@ const merchantSnapshot = {
   validRewardCategories: merchantRules.validRewardCategories,
 };
 
+const brandRegistry = getBrandAssetRegistry();
 const brandSnapshot = {
-  domains: {
-    merchant: normalizeDomains(CURATED_MERCHANT_DOMAINS),
-    institution: normalizeDomains(INSTITUTION_DOMAINS),
-    issuer: normalizeDomains(ISSUER_DOMAINS),
-    asset: normalizeDomains(ASSET_DOMAINS),
-  },
-  institutionAliases: INSTITUTION_ALIASES,
-  domainMetadata: BRAND_DOMAIN_METADATA,
-  officialIcons: normalizeOfficialIcons(OFFICIAL_BRAND_ICONS),
+  domains: brandRegistry.domains,
+  institutionAliases: brandRegistry.institutionAliases,
+  domainMetadata: brandRegistry.domainMetadata,
+  officialIcons: brandRegistry.officialIcons,
 };
 
 const issuerSnapshot = {
@@ -107,13 +78,13 @@ describe("OTA data migration baselines", () => {
 
   it("freezes the normalized brand registry and icon snapshot", () => {
     expect({
-      merchantDomains: Object.keys(CURATED_MERCHANT_DOMAINS).length,
-      institutionDomains: Object.keys(INSTITUTION_DOMAINS).length,
-      issuerDomains: Object.keys(ISSUER_DOMAINS).length,
-      assetDomains: Object.keys(ASSET_DOMAINS).length,
-      metadata: Object.keys(BRAND_DOMAIN_METADATA).length,
-      aliases: Object.keys(INSTITUTION_ALIASES).length,
-      icons: Object.keys(OFFICIAL_BRAND_ICONS).length,
+      merchantDomains: Object.keys(brandRegistry.domains.merchant).length,
+      institutionDomains: Object.keys(brandRegistry.domains.institution).length,
+      issuerDomains: Object.keys(brandRegistry.domains.issuer).length,
+      assetDomains: Object.keys(brandRegistry.domains.asset).length,
+      metadata: Object.keys(brandRegistry.domainMetadata).length,
+      aliases: Object.keys(brandRegistry.institutionAliases).length,
+      icons: Object.keys(brandRegistry.officialIcons).length,
     }).toEqual({
       merchantDomains: 882,
       institutionDomains: 87,
