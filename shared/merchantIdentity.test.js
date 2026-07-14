@@ -51,6 +51,20 @@ describe("shared merchant identity", () => {
     });
   });
 
+  it("keeps narrow Box aliases from capturing unrelated brands", () => {
+    expect(inferMerchantIdentity({ merchantName: "BOX.COM STORAGE" })).toMatchObject({
+      merchantBrand: "box",
+      rewardCategory: "catch-all",
+    });
+    expect(inferMerchantIdentity({ merchantName: "Jack in the Box" })).toMatchObject({
+      merchantBrand: "jackinthebox",
+      rewardCategory: "dining",
+    });
+    expect(inferMerchantIdentity({ merchantName: "BoxLunch" })).toMatchObject({
+      merchantBrand: null,
+    });
+  });
+
   it("keeps YouTube billing variants distinct where product identity matters", () => {
     expect(normalizeMerchantName("GOOGL*YOUTUBE")).toBe("youtube");
     expect(normalizeMerchantName("YOUTUBE PREMIUM")).toBe("youtube premium");
@@ -104,6 +118,8 @@ describe("shared merchant identity", () => {
     ["Peloton Interactive", "peloton", "catch-all"],
     ["NYTIMES Subscription", "newyorktimes", "catch-all"],
     ["WSJ Digital", "wallstreetjournal", "catch-all"],
+    ["The Washington Post", "washingtonpost", "catch-all"],
+    ["BOX.COM STORAGE", "box", "catch-all"],
     ["Nintendo Switch Online", "nintendo", "catch-all"],
     ["Microsoft OneDrive", "onedrive", "catch-all"],
     ["AT&T Wireless", "att", "utilities"],

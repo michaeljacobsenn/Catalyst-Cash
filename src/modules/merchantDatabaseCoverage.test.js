@@ -36,6 +36,8 @@ describe("merchant database recurring coverage", () => {
       expect.objectContaining({ id: "midjourney", category: "catch-all", color: "#000000" }),
       expect.objectContaining({ id: "new_york_times", category: "catch-all", color: "#1A1A1A" }),
       expect.objectContaining({ id: "wall_street_journal", category: "catch-all", color: "#1C1C21" }),
+      expect.objectContaining({ id: "washington_post", category: "catch-all", color: "#231F20" }),
+      expect.objectContaining({ id: "box", category: "catch-all", color: "#0061D5" }),
       expect.objectContaining({ id: "nintendo", category: "catch-all", color: "#ED1C24" }),
       expect.objectContaining({ id: "onedrive", category: "catch-all", color: "#4894FE" }),
       expect.objectContaining({ id: "usaa", category: "catch-all", color: "#0D2F4C" }),

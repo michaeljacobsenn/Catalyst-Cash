@@ -130,7 +130,7 @@ async function generateMerchantIdentityRules() {
   const rules = merchant.getMerchantIdentityRules();
   return {
     schemaVersion: 1,
-    dataVersion: "2026-07-14.2",
+    dataVersion: "2026-07-14.3",
     mccCategoryMap: Object.fromEntries(
       Object.entries(rules.mccCategoryMap).map(([mcc, category]) => [String(mcc), category]),
     ),

@@ -267,6 +267,7 @@ export let MERCHANT_DATABASE = [
   { id: "midjourney", name: "Midjourney", category: CATCH_ALL_CATEGORY, color: "#000000" },
   { id: "new_york_times", name: "The New York Times", category: CATCH_ALL_CATEGORY, color: "#1A1A1A" },
   { id: "wall_street_journal", name: "The Wall Street Journal", category: CATCH_ALL_CATEGORY, color: "#1C1C21" },
+  { id: "washington_post", name: "The Washington Post", category: CATCH_ALL_CATEGORY, color: "#231F20" },
   { id: "nintendo", name: "Nintendo", category: CATCH_ALL_CATEGORY, color: "#ED1C24" },
   { id: "onedrive", name: "Microsoft OneDrive", category: CATCH_ALL_CATEGORY, color: "#4894FE" },
 
@@ -485,6 +486,7 @@ export let MERCHANT_DATABASE = [
   { id: "google_one", name: "Google One", category: CATCH_ALL_CATEGORY, color: "#4285F4" },
   { id: "google_workspace", name: "Google Workspace", category: "utilities", color: "#4285F4" },
   { id: "dropbox", name: "Dropbox", category: CATCH_ALL_CATEGORY, color: "#0061FF" },
+  { id: "box", name: "Box", category: CATCH_ALL_CATEGORY, color: "#0061D5" },
   { id: "microsoft_365", name: "Microsoft 365", category: CATCH_ALL_CATEGORY, color: "#D83B01" },
   { id: "adobe_cc", name: "Adobe Creative Cloud", category: CATCH_ALL_CATEGORY, color: "#FF0000" },
   { id: "notion", name: "Notion", category: CATCH_ALL_CATEGORY, color: "#000000" },
@@ -659,8 +661,8 @@ export let MERCHANT_DATABASE = [
 ];
 
 const BUNDLED_MERCHANT_PAYLOAD_SCHEMA_VERSION = 1;
-const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-13.2";
-const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-07-13T15:32:23.000Z";
+const BUNDLED_MERCHANT_PAYLOAD_VERSION = "2026-07-14.1";
+const BUNDLED_MERCHANT_PAYLOAD_GENERATED_AT = "2026-07-14T17:52:56.000Z";
 const BUNDLED_MERCHANT_DATABASE = MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 
 export function getBundledMerchantPayloadEnvelope() {

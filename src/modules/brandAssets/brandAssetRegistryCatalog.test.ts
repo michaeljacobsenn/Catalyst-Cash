@@ -31,6 +31,21 @@ describe("brand asset registry OTA reader", () => {
     expect(Object.isFrozen(snapshot.officialIcons.openai)).toBe(true);
   });
 
+  it("bundles dark-mode-safe official icons for Box and The Washington Post", () => {
+    expect(getOfficialBrandIcon("box")).toMatchObject({
+      source: "simple-icons",
+      fill: "#0061D5",
+      background: "#FFFFFF",
+    });
+    expect(getOfficialBrandIcon("washingtonpost")).toMatchObject({
+      source: "simple-icons",
+      fill: "#231F20",
+      background: "#FFFFFF",
+    });
+    expect(getOfficialBrandIcon("box")?.path.length).toBeGreaterThan(500);
+    expect(getOfficialBrandIcon("washingtonpost")?.path.length).toBeGreaterThan(500);
+  });
+
   it("atomically replaces domains, aliases, metadata, and icons after validation", () => {
     const before = getBrandAssetRegistry();
     const payload = clone(bundledPayload);

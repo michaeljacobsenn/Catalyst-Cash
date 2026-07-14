@@ -71,9 +71,9 @@ describe("OTA data migration baselines", () => {
       keywords: Object.values(merchantRules.rewardCategoryKeywords).flat().length,
       mccMappings: Object.keys(merchantRules.mccCategoryMap).length,
     }).toEqual({
-      brands: 312,
-      aliases: 634,
-      brandCategories: 265,
+      brands: 315,
+      aliases: 642,
+      brandCategories: 268,
       plaidMappings: 44,
       validCategories: 15,
       keywordCategories: 14,
@@ -81,7 +81,7 @@ describe("OTA data migration baselines", () => {
       mccMappings: 62,
     });
     expect(sha256(merchantSnapshot)).toBe(
-      "70f2e515a796502398886e2e71e6b468d8cf4d346dbf16375880bc6e0da66d29",
+      "b28230188ed13cd90a9df85ffd3e1e900ab5c971a88fb541e82f1820b8dd0937",
     );
   });
 
@@ -101,10 +101,10 @@ describe("OTA data migration baselines", () => {
       assetDomains: 11,
       metadata: 3,
       aliases: 61,
-      icons: 21,
+      icons: 23,
     });
     expect(sha256(brandSnapshot)).toBe(
-      "ec64727bc52dc05cb0d35999eb651cf3bc6b0dfe47bb8a9d0a999039e515031e",
+      "396ddc7e0791818a3124affdb6abb7f4c9d1aaf59b0fac5cc84985955b71ffc9",
     );
   });
 

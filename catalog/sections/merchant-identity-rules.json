@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "2026-07-14.2",
+  "dataVersion": "2026-07-14.3",
   "mccCategoryMap": {
     "3351": "travel",
     "3352": "travel",
@@ -1323,6 +1323,20 @@
     "picknsave": [
       "pick n save",
       "picknsave"
+    ],
+    "washingtonpost": [
+      "the washington post",
+      "washington post",
+      "washingtonpost.com"
+    ],
+    "box": [
+      "box.com",
+      "box inc",
+      "box storage"
+    ],
+    "jackinthebox": [
+      "jack in the box",
+      "jackinthebox.com"
     ]
   },
   "brandRewardCategory": {
@@ -1590,7 +1604,10 @@
     "lufthansa": "travel",
     "allegiant": "travel",
     "norwegiancruise": "travel",
-    "tractor_supply": "home_improvement"
+    "tractor_supply": "home_improvement",
+    "washingtonpost": "catch-all",
+    "box": "catch-all",
+    "jackinthebox": "dining"
   },
   "plaidCategoryToReward": {
     "food and drink": "dining",

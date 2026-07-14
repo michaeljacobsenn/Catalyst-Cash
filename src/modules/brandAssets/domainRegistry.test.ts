@@ -50,6 +50,8 @@ describe("brand asset domain registry", () => {
     ["ZipRecruiter", "ziprecruiter.com"],
     ["monday.com", "monday.com"],
     ["Steamgames Store", "steampowered.com"],
+    ["Box", "box.com"],
+    ["The Washington Post", "washingtonpost.com"],
   ])("resolves newly added high-confidence merchant domain for %s", (merchant, expectedDomain) => {
     expect(getCanonicalDomain(merchant, "merchant")).toBe(expectedDomain);
   });
