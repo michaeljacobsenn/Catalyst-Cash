@@ -67,6 +67,7 @@
 installGlobalHandlers();
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
 const BankConnectedPopup = lazy(() => import("./modules/dashboard/BankConnectedPopup.js"));
+const AchievementUnlockedPopup = lazy(() => import("./modules/dashboard/AchievementUnlockedPopup.js"));
 const loadNotificationPrePrompt = () => import("./modules/tabs/NotificationPrePrompt.js");
 const NotificationPrePrompt = lazy(loadNotificationPrePrompt);
 const loadOverlayManager = () => import("./modules/overlays/OverlayManager.js");
@@ -1143,6 +1144,7 @@ function CatalystCashShell() {
             themeTick={themeTick}
           />
           <BankConnectedPopup />
+          <AchievementUnlockedPopup />
         </Suspense>
       </OverlayProvider>
 

@@ -9,7 +9,7 @@ import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { trackFirstRewardOfferCreated, trackRewardOfferGateHit } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
-import { Check, ChevronDown, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
+import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
 import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
 import { PRIVATE_CURRENCY_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import {
@@ -18,7 +18,6 @@ import {
   getRewardOfferPeriodLabel,
   getRewardOfferUtilizationTarget,
   hydrateRewardOffersWithTransactions,
-  isRewardOfferActionable,
   isRewardOfferExpired,
   isRewardOfferStarted,
   isRewardOfferUtilized,
@@ -75,7 +74,6 @@ import {
   rewardsSectionTitleClusterStyle,
   rewardsSectionTitleContentStyle,
   rewardsSectionTitleStyle,
-  rewardsSubgroupToggleStyle,
 } from "./rewardsCompactRecords.js";
 
 const MAX_TRACKED_OFFERS = 20;
@@ -210,7 +208,6 @@ export default function RewardOffersPanel({
   const [showOfferForm, setShowOfferForm] = useState(false);
   const [showBrowse, setShowBrowse] = useState(false);
   const [showAllOffers, setShowAllOffers] = useState(false);
-  const [showRetiredOffers, setShowRetiredOffers] = useState(false);
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [offerStep, setOfferStep] = useState<0 | 1>(0);
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
@@ -222,7 +219,7 @@ export default function RewardOffersPanel({
   );
   // Surface time-sensitive offers first: soonest expiry on top, undated offers last.
   const actionableOffers = hydratedOffers
-    .filter((offer) => isRewardOfferActionable(offer, referenceDate))
+    .filter((offer) => !isRewardOfferExpired(offer, referenceDate) && !isRewardOfferUtilized(offer, referenceDate))
     .sort((left, right) => {
       const leftExpiry = left.expiresAt || "";
       const rightExpiry = right.expiresAt || "";
@@ -231,16 +228,13 @@ export default function RewardOffersPanel({
       if (rightExpiry) return 1;
       return 0;
     });
-  const retiredOffers = hydratedOffers.filter((offer) => !isRewardOfferActionable(offer, referenceDate));
   const activeOfferCount = actionableOffers.length;
-  const retiredOfferCount = retiredOffers.length;
   const offerValueTotal = actionableOffers.reduce((sum, offer) => sum + (Number(offer.fixedValue) || Number(offer.maxReward) || 0), 0);
   const merchantOfferCount = actionableOffers.filter((offer) => String(offer.merchantName || "").trim()).length;
   const nextExpiringOffer = [...actionableOffers]
     .filter((offer) => offer.expiresAt)
     .sort((left, right) => String(left.expiresAt).localeCompare(String(right.expiresAt)))[0] || null;
   const visibleOffers = showAllOffers ? actionableOffers : actionableOffers.slice(0, 3);
-  const visibleRetiredOffers = showAllOffers ? retiredOffers : retiredOffers.slice(0, 2);
   const cardGroups = useMemo(
     () => buildCardSelectionGroups(activeCreditCards, getShortCardLabel) as Array<{ label: string; cards: PortfolioCard[] }>,
     [activeCreditCards]
@@ -595,7 +589,7 @@ export default function RewardOffersPanel({
             </button>
           </div>
         </div>
-        {sectionExpanded && (
+        {sectionExpanded && hydratedOffers.length === 0 && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
           <div style={rewardsSectionHelperTextStyle}>
             Track activated card offers, eligible purchases, savings, and expiration dates.
@@ -939,112 +933,7 @@ export default function RewardOffersPanel({
           )}
         </div>
       )}
-      {retiredOfferCount > 0 && (
-        <div data-rewards-list="retired-offers" style={rewardsCompactListStyle}>
-          <button
-            type="button"
-            data-rewards-subgroup-toggle="retired-offers"
-            aria-expanded={showRetiredOffers}
-            onClick={() => {
-              setShowRetiredOffers((current) => !current);
-              haptic.selection();
-            }}
-            style={rewardsSubgroupToggleStyle}
-          >
-            <span>Expired & completed</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.text.secondary }}>
-              {retiredOfferCount}
-              {showRetiredOffers ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-            </span>
-          </button>
-          {showRetiredOffers && visibleRetiredOffers.map((offer) => (
-            <SavedOfferCard
-              key={offer.id}
-              offer={offer}
-              activeCreditCards={activeCreditCards}
-              onEdit={() => startEditOffer(offer)}
-              onMarkUsed={null}
-              onMarkUnused={getManualRewardOfferUsedValue(offer) > 0 ? () => {
-                const previousUsedValue = offer.usedValue ?? null;
-                const previousUsedAt = offer.usedAt ?? null;
-                const currentOffers = activeOffersRef.current;
-                const beforeOffer = currentOffers.find((item) => item.id === offer.id) || offer;
-                const afterOffer = { ...beforeOffer, usedValue: null, usedAt: null };
-                if (!commitOfferMutation({
-                  beforeOffer,
-                  afterOffer,
-                  nextOffers: currentOffers.map((item) => item.id === offer.id ? afterOffer : item),
-                })) return;
-                haptic.selection();
-                const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
-                toast.success(`Marked ${offerLabel} unused`, {
-                  action: {
-                    label: "Undo",
-                    fn: () => {
-                      const latestOffers = activeOffersRef.current;
-                      const latestOffer = latestOffers.find((item) => item.id === offer.id);
-                      if (!latestOffer) return;
-                      const restoredOffer = { ...latestOffer, usedValue: previousUsedValue, usedAt: previousUsedAt };
-                      if (!commitOfferMutation({
-                        beforeOffer: latestOffer,
-                        afterOffer: restoredOffer,
-                        nextOffers: latestOffers.map((item) => item.id === offer.id ? restoredOffer : item),
-                      })) return;
-                      haptic.selection();
-                    },
-                  },
-                });
-              } : null}
-              onMarkExpired={null}
-              onArchive={() => {
-                const currentOffers = activeOffersRef.current;
-                const archivedIndex = currentOffers.findIndex((item) => item.id === offer.id);
-                const archivedOffer = currentOffers[archivedIndex] || offer;
-                if (!commitOfferMutation({
-                  beforeOffer: archivedOffer,
-                  nextOffers: currentOffers.filter((item) => item.id !== offer.id),
-                })) return;
-                haptic.success();
-                const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
-                toast.success(`Archived ${offerLabel}`, {
-                  action: {
-                    label: "Undo",
-                    fn: () => {
-                      const latestOffers = activeOffersRef.current;
-                      if (latestOffers.some((item) => item.id === archivedOffer.id)) return;
-                      const restoredOffers = [...latestOffers];
-                      restoredOffers.splice(Math.max(0, archivedIndex), 0, archivedOffer);
-                      if (!commitOfferMutation({
-                        afterOffer: archivedOffer,
-                        nextOffers: restoredOffers,
-                      })) return;
-                      haptic.selection();
-                    },
-                  },
-                });
-              }}
-              onRemove={() => {
-                const offerLabel = offer.merchantName || formatCategoryLabel(offer.category);
-                if (!confirmTrackerDelete(offerLabel)) return;
-                const currentOffers = activeOffersRef.current;
-                if (!commitOfferMutation({
-                  beforeOffer: currentOffers.find((item) => item.id === offer.id) || offer,
-                  nextOffers: currentOffers.filter((item) => item.id !== offer.id),
-                })) return;
-                haptic.warning();
-              }}
-              isNarrowPhone={isNarrowPhone}
-              privacyMode={privacyMode}
-            />
-          ))}
-          {showRetiredOffers && !showAllOffers && retiredOfferCount > visibleRetiredOffers.length ? (
-            <button type="button" onClick={() => setShowAllOffers(true)} style={smallSecondaryButtonStyle}>
-              Show {retiredOfferCount - visibleRetiredOffers.length} more expired items
-            </button>
-          ) : null}
-        </div>
-      )}
-      {showAllOffers && (activeOfferCount > 3 || retiredOfferCount > 2) && (
+      {showAllOffers && activeOfferCount > 3 && (
         <button type="button" onClick={() => setShowAllOffers(false)} style={smallSecondaryButtonStyle}>
           Show fewer offers
         </button>

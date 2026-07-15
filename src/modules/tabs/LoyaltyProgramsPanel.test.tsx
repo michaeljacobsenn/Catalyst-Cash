@@ -117,6 +117,9 @@ describe("LoyaltyProgramsPanel", () => {
     expect(document.querySelector('[data-rewards-metric-grid="loyalty-programs"]')).toBeNull();
     expect(document.querySelector('[data-loyalty-net-worth-toggle="true"]')).toBeNull();
     expect(container?.textContent).not.toContain("Add your first airline");
+    expect(container?.querySelector('[data-rewards-tracker-body="true"]')?.textContent).toContain(
+      "Track loyalty balances, redemption values, and expiration risk in one place."
+    );
   });
 
   it("sets an official balance from the list with one open action and one save action", async () => {
@@ -134,6 +137,7 @@ describe("LoyaltyProgramsPanel", () => {
     await flush();
 
     const row = document.querySelector<HTMLElement>('[data-loyalty-program-row="hyatt"]');
+    expect(container?.querySelector('[data-rewards-tracker-body="true"]')).toBeNull();
     expect(row?.textContent).toContain("Hotel");
     expect(row?.textContent).not.toContain("hotel");
     expect(row?.querySelector('[data-loyalty-program-logo-fallback="World of Hyatt"]')).toBeTruthy();

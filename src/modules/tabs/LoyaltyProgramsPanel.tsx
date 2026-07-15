@@ -348,7 +348,7 @@ export default function LoyaltyProgramsPanel({
             </Button>
           </div>
         </div>
-        {sectionExpanded && (
+        {sectionExpanded && programs.length === 0 && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
           <div style={rewardsSectionHelperTextStyle}>
             Track loyalty balances, redemption values, and expiration risk in one place.

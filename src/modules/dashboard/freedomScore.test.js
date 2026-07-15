@@ -16,7 +16,7 @@ describe("computeFreedomScore", () => {
     const result = computeFreedomScore({});
     // Empty data should score conservatively (low-to-moderate)
     expect(result.score).toBeLessThan(45);
-    expect(result.label).toBe("Building");
+    expect(result.label).toBe("Needs attention");
   });
 
   it("returns high score for a debt-free user with strong profile", () => {
@@ -43,7 +43,7 @@ describe("computeFreedomScore", () => {
       cards: [],
     });
     expect(result.score).toBeGreaterThanOrEqual(70);
-    expect(["Strong", "Freedom Ready"]).toContain(result.label);
+    expect(["Building", "Strong"]).toContain(result.label);
   });
 
   it("gives perfect debt momentum when debt-free", () => {

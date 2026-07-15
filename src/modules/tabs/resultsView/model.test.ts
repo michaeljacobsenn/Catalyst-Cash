@@ -375,6 +375,17 @@ describe("resultsView model", () => {
     });
   });
 
+  it("uses the shared Freedom Score tones at every boundary", () => {
+    const toneFor = (score: number) => buildResultsOverview({
+      healthScore: { score, grade: "—", trend: "flat", summary: "Score summary" },
+    }).scoreTone;
+
+    expect(toneFor(64)).toBe("red");
+    expect(toneFor(65)).toBe("amber");
+    expect(toneFor(79)).toBe("amber");
+    expect(toneFor(80)).toBe("green");
+  });
+
   it("builds audit handling notes for repaired non-degraded audits", () => {
     expect(
       buildAuditHandlingNotes({

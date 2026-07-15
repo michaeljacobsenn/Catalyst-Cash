@@ -488,7 +488,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             institution: connection.institutionName,
             importedCount,
             ambiguousDuplicateCount,
-            onReview: () => navTo("portfolio"),
+            onReview: () => navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" }),
           });
         },
         err => {
@@ -1457,7 +1457,13 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
         {hasAnyPortfolioItems ? (
           <div data-vault-order="debt-simulator" style={{ marginTop: 8 }}>
             <Suspense fallback={null}>
-              <LazyDebtSimulator cards={cards} financialConfig={financialConfig} showDebtFreeState={Boolean(isTest)} />
+              <LazyDebtSimulator
+                cards={cards}
+                financialConfig={financialConfig}
+                renewals={renewals}
+                portfolioMarketValue={investTotalValue}
+                showDebtFreeState={Boolean(isTest)}
+              />
             </Suspense>
           </div>
         ) : null}

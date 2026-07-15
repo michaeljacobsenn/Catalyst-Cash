@@ -122,13 +122,12 @@ describe("notification rule evaluators", () => {
     expect(candidate).toMatchObject({
       ruleId: "cardIncentiveDeadline",
       notificationId: 6110,
-      title: "Projected Match Deadline",
+      title: "A first-year match window is closing",
       dedupeKey: "card-incentive:tracked-discover:2026-07-20",
     });
     expect(candidate?.body).toContain("Earned now");
-    expect(candidate?.body).toContain("Projected first-year match");
-    expect(candidate?.body).toContain("Issuer-reported");
-    expect(candidate?.body).toContain("not realized");
+    expect(candidate?.body).toContain("issuer-reported match");
+    expect(candidate?.body).toContain("stays potential");
     expect(candidate?.body).toContain("Confirmed received");
     expect(evaluateCardIncentiveDeadlineRule({
       now: new Date("2026-07-13T12:00:00.000Z"),
@@ -222,7 +221,7 @@ describe("notification rule evaluators", () => {
     })?.ruleId).toBe("loyaltyExpiry");
   });
 
-  it("limits missed rewards coaching to one weekly aggregate and uses Pro detail copy only when allowed", () => {
+  it("limits missed rewards coaching to one weekly aggregate without leaking purchase details", () => {
     const freeCandidate = evaluateMissedRewardsWeeklyRule({
       now: new Date("2026-06-11T12:00:00Z"),
       config: { ...baseConfig, id: 6106, minAmountCents: 200, maxPerWeek: 1 },
@@ -241,7 +240,7 @@ describe("notification rule evaluators", () => {
     });
     expect(freeCandidate?.body).not.toContain("Private Cafe");
 
-    expect(evaluateMissedRewardsWeeklyRule({
+    const proCandidate = evaluateMissedRewardsWeeklyRule({
       now: new Date("2026-06-11T12:00:00Z"),
       config: { ...baseConfig, id: 6106, minAmountCents: 200, maxPerWeek: 1 },
       missedRewards: {
@@ -250,7 +249,10 @@ describe("notification rule evaluators", () => {
         details: [{ merchantName: "Private Cafe", optimalCard: "Gold Card", delta: 3 }],
       },
       proEnabled: true,
-    })?.body).toContain("Private Cafe");
+    });
+    expect(proCandidate?.body).not.toContain("Private Cafe");
+    expect(proCandidate?.body).not.toContain("Gold Card");
+    expect(proCandidate?.body).toContain("2 recent card choices");
   });
 
   it("sends one deterministic value summary on days 5–7 and never before day 5", () => {
@@ -264,8 +266,16 @@ describe("notification rule evaluators", () => {
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-14T12:00:00.000Z") })).toMatchObject({
       ruleId: "trialValueSummary",
       notificationId: 6109,
-      body: "Your trial found $24.75 so far. Open Catalyst Cash to review your 7-day results.",
+      title: "Your trial has a result to review",
+      body: "Catalyst tracked a positive result during your trial. Open your 7-day summary to see what contributed.",
     });
+    expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-14T12:00:00.000Z") })?.body).not.toContain("$24.75");
+
+    expect(evaluateRenewalPriceRiseRule({
+      now: new Date("2026-02-20T12:00:00Z"),
+      config: { ...baseConfig, daysBefore: 14, minAmountCents: 100 },
+      renewals: [{ name: "Invalid date", amount: 300, interval: 1, intervalUnit: "months", nextDue: "2026-02-31" }],
+    })).toBeNull();
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-13T23:59:59.000Z") })).toBeNull();
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-16T12:00:00.000Z") })).toBeNull();
     expect(evaluateTrialValueSummaryRule({ trial: { ...trial, alreadySent: true }, config, now: new Date("2026-07-14T12:00:00.000Z") })).toBeNull();

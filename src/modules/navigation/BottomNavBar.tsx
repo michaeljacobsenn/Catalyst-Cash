@@ -144,7 +144,7 @@ export default function BottomNavBar({
             <button type="button"
               onClick={() => {
                 setShowQuickMenu(false);
-                navTo("history");
+                navTo("audit");
               }}
               style={quickMenuButtonStyle}
             >

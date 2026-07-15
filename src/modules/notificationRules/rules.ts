@@ -9,6 +9,7 @@ import {
 } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
 import { getRenewalIntroEndDate } from "../renewalSchedule.js";
+import { toCents } from "../moneyMath.js";
 
 export const NOTIFICATION_RULE_IDS = [
   "renewalPriceRise",
@@ -81,7 +82,7 @@ function parseIsoDate(value: unknown) {
   const text = String(value || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
   const date = new Date(`${text}T12:00:00Z`);
-  return Number.isFinite(date.getTime()) ? date : null;
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text ? date : null;
 }
 
 function daysBetween(left: Date, right: Date) {
@@ -97,11 +98,6 @@ function weekKey(date: Date) {
   return copy.toISOString().slice(0, 10);
 }
 
-function toCents(value: unknown) {
-  const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);
-  return Number.isFinite(number) ? Math.round(number * 100) : 0;
-}
-
 function toNumber(value: unknown) {
   const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -111,17 +107,8 @@ function toCount(value: unknown) {
   return Math.max(0, Math.floor(toNumber(value)));
 }
 
-function cleanText(value: unknown, fallback: string) {
-  const text = String(value || "").replace(/\s+/g, " ").trim();
-  return text || fallback;
-}
-
 function safeKey(value: unknown, fallback: string) {
   return String(value || fallback).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48) || fallback;
-}
-
-function formatMoney(value: unknown) {
-  return (toCents(value) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 function pickSoonestDate(...values: unknown[]) {
@@ -180,7 +167,16 @@ export function evaluateRenewalPriceRiseRule({
   matches.sort((left, right) => left.daysUntilDue - right.daysUntilDue || right.amountCents - left.amountCents);
   const selected = matches[0] as { renewal: Renewal; daysUntilDue: number; amountCents: number };
   const renewalKey = safeKey(selected.renewal.id || selected.renewal.name || selected.renewal.nextDue, "renewal");
-  return buildCandidate("renewalPriceRise", config, `renewal:${renewalKey}:${selected.renewal.nextDue}`, 10 + selected.daysUntilDue);
+  return buildCandidate(
+    "renewalPriceRise",
+    config,
+    `renewal:${renewalKey}:${selected.renewal.nextDue}`,
+    10 + selected.daysUntilDue,
+    {
+      title: "A bill needs a quick check",
+      body: "A larger tracked bill is due soon. Review its timing in Bills so your cash plan stays comfortable.",
+    }
+  );
 }
 
 export function evaluatePromoEndingRule({
@@ -211,7 +207,16 @@ export function evaluatePromoEndingRule({
   matches.sort((left, right) => left.daysUntilEnd - right.daysUntilEnd);
   const selected = matches[0] as { renewal: Renewal; introEndDate: string; daysUntilEnd: number };
   const renewalKey = safeKey(selected.renewal.id || selected.renewal.name || selected.introEndDate, "renewal");
-  return buildCandidate("promoEnding", config, `promo-ending:${renewalKey}:${selected.introEndDate}`, 15 + selected.daysUntilEnd);
+  return buildCandidate(
+    "promoEnding",
+    config,
+    `promo-ending:${renewalKey}:${selected.introEndDate}`,
+    15 + selected.daysUntilEnd,
+    {
+      title: "A promo is ending soon",
+      body: "Review the upcoming renewal in Bills now so the next charge does not surprise you.",
+    }
+  );
 }
 
 export function evaluateRewardCapNearingRule({
@@ -240,7 +245,10 @@ export function evaluateRewardCapNearingRule({
 
   if (!matches.length) return null;
   matches.sort((left, right) => right.utilization - left.utilization);
-  return buildCandidate("rewardCapNearing", config, `reward-cap:${matches[0]?.cardId || "card"}`, 20);
+  return buildCandidate("rewardCapNearing", config, `reward-cap:${matches[0]?.cardId || "card"}`, 20, {
+    title: "A rewards cap is almost full",
+    body: "Review Rewards before your next purchase so the rest of your spending stays on the best card.",
+  });
 }
 
 export function evaluateSignupBonusDeadlineRule({
@@ -261,7 +269,10 @@ export function evaluateSignupBonusDeadlineRule({
   if (!matches.length) return null;
   const selected = matches[0] as SignupBonusProgress;
   const bonusId = safeKey(selected.bonus?.id || selected.bonus?.cardId, "signup-bonus");
-  return buildCandidate("signupBonusDeadline", config, `signup-bonus:${bonusId}`, 30 + (selected.daysLeft ?? 0));
+  return buildCandidate("signupBonusDeadline", config, `signup-bonus:${bonusId}`, 30 + (selected.daysLeft ?? 0), {
+    title: "A welcome bonus window is closing",
+    body: "Review your bonus plan now and decide whether the remaining spend still fits your budget.",
+  });
 }
 
 export function evaluateCardIncentiveDeadlineRule({
@@ -304,8 +315,8 @@ export function evaluateCardIncentiveDeadlineRule({
     `card-incentive:${safeKey(selected.incentive.id, "incentive")}:${selected.incentive.matchEndsAt}`,
     32 + selected.daysUntilDeadline,
     {
-      title: "Projected Match Deadline",
-      body: "A confirmed first-year match window is ending soon. Earned now remains separate. Projected first-year match is Issuer-reported later and is not realized until you mark it Confirmed received.",
+      title: "A first-year match window is closing",
+      body: "Review the projection in Rewards. Earned now stays separate, and the issuer-reported match stays potential until you mark it Confirmed received.",
     }
   );
 }
@@ -341,7 +352,11 @@ export function evaluateBenefitCreditExpiryRule({
     "benefitCreditExpiry",
     config,
     `benefit-credit:${safeKey(selected.benefit.id || selected.benefit.cardId || selected.benefit.name, "credit")}:${selected.deadlineKey}`,
-    35 + selected.daysUntilDeadline
+    35 + selected.daysUntilDeadline,
+    {
+      title: "A card credit is ready to use",
+      body: "Review Rewards before the reset so an already-paid-for benefit does not go unused.",
+    }
   );
 }
 
@@ -377,7 +392,11 @@ export function evaluateTrackedOfferExpiryRule({
     "trackedOfferExpiry",
     config,
     `tracked-offer:${safeKey(selected.offer.id || selected.offer.cardId || selected.offer.merchantName, "offer")}:${selected.deadlineKey}`,
-    40 + selected.daysUntilDeadline
+    40 + selected.daysUntilDeadline,
+    {
+      title: "A tracked offer is expiring",
+      body: "Review Rewards before the deadline so the remaining offer value does not get left behind.",
+    }
   );
 }
 
@@ -413,7 +432,8 @@ export function evaluateLoyaltyExpiryRule({
     `loyalty-expiry:${safeKey(selected.program.id, "program")}:${riskDate}`,
     45 + selected.daysUntilRisk,
     {
-      body: `${cleanText(selected.program.name, "A loyalty balance")} may expire soon. Open Catalyst Cash to review the estimate and activity date.`,
+      title: "Keep an active rewards balance from expiring",
+      body: "Review the activity estimate in Rewards now and choose the simplest way to keep the balance active.",
     }
   );
 }
@@ -422,7 +442,6 @@ export function evaluateMissedRewardsWeeklyRule({
   missedRewards,
   config,
   now = new Date(),
-  proEnabled = false,
 }: {
   missedRewards?: MissedRewardsNotificationInput | null | undefined;
   config: NotificationRuleConfig;
@@ -435,22 +454,19 @@ export function evaluateMissedRewardsWeeklyRule({
   const missedCount = toCount(missedRewards?.missedTransactionCount);
   if (totalCents < minAmountCents || missedCount <= 0) return null;
 
-  const topDetail = Array.isArray(missedRewards?.details)
-    ? missedRewards.details
-        .filter((detail) => toCents(detail?.delta) > 0)
-        .sort((left, right) => toCents(right?.delta) - toCents(left?.delta))[0] || null
-    : null;
-  const aggregateBody = `${formatMoney(totalCents / 100)} in card rewards may be waiting in recent spending. Open Catalyst Cash to tune next week's card choices.`;
-  const proBody = topDetail && proEnabled
-    ? `${cleanText(topDetail.merchantName, "A recent purchase")} would have done better with ${cleanText(topDetail.optimalCard, "another card")}. Open Catalyst Cash to review this week's card choices.`
-    : aggregateBody;
+  const body = missedCount === 1
+    ? "Catalyst found one recent card choice worth reviewing. Open the Ledger decision to improve the next purchase."
+    : `Catalyst found ${missedCount} recent card choices worth reviewing. Open the Ledger decisions to improve the next purchase.`;
 
   return buildCandidate(
     "missedRewardsWeekly",
     config,
     `missed-rewards:${weekKey(now)}`,
     55,
-    { body: proBody }
+    {
+      title: "Your next card choice could earn more",
+      body,
+    }
   );
 }
 
@@ -475,7 +491,12 @@ export function evaluateTrialValueSummaryRule({
     config,
     `trial-value:${safeKey(trial.startedAt, "started")}`,
     50,
-    { body: `Your trial found ${formatMoney(valueCents / 100)} so far. Open Catalyst Cash to review your 7-day results.` }
+    {
+      title: valueCents > 0 ? "Your trial has a result to review" : "Your 7-day trial summary is ready",
+      body: valueCents > 0
+        ? "Catalyst tracked a positive result during your trial. Open your 7-day summary to see what contributed."
+        : "Open your 7-day summary to review what Catalyst checked and what to do next.",
+    }
   );
 }
 

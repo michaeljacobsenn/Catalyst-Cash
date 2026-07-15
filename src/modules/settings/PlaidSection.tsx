@@ -591,7 +591,7 @@ export default function PlaidSection({
         institution: connection.institutionName,
         importedCount,
         ambiguousDuplicateCount,
-        onReview: () => navTo("portfolio"),
+        onReview: () => navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" }),
       });
     } catch (err) {
       void log.error("plaid", "Post-connect processing failed", err);

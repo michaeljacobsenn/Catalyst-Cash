@@ -1,5 +1,8 @@
 // ACHIEVEMENT BADGES — Unlockable gamification system
-  import { db } from "./utils.js";
+import { showAchievementCelebration } from "./achievementCelebration.js";
+import { db } from "./utils.js";
+
+export const BADGES_UPDATED_EVENT = "catalyst:badges-updated";
 
 export const BADGE_DEFINITIONS = [
   // Onboarding
@@ -32,13 +35,13 @@ export const BADGE_DEFINITIONS = [
   {
     id: "net_worth_positive",
     emoji: "📈",
-    name: "In The Green",
+    name: "In the Green",
     desc: "Achieved a positive net worth",
     tier: "silver",
   },
 
   // Engagement
-  { id: "shared_score", emoji: "📤", name: "Social Butterfly", desc: "Shared your health score", tier: "bronze" },
+  { id: "shared_score", emoji: "📤", name: "Progress Shared", desc: "Shared your first money snapshot", tier: "bronze" },
   { id: "persona_set", emoji: "🎭", name: "My Style", desc: "Chose an AI style", tier: "bronze" },
   { id: "budget_boss", emoji: "👑", name: "Budget Boss", desc: "4 consecutive weeks under budget", tier: "gold" },
   {
@@ -73,11 +76,52 @@ const TIER_COLORS = {
   platinum: { bg: "#E5E4E220", border: "#E5E4E260", text: "#E5E4E2" },
 };
 
-  export { TIER_COLORS };
+export { TIER_COLORS };
+
+function finiteNumber(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function nonNegativeAmount(value) {
+  return Math.max(0, finiteNumber(value));
+}
+
+function auditTimestamp(audit) {
+  const direct = finiteNumber(audit?.ts, NaN);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const parsed = new Date(String(audit?.date || "")).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function debtTotal(audit) {
+  return (Array.isArray(audit?.form?.debts) ? audit.form.debts : [])
+    .reduce((sum, debt) => sum + nonNegativeAmount(debt?.balance), 0);
+}
+
+function normalizeUnlockedBadges(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const knownIds = new Set(BADGE_DEFINITIONS.map((badge) => badge.id));
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([id, unlockedAt]) => knownIds.has(id) && finiteNumber(unlockedAt) > 0)
+      .map(([id, unlockedAt]) => [id, finiteNumber(unlockedAt)])
+  );
+}
+
+function publishBadgeUpdate(unlocked, newlyUnlocked) {
+  if (!Array.isArray(newlyUnlocked) || newlyUnlocked.length === 0) return;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(BADGES_UPDATED_EVENT, {
+      detail: { badges: { ...unlocked }, newlyUnlocked: [...newlyUnlocked] },
+    }));
+  }
+  showAchievementCelebration(newlyUnlocked);
+}
 
 // BADGE EVALUATION — checks history + state and returns newly unlocked badges
 export async function evaluateBadges({ history, streak, financialConfig, persona, current }) {
-  const existing = (await db.get("unlocked-badges")) || {};
+  const existing = normalizeUnlockedBadges(await db.get("unlocked-badges"));
   if (current?.isTest || financialConfig?.isDemoConfig) {
     return { unlocked: existing, newlyUnlocked: [] };
   }
@@ -90,7 +134,9 @@ export async function evaluateBadges({ history, streak, financialConfig, persona
     }
   };
 
-  const realAudits = (history || []).filter(a => !a.isTest);
+  const realAudits = (Array.isArray(history) ? history : [])
+    .filter((audit) => audit && !audit.isTest)
+    .sort((left, right) => auditTimestamp(right) - auditTimestamp(left));
 
   // First audit
   if (realAudits.length >= 1) check("first_audit");
@@ -101,41 +147,45 @@ export async function evaluateBadges({ history, streak, financialConfig, persona
   if (streak >= 12) check("streak_12");
 
   // Health score milestones
-  const latestScore = current?.parsed?.healthScore?.score;
-  if (latestScore >= 80) check("score_80");
-  if (latestScore >= 90) check("score_90");
+  const latestScore = finiteNumber(current?.parsed?.healthScore?.score, NaN);
+  if (Number.isFinite(latestScore) && latestScore >= 80) check("score_80");
+  if (Number.isFinite(latestScore) && latestScore >= 90) check("score_90");
 
   // Debt destroyer — check if any card has $0 balance in latest but had balance in prior audits
-  if (realAudits.length >= 2 && current?.form?.debts) {
+  if (realAudits.length >= 2 && Array.isArray(current?.form?.debts)) {
     const currentDebts = current.form.debts;
-    const prevDebts = realAudits[1]?.form?.debts || [];
+    const currentTimestamp = auditTimestamp(current);
+    const previousAudit = realAudits.find((audit) => audit !== current && auditTimestamp(audit) < currentTimestamp)
+      || realAudits.find((audit) => audit !== current);
+    const prevDebts = Array.isArray(previousAudit?.form?.debts) ? previousAudit.form.debts : [];
     const sameDebt = (a, b) => {
       if (a?.cardId && b?.cardId) return a.cardId === b.cardId;
       if (a?.id && b?.id) return a.id === b.id; // legacy fallback
       return (a?.name || "").trim().toLowerCase() === (b?.name || "").trim().toLowerCase();
     };
     for (const cd of currentDebts) {
-      const bal = parseFloat(cd.balance) || 0;
+      const bal = nonNegativeAmount(cd?.balance);
       const prevCard = prevDebts.find(pd => sameDebt(pd, cd));
-      if (bal <= 0.01 && prevCard && (parseFloat(prevCard.balance) || 0) > 100) {
+      if (bal <= 0.01 && prevCard && nonNegativeAmount(prevCard.balance) > 100) {
         check("debt_destroyer");
       }
     }
   }
 
   // Savings milestones
-  const vault = parseFloat(current?.form?.ally) || 0;
+  const vault = nonNegativeAmount(current?.form?.ally);
   if (vault >= 1000) check("savings_1k");
   if (vault >= 5000) check("savings_5k");
 
   // Net worth positive
-  if (current?.parsed?.netWorth != null && current.parsed.netWorth > 0) check("net_worth_positive");
+  const netWorth = finiteNumber(current?.parsed?.netWorth, NaN);
+  if (Number.isFinite(netWorth) && netWorth > 0) check("net_worth_positive");
 
   // Persona set
   if (persona) check("persona_set");
 
   // Profile complete
-  if (financialConfig && financialConfig.paycheckStandard > 0 && financialConfig.emergencyFloor > 0) {
+  if (financialConfig && nonNegativeAmount(financialConfig.paycheckStandard) > 0 && nonNegativeAmount(financialConfig.emergencyFloor) > 0) {
     check("profile_complete");
   }
 
@@ -159,8 +209,8 @@ export async function evaluateBadges({ history, streak, financialConfig, persona
   if (realAudits.length >= 4) {
     const earliest = realAudits[realAudits.length - 1];
     const latest = realAudits[0];
-    const earlyDebt = (earliest.form?.debts || []).reduce((s, d) => s + (parseFloat(d.balance) || 0), 0);
-    const latestDebt = (latest.form?.debts || []).reduce((s, d) => s + (parseFloat(d.balance) || 0), 0);
+    const earlyDebt = debtTotal(earliest);
+    const latestDebt = debtTotal(latest);
     if (earlyDebt > 500 && latestDebt <= earlyDebt * 0.5) check("debt_halved");
   }
 
@@ -169,13 +219,14 @@ export async function evaluateBadges({ history, streak, financialConfig, persona
 
   // Night Owl — latest audit submitted after 9pm
   if (current?.ts) {
-    const auditHour = new Date(current.ts).getHours();
-    if (auditHour >= 21) check("night_owl");
+    const auditDate = new Date(current.ts);
+    if (Number.isFinite(auditDate.getTime()) && auditDate.getHours() >= 21) check("night_owl");
   }
 
   // Save updated badges
   if (newlyUnlocked.length > 0) {
     await db.set("unlocked-badges", existing);
+    publishBadgeUpdate(existing, newlyUnlocked);
   }
 
   return { unlocked: existing, newlyUnlocked };
@@ -183,10 +234,12 @@ export async function evaluateBadges({ history, streak, financialConfig, persona
 
 // Manual badge unlock (for share, challenge, etc.)
 export async function unlockBadge(id) {
-  const existing = (await db.get("unlocked-badges")) || {};
+  if (!BADGE_DEFINITIONS.some((badge) => badge.id === id)) return false;
+  const existing = normalizeUnlockedBadges(await db.get("unlocked-badges"));
   if (!existing[id]) {
     existing[id] = Date.now();
     await db.set("unlocked-badges", existing);
+    publishBadgeUpdate(existing, [id]);
     return true;
   }
   return false;

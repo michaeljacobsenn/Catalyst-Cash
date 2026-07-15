@@ -167,7 +167,7 @@ export default function CardIncentivesPanelView({
             openManualAdd={openManualAdd}
           />
         </div>
-        {sectionExpanded ? (
+        {sectionExpanded && visibleTracked.length === 0 ? (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
             <div style={rewardsSectionHelperTextStyle}>
               Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.

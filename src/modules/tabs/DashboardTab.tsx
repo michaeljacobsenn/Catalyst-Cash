@@ -1,4 +1,16 @@
-import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 
 import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
@@ -10,6 +22,23 @@ import TrialClaimedPopup from "../dashboard/TrialClaimedPopup.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
 import { computeFreedomScore } from "../dashboard/freedomScore.js";
+import {
+  FREEDOM_SCORE_THRESHOLDS,
+  getBalanceColor,
+  getFreedomScorePresentation,
+} from "../dashboard/financialPresentation.js";
+import {
+  MAX_MONEY_JOURNEY_AUDITS,
+  MIN_MONEY_JOURNEY_AUDITS,
+  buildDemoJourneyTrend,
+  buildMoneySnapshotTrend,
+  getAdaptiveScoreScale,
+  getTrendDelta,
+  getTrendInvestmentTotal,
+  isRealMoneyJourneyAudit,
+  parseTrendCurrency,
+  type MoneySnapshotTrendPoint,
+} from "../dashboard/moneySnapshotTrend.js";
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import { BackupNudgeCard, DashboardTopChrome } from "../dashboard/DashboardTopChrome.js";
 import EmptyDashboard from "../dashboard/EmptyDashboard.js";
@@ -18,6 +47,7 @@ import { orderDashboardSections } from "../dashboard/intentOrdering.js";
 import InsightsBoardCard from "../dashboard/InsightsBoardCard.js";
 import {
   buildDashboardNextAction,
+  hasUsefulDashboardNextAction,
   splitDashboardSentences,
 } from "../dashboard/model.js";
 import SafetySnapshotCard from "../dashboard/SafetySnapshotCard.js";
@@ -26,7 +56,6 @@ import { useDashboardChrome } from "../dashboard/useDashboardChrome.js";
 import useDashboardData from "../dashboard/useDashboardData.js";
 import YourPlanCard from "../dashboard/YourPlanCard.js";
 import { isDemoAuditRecord } from "../demoReset.js";
-import { DEMO_SCENARIO_ORDER, buildDemoScenario } from "../demoScenario.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { T } from "../constants.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -50,8 +79,6 @@ import {
   TrendingUp,
 } from "../icons";
 import { usePlaidSync } from "../usePlaidSync.js";
-import NetWorthSparkline from "../networth/NetWorthSparkline.js";
-import { NET_WORTH_SNAPSHOTS_KEY, type NetWorthSnapshot } from "../networth/networthSnapshots.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import PotentialOpportunitiesSurface from "../potentialOpportunities/PotentialOpportunitiesSurface.js";
 import type { PotentialOpportunityItem } from "../potentialOpportunities/model.js";
@@ -59,8 +86,7 @@ import { usePotentialOpportunities } from "../potentialOpportunities/usePotentia
 import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
-import { db, fmt } from "../utils.js";
-import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { fmt } from "../utils.js";
 import "./DashboardTab.css";
 
 import type { AuditRecord, CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
@@ -75,6 +101,32 @@ interface DashboardSectionProps {
   marginTop?: number;
 }
 
+const DASHBOARD_SECTION_LABELS: Record<string, string> = {
+  yourPlan: "Your Plan",
+  achievements: "Progress",
+  valueProof: "Verified Wins",
+  opportunities: "Opportunities",
+  setupChecklist: "Setup",
+  safety: "Today",
+  dailyBrief: "This Week",
+  weeklyFocus: "Focus",
+  overview: "Accounts",
+  freedomScore: "Financial Health",
+  alerts: "Signals",
+  insights: "Latest Audit",
+  backupNudge: "Protection",
+};
+
+const HIDDEN_DASHBOARD_SECTION_LABELS = new Set([
+  "alerts",
+  "dailyBrief",
+  "weeklyFocus",
+  "overview",
+  "yourPlan",
+  "freedomScore",
+  "achievements",
+]);
+
 interface DashboardTabProps {
   onRestore?: () => void;
   proEnabled?: boolean;
@@ -86,30 +138,47 @@ interface DashboardTabProps {
 }
 
 const DashboardSection = ({ children, marginTop = 12 }: DashboardSectionProps) => (
-  <section style={{ marginTop, marginBottom: 14 }}>
+  <div style={{ marginTop, marginBottom: 0 }}>
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {children}
     </div>
-  </section>
+  </div>
 );
 
+const DashboardContentSection = ({ id, children }: { id: string; children: ReactNode }) => {
+  const label = DASHBOARD_SECTION_LABELS[id] || "Overview";
+  const showVisibleLabel = !HIDDEN_DASHBOARD_SECTION_LABELS.has(id);
+  return (
+    <section data-dashboard-section={id} aria-label={label} style={{ marginTop: 26 }}>
+      {showVisibleLabel ? (
+        <div
+          style={{
+            margin: "0 2px 10px",
+            color: T.text.muted,
+            fontSize: 9.5,
+            fontWeight: 850,
+            fontFamily: T.font.mono,
+            letterSpacing: "0.035em",
+          }}
+        >
+          {label}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+};
+
 function buildFreedomVerdict(label?: string | null, score?: number | null) {
-  const cleanLabel = label || "Learning";
-  const detail =
-    typeof score !== "number" ? "profile still forming"
-    : score >= 85 ? "exceptionally strong position"
-    : score >= 70 ? "solid foundation"
-    : score >= 50 ? "progress building"
-    : score >= 30 ? "needs focused repair"
-    : "start with the basics";
+  const scoreStatus = typeof score === "number" ? getFreedomScorePresentation(score) : null;
+  const cleanLabel = label || scoreStatus?.label || "Learning";
+  const detail = scoreStatus?.shortDescription || "profile still forming";
   return `${cleanLabel}: ${detail}`;
 }
 
 function getCapitalPositionColor(value: number | null, scoreColor: string) {
   if (value == null) return scoreColor;
-  if (value < 0) return T.status.red;
-  if (value === 0) return T.status.amber;
-  return T.status.blue;
+  return getBalanceColor(value, T.text.primary);
 }
 
 function getPrimaryRiskLabel(primaryRisk: string | null | undefined, safetyLevel: string | null | undefined) {
@@ -167,145 +236,25 @@ function getDashboardIntentStepIcon(step: EmptyDashboardIntentStep): DashboardSe
   }
 }
 
-function parseTrendCurrency(value: unknown) {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value !== "string") return null;
-  const parsed = Number(value.replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(parsed) ? parsed : null;
+function getAuditOrdinal(point: MoneySnapshotTrendPoint | null | undefined, fallback: number) {
+  const match = String(point?.label || "").match(/^A(\d+)$/i);
+  return match ? Number(match[1]) : fallback;
 }
 
-function getTrendInvestmentTotal(record: { form?: Record<string, unknown> | null }) {
-  const form = record.form || {};
-  const investments = Array.isArray(form.investments) ? form.investments : [];
-  if (investments.length > 0) {
-    return investments.reduce((sum, investment) => {
-      const amount = typeof investment === "object" && investment ? (investment as { amount?: unknown }).amount : 0;
-      return sum + (parseTrendCurrency(amount) || 0);
-    }, 0);
-  }
-  return (
-    (parseTrendCurrency(form.roth) || 0) +
-    (parseTrendCurrency(form.brokerage) || 0) +
-    (parseTrendCurrency(form.k401Balance) || 0) +
-    (parseTrendCurrency(form.investments) || 0)
-  );
+function getAuditDayKey(time: number) {
+  if (!Number.isFinite(time) || time <= 0) return "unknown";
+  const date = new Date(time);
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-function getAuditTrendTime(record: { date?: string | null; ts?: string | number | null }) {
-  const raw = record.date || record.ts;
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-  if (typeof raw !== "string") return 0;
-  const parsed = Date.parse(raw);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-export interface MoneySnapshotTrendPoint {
-  time: number;
-  capital: number | null;
-  score: number | null;
-  debt?: number | null;
-  reserves?: number | null;
-  investments?: number | null;
-  label?: string;
-  stage?: string;
-  isCurrent?: boolean;
-  isFuture?: boolean;
-}
-
-function buildMoneySnapshotTrend(
-  audits: Array<{
-    date?: string | null;
-    ts?: string | number | null;
-    freedomScore?: number | null;
-    form?: Record<string, unknown> | null;
-    parsed?: { netWorth?: unknown } | null;
-  }>,
-  latest?: { capital?: number | null; score?: number | null }
-) {
-  const byKey = new Map<string, MoneySnapshotTrendPoint>();
-  audits.forEach((audit, index) => {
-    const capital = parseTrendCurrency(audit?.parsed?.netWorth);
-    const score = typeof audit?.freedomScore === "number" ? audit.freedomScore : null;
-    if (capital == null && score == null) return;
-    const time = getAuditTrendTime(audit);
-    const form = audit.form || {};
-    const debts = Array.isArray(form.debts) ? form.debts : [];
-    const debt = debts.reduce((sum, entry) => sum + (parseTrendCurrency((entry as { balance?: unknown })?.balance) || 0), 0);
-    const reserves = (parseTrendCurrency(form.savings) || 0) + (parseTrendCurrency(form.ally) || 0);
-    const investments = getTrendInvestmentTotal({ form });
-    const label = typeof audit.date === "string" && audit.date ? audit.date.slice(5).replace("-", "/") : `#${index + 1}`;
-    byKey.set(String(audit.ts || audit.date || index), { capital, debt, investments, label, reserves, score, time });
-  });
-  const points = Array.from(byKey.values())
-    .sort((a, b) => a.time - b.time)
-    .slice(-7);
-  const latestCapital = typeof latest?.capital === "number" && Number.isFinite(latest.capital) ? latest.capital : null;
-  const latestScore = typeof latest?.score === "number" && Number.isFinite(latest.score) ? latest.score : null;
-  if (points.length === 0 && (latestCapital != null || latestScore != null)) {
-    return [{ time: Date.now(), capital: latestCapital, score: latestScore }];
-  }
-  if (points.length > 0 && (latestCapital != null || latestScore != null)) {
-    const lastIndex = points.length - 1;
-    const lastPoint = points[lastIndex];
-    if (!lastPoint) return points;
-    points[lastIndex] = {
-      ...lastPoint,
-      capital: latestCapital ?? lastPoint.capital,
-      score: latestScore ?? lastPoint.score,
-    };
-  }
-  return points;
-}
-
-function buildDemoJourneyTrend(currentScenarioId?: string | null) {
-  const fallbackScenarioId = DEMO_SCENARIO_ORDER[0] || "everyday_momentum";
-  const currentIndex = Math.max(0, DEMO_SCENARIO_ORDER.indexOf(currentScenarioId || fallbackScenarioId));
-  return DEMO_SCENARIO_ORDER.map((scenarioId, index) => {
-    const scenario = buildDemoScenario(new Date(), scenarioId);
-    const debts = Array.isArray(scenario.form?.debts) ? scenario.form.debts : [];
-    const score = computeFreedomScore({
-      debts,
-      savings: parseTrendCurrency(scenario.form?.ally) || 0,
-      weeklySpendAllowance: scenario.financialConfig?.weeklySpendAllowance,
-      emergencyFloor: scenario.financialConfig?.emergencyFloor,
-      financialConfig: scenario.financialConfig,
-      auditHistory: [],
-      budgetActuals: scenario.form?.budgetActuals,
-      investmentTotal: scenario.investmentTotal,
-      cards: scenario.cards,
-    }).score;
-    return {
-      time: index,
-      capital: scenario.netWorth,
-      debt: scenario.debtTotal,
-      reserves: scenario.bankAccounts
-        .filter((account) => account.accountType === "savings")
-        .reduce((sum, account) => sum + (Number(account.balance) || 0), 0),
-      investments: scenario.investmentTotal,
-      score,
-      label: `M${scenario.scenarioMeta?.name?.match(/Month\s+(\d+)/)?.[1] || index + 1}`,
-      stage:
-        index === 0 ? "Stabilize"
-        : index === 1 ? "Pay down"
-        : index === 2 ? "Build"
-        : "Invest",
-      isCurrent: index === currentIndex,
-      isFuture: index > currentIndex,
-    } satisfies MoneySnapshotTrendPoint;
-  });
-}
-
-function getTrendDelta(values: number[]) {
-  if (values.length < 2) return 0;
-  return (values[values.length - 1] ?? 0) - (values[0] ?? 0);
-}
-
-const MIN_MONEY_JOURNEY_AUDITS = 3;
-
-export function isRealMoneyJourneyAudit(
-  audit: Pick<AuditRecord, "isTest" | "isDemoHistory" | "demoScenarioId"> | null | undefined
-) {
-  return Boolean(audit && !isDemoAuditRecord(audit) && !audit.demoScenarioId);
+function formatAuditPointTime(time: number, includeTime: boolean) {
+  if (!Number.isFinite(time) || time <= 0) return "Date Unavailable";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    ...(includeTime ? { hour: "numeric", minute: "2-digit" } : {}),
+  }).format(new Date(time));
 }
 
 export function MoneySnapshotTrendChart({
@@ -317,6 +266,16 @@ export function MoneySnapshotTrendChart({
   journeyColor: string;
   privacyMode: boolean;
 }) {
+  const defaultSelectedIndex = points.findIndex((point) => point.isCurrent);
+  const [selectedPointIndex, setSelectedPointIndex] = useState(
+    defaultSelectedIndex >= 0 ? defaultSelectedIndex : Math.max(0, points.length - 1)
+  );
+  const activePointerId = useRef<number | null>(null);
+  useEffect(() => {
+    const nextCurrentIndex = points.findIndex((point) => point.isCurrent);
+    setSelectedPointIndex(nextCurrentIndex >= 0 ? nextCurrentIndex : Math.max(0, points.length - 1));
+  }, [points]);
+
   const scoreValues = points.map((point) => point.score).filter((value): value is number => typeof value === "number");
   const observedScorePoints = points.filter(
     (point): point is MoneySnapshotTrendPoint & { score: number } => !point.isFuture && typeof point.score === "number"
@@ -325,11 +284,11 @@ export function MoneySnapshotTrendChart({
   const showChart = observedAuditCount >= MIN_MONEY_JOURNEY_AUDITS;
 
   const width = 320;
-  const height = 104;
+  const height = 90;
   const padX = 12;
-  const padY = 14;
+  const padY = 12;
   const step = (width - padX * 2) / Math.max(1, points.length - 1);
-  const scoreScale = { min: 0, max: 100 };
+  const scoreScale = getAdaptiveScoreScale(scoreValues);
   const yForValue = (value: number, scale: { min: number; max: number }) => {
     const range = Math.max(1, scale.max - scale.min);
     return height - 28 - ((value - scale.min) / range) * (height - padY * 2 - 18);
@@ -341,28 +300,35 @@ export function MoneySnapshotTrendChart({
         if (typeof value !== "number") return null;
         const x = padX + index * step;
         const y = yForValue(value, scale);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
+        return { coordinates: `${x.toFixed(1)},${y.toFixed(1)}`, sourceIndex: index };
       })
-      .filter((point): point is string => Boolean(point));
+      .filter((point): point is { coordinates: string; sourceIndex: number } => Boolean(point));
   };
   const scoreLine = buildLine("score", scoreScale);
-  const renderDots = (linePoints: string[], color: string) => linePoints.map((point, index) => {
-    const [cx, cy] = point.split(",").map(Number);
-    const sourcePoint = points[index];
-    const isCurrent = Boolean(sourcePoint?.isCurrent) || (!points.some((candidate) => candidate.isCurrent) && index === linePoints.length - 1);
+  const renderDots = (
+    linePoints: Array<{ coordinates: string; sourceIndex: number }>,
+    color: string
+  ) => linePoints.map(({ coordinates, sourceIndex }) => {
+    const [cx, cy] = coordinates.split(",").map(Number);
+    const sourcePoint = points[sourceIndex];
+    const isCurrent = Boolean(sourcePoint?.isCurrent) || (!points.some((candidate) => candidate.isCurrent) && sourceIndex === points.length - 1);
+    const isSelected = sourceIndex === selectedPointIndex;
     const isFuture = Boolean(sourcePoint?.isFuture);
+    const sourceColor = privacyMode || sourcePoint?.score == null
+      ? color
+      : getFreedomScorePresentation(sourcePoint.score).color;
     return (
-      <g key={`${point}-${index}`} opacity={isFuture ? 0.42 : 1}>
+      <g key={`${coordinates}-${sourceIndex}`} opacity={isFuture ? 0.42 : 1} data-audit-point={sourceIndex}>
         <circle
           cx={cx}
           cy={cy}
-          r={isCurrent ? 4.3 : 2.4}
-          fill={isCurrent ? color : T.bg.card}
-          stroke={color}
-          strokeWidth={isCurrent ? 2.4 : 1.35}
+          r={isSelected ? 4.8 : isCurrent ? 3.7 : 2.4}
+          fill={isSelected || isCurrent ? sourceColor : T.bg.card}
+          stroke={sourceColor}
+          strokeWidth={isSelected ? 2.5 : isCurrent ? 2 : 1.35}
         />
-        {isCurrent ? (
-          <circle cx={cx} cy={cy} r="8" fill="none" stroke={color} strokeWidth="1" opacity="0.26" />
+        {isSelected ? (
+          <circle cx={cx} cy={cy} r="8.5" fill="none" stroke={sourceColor} strokeWidth="1" opacity="0.34" />
         ) : null}
       </g>
     );
@@ -378,13 +344,67 @@ export function MoneySnapshotTrendChart({
   const scoreDelta = getTrendDelta(scoreValues);
   const formatScoreDelta = (value: number) => `${value >= 0 ? "+" : ""}${Math.round(value)}`;
   const currentScore = currentPoint?.score ?? latestScore;
+  const startingScore = observedScorePoints[0]?.score ?? currentScore;
+  const totalObservedDelta = currentScore - startingScore;
   const currentScoreDelta = currentPoint?.score != null && previousPoint?.score != null ? currentPoint.score - previousPoint.score : scoreDelta;
   const auditsNeeded = Math.max(0, MIN_MONEY_JOURNEY_AUDITS - observedAuditCount);
-  const storyLabel =
-    currentPoint?.stage ? `${currentPoint.stage} phase`
-    : currentScore >= 75 ? "Strong phase"
-    : currentScore >= 55 ? "Building phase"
-    : "Stabilizing phase";
+  const selectedPoint = points[selectedPointIndex] || currentPoint;
+  const selectedPreviousPoint = points
+    .slice(0, selectedPointIndex)
+    .reverse()
+    .find((point) => !point.isFuture && typeof point.score === "number") || null;
+  const selectedScoreDelta = selectedPoint?.score != null && selectedPreviousPoint?.score != null
+    ? selectedPoint.score - selectedPreviousPoint.score
+    : null;
+  const selectedDayKey = selectedPoint ? getAuditDayKey(selectedPoint.time) : "unknown";
+  const includeSelectedTime = selectedDayKey !== "unknown" && points.some(
+    (point, index) => index !== selectedPointIndex && getAuditDayKey(point.time) === selectedDayKey
+  );
+  const selectedAuditOrdinal = getAuditOrdinal(selectedPoint, selectedPointIndex + 1);
+  const lastAuditOrdinal = getAuditOrdinal(points[points.length - 1], points.length);
+  const auditRangeLabel = observedAuditCount >= MAX_MONEY_JOURNEY_AUDITS
+    ? `Last ${MAX_MONEY_JOURNEY_AUDITS} of ${lastAuditOrdinal} Audits`
+    : `${observedAuditCount} Audits`;
+  const selectedDateLabel = selectedPoint ? formatAuditPointTime(selectedPoint.time, includeSelectedTime) : "Date Unavailable";
+  const selectedPointColor = privacyMode || selectedPoint?.score == null
+    ? displayJourneyColor
+    : getFreedomScorePresentation(selectedPoint.score).color;
+  const visibleLabelIndices = new Set<number>([0, Math.max(0, points.length - 1), selectedPointIndex]);
+  const labelInterval = Math.max(1, Math.ceil(Math.max(1, points.length - 1) / 4));
+  for (let index = 0; index < points.length; index += labelInterval) visibleLabelIndices.add(index);
+  const selectPointFromClientX = (clientX: number, target: SVGSVGElement) => {
+    const bounds = target.getBoundingClientRect();
+    if (bounds.width <= 0 || points.length === 0) return;
+    const viewBoxX = ((clientX - bounds.left) / bounds.width) * width;
+    const nextIndex = Math.round((viewBoxX - padX) / Math.max(1, step));
+    setSelectedPointIndex(Math.max(0, Math.min(points.length - 1, nextIndex)));
+  };
+  const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    activePointerId.current = event.pointerId;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    selectPointFromClientX(event.clientX, event.currentTarget);
+  };
+  const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (activePointerId.current !== event.pointerId) return;
+    selectPointFromClientX(event.clientX, event.currentTarget);
+  };
+  const handlePointerEnd = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (activePointerId.current !== event.pointerId) return;
+    activePointerId.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+  };
+  const handleChartKeyDown = (event: ReactKeyboardEvent<SVGSVGElement>) => {
+    const keyMovement = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+    if (keyMovement !== 0) {
+      event.preventDefault();
+      setSelectedPointIndex((current) => Math.max(0, Math.min(points.length - 1, current + keyMovement)));
+      return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      setSelectedPointIndex(event.key === "Home" ? 0 : Math.max(0, points.length - 1));
+    }
+  };
   const metric = (label: string, value: number | null | undefined, color: string) => (
     <span style={{ display: "inline-flex", alignItems: "baseline", gap: 5, whiteSpace: "nowrap" }}>
       <span style={{ color: T.text.dim }}>{label}</span>
@@ -392,13 +412,14 @@ export function MoneySnapshotTrendChart({
     </span>
   );
   const lineColor = displayJourneyColor;
-  const visibleLinePoints = scoreLine.filter((_, index) => !points[index]?.isFuture);
+  const visibleLinePoints = scoreLine.filter(({ sourceIndex }) => !points[sourceIndex]?.isFuture);
   const currentIndex = Math.max(0, points.findIndex((point) => point.isCurrent));
-  const futureLinePoints = scoreLine.filter((_, index) => index >= currentIndex && (points[index]?.isFuture || points[index]?.isCurrent));
+  const futureLinePoints = scoreLine.filter(({ sourceIndex }) => sourceIndex >= currentIndex && (points[sourceIndex]?.isFuture || points[sourceIndex]?.isCurrent));
+  const selectedX = padX + selectedPointIndex * step;
 
   return (
     <div
-      aria-label="Money Snapshot journey through debt payoff, cash buffer, investing progress, and freedom score"
+      aria-label="Audit-to-audit progress through debt payoff, cash buffer, investing, and Freedom Score"
       data-money-journey-state={showChart ? "ready" : "building"}
       style={{
         display: "flex",
@@ -412,32 +433,65 @@ export function MoneySnapshotTrendChart({
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
-          <span style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, textTransform: "uppercase", letterSpacing: 0 }}>
-            Money journey
+          <span style={{ fontSize: 9, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: 0 }}>
+            Freedom Score History
           </span>
           <span style={{ fontSize: 8.5, fontWeight: 800, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: 0 }}>
-            Debt pressure · Buffer · Investing
+            {auditRangeLabel} · Tap or Drag to Explore
           </span>
         </span>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "flex-end", gap: "6px 10px", flexWrap: "wrap" }}>
           {showChart && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 9, color: displayJourneyColor, fontFamily: T.font.mono, fontWeight: 850, whiteSpace: "nowrap" }}>
               <span aria-hidden="true" style={{ width: 14, height: 2, borderRadius: 2, background: displayJourneyColor }} />
-              {Math.round(currentScore)}/100 ({formatScoreDelta(currentScoreDelta)}) · {storyLabel}
+              Start {Math.round(startingScore)} · Now {Math.round(currentScore)} · {formatScoreDelta(totalObservedDelta)} total
             </span>
           )}
         </div>
       </div>
       {showChart ? (
-        <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}>
+        <svg
+          width="100%"
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          role="slider"
+          aria-label="Freedom Score by audit"
+          aria-valuemin={getAuditOrdinal(points[0], 1)}
+          aria-valuemax={lastAuditOrdinal}
+          aria-valuenow={selectedAuditOrdinal}
+          aria-valuetext={`Audit ${selectedAuditOrdinal}, ${selectedDateLabel}, Freedom Score ${Math.round(selectedPoint?.score ?? 0)}`}
+          tabIndex={0}
+          onKeyDown={handleChartKeyDown}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          preserveAspectRatio="none"
+          data-score-scale={`${scoreScale.min.toFixed(1)}-${scoreScale.max.toFixed(1)}`}
+          data-selected-audit-index={selectedPointIndex}
+          style={{ display: "block", overflow: "visible", cursor: "crosshair", touchAction: "pan-y", outline: "none" }}
+        >
+          <title>{`Freedom Score history across ${observedAuditCount} audits. Select a point for its exact values.`}</title>
           <line x1={padX} y1={height - 28} x2={width - padX} y2={height - 28} stroke={T.border.subtle} strokeWidth="1" opacity="0.54" />
           <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke={T.border.subtle} strokeWidth="1" opacity="0.38" />
-          <line x1={padX} y1={yForValue(75, scoreScale)} x2={width - padX} y2={yForValue(75, scoreScale)} stroke={T.status.green} strokeWidth="1" strokeDasharray="3 5" opacity="0.22" />
-          <line x1={padX} y1={yForValue(55, scoreScale)} x2={width - padX} y2={yForValue(55, scoreScale)} stroke={T.status.amber} strokeWidth="1" strokeDasharray="3 5" opacity="0.2" />
-          {visibleLinePoints.length > 1 && <polyline points={visibleLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
-          {futureLinePoints.length > 1 && <polyline points={futureLinePoints.join(" ")} fill="none" stroke={lineColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 6" opacity="0.45" />}
+          <text x={padX} y={padY + 8} textAnchor="start" fill={T.text.dim} fontSize="6.5" fontWeight="800" fontFamily={T.font.mono} opacity="0.72">
+            {Math.round(scoreScale.max)}
+          </text>
+          <text x={padX} y={height - 31} textAnchor="start" fill={T.text.dim} fontSize="6.5" fontWeight="800" fontFamily={T.font.mono} opacity="0.72">
+            {Math.round(scoreScale.min)}
+          </text>
+          {scoreScale.min <= FREEDOM_SCORE_THRESHOLDS.strong && scoreScale.max >= FREEDOM_SCORE_THRESHOLDS.strong ? (
+            <line x1={padX} y1={yForValue(FREEDOM_SCORE_THRESHOLDS.strong, scoreScale)} x2={width - padX} y2={yForValue(FREEDOM_SCORE_THRESHOLDS.strong, scoreScale)} stroke={getFreedomScorePresentation(FREEDOM_SCORE_THRESHOLDS.strong).color} strokeWidth="1" strokeDasharray="3 5" opacity="0.22" />
+          ) : null}
+          {scoreScale.min <= FREEDOM_SCORE_THRESHOLDS.steady && scoreScale.max >= FREEDOM_SCORE_THRESHOLDS.steady ? (
+            <line x1={padX} y1={yForValue(FREEDOM_SCORE_THRESHOLDS.steady, scoreScale)} x2={width - padX} y2={yForValue(FREEDOM_SCORE_THRESHOLDS.steady, scoreScale)} stroke={getFreedomScorePresentation(FREEDOM_SCORE_THRESHOLDS.steady).color} strokeWidth="1" strokeDasharray="3 5" opacity="0.2" />
+          ) : null}
+          <line x1={selectedX} y1={padY} x2={selectedX} y2={height - 28} stroke={selectedPointColor} strokeWidth="1" strokeDasharray="2 3" opacity="0.38" />
+          {visibleLinePoints.length > 1 && <polyline points={visibleLinePoints.map(({ coordinates }) => coordinates).join(" ")} fill="none" stroke={lineColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+          {futureLinePoints.length > 1 && <polyline points={futureLinePoints.map(({ coordinates }) => coordinates).join(" ")} fill="none" stroke={lineColor} strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 6" opacity="0.45" />}
           {renderDots(scoreLine, lineColor)}
           {points.map((point, index) => {
+            if (!visibleLabelIndices.has(index)) return null;
             const x = padX + index * step;
             return (
               <g key={`${point.label || index}-label`} opacity={point.isFuture ? 0.46 : 1}>
@@ -464,11 +518,20 @@ export function MoneySnapshotTrendChart({
           </span>
         </div>
       )}
-      {showChart && currentPoint ? (
-        <div style={{ display: "flex", alignItems: "center", gap: "7px 12px", flexWrap: "wrap", fontSize: 9, lineHeight: 1.35, fontWeight: 850, fontFamily: T.font.mono }}>
-          {metric("Debt", currentPoint.debt, T.status.red)}
-          {metric("Buffer", currentPoint.reserves, T.status.amber)}
-          {metric("Investing", currentPoint.investments, T.status.green)}
+      {showChart && selectedPoint ? (
+        <div style={{ display: "grid", gap: 5, fontSize: 9, lineHeight: 1.35, fontWeight: 850, fontFamily: T.font.mono }} aria-live="polite">
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "5px 12px", flexWrap: "wrap" }}>
+            <span style={{ color: displayJourneyColor }}>Audit {selectedAuditOrdinal} of {lastAuditOrdinal} · {selectedDateLabel}</span>
+            <span style={{ color: T.text.secondary }}>
+              Score {Math.round(selectedPoint.score ?? 0)}
+              {selectedScoreDelta != null ? ` · ${formatScoreDelta(selectedScoreDelta)} vs. Prior` : " · Baseline"}
+            </span>
+          </div>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "7px 12px", flexWrap: "wrap" }}>
+            {metric("Debt", selectedPoint.debt, T.status.red)}
+            {metric("Buffer", selectedPoint.reserves, T.status.amber)}
+            {metric("Investing", selectedPoint.investments, T.status.green)}
+          </span>
         </div>
       ) : null}
     </div>
@@ -489,15 +552,16 @@ export default memo(function DashboardTab({
   const { current, history } = useAudit();
   const { lines } = useBudget();
   const { financialConfig, setFinancialConfig, autoBackupInterval, personalRules } = useSettings();
-  const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog, isPortfolioReady } = usePortfolio();
-  const { navTo, setSetupReturnTab, setResultsBackTarget } = useNavigation();
+  const { cards, setCards, bankAccounts, setBankAccounts, renewals, cardCatalog, badges: unlockedBadges, isPortfolioReady } = usePortfolio();
+  const { navTo, navState, clearNavState, setSetupReturnTab, setResultsBackTarget } = useNavigation();
   const { appPasscode } = useSecurity();
   const privacyMode = usePrivacyMode();
   const valueProof = useValueProof();
   const showQualifiedValueProof = qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds);
   const potentialOpportunities = usePotentialOpportunities({ isPro: proEnabled });
   const [showPaywall, setShowPaywall] = useState(false);
-  const [netWorthSnapshots, setNetWorthSnapshots] = useState<NetWorthSnapshot[]>([]);
+  const [nextActionExpanded, setNextActionExpanded] = useState(false);
+  const [highlightedDashboardTarget, setHighlightedDashboardTarget] = useState<string | null>(null);
   const typedFinancialConfig = financialConfig as CatalystCashConfig;
   const payFrequency = typedFinancialConfig.payFrequency;
   const activeRenewals = useMemo(
@@ -533,6 +597,27 @@ export default memo(function DashboardTab({
   const dashboardForecastDescriptor = hasForecastData
     ? "month-end projection"
     : "Waiting on ledger or tracked bills";
+
+  useEffect(() => {
+    const requestedTarget = String((navState as { dashboardHighlight?: unknown } | null)?.dashboardHighlight || "").trim();
+    if (!requestedTarget) return undefined;
+    if (requestedTarget !== "value-proof") {
+      clearNavState();
+      return undefined;
+    }
+    setHighlightedDashboardTarget(requestedTarget);
+    clearNavState();
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector('[data-dashboard-highlight="value-proof"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [clearNavState, navState]);
+
+  useEffect(() => {
+    if (!highlightedDashboardTarget) return undefined;
+    const timer = window.setTimeout(() => setHighlightedDashboardTarget(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [highlightedDashboardTarget]);
 
   // ── Plaid Balance Sync (shared hook) ──
   const { syncing, sync: handleSyncBalances, syncState } = usePlaidSync({
@@ -592,20 +677,6 @@ export default memo(function DashboardTab({
     appPasscode,
     onNativeBackup: handleNativeBackup,
   });
-
-  useEffect(() => {
-    let cancelled = false;
-    void db.get(NET_WORTH_SNAPSHOTS_KEY)
-      .then((value) => {
-        if (!cancelled) setNetWorthSnapshots(Array.isArray(value) ? (value as NetWorthSnapshot[]) : []);
-      })
-      .catch(() => {
-        if (!cancelled) setNetWorthSnapshots([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [current?.ts]);
 
   // ── Setup Checklist ──
   const {
@@ -723,7 +794,7 @@ export default memo(function DashboardTab({
     !(current as typeof current & { demoScenarioId?: string })?.demoScenarioId &&
     !(typedFinancialConfig as CatalystCashConfig & { isDemoConfig?: boolean })?.isDemoConfig &&
     completedSteps < steps.length;
-  const scoreColor = score >= 75 ? T.status.green : score >= 55 ? T.status.amber : T.status.red;
+  const scoreColor = getFreedomScorePresentation(score).color;
   const safetyColor =
     safetySnapshot.level === "urgent"
       ? T.status.red
@@ -739,6 +810,7 @@ export default memo(function DashboardTab({
     : <Shield size={14} color={safetyColor} strokeWidth={2.5} />;
   const primaryRiskLabel = getPrimaryRiskLabel(safetySnapshot.primaryRisk, safetySnapshot.level);
   const nextActionBrief = buildDashboardNextAction(structuredNextAction);
+  const showNextAction = hasUsefulDashboardNextAction(nextActionBrief);
   const insightSentences = splitDashboardSentences(hs?.narrative)
     .filter((sentence) => !summary || sentence.toLowerCase() !== summary.toLowerCase())
     .slice(0, 2);
@@ -751,17 +823,28 @@ export default memo(function DashboardTab({
   const latestCapitalPosition = typeof portfolioMetrics?.netWorth === "number" && Number.isFinite(portfolioMetrics.netWorth) ? portfolioMetrics.netWorth : null;
   const latestFreedomScore = typeof freedomScore?.score === "number" && Number.isFinite(freedomScore.score) ? freedomScore.score : null;
   const capitalTrendColor = latestCapitalPosition != null && latestCapitalPosition < 0 ? T.status.red : T.status.blue;
-  const freedomScoreColor =
-    latestFreedomScore == null ? scoreColor
-    : latestFreedomScore >= 75 ? T.status.green
-    : latestFreedomScore >= 55 ? T.status.amber
-    : T.status.red;
+  const freedomScoreColor = latestFreedomScore == null
+    ? scoreColor
+    : getFreedomScorePresentation(latestFreedomScore).color;
   const capitalPositionColor = getCapitalPositionColor(latestCapitalPosition, freedomScoreColor);
   const moneySnapshotTrend = useMemo(
     () => {
       if (current && !isRealMoneyJourneyAudit(current)) {
+        const demoAuditRecords = [...(history || []), current].filter(
+          (audit) => isDemoAuditRecord(audit) || Boolean(audit.demoScenarioId)
+        );
+        if (demoAuditRecords.length >= MIN_MONEY_JOURNEY_AUDITS) {
+          const trendRecords = demoAuditRecords.map((audit) => ({
+            ...audit,
+            freedomScore:
+              typeof audit?.parsed?.healthScore?.score === "number"
+                ? audit.parsed.healthScore.score
+                : null,
+          }));
+          return buildMoneySnapshotTrend(trendRecords, { capital: latestCapitalPosition, score: latestFreedomScore });
+        }
         const demoStage = (financialConfig as CatalystCashConfig & { _demoStage?: string })?._demoStage;
-        return buildDemoJourneyTrend(current.demoScenarioId || demoStage || null);
+        return buildDemoJourneyTrend(current.demoScenarioId || demoStage || null, latestFreedomScore);
       }
       const auditRecords = [...(history || []), ...(current ? [current] : [])].filter(isRealMoneyJourneyAudit);
       const trendRecords = auditRecords.map((audit) => {
@@ -787,18 +870,20 @@ export default memo(function DashboardTab({
     [cards, current, financialConfig, history, latestCapitalPosition, latestFreedomScore]
   );
   const nextActionLabel = nextActionBrief?.label || "Next action";
-  const nextActionHeadline = nextActionBrief?.headline || primaryRiskLabel;
-  const nextActionDetail = nextActionBrief?.detail || "Review the latest audit before changing today's plan.";
+  const nextActionHeadline = nextActionBrief?.headline || "";
+  const nextActionDetail = nextActionBrief?.detail || "";
   const nextActionAmount = nextActionBrief?.amount || null;
+  const nextActionAmountLabel = nextActionLabel === "Protect Cash"
+    ? "Keep Reserved"
+    : nextActionLabel === "Route Now"
+      ? "Move"
+      : nextActionLabel === "Pause Move"
+        ? "Hold"
+        : "Amount";
   const showNextActionDetail =
     Boolean(nextActionDetail) &&
     nextActionDetail.trim() !== nextActionBrief?.amountMatch &&
     nextActionDetail.trim() !== nextActionHeadline.trim();
-
-  const handleOpenAudit = useCallback(() => {
-    haptic.selection();
-    navTo("audit");
-  }, [navTo]);
 
   const handleViewLatestAudit = useCallback(() => {
     if (!current) return;
@@ -872,6 +957,9 @@ export default memo(function DashboardTab({
     demoAchievements?: Record<string, number>;
     demoWeeklyChallenge?: WeeklyChallengesProps["demoState"];
   }) | null;
+  const displayedBadges = demoExperience?.demoAchievements || unlockedBadges;
+  const showAchievements = Boolean(current || Object.keys(displayedBadges).length > 0);
+  const showWeeklyFocus = Boolean(current);
   const dashboardSections = orderDashboardSections(
     [
       {
@@ -880,11 +968,29 @@ export default memo(function DashboardTab({
       },
       {
         id: "achievements",
-        content: demoExperience?.demoAchievements ? (
+        content: showAchievements ? (
           <DashboardSection marginTop={4}>
-            <BadgeStrip badges={demoExperience.demoAchievements} />
+            <div
+              data-home-progress-panel="true"
+              style={{
+                padding: 0,
+                borderRadius: 0,
+                border: "none",
+                background: "transparent",
+                boxShadow: "none",
+              }}
+            >
+              <BadgeStrip badges={displayedBadges} />
+            </div>
+          </DashboardSection>
+        ) : null,
+      },
+      {
+        id: "weeklyFocus",
+        content: showWeeklyFocus ? (
+          <DashboardSection marginTop={4}>
             <Suspense fallback={null}>
-              <LazyWeeklyChallenges demoState={demoExperience.demoWeeklyChallenge || null} />
+              <LazyWeeklyChallenges demoState={demoExperience?.demoWeeklyChallenge || null} />
             </Suspense>
           </DashboardSection>
         ) : null,
@@ -893,7 +999,16 @@ export default memo(function DashboardTab({
         id: "valueProof",
         content: showQualifiedValueProof ? (
           <DashboardSection marginTop={4}>
-            <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+            <div
+              data-dashboard-highlight="value-proof"
+              style={{
+                borderRadius: T.radius.lg,
+                boxShadow: highlightedDashboardTarget === "value-proof" ? `0 0 0 2px ${T.accent.primarySoft}, 0 0 32px ${T.accent.primaryDim}` : "none",
+                transition: "box-shadow 220ms ease",
+              }}
+            >
+              <ValueProofCard valueProof={valueProof} privacyMode={privacyMode} />
+            </div>
           </DashboardSection>
         ) : null,
       },
@@ -935,7 +1050,7 @@ export default memo(function DashboardTab({
       },
       {
         id: "safety",
-        content: (
+        content: p ? (
           <SafetySnapshotCard
             visible={Boolean(p)}
             safetyColor={safetyColor}
@@ -956,11 +1071,11 @@ export default memo(function DashboardTab({
             isCompactWidth={isCompactWidth}
             privacyMode={privacyMode}
           />
-        ),
+        ) : null,
       },
       {
         id: "dailyBrief",
-        content: (
+        content: p ? (
           <DailyBriefCard
             visible={Boolean(p)}
             dailyBrief={dailyBrief}
@@ -969,33 +1084,27 @@ export default memo(function DashboardTab({
             isCompactWidth={isCompactWidth}
             privacyMode={privacyMode}
           />
-        ),
+        ) : null,
       },
       {
         id: "overview",
         content: (
           <DashboardOverview
-            grade={grade}
-            score={score}
-            scoreColor={scoreColor}
-            isSmallPhone={isSmallPhone}
             isCompactWidth={isCompactWidth}
             privacyMode={privacyMode}
             spendableCash={portfolioMetrics?.spendableCash ?? 0}
             ccDebt={portfolioMetrics?.ccDebt ?? 0}
-            safetySnapshot={safetySnapshot}
             fireProjection={fireProjection}
             canSync={canSyncPlaid}
             syncing={syncing}
             syncState={syncState}
             proEnabled={proEnabled}
-            onOpenAudit={handleOpenAudit}
+            isDemo={Boolean(current?.isTest || current?.isDemoHistory || current?.demoScenarioId)}
             onSync={() => {
               haptic.medium();
               handleSyncBalances();
             }}
             onViewTransactions={handleViewTransactionsClick}
-            onUpgrade={() => setShowPaywall(true)}
           />
         ),
       },
@@ -1009,7 +1118,7 @@ export default memo(function DashboardTab({
           />
         ),
       },
-      { id: "alerts", content: <AlertStrip alerts={alerts} /> },
+      { id: "alerts", content: alerts.length > 0 ? <AlertStrip alerts={alerts} /> : null },
       {
         id: "insights",
         content: showInsightsBoard ? (
@@ -1139,13 +1248,13 @@ export default memo(function DashboardTab({
            <section
              aria-labelledby="money-snapshot-capital-position"
              style={{
-               ...sectionOpenStyle(SECTION_TONES.cash, { gap: 12, padding: isSmallPhone ? "8px 0 18px" : "10px 0 20px" }),
+               display: "grid",
+               gap: 12,
                padding: isSmallPhone ? "8px 0 18px" : "10px 0 20px",
-               borderBottom: "1px solid rgba(148,163,184,0.24)",
-               marginBottom: 16,
+               marginBottom: 20,
              }}
            >
-             <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, textTransform: "uppercase", letterSpacing: 0, marginBottom: 7, fontFamily: T.font.mono }}>
+             <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, letterSpacing: 0, marginBottom: 7, fontFamily: T.font.mono }}>
                Capital Position
              </div>
              <div style={{ minWidth: 0 }}>
@@ -1169,53 +1278,81 @@ export default memo(function DashboardTab({
                  style={{ display: "flex", alignItems: "center", gap: "6px 9px", flexWrap: "wrap", marginTop: 10, fontSize: 10, lineHeight: 1.35, fontWeight: 850, color: forecastTone, fontFamily: T.font.mono }}
                >
                  <ForecastTrendIcon size={13} strokeWidth={2.6} />
-                 <span style={{ textTransform: "uppercase", letterSpacing: 0 }}>Forecast</span>
+                 <span style={{ letterSpacing: 0 }}>Forecast</span>
                  <span style={{ color: privacyMode ? T.text.dim : forecastTone }}>{displayDashboardForecastValue}</span>
                  <span style={{ color: T.text.dim, fontWeight: 800 }}>{dashboardForecastDescriptor}</span>
                </div>
-               <NetWorthSparkline snapshots={netWorthSnapshots} privacyMode={privacyMode} color={capitalTrendColor} />
              </div>
              <div style={{ marginTop: isSmallPhone ? 12 : 16, maxWidth: "100%" }}>
                <MoneySnapshotTrendChart points={moneySnapshotTrend} journeyColor={current?.isTest ? freedomScoreColor : capitalTrendColor} privacyMode={privacyMode} />
              </div>
            </section>
 
-           <section
-             aria-label="Money Snapshot next action"
-             style={{
-               ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "14px 0 20px" }),
-               padding: "14px 0 20px",
-               borderBottom: "1px solid rgba(148,163,184,0.24)",
-               marginBottom: 16,
-             }}
-           >
-             <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 7, flexWrap: "wrap" }}>
-               <div style={{ fontSize: 10, fontWeight: 850, color: safetyColor, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
-                 {nextActionLabel}
+           {showNextAction ? (
+             <section
+               aria-label="Money Snapshot next action"
+               style={{
+                 display: "grid",
+                 gap: 0,
+                 padding: isSmallPhone ? "12px 0 12px 14px" : "14px 0 14px 16px",
+                 borderLeft: `2px solid ${safetyColor}`,
+                 background: "transparent",
+                 margin: "4px 0 12px",
+               }}
+             >
+               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                 <div style={{ minWidth: 0, flex: "1 1 220px" }}>
+                   <div style={{ fontSize: 9.5, fontWeight: 850, color: safetyColor, fontFamily: T.font.mono, letterSpacing: "0.035em", marginBottom: 5 }}>
+                     Next Move · {nextActionLabel}
+                   </div>
+                   <div style={{ fontSize: isSmallPhone ? 17 : 18, fontWeight: 850, color: T.text.primary, lineHeight: 1.25, letterSpacing: "-0.02em", fontFamily: T.font.display }}>
+                     {nextActionHeadline}
+                   </div>
+                 </div>
+                 {nextActionAmount ? (
+                   <div style={{ textAlign: "right", flex: "0 0 auto" }}>
+                     <div style={{ fontSize: 9, fontWeight: 800, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.03em" }}>
+                       {nextActionAmountLabel}
+                     </div>
+                     <div style={{ fontSize: 13, fontWeight: 850, color: safetyColor, fontFamily: T.font.mono, marginTop: 2 }}>
+                       {nextActionAmount}
+                     </div>
+                   </div>
+                 ) : null}
                </div>
-             </div>
-             <div style={{ fontSize: isSmallPhone ? 20 : 22, fontWeight: 900, color: T.text.primary, lineHeight: 1.18, letterSpacing: "-0.03em", fontFamily: T.font.display }}>
-               {nextActionHeadline}
-             </div>
-             {showNextActionDetail && (
-               <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, marginTop: 8 }}>
-                 {nextActionDetail}
-               </div>
-             )}
-             {nextActionAmount ? (
-               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-                 <span style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
-                   Amount
-                 </span>
-                 <span style={{ fontSize: 12, fontWeight: 850, color: safetyColor, fontFamily: T.font.mono }}>
-                   {nextActionAmount}
-                 </span>
-               </div>
-             ) : null}
-           </section>
+               {showNextActionDetail && nextActionExpanded ? (
+                 <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.5, marginTop: 9, maxWidth: 680 }}>
+                   {nextActionDetail}
+                 </div>
+               ) : null}
+               {showNextActionDetail ? (
+                 <button
+                   type="button"
+                   aria-expanded={nextActionExpanded}
+                   onClick={() => {
+                     haptic.selection();
+                     setNextActionExpanded((currentValue) => !currentValue);
+                   }}
+                   style={{
+                     width: "fit-content",
+                     minHeight: 36,
+                     marginTop: 4,
+                     padding: 0,
+                     border: "none",
+                     background: "transparent",
+                     color: T.text.secondary,
+                     fontSize: 10.5,
+                     fontWeight: 800,
+                   }}
+                 >
+                   {nextActionExpanded ? "Hide reason" : "See why"}
+                 </button>
+               ) : null}
+             </section>
+           ) : null}
 
            {dashboardSections.map(({ id, content }) => (
-             content ? <Fragment key={id}>{content}</Fragment> : null
+             content ? <DashboardContentSection key={id} id={id}>{content}</DashboardContentSection> : null
            ))}
 
           {/* Audit content moved to dedicated Audit tab */}

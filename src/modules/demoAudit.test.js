@@ -55,7 +55,7 @@ describe("demo audit payload", () => {
     const expectedVault = Number(scenario.form.ally || scenario.form.savings || 0);
 
     expect(payload.audit.parsed.healthScore?.score).toBeGreaterThan(0);
-    expect(payload.audit.parsed.healthScore?.score).toBeLessThan(50);
+    expect(payload.audit.parsed.healthScore?.score).toBeLessThanOrEqual(64);
     expect(payload.audit.parsed.degraded).toBeNull();
     expect(payload.audit.parsed.status).toBe("RED");
     expect(payload.audit.demoScenarioId).toBe(getDefaultDemoScenarioId());

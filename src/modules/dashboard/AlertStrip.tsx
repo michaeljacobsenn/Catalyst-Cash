@@ -1,60 +1,71 @@
-  import { T } from "../constants.js";
+import { useState } from "react";
 
-/**
- * AlertStrip — Horizontal scrolling alert pill strip for predictive insights.
- * Props: alerts — array of { icon, color, title, text, pulse? }
- */
-export default function AlertStrip({ alerts }) {
-  if (!alerts || alerts.length === 0) return null;
+import { T } from "../constants.js";
+import { titleCaseHeading } from "../textCase.js";
+
+interface FinancialAlert {
+  color: string;
+  text: string;
+  title: string;
+}
+
+export default function AlertStrip({ alerts }: { alerts?: FinancialAlert[] | null }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!Array.isArray(alerts) || alerts.length === 0) return null;
+  const visibleAlerts = expanded ? alerts : alerts.slice(0, 3);
+  const hiddenCount = Math.max(0, alerts.length - visibleAlerts.length);
 
   return (
-    <div
-      className="alert-strip"
-      data-swipe-nav-blocker="true"
-      role="status"
-      aria-live="polite"
-      aria-label="Financial alerts"
-      style={{
-        display: "flex",
-        gap: "8px 18px",
-        flexWrap: "wrap",
-        overflowX: "auto",
-        paddingBottom: 10,
-        marginBottom: 4,
-        WebkitOverflowScrolling: "touch",
-        scrollbarWidth: "none",
-        msOverflowStyle: "none",
-        touchAction: "pan-x",
-        overscrollBehaviorX: "contain",
-      }}
-    >
-      {alerts.map((a, i) => (
-        <div
-          key={i}
-          className="alert-pill"
+    <div role="status" aria-live="polite" aria-label="Financial alerts" data-signals-list="true">
+      <div style={{ marginBottom: 10 }}>
+        <div style={{ color: T.text.primary, fontSize: 13.5, fontWeight: 850 }}>What Changed</div>
+        <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 10.5 }}>Trends worth keeping in view.</div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 8 }}>
+        {visibleAlerts.map((alert, index) => (
+          <div
+            key={`${alert.title}-${index}`}
+            style={{
+              minWidth: 0,
+              display: "grid",
+              gridTemplateColumns: "6px minmax(0, 1fr)",
+              gap: 10,
+              alignItems: "start",
+              padding: "11px 12px",
+              borderRadius: T.radius.sm,
+              background: T.bg.card,
+            }}
+          >
+            <span aria-hidden="true" style={{ width: 6, height: 6, marginTop: 4, borderRadius: 99, background: alert.color }} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ color: alert.color, fontSize: 9.5, fontWeight: 850, fontFamily: T.font.mono }}>
+                {titleCaseHeading(alert.title)}
+              </div>
+              <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>{alert.text}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      {alerts.length > 3 ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          aria-expanded={expanded}
           style={{
-            background: "transparent",
+            marginTop: 8,
+            minHeight: 40,
+            padding: "0 10px",
             border: "none",
-            boxShadow: "none",
-            animationDelay: `${i * 0.08}s`,
-            animation: `slideInRight .4s ease-out ${i * 0.08}s both`,
-            display: "flex",
-            alignItems: "baseline",
-            padding: 0,
-            borderRadius: 0,
-            minWidth: "max-content",
-            gap: 6,
-            position: "relative",
+            borderRadius: T.radius.sm,
+            background: "transparent",
+            color: T.text.secondary,
+            fontSize: 10,
+            fontWeight: 800,
           }}
         >
-          <div
-            style={{ fontSize: 9, fontWeight: 800, color: a.color, fontFamily: T.font.mono, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}
-          >
-            {a.title}
-          </div>
-          <div style={{ fontSize: 10, color: T.text.primary, fontWeight: 550 }}>{a.text}</div>
-        </div>
-      ))}
+          {expanded ? "Show fewer signals" : `Show ${hiddenCount} more`}
+        </button>
+      ) : null}
     </div>
   );
 }

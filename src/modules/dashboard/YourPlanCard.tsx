@@ -7,6 +7,7 @@ import { useSettings } from "../contexts/SettingsContext.js";
 import { isDemoAuditRecord, isDemoFinancialConfig } from "../demoReset.js";
 import { trackInteraction } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
+import { titleCaseHeading } from "../textCase.js";
 import { ArrowRight, Target } from "../icons.js";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
 import { getPrimaryIntent, INTENTS } from "../onboarding/intents.js";
@@ -23,7 +24,7 @@ function displayMetric(metric: string | undefined, privacyMode: boolean) {
 
 export default function YourPlanCard() {
   const { current } = useAudit();
-  const { navTo, setSetupReturnTab } = useNavigation();
+  const { navTo, setResultsBackTarget, setSetupReturnTab } = useNavigation();
   const { cards, renewals } = usePortfolio();
   const { financialConfig } = useSettings();
   const privacyMode = usePrivacyMode();
@@ -81,8 +82,15 @@ export default function YourPlanCard() {
   }, [isDemo, items.length, numericCards, preferenceReady, primaryDefinition, visible]);
 
   const handleCta = useCallback(() => {
-    if (!primaryDefinition || isDemo) return;
+    if (!primaryDefinition) return;
     haptic.light();
+    if (isDemo) {
+      if (!current) return;
+      void trackInteraction("plan_card_cta_tapped", { primaryIntent: primaryDefinition.id, action: "review_demo_plan", demo: true });
+      setResultsBackTarget("dashboard");
+      navTo("results", current);
+      return;
+    }
     if (!hasAudit) {
       void trackInteraction("plan_card_cta_tapped", { primaryIntent: primaryDefinition.id, action: "run_audit" });
       deferInputNavigation(navTo);
@@ -106,7 +114,7 @@ export default function YourPlanCard() {
       return;
     }
     navTo("settings", { settingsMenu: "finance", settingsHighlight: "finance-goals" });
-  }, [hasAudit, isDemo, navTo, primaryDefinition, setSetupReturnTab]);
+  }, [current, hasAudit, isDemo, navTo, primaryDefinition, setResultsBackTarget, setSetupReturnTab]);
 
   const handleAdjustFocus = useCallback(() => {
     if (!primaryDefinition || isDemo) return;
@@ -120,7 +128,7 @@ export default function YourPlanCard() {
 
   return (
     <section
-      aria-label="Your plan"
+      aria-label="Your Plan"
       data-your-plan-card="true"
       style={{
         padding: "16px 2px 18px",
@@ -131,11 +139,11 @@ export default function YourPlanCard() {
       <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 13 }}>
         <Target size={16} color={T.accent.primary} strokeWidth={2.4} />
         <div>
-          <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-            Focused on {primaryDefinition.label}
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.035em" }}>
+            Focused on {titleCaseHeading(primaryDefinition.label)}
           </div>
           <h2 style={{ margin: "3px 0 0", fontSize: 19, fontWeight: 900, color: T.text.primary, fontFamily: T.font.display }}>
-            Your plan
+            Your Plan
           </h2>
         </div>
       </div>
@@ -148,7 +156,7 @@ export default function YourPlanCard() {
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary }}>{item.title}</div>
+                <div style={{ fontSize: 13, fontWeight: 850, color: T.text.primary }}>{titleCaseHeading(item.title)}</div>
                 {item.metric ? <div style={{ fontSize: 15, fontWeight: 900, color: T.accent.primary, fontFamily: T.font.mono }}>{displayMetric(item.metric, privacyMode)}</div> : null}
               </div>
               <div style={{ marginTop: 4, fontSize: 11, lineHeight: 1.45, color: T.text.secondary }}>{privacyMode ? maskCurrencyText(item.body) : item.body}</div>
@@ -163,8 +171,10 @@ export default function YourPlanCard() {
       </div>
 
       {isDemo ? (
-        <div
-          aria-label="Continue your plan"
+        <button
+          type="button"
+          onClick={handleCta}
+          aria-label="Continue Your Plan"
           style={{
             width: "100%",
             minHeight: 42,
@@ -179,10 +189,12 @@ export default function YourPlanCard() {
             alignItems: "center",
             justifyContent: "center",
             gap: 7,
+            cursor: "pointer",
           }}
         >
-          {hasAudit ? "Continue your plan" : "Run your first audit"}
-        </div>
+          {hasAudit ? "Continue Your Plan" : "Run Your First Audit"}
+          <ArrowRight size={15} strokeWidth={2.4} />
+        </button>
       ) : (
         <>
           <button
@@ -205,7 +217,7 @@ export default function YourPlanCard() {
               gap: 7,
             }}
           >
-            {hasAudit ? "Continue your plan" : "Run your first audit"}
+            {hasAudit ? "Continue Your Plan" : "Run Your First Audit"}
             <ArrowRight size={15} strokeWidth={2.4} />
           </button>
           <button
@@ -224,7 +236,7 @@ export default function YourPlanCard() {
               cursor: "pointer",
             }}
           >
-            Adjust focus
+            Adjust Focus
           </button>
         </>
       )}

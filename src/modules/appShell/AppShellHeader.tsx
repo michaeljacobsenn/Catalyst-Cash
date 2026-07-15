@@ -97,11 +97,11 @@ function getHeaderTitle(tab: AppTab) {
 }
 
 function getHeaderEyebrow(tab: AppTab) {
-  if (tab === "dashboard") return "WEEKLY OVERVIEW";
-  if (tab === "audit") return "AUDIT RESULTS";
-  if (tab === "chat") return "PRIVATE FINANCE ASSISTANT";
-  if (tab === "cashflow") return "BILLS, BUDGET, RENEWALS";
-  if (tab === "portfolio") return "ACCOUNTS, CARDS, REWARDS";
+  if (tab === "dashboard") return "Weekly Overview";
+  if (tab === "audit") return "Audit Results";
+  if (tab === "chat") return "Private Finance Assistant";
+  if (tab === "cashflow") return "Bills, Budget, Renewals";
+  if (tab === "portfolio") return "Accounts, Cards, Rewards";
   return "";
 }
 
@@ -383,8 +383,7 @@ export default function AppShellHeader({
                 fontSize: 8.5,
                 fontWeight: 850,
                 color: T.text.muted,
-                letterSpacing: "0.075em",
-                textTransform: "uppercase",
+                letterSpacing: "0.035em",
                 fontFamily: T.font.display,
                 opacity: 0.82,
                 lineHeight: 1,

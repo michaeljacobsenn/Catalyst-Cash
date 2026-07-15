@@ -72,7 +72,7 @@ export default function SafetySnapshotCard({
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <div>
-          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.09em", textTransform: "uppercase" }}>
+          <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.035em" }}>
             Cash Check
           </div>
         </div>
@@ -157,7 +157,7 @@ function MetricTile({
         boxShadow: isLast ? "none" : "inset 0 -1px 0 rgba(148,163,184,0.11)",
       }}
     >
-      <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.05em", fontFamily: T.font.mono, minWidth: 0, lineHeight: 1.25, textTransform: "uppercase" }}>
+      <div style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, letterSpacing: "0.025em", fontFamily: T.font.mono, minWidth: 0, lineHeight: 1.25 }}>
         {label}
       </div>
       <div style={{ minWidth: 0, textAlign: "right", display: "grid", justifyItems: "end", alignContent: "center" }}>

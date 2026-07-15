@@ -10,6 +10,7 @@ const auditState = vi.hoisted(() => ({
 }));
 const navigationMock = vi.hoisted(() => ({
   navTo: vi.fn(),
+  setResultsBackTarget: vi.fn(),
   setSetupReturnTab: vi.fn(),
 }));
 const portfolioState = vi.hoisted(() => ({
@@ -93,6 +94,7 @@ beforeEach(() => {
     onboardingProfile: { version: 1, intents: ["maximize_rewards"], moneyFeeling: null, capturedAt: "2026-07-06T00:00:00.000Z", completedModules: [] },
   };
   navigationMock.navTo.mockClear();
+  navigationMock.setResultsBackTarget.mockClear();
   navigationMock.setSetupReturnTab.mockClear();
   analyticsMock.trackInteraction.mockClear();
   demoResetMock.isDemoAuditRecord.mockClear();
@@ -125,7 +127,7 @@ describe("YourPlanCard goal affordances", () => {
 
     expect(dbMock.get).toHaveBeenCalledWith(PLAN_BASELINE_KEY);
     expect(container?.textContent).toContain("At setup: 1 card");
-    const cta = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Continue your plan"));
+    const cta = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Continue Your Plan"));
     expect(cta).toBeTruthy();
 
     await act(async () => cta?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -141,7 +143,7 @@ describe("YourPlanCard goal affordances", () => {
   it("routes Adjust focus to the finance goals deep link with dashboard source", async () => {
     await renderCard();
 
-    const adjust = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.trim() === "Adjust focus");
+    const adjust = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.trim() === "Adjust Focus");
     expect(adjust).toBeTruthy();
 
     await act(async () => adjust?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -181,10 +183,20 @@ describe("YourPlanCard goal affordances", () => {
     expect(container?.querySelector('[data-your-plan-card="true"]')).toBeTruthy();
     expect(container?.textContent).toContain("2 cards");
     expect(container?.textContent).toContain("At setup: 1 card");
-    expect(container?.textContent).toContain("Continue your plan");
-    expect(container?.textContent).not.toContain("Run your first audit");
-    expect(container?.querySelectorAll("button")).toHaveLength(0);
-    expect(navigationMock.navTo).not.toHaveBeenCalled();
+    expect(container?.textContent).toContain("Continue Your Plan");
+    expect(container?.textContent).not.toContain("Run Your First Audit");
+    const cta = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Continue Your Plan"));
+    expect(cta).toBeTruthy();
+
+    await act(async () => cta?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    expect(navigationMock.setResultsBackTarget).toHaveBeenCalledWith("dashboard");
+    expect(navigationMock.navTo).toHaveBeenCalledWith("results", auditState.current);
+    expect(analyticsMock.trackInteraction).toHaveBeenCalledWith("plan_card_cta_tapped", {
+      primaryIntent: "maximize_rewards",
+      action: "review_demo_plan",
+      demo: true,
+    });
     expect(analyticsMock.trackInteraction).toHaveBeenCalledWith("plan_card_viewed", {
       primaryIntent: "maximize_rewards",
       numericCards: 1,

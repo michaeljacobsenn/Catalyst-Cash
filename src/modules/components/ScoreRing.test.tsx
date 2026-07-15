@@ -31,6 +31,7 @@ describe("ScoreRing", () => {
   it("renders the correct percentage and size token", () => {
     render(<ScoreRing score={83} size="lg" label="Freedom Score" copy="Strong profile" />);
     expect(container?.querySelector("[data-score-ring-size='lg']")).toBeTruthy();
+    expect(container?.querySelector("[data-score-ring-tone='green']")).toBeTruthy();
     expect((container?.querySelector("[data-score-ring-size='lg']") as HTMLElement).style.width).toBe(`${T.ringSize.lg}px`);
     expect(container?.querySelector("[data-ring-percent='83']")).toBeTruthy();
     expect(container?.textContent).toContain("Freedom Score");
@@ -40,6 +41,7 @@ describe("ScoreRing", () => {
     render(<ScoreRing score={35} />);
     const score = Array.from(container?.querySelectorAll("div") || []).find((node) => node.textContent === "0") as HTMLElement;
     expect(container?.innerHTML).toContain(T.status.red);
+    expect(container?.querySelector("[data-score-ring-tone='red']")).toBeTruthy();
     expect(score?.style.fontVariantNumeric).toBe("tabular-nums");
   });
 });

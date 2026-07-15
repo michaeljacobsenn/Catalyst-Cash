@@ -10,11 +10,14 @@
     type ReactNode,
   } from "react";
   import { getPaywallConfig } from "../appConfig.js";
-  import { EmptyState as UIEmptyState,Mono as UIMono } from "../components.js";
+  import { EmptyStateActionButton,EmptyStateActionRail,EmptyState as UIEmptyState,Mono as UIMono } from "../components.js";
   import { T } from "../constants.js";
   import { getPriorRealAuditCountBucket, trackHistoryGateHit } from "../funnelAnalytics.js";
+  import { getFreedomScorePresentation } from "../dashboard/financialPresentation.js";
   import { haptic } from "../haptics.js";
-  import { ArrowLeft,Calendar,FileText,Filter,type LucideIcon } from "../icons";
+  import { ArrowLeft,Calendar,FileText,Filter,Plus,type LucideIcon } from "../icons";
+  import { deferInputNavigation } from "../navigation/deferredNavigation.js";
+  import { useOnlineStatus } from "../onlineStatus.js";
   import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
   import { SECTION_TONES, sectionIconTileStyle, sectionOpenStyle } from "../sectionFrame.js";
   import { shouldShowGating } from "../subscription.js";
@@ -26,7 +29,7 @@
 
   import type { AuditFormDebt,AuditFormInvestment,AuditRecord } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
-  import { useNavigation } from "../contexts/NavigationContext.js";
+  import { useNavigation,type AppTab,type NavViewState } from "../contexts/NavigationContext.js";
   import { getMonthKey, relativeTime } from "./history/dateLabels.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
@@ -42,12 +45,13 @@ interface HistoryTabProps {
   proEnabled?: boolean;
   themeTick?: number;
   onBack?: () => void;
+  isAuditHome?: boolean;
 }
 
 interface NavigationApi {
-  tab?: string;
-  navTo: (tab: string, viewState?: AuditRecord | null) => void;
-  setResultsBackTarget?: ((target: string | null) => void) | undefined;
+  tab?: AppTab;
+  navTo: (tab: AppTab, viewState?: NavViewState | null) => void;
+  setResultsBackTarget?: ((target: AppTab | null) => void) | undefined;
 }
 
 interface BadgeProps {
@@ -128,15 +132,21 @@ export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnable
   proEnabled || demoActive ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
 );
 
-export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0, onBack }: HistoryTabProps) {
+export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0, onBack, isAuditHome = false }: HistoryTabProps) {
   void _themeTick;
-  const { current, history: audits, deleteHistoryItem: onDelete } = useAudit();
+  const online = useOnlineStatus();
+  const { current, history: audits, deleteHistoryItem: onDelete, quota } = useAudit();
   const { navTo, setResultsBackTarget } = useNavigation() as NavigationApi;
   const archiveAccent = T.accent.settingsRow || T.status.blue;
 
   const onSelect = (audit: AuditRecord): void => {
-    if (setResultsBackTarget) setResultsBackTarget("history");
+    if (setResultsBackTarget) setResultsBackTarget(isAuditHome ? "audit" : "history");
     navTo("results", audit);
+  };
+
+  const onRunAudit = (): void => {
+    haptic.medium();
+    deferInputNavigation(navTo);
   };
 
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -169,6 +179,9 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const filteredAudits = statusFilter ? visibleAudits.filter((audit) => getAuditColor(audit) === statusFilter) : visibleAudits;
   const filteredAuditKeys = filteredAudits.map((audit, index) => getAuditKey(audit, index));
   const allSel = filteredAuditKeys.length > 0 && filteredAuditKeys.every((auditKey) => sel.has(auditKey));
+  const quotaState = (quota ?? {}) as { remaining?: number | null; limit?: number | null };
+  const remaining = quotaState.remaining ?? null;
+  const limit = quotaState.limit ?? null;
 
   const toggle = (auditKey: string): void => {
     const next = new Set(sel);
@@ -222,7 +235,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
         flexDirection: "column",
         alignItems: "center",
         width: "100%",
-        paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)",
+        paddingTop: isAuditHome ? undefined : "calc(env(safe-area-inset-top, 0px) + 10px)",
         ["--page-bottom-clearance" as string]: "calc(env(safe-area-inset-bottom, 0px) + 112px)",
       }}
     >
@@ -231,7 +244,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           width: "min(900px, 100%)",
           maxWidth: 900,
           boxSizing: "border-box",
-          paddingInline: "clamp(14px, 3vw, 24px)",
+          paddingInline: isAuditHome ? 0 : "clamp(14px, 3vw, 24px)",
           display: "flex",
           flexDirection: "column",
         }}
@@ -263,26 +276,28 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           <AuditExportSheet audit={exportAuditRecord} onClose={() => setExportAuditRecord(null)} toast={toast} />
         )}
         <div style={{ paddingTop: 6, paddingBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ minHeight: 32, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-            <button type="button"
-              onClick={onBack ?? (() => navTo("audit"))}
-              aria-label="Back"
-              style={{
-                width: 24,
-                height: 32,
-                background: "transparent",
-                border: "none",
-                color: T.text.primary,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "flex-start",
-                cursor: "pointer",
-                flexShrink: 0,
-                padding: 0,
-              }}
-            >
-              <ArrowLeft size={18} strokeWidth={2.4} />
-            </button>
+          <div style={{ minHeight: 32, display: "flex", alignItems: "center", justifyContent: isAuditHome ? "flex-end" : "space-between", gap: 12 }}>
+            {!isAuditHome && (
+              <button type="button"
+                onClick={onBack ?? (() => navTo("audit"))}
+                aria-label="Back"
+                style={{
+                  width: 24,
+                  height: 32,
+                  background: "transparent",
+                  border: "none",
+                  color: T.text.primary,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "flex-start",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                  padding: 0,
+                }}
+              >
+                <ArrowLeft size={18} strokeWidth={2.4} />
+              </button>
+            )}
             <Mono size={10} color={T.text.dim} style={{ display: "block", flexShrink: 0, whiteSpace: "nowrap", textAlign: "right" }}>
               {!proEnabled && audits.length > visibleAudits.length
                 ? `${visibleAudits.length} shown · ${audits.length} stored`
@@ -298,6 +313,28 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5, maxWidth: 660 }}>
             Review changes over time, keep useful briefings, and export or clean the archive.
           </p>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginBottom: 16 }}>
+          <EmptyStateActionRail style={{ width: "min(100%, 420px)" }}>
+            <EmptyStateActionButton onClick={onRunAudit} icon={<Plus size={15} strokeWidth={2.5} />}>
+              {online ? "Run New Audit" : "Prepare Next Audit"}
+            </EmptyStateActionButton>
+          </EmptyStateActionRail>
+          {(remaining != null && limit != null) || !online ? (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap", textAlign: "center" }}>
+              {remaining != null && limit != null && (
+                <Mono size={10} color={T.text.dim}>
+                  {remaining} of {limit} audits remaining
+                </Mono>
+              )}
+              {!online && (
+                <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5 }}>
+                  Review history now; running the audit resumes when internet returns.
+                </span>
+              )}
+            </div>
+          ) : null}
         </div>
 
         <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }), borderBottom: `1px solid ${T.border.subtle}` }}>
@@ -644,7 +681,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                           {audit.parsed?.healthScore?.score != null && (() => {
                             const score = audit.parsed.healthScore.score;
                             const grade = getGradeLetter(score);
-                            const scoreColor = score >= 80 ? T.status.green : score >= 60 ? T.status.amber : T.status.red;
+                            const scoreColor = getFreedomScorePresentation(score).color;
                             return (
                               <span style={{ fontSize: 14, fontWeight: 900, color: scoreColor, fontFamily: T.font.mono }}>
                                 {grade}
@@ -726,6 +763,10 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             });
           })()
         )}
+        <p style={{ fontSize: 9, color: T.text.muted, textAlign: "center", marginTop: 20, lineHeight: 1.5, opacity: 0.6 }}>
+          AI-generated educational content only · Not professional financial advice
+        </p>
+
         {pendingDeleteAudit && (
           <div
             role="dialog"

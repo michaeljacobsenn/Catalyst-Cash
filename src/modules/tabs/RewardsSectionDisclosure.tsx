@@ -3,7 +3,7 @@ import { useCallback, useState, type CSSProperties, type ReactNode } from "react
 import { T } from "../constants.js";
 import { ChevronDown } from "../icons";
 
-export type RewardsSectionId = "welcome-bonuses" | "card-incentives" | "activated-offers" | "loyalty-balances";
+export type RewardsSectionId = "welcome-bonuses" | "card-incentives" | "activated-offers" | "loyalty-balances" | "rewards-history";
 
 const STORAGE_PREFIX = "rewards-section-expanded:";
 
@@ -11,12 +11,13 @@ export function getRewardsSectionDisclosureStorageKey(sectionId: RewardsSectionI
   return `${STORAGE_PREFIX}${sectionId}`;
 }
 
-function readExpanded(sectionId: RewardsSectionId) {
-  if (typeof window === "undefined") return true;
+function readExpanded(sectionId: RewardsSectionId, defaultExpanded: boolean) {
+  if (typeof window === "undefined") return defaultExpanded;
   try {
-    return window.localStorage.getItem(getRewardsSectionDisclosureStorageKey(sectionId)) !== "false";
+    const stored = window.localStorage.getItem(getRewardsSectionDisclosureStorageKey(sectionId));
+    return stored === null ? defaultExpanded : stored !== "false";
   } catch {
-    return true;
+    return defaultExpanded;
   }
 }
 
@@ -29,8 +30,8 @@ function persistExpanded(sectionId: RewardsSectionId, expanded: boolean) {
   }
 }
 
-export function useRewardsSectionDisclosure(sectionId: RewardsSectionId) {
-  const [expanded, setExpandedState] = useState(() => readExpanded(sectionId));
+export function useRewardsSectionDisclosure(sectionId: RewardsSectionId, defaultExpanded = true) {
+  const [expanded, setExpandedState] = useState(() => readExpanded(sectionId, defaultExpanded));
 
   const setExpanded = useCallback((nextExpanded: boolean) => {
     setExpandedState(nextExpanded);

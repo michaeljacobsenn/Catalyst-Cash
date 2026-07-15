@@ -4,9 +4,11 @@
  * natively to ensure reliable calculations without relying on LLM hallucinations.
  */
 
-  import { cmpString,fromCents,monthlyInterestCents,toBps,toCents } from "./moneyMath.js";
+  import { cmpString,fromCents,toBps,toCents } from "./moneyMath.js";
+  import { simulateDebtPayoff } from "./debtPayoff.js";
   import { clamp, getGradeLetter } from "./mathHelpers.js";
   import { getDebtSourceId } from "./assetSourceIds.js";
+  import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
   import { rolloverRenewalForToday } from "./renewalSchedule";
 
 // Helper: Add days to a date string (YYYY-MM-DD)
@@ -101,14 +103,6 @@ function isCardChargedRenewal(renewal, cards) {
 function compareAvalanchePriority(a, b) {
   if (a.aprBps !== b.aprBps) return b.aprBps - a.aprBps;
   if (a.balanceCents !== b.balanceCents) return a.balanceCents - b.balanceCents;
-  if (a.minimumCents !== b.minimumCents) return b.minimumCents - a.minimumCents;
-  return cmpString(a.name, b.name);
-}
-
-function compareSnowballPriority(a, b) {
-  // Smallest balance first for psychological wins
-  if (a.balanceCents !== b.balanceCents) return a.balanceCents - b.balanceCents;
-  if (a.aprBps !== b.aprBps) return b.aprBps - a.aprBps;
   if (a.minimumCents !== b.minimumCents) return b.minimumCents - a.minimumCents;
   return cmpString(a.name, b.name);
 }
@@ -425,171 +419,25 @@ export function projectDebtPayoff(debts = [], extraMonthlyPayment = 0, startDate
     return { totalMonths: 0, totalInterestPaid: 0, debtFreeDate: null, strategy: null, perDebt: [] };
   }
 
-  const today = startDate || new Date().toISOString().split("T")[0];
-  const defaultAprBps = toBps(defaultAPR);
-  const extraCents = Math.max(0, toCents(extraMonthlyPayment));
-
-  // Build working copies in cents
-  const working = debts
-    .map((d, idx) => {
-      const balanceCents = toCents(d?.balance || 0);
-      if (balanceCents <= 0) return null;
-
-      const rawAprBps = Math.max(0, toBps(d?.apr || 0));
-      const aprBps = rawAprBps > 0 ? rawAprBps : defaultAprBps;
-      let minimumCents = Math.max(0, toCents(d?.minPayment || d?.minimum || 0));
-
-      // Balance-only debts (e.g. Plaid-imported loans, collections) can carry a balance with no
-      // minimum on file. Without a payment the minimums-only simulation never amortizes and
-      // interest runs away (producing nonsense like $1.5B "interest" and a null payoff date),
-      // which then poisons the audit prompt. Impute a realistic floor minimum that mirrors a
-      // real minimum-payment formula — cover this month's interest plus ~1% of principal — so
-      // the balance always reduces and the projection stays finite. Projection-only; does not
-      // change the user's stated minimum obligation (computed separately).
-      if (minimumCents <= 0) {
-        const interestFloorCents = monthlyInterestCents(balanceCents, aprBps);
-        minimumCents = interestFloorCents + Math.max(toCents(25), Math.round(balanceCents * 0.01));
-      }
-
-      // Promo APR: use 0 bps during promo, then revert to full APR
-      let promoMonthsLeft = 0;
-      const postPromoAprBps = aprBps;
-      if (d?.hasPromoApr && d?.promoAprExp) {
-        const daysToExp = daysBetween(today, d.promoAprExp);
-        if (daysToExp > 0) {
-          promoMonthsLeft = Math.ceil(daysToExp / 30.436875);
-        }
-      }
-
-      return {
-        idx,
-        name: normalizeName(d?.name, "Debt"),
-        balanceCents,
-        aprBps: promoMonthsLeft > 0 ? 0 : aprBps,
-        postPromoAprBps,
-        promoMonthsLeft,
-        minimumCents,
-        totalInterestCents: 0,
-        paidOff: false,
-        paidOffMonth: 0,
-      };
-    })
-    .filter(Boolean);
-
-  if (working.length === 0) {
-    return { totalMonths: 0, totalInterestPaid: 0, debtFreeDate: null, perDebt: [] };
-  }
-
-  const MAX_MONTHS = 600; // 50-year safety cap
-  let month = 0;
-
-  while (month < MAX_MONTHS) {
-    // Check if all debts paid off
-    const activeDebts = working.filter(w => !w.paidOff);
-    if (activeDebts.length === 0) break;
-
-    month++;
-
-    // Step 1: Accrue interest on all active debts
-    for (const w of activeDebts) {
-      // Handle promo APR expiration
-      if (w.promoMonthsLeft > 0) {
-        w.promoMonthsLeft--;
-        if (w.promoMonthsLeft <= 0) {
-          w.aprBps = w.postPromoAprBps;
-        }
-      }
-
-      const interest = monthlyInterestCents(w.balanceCents, w.aprBps);
-      w.balanceCents += interest;
-      w.totalInterestCents += interest;
+  const requestedStrategy = String(options.strategy || "avalanche").toLowerCase();
+  const projection = simulateDebtPayoff(
+    debts.map(debt => ({ ...debt, name: normalizeName(debt?.name, "Debt") })),
+    {
+      strategy: requestedStrategy === "snowball" ? "snowball" : "avalanche",
+      extraMonthlyPayment,
+      startDate,
+      defaultApr: defaultAPR,
     }
-
-    // Step 2: Apply minimum payments to all active debts
-    for (const w of activeDebts) {
-      if (w.balanceCents <= 0) {
-        w.paidOff = true;
-        w.paidOffMonth = month;
-        continue;
-      }
-
-      // Minimum payment: at least the minimum, but never more than the balance
-      const payment = Math.min(w.minimumCents, w.balanceCents);
-      w.balanceCents -= payment;
-
-      if (w.balanceCents <= 0) {
-        w.balanceCents = 0;
-        w.paidOff = true;
-        w.paidOffMonth = month;
-      }
-    }
-
-    // Step 3: Distribute extra payment using chosen strategy
-    const strategyPref = String(options.strategy || "avalanche").toLowerCase();
-    const comparator = strategyPref === "snowball" ? compareSnowballPriority : compareAvalanchePriority;
-    let extraRemaining = extraCents;
-    if (extraRemaining > 0) {
-      // Sort active (still unpaid) debts by chosen strategy
-      const stillActive = working
-        .filter(w => !w.paidOff)
-        .sort(comparator);
-
-      for (const w of stillActive) {
-        if (extraRemaining <= 0) break;
-        const payment = Math.min(extraRemaining, w.balanceCents);
-        w.balanceCents -= payment;
-        extraRemaining -= payment;
-
-        if (w.balanceCents <= 0) {
-          w.balanceCents = 0;
-          w.paidOff = true;
-          w.paidOffMonth = month;
-          // Snowball freed minimums into extra for subsequent debts
-          extraRemaining += w.minimumCents;
-        }
-      }
-    }
-  }
-
-  // Calculate debt-free date
-  const startD = new Date(`${today}T00:00:00Z`);
-  const anyUnpaid = working.some(w => !w.paidOff);
-  const maxMonth = Math.max(...working.map(w => w.paidOffMonth));
-  const totalMonths = anyUnpaid ? null : maxMonth;
-
-  const debtFreeDate =
-    totalMonths != null
-      ? (() => {
-          const d = new Date(
-            Date.UTC(startD.getUTCFullYear(), startD.getUTCMonth() + totalMonths, startD.getUTCDate())
-          );
-          return d.toISOString().split("T")[0];
-        })()
-      : null;
-
-  const totalInterestCents = working.reduce((s, w) => s + w.totalInterestCents, 0);
+  );
 
   return {
-    totalMonths,
-    totalInterestPaid: fromCents(totalInterestCents),
-    debtFreeDate,
-    strategy: String(options.strategy || "avalanche").toLowerCase(),
-    perDebt: working.map(w => ({
-      name: w.name,
-      months: w.paidOff ? w.paidOffMonth : null,
-      interestPaid: fromCents(w.totalInterestCents),
-      paidOffDate: w.paidOff
-        ? (() => {
-            const d = new Date(
-              Date.UTC(startD.getUTCFullYear(), startD.getUTCMonth() + w.paidOffMonth, startD.getUTCDate())
-            );
-            return d.toISOString().split("T")[0];
-          })()
-        : null,
-    })),
+    totalMonths: projection.months,
+    totalInterestPaid: projection.totalInterest,
+    debtFreeDate: projection.debtFreeDate,
+    strategy: requestedStrategy,
+    perDebt: projection.perDebt,
   };
 }
-
 export function generateStrategy(config, snapshot) {
   const {
     checkingBalance = 0,
@@ -644,30 +492,43 @@ export function generateStrategy(config, snapshot) {
   const excludedNonCardDebtIds = new Set(config?.excludedNonCardDebtIds || []);
 
   (cards || []).forEach(c => {
-    const balanceCents = toCents(c?.balance || 0);
+    const balanceCents = toCents(getVisibleCardBalance(c));
     if (balanceCents <= 0) return;
+    const rawAprBps = Math.max(0, toBps(c?.apr || 0));
+    const knownZeroApr = c?.apr !== null && c?.apr !== undefined && Number(c.apr) === 0;
     debtEntries.push({
       type: "card",
       name: normalizeName(c?.name, "Card"),
       balanceCents,
       minimumCents: Math.max(0, toCents(c?.minPayment || 0)),
-      aprBps: Math.max(0, toBps(c?.apr || 0) || defaultAprBps),
+      aprBps: rawAprBps > 0 || knownZeroApr ? rawAprBps : defaultAprBps,
+      knownZeroApr,
       dueDay: parseDueDay(c?.paymentDueDay),
       hasPromoApr: !!c?.hasPromoApr,
+      promoAprAmount: c?.promoAprAmount ?? null,
       promoAprExp: c?.promoAprExp || null,
     });
   });
 
   (nonCardDebts || []).forEach((d, index) => {
     if (excludedNonCardDebtIds.has(getDebtSourceId(d, index))) return;
-    const balanceCents = toCents(d?.balance || 0);
+    const visibleBalance = !d?._plaidManualFallback && d?._plaidBalance != null ? d._plaidBalance : d?.balance;
+    const balanceCents = toCents(visibleBalance || 0);
     if (balanceCents <= 0) return;
+    const apr = d?._plaidLiability?.apr ?? d?.apr;
+    const minimum = d?._plaidLiability?.minimumPayment ?? d?.minimum ?? d?.minPayment;
+    const rawAprBps = Math.max(0, toBps(apr || 0));
+    const knownZeroApr =
+      d?._plaidLiability?.apr === 0 ||
+      (["collection", "collections"].includes(String(d?.type || d?.category || "").toLowerCase()) &&
+        apr != null && Number(apr) === 0);
     debtEntries.push({
       type: "nonCard",
       name: normalizeName(d?.name, "Loan"),
       balanceCents,
-      minimumCents: Math.max(0, toCents(d?.minimum ?? d?.minPayment ?? 0)),
-      aprBps: Math.max(0, toBps(d?.apr || 0) || defaultAprBps),
+      minimumCents: Math.max(0, toCents(minimum || 0)),
+      aprBps: rawAprBps > 0 || knownZeroApr ? rawAprBps : defaultAprBps,
+      knownZeroApr,
       dueDay: parseDueDay(d?.dueDay),
       hasPromoApr: false,
       promoAprExp: null,
@@ -768,7 +629,9 @@ export function generateStrategy(config, snapshot) {
         apr: d.aprBps / 100,
         minPayment: fromCents(d.minimumCents),
         hasPromoApr: d.hasPromoApr,
+        promoAprAmount: d.promoAprAmount,
         promoAprExp: d.promoAprExp,
+        knownZeroApr: d.knownZeroApr,
       }));
 
     const minimumsOnly = projectDebtPayoff(payoffDebts, 0, snapshotDate, config?.defaultAPR || 0);

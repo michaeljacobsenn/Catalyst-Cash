@@ -100,21 +100,21 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       renewalPriceRise: disabledPortfolioRule(
         6101,
         "Bill Change Coming Up",
-        "A tracked bill is coming up soon. Open Catalyst Cash to review your cash plan.",
+        "A larger tracked bill is due soon. Review its timing in Bills so your cash plan stays comfortable.",
         "#E0A84D",
         { route: "cashflow", daysBefore: 7, minAmountCents: 25000 }
       ),
       rewardCapNearing: disabledPortfolioRule(
         6102,
         "Reward Cap Nearly Used",
-        "A tracked card reward cap is nearing its limit. Open Catalyst Cash to check your card plan.",
+        "Review Rewards before your next purchase so the rest of your spending stays on the best card.",
         "#2ECC71",
         { thresholdPct: 85 }
       ),
       signupBonusDeadline: disabledPortfolioRule(
         6103,
         "Signup Bonus Deadline",
-        "A tracked signup bonus deadline is coming up. Open Catalyst Cash to review progress.",
+        "Review your bonus plan now and decide whether the remaining spend still fits your budget.",
         "#4F8DF7",
         { daysBefore: 21 }
       ),
@@ -128,21 +128,21 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       benefitCreditExpiry: disabledPortfolioRule(
         6104,
         "Card Credit Expiring",
-        "A tracked card benefit credit is expiring soon. Open Catalyst Cash to use it before the reset.",
+        "Review Rewards before the reset so an already-paid-for benefit does not go unused.",
         "#E0A84D",
         { daysBefore: 21 }
       ),
       trackedOfferExpiry: disabledPortfolioRule(
         6105,
         "Tracked Offer Expiring",
-        "A tracked card offer still has value left. Open Catalyst Cash to review it before it expires.",
+        "Review Rewards before the deadline so the remaining offer value does not get left behind.",
         "#2ECC71",
         { daysBefore: 21 }
       ),
       missedRewardsWeekly: disabledPortfolioRule(
         6106,
         "Rewards Left on the Table",
-        "Recent spending may have missed better card rewards. Open Catalyst Cash to tune next week's card choices.",
+        "Recent card choices are worth reviewing. Open the Ledger decisions to improve the next purchase.",
         "#7B69D8",
         { maxPerWeek: 1, minAmountCents: 200 }
       ),
@@ -156,7 +156,7 @@ const DEFAULT_APP_CONFIG = Object.freeze({
       loyaltyExpiry: disabledPortfolioRule(
         6108,
         "Points Expiring",
-        "A loyalty balance may expire soon. Review in Catalyst Cash.",
+        "Review the activity estimate in Rewards and choose the simplest way to keep the balance active.",
         "#7B69D8",
         { daysBefore: 30 }
       ),

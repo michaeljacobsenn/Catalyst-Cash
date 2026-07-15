@@ -146,7 +146,7 @@ test.describe("Catalyst Cash end-to-end", () => {
     await seedStorage(page, {});
     await completeOnboarding(page);
     await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your Plan" })).toBeVisible();
     await expect(page.getByText("Focused on Get out of debt")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start First Audit", exact: true })).toBeVisible();
   });
@@ -299,13 +299,13 @@ test.describe("Catalyst Cash end-to-end", () => {
     await expect(getResultsHeading(page)).toBeVisible();
     await page.getByRole("button", { name: "Back" }).first().click();
     await expect(page.getByRole("tab", { name: "Audit", selected: true })).toBeVisible();
-    await expect(page.getByText("Recent Audits").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Briefing Archive" })).toBeVisible();
     await expect(getStoredAuditEntry(page, 96)).toBeVisible();
     await page.getByRole("tab", { name: "Home" }).click();
     await expect(page.getByText("Money Snapshot").first()).toBeVisible();
 
     await page.getByRole("tab", { name: "Audit" }).click();
-    await expect(page.getByText("Recent Audits").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Briefing Archive" })).toBeVisible();
     const latestAuditEntry = getStoredAuditEntry(page, 96);
     await expect(latestAuditEntry).toBeVisible();
     await latestAuditEntry.click({ force: true });

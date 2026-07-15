@@ -82,12 +82,6 @@ const activeOffer = (id: string, merchantName = id): RewardOffer => ({
   fixedValue: 10,
   expiresAt: "2099-12-31",
 });
-const usedOffer = (id: string, merchantName = id): RewardOffer => ({
-  ...activeOffer(id, merchantName),
-  usedValue: 10,
-  usedAt: "2026-06-29",
-});
-
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let setOffersExternally: React.Dispatch<React.SetStateAction<RewardOffer[]>> | null = null;
@@ -158,11 +152,6 @@ function rowFor(merchant: string) {
 async function click(button: HTMLButtonElement | undefined) {
   expect(button).toBeTruthy();
   await act(async () => button?.click());
-}
-
-async function expandRetiredOffers() {
-  const toggle = document.querySelector<HTMLButtonElement>("[data-rewards-subgroup-toggle='retired-offers']");
-  if (toggle?.getAttribute("aria-expanded") === "false") await click(toggle);
 }
 
 async function setInput(input: HTMLInputElement | null | undefined, value: string) {
@@ -259,7 +248,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     expect(mocks.trackFirstOffer).toHaveBeenCalledWith(expect.objectContaining({ source: "catalog", cohort: "stage2_treatment" }));
   });
 
-  it("keeps grandfathered offers editable but blocks retired reactivation", async () => {
+  it("keeps grandfathered active offers editable", async () => {
     const grandfathered = await renderPanel({ initialOffers: [activeOffer("one", "One"), activeOffer("two", "Two")] });
     const firstRow = rowFor("One");
     await click(firstRow?.querySelector("button[aria-label='Edit offer']") as HTMLButtonElement | undefined);
@@ -270,33 +259,9 @@ describe("RewardOffersPanel Stage 2 gating", () => {
       expect.objectContaining({ merchantName: "One edited" }),
       expect.objectContaining({ merchantName: "Two" }),
     ]));
-
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    container = null;
-    mocks.trackGate.mockClear();
-    const blocked = await renderPanel({ initialOffers: [activeOffer("one", "One"), usedOffer("used", "Used")] });
-    await expandRetiredOffers();
-    await click(rowFor("Used")?.querySelector("button") as HTMLButtonElement | undefined);
-    expect(blocked.onChangeSpy).not.toHaveBeenCalled();
-    expect(mocks.trackGate).toHaveBeenCalledTimes(1);
   });
 
-  it("blocks retired-to-active edits and expire undo when another slot is occupied", async () => {
-    const edit = await renderPanel({ initialOffers: [activeOffer("one", "One"), usedOffer("used", "Used")] });
-    await expandRetiredOffers();
-    await click(rowFor("Used")?.querySelector("button[aria-label='Edit offer']") as HTMLButtonElement | undefined);
-    await click(buttonWithText("Continue"));
-    await setInput(document.querySelector("input[aria-label='Offer reward already used']"), "");
-    await click(buttonWithText("Save changes"));
-    expect(edit.onChangeSpy).not.toHaveBeenCalled();
-    expect(mocks.trackGate).toHaveBeenCalled();
-
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    container = null;
+  it("blocks expire undo when another free slot is occupied", async () => {
     mocks.toastSuccess.mockClear();
     mocks.trackGate.mockClear();
     const expire = await renderPanel({ initialOffers: [activeOffer("expiring", "Expiring")] });
@@ -311,19 +276,16 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     expect(mocks.trackGate).toHaveBeenCalled();
   });
 
-  it("counts future offers and blocks archive undo after another offer takes the slot", async () => {
+  it("keeps future offers visible as scheduled and counts them toward the free slot", async () => {
     const future = activeOffer("future", "Future");
     future.startsAt = "2099-01-01";
-    const archived = await renderPanel({ initialOffers: [future] });
-    await expandRetiredOffers();
-    await click(rowFor("Future")?.querySelector("button") as HTMLButtonElement | undefined);
-    const undo = mocks.toastSuccess.mock.calls.find((call) => String(call[0]).startsWith("Archived "))?.[1]?.action?.fn;
-    expect(undo).toBeTypeOf("function");
-    await act(async () => setOffersExternally?.([activeOffer("replacement", "Replacement")]));
-    const changeCount = archived.onChangeSpy.mock.calls.length;
-    await act(async () => undo());
-    expect(archived.onChangeSpy).toHaveBeenCalledTimes(changeCount);
-    expect(mocks.trackGate).toHaveBeenCalled();
+    const scheduled = await renderPanel({ initialOffers: [future] });
+
+    expect(rowFor("Future")?.textContent).toContain("Scheduled");
+    expect(document.querySelector("[data-rewards-subgroup-toggle='retired-offers']")).toBeNull();
+    await click(buttonWithText("Add"));
+    expect(scheduled.onChangeSpy).not.toHaveBeenCalled();
+    expect(mocks.trackGate).toHaveBeenCalledTimes(1);
     expect(mocks.toastWarning.mock.calls.at(-1)?.[0]).toContain("Free tracks one active offer");
   });
 });

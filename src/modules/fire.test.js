@@ -142,7 +142,7 @@ describe("FIRE projection math safety", () => {
     expect(typeof projection.projectedFireDate).toBe("string");
   });
 
-  it("includes tax information in projection output", () => {
+  it("treats configured income as take-home and never taxes it a second time", () => {
     const projection = computeFireProjection({
       financialConfig: {
         incomeSources: [{ name: "Salary", amount: 7500, frequency: "monthly" }],
@@ -155,11 +155,11 @@ describe("FIRE projection math safety", () => {
       cards: [],
     });
 
-    expect(projection.annualIncomeGross).toBeGreaterThan(0);
-    expect(projection.annualTax).toBeGreaterThan(0);
-    expect(projection.effectiveTaxRatePct).toBeGreaterThan(0);
-    // Post-tax income should be less than gross
-    expect(projection.annualIncome).toBeLessThan(projection.annualIncomeGross);
+    expect(projection.incomeBasis).toBe("take-home");
+    expect(projection.annualIncomeGross).toBe(90000);
+    expect(projection.annualIncome).toBe(90000);
+    expect(projection.annualTax).toBe(0);
+    expect(projection.effectiveTaxRatePct).toBe(0);
   });
 
   it("treats imported allocated budget categories as monthly expenses", () => {
@@ -180,8 +180,8 @@ describe("FIRE projection math safety", () => {
     expect(projection.targetPortfolio).toBe(750000);
   });
 
-  it("explicit taxBracketPercent overrides bracket model", () => {
-    const withBrackets = computeFireProjection({
+  it("does not apply a marginal tax setting to net paycheck inputs", () => {
+    const withoutTaxSetting = computeFireProjection({
       financialConfig: {
         incomeSources: [{ name: "Salary", amount: 7500, frequency: "monthly" }],
         budgetCategories: [{ name: "Core", monthlyTarget: 2000 }],
@@ -191,23 +191,98 @@ describe("FIRE projection math safety", () => {
       cards: [],
     });
 
-    const withExplicit = computeFireProjection({
+    const withTaxSetting = computeFireProjection({
       financialConfig: {
         incomeSources: [{ name: "Salary", amount: 7500, frequency: "monthly" }],
         budgetCategories: [{ name: "Core", monthlyTarget: 2000 }],
         fireSafeWithdrawalPct: 4,
-        taxBracketPercent: 30, // Much higher than actual bracket
+        taxBracketPercent: 30,
       },
       renewals: [],
       cards: [],
     });
 
-    // Higher tax rate = less savings = longer to FIRE
-    expect(withExplicit.effectiveTaxRatePct).toBe(30);
-    expect(withExplicit.annualTax).toBeGreaterThan(withBrackets.annualTax);
-    if (withBrackets.projectedYearsToFire != null && withExplicit.projectedYearsToFire != null) {
-      expect(withExplicit.projectedYearsToFire).toBeGreaterThan(withBrackets.projectedYearsToFire);
-    }
+    expect(withTaxSetting.annualIncome).toBe(withoutTaxSetting.annualIncome);
+    expect(withTaxSetting.annualTax).toBe(0);
+    expect(withTaxSetting.projectedYearsToFire).toBe(withoutTaxSetting.projectedYearsToFire);
+  });
+
+  it("annualizes bi-weekly take-home and applies monthly scenario changes exactly", () => {
+    const baseline = computeFireProjection({
+      financialConfig: {
+        incomeSources: [{ name: "Paycheck", amount: 2600, frequency: "bi-weekly" }],
+        budgetCategories: [{ name: "Core", monthlyTarget: 3000 }],
+        fireSafeWithdrawalPct: 4,
+      },
+    });
+    const scenario = computeFireProjection({
+      financialConfig: {
+        incomeSources: [{ name: "Paycheck", amount: 2600, frequency: "bi-weekly" }],
+        budgetCategories: [{ name: "Core", monthlyTarget: 3000 }],
+        fireSafeWithdrawalPct: 4,
+      },
+      monthlyIncomeChange: 500,
+      monthlyExpenseChange: 250,
+    });
+
+    expect(baseline.annualIncome).toBe(67600);
+    expect(scenario.annualIncome).toBe(73600);
+    expect(scenario.annualExpenses).toBe(baseline.annualExpenses + 3000);
+    expect(scenario.targetPortfolio).toBe(baseline.targetPortfolio + 75000);
+  });
+
+  it("includes housing and live linked debt minimums in planned outflow", () => {
+    const projection = computeFireProjection({
+      financialConfig: {
+        incomeSources: [{ name: "Salary", amount: 8000, frequency: "monthly" }],
+        monthlyRent: 1800,
+        weeklySpendAllowance: 100,
+        budgetCategories: [{ name: "Utilities", monthlyTarget: 600 }],
+        nonCardDebts: [{
+          id: "loan-1",
+          name: "Loan",
+          balance: 0,
+          _plaidBalance: 5000,
+          minPayment: 150,
+          apr: 8,
+        }],
+      },
+      cards: [{ name: "Linked card", balance: 0, _plaidBalance: 900, minPayment: 45 }],
+    });
+
+    expect(projection.annualExpenses).toBe(1800 * 12 + 100 * 52 + 600 * 12 + 150 * 12 + 45 * 12);
+  });
+
+  it("does not double count day-to-day category targets already covered by the weekly allowance", () => {
+    const projection = computeFireProjection({
+      financialConfig: {
+        incomeSources: [{ name: "Salary", amount: 6000, frequency: "monthly" }],
+        weeklySpendAllowance: 400,
+        budgetCategories: [
+          { name: "Groceries", monthlyTarget: 600 },
+          { name: "Dining", monthlyTarget: 250 },
+          { name: "Utilities", monthlyTarget: 300 },
+        ],
+      },
+    });
+
+    expect(projection.annualExpenses).toBe(400 * 52 + 300 * 12);
+  });
+
+  it("honors zero return and zero inflation with month-level contributions", () => {
+    const projection = computeFireProjection({
+      financialConfig: {
+        incomeSources: [{ name: "Salary", amount: 6000, frequency: "monthly" }],
+        budgetCategories: [{ name: "Core", monthlyTarget: 2000 }],
+        fireExpectedReturnPct: 0,
+        fireInflationPct: 0,
+        fireSafeWithdrawalPct: 4,
+      },
+    });
+
+    expect(projection.realReturnPct).toBe(0);
+    expect(projection.targetPortfolio).toBe(600000);
+    expect(projection.projectedYearsToFire).toBe(12.5);
   });
 });
 
@@ -232,7 +307,7 @@ describe("estimateStateTax", () => {
     expect(estimateStateTax(0, "CA").stateTaxCents).toBe(0);
   });
 
-  it("state tax increases total tax in FIRE projection", () => {
+  it("keeps state-tax metadata out of projections built from take-home pay", () => {
     const base = {
       financialConfig: {
         incomeSources: [{ name: "Salary", amount: 7500, frequency: "monthly" }],
@@ -253,17 +328,11 @@ describe("estimateStateTax", () => {
       financialConfig: { ...base.financialConfig, stateCode: "TX" },
     });
 
-    // California should have higher total tax than no state
-    expect(withCA.annualTax).toBeGreaterThan(noState.annualTax);
-    // Texas (no state tax) should equal no-state result
+    expect(withCA.annualTax).toBe(noState.annualTax);
     expect(withTX.annualTax).toBe(noState.annualTax);
-    // CA should have more years to FIRE than TX
-    if (withCA.projectedYearsToFire && withTX.projectedYearsToFire) {
-      expect(withCA.projectedYearsToFire).toBeGreaterThan(withTX.projectedYearsToFire);
-    }
-    // State tax metadata should be present
-    expect(withCA.stateTaxPct).toBe(11.3);
-    expect(withCA.stateCode).toBe("CA");
+    expect(withCA.projectedYearsToFire).toBe(withTX.projectedYearsToFire);
+    expect(withCA.stateTaxPct).toBe(0);
+    expect(withCA.stateCode).toBeNull();
     expect(withTX.stateTaxPct).toBe(0);
   });
 });

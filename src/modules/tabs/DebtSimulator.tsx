@@ -1,190 +1,98 @@
 // DEBT PAYOFF SIMULATOR — Interactive debt payoff planner
-  import { useMemo,useState } from "react";
-  import type { CatalystCashConfig,NonCardDebt,Card as PortfolioCard } from "../../types/index.js";
-  import { Mono } from "../components.js";
-  import { T } from "../constants.js";
-  import ScenarioSandbox from "../dashboard/ScenarioSandbox.js";
-  import { getDebtSourceId } from "../assetSourceIds.js";
-  import { haptic } from "../haptics.js";
-  import { Sparkles } from "../icons";
-  import { cmpString,fromCents,monthlyInterestCents,toBps,toCents } from "../moneyMath.js";
-  import UiGlyph from "../UiGlyph.js";
-  import { Card,Label } from "../ui.js";
-
-interface SimDebt {
-  name: string;
-  balance: number | string | null | undefined;
-  apr: number | string | null | undefined;
-  minPayment: number | string | null | undefined;
-  limit?: number | string | null;
-}
-
-interface PayoffPoint {
-  month: number;
-  totalDebt: number;
-  interest: number;
-}
-
-interface PayoffResult {
-  months: number;
-  totalInterest: number;
-  timeline: PayoffPoint[];
-}
+import { useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { CatalystCashConfig, Card as PortfolioCard, Renewal } from "../../types/index.js";
+import { Mono } from "../components.js";
+import { T } from "../constants.js";
+import type { DebtPayoffInput, PayoffStrategy } from "../debtPayoff.js";
+import { simulateDebtPayoff } from "../debtPayoff.js";
+import { buildDebtPayoffInputs } from "../debtPayoffInputs.js";
+import ScenarioSandbox from "../dashboard/ScenarioSandbox.js";
+import { haptic } from "../haptics.js";
+import { Sparkles } from "../icons";
+import UiGlyph from "../UiGlyph.js";
+import {
+  AdviceCallout,
+  FLAT_CARD_STYLE,
+  formatCurrency,
+  formatDuration,
+  formatMonthDifference,
+  formatPayoffMonth,
+  MetricCell,
+  PAYOFF_STRATEGIES,
+  PayoffPath,
+  DebtSimulatorSheet,
+} from "./DebtSimulatorParts.js";
+import { Card } from "../ui.js";
+import "./DebtSimulator.css";
 
 interface DebtSimulatorProps {
   cards?: PortfolioCard[];
   financialConfig?: CatalystCashConfig;
+  renewals?: Renewal[];
+  portfolioMarketValue?: number;
   showDebtFreeState?: boolean;
-}
-
-const FLOOR_MIN_PAYMENT_CENTS = 2500; // $25 absolute floor
-
-// Realistic minimum payment: max($25, 1% of balance + monthly interest)
-// Matches standard US credit card issuer requirements
-function computeMinPaymentCents(balanceCents: number, aprBps: number) {
-  const interest = monthlyInterestCents(balanceCents, aprBps);
-  const onePercent = Math.ceil(balanceCents / 100);
-  return Math.max(FLOOR_MIN_PAYMENT_CENTS, onePercent + interest);
 }
 
 function triggerHaptic(type: "selection" | "light") {
   void haptic[type]();
 }
 
-const PAYOFF_STRATEGIES = [
-  { id: "avalanche", label: "Avalanche", sub: "Highest APR First" },
-  { id: "snowball", label: "Snowball", sub: "Lowest Balance First" },
-] as const;
-
-function sortDebtsForStrategy(strategy: "avalanche" | "snowball", list: Array<{ name: string; balanceCents: number; aprBps: number; minPaymentCents: number }>) {
-  const sorted = [...list];
-  if (strategy === "avalanche") {
-    sorted.sort((a, b) => {
-      if (a.aprBps !== b.aprBps) return b.aprBps - a.aprBps;
-      if (a.balanceCents !== b.balanceCents) return a.balanceCents - b.balanceCents;
-      if (a.minPaymentCents !== b.minPaymentCents) return b.minPaymentCents - a.minPaymentCents;
-      return cmpString(a.name, b.name);
-    });
-    return sorted;
-  }
-
-  // Snowball = smallest balance first, deterministic ties on APR then minimum.
-  sorted.sort((a, b) => {
-    if (a.balanceCents !== b.balanceCents) return a.balanceCents - b.balanceCents;
-    if (a.aprBps !== b.aprBps) return b.aprBps - a.aprBps;
-    if (a.minPaymentCents !== b.minPaymentCents) return b.minPaymentCents - a.minPaymentCents;
-    return cmpString(a.name, b.name);
-  });
-  return sorted;
-}
-
-function simulatePayoff(debts: SimDebt[], extraMonthly: number, strategy: "avalanche" | "snowball"): PayoffResult {
-  if (!debts?.length) return { months: 0, totalInterest: 0, timeline: [] };
-
-  const balances = debts
-    .map(d => {
-      const balanceCents = Math.max(0, toCents(d.balance || 0));
-      const aprBps = Math.max(0, toBps(d.apr || 0));
-      const userMin = Math.max(0, toCents(d.minPayment || 0));
-      return {
-        name: d.name || "Card",
-        balanceCents,
-        aprBps,
-        minPaymentCents: userMin > 0 ? userMin : computeMinPaymentCents(balanceCents, aprBps),
-      };
-    })
-    .filter(d => d.balanceCents > 0);
-
-  if (!balances.length) return { months: 0, totalInterest: 0, timeline: [] };
-
-  let months = 0;
-  let totalInterestCents = 0;
-  const timeline: PayoffPoint[] = [];
-  const maxMonths = 360; // 30 year cap
-
-  while (balances.some(d => d.balanceCents > 0) && months < maxMonths) {
-    months++;
-    let extraLeftCents = Math.max(0, toCents(extraMonthly || 0));
-    let monthInterestCents = 0;
-
-    // Apply interest
-    for (const d of balances) {
-      if (d.balanceCents <= 0) continue;
-      const interestCents = monthlyInterestCents(d.balanceCents, d.aprBps);
-      d.balanceCents += interestCents;
-      monthInterestCents += interestCents;
-      totalInterestCents += interestCents;
-    }
-
-    // Pay minimums
-    for (const d of balances) {
-      if (d.balanceCents <= 0) continue;
-      const paymentCents = Math.min(d.minPaymentCents, d.balanceCents);
-      d.balanceCents -= paymentCents;
-    }
-
-    // Re-rank after minimums. This keeps ties and strategy transitions mathematically correct.
-    const orderedDebts = sortDebtsForStrategy(
-      strategy,
-      balances.filter(d => d.balanceCents > 0)
-    );
-    for (const d of orderedDebts) {
-      if (d.balanceCents <= 0 || extraLeftCents <= 0) continue;
-      const paymentCents = Math.min(extraLeftCents, d.balanceCents);
-      d.balanceCents -= paymentCents;
-      extraLeftCents -= paymentCents;
-    }
-
-    if (months % 3 === 0 || months <= 3 || !balances.some(d => d.balanceCents > 0)) {
-      timeline.push({
-        month: months,
-        totalDebt: fromCents(balances.reduce((s, d) => s + Math.max(0, d.balanceCents), 0)),
-        interest: fromCents(monthInterestCents),
-      });
-    }
-  }
-
-  return { months, totalInterest: fromCents(totalInterestCents), timeline };
-}
-
-export default function DebtSimulator({ cards = [], financialConfig, showDebtFreeState = false }: DebtSimulatorProps) {
+export default function DebtSimulator({
+  cards = [],
+  financialConfig,
+  renewals = [],
+  portfolioMarketValue = 0,
+  showDebtFreeState = false,
+}: DebtSimulatorProps) {
   const [extraPayment, setExtraPayment] = useState(100);
   const [showSim, setShowSim] = useState(false);
-  const [activeStrategy, setActiveStrategy] = useState<"avalanche" | "snowball">("avalanche");
+  const [activeStrategy, setActiveStrategy] = useState<PayoffStrategy>("avalanche");
   const [showSandbox, setShowSandbox] = useState(false);
+  const projectionStartDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  // Get debts from card portfolio + non-card debts
-  const debts = useMemo(() => {
-    const cardDebts: SimDebt[] = cards
-      .filter(c => Number(c.balance) > 0)
-      .map(c => ({
-        name: c.nickname || c.name || c.institution || "Card",
-        balance: c.balance,
-        apr: c.apr,
-        minPayment: c.minPayment,
-        limit: c.limit ?? null,
-      }));
-    const excludedNonCardDebtIds = new Set(financialConfig?.excludedNonCardDebtIds || []);
-    const nonCardDebts: SimDebt[] = (financialConfig?.nonCardDebts || [])
-      .filter((d: NonCardDebt, index: number) => Number(d.balance) > 0 && !excludedNonCardDebtIds.has(getDebtSourceId(d, index)))
-      .map(d => ({
-        name: d.name || "Loan",
-        balance: d.balance,
-        apr: d.apr || 0,
-        minPayment: d.minimum ?? d.minPayment ?? 0,
-        limit: 0,
-      }));
-    return [...cardDebts, ...nonCardDebts];
-  }, [cards, financialConfig]);
+  const debts = useMemo<DebtPayoffInput[]>(
+    () => buildDebtPayoffInputs(cards, financialConfig),
+    [cards, financialConfig]
+  );
 
-  const avalanche = useMemo(() => simulatePayoff(debts, extraPayment, "avalanche"), [debts, extraPayment]);
-  const snowball = useMemo(() => simulatePayoff(debts, extraPayment, "snowball"), [debts, extraPayment]);
+  const defaultApr = Number(financialConfig?.defaultAPR) || 0;
+  const avalanche = useMemo(
+    () =>
+      simulateDebtPayoff(debts, {
+        strategy: "avalanche",
+        extraMonthlyPayment: extraPayment,
+        startDate: projectionStartDate,
+        defaultApr,
+      }),
+    [debts, defaultApr, extraPayment, projectionStartDate]
+  );
+  const snowball = useMemo(
+    () =>
+      simulateDebtPayoff(debts, {
+        strategy: "snowball",
+        extraMonthlyPayment: extraPayment,
+        startDate: projectionStartDate,
+        defaultApr,
+      }),
+    [debts, defaultApr, extraPayment, projectionStartDate]
+  );
+  const baselineProjection = useMemo(
+    () =>
+      simulateDebtPayoff(debts, {
+        strategy: activeStrategy,
+        extraMonthlyPayment: 0,
+        startDate: projectionStartDate,
+        defaultApr,
+      }),
+    [activeStrategy, debts, defaultApr, projectionStartDate]
+  );
 
-  const totalDebt = debts.reduce((s, d) => s + (Number(d.balance) || 0), 0);
+  const totalDebt = avalanche.startingBalance;
   if (totalDebt < 50) {
     if (!showDebtFreeState) return null;
     return (
-      <Card animate delay={400}>
+      <Card animate delay={400} style={FLAT_CARD_STYLE}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <UiGlyph glyph="✅" size={20} color={T.status.green} />
           <div>
@@ -196,270 +104,378 @@ export default function DebtSimulator({ cards = [], financialConfig, showDebtFre
     );
   }
 
-  // Active projection based on toggle
   const activeProjection = activeStrategy === "avalanche" ? avalanche : snowball;
-  const maxDebt = Math.max(...(avalanche.timeline.length ? avalanche.timeline.map(t => t.totalDebt) : [totalDebt]), totalDebt);
+  const otherProjection = activeStrategy === "avalanche" ? snowball : avalanche;
+  const interestDifference = Math.abs(avalanche.totalInterest - snowball.totalInterest);
+  const activeCostsMore = activeProjection.totalInterest > otherProjection.totalInterest + 0.5;
+  const strategyMonthDifference =
+    activeProjection.months !== null && otherProjection.months !== null
+      ? Math.abs(activeProjection.months - otherProjection.months)
+      : 0;
+  const savedInterest = Math.max(0, baselineProjection.totalInterest - activeProjection.totalInterest);
+  const savedMonths =
+    baselineProjection.months !== null && activeProjection.months !== null
+      ? Math.max(0, baselineProjection.months - activeProjection.months)
+      : 0;
+  const sliderMax = Math.min(5000, Math.max(1000, Math.ceil(totalDebt / 10000) * 500));
+  const sliderFill = Math.min(100, (extraPayment / sliderMax) * 100);
+  const rangeStyle = {
+    "--debt-range-fill": sliderFill + "%",
+    "--debt-range-active": T.accent.emerald,
+    "--debt-range-track": T.border.default,
+    "--debt-range-thumb": T.text.primary,
+    "--debt-range-thumb-ring": T.accent.emerald,
+    "--debt-range-thumb-shadow": T.bg.base,
+    "--debt-range-focus": T.accent.emeraldDim,
+  } as CSSProperties;
 
-  // Optimizer diff (Avalanche vs Snowball)
-  const diffMonths = snowball.months - avalanche.months;
-  const diffInterest = snowball.totalInterest - avalanche.totalInterest;
+  let advice: ReactNode;
+  if (!activeProjection.isPayoffPossible) {
+    const minimumExtra = Math.ceil(activeProjection.minimumExtraToProgress);
+    advice = (
+      <AdviceCallout
+        icon="⚠️"
+        title="Payment plan needs adjustment"
+        tone={T.status.amber}
+        body={
+          minimumExtra > 0
+            ? "This budget does not cover the highest modeled monthly interest state. Add at least " +
+              formatCurrency(minimumExtra) +
+              "/mo to begin reducing principal, then recalculate."
+            : "These inputs do not clear every balance within 50 years. Increase the payment or verify the APR and minimum-payment details."
+        }
+      />
+    );
+  } else if (interestDifference < 1) {
+    advice = (
+      <AdviceCallout
+        icon="↔️"
+        title="Strategies are effectively tied"
+        tone={T.status.blue}
+        body="The projected interest difference is under $1. Choose the order you are most likely to follow consistently."
+      />
+    );
+  } else if (activeCostsMore) {
+    advice = (
+      <AdviceCallout
+        icon="💡"
+        title="Know the tradeoff"
+        tone={T.status.blue}
+        body={
+          (activeStrategy === "snowball" ? "Snowball" : "Avalanche") +
+          " is projected to cost " +
+          formatCurrency(interestDifference) +
+          " more in interest under the same monthly budget." +
+          (strategyMonthDifference > 0
+            ? " The lower-cost path also finishes " + formatMonthDifference(strategyMonthDifference) + " sooner."
+            : "") +
+          " A motivation-first order can still be deliberate if it helps you stay consistent."
+        }
+      />
+    );
+  } else {
+    advice = (
+      <AdviceCallout
+        icon="✅"
+        title="Lower-interest path"
+        tone={T.status.green}
+        body={
+          (activeStrategy === "avalanche" ? "Avalanche" : "Snowball") +
+          " is projected to save " +
+          formatCurrency(interestDifference) +
+          " in interest under the same " +
+          formatCurrency(activeProjection.paymentBudget) +
+          " monthly budget." +
+          (strategyMonthDifference > 0
+            ? " It also finishes " + formatMonthDifference(strategyMonthDifference) + " sooner."
+            : "")
+        }
+      />
+    );
+  }
 
   if (!showSim) {
     return (
-      <Card animate delay={400} style={{ cursor: "pointer" }} onClick={() => setShowSim(true)}>
+      <Card
+        animate
+        delay={400}
+        style={{ ...FLAT_CARD_STYLE, cursor: "pointer", padding: "12px 16px" }}
+        onClick={() => setShowSim(true)}
+      >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <UiGlyph glyph="⚡" size={18} color={T.accent.primary} />
             <div>
               <div style={{ fontSize: 13, fontWeight: 700 }}>Debt Payoff Simulator</div>
-              <div style={{ fontSize: 11, color: T.text.dim }}>See how fast you can be debt-free</div>
+              <div style={{ fontSize: 11, color: T.text.dim }}>Compare payoff methods and monthly payments</div>
             </div>
           </div>
-          <div style={{ fontSize: 20, color: T.text.dim }}>›</div>
+          <div aria-hidden="true" style={{ fontSize: 20, color: T.text.dim }}>›</div>
         </div>
       </Card>
     );
   }
 
   return (
-    <Card animate style={{ position: "relative" }}>
+    <DebtSimulatorSheet
+      ariaLabel="Debt payoff simulator"
+      onClose={() => setShowSim(false)}
+    >
+      <div
+        style={{
+          ...FLAT_CARD_STYLE,
+          position: "relative",
+          padding: "12px 16px 14px",
+        }}
+      >
       {showSandbox && (
         <ScenarioSandbox
-          currentNetWorth={0} // We will pull this from Dashboard Tab if needed, but for now 0 is fine since sandbox overrides it anyway
-          currentAnnualIncome={financialConfig?.incomeSources?.reduce((sum, s) => sum + (s.frequency === "yearly" ? s.amount : s.amount * 12), 0) || 0}
-          currentAnnualExpenses={(financialConfig?.budgetCategories?.reduce((sum, c) => sum + (c.monthlyTarget || 0), 0) || 0) * 12}
+          financialConfig={financialConfig}
+          cards={cards}
+          renewals={renewals}
+          portfolioMarketValue={portfolioMarketValue}
           onClose={() => setShowSandbox(false)}
         />
       )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <UiGlyph glyph="⚡" size={18} color={T.accent.primary} />
-          <span style={{ fontSize: 14, fontWeight: 800 }}>Debt Payoff Simulator</span>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <UiGlyph glyph="⚡" size={17} color={T.accent.primary} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 800, color: T.text.primary }}>Debt Payoff Simulator</div>
+            <div style={{ fontSize: 9.5, color: T.text.dim, marginTop: 1 }}>Monthly projection · rolls payments forward</div>
+          </div>
         </div>
-        <button type="button"
+        <button
+          type="button"
           onClick={() => setShowSim(false)}
           className="hover-btn"
+          aria-label="Close debt payoff simulator"
+          autoFocus
           style={{
+            minWidth: 44,
+            padding: "0 4px",
             background: "none",
             border: "none",
             color: T.text.dim,
-            fontSize: 11,
-            fontWeight: 700,
-            cursor: "pointer",
-            fontFamily: T.font.mono,
-          }}
-        >
-          COLLAPSE
-        </button>
-      </div>
-
-      {/* Total Debt */}
-      <div style={{ textAlign: "center", marginBottom: 20 }}>
-        <Mono size={11} color={T.text.dim}>
-          TOTAL DEBT
-        </Mono>
-        <Mono size={32} weight={800} color={T.status.red}>
-          ${totalDebt.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-        </Mono>
-      </div>
-
-      {/* Launch Sandbox Button */}
-      <div style={{ marginBottom: 16 }}>
-        <button type="button"
-          onClick={() => { haptic.selection(); setShowSandbox(true); }}
-          className="hover-btn"
-          style={{
-            width: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            padding: "10px",
-            borderRadius: T.radius.md,
-            background: `linear-gradient(135deg, ${T.accent.emerald}10, ${T.accent.primary}10)`,
-            border: `1px solid ${T.accent.emerald}40`,
-            color: T.accent.emerald,
-            fontSize: 12,
+            fontSize: 9.5,
             fontWeight: 800,
-            cursor: "pointer",
+            fontFamily: T.font.mono,
+            letterSpacing: "0.05em",
           }}
         >
-          <Sparkles size={14} />
-          Launch "What-If" Sandbox
+          CLOSE
         </button>
       </div>
 
-      {/* Strategy Toggle */}
-      <div style={{ display: "flex", background: T.bg.elevated, padding: 4, borderRadius: T.radius.lg, marginBottom: 16, border: `1px solid ${T.border.subtle}` }}>
-        {PAYOFF_STRATEGIES.map(s => (
-          <button type="button"
-            key={s.id}
-            onClick={() => {
-              triggerHaptic("selection");
-              setActiveStrategy(s.id);
-            }}
-            style={{
-              flex: 1, padding: "8px 0", border: "none", borderRadius: T.radius.md,
-              background: activeStrategy === s.id ? T.bg.card : "transparent",
-              boxShadow: activeStrategy === s.id ? T.shadow.navBtn : "none",
-              cursor: "pointer", transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s"
-            }}
-          >
-            <div style={{ fontSize: 13, fontWeight: 700, color: activeStrategy === s.id ? T.text.primary : T.text.dim }}>{s.label}</div>
-            <div style={{ fontSize: 9, color: T.text.muted, marginTop: 2 }}>{s.sub}</div>
-          </button>
-        ))}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr) auto",
+          alignItems: "center",
+          gap: 12,
+          padding: "7px 0 10px",
+          borderRadius: 0,
+          background: "transparent",
+          border: "none",
+          marginBottom: 0,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: T.text.dim, fontSize: 9, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 2 }}>
+            Total debt
+          </div>
+          <Mono size={25} weight={800} color={T.status.red} style={{ display: "block", lineHeight: 1 }}>
+            {formatCurrency(totalDebt)}
+          </Mono>
+          <div style={{ color: T.text.muted, fontSize: 9.5, marginTop: 5 }}>
+            {activeProjection.perDebt.length} balance{activeProjection.perDebt.length === 1 ? "" : "s"} · {formatCurrency(activeProjection.minimumPaymentTotal)}/mo expected minimums
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic("selection");
+            setShowSandbox(true);
+          }}
+          className="hover-btn"
+          aria-label="Launch what-if sandbox"
+          style={{
+            gap: 5,
+            minHeight: 40,
+            minWidth: 88,
+            padding: "0 11px",
+            borderRadius: T.radius.sm,
+            background: "transparent",
+            border: "1px solid " + T.accent.emeraldSoft,
+            color: T.accent.emerald,
+            fontSize: 10.5,
+            fontWeight: 800,
+          }}
+        >
+          <Sparkles size={13} />
+          What-if
+        </button>
       </div>
 
-      {/* Timeline Visualization */}
-      {activeProjection.timeline.length > 0 && (
+      <div
+        role="group"
+        aria-label="Payoff strategy"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 0,
+          padding: 0,
+          borderRadius: 0,
+          background: "transparent",
+          border: "none",
+          borderBottom: "1px solid " + T.border.subtle,
+          marginBottom: 0,
+        }}
+      >
+        {PAYOFF_STRATEGIES.map(strategy => {
+          const active = activeStrategy === strategy.id;
+          return (
+            <button
+              type="button"
+              key={strategy.id}
+              aria-pressed={active}
+              aria-label={strategy.label + ": " + strategy.sub}
+              onClick={() => {
+                triggerHaptic("selection");
+                setActiveStrategy(strategy.id);
+              }}
+              style={{
+                minHeight: 44,
+                padding: "5px 8px",
+                border: "none",
+                borderBottom: "2px solid " + (active ? T.accent.primary : "transparent"),
+                borderRadius: 0,
+                background: "transparent",
+                boxShadow: "none",
+                color: active ? T.text.primary : T.text.dim,
+                transition: "background-color 180ms ease, border-color 180ms ease, color 180ms ease",
+              }}
+            >
+              <span style={{ display: "block", minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 11.5, fontWeight: 800, lineHeight: 1.1 }}>{strategy.label}</span>
+                <span style={{ display: "block", color: active ? T.text.secondary : T.text.muted, fontSize: 8.5, marginTop: 3, lineHeight: 1.1 }}>
+                  {strategy.sub}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div aria-live="polite">
+        <PayoffPath projection={activeProjection} strategy={activeStrategy} />
+
         <div
           style={{
-            height: 90,
-            display: "flex",
-            alignItems: "flex-end",
-            gap: 2,
-            marginBottom: 20,
-            padding: "0 4px",
-            borderBottom: `2px solid ${T.border.default}`,
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 16,
+            padding: "10px 0 9px",
+            borderBottom: "1px solid " + T.border.subtle,
+            marginBottom: 0,
           }}
         >
-          {activeProjection.timeline.map((t, i) => {
-            const h = maxDebt > 0 ? (t.totalDebt / maxDebt) * 80 : 0;
-            const isLast = i === activeProjection.timeline.length - 1;
-            return (
-              <div
-                key={i}
-                style={{
-                  flex: 1,
-                  height: Math.max(2, h),
-                  borderRadius: "3px 3px 0 0",
-                  background:
-                    isLast && t.totalDebt < 1
-                      ? T.status.green
-                      : `linear-gradient(180deg, ${T.status.red}80, ${T.status.amber}60)`,
-                  transition: "height 0.4s cubic-bezier(.16,1,.3,1)",
-                  position: "relative",
-                }}
-              >
-                {(i === 0 || isLast) && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      bottom: -18,
-                      left: "50%",
-                      transform: "translateX(-50%)",
-                      fontSize: 9,
-                      color: T.text.primary,
-                      fontWeight: 700,
-                      fontFamily: T.font.mono,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    M{t.month}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Projection Results */}
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24, padding: "0 8px" }}>
-        <div>
-          <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 700, marginBottom: 4 }}>DEBT FREE IN</div>
-          <Mono size={24} weight={800} color={T.text.primary}>
-            {activeProjection.months < 360 ? `${Math.floor(activeProjection.months / 12)}y ${activeProjection.months % 12}m` : "30y+"}
-          </Mono>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 700, marginBottom: 4 }}>TOTAL INTEREST</div>
-          <Mono size={24} weight={800} color={T.status.red}>
-            ${activeProjection.totalInterest.toLocaleString("en-US", { maximumFractionDigits: 0 })}
-          </Mono>
+          <MetricCell
+            label="Debt-free"
+            value={formatDuration(activeProjection.months)}
+            detail={formatPayoffMonth(activeProjection.debtFreeDate)}
+          />
+          <MetricCell
+            label="Total interest"
+            value={formatCurrency(activeProjection.totalInterest)}
+            detail="Projected over payoff"
+            color={T.status.red}
+          />
         </div>
       </div>
 
-      {/* Extra Payment Slider */}
-      <div style={{ marginBottom: 20, padding: 16, background: T.bg.elevated, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-          <Label style={{ margin: 0 }}>Extra Monthly Payment</Label>
+      <div
+        style={{
+          padding: "10px 0 9px",
+          borderRadius: 0,
+          border: "none",
+          borderBottom: "1px solid " + T.border.subtle,
+          background: "transparent",
+          marginBottom: 0,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+          <div>
+            <div style={{ color: T.text.secondary, fontSize: 10, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+              Extra monthly payment
+            </div>
+            <div style={{ color: T.text.muted, fontSize: 9.5, marginTop: 2 }}>
+              Expected minimums · {formatCurrency(activeProjection.minimumPaymentTotal)}/mo · total budget {formatCurrency(activeProjection.paymentBudget)}/mo
+            </div>
+          </div>
           <Mono size={14} weight={800} color={T.accent.emerald}>
-            +${extraPayment}/mo
+            +{formatCurrency(extraPayment)}/mo
           </Mono>
         </div>
         <input
           type="range"
+          className="debt-payoff-range"
+          data-unstyled="true"
           min={0}
-          max={1000}
+          max={sliderMax}
           step={25}
           value={extraPayment}
-          onChange={e => setExtraPayment(parseInt(e.target.value))}
-          onPointerUp={() => { triggerHaptic("light"); }}
-          style={{
-            width: "100%",
-            height: 6,
-            appearance: "none",
-            WebkitAppearance: "none",
-            background: `linear-gradient(to right, ${T.accent.emerald} ${(extraPayment / 1000) * 100}%, ${T.border.default} ${(extraPayment / 1000) * 100}%)`,
-            borderRadius: 3,
-            outline: "none",
-            cursor: "pointer",
-          }}
+          aria-label="Extra monthly debt payment"
+          aria-valuetext={formatCurrency(extraPayment) + " per month beyond minimum payments"}
+          onChange={event => setExtraPayment(Number.parseInt(event.target.value, 10) || 0)}
+          onPointerUp={() => triggerHaptic("light")}
+          style={rangeStyle}
         />
-        <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
-          <span style={{ fontSize: 10, color: T.text.muted, fontWeight: 700 }}>$0</span>
-          <span style={{ fontSize: 10, color: T.text.muted, fontWeight: 700 }}>$1,000</span>
+        <div style={{ display: "flex", justifyContent: "space-between", marginTop: -6 }}>
+          <span style={{ fontSize: 9, color: T.text.muted, fontFamily: T.font.mono }}>$0</span>
+          <span style={{ fontSize: 9, color: T.text.muted, fontFamily: T.font.mono }}>{formatCurrency(sliderMax)}</span>
         </div>
+        {extraPayment > 0 && activeProjection.isPayoffPossible && (
+          <div style={{ color: T.text.secondary, fontSize: 9.5, lineHeight: 1.4, marginTop: 7 }}>
+            {savedMonths > 0 || savedInterest >= 1
+              ? "At this level, the projection saves " +
+                (savedMonths > 0 ? formatMonthDifference(savedMonths) : "time") +
+                (savedInterest >= 1 ? " and " + formatCurrency(savedInterest) + " in interest" : "") +
+                " versus minimums only."
+              : "This payment is included in the monthly payoff budget."}
+          </div>
+        )}
       </div>
 
-      {/* High-Impact Optimizer Callout */}
-      {diffInterest > 0 && activeStrategy === "snowball" && (
-        <div
-          style={{
-            padding: "16px",
-            borderRadius: T.radius.md,
-            background: `${T.status.blue}10`,
-            border: `1px solid ${T.status.blue}30`,
-            animation: "fadeIn .3s ease",
-            position: "relative",
-            overflow: "hidden"
-          }}
-        >
-          <div style={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", background: T.status.blue }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 800, color: T.text.primary, marginBottom: 4 }}>
-            <UiGlyph glyph="💡" size={14} color={T.status.blue} />
-            Optimizer Alert
-          </div>
-          <p style={{ fontSize: 12, color: T.text.secondary, margin: 0, lineHeight: 1.4 }}>
-            Switching to <strong>Avalanche</strong> right now saves you <span style={{ color: T.status.green, fontWeight: 800 }}>${diffInterest.toLocaleString()}</span> in total interest
-            {diffMonths > 0 ? ` and makes you debt free ${diffMonths} months sooner.` : "."}
-          </p>
+      <div style={{ paddingTop: 7, marginBottom: 6 }}>{advice}</div>
+
+      {activeProjection.estimatedMinimumCount > 0 && (
+        <div style={{ color: T.status.amber, fontSize: 10, lineHeight: 1.4, marginBottom: 6 }}>
+          {activeProjection.estimatedMinimumCount} missing minimum payment
+          {activeProjection.estimatedMinimumCount === 1 ? " uses" : "s use"} a planning estimate: the greatest of $40, 2% of balance, or 1% plus monthly interest. Replace {activeProjection.estimatedMinimumCount === 1 ? "it" : "them"} with the statement amount for the most accurate definition of “extra.”
         </div>
       )}
-      {diffInterest > 0 && activeStrategy === "avalanche" && (
-        <div
-          style={{
-            padding: "16px",
-            borderRadius: T.radius.md,
-            background: `${T.status.green}10`,
-            border: `1px solid ${T.status.green}30`,
-            animation: "fadeIn .3s ease",
-            position: "relative",
-            overflow: "hidden"
-          }}
-        >
-          <div style={{ position: "absolute", top: 0, left: 0, width: 4, height: "100%", background: T.status.green }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 800, color: T.text.primary, marginBottom: 4 }}>
-            <UiGlyph glyph="✅" size={14} color={T.status.green} />
-            Optimal Strategy Active
-          </div>
-          <p style={{ fontSize: 12, color: T.text.secondary, margin: 0, lineHeight: 1.4 }}>
-            By prioritizing high-interest debt first, you are paying <span style={{ color: T.status.green, fontWeight: 800 }}>${diffInterest.toLocaleString()} less</span> to the banks compared to Snowball.
-          </p>
+      {activeProjection.aprFallbackCount > 0 && (
+        <div style={{ color: T.status.amber, fontSize: 10, lineHeight: 1.4, marginBottom: 6 }}>
+          {activeProjection.aprFallbackCount} missing APR
+          {activeProjection.aprFallbackCount === 1 ? " uses" : "s use"} the {defaultApr.toFixed(2)}% planning fallback. Enter each statement APR to remove that assumption.
         </div>
       )}
-    </Card>
+      {activeProjection.promoDebtCount > 0 && (
+        <div style={{ color: T.status.amber, fontSize: 10, lineHeight: 1.4, marginBottom: 6 }}>
+          Promo APRs switch to the entered standard APR on the entered expiration date. Deferred-interest back charges are not included; verify promotional terms before relying on this estimate.
+        </div>
+      )}
+      {activeProjection.incompletePromoCount > 0 && (
+        <div style={{ color: T.status.amber, fontSize: 10, lineHeight: 1.4, marginBottom: 6 }}>
+          {activeProjection.incompletePromoCount} promo {activeProjection.incompletePromoCount === 1 ? "entry is" : "entries are"} missing a valid rate or expiration date, so the standard APR is used instead of assuming 0%.
+        </div>
+      )}
+      <div style={{ color: T.text.muted, fontSize: 9.5, lineHeight: 1.45 }}>
+        Estimate only. Uses monthly APR/12 interest, no new charges or fees, on-time payments, and a fixed total budget that rolls freed payments forward. Statements may use daily balances and multiple APR buckets. Protect essential bills and your emergency buffer before adding extra.
+      </div>
+      </div>
+    </DebtSimulatorSheet>
   );
 }

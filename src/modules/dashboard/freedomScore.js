@@ -347,10 +347,9 @@ export function computeFreedomScore(inputs = {}) {
   const score = clamp(composite);
 
   const label =
-    score >= 85 ? "Freedom Ready" :
-    score >= 70 ? "Strong" :
-    score >= 50 ? "Growing" :
-    score >= 30 ? "Building" : "Starting Out";
+    score >= 80 ? "Strong" :
+    score >= 65 ? "Building" :
+    "Needs attention";
 
   return {
     score,

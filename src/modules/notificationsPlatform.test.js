@@ -116,6 +116,8 @@ describe("notifications platform gating", () => {
     expect(notificationText).toContain("Plaid Sync Ready");
     expect(notificationText).toContain("Bill Change Coming Up");
     expect(notificationText).toContain("2 linked banks are ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.");
+    expect(notificationText).toContain("A two-minute midweek check");
+    expect(notificationText).not.toMatch(/Dining|\$135|\$200 allowance|Health score: 75/);
   });
 
   it("adds one early heads-up for large bills without daily countdown spam", async () => {
@@ -133,14 +135,15 @@ describe("notifications platform gating", () => {
     const scheduled = LocalNotifications.schedule.mock.calls.at(-1)?.[0]?.notifications || [];
     expect(scheduled.map((notification) => notification.id)).toEqual([2100, 2000, 2101, 2001, 2002]);
     expect(scheduled.map((notification) => notification.title)).toEqual([
-      "Rent Coming Up",
-      "Rent Due Tomorrow",
-      "Car insurance Coming Up",
-      "Car insurance Due Tomorrow",
-      "Phone Due Tomorrow",
+      "A larger bill is coming up",
+      "A tracked bill is due tomorrow",
+      "A larger bill is coming up",
+      "A tracked bill is due tomorrow",
+      "A tracked bill is due tomorrow",
     ]);
-    expect(scheduled[0]?.body).toBe("Rent ($1600.00) is due in 7 days. Reserve cash now so it does not crowd the week.");
-    expect(scheduled[2]?.body).toBe("Car insurance ($650.00) is due in 5 days. Reserve cash now so it does not crowd the week.");
+    expect(scheduled[0]?.body).toBe("A larger tracked bill is due in 7 days. Open Bills to protect the cash you need for the week.");
+    expect(scheduled[2]?.body).toBe("A larger tracked bill is due in 5 days. Open Bills to protect the cash you need for the week.");
+    expect(JSON.stringify(scheduled)).not.toMatch(/Rent|Car insurance|Phone|\$1600|\$650/);
     expect(scheduled.some((notification) => /due in 6 days|due in 4 days|due in 3 days|due in 2 days/.test(notification.body))).toBe(false);
   });
 
@@ -159,7 +162,7 @@ describe("notifications platform gating", () => {
     expect(scheduled).toMatchObject({
       id: 5001,
       title: "Bank Connections Need Attention",
-      extra: { route: "settings" },
+      extra: { route: "settings", destination: "plaid-settings" },
     });
     expect(scheduled.body).toBe("2 linked banks need reconnecting before live balances can refresh. Tap to open Bank Connections.");
     expect(`${scheduled.title}\n${scheduled.body}`).not.toMatch(/[—–]/);
@@ -182,7 +185,7 @@ describe("notifications platform gating", () => {
       id: 5002,
       title: "Plaid Sync Ready",
       body: "Your linked bank is ready for another live balance refresh. Open Catalyst Cash to update your Money Snapshot.",
-      extra: { route: "portfolio" },
+      extra: { route: "portfolio", destination: "portfolio-vault" },
     });
     expect(scheduled.schedule.at.getTime()).toBe(Date.now() + 24 * 60 * 60 * 1000);
     expect(`${scheduled.title}\n${scheduled.body}`).not.toMatch(/[—–]/);

@@ -8,7 +8,7 @@ import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Check, ChevronDown, ChevronUp, CreditCard, Edit3, Gift, Landmark, Plus, Trash2 } from "../icons";
+import { Check, ChevronUp, CreditCard, Edit3, Gift, Landmark, Plus, Trash2 } from "../icons";
 import {
   ManagedValueNotice,
   ManualAffixField,
@@ -30,7 +30,6 @@ import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./R
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import type { SignupBonus } from "../signupBonuses.js";
 import {
-  SIGNUP_BONUS_ARCHIVE_KEY,
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
   buildSignupBonusProgressCacheEntry,
   buildSignupBonusProgressList,
@@ -69,7 +68,6 @@ import {
   rewardsSectionTitleClusterStyle,
   rewardsSectionTitleContentStyle,
   rewardsSectionTitleStyle,
-  rewardsSubgroupToggleStyle,
 } from "./rewardsCompactRecords.js";
 
 interface SignupBonusPanelProps {
@@ -85,7 +83,6 @@ interface SignupBonusPanelProps {
 }
 
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
-const MAX_ARCHIVED_SIGNUP_BONUSES = 50;
 const MAX_TRACKED_SIGNUP_BONUSES = 20;
 type BrowseablePublicWelcomeBonus = ReturnType<typeof getBrowseablePublicWelcomeBonusesForCards>[number];
 const EMPTY_BONUS_FORM = {
@@ -231,10 +228,6 @@ function confirmTrackerDelete(label: string) {
   return window.confirm(`Delete ${label}? This permanently removes the tracker from Rewards.`);
 }
 
-function normalizeArchiveEntries(value: unknown) {
-  return Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object") : [];
-}
-
 function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | null, fallback = "Card bonus") {
   if (!card) return fallback;
   const nickname = String(card.nickname || "").trim();
@@ -248,7 +241,6 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
   const [showForm, setShowForm] = useState(false);
   const [showBrowseBonuses, setShowBrowseBonuses] = useState(false);
-  const [showRetiredBonuses, setShowRetiredBonuses] = useState(false);
   const [selectedInstitution, setSelectedInstitution] = useState("all");
   const [editingBonusId, setEditingBonusId] = useState<string | null>(null);
   const [formStep, setFormStep] = useState<0 | 1>(0);
@@ -271,7 +263,6 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
   );
   const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
   const activeProgressList = progressList.filter((item) => item.status !== "completed" && item.status !== "expired");
-  const retiredProgressList = progressList.filter((item) => item.status === "completed" || item.status === "expired");
   const missingProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "missing").length;
   const cachedProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "cached").length;
   const totalRewardValue = activeProgressList.reduce((sum, item) => sum + item.rewardValue, 0);
@@ -537,49 +528,6 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     });
   };
 
-  const archiveBonus = async (item: ReturnType<typeof buildSignupBonusProgressList>[number]) => {
-    const archivedAt = new Date().toISOString();
-    const archiveStatus = item.status === "expired" ? "expired" : "completed";
-    const cardName = formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus");
-    const archiveEntry = {
-      id: `${item.bonus.id}-${archiveStatus}-${archivedAt}`,
-      bonusId: item.bonus.id,
-      cardId: item.bonus.cardId,
-      cardName,
-      rewardAmount: item.bonus.rewardAmount,
-      rewardCurrency: item.bonus.rewardCurrency,
-      rewardValue: item.rewardValue,
-      spendRequired: item.bonus.spendRequired,
-      totalSpend: item.totalSpend,
-      remainingSpend: item.remainingSpend,
-      progressPct: item.progressPct,
-      status: archiveStatus,
-      deadline: item.bonus.endDate || null,
-      archivedAt,
-      completedAt: archiveStatus === "completed" ? archivedAt : null,
-      expiredAt: archiveStatus === "expired" ? archivedAt : null,
-      note: item.bonus.notes || null,
-    };
-    const existing = normalizeArchiveEntries(await db.get(SIGNUP_BONUS_ARCHIVE_KEY).catch(() => []));
-    const nextArchive = [
-      archiveEntry,
-      ...existing.filter((entry) => String((entry as { bonusId?: unknown }).bonusId || "") !== item.bonus.id),
-    ].slice(0, MAX_ARCHIVED_SIGNUP_BONUSES);
-    await db.set(SIGNUP_BONUS_ARCHIVE_KEY, nextArchive);
-    onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id));
-    haptic.success();
-    toast.success(`Archived ${cardName} bonus`, {
-      action: {
-        label: "Undo",
-        fn: async () => {
-          await db.set(SIGNUP_BONUS_ARCHIVE_KEY, existing);
-          onChange(bonuses);
-          haptic.selection();
-        },
-      },
-    });
-  };
-
   return (
     <section
       className="fade-in"
@@ -660,9 +608,11 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
         </div>
         {sectionExpanded && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-          <div style={rewardsSectionHelperTextStyle}>
-            Track welcome-bonus spending progress and deadlines after opening a card.
-          </div>
+          {progressList.length === 0 && (
+            <div style={rewardsSectionHelperTextStyle}>
+              Track welcome-bonus spending progress and deadlines after opening a card.
+            </div>
+          )}
           {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               {linkedTrackingLocked ? (
@@ -947,79 +897,9 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           })}
         </div>
       )}
-      {retiredProgressList.length > 0 && (
-        <div data-rewards-list="retired-welcome-bonuses" style={rewardsCompactListStyle}>
-          <button
-            type="button"
-            data-rewards-subgroup-toggle="retired-welcome-bonuses"
-            aria-expanded={showRetiredBonuses}
-            onClick={() => {
-              setShowRetiredBonuses((current) => !current);
-              haptic.selection();
-            }}
-            style={rewardsSubgroupToggleStyle}
-          >
-            <span>Expired & completed</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.text.secondary }}>
-              {retiredProgressList.length}
-              {showRetiredBonuses ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-            </span>
-          </button>
-          {showRetiredBonuses && retiredProgressList.map((item) => {
-            const tone = item.status === "expired" ? T.status.red : T.status.green;
-            const statusLabel = item.status === "completed" ? "Goal hit" : "Expired";
-            const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatPrivateMoney(item.totalSpend, privacyMode);
-            const showNotes = Boolean(item.bonus.notes && !isAutoCatalogBonusNote(item.bonus.notes));
-            const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
-            return (
-              <div key={item.bonus.id} data-rewards-list-row="welcome-bonus-retired" style={rewardsCompactRecordStyle}>
-                <div style={{ display: "grid", gridTemplateColumns: "30px minmax(0, 1fr)", alignItems: "center", gap: 8 }}>
-                  <BrandMark identifier={issuerLabel} kind="institution" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
-                        {formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus")}
-                      </span>
-                      <span style={{ padding: "2px 6px", borderRadius: 999, border: `1px solid ${tone}24`, color: tone, fontSize: 9, fontWeight: 900, whiteSpace: "nowrap" }}>
-                        {statusLabel}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 10.5, fontWeight: 850, color: tone, marginTop: 2, lineHeight: 1.25 }}>
-                      {formatPrivateRewardAmount(item.bonus.rewardAmount, item.bonus.rewardCurrency, privacyMode)} {formatCurrencyLabel(item.bonus.rewardCurrency)}
-                    </div>
-                  </div>
-                </div>
-                <div data-rewards-record-footer="welcome-bonus-retired" style={rewardsCompactRecordFooterStyle}>
-                  <div style={rewardsCompactMetaStyle}>
-                    {spentValue} spent · {item.status === "completed" ? "Done" : `${formatPrivateMoney(item.remainingSpend, privacyMode)} left`} · {privacyMode ? "••%" : `${item.bonusYield}%`} yield{showNotes ? ` · ${item.bonus.notes}` : ""}
-                  </div>
-                  <div style={rewardsCompactActionClusterStyle}>
-                    <button type="button" data-rewards-bonus-archive-action="true" onClick={() => { void archiveBonus(item); }} style={markUsedInlineButtonStyle}>
-                      Archive
-                    </button>
-                    <IconButton label="Edit bonus" onClick={() => startEditBonus(item.bonus)}><Edit3 size={13} /></IconButton>
-                    <IconButton label="Remove bonus" onClick={() => {
-                      const cardName = formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus");
-                      if (!confirmTrackerDelete(cardName)) return;
-                      onChange(bonuses.filter((bonus) => bonus.id !== item.bonus.id));
-                      haptic.warning();
-                    }}><Trash2 size={13} /></IconButton>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
       </div>
     </section>
   );
-}
-
-function isAutoCatalogBonusNote(note: unknown) {
-  const normalized = String(note || "").trim().toLowerCase();
-  if (!normalized) return false;
-  return normalized.startsWith("public ") || normalized.includes("verify ");
 }
 
 function formatKnownBonusReward(bonus: BrowseablePublicWelcomeBonus) {
@@ -1127,8 +1007,6 @@ const institutionFilterButtonStyle = {
   cursor: "pointer",
   whiteSpace: "nowrap",
 } as const;
-
-const markUsedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.green);
 
 const markUnusedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.red);
 

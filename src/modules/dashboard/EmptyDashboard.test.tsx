@@ -138,7 +138,7 @@ describe("EmptyDashboard value proof", () => {
     act(() => {
       proofButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(document.body.textContent).toContain("Value proof breakdown");
+    expect(document.body.textContent).toContain("Value Proof Breakdown");
     expect(navigationMock.navTo).not.toHaveBeenCalled();
 
     expect(container?.querySelector("[data-potential-opportunities='true']")).toBeNull();

@@ -380,7 +380,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   }
 
   for (const incentive of normalizeCardIncentives(input.cardIncentives)) {
-    if (incentive.status !== "received" || !incentive.confirmedPayout || incentive.archivedAt) continue;
+    if (incentive.status !== "received" || !incentive.confirmedPayout) continue;
     const cents = cleanCents(toCents(incentive.confirmedPayout.valueUsd));
     const ts = parseDateMs(incentive.confirmedPayout.postedAt);
     if (cents <= 0 || !isInPeriod(ts, period, referenceDate)) continue;

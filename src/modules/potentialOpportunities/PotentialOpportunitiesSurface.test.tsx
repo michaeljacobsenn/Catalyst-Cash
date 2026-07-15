@@ -68,7 +68,7 @@ describe("PotentialOpportunitiesSurface", () => {
       />
     );
 
-    expect(container?.textContent).toContain("Potential opportunities");
+    expect(container?.textContent).toContain("Potential Opportunities");
     expect(container?.textContent).toContain("not counted yet");
     expect(container?.textContent).toContain("Potential $42");
     expect(container?.textContent).not.toContain("Potential value");
@@ -151,7 +151,7 @@ describe("PotentialOpportunitiesSurface", () => {
     act(() => {
       view?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(container?.textContent).toContain("Welcome bonus path to review");
+    expect(container?.textContent).toContain("Welcome Bonus Path to Review");
 
     const restore = Array.from(container?.querySelectorAll("button") || []).find((candidate) =>
       candidate.textContent?.trim() === "Restore"
@@ -227,8 +227,8 @@ describe("PotentialOpportunitiesSurface", () => {
     act(() => {
       view?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(container?.textContent).toContain("Rewards decisions to review");
-    expect(container?.textContent).toContain("Welcome bonus path to review");
+    expect(container?.textContent).toContain("Rewards Decisions to Review");
+    expect(container?.textContent).toContain("Welcome Bonus Path to Review");
     expect(telemetry.viewed).not.toHaveBeenCalled();
     expect(telemetry.tapped).not.toHaveBeenCalled();
   });

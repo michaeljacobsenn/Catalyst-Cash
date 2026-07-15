@@ -155,8 +155,7 @@ function buildPlaidReconnectBody(connections = []) {
   const reconnectable = getReconnectableConnections(connections);
   const count = reconnectable.length;
   if (count === 1) {
-    const bankName = reconnectable[0]?.institutionName || "This bank";
-    return `${bankName} needs a quick reconnect before live balances can refresh. Tap to repair it in Bank Connections.`;
+    return "A linked bank needs a quick reconnect before live balances can refresh. Tap to repair it in Bank Connections.";
   }
   return `${count} linked banks need reconnecting before live balances can refresh. Tap to open Bank Connections.`;
 }
@@ -165,12 +164,6 @@ function getLargeBillLeadDays(amount) {
   const normalizedAmount = Number(amount);
   if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) return 0;
   return LARGE_BILL_REMINDER_TIERS.find((tier) => normalizedAmount >= tier.minAmount)?.daysBefore || 0;
-}
-
-function formatBillAmount(amount) {
-  const normalizedAmount = Number(amount);
-  if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) return "";
-  return `$${normalizedAmount.toFixed(2)}`;
 }
 
 async function shouldThrottlePlaidReconnectNotification(fingerprint) {
@@ -231,7 +224,7 @@ export async function triggerStoreArrivalNotification(store, body, { forceReset 
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#7C6FFF",
-          extra: { route: "portfolio" },
+          extra: { route: "portfolio", destination: "best-card" },
         },
       ],
     });
@@ -265,7 +258,7 @@ export async function schedulePlaidReconnectNotification(connections = [], { for
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#FF7A86",
-          extra: { route: "settings" },
+          extra: { route: "settings", destination: "plaid-settings" },
         },
       ],
     });
@@ -310,7 +303,7 @@ export async function schedulePlaidSyncReadyNotification(fireAt, { institutionCo
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: notificationConfig.iconColor,
-          extra: { route: notificationConfig.route },
+          extra: { route: notificationConfig.route, destination: "portfolio-vault" },
         },
       ],
     });
@@ -332,14 +325,14 @@ export function computeNextReminderDate(payday, paycheckTime) {
   const targetDay = DAY_MAP[payday];
   if (targetDay === undefined) return null;
 
-  const hasTime = paycheckTime && /^\d{1,2}:\d{2}$/.test(paycheckTime);
+  const parsedTime = parseClockTime(paycheckTime);
 
   let notifyDay = targetDay;
   let notifyHour, notifyMin;
 
-  if (hasTime) {
+  if (parsedTime) {
     // Fire 12 hours before the paycheck arrives, with day rollover
-    const [h, m] = paycheckTime.split(":").map(Number);
+    const { hour: h, minute: m } = parsedTime;
     let totalNotifyMin = h * 60 + m - 12 * 60;
     if (totalNotifyMin < 0) {
       totalNotifyMin += 24 * 60;
@@ -369,14 +362,23 @@ export function computeNextReminderDate(payday, paycheckTime) {
   return candidate;
 }
 
+function parseClockTime(value) {
+  const match = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return null;
+  return { hour, minute };
+}
+
 function formatPaycheckTimeLabel(paycheckTime) {
-  if (!paycheckTime || !/^\d{1,2}:\d{2}$/.test(paycheckTime)) return "";
-  const [hourRaw, minuteRaw] = paycheckTime.split(":").map(Number);
-  if (!Number.isFinite(hourRaw) || !Number.isFinite(minuteRaw)) return "";
-  const hour = ((hourRaw % 24) + 24) % 24;
+  const parsedTime = parseClockTime(paycheckTime);
+  if (!parsedTime) return "";
+  const { hour, minute } = parsedTime;
   const suffix = hour >= 12 ? "PM" : "AM";
   const displayHour = hour % 12 || 12;
-  return `${displayHour}:${String(minuteRaw).padStart(2, "0")} ${suffix}`;
+  return `${displayHour}:${String(minute).padStart(2, "0")} ${suffix}`;
 }
 
 function buildPaydayReminderBody(payday, paycheckTime) {
@@ -438,7 +440,7 @@ export async function schedulePaydayReminder(payday, paycheckTime) {
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#7C6FFF",
-          extra: { route: "audit" },
+          extra: { route: "audit", destination: "audit" },
         },
       ],
     });
@@ -479,15 +481,18 @@ export async function scheduleOverrunNotification(overruns) {
 
     await LocalNotifications.cancel({ notifications: [{ id: BUDGET_OVERRUN_ID }] });
 
-    // Build message: highlight the worst offender
-    const worst = overruns.reduce((a, b) => (b.actual - b.amount > a.actual - a.amount ? b : a));
-    const overCount = overruns.length;
+    const overCount = overruns.filter((line) => {
+      const target = Number(line?.amount);
+      const actual = Number(line?.actual);
+      return Number.isFinite(target) && Number.isFinite(actual) && actual > target;
+    }).length;
+    if (overCount === 0) return false;
     const title = overCount === 1
-      ? `Budget overrun: ${worst.name}`
-      : `${overCount} budget lines over this cycle`;
+      ? "One category needs a quick check"
+      : `${overCount} categories need a quick check`;
     const body = overCount === 1
-      ? `${worst.name} is $${(worst.actual - worst.amount).toFixed(0)} over target. Open Budget to adjust before the next check-in.`
-      : `${worst.name} is the biggest overrun, up $${(worst.actual - worst.amount).toFixed(0)}. Open Budget to rebalance.`;
+      ? "One category is ahead of plan this cycle. Review Budget now to make the rest of the month more comfortable."
+      : "A few categories are ahead of plan this cycle. Review Budget now and rebalance what still matters.";
 
     await LocalNotifications.schedule({
       notifications: [{
@@ -498,7 +503,7 @@ export async function scheduleOverrunNotification(overruns) {
         sound: undefined,
         smallIcon: "ic_stat_notify",
         iconColor: "#FF6B6B",
-        extra: { route: "budget" },
+        extra: { route: "budget", destination: "budget" },
       }],
     });
     return true;
@@ -525,29 +530,24 @@ export async function schedulePostAuditCelebration(score, streak) {
 
     const fireAt = new Date(Date.now() + 3 * 60 * 60 * 1000); // 3 hours from now
 
-    const messages = [
-      score >= 90
-        ? `Health score: ${score}! You're in elite territory.`
-        : score >= 75
-          ? `Health score: ${score}. Solid progress. Keep going.`
-          : score >= 50
-            ? `Health score: ${score}. Your plan is building momentum.`
-            : `Health score: ${score}. You checked in, and that keeps the plan moving.`,
-    ];
-    let body = messages[0];
-    if (streak > 1) body += ` Week ${streak} streak active.`;
+    const normalizedScore = Number(score);
+    let body = Number.isFinite(normalizedScore) && normalizedScore >= 75
+      ? "Strong check-in. Your updated plan and next move are ready on Home."
+      : "Nice work checking in. Your updated plan and next move are ready on Home.";
+    const normalizedStreak = Math.max(0, Math.floor(Number(streak) || 0));
+    if (normalizedStreak > 1) body += ` Your ${normalizedStreak}-week rhythm is still going.`;
 
     await LocalNotifications.schedule({
       notifications: [
         {
           id: POST_AUDIT_CELEBRATION_ID,
-          title: "Snapshot Complete",
+          title: "Your money plan is up to date",
           body,
           schedule: { at: fireAt, allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#2ECC71",
-          extra: { route: "dashboard" },
+          extra: { route: "dashboard", destination: "dashboard" },
         },
       ],
     });
@@ -561,7 +561,7 @@ export async function schedulePostAuditCelebration(score, streak) {
 // MID-WEEK CHECK-IN: fires Wednesday at noon
 const MID_WEEK_CHECK_IN_ID = 1005;
 
-export async function scheduleMidWeekCheckIn(weeklyAllowance) {
+export async function scheduleMidWeekCheckIn(_weeklyAllowance) {
   if (!supportsLocalNotifications()) return false;
   try {
     await LocalNotifications.cancel({ notifications: [{ id: MID_WEEK_CHECK_IN_ID }] });
@@ -575,22 +575,19 @@ export async function scheduleMidWeekCheckIn(weeklyAllowance) {
 
     const fireAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilWed, 12, 0, 0, 0);
 
-    const body =
-      weeklyAllowance > 0
-        ? `Halfway through the week. Check if you're still tracking under your $${weeklyAllowance} allowance.`
-        : "Halfway through the week. Take a quick pulse check on spending.";
+    const body = "A quick look now can keep the rest of the week comfortable. Open Budget to check spending and adjust early.";
 
     await LocalNotifications.schedule({
       notifications: [
         {
           id: MID_WEEK_CHECK_IN_ID,
-          title: "Weekly Pulse Check",
+          title: "A two-minute midweek check",
           body,
           schedule: { at: fireAt, every: "week", allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#7B5EA7",
-          extra: { route: "dashboard" },
+          extra: { route: "budget", destination: "budget" },
         },
       ],
     });
@@ -623,13 +620,13 @@ export async function scheduleMonthEndSummary() {
       notifications: [
         {
           id: MONTH_END_SUMMARY_ID,
-          title: "Month-End Snapshot",
-          body: "Refresh your Money Snapshot before the month closes so your plan stays current.",
+          title: "Close the month with a clear plan",
+          body: "Refresh your Money Snapshot before month-end so next month's first move starts with current numbers.",
           schedule: { at: fireAt, every: "month", allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#E0A84D",
-          extra: { route: "audit" },
+          extra: { route: "audit", destination: "audit" },
         },
       ],
     });
@@ -660,13 +657,13 @@ export async function scheduleWeeklyAuditNudge() {
       notifications: [
         {
           id: WEEKLY_AUDIT_NUDGE_ID,
-          title: "Weekly Snapshot Time",
-          body: "Take 2 minutes to refresh balances, bills, and your next best move.",
+          title: "Your weekly money reset is ready",
+          body: "Two minutes now keeps balances, bills, and your next move current for the week ahead.",
           schedule: { at: fireAt, every: "week", allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#2ECC71",
-          extra: { route: "audit" },
+          extra: { route: "audit", destination: "audit" },
         },
       ],
     });
@@ -725,12 +722,13 @@ export async function scheduleStreakAtRiskNudge(hasAuditThisWeek) {
       notifications: [
         {
           id: STREAK_AT_RISK_ID,
-          title: "Keep Your Money Streak",
-          body: "Refresh your Money Snapshot before the weekend ends to keep your weekly rhythm.",
+          title: "Keep your weekly rhythm",
+          body: "One quick Money Snapshot before the weekend ends keeps your plan current and your progress visible.",
           schedule: { at: fireAt, allowWhileIdle: true },
           sound: "default",
           smallIcon: "ic_stat_icon_config_sample",
           iconColor: "#E85C6A",
+          extra: { route: "audit", destination: "audit" },
         },
       ],
     });
@@ -778,9 +776,7 @@ export async function scheduleBillReminders(renewals = []) {
       const dueDate = new Date(renewal.nextDue + "T12:00:00");
       if (isNaN(dueDate.getTime())) return;
 
-      const amount = formatBillAmount(renewal.amount);
       const rawAmount = Number(renewal.amount);
-      const name = renewal.name || "Bill";
 
       const largeBillLeadDays = getLargeBillLeadDays(rawAmount);
       if (largeBillLeadDays > 1) {
@@ -791,15 +787,13 @@ export async function scheduleBillReminders(renewals = []) {
         if (earlyFireAt.getTime() > now.getTime()) {
           notifications.push({
             id: LARGE_BILL_REMINDER_BASE_ID + idx,
-            title: `${name} Coming Up`,
-            body: amount
-              ? `${name} (${amount}) is due in ${largeBillLeadDays} days. Reserve cash now so it does not crowd the week.`
-              : `${name} is due in ${largeBillLeadDays} days. Reserve cash now so it does not crowd the week.`,
+            title: "A larger bill is coming up",
+            body: `A larger tracked bill is due in ${largeBillLeadDays} days. Open Bills to protect the cash you need for the week.`,
             schedule: { at: earlyFireAt, allowWhileIdle: true },
             sound: "default",
             smallIcon: "ic_stat_icon_config_sample",
             iconColor: "#E0A84D",
-            extra: { route: "cashflow" },
+            extra: { route: "cashflow", destination: "bills" },
           });
         }
       }
@@ -814,13 +808,13 @@ export async function scheduleBillReminders(renewals = []) {
 
       notifications.push({
         id: BILL_REMINDER_BASE_ID + idx,
-        title: `${name} Due Tomorrow`,
-        body: amount ? `${name} (${amount}) is due tomorrow. Check your cash plan before it posts.` : `${name} is due tomorrow. Check your cash plan before it posts.`,
+        title: "A tracked bill is due tomorrow",
+        body: "Open Bills to check the due item and your cash timing before it posts.",
         schedule: { at: fireAt, allowWhileIdle: true },
         sound: "default",
         smallIcon: "ic_stat_icon_config_sample",
         iconColor: "#E0A84D",
-        extra: { route: "cashflow" },
+        extra: { route: "cashflow", destination: "bills" },
       });
     });
 
@@ -854,6 +848,7 @@ export async function registerNotificationDeepLinks() {
         const notificationId = action?.notification?.id;
         const route = action?.notification?.extra?.route;
         const ruleId = action?.notification?.extra?.ruleId;
+        const destination = action?.notification?.extra?.destination;
         if (ruleId && typeof ruleId === "string") {
           try {
             const { trackNotificationTapped } = await import("./funnelAnalytics.js");
@@ -862,10 +857,14 @@ export async function registerNotificationDeepLinks() {
             // telemetry must never affect the tap flow
           }
         }
-        if (route && typeof route === "string") {
-          log.info("notifications", "Deep-link tap", { route, id: notificationId });
+        if (
+          (route && typeof route === "string") ||
+          (destination && typeof destination === "string") ||
+          (ruleId && typeof ruleId === "string")
+        ) {
+          log.info("notifications", "Deep-link tap", { route, destination, ruleId, id: notificationId });
           window.dispatchEvent(
-            new CustomEvent("app-notification-route", { detail: { route } })
+            new CustomEvent("app-notification-route", { detail: { route, destination, ruleId } })
           );
         }
 

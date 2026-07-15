@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { T } from "../constants.js";
+import { getFreedomScorePresentation } from "../dashboard/financialPresentation.js";
 import { motionTransition, prefersReducedMotion } from "./motion.js";
 
 export type ScoreRingSize = "sm" | "md" | "lg" | "xl";
@@ -21,10 +22,8 @@ const RING_STROKE: Record<ScoreRingSize, number> = {
 };
 
 function tierColors(percent: number) {
-  if (percent >= 80) return [T.status.green, T.accent.emerald];
-  if (percent >= 60) return [T.status.blue, T.accent.primary];
-  if (percent >= 40) return [T.status.amber, T.status.blue];
-  return [T.status.red, T.status.amber];
+  const color = getFreedomScorePresentation(percent).color;
+  return [color, color];
 }
 
 export function ScoreRing({ score, max = 100, size = "md", label, copy }: ScoreRingProps) {
@@ -65,7 +64,11 @@ export function ScoreRing({ score, max = 100, size = "md", label, copy }: ScoreR
 
   return (
     <div style={{ display: label || copy ? "flex" : "inline-flex", alignItems: "center", gap: T.spacing.md, minWidth: 0 }}>
-      <div data-score-ring-size={size} style={{ position: "relative", width: dimension, height: dimension, flexShrink: 0, filter: `drop-shadow(0 ${T.spacing.xs}px ${T.spacing.md}px ${startColor}30)` }}>
+      <div
+        data-score-ring-size={size}
+        data-score-ring-tone={getFreedomScorePresentation(percent * 100).tone}
+        style={{ position: "relative", width: dimension, height: dimension, flexShrink: 0, filter: `drop-shadow(0 ${T.spacing.xs}px ${T.spacing.md}px ${startColor}30)` }}
+      >
         <svg width={dimension} height={dimension} viewBox={`0 0 ${dimension} ${dimension}`} style={{ transform: "rotate(-90deg)" }}>
           <defs>
             <linearGradient id={gradientId} x1="0" x2="1" y1="0" y2="1">

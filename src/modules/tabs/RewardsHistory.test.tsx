@@ -1,0 +1,244 @@
+/* @vitest-environment jsdom */
+
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { dbStore, hapticSelection, hapticSuccess } = vi.hoisted(() => ({
+  dbStore: new Map<string, unknown>(),
+  hapticSelection: vi.fn(),
+  hapticSuccess: vi.fn(),
+}));
+
+vi.mock("../utils.js", () => ({
+  db: {
+    async get(key: string) {
+      return dbStore.get(key) ?? null;
+    },
+    async set(key: string, value: unknown) {
+      dbStore.set(key, value);
+      return true;
+    },
+  },
+}));
+
+vi.mock("../haptics.js", () => ({
+  haptic: {
+    selection: hapticSelection,
+    success: hapticSuccess,
+    warning: vi.fn(),
+  },
+}));
+
+vi.mock("../cardIncentiveNotifications.js", () => ({
+  cancelCardIncentiveReminders: vi.fn(async () => undefined),
+}));
+
+import type { TrackedCardIncentive } from "../cardIncentives.js";
+import type { RewardOffer } from "../rewardOffers.js";
+import { SIGNUP_BONUS_ARCHIVE_KEY, type SignupBonus, type SignupBonusProgress } from "../signupBonuses.js";
+import { ToastProvider } from "../Toast.js";
+import RewardsHistory from "./RewardsHistory.js";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const card = {
+  id: "card-1",
+  type: "credit",
+  institution: "Chase",
+  name: "Freedom Unlimited",
+  nickname: "Freedom",
+};
+
+const completedBonus: SignupBonus = {
+  id: "bonus-complete",
+  cardId: "card-1",
+  cardName: "Freedom Unlimited",
+  rewardAmount: 200,
+  rewardCurrency: "CASH",
+  spendRequired: 500,
+  endDate: "2026-07-20",
+  manualSpent: 500,
+};
+
+function bonusProgress(bonus: SignupBonus, status: SignupBonusProgress["status"]): SignupBonusProgress {
+  const completed = status === "completed";
+  return {
+    bonus,
+    card,
+    trackedSpend: 0,
+    manualSpent: Number(bonus.manualSpent) || 0,
+    totalSpend: Number(bonus.manualSpent) || 0,
+    remainingSpend: completed ? 0 : Math.max(0, bonus.spendRequired - (Number(bonus.manualSpent) || 0)),
+    progressPct: completed ? 100 : 20,
+    effectiveStartDate: null,
+    daysLeft: status === "expired" ? -2 : 5,
+    requiredDailySpend: 0,
+    rewardValue: bonus.rewardCurrency === "CASH" ? bonus.rewardAmount : 0,
+    bonusYield: 40,
+    matchedTransactionCount: 0,
+    dataStatus: "live",
+    status,
+  };
+}
+
+const expiredOffer: RewardOffer = {
+  id: "offer-expired",
+  cardId: "card-1",
+  merchantName: "Target",
+  category: "shopping",
+  percentBack: 10,
+  expiresAt: "2026-07-01",
+};
+
+const receivedIncentive: TrackedCardIncentive = {
+  id: "incentive:received:card-1",
+  definitionId: "incentive:received",
+  kind: "manual",
+  manualType: "statement_credit",
+  title: "Travel credit",
+  cardId: "card-1",
+  cardName: "Freedom Unlimited",
+  issuer: "Chase",
+  status: "received",
+  createdAt: "2026-07-01T12:00:00.000Z",
+  updatedAt: "2026-07-10T12:00:00.000Z",
+  confirmedPayout: {
+    valueUsd: 50,
+    postedAt: "2026-07-10",
+    confirmedAt: "2026-07-10T12:00:00.000Z",
+    confirmationSource: "user",
+  },
+};
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+afterEach(() => {
+  if (root) act(() => root?.unmount());
+  root = null;
+  container?.remove();
+  container = null;
+  vi.useRealTimers();
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 6, 15, 12, 0, 0), toFake: ["Date"] });
+  dbStore.clear();
+  window.localStorage.clear();
+  hapticSelection.mockClear();
+  hapticSuccess.mockClear();
+});
+
+async function renderHistory(overrides: Partial<React.ComponentProps<typeof RewardsHistory>> = {}) {
+  const onSignupBonusesChange = vi.fn(async () => undefined);
+  const onActiveOffersChange = vi.fn(() => true);
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root?.render(
+      <ToastProvider>
+        <RewardsHistory
+          activeCreditCards={[card]}
+          signupBonuses={[completedBonus]}
+          signupBonusProgress={[bonusProgress(completedBonus, "completed")]}
+          activeOffers={[expiredOffer]}
+          cardIncentives={[receivedIncentive]}
+          referenceDate={new Date(2026, 6, 15, 12, 0, 0)}
+          onSignupBonusesChange={onSignupBonusesChange}
+          onActiveOffersChange={onActiveOffersChange}
+          {...overrides}
+        />
+      </ToastProvider>
+    );
+    await Promise.resolve();
+  });
+  return { onSignupBonusesChange, onActiveOffersChange };
+}
+
+function button(text: string) {
+  return Array.from(container?.querySelectorAll("button") || []).find((candidate) => candidate.textContent?.trim() === text) as HTMLButtonElement | undefined;
+}
+
+async function click(target: HTMLButtonElement | undefined) {
+  expect(target).toBeTruthy();
+  await act(async () => {
+    target?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe("RewardsHistory", () => {
+  it("is collapsed by default and becomes the one filtered destination for terminal rewards", async () => {
+    await renderHistory();
+
+    const disclosure = container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]');
+    expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
+    expect(container?.querySelectorAll("[data-rewards-history-row]")).toHaveLength(0);
+
+    await click(disclosure || undefined);
+
+    expect(container?.querySelectorAll("[data-rewards-history-row]")).toHaveLength(3);
+    expect(container?.textContent).toContain("Completed, expired, used, and archived rewards stay here");
+    await click(button("Offers"));
+    expect(container?.querySelectorAll('[data-rewards-history-row="offers"]')).toHaveLength(1);
+    expect(container?.querySelectorAll('[data-rewards-history-row="bonuses"]')).toHaveLength(0);
+    expect(container?.querySelectorAll('[data-rewards-history-row="incentives"]')).toHaveLength(0);
+  });
+
+  it("confirms a completed bonus into retained history before removing its active tracker", async () => {
+    const { onSignupBonusesChange } = await renderHistory();
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+    await click(button("Confirm & archive"));
+
+    expect(dbStore.get(SIGNUP_BONUS_ARCHIVE_KEY)).toEqual([
+      expect.objectContaining({
+        bonusId: "bonus-complete",
+        cardId: "card-1",
+        cardName: "Freedom",
+        rewardAmount: 200,
+        status: "completed",
+        totalSpend: 500,
+        remainingSpend: 0,
+        completedAt: expect.any(String),
+      }),
+    ]);
+    expect(onSignupBonusesChange).toHaveBeenCalledWith([]);
+    expect(hapticSuccess).toHaveBeenCalled();
+  });
+
+  it("restores only reversible records without fabricating completion data", async () => {
+    const expiredBonus = { ...completedBonus, id: "bonus-expired", manualSpent: 100, endDate: "2026-07-01" };
+    const archivedTracking: TrackedCardIncentive = {
+      ...receivedIncentive,
+      id: "incentive:tracking:card-1",
+      definitionId: "incentive:tracking",
+      status: "tracking",
+      confirmedPayout: undefined,
+      archivedAt: "2026-07-12T12:00:00.000Z",
+    };
+    const { onSignupBonusesChange, onActiveOffersChange } = await renderHistory({
+      signupBonuses: [expiredBonus],
+      signupBonusProgress: [bonusProgress(expiredBonus, "expired")],
+      cardIncentives: [archivedTracking],
+    });
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+
+    const restoreButtons = Array.from(container?.querySelectorAll("button") || []).filter((candidate) => candidate.textContent?.trim() === "Restore") as HTMLButtonElement[];
+    expect(restoreButtons).toHaveLength(3);
+    for (const restoreButton of restoreButtons) await click(restoreButton);
+
+    expect(onSignupBonusesChange).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "bonus-expired", endDate: null }),
+    ]);
+    expect(onActiveOffersChange).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "offer-expired", expiresAt: null }),
+    ]);
+    expect(dbStore.get("cw-card-incentives")).toEqual([
+      expect.objectContaining({ id: "incentive:tracking:card-1", status: "tracking" }),
+    ]);
+    expect((dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>)[0]).not.toHaveProperty("archivedAt");
+  });
+});

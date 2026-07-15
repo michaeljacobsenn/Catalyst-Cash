@@ -1,10 +1,11 @@
-// WEEKLY MICRO-CHALLENGES — Gamified spending challenges
-  import { useEffect,useState } from "react";
-  import { unlockBadge } from "../badges.js";
-  import { T } from "../constants.js";
-  import UiGlyph from "../UiGlyph.js";
-  import { Card } from "../ui.js";
-  import { db } from "../utils.js";
+// WEEKLY FOCUS — one small, measurable action at a time
+import { useEffect, useState } from "react";
+import { unlockBadge } from "../badges.js";
+import { T } from "../constants.js";
+import UiGlyph from "../UiGlyph.js";
+import { titleCaseHeading } from "../textCase.js";
+import { db } from "../utils.js";
+import { Check } from "../icons";
 
 type ChallengeDifficulty = "easy" | "medium" | "hard";
 
@@ -41,108 +42,136 @@ const CHALLENGE_TEMPLATES: ChallengeTemplate[] = [
   {
     id: "no_impulse",
     emoji: "🛑",
-    title: "Zero Impulse Buys",
-    desc: "Go this week without any unplanned purchases over $15",
+    title: "Pause impulse spending",
+    desc: "Avoid unplanned purchases over $15 this week.",
     difficulty: "medium",
     points: 50,
   },
   {
     id: "cook_all",
     emoji: "🍳",
-    title: "Home Chef Week",
-    desc: "Prepare all meals at home. Zero dining out or delivery",
+    title: "Plan meals at home",
+    desc: "Prepare meals at home this week and skip delivery.",
     difficulty: "hard",
     points: 75,
   },
   {
     id: "no_sub",
     emoji: "📵",
-    title: "Subscription Audit",
-    desc: "Cancel or pause one subscription you haven't used in 30 days",
+    title: "Review one subscription",
+    desc: "Cancel or pause a subscription you have not used in 30 days.",
     difficulty: "easy",
     points: 30,
   },
   {
     id: "save_extra",
     emoji: "💰",
-    title: "Save $50 Extra",
-    desc: "Transfer an extra $50 to your savings vault this week",
+    title: "Make an extra savings transfer",
+    desc: "Move an additional $50 to your savings vault this week.",
     difficulty: "medium",
     points: 50,
   },
   {
     id: "debt_boost",
     emoji: "💳",
-    title: "Debt Killer Boost",
-    desc: "Make an extra $25 payment toward your highest-APR card",
+    title: "Make an extra debt payment",
+    desc: "Put an additional $25 toward your highest-APR card.",
     difficulty: "medium",
     points: 50,
   },
   {
     id: "cash_only",
     emoji: "💵",
-    title: "Cash Only Day",
-    desc: "Spend one full day using only cash or debit. No credit cards",
+    title: "Use debit for one day",
+    desc: "Use cash or debit for one full day instead of credit.",
     difficulty: "easy",
     points: 30,
   },
   {
     id: "price_check",
     emoji: "🔍",
-    title: "Price Detective",
-    desc: "Compare prices on your 3 most expensive recurring purchases",
+    title: "Compare recurring prices",
+    desc: "Check alternatives for your three largest recurring purchases.",
     difficulty: "easy",
     points: 25,
   },
   {
     id: "no_coffee",
     emoji: "☕",
-    title: "Skip the Shop",
-    desc: "No coffee shop purchases this week. Brew at home",
+    title: "Pause coffee-shop spending",
+    desc: "Make coffee at home this week and keep the difference.",
     difficulty: "medium",
     points: 40,
   },
   {
     id: "ten_pct",
     emoji: "📊",
-    title: "10% Under Budget",
-    desc: "End the week spending at least 10% under your allowance",
+    title: "Create a 10% budget buffer",
+    desc: "Finish the week at least 10% below your spending allowance.",
     difficulty: "hard",
     points: 75,
   },
   {
     id: "round_up",
     emoji: "🔄",
-    title: "Round-Up Saver",
-    desc: "Round up every purchase to the nearest $5 and save the difference",
+    title: "Make a round-up transfer",
+    desc: "Round purchases to the nearest $5 and save the difference.",
     difficulty: "medium",
     points: 50,
   },
   {
     id: "no_amazon",
     emoji: "📦",
-    title: "Amazon Freeze",
-    desc: "No Amazon purchases for 7 days straight",
+    title: "Pause marketplace purchases",
+    desc: "Avoid online marketplace purchases for seven days.",
     difficulty: "hard",
     points: 60,
   },
   {
     id: "meal_prep",
     emoji: "🥘",
-    title: "Meal Prep Master",
-    desc: "Prep 5 meals on Sunday. Save time and money all week",
+    title: "Prepare five meals",
+    desc: "Prepare five meals in advance to reduce weekday spending.",
     difficulty: "hard",
     points: 70,
   },
 ];
 
-function getWeekKey() {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
-  const w1 = new Date(d.getFullYear(), 0, 4);
-  const wn = 1 + Math.round(((d.getTime() - w1.getTime()) / 86400000 - 3 + ((w1.getDay() + 6) % 7)) / 7);
-  return `${d.getFullYear()}-W${String(wn).padStart(2, "0")}`;
+const MAX_STORED_STAT = 999_999;
+const WEEK_KEY_PATTERN = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
+
+function normalizeStoredStat(value: unknown): number {
+  const numeric = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
+  return Math.min(MAX_STORED_STAT, Math.floor(numeric));
+}
+
+export function normalizeChallengeStats(value: unknown): ChallengeStats {
+  const stored = value && typeof value === "object" ? value as Partial<ChallengeStats> : {};
+  return {
+    totalCompleted: normalizeStoredStat(stored.totalCompleted),
+    streak: normalizeStoredStat(stored.streak),
+    totalPoints: normalizeStoredStat(stored.totalPoints),
+    lastWeek: typeof stored.lastWeek === "string" && WEEK_KEY_PATTERN.test(stored.lastWeek) ? stored.lastWeek : "",
+  };
+}
+
+export function getWeekKey(input = new Date()): string {
+  const date = new Date(Date.UTC(input.getFullYear(), input.getMonth(), input.getDate()));
+  const day = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - day);
+  const isoYear = date.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(isoYear, 0, 1));
+  const week = Math.ceil((((date.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${isoYear}-W${String(week).padStart(2, "0")}`;
+}
+
+function normalizeStoredChallenge(value: unknown, weekKey: string): WeeklyChallenge | null {
+  if (!value || typeof value !== "object") return null;
+  const stored = value as Partial<WeeklyChallenge>;
+  if (stored.week !== weekKey || typeof stored.id !== "string") return null;
+  const template = CHALLENGE_TEMPLATES.find((candidate) => candidate.id === stored.id);
+  return template ? { ...template, week: weekKey, completed: Boolean(stored.completed) } : null;
 }
 
 // Deterministic shuffle with seed
@@ -167,21 +196,17 @@ export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesP
 
   useEffect(() => {
     if (demoState) {
-      setChallenge({ ...demoState.challenge });
-      setCompleted(Boolean(demoState.challenge.completed));
-      setStats({ ...demoState.stats });
+      const demoChallenge = normalizeStoredChallenge(demoState.challenge, demoState.challenge.week);
+      setChallenge(demoChallenge);
+      setCompleted(Boolean(demoChallenge?.completed));
+      setStats(normalizeChallengeStats(demoState.stats));
       setLoaded(true);
       return undefined;
     }
     (async () => {
       const weekKey = getWeekKey();
-      const savedChallenge = (await db.get("weekly-challenge")) as WeeklyChallenge | null;
-      const savedStats = ((await db.get("challenge-stats")) as ChallengeStats | null) || {
-        totalCompleted: 0,
-        streak: 0,
-        totalPoints: 0,
-        lastWeek: "",
-      };
+      const savedChallenge = normalizeStoredChallenge(await db.get("weekly-challenge"), weekKey);
+      const savedStats = normalizeChallengeStats(await db.get("challenge-stats"));
 
       if (savedChallenge && savedChallenge.week === weekKey) {
         setChallenge(savedChallenge);
@@ -221,24 +246,22 @@ export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesP
     setChallenge(updatedChallenge);
     setCompleted(true);
     if (demoState) {
-      setStats({
-        ...stats,
+      setStats(normalizeChallengeStats({
         totalCompleted: stats.totalCompleted + 1,
         streak: stats.streak + 1,
-        totalPoints: stats.totalPoints + (challenge.points || 0),
+        totalPoints: stats.totalPoints + challenge.points,
         lastWeek: challenge.week,
-      });
+      }));
       return;
     }
     await db.set("weekly-challenge", updatedChallenge);
 
-    const newStats = {
-      ...stats,
+    const newStats = normalizeChallengeStats({
       totalCompleted: stats.totalCompleted + 1,
       streak: stats.streak + 1,
-      totalPoints: stats.totalPoints + (challenge.points || 0),
+      totalPoints: stats.totalPoints + challenge.points,
       lastWeek: challenge.week,
-    };
+    });
     setStats(newStats);
     await db.set("challenge-stats", newStats);
 
@@ -249,139 +272,81 @@ export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesP
 
   if (!loaded || !challenge) return null;
 
-  const diffColor =
-    challenge.difficulty === "hard"
-      ? T.status.red
-      : challenge.difficulty === "medium"
-        ? T.status.amber
-        : T.status.green;
-
   return (
-    <Card animate delay={450}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <UiGlyph glyph="⚡" size={16} color={T.accent.primary} />
-          <span style={{ fontSize: 13, fontWeight: 700 }}>Weekly Challenge</span>
+    <section data-weekly-focus="true" aria-labelledby="home-weekly-focus-title">
+      <div id="home-weekly-focus-title" style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, marginBottom: 8 }}>
+        Weekly Focus
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div
+          aria-hidden="true"
+          style={{
+            width: 32,
+            height: 32,
+            display: "grid",
+            placeItems: "center",
+            flexShrink: 0,
+            borderRadius: T.radius.sm,
+            background: completed ? T.status.greenDim : T.accent.primaryDim,
+          }}
+        >
+          <UiGlyph glyph={challenge.emoji} size={16} color={completed ? T.status.green : T.accent.primary} />
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {stats.streak > 0 && (
-            <span
-              style={{
-                fontSize: 10,
-                fontWeight: 800,
-                color: "#FF8C00",
-                fontFamily: T.font.mono,
-                display: "flex",
-                alignItems: "center",
-                gap: 3,
-              }}
-            >
-              <UiGlyph glyph="🔥" size={10} color="#FF8C00" /> {stats.streak}
-            </span>
-          )}
-          <span
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, lineHeight: 1.3 }}>
+            {titleCaseHeading(challenge.title)}
+          </div>
+          <p style={{ margin: "3px 0 0", fontSize: 10.5, color: T.text.secondary, lineHeight: 1.38 }}>{challenge.desc}</p>
+          <div style={{ marginTop: 4, fontSize: 9, color: T.text.muted, textTransform: "capitalize" }}>
+            {challenge.difficulty} effort
+            {stats.totalCompleted > 0 ? ` · ${stats.totalCompleted} completed${stats.streak > 0 ? ` · ${stats.streak}-week streak` : ""}` : ""}
+          </div>
+        </div>
+        {!completed ? (
+          <button
+            type="button"
+            aria-label="Mark Weekly Focus Complete"
+            title="Mark complete"
+            onClick={handleComplete}
             style={{
-              fontSize: 9,
-              fontWeight: 700,
-              padding: "2px 6px",
-              borderRadius: 10,
-              background: `${diffColor}15`,
-              color: diffColor,
-              textTransform: "uppercase",
-              fontFamily: T.font.mono,
+              width: 40,
+              minWidth: 40,
+              height: 40,
+              minHeight: 40,
+              padding: 0,
+              borderRadius: 99,
+              border: `1px solid ${T.border.default}`,
+              background: "transparent",
+              color: T.text.secondary,
+              display: "grid",
+              placeItems: "center",
+              cursor: "pointer",
+              boxShadow: "none",
+              flexShrink: 0,
             }}
           >
-            {challenge.difficulty}
+            <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+          </button>
+        ) : (
+          <span
+            aria-label="Weekly Focus Complete"
+            style={{
+              width: 40,
+              minWidth: 40,
+              height: 40,
+              borderRadius: 99,
+              background: T.status.greenDim,
+              color: T.status.green,
+              display: "grid",
+              placeItems: "center",
+              flexShrink: 0,
+            }}
+          >
+            <Check size={16} strokeWidth={2.7} aria-hidden="true" />
           </span>
-        </div>
+        )}
       </div>
-
-      <div
-        style={{
-          padding: "14px 16px",
-          borderRadius: T.radius.md,
-          background: completed ? `${T.status.green}08` : T.bg.elevated,
-          border: `1px solid ${completed ? T.status.green + "30" : T.border.default}`,
-          marginBottom: 10,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <UiGlyph glyph={challenge.emoji} size={28} color={completed ? T.status.green : T.accent.primary} style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1 }}>
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                marginBottom: 3,
-                color: completed ? T.status.green : T.text.primary,
-                textDecoration: completed ? "line-through" : "none",
-              }}
-            >
-              {challenge.title}
-            </div>
-            <p style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, margin: 0 }}>{challenge.desc}</p>
-          </div>
-          <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <div style={{ fontSize: 16, fontWeight: 900, color: T.accent.primary, fontFamily: T.font.mono }}>
-              +{challenge.points}
-            </div>
-            <div style={{ fontSize: 8, color: T.text.muted, fontFamily: T.font.mono }}>PTS</div>
-          </div>
-        </div>
-      </div>
-
-      {!completed ? (
-        <button type="button"
-          onClick={handleComplete}
-          style={{
-            width: "100%",
-            padding: "12px",
-            borderRadius: T.radius.md,
-            border: "none",
-            background: T.accent.primary,
-            color: "#fff",
-            fontSize: 13,
-            fontWeight: 800,
-            cursor: "pointer",
-            boxShadow: `0 4px 16px ${T.accent.primary}40`,
-          }}
-        >
-          Mark Complete
-        </button>
-      ) : (
-        <div style={{ textAlign: "center", padding: "8px 0" }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: T.status.green, display: "inline-flex", alignItems: "center", gap: 6 }}>
-            <UiGlyph glyph="✅" size={12} color={T.status.green} />
-            Completed this week!
-          </span>
-        </div>
-      )}
-
-      {/* Stats footer */}
-      {stats.totalCompleted > 0 && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-around",
-            marginTop: 10,
-            padding: "8px 0",
-            borderTop: `1px solid ${T.border.default}`,
-          }}
-        >
-          {[
-            { label: "Completed", value: stats.totalCompleted },
-            { label: "Streak", value: `${stats.streak}w` },
-            { label: "Points", value: stats.totalPoints },
-          ].map(s => (
-            <div key={s.label} style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: T.accent.primary, fontFamily: T.font.mono }}>
-                {s.value}
-              </div>
-              <div style={{ fontSize: 9, color: T.text.muted }}>{s.label}</div>
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
+    </section>
   );
 }
