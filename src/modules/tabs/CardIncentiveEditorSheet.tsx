@@ -13,6 +13,7 @@ import {
   manualEntryPrimaryActionStyle,
   manualEntrySecondaryActionStyle,
 } from "../portfolio/manualEntry.js";
+import RewardsConfirmationToggle from "./RewardsConfirmationToggle.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import {
   dateLabel,
@@ -176,18 +177,18 @@ export default function CardIncentiveEditorSheet({
                   </div>
                 ) : null}
               </ManualEntrySection>
-              <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: T.text.secondary, fontSize: 11, lineHeight: 1.4 }}>
-                <input
-                  type="checkbox"
-                  checked={form.eligibilityConfirmed}
-                  onChange={(event) => setForm((value) => ({ ...value, eligibilityConfirmed: event.target.checked }))}
-                  aria-label="Confirm new cardmember incentive eligibility"
-                  style={{ marginTop: 2, width: 16, height: 16, flex: "0 0 auto" }}
-                />
+              <RewardsConfirmationToggle
+                checked={form.eligibilityConfirmed}
+                onChange={(eligibilityConfirmed) =>
+                  setForm((value) => ({ ...value, eligibilityConfirmed }))
+                }
+                ariaLabel="Confirm new cardmember incentive eligibility"
+                accent={T.status.purple}
+              >
                 {editor.definition.kind === "task_chain"
                   ? "I confirmed this account is eligible for the issuer’s automatic-payments statement credit."
                   : "I confirmed this account received the issuer’s new-cardmember match offer."}
-              </label>
+              </RewardsConfirmationToggle>
               <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.4 }}>
                 Source: <a href={editor.definition.source} target="_blank" rel="noreferrer" style={{ color: T.accent.primary }}>issuer terms</a>. {editor.definition.notes}
               </div>

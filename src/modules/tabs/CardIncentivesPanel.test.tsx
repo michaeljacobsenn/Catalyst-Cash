@@ -1,7 +1,5 @@
 /* @vitest-environment jsdom */
 
-import React, { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { dbStore, toast } = vi.hoisted(() => ({
@@ -24,86 +22,19 @@ vi.mock("../haptics.js", () => ({
 }));
 
 import { summarizeCardIncentiveValues } from "../cardIncentives.js";
-import CardIncentivesPanel from "./CardIncentivesPanel.js";
-
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-let root: Root | null = null;
-let container: HTMLDivElement | null = null;
-
-async function renderPanel(
-  activeCreditCards: React.ComponentProps<typeof CardIncentivesPanel>["activeCreditCards"] = [
-    {
-      id: "discover",
-      institution: "Discover",
-      name: "Discover it Cash Back",
-      ownedSince: "2026-07-13",
-    },
-    {
-      id: "rise",
-      institution: "Chase",
-      name: "Chase Freedom Rise",
-      ownedSince: "2026-04-13",
-    },
-  ]
-) {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
-  await act(async () => {
-    root?.render(
-      <CardIncentivesPanel
-        activeCreditCards={activeCreditCards}
-        transactions={[{
-          id: "purchase",
-          date: "2026-07-13",
-          amount: 100,
-          category: "shopping",
-          description: "Eligible purchase",
-          linkedCardId: "discover",
-        }]}
-      />
-    );
-    await Promise.resolve();
-  });
-}
-
-async function flush() {
-  await act(async () => {
-    await Promise.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
-function buttonByText(text: string, scope: ParentNode = document) {
-  const button = Array.from(scope.querySelectorAll("button")).find(
-    (candidate) => candidate.textContent?.trim() === text
-  );
-  expect(button).toBeTruthy();
-  return button as HTMLButtonElement;
-}
-
-function byLabel<T extends Element>(label: string) {
-  const element = document.querySelector(`[aria-label="${label}"]`) as T | null;
-  expect(element).toBeTruthy();
-  return element as T;
-}
-
-function click(element: Element) {
-  act(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-}
-
-function change(element: HTMLInputElement, value: string) {
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, value);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+import {
+  buttonByText,
+  byLabel,
+  change,
+  cleanupPanel,
+  click,
+  container,
+  flush,
+  renderPanel,
+} from "./CardIncentivesPanel.test.helpers.js";
 
 afterEach(() => {
-  if (root) act(() => root?.unmount());
-  root = null;
-  container?.remove();
-  container = null;
+  cleanupPanel();
   document.body.innerHTML = "";
   document.body.style.cssText = "";
   document.documentElement.style.cssText = "";
@@ -121,7 +52,7 @@ beforeEach(() => {
 });
 
 describe("CardIncentivesPanel", () => {
-  it("renders the shared empty state when no cards match and nothing is tracked", async () => {
+  it("renders the shared controls when no cards match and nothing is tracked", async () => {
     await renderPanel([]);
     await flush();
 
@@ -132,20 +63,38 @@ describe("CardIncentivesPanel", () => {
     expect(panel).toBeTruthy();
     expect(disclosure?.textContent).toContain("0 tracked");
     expect(buttonByText("Add", container as HTMLDivElement)).toBeTruthy();
-    expect(Array.from((container as HTMLDivElement).querySelectorAll("button")).some(
-      (button) => button.textContent?.trim() === "Browse"
-    )).toBe(false);
+    expect(buttonByText("Browse", container as HTMLDivElement)).toBeTruthy();
     if (disclosure?.getAttribute("aria-expanded") === "false") {
       click(disclosure);
     }
     expect(emptyState?.textContent).toContain(
-      "No incentive programs are being tracked yet. Add a confirmed issuer program to begin."
+      "Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts."
     );
+    expect(emptyState?.textContent).not.toContain("No incentive programs are being tracked yet.");
 
     click(buttonByText("Add", container as HTMLDivElement));
     expect(toast.info).toHaveBeenCalledWith(
       "Add a card to your Vault before adding an incentive."
     );
+  });
+
+  it("keeps Browse visible and explains when a Vault card has no verified match", async () => {
+    await renderPanel([{
+      id: "freedom-unlimited",
+      institution: "Chase",
+      name: "Freedom Unlimited",
+    }]);
+    await flush();
+
+    click(buttonByText("Browse"));
+
+    const browseEmpty = container?.querySelector<HTMLElement>(
+      '[data-card-incentive-browse-empty="true"]'
+    );
+    expect(browseEmpty).toBeTruthy();
+    expect(browseEmpty?.textContent).toContain("No verified Card Incentive matches yet");
+    expect(browseEmpty?.textContent).toContain("Welcome bonuses stay in Track Bonuses");
+    expect(buttonByText("Add")).toBeTruthy();
   });
 
   it("adds and confirms a clearly labeled manual incentive for an unlinked Vault card", async () => {
@@ -174,7 +123,7 @@ describe("CardIncentivesPanel", () => {
     change(byLabel<HTMLInputElement>("Manual incentive estimated value"), "300");
     click(byLabel<HTMLButtonElement>("Manual incentive deadline"));
     click(buttonByText("Today"));
-    click(byLabel<HTMLInputElement>("Confirm manual incentive details"));
+    click(byLabel<HTMLButtonElement>("Confirm manual incentive details"));
     click(buttonByText("Save incentive"));
     await flush();
 
@@ -281,7 +230,7 @@ describe("CardIncentivesPanel", () => {
 
     click(byLabel<HTMLButtonElement>("Issuer match end date"));
     click(buttonByText("Today"));
-    click(byLabel<HTMLInputElement>("Confirm new cardmember incentive eligibility"));
+    click(byLabel<HTMLButtonElement>("Confirm new cardmember incentive eligibility"));
     click(buttonByText("Start tracking"));
     await flush();
 
@@ -334,13 +283,13 @@ describe("CardIncentivesPanel", () => {
 
     click(buttonByText("Archive"));
     await flush();
-    expect(container?.textContent).toContain("No incentive programs are being tracked yet.");
+    expect(container?.textContent).not.toContain("No incentive programs are being tracked yet.");
 
     click(buttonByText("Browse"));
     click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
     click(byLabel<HTMLButtonElement>("Issuer match end date"));
     click(buttonByText("Today"));
-    click(byLabel<HTMLInputElement>("Confirm new cardmember incentive eligibility"));
+    click(byLabel<HTMLButtonElement>("Confirm new cardmember incentive eligibility"));
     click(buttonByText("Start tracking"));
     await flush();
     click(buttonByText("Cancel"));
@@ -366,10 +315,16 @@ describe("CardIncentivesPanel", () => {
     click(buttonByText("Start tracking"));
     expect(toast.warning).toHaveBeenCalledWith("Confirm this account received the issuer incentive.");
 
-    const eligibilityCheckbox = byLabel<HTMLInputElement>("Confirm new cardmember incentive eligibility");
-    expect(eligibilityCheckbox.style.width).toBe("16px");
-    expect(eligibilityCheckbox.style.height).toBe("16px");
+    const eligibilityCheckbox = byLabel<HTMLButtonElement>("Confirm new cardmember incentive eligibility");
+    expect(eligibilityCheckbox.getAttribute("role")).toBe("switch");
+    expect(eligibilityCheckbox.getAttribute("aria-checked")).toBe("false");
+    const eligibilityTrack = eligibilityCheckbox.querySelector<HTMLElement>(
+      '[data-rewards-switch-track="true"]'
+    );
+    expect(eligibilityTrack?.style.width).toBe("34px");
+    expect(eligibilityTrack?.style.height).toBe("20px");
     click(eligibilityCheckbox);
+    expect(eligibilityCheckbox.getAttribute("aria-checked")).toBe("true");
     click(buttonByText("Start tracking"));
     await flush();
 
@@ -410,7 +365,7 @@ describe("CardIncentivesPanel", () => {
 
     click(buttonByText("Archive"));
     await flush();
-    expect(container?.textContent).toContain("No incentive programs are being tracked yet.");
+    expect(container?.textContent).not.toContain("No incentive programs are being tracked yet.");
   });
 
   it("requires 90-day completion and a user-confirmed posting before realizing Freedom Rise value", async () => {

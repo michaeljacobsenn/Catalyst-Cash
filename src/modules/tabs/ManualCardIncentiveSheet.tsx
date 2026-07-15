@@ -16,6 +16,7 @@ import {
   manualEntrySecondaryActionStyle,
 } from "../portfolio/manualEntry.js";
 import SearchableSelect from "../SearchableSelect.js";
+import RewardsConfirmationToggle from "./RewardsConfirmationToggle.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import type {
   ManualCardIncentiveForm,
@@ -242,21 +243,16 @@ export default function ManualCardIncentiveSheet({
             />
           </ManualField>
 
-          <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: T.text.secondary, fontSize: 11, lineHeight: 1.4 }}>
-            <input
-              type="checkbox"
-              checked={form.eligibilityConfirmed}
-              onChange={(event) =>
-                setForm((value) => ({
-                  ...value,
-                  eligibilityConfirmed: event.target.checked,
-                }))
-              }
-              aria-label="Confirm manual incentive details"
-              style={{ marginTop: 2, width: 16, height: 16, flex: "0 0 auto" }}
-            />
+          <RewardsConfirmationToggle
+            checked={form.eligibilityConfirmed}
+            onChange={(eligibilityConfirmed) =>
+              setForm((value) => ({ ...value, eligibilityConfirmed }))
+            }
+            ariaLabel="Confirm manual incentive details"
+            accent={T.status.green}
+          >
             I confirmed this card is eligible and copied the program details from the issuer account.
-          </label>
+          </RewardsConfirmationToggle>
 
           <div style={{ display: "grid", gridTemplateColumns: "minmax(86px, 0.4fr) minmax(0, 1fr)", gap: 8 }}>
             <button type="button" onClick={closeEditor} style={manualEntrySecondaryActionStyle}>

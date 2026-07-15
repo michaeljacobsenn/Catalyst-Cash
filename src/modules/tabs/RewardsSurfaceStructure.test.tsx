@@ -636,7 +636,7 @@ describe("Rewards surface structure", () => {
     expect(bonusesSource).toContain("Track welcome-bonus spending progress and deadlines after opening a card.");
     expect(offersSource).toContain("Track activated card offers, eligible purchases, savings, and expiration dates.");
     expect(incentivesSource).toContain("Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.");
-    expect(incentivesSource).toContain("No incentive programs are being tracked yet. Add a confirmed issuer program to begin.");
+    expect(incentivesSource).not.toContain("No incentive programs are being tracked yet.");
   });
 
   it("metric cell helper encodes flat cell treatment only", async () => {

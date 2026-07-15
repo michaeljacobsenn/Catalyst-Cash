@@ -15,6 +15,7 @@ import { T } from "../constants.js";
 import { Gift } from "../icons";
 import type { RewardOffer } from "../rewardOffers.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
+import CardIncentiveBrowsePanel from "./CardIncentiveBrowsePanel.js";
 import CardIncentiveEditorSheet from "./CardIncentiveEditorSheet.js";
 import CardIncentiveHeaderActions from "./CardIncentiveHeaderActions.js";
 import ManualCardIncentiveSheet from "./ManualCardIncentiveSheet.js";
@@ -27,14 +28,11 @@ import {
 } from "./rewardsResponsiveStyles.js";
 import {
   rewardsCompactActionClusterStyle,
-  rewardsCompactBrowseRowStyle,
-  rewardsCompactBrowseShellStyle,
   rewardsCompactInlineActionStyle,
   rewardsCompactListStyle,
   rewardsCompactMetaStyle,
   rewardsCompactRecordFooterStyle,
   rewardsCompactRecordStyle,
-  rewardsCompactTrackButtonStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
   rewardsSectionHelperTextStyle,
@@ -164,7 +162,6 @@ export default function CardIncentivesPanelView({
             </div>
           </RewardsSectionDisclosureToggle>
           <CardIncentiveHeaderActions
-            hasBrowseableIncentives={browseable.length > 0}
             showBrowse={showBrowse}
             onToggleBrowse={onToggleBrowse}
             openManualAdd={openManualAdd}
@@ -175,11 +172,6 @@ export default function CardIncentivesPanelView({
             <div style={rewardsSectionHelperTextStyle}>
               Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.
             </div>
-            {visibleTracked.length === 0 ? (
-              <div style={rewardsSectionHelperTextStyle}>
-                No incentive programs are being tracked yet. Add a confirmed issuer program to begin.
-              </div>
-            ) : null}
           </div>
         ) : null}
       </div>
@@ -190,53 +182,12 @@ export default function CardIncentivesPanelView({
         hidden={!sectionExpanded}
         style={{ display: sectionExpanded ? "contents" : "none" }}
       >
-        {showBrowse && browseable.length > 0 ? (
-          <div data-card-incentive-browse style={rewardsCompactBrowseShellStyle}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
-                <Gift size={14} /> Available card incentives
-              </div>
-              <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
-                Matched to eligible cards already in your vault.
-              </div>
-            </div>
-            <div style={rewardsCompactListStyle}>
-              {browseable.map((definition) => {
-                const issuerLabel = definition.issuer || definition.matchedCardName || definition.cardName;
-                return (
-                  <div key={`${definition.id}:${definition.matchedCardId}`} data-rewards-list-row="catalog-incentive" style={rewardsCompactBrowseRowStyle}>
-                    <div style={rewardsCatalogRowHeaderStyle}>
-                      <div style={rewardsCatalogRowIdentityStyle}>
-                        <BrandMark
-                          identifier={issuerLabel}
-                          kind="institution"
-                          size="sm"
-                          fallback={issuerLabel}
-                          style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }}
-                        />
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
-                            {definition.title}
-                          </div>
-                          <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
-                            {definition.matchedCardName || definition.cardName} · verified {definition.verifiedAt}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openTrack(definition)}
-                        aria-label={`Track ${definition.title} for ${definition.matchedCardName || definition.cardName}`}
-                        style={rewardsCompactTrackButtonStyle(T.status.purple, false)}
-                      >
-                        Track
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {showBrowse ? (
+          <CardIncentiveBrowsePanel
+            activeCreditCards={activeCreditCards}
+            browseable={browseable}
+            openTrack={openTrack}
+          />
         ) : null}
 
         {visibleTracked.length > 0 ? (

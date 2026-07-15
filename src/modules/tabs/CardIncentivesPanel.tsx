@@ -420,11 +420,6 @@ export default function CardIncentivesPanel({
 
   const toggleBrowse = () => {
     setSectionExpanded(true);
-    if (browseable.length === 0) {
-      haptic.selection();
-      toast.info("Add an eligible card to see available issuer incentives.");
-      return;
-    }
     closeManualEditor();
     setShowBrowse((value) => !value);
     haptic.selection();

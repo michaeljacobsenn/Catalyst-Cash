@@ -7,6 +7,7 @@ import {
     type TouchEvent as ReactTouchEvent,
   } from "react";
   import { T } from "../constants.js";
+  import { PRIMARY_TAB_ORDER } from "../contexts/NavigationContext.js";
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
   import { haptic } from "../haptics.js";
   import { Activity, ArrowLeftRight, Clock, Home, Plus, Settings, Sparkles, Wallet } from "../icons";
@@ -24,6 +25,14 @@ interface BottomNavBarProps {
   setTransactionFeedTab: (tab: AppTab | null) => void;
 }
 
+type PrimaryTab = (typeof PRIMARY_TAB_ORDER)[number];
+type BottomNavItem = {
+  id: PrimaryTab;
+  label: string;
+  icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+  hasQuickMenu?: boolean;
+};
+
 export default function BottomNavBar({
   tab,
   navTo,
@@ -39,14 +48,17 @@ export default function BottomNavBar({
   const navHidden = hidden;
   const navCovered = showGuide || covered;
 
-  const navItems: Array<{ id: AppTab; label: string; icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>; isCenter?: boolean }> = useMemo(
-    () => [
-      { id: "dashboard", label: "Home", icon: Home },
-      { id: "cashflow", label: "Cashflow", icon: ArrowLeftRight },
-      { id: "audit", label: "Audit", icon: Activity, isCenter: true },
-      { id: "portfolio", label: "Portfolio", icon: Wallet },
-      { id: "chat", label: "Ask AI", icon: Sparkles },
-    ],
+  const navItems = useMemo<BottomNavItem[]>(
+    () => {
+      const items: Record<PrimaryTab, BottomNavItem> = {
+        audit: { id: "audit", label: "Audit", icon: Activity, hasQuickMenu: true },
+        cashflow: { id: "cashflow", label: "Cashflow", icon: ArrowLeftRight },
+        dashboard: { id: "dashboard", label: "Home", icon: Home },
+        portfolio: { id: "portfolio", label: "Portfolio", icon: Wallet },
+        chat: { id: "chat", label: "Ask AI", icon: Sparkles },
+      };
+      return PRIMARY_TAB_ORDER.map((id) => items[id]);
+    },
     []
   );
   const activeIndex = Math.max(0, navItems.findIndex((item) => item.id === tab));
@@ -216,7 +228,7 @@ export default function BottomNavBar({
         />
         {navItems.map((n, index) => {
           const Icon = n.icon;
-          const isCenter = n.isCenter;
+          const hasQuickMenu = n.hasQuickMenu;
           const active = tab === n.id;
 
           const handlePressStart = (event: ReactMouseEvent<HTMLButtonElement> | ReactTouchEvent<HTMLButtonElement>) => {
@@ -245,23 +257,23 @@ export default function BottomNavBar({
               role="tab"
               aria-selected={active}
               aria-current={active ? "page" : undefined}
-              onMouseDown={isCenter ? handlePressStart : undefined}
-              onMouseUp={isCenter ? handlePressEnd : undefined}
+              onMouseDown={hasQuickMenu ? handlePressStart : undefined}
+              onMouseUp={hasQuickMenu ? handlePressEnd : undefined}
               onMouseLeave={
-                isCenter
+                hasQuickMenu
                   ? () => {
                       if (longPressTimer.current) clearTimeout(longPressTimer.current);
                     }
                   : undefined
               }
-              onTouchStart={isCenter ? handlePressStart : undefined}
-              onTouchEnd={isCenter ? handlePressEnd : undefined}
+              onTouchStart={hasQuickMenu ? handlePressStart : undefined}
+              onTouchEnd={hasQuickMenu ? handlePressEnd : undefined}
               onPointerEnter={() => preloadNavTarget(n.id)}
               onPointerDown={() => preloadNavTarget(n.id)}
               onFocus={() => preloadNavTarget(n.id)}
               aria-label={n.label}
               onClick={
-                !isCenter
+                !hasQuickMenu
                   ? () => {
                       if (tab === n.id) {
                         if (transactionFeedTab === n.id) {

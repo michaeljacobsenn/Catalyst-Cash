@@ -60,9 +60,10 @@ interface NavigationProviderProps {
 const NavigationContext = createContext<NavigationContextValue | null>(null);
 const OVERLAY_TABS: readonly AppTab[] = ["settings", "results", "history", "input"];
 
-// ── Swipeable tab order ──
-// Mirrors the bottom nav bar order exactly: Dashboard | Cashflow | Audit | Portfolio | Ask AI
-const SWIPE_TAB_ORDER: readonly AppTab[] = ["dashboard", "cashflow", "audit", "portfolio", "chat"];
+// ── Primary tab order ──
+// Audit remains the focused run/history surface; Home occupies the center as the post-audit hub.
+export const PRIMARY_TAB_ORDER = ["audit", "cashflow", "dashboard", "portfolio", "chat"] as const satisfies readonly AppTab[];
+const SWIPE_TAB_ORDER: readonly AppTab[] = PRIMARY_TAB_ORDER;
 
 export function NavigationProvider({ children }: NavigationProviderProps) {
   const [tab, setTab] = useState<AppTab>("dashboard");
