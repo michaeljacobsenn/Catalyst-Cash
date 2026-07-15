@@ -1,7 +1,7 @@
 {
-  "version": "2026-07-14.4",
-  "generatedAt": "2026-07-14T18:36:03.000Z",
-  "reviewedAt": "2026-07-14T18:36:03.000Z",
+  "version": "2026-07-15.1",
+  "generatedAt": "2026-07-15T12:06:46.000Z",
+  "reviewedAt": "2026-07-15T12:06:46.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
@@ -3662,7 +3662,7 @@
       "rewardCurrency": "HILTON_HONORS",
       "spendRequired": 2000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-06-01",
+      "verifiedAt": "2026-07-15",
       "limitedTime": true,
       "endsAt": "2026-07-29",
       "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
@@ -3685,7 +3685,7 @@
       "rewardCurrency": "HILTON_HONORS",
       "spendRequired": 3000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-06-01",
+      "verifiedAt": "2026-07-15",
       "limitedTime": true,
       "endsAt": "2026-07-29",
       "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
@@ -3709,7 +3709,7 @@
       "rewardCurrency": "HILTON_HONORS",
       "spendRequired": 6000,
       "spendWindowDays": 180,
-      "verifiedAt": "2026-06-01",
+      "verifiedAt": "2026-07-15",
       "limitedTime": true,
       "endsAt": "2026-07-29",
       "source": "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
@@ -4171,56 +4171,6 @@
         }
       ],
       "notes": "Public Bank of America page showed 75,000 online bonus points after $5,000 in 90 days. Verify current terms."
-    },
-    {
-      "id": "bonus:bofa-royal-one-45000-2000-90",
-      "issuer": "Bank of America",
-      "cardName": "Royal ONE Visa Signature Credit Card",
-      "title": "Royal One Limited-Time Online Offer",
-      "rewardAmount": 45000,
-      "rewardCurrency": "ROYAL_ONE_POINTS",
-      "spendRequired": 2000,
-      "spendWindowDays": 90,
-      "limitedTime": true,
-      "endsAt": "2026-07-14",
-      "verifiedAt": "2026-07-13",
-      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
-      "cardMatchers": [
-        {
-          "issuer": "Bank of America",
-          "names": [
-            "Royal ONE Visa Signature Credit Card",
-            "Royal ONE Visa Signature",
-            "Royal ONE"
-          ]
-        }
-      ],
-      "notes": "Public Bank of America page showed 45,000 points after $2,000 in purchases in the first 90 days. Royal Caribbean's official offer page showed the limited-time promotion ending July 14, 2026."
-    },
-    {
-      "id": "bonus:bofa-royal-one-plus-70000-3000-90",
-      "issuer": "Bank of America",
-      "cardName": "Royal ONE Plus Visa Signature Credit Card",
-      "title": "Royal One Plus Limited-Time Online Offer",
-      "rewardAmount": 70000,
-      "rewardCurrency": "ROYAL_ONE_POINTS",
-      "spendRequired": 3000,
-      "spendWindowDays": 90,
-      "limitedTime": true,
-      "endsAt": "2026-07-14",
-      "verifiedAt": "2026-07-13",
-      "source": "https://www.bankofamerica.com/credit-cards/products/royal-one-plus-credit-card/",
-      "cardMatchers": [
-        {
-          "issuer": "Bank of America",
-          "names": [
-            "Royal ONE Plus Visa Signature Credit Card",
-            "Royal ONE Plus Visa Signature",
-            "Royal ONE Plus"
-          ]
-        }
-      ],
-      "notes": "Public Bank of America page showed 70,000 points after $3,000 in purchases in the first 90 days. Royal Caribbean's official offer page showed the limited-time promotion ending July 14, 2026."
     },
     {
       "id": "bonus:wells-fargo-active-cash-200-500-90",

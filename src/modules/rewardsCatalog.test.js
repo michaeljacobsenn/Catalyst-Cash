@@ -416,7 +416,7 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.07.14");
+    expect(metadata.version).toBe("2026.07.15");
     expect(metadata.status).toBe("fresh");
   });
 
@@ -428,8 +428,8 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-07-14T20:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.07.14");
-    expect(metadata.reviewedAt).toBe("2026-07-14T18:36:03.000Z");
+    expect(metadata.version).toBe("2026.07.15");
+    expect(metadata.reviewedAt).toBe("2026-07-15T12:06:46.000Z");
     expect(metadata.status).toBe("fresh");
   });
 
