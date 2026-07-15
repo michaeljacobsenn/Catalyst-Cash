@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { CustomSelect as UICustomSelect, Mono as UIMono } from "../../components.js";
 import { T } from "../../constants.js";
 import { CreditCard, Plus, Trash2 } from "../../icons";
@@ -81,6 +81,7 @@ export function DebtBalancesSection({
   onAddCardAccount,
   cardDisplayNames = {},
 }: DebtBalancesSectionProps) {
+  const [editingDebt, setEditingDebt] = useState<{ index: number; cardId: string; draft: MoneyInput } | null>(null);
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const privacyMode = usePrivacyMode();
   const rowActionSize = isTablet ? 36 : 34;
@@ -102,12 +103,26 @@ export function DebtBalancesSection({
   const handleAddCard = (cardId: string) => {
     onAddDebtCard(cardId);
   };
+  const beginDebtEdit = (index: number, cardId: string, value: MoneyInput) => {
+    setEditingDebt({ index, cardId, draft: String(value) });
+  };
+  const changeDebtDraft = (index: number, value: MoneyInput) => {
+    setEditingDebt((current) => current?.index === index ? { ...current, draft: value } : current);
+  };
+  const cancelDebtEdit = (index: number) => {
+    setEditingDebt((current) => current?.index === index ? null : current);
+  };
+  const commitDebtEdit = (index: number, cardId: string) => {
+    const draft = editingDebt?.index === index ? String(editingDebt.draft).trim() : "";
+    setEditingDebt(null);
+    if (!draft) return;
+    onChangeDebtBalance(index, draft);
+    onEnableDebtOverride(cardId);
+  };
   const summaryPillHeight = isTablet ? 34 : 30;
   const summaryPillPadding = isNarrowPhone ? "0 10px" : "0 12px";
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
-  const childRowPadding = isNarrowPhone
-    ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
-    : `${T.spacing.md}px 0 ${T.spacing.md}px 38px`;
+  const childRowPadding = `${T.spacing.md}px`;
   const sectionTitle = isNarrowPhone ? "Credit Cards" : "Credit Card Balances";
   const sectionAccent = T.accent.portfolioDebt || T.status.amber;
   const displayMoney = (value: number) => {
@@ -273,6 +288,36 @@ export function DebtBalancesSection({
             const fullName = debt.name || (debt.cardId ? debt.cardId : `Card ${index + 1}`);
             const displayName = debt.cardId ? cardDisplayNames[debt.cardId] || fullName : fullName;
             const isCardSelected = Boolean(debt.cardId);
+            const isEditingLiveBalance = Boolean(
+              hasLiveBalance && debt.cardId && editingDebt?.index === index && editingDebt.cardId === debt.cardId
+            );
+            const liveEditValue = isEditingLiveBalance ? editingDebt?.draft ?? "" : debt.balance;
+            const beginLiveBalanceEdit = () => {
+              if (!debt.cardId || liveBalance === undefined) return;
+              const committedValue = isOverridden && String(debt.balance).trim() ? debt.balance : liveBalance;
+              beginDebtEdit(index, debt.cardId, committedValue);
+            };
+            const resetLiveBalanceEdit = () => {
+              setEditingDebt((current) => current?.index === index ? null : current);
+              if (isOverridden && debt.cardId && liveBalance !== undefined) {
+                onResetDebtOverride(index, debt.cardId, liveBalance);
+              }
+            };
+            const liveBalanceEditor = debt.cardId && liveBalance !== undefined ? (
+              <InlineOverrideMoneyInput
+                label={`Debt balance ${index + 1}`}
+                value={liveEditValue}
+                onChange={(event) => changeDebtDraft(index, sanitizeDollar(event.target.value))}
+                placeholder={`${fmt(liveBalance)}`}
+                tone="danger"
+                onReset={resetLiveBalanceEdit}
+                accentColor={sectionAccent}
+                autoFocus={isEditingLiveBalance}
+                onEdit={beginLiveBalanceEdit}
+                onCommit={() => commitDebtEdit(index, debt.cardId as string)}
+                onCancel={() => cancelDebtEdit(index)}
+              />
+            ) : null;
 
             return (
               <div
@@ -353,11 +398,12 @@ export function DebtBalancesSection({
                   )}
                 </div>
 
-                {isNarrowPhone && isCardSelected && hasLiveBalance && !isOverridden ? (
+                {isNarrowPhone && isCardSelected && hasLiveBalance && !isOverridden && !isEditingLiveBalance ? (
                   <>
                     <button
                       type="button"
-                      onClick={() => debt.cardId && onEnableDebtOverride(debt.cardId)}
+                      aria-label={`Edit debt balance ${index + 1}`}
+                      onClick={beginLiveBalanceEdit}
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -402,18 +448,9 @@ export function DebtBalancesSection({
                   </>
                 ) : isNarrowPhone && isCardSelected ? (
                   <>
-                    {isOverridden && hasLiveBalance && debt.cardId ? (
+                    {(isOverridden || isEditingLiveBalance) && hasLiveBalance && debt.cardId ? (
                       <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
-                        <InlineOverrideMoneyInput
-                          label={`Debt balance ${index + 1}`}
-                          value={debt.balance}
-                          onChange={(event) => onChangeDebtBalance(index, sanitizeDollar(event.target.value))}
-                          placeholder={`${fmt(liveBalance)}`}
-                          tone="danger"
-                        onReset={() => onResetDebtOverride(index, debt.cardId, liveBalance)}
-                        accentColor={sectionAccent}
-                        autoFocus={debt.balance === ""}
-                      />
+                        {liveBalanceEditor}
                       </div>
                     ) : (
                       <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
@@ -469,10 +506,11 @@ export function DebtBalancesSection({
                             }
                       }
                     >
-                      {hasLiveBalance && !isOverridden ? (
+                      {hasLiveBalance && !isOverridden && !isEditingLiveBalance ? (
                         <button
                           type="button"
-                          onClick={() => debt.cardId && onEnableDebtOverride(debt.cardId)}
+                          aria-label={`Edit debt balance ${index + 1}`}
+                          onClick={beginLiveBalanceEdit}
                           style={{
                             display: "flex",
                             alignItems: "center",
@@ -494,17 +532,8 @@ export function DebtBalancesSection({
                             {displayMoney(liveBalance)}
                           </Mono>
                         </button>
-                      ) : isOverridden && hasLiveBalance && debt.cardId ? (
-                        <InlineOverrideMoneyInput
-                          label={`Debt balance ${index + 1}`}
-                          value={debt.balance}
-                          onChange={(event) => onChangeDebtBalance(index, sanitizeDollar(event.target.value))}
-                          placeholder={`${fmt(liveBalance)}`}
-                          tone="danger"
-                          onReset={() => onResetDebtOverride(index, debt.cardId, liveBalance)}
-                          accentColor={sectionAccent}
-                          autoFocus={debt.balance === ""}
-                        />
+                      ) : (isOverridden || isEditingLiveBalance) && hasLiveBalance && debt.cardId ? (
+                        liveBalanceEditor
                       ) : (
                         <InlineOverrideMoneyInput
                           label={`Debt balance ${index + 1}`}

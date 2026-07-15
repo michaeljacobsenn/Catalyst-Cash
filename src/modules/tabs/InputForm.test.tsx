@@ -182,7 +182,7 @@ describe("InputForm high-stakes money wiring", () => {
     expect(text()).toContain("Primary Checking");
   });
 
-  it("sanitizes checking override input at the field level", async () => {
+  it("sanitizes and commits a checking override only when Enter is pressed", async () => {
     const onOverrideAccount = vi.fn();
     render(
       <CashAccountSection
@@ -192,7 +192,7 @@ describe("InputForm high-stakes money wiring", () => {
         }}
         toneColor="#43F19A"
         title="Checking & Cash"
-        accountOverrides={{ "checking-1": "" }}
+        accountOverrides={{}}
         onOverrideAccount={onOverrideAccount}
         onResetAccount={vi.fn()}
         inputLabel="Checking balance"
@@ -202,6 +202,10 @@ describe("InputForm high-stakes money wiring", () => {
       />
     );
 
+    const editButton = document.body.querySelector<HTMLButtonElement>('button[aria-label="Edit Primary Checking override"]');
+    expect(editButton).toBeTruthy();
+    await act(async () => editButton?.click());
+
     const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Primary Checking override"]');
     expect(input).toBeTruthy();
     if (!input) throw new Error("Primary Checking override input missing");
@@ -210,7 +214,52 @@ describe("InputForm high-stakes money wiring", () => {
       setInputValue(input, "12abc.3.4");
     });
 
+    expect(onOverrideAccount).not.toHaveBeenCalled();
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+
     expect(onOverrideAccount).toHaveBeenCalledWith("checking-1", "123.4");
+  });
+
+  it("cancels a linked cash balance draft on blur without creating an override", async () => {
+    const onOverrideAccount = vi.fn();
+    const onResetAccount = vi.fn();
+    render(
+      <CashAccountSection
+        meta={{
+          total: 2400,
+          accounts: [{ id: "checking-1", displayLabel: "Primary Checking", amount: 2400 }],
+        }}
+        toneColor="#43F19A"
+        title="Checking & Cash"
+        accountOverrides={{}}
+        onOverrideAccount={onOverrideAccount}
+        onResetAccount={onResetAccount}
+        inputLabel="Checking balance"
+        hiddenAccounts={[]}
+        onRemoveAccount={vi.fn()}
+        onRestoreAccount={vi.fn()}
+      />
+    );
+
+    const editButton = document.body.querySelector<HTMLButtonElement>('button[aria-label="Edit Primary Checking override"]');
+    expect(editButton).toBeTruthy();
+    await act(async () => editButton?.click());
+
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Primary Checking override"]');
+    expect(input?.value).toBe("2400");
+    expect(onOverrideAccount).not.toHaveBeenCalled();
+    await act(async () => {
+      input?.focus();
+      input?.blur();
+    });
+
+    expect(document.body.querySelector('input[aria-label="Primary Checking override"]')).toBeNull();
+    expect(text()).toContain("Linked balance");
+    expect(text()).toContain("$2,400.00");
+    expect(onOverrideAccount).not.toHaveBeenCalled();
+    expect(onResetAccount).not.toHaveBeenCalled();
   });
 
   it("displays validation errors and warnings together", () => {
@@ -312,6 +361,46 @@ describe("InputForm high-stakes money wiring", () => {
     expect(text()).toContain("Chase Freedom");
     expect(text()).toContain("Live balance");
     expect(text()).toContain("$1,250.00");
+  });
+
+  it("cancels a linked debt balance draft on blur without enabling an override", async () => {
+    const onEnableDebtOverride = vi.fn();
+    const onChangeDebtBalance = vi.fn();
+    render(
+      <DebtBalancesSection
+        debts={[{ cardId: "card-1", name: "Chase Freedom", balance: 1250 }]}
+        hasAvailableCards
+        addableDebtCards={[]}
+        cardOptions={[{ label: "Chase", options: [{ value: "card-1", label: "Freedom" }] }]}
+        liveDebtBalanceByCardId={new Map([["card-1", 1250]])}
+        debtOverrides={{}}
+        totalBalance={1250}
+        onAddDebtCard={vi.fn()}
+        onRemoveDebtRow={vi.fn()}
+        onSelectDebtCard={vi.fn()}
+        onEnableDebtOverride={onEnableDebtOverride}
+        onResetDebtOverride={vi.fn()}
+        onChangeDebtBalance={onChangeDebtBalance}
+      />
+    );
+
+    const editButton = document.body.querySelector<HTMLButtonElement>('button[aria-label="Edit debt balance 1"]');
+    expect(editButton).toBeTruthy();
+    await act(async () => editButton?.click());
+
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Debt balance 1"]');
+    expect(input?.value).toBe("1250");
+    expect(onEnableDebtOverride).not.toHaveBeenCalled();
+    await act(async () => {
+      input?.focus();
+      input?.blur();
+    });
+
+    expect(document.body.querySelector('input[aria-label="Debt balance 1"]')).toBeNull();
+    expect(text()).toContain("Live balance");
+    expect(text()).toContain("$1,250.00");
+    expect(onEnableDebtOverride).not.toHaveBeenCalled();
+    expect(onChangeDebtBalance).not.toHaveBeenCalled();
   });
 
   it("masks live debt summary and balance displays in privacy mode", () => {

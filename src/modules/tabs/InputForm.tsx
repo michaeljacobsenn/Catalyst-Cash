@@ -180,7 +180,7 @@ function AuditContextItemsSection({
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   if (items.length === 0 && hiddenItems.length === 0 && !onAdd) return null;
   const isEmpty = items.length === 0 && hiddenItems.length === 0;
-  const childRowPadding = isNarrowPhone ? "12px 0 12px 36px" : "12px 0 12px 46px";
+  const childRowPadding = `12px ${T.spacing.md}px`;
   const stackHeaderActions = isNarrowPhone || isTablet;
   const rowStyle: CSSProperties = {
     ...sectionListRowStyle(),

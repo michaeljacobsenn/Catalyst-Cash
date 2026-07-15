@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Mono as UIMono } from "../../components.js";
 import { T } from "../../constants.js";
 import { Landmark, Plus, Trash2, Vault } from "../../icons";
@@ -55,6 +55,7 @@ export function CashAccountSection({
   onRestoreAccount,
   onAddAccount,
 }: CashAccountSectionProps) {
+  const [editingAccount, setEditingAccount] = useState<{ id: string; draft: MoneyInput } | null>(null);
   const { isNarrowPhone, isTablet } = useResponsiveLayout();
   const privacyMode = usePrivacyMode();
   const hasAccounts = meta.accounts.length > 0;
@@ -75,9 +76,7 @@ export function CashAccountSection({
   const summaryPillHeight = isTablet ? 34 : 30;
   const summaryPillPadding = isNarrowPhone ? "0 10px" : "0 12px";
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
-  const childRowPadding = isNarrowPhone
-    ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
-    : `${T.spacing.md}px 0 ${T.spacing.md}px 46px`;
+  const childRowPadding = `${T.spacing.md}px`;
   const isCheckingSection = title.toLowerCase().includes("checking");
   const HeaderIcon = isCheckingSection ? Landmark : Vault;
   const displayTitle = isNarrowPhone ? (isCheckingSection ? "Checking" : "Savings") : title;
@@ -140,6 +139,20 @@ export function CashAccountSection({
     boxShadow: "none",
     whiteSpace: "nowrap",
     flexShrink: 0,
+  };
+  const beginAccountEdit = (id: string, value: MoneyInput) => {
+    setEditingAccount({ id, draft: String(value) });
+  };
+  const changeAccountDraft = (id: string, value: MoneyInput) => {
+    setEditingAccount((current) => current?.id === id ? { ...current, draft: value } : current);
+  };
+  const cancelAccountEdit = (id: string) => {
+    setEditingAccount((current) => current?.id === id ? null : current);
+  };
+  const commitAccountEdit = (id: string) => {
+    const draft = editingAccount?.id === id ? String(editingAccount.draft).trim() : "";
+    setEditingAccount(null);
+    if (draft) onOverrideAccount(id, draft);
   };
 
   return (
@@ -246,6 +259,30 @@ export function CashAccountSection({
           {meta.accounts.map((account, index) => {
             const overrideValue = accountOverrides[account.id];
             const isOverridden = overrideValue !== undefined;
+            const isEditing = editingAccount?.id === account.id;
+            const committedValue = isOverridden && String(overrideValue ?? "").trim()
+              ? overrideValue
+              : account.amount;
+            const inputValue = isEditing ? editingAccount.draft : (overrideValue ?? "");
+            const resetAccountEdit = () => {
+              setEditingAccount((current) => current?.id === account.id ? null : current);
+              if (isOverridden) onResetAccount(account.id);
+            };
+            const accountOverrideInput = (
+              <InlineOverrideMoneyInput
+                label={`${account.displayLabel} override`}
+                value={inputValue}
+                onChange={(event) => changeAccountDraft(account.id, sanitizeDollar(event.target.value))}
+                placeholder={fmt(account.amount)}
+                onReset={resetAccountEdit}
+                resetVisible={isOverridden || isEditing}
+                accentColor={toneColor}
+                autoFocus={isEditing}
+                onEdit={() => beginAccountEdit(account.id, committedValue)}
+                onCommit={() => commitAccountEdit(account.id)}
+                onCancel={() => cancelAccountEdit(account.id)}
+              />
+            );
 
             return (
               <div
@@ -299,11 +336,12 @@ export function CashAccountSection({
                   </div>
                 </div>
 
-                {isNarrowPhone && !isOverridden ? (
+                {isNarrowPhone && !isOverridden && !isEditing ? (
                   <>
                     <button
                       type="button"
-                      onClick={() => onOverrideAccount(account.id, "" as MoneyInput)}
+                      aria-label={`Edit ${account.displayLabel} override`}
+                      onClick={() => beginAccountEdit(account.id, committedValue)}
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -347,15 +385,7 @@ export function CashAccountSection({
                 ) : isNarrowPhone ? (
                   <>
                     <div style={{ minWidth: 0, width: "100%", maxWidth: 168, justifySelf: "end" }}>
-                      <InlineOverrideMoneyInput
-                        label={`${account.displayLabel} override`}
-                        value={overrideValue ?? ("" as MoneyInput)}
-                        onChange={(event) => onOverrideAccount(account.id, sanitizeDollar(event.target.value))}
-                        placeholder={fmt(account.amount)}
-                        onReset={() => onResetAccount(account.id)}
-                        accentColor={toneColor}
-                        autoFocus={overrideValue === ""}
-                      />
+                      {accountOverrideInput}
                     </div>
                     <button type="button"
                       aria-label={`Remove ${account.displayLabel} from this audit`}
@@ -380,25 +410,18 @@ export function CashAccountSection({
                   </>
                 ) : (
                   <>
-                    {isOverridden ? (
+                    {isOverridden || isEditing ? (
                       <div
                         style={{
                           minWidth: 0,
                         }}
                       >
-                        <InlineOverrideMoneyInput
-                          label={`${account.displayLabel} override`}
-                          value={overrideValue ?? ("" as MoneyInput)}
-                          onChange={(event) => onOverrideAccount(account.id, sanitizeDollar(event.target.value))}
-                          placeholder={fmt(account.amount)}
-                          onReset={() => onResetAccount(account.id)}
-                          accentColor={toneColor}
-                          autoFocus={overrideValue === ""}
-                        />
+                        {accountOverrideInput}
                       </div>
                     ) : (
                       <button type="button"
-                        onClick={() => onOverrideAccount(account.id, "" as MoneyInput)}
+                        aria-label={`Edit ${account.displayLabel} override`}
+                        onClick={() => beginAccountEdit(account.id, committedValue)}
                         style={{
                           display: "flex",
                           alignItems: "center",

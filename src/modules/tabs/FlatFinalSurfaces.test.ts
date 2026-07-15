@@ -33,7 +33,7 @@ describe("final elevated surfaces use shared section frames", () => {
     expect(configSectionSource).not.toContain("vaultSectionFrameStyle");
   });
 
-  it("Vault snapshot and credit utilization containers are flat, with data-viz gradients preserved", () => {
+  it("Vault snapshot and credit utilization containers stay flat and compact", () => {
     const portfolioSource = readSource("modules/tabs/CardPortfolioTab.tsx");
     const creditUtilizationSource = readSource("modules/portfolio/CreditUtilizationWidget.tsx");
     const vaultFrameSource = readSource("modules/portfolio/vaultHeaderStyles.ts");
@@ -41,8 +41,8 @@ describe("final elevated surfaces use shared section frames", () => {
     expect(portfolioSource).toContain("sectionOpenStyle(SECTION_TONES.primary");
     expect(portfolioSource).not.toContain("boxShadow: T.shadow.card");
     expect(creditUtilizationSource).toContain("sectionOpenStyle(SECTION_TONES.primary");
-    expect(creditUtilizationSource).not.toContain("linear-gradient(180deg");
-    expect(creditUtilizationSource).toContain("linear-gradient(90deg, ${utilColor}, ${T.accent.primary})");
+    expect(creditUtilizationSource).not.toContain("linear-gradient(");
+    expect(creditUtilizationSource).toContain('role="meter"');
     expect(vaultFrameSource).toContain("sectionOpenStyle(tone");
     expect(vaultFrameSource).toContain("return \"transparent\"");
     expect(vaultFrameSource).not.toContain("background: T.bg.card");

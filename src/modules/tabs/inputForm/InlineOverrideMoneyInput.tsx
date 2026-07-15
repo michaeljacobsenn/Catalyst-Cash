@@ -15,6 +15,8 @@ interface InlineOverrideMoneyInputProps {
   accentColor?: string;
   autoFocus?: boolean;
   onCommit?: () => void;
+  onCancel?: () => void;
+  onEdit?: () => void;
 }
 
 export function InlineOverrideMoneyInput({
@@ -28,6 +30,8 @@ export function InlineOverrideMoneyInput({
   accentColor,
   autoFocus = false,
   onCommit,
+  onCancel,
+  onEdit,
 }: InlineOverrideMoneyInputProps) {
   const [editing, setEditing] = useState(autoFocus);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -56,6 +60,16 @@ export function InlineOverrideMoneyInput({
     onCommit?.();
   };
 
+  const cancel = () => {
+    setEditing(false);
+    onCancel?.();
+  };
+
+  const reset = () => {
+    setEditing(false);
+    onReset?.();
+  };
+
   if (!editing) {
     return (
       <div
@@ -71,7 +85,7 @@ export function InlineOverrideMoneyInput({
         {canReset ? (
           <button
             type="button"
-            onClick={onReset}
+            onClick={reset}
             aria-label={`Reset ${label} to live value`}
             style={{
               width: 24,
@@ -94,7 +108,13 @@ export function InlineOverrideMoneyInput({
         ) : null}
         <button
           type="button"
-          onClick={() => setEditing(true)}
+          onClick={() => {
+            if (onEdit) {
+              onEdit();
+              return;
+            }
+            setEditing(true);
+          }}
           aria-label={`Edit ${label}`}
           style={{
             minWidth: 0,
@@ -141,7 +161,7 @@ export function InlineOverrideMoneyInput({
         <button
           type="button"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={onReset}
+          onClick={reset}
           aria-label={`Reset ${label} to live value`}
           style={{
             width: 24,
@@ -185,14 +205,21 @@ export function InlineOverrideMoneyInput({
           type="text"
           inputMode="decimal"
           enterKeyHint="done"
-          autoFocus={autoFocus}
           value={value}
           placeholder={placeholder}
           onChange={onChange}
-          onBlur={commit}
+          onBlur={onCancel ? cancel : commit}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
-              event.currentTarget.blur();
+              event.preventDefault();
+              if (onCancel) {
+                commit();
+              } else {
+                event.currentTarget.blur();
+              }
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              cancel();
             }
           }}
           aria-label={label}

@@ -55,7 +55,7 @@ export function PendingChargesSection({
       ? "minmax(0, 1fr) minmax(120px, 156px) 28px"
       : "minmax(0, 1fr) minmax(108px, 136px) 28px";
   const hasPendingCharges = pendingCharges.length > 0;
-  const childRowPadding = isNarrowPhone ? "12px 0 12px 36px" : "12px 0 12px 46px";
+  const childRowPadding = `12px ${T.spacing.md}px`;
   const actionClusterStyle = {
     display: "inline-flex",
     alignItems: "center",

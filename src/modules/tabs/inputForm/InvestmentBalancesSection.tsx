@@ -67,9 +67,7 @@ export function InvestmentBalancesSection({
     onRestoreSource(source);
   };
   const summaryMonoSize = isNarrowPhone ? 11.5 : 12.5;
-  const childRowPadding = isNarrowPhone
-    ? `${T.spacing.md}px 0 ${T.spacing.md}px 36px`
-    : `${T.spacing.md}px 0 ${T.spacing.md}px 38px`;
+  const childRowPadding = `${T.spacing.md}px`;
   const sectionTitle = isNarrowPhone ? "Investments" : "Investment Balances";
   const sectionAccent = T.accent.portfolioAsset || T.status.green;
   const actionClusterStyle: CSSProperties = {

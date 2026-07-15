@@ -117,6 +117,7 @@ function expectInlineNarrowDeleteRow(label: string, childCount: number) {
   expect(row.style.display).toBe("grid");
   expect(row.style.alignItems).toBe("center");
   expect(row.style.gridTemplateColumns).toContain("34px");
+  expect(row.style.paddingLeft).toBe("12px");
   expect(row.children).toHaveLength(childCount);
   expect(button.style.height).toBe("34px");
   expect(button.style.alignSelf || "center").toBe("center");
