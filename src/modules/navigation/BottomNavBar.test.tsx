@@ -49,6 +49,7 @@ describe("BottomNavBar", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.useRealTimers();
   });
 
   it("activates the Audit tab from a keyboard-generated click", () => {
@@ -77,5 +78,22 @@ describe("BottomNavBar", () => {
     expect(navTo).toHaveBeenCalledTimes(1);
     expect(navTo).toHaveBeenCalledWith("audit");
     expect(tabPrimaryAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a sustained Audit press as normal tab activation", () => {
+    vi.useFakeTimers();
+    const auditTab = container.querySelector<HTMLButtonElement>('button[aria-label="Audit"]');
+    expect(auditTab).toBeTruthy();
+
+    act(() => {
+      auditTab?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+      vi.advanceTimersByTime(400);
+      auditTab?.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+      auditTab?.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, detail: 1 }));
+    });
+
+    expect(navTo).toHaveBeenCalledTimes(1);
+    expect(navTo).toHaveBeenCalledWith("audit");
+    expect(container.textContent).not.toContain("Audit History");
   });
 });
