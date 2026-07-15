@@ -229,6 +229,21 @@ describe("HistoryTab tier visibility limits", () => {
     expect(mocks.trackHistoryGateHit).not.toHaveBeenCalled();
   });
 
+  it("shows the complete cumulative demo journey to Free users", () => {
+    mocks.history = fakeAudits(28).map((audit, index) => ({
+      ...audit,
+      isDemoHistory: true,
+      demoScenarioId: index % 7 === 0 ? `phase-${index / 7 + 1}` : `timeline-week-${index + 1}`,
+    }));
+    mocks.current = { ...mocks.history[27], isTest: true };
+    renderHistoryTab(false);
+
+    expect(buttonsNamed("Delete")).toHaveLength(28);
+    expect(container?.textContent).toContain("28 stored");
+    expect(container?.textContent).not.toContain("Unlock full history with Pro");
+    expect(container?.textContent).toContain("DEMO");
+  });
+
   it("opens the Pro paywall from the Free full-history entry", async () => {
     mocks.history = fakeAudits(15);
     renderHistoryTab(false);

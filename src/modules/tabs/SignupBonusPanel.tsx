@@ -79,6 +79,7 @@ interface SignupBonusPanelProps {
   customValuations?: CustomValuations;
   isNarrowPhone: boolean;
   proEnabled?: boolean;
+  referenceDate?: Date;
   onChange: (bonuses: SignupBonus[]) => void;
   onUpgrade?: () => void;
 }
@@ -241,7 +242,7 @@ function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | nu
   return getShortCardLabel(cards, card) || card.name || fallback;
 }
 
-export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, proEnabled = false, onChange, onUpgrade }: SignupBonusPanelProps) {
+export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, proEnabled = false, referenceDate = new Date(), onChange, onUpgrade }: SignupBonusPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
@@ -264,8 +265,9 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       transactions: progressTransactions as never[],
       ...(customValuations ? { customValuations } : {}),
       progressCache: progressCacheForCalculation,
+      referenceDate,
     }),
-    [activeCreditCards, bonuses, customValuations, progressCacheForCalculation, progressTransactions]
+    [activeCreditCards, bonuses, customValuations, progressCacheForCalculation, progressTransactions, referenceDate]
   );
   const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
   const activeProgressList = progressList.filter((item) => item.status !== "completed" && item.status !== "expired");

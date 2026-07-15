@@ -102,6 +102,7 @@ let auditSavingsSignals = {
       merchant: "NETFLIX.COM",
       confidence: "high",
       lookbackDays: 120,
+      lastActivityDate: "2026-01-11",
       detectedAt: "2026-05-11",
     },
   ],
@@ -233,6 +234,7 @@ beforeEach(() => {
         merchant: "NETFLIX.COM",
         confidence: "high",
         lookbackDays: 120,
+        lastActivityDate: "2026-01-11",
         detectedAt: "2026-05-11",
       },
     ],
@@ -310,6 +312,7 @@ beforeEach(() => {
   navigationMock.navTo.mockClear();
   window.confirm = vi.fn(() => true);
   window.open = vi.fn();
+  HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 
 async function renderRenewals({ waitForRewards = false, proEnabled = true } = {}) {
@@ -633,6 +636,56 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("Spotify converted");
     expect(container?.textContent).toContain("Netflix may be unused");
     expect(container?.textContent).toContain("Price up 26.7%");
+    expect(container?.querySelector("[data-signal-layout='compact-grid']")).toBeTruthy();
+  });
+
+  it("opens, focuses, and scrolls to the first matching price-hike row", async () => {
+    await renderRenewals();
+
+    const reviewPriceHikes = container?.querySelector("[data-review-price-hikes='true']");
+    act(() => {
+      reviewPriceHikes?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const netflixRow = Array.from(container?.querySelectorAll<HTMLElement>("[data-renewal-review-key]") || [])
+      .find((row) => row.textContent?.includes("Netflix"));
+    expect(netflixRow?.textContent).toContain("Lifetime paid");
+
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 30));
+    });
+    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement).toBe(netflixRow);
+  });
+
+  it("dismisses an inline audit signal and its matching top card", async () => {
+    await renderRenewals();
+
+    const inlineDismiss = Array.from(container?.querySelectorAll<HTMLButtonElement>("button[aria-label='Dismiss signal']") || [])
+      .find((button) => button.closest("[data-renewal-row-shell='true']")?.textContent?.includes("Netflix"));
+    act(() => {
+      inlineDismiss?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(container?.textContent).not.toContain("Price up 26.7%");
+    expect(container?.textContent).not.toContain("Netflix price increased");
+    expect(container?.textContent).toContain("Netflix may be unused");
+  });
+
+  it("keeps subscription savings collapsed beneath Active Renewals until opened", async () => {
+    await renderRenewals();
+
+    const savings = container?.querySelector("[data-subscription-savings='true']") as HTMLElement | null;
+    const toggle = savings?.querySelector("button[aria-expanded='false']");
+    expect(savings).toBeTruthy();
+    expect((container?.textContent || "").indexOf("Active Renewals")).toBeLessThan((container?.textContent || "").indexOf("Subscription savings"));
+    expect(savings?.textContent).not.toContain("Netflix");
+
+    act(() => {
+      toggle?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(savings?.querySelector("button[aria-expanded='true']")).toBeTruthy();
+    expect(savings?.textContent).toContain("Netflix");
   });
 
   it("orders top signals by severity before recency and missed rewards", async () => {

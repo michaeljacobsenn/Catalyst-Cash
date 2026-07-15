@@ -20,6 +20,7 @@ export interface CardIncentivesPanelProps {
   transactions: unknown[];
   customValuations?: CustomValuations | undefined;
   activeOffers?: RewardOffer[];
+  demoIncentives?: TrackedCardIncentive[] | null;
 }
 
 export type BrowseableIncentive =

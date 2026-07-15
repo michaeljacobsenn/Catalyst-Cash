@@ -385,6 +385,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const [signupBonusProgressCache, setSignupBonusProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
   const [rewardTransactions, setRewardTransactions] = useState<unknown[]>([]);
   const demoRewardArtifacts = useMemo(() => buildDemoRewardArtifactsForConfig(financialConfig), [financialConfig]);
+  const rewardReferenceDate = useMemo(
+    () => demoRewardArtifacts && current?.date ? new Date(`${current.date}T12:00:00`) : new Date(),
+    [current?.date, demoRewardArtifacts]
+  );
   const rewardOfferGateTelemetry = useMemo(() => {
     const realAuditCount = (Array.isArray(history) ? history : []).filter(
       (audit) => !audit?.isTest && !audit?.isDemoHistory && !audit?.demoScenarioId
@@ -629,6 +633,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         transactions: rewardTransactions as never[],
         customValuations,
         progressCache: signupBonusProgressCache,
+        referenceDate: rewardReferenceDate,
       });
       if (!cancelled) setSignupBonusProgress(progress);
     })().catch(() => {
@@ -637,7 +642,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     return () => {
       cancelled = true;
     };
-  }, [activeCreditCards, customValuations, proEnabled, rewardTransactions, signupBonuses, signupBonusProgressCache]);
+  }, [activeCreditCards, customValuations, proEnabled, rewardReferenceDate, rewardTransactions, signupBonuses, signupBonusProgressCache]);
   const activeSignupBonusByCard = useMemo(() => {
     const map = new Map<string, SignupBonusProgress>();
     signupBonusProgress.forEach((progress) => {
@@ -649,8 +654,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     return map;
   }, [signupBonusProgress]);
   const trackedActiveOffers = useMemo(
-    () => hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[]),
-    [activeOffers, rewardTransactions]
+    () => hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[], rewardReferenceDate),
+    [activeOffers, rewardReferenceDate, rewardTransactions]
   );
 
   useEffect(() => {
@@ -1796,6 +1801,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               transactions={rewardTransactions}
               customValuations={customValuations}
               proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
+              referenceDate={rewardReferenceDate}
               onChange={persistSignupBonuses}
               onUpgrade={() => setShowPaywall(true)}
             />
@@ -1810,6 +1816,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               activeOffers={activeOffers}
               transactions={rewardTransactions}
               proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
+              referenceDate={rewardReferenceDate}
               stage2Gate={rewardOfferStage2}
               gateTelemetryContext={rewardOfferGateTelemetry}
               onChange={persistActiveOffers}
@@ -1825,6 +1832,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               transactions={rewardTransactions}
               customValuations={customValuations}
               activeOffers={activeOffers}
+              demoIncentives={demoRewardArtifacts?.cardIncentives || null}
             />
           </Suspense>
         )}

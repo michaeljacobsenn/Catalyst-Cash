@@ -73,6 +73,7 @@ interface AuditSavingsAuditLike {
 }
 
 export interface RowSignal {
+  id: string;
   kind: "priceHike" | "zombie" | "trialConversion" | "skipped";
   severity: SignalSeverity;
   title: string;

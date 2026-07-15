@@ -522,7 +522,7 @@ describe("subscription savings foundation", () => {
     });
   });
 
-  it("surfaces price hikes, zombie candidates, and trial conversions separately from subscription items", () => {
+  it("surfaces price hikes and trial conversions without inventing an inactivity claim", () => {
     const section = runSubscriptionSavingsEngineV1(
       {
         referenceDate: "2026-05-16",
@@ -552,10 +552,7 @@ describe("subscription savings foundation", () => {
       paidAmount: 9.99,
       confidence: "high",
     });
-    expect(section.signals.zombieCandidates.length).toBeGreaterThan(0);
-    expect(section.signals.zombieCandidates[0]).toMatchObject({
-      lastActivityDate: null,
-    });
+    expect(section.signals.zombieCandidates).toEqual([]);
   });
 
   it("surfaces known service bundle opportunities as advisory signals", () => {
@@ -563,9 +560,9 @@ describe("subscription savings foundation", () => {
       {
         referenceDate: "2026-05-16",
         renewals: [
-          { id: "icloud", name: "iCloud+", amount: 12.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
-          { id: "music", name: "Apple Music", amount: 16.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+          { id: "music", name: "Apple Music", amount: 10.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
           { id: "tv", name: "Apple TV+", amount: 12.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+          { id: "arcade", name: "Apple Arcade", amount: 6.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
         ],
       },
       { enabled: true, referenceDate: "2026-05-16" }
@@ -573,9 +570,11 @@ describe("subscription savings foundation", () => {
 
     expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
     expect(section.signals.bundleOpportunities[0]).toMatchObject({
-      bundleName: "Apple One",
+      bundleName: "Apple One Individual",
       serviceCount: 3,
-      bundleMonthlyAmount: 37.95,
+      currentMonthlyAmount: 30.97,
+      bundleMonthlyAmount: 19.95,
+      savingsMonthlyAmount: 11.02,
       confidence: "high",
     });
   });
@@ -654,38 +653,37 @@ describe("subscription savings foundation", () => {
     expect(explicitActivity.signals.zombieCandidates).toEqual([]);
   });
 
-  it("assigns zombie confidence from available activity signal strength", () => {
-    const low = runSubscriptionSavingsEngineV1(
+  it("requires old, provider-specific activity evidence before surfacing inactivity", () => {
+    const noActivityEvidence = runSubscriptionSavingsEngineV1(
       {
         referenceDate: "2026-06-15",
-        renewals: [{ name: "LowBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+        renewals: [{ name: "QuietBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
       },
       { enabled: true, referenceDate: "2026-06-15" }
     );
-    expect(low.signals.zombieCandidates[0]).toMatchObject({ providerName: "LowBox", confidence: "low" });
+    expect(noActivityEvidence.signals.zombieCandidates).toEqual([]);
 
-    const medium = runSubscriptionSavingsEngineV1(
+    const unrelatedActivity = runSubscriptionSavingsEngineV1(
       {
         referenceDate: "2026-06-15",
-        transactions: [
-          { transaction_id: "med-1", date: "2026-03-01", amount: 12, name: "MediumBox", category: "streaming" },
-          { transaction_id: "med-2", date: "2026-04-01", amount: 12, name: "MediumBox", category: "streaming" },
-          { transaction_id: "med-3", date: "2026-05-01", amount: 12, name: "MediumBox", category: "streaming" },
-        ],
+        renewals: [{ name: "QuietBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+        activitySignals: [{ id: "other-login", date: "2026-01-01", merchantName: "OtherBox", type: "login" }],
       },
       { enabled: true, referenceDate: "2026-06-15" }
     );
-    expect(medium.signals.zombieCandidates[0]).toMatchObject({ providerName: "MediumBox", confidence: "medium" });
+    expect(unrelatedActivity.signals.zombieCandidates).toEqual([]);
 
-    const high = runSubscriptionSavingsEngineV1(
+    const verifiedOldActivity = runSubscriptionSavingsEngineV1(
       {
         referenceDate: "2026-06-15",
-        renewals: [{ name: "HighBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
-        activitySignals: [{ id: "other-login", date: "2026-06-01", merchantName: "OtherBox", type: "login" }],
+        renewals: [{ name: "QuietBox", amount: 12, interval: 1, intervalUnit: "months", nextDue: "2026-06-20", category: "subscription" }],
+        activitySignals: [{ id: "quiet-login", date: "2026-01-01", merchantName: "QuietBox", type: "login" }],
       },
       { enabled: true, referenceDate: "2026-06-15" }
     );
-    expect(high.signals.zombieCandidates[0]).toMatchObject({ providerName: "HighBox", confidence: "high" });
+    expect(verifiedOldActivity.signals.zombieCandidates).toEqual([
+      expect.objectContaining({ providerName: "QuietBox", confidence: "high", lastActivityDate: "2026-01-01" }),
+    ]);
   });
 
   it("builds aggregate-only shadow telemetry from generated recommendations", () => {

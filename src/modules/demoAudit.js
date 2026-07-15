@@ -1,7 +1,7 @@
 import { applyAuditHistoryRetention } from "./auditPersistence.js";
 import { attachMissedRewardsToParsedAudit } from "./auditMissedRewards.js";
 import { buildDemoPlanBaseline } from "./demoPlanBaseline.js";
-import { buildDemoScenario, getDefaultDemoScenarioId } from "./demoScenario.js";
+import { buildDemoScenario, DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId } from "./demoScenario.js";
 import { generateStrategy } from "./engine.js";
 import { getGradeLetter } from "./mathHelpers.js";
 import { parseAudit, validateParsedAuditConsistency } from "./utils.js";
@@ -153,6 +153,7 @@ function buildCurrentDemoAuditJson({
   const nextPayday = computedStrategy?.nextPayday || todayStr;
   const debtTotal = computedStrategy?.auditSignals?.debt?.total ?? 0;
   const hasDebt = debtTotal > 0;
+  const revolvingDebtTotal = cards.reduce((sum, card) => sum + (Number(card?.balance) || 0), 0);
   const weeklyAllowance = Number(scenario?.financialConfig?.weeklySpendAllowance) || 0;
   const rothTarget = Math.max(0, Math.min(Number(scenario?.nextRothContribution) || 0, operationalSurplus));
   const brokerageSweep = Math.max(0, operationalSurplus - rothTarget);
@@ -162,7 +163,7 @@ function buildCurrentDemoAuditJson({
       .sort((a, b) => (Number(b?.apr) || 0) - (Number(a?.apr) || 0))[0] || null
     : null;
   const totalLimit = cards.reduce((sum, card) => sum + (Number(card?.limit) || 0), 0);
-  const utilizationPct = totalLimit > 0 ? Math.round((debtTotal / totalLimit) * 100) : 0;
+  const utilizationPct = totalLimit > 0 ? Math.round((revolvingDebtTotal / totalLimit) * 100) : 0;
   const hasRothStep = !hasDebt && rothTarget > 0;
   const auditStatus = hasDebt ? (nativeScore >= 75 ? "YELLOW" : "RED") : "GREEN";
   const primaryActionAmount = hasDebt ? operationalSurplus : hasRothStep ? rothTarget : brokerageSweep;
@@ -258,7 +259,7 @@ function buildCurrentDemoAuditJson({
           : `${getScenarioHouseholdLabel(scenario)} has the floor covered. Keep reserves above target and send true surplus to investing.`,
       narrative:
         hasDebt
-          ? `${getScenarioHouseholdLabel(scenario)} has ${currency(debtTotal)} of revolving debt, a protected floor of ${currency(operatingFloor)}, and ${currency(emergencyCurrent)} in reserve cash. Send the ${currency(operationalSurplus)} sitting above the floor to the highest APR balance without creating new cash stress.`
+          ? `${getScenarioHouseholdLabel(scenario)} has ${currency(debtTotal)} of total debt, including ${currency(revolvingDebtTotal)} on cards, a protected floor of ${currency(operatingFloor)}, and ${currency(emergencyCurrent)} in reserve cash. Send the ${currency(operationalSurplus)} sitting above the floor to the highest APR balance without creating new cash stress.`
           : `${getScenarioHouseholdLabel(scenario)} has a protected floor of ${currency(operatingFloor)}, an emergency reserve of ${currency(emergencyCurrent)}, and no revolving debt. Send the ${currency(operationalSurplus)} sitting above the floor to long-term investing.`,
     },
     alertsCard: hasDebt
@@ -369,6 +370,7 @@ function buildCurrentDemoAuditJson({
       asOf: todayStr,
       gateStatus: hasDebt ? "Guarded. Finish payoff before extra investing." : "Open. Surplus can keep compounding.",
     },
+    auditSavingsSection: scenario.auditSavingsSection,
     nextAction: {
       title: primaryActionTitle,
       detail: nextActionDetail,
@@ -381,7 +383,7 @@ function buildCurrentDemoAuditJson({
       topCategories,
       alerts: [hasDebt ? "Spending is below the weekly allowance, which creates real payoff room without undercutting the floor." : "Spending is below the weekly allowance, so surplus can keep flowing to wealth building."],
       debtImpact: hasDebt
-        ? `${currency(debtTotal)} of revolving debt is the main drag right now. Treat payoff as the highest-return move.`
+        ? `${currency(debtTotal)} of total debt is the main drag right now. Treat high-interest payoff as the highest-return move.`
         : "Debt-free and 0% utilization keep the credit profile clean while surplus compounds.",
     },
     categories,
@@ -389,7 +391,7 @@ function buildCurrentDemoAuditJson({
   };
 }
 
-function buildSyntheticHistoryAudit({ dateStr, score, checking, ally, investments, otherAssets, netWorth, spent, debt = 0 }) {
+function buildSyntheticHistoryAudit({ dateStr, score, checking, ally, investments, otherAssets, netWorth, spent, debt = 0, sequence }) {
   const raw = JSON.stringify({
     headerCard: {
       status: debt > 0 ? (score >= 75 ? "YELLOW" : "RED") : score >= 89 ? "GREEN" : "YELLOW",
@@ -442,6 +444,8 @@ function buildSyntheticHistoryAudit({ dateStr, score, checking, ally, investment
     raw,
     parsed: parseAudit(raw),
     isDemoHistory: true,
+    demoScenarioId: `timeline_week_${sequence}`,
+    demoScenarioName: `John Smith - Timeline Week ${sequence}`,
     moveChecks: {},
     form: {
       date: dateStr,
@@ -493,26 +497,18 @@ function buildSyntheticWeeks(scenario, currentScore) {
   });
 }
 
-export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scenarioId = getDefaultDemoScenarioId()) {
-  const referenceDate = new Date();
+function buildDemoSnapshotContext(referenceDate, scenarioId, previousConfig) {
   const scenario = buildDemoScenario(referenceDate, scenarioId);
   const demoCards = scenario.cards;
   const demoBankAccounts = scenario.bankAccounts;
   const demoRenewals = scenario.renewals;
-  const previousConfig = prevConfig && typeof prevConfig === "object" ? { ...prevConfig } : {};
-  delete previousConfig._demoPlanBaseline;
-  const demoPlanBaseline = buildDemoPlanBaseline(referenceDate, scenario.scenarioId);
-
   const demoConfig = {
     ...previousConfig,
     ...scenario.financialConfig,
     plaidInvestments: scenario.financialConfig?.plaidInvestments || [],
     excludedInvestmentSourceIds: scenario.financialConfig?.excludedInvestmentSourceIds || [],
-    _preDemoSnapshot: previousConfig._preDemoSnapshot || { ...previousConfig },
     isDemoConfig: true,
-    ...(demoPlanBaseline ? { _demoPlanBaseline: demoPlanBaseline } : {}),
   };
-
   const computedStrategy = generateStrategy(demoConfig, {
     checkingBalance: Number(scenario.form?.checking || 0),
     savingsTotal: Number(scenario.form?.savings || scenario.form?.ally || 0),
@@ -521,12 +517,13 @@ export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scena
     renewals: demoRenewals,
     snapshotDate: scenario.form?.date,
   });
-  const syntheticWeeks = buildSyntheticWeeks(
-    scenario,
-    computedStrategy?.auditSignals?.nativeScore?.score ?? 100
-  );
-  const lastSyntheticWeek = syntheticWeeks[syntheticWeeks.length - 1];
-  const netWorthDeltaLabel = `${scenario.netWorth >= (lastSyntheticWeek?.netWorth || 0) ? "+" : ""}${currency(scenario.netWorth - (lastSyntheticWeek?.netWorth || 0))} vs last audit`;
+  return { scenario, demoCards, demoBankAccounts, demoRenewals, demoConfig, computedStrategy };
+}
+
+function buildDemoMilestoneAudit(context, previousNetWorth) {
+  const { scenario, demoCards, demoBankAccounts, demoRenewals, demoConfig, computedStrategy } = context;
+  const delta = scenario.netWorth - (Number.isFinite(previousNetWorth) ? previousNetWorth : scenario.netWorth);
+  const netWorthDeltaLabel = `${delta >= 0 ? "+" : ""}${currency(delta)} vs last audit`;
 
   const raw = JSON.stringify(
     buildCurrentDemoAuditJson({
@@ -566,23 +563,17 @@ export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scena
 
   const demoPortfolio = { bankAccounts: demoBankAccounts, cards: demoCards, renewals: demoRenewals };
 
-  const syntheticHistory = syntheticWeeks.map((entry) => {
-    const date = new Date(scenario.today);
-    date.setDate(date.getDate() - entry.weeksAgo * 7);
-    return buildSyntheticHistoryAudit({
-      dateStr: date.toISOString().split("T")[0],
-      ...entry,
-    });
-  });
-
   const audit = {
     ts: scenario.today.toISOString(),
     date: scenario.todayStr,
     raw,
     parsed,
     isTest: true,
+    isDemoHistory: true,
     demoScenarioId: scenario.scenarioId,
     demoScenarioName: scenario.scenarioMeta?.name,
+    demoAchievements: scenario.achievements,
+    demoWeeklyChallenge: scenario.weeklyChallenge,
     moveChecks: {},
     demoPortfolio,
     form: {
@@ -592,8 +583,112 @@ export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scena
     },
   };
 
-  const existingRealAudits = existingHistory.filter((auditEntry) => !auditEntry.isTest && !auditEntry.isDemoHistory);
-  const nh = applyAuditHistoryRetention([audit, ...syntheticHistory, ...existingRealAudits]);
+  return audit;
+}
+
+function interpolateNumber(start, end, progress) {
+  return Math.round((Number(start || 0) + ((Number(end || 0) - Number(start || 0)) * progress)) * 100) / 100;
+}
+
+function buildTimelineFiller({ fromContext, toContext, step, sequence }) {
+  const progress = step / 7;
+  const from = fromContext.scenario;
+  const to = toContext.scenario;
+  const date = new Date(from.today);
+  date.setDate(date.getDate() + step * 7);
+  const checking = interpolateNumber(from.form?.checking, to.form?.checking, progress);
+  const ally = interpolateNumber(from.form?.ally, to.form?.ally, progress);
+  const investments = interpolateNumber(from.investmentTotal, to.investmentTotal, progress);
+  const otherAssets = interpolateNumber(from.otherAssetsTotal, to.otherAssetsTotal, progress);
+  const debt = interpolateNumber(from.debtTotal, to.debtTotal, progress);
+  const score = Math.round(interpolateNumber(
+    fromContext.computedStrategy?.auditSignals?.nativeScore?.score ?? 70,
+    toContext.computedStrategy?.auditSignals?.nativeScore?.score ?? 70,
+    progress
+  ));
+  const spent = interpolateNumber(
+    Object.values(from.budgetActuals || {}).reduce((sum, value) => sum + (Number(value) || 0), 0),
+    Object.values(to.budgetActuals || {}).reduce((sum, value) => sum + (Number(value) || 0), 0),
+    progress
+  );
+  return buildSyntheticHistoryAudit({
+    dateStr: date.toISOString().slice(0, 10),
+    score,
+    checking,
+    ally,
+    investments,
+    otherAssets,
+    debt,
+    netWorth: checking + ally + investments + otherAssets - debt,
+    spent,
+    sequence,
+  });
+}
+
+function buildCumulativeDemoTimeline(referenceDate, contexts, targetIndex) {
+  const firstContext = contexts[0];
+  const firstScore = firstContext.computedStrategy?.auditSignals?.nativeScore?.score ?? 70;
+  let sequence = 1;
+  const timeline = buildSyntheticWeeks(firstContext.scenario, firstScore).map((entry) => {
+    const date = new Date(firstContext.scenario.today);
+    date.setDate(date.getDate() - entry.weeksAgo * 7);
+    const audit = buildSyntheticHistoryAudit({
+      dateStr: date.toISOString().slice(0, 10),
+      ...entry,
+      sequence,
+    });
+    sequence += 1;
+    return audit;
+  });
+
+  let previousNetWorth = timeline.at(-1)?.parsed?.netWorth;
+  for (let index = 0; index <= targetIndex; index += 1) {
+    const context = contexts[index];
+    if (index > 0) {
+      for (let step = 1; step <= 6; step += 1) {
+        const filler = buildTimelineFiller({
+          fromContext: contexts[index - 1],
+          toContext: context,
+          step,
+          sequence,
+        });
+        timeline.push(filler);
+        previousNetWorth = filler.parsed?.netWorth;
+        sequence += 1;
+      }
+    }
+    const milestone = buildDemoMilestoneAudit(context, previousNetWorth);
+    if (index !== targetIndex) milestone.isTest = false;
+    timeline.push(milestone);
+    previousNetWorth = context.scenario.netWorth;
+    sequence += 1;
+  }
+  return timeline;
+}
+
+export function getDemoAuditPayload(prevConfig = {}, existingHistory = [], scenarioId = getDefaultDemoScenarioId()) {
+  const referenceDate = new Date();
+  const previousConfig = prevConfig && typeof prevConfig === "object" ? { ...prevConfig } : {};
+  delete previousConfig._demoPlanBaseline;
+  const requestedIndex = DEMO_SCENARIO_ORDER.indexOf(scenarioId);
+  const targetIndex = requestedIndex >= 0 ? requestedIndex : 0;
+  const contexts = DEMO_SCENARIO_ORDER.map((id) => buildDemoSnapshotContext(referenceDate, id, previousConfig));
+  const context = contexts[targetIndex];
+  const { scenario, demoCards, demoBankAccounts, demoRenewals } = context;
+  const demoPlanBaseline = buildDemoPlanBaseline(referenceDate, scenario.scenarioId);
+  const demoConfig = {
+    ...context.demoConfig,
+    _preDemoSnapshot: previousConfig._preDemoSnapshot || { ...previousConfig },
+    ...(demoPlanBaseline ? { _demoPlanBaseline: demoPlanBaseline } : {}),
+  };
+  context.demoConfig = demoConfig;
+  const timeline = buildCumulativeDemoTimeline(referenceDate, contexts, targetIndex);
+  const audit = timeline[timeline.length - 1];
+  if (!audit) throw new Error("Demo timeline could not be built.");
+
+  const existingRealAudits = (Array.isArray(existingHistory) ? existingHistory : [])
+    .filter((auditEntry) => !auditEntry?.isTest && !auditEntry?.isDemoHistory && !auditEntry?.demoScenarioId);
+  const nh = applyAuditHistoryRetention([...timeline].reverse().concat(existingRealAudits));
 
   return {
     audit,

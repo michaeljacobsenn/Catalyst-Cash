@@ -8,6 +8,7 @@ import {
   PROJECTED_MATCH_LABEL,
 } from "./cardIncentiveRecommendation.js";
 import { loadCardIncentives, normalizeCardIncentives } from "./cardIncentives.js";
+import { buildDemoRewardArtifacts, buildDemoTransactions, DEMO_SCENARIO_ORDER } from "./demoScenario.js";
 import {
   getEffectiveRewardOfferUsedValue,
   getRewardOfferPeriod,
@@ -86,28 +87,42 @@ export async function loadRewardDecisionContext({
   customValuations?: CustomValuations | null;
   includeLoyaltyPointsEstimate?: boolean;
 }) {
-  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache, merchantCategoryRules, cardIncentives] = await Promise.all([
-    db.get(ACTIVE_OFFERS_KEY),
-    db.get(SIGNUP_BONUSES_KEY),
-    getHydratedStoredTransactions().catch(() => ({ data: [] })),
-    db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
-    loadMerchantCategoryRules().catch(() => []),
-    loadCardIncentives().catch(() => []),
-  ]);
+  const cardList = Array.isArray(cards) ? cards : [];
+  const demoScenarioId = DEMO_SCENARIO_ORDER.find((scenarioId) =>
+    cardList.some((card) => String(card?.id || "").startsWith(`demo-${scenarioId.replaceAll("_", "-")}-`))
+  );
+  const demoArtifacts = demoScenarioId ? buildDemoRewardArtifacts(new Date(), demoScenarioId) : null;
+  const [storedOffers, storedBonuses, storedTransactions, storedProgressCache, merchantCategoryRules, cardIncentives] = demoArtifacts
+    ? [
+        demoArtifacts.activeOffers,
+        demoArtifacts.signupBonuses,
+        { data: buildDemoTransactions(new Date(), demoScenarioId) },
+        null,
+        [],
+        demoArtifacts.cardIncentives,
+      ]
+    : await Promise.all([
+        db.get(ACTIVE_OFFERS_KEY),
+        db.get(SIGNUP_BONUSES_KEY),
+        getHydratedStoredTransactions().catch(() => ({ data: [] })),
+        db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
+        loadMerchantCategoryRules().catch(() => []),
+        loadCardIncentives().catch(() => []),
+      ]);
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
   const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
   const activeOffers = hydrateRewardOffersWithTransactions(normalizeRewardOffers(storedOffers), transactions as never[])
     .filter((offer) => isRewardOfferActionable(offer));
   const signupBonusProgress = buildSignupBonusProgressList({
     bonuses: signupBonuses,
-    cards: Array.isArray(cards) ? cards : [],
+    cards: cardList,
     transactions: transactions as never[],
     customValuations: customValuations || {},
     progressCache: normalizeSignupBonusProgressCache(storedProgressCache),
   }).filter((item) => item.status !== "completed" && item.status !== "expired");
   const rewardAnalysis = analyzeTransactionRewards(
     transactions as never[],
-    Array.isArray(cards) ? cards : [],
+    cardList,
     customValuations || {},
     activeOffers,
     { lookbackDays: 90, merchantCategoryRules, cardIncentives }

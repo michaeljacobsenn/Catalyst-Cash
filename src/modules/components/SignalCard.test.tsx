@@ -98,6 +98,30 @@ describe("SignalCard", () => {
     expect(card?.textContent).toContain("Price up 26%");
   });
 
+  it("renders dense flat actions without pill chrome", () => {
+    render(
+      <SignalCard
+        compact
+        dense
+        flatActions
+        severity="warning"
+        title="Price up 16%"
+        actionLabel="Review"
+        onAction={() => {}}
+        onDismiss={() => {}}
+      />
+    );
+
+    const card = container?.querySelector("[data-severity='warning']") as HTMLElement | null;
+    const review = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Review");
+    const dismiss = container?.querySelector("button[aria-label='Dismiss signal']") as HTMLButtonElement | null;
+    expect(card?.style.padding).toBe("6px 8px");
+    expect(review?.style.background).toBe("transparent");
+    expect(review?.style.borderRadius).toBe("0px");
+    expect(dismiss?.style.background).toBe("transparent");
+    expect(dismiss?.style.borderRadius).toBe("0px");
+  });
+
   it("renders without optional description and action fields", () => {
     render(<SignalCard severity="success" title="No price hikes" />);
 

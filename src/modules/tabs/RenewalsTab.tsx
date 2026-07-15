@@ -101,6 +101,18 @@ import {
 } from "./renewals/model";
 import RenewalSpendDetail from "./renewals/RenewalSpendDetail";
 import SavingsSection from "./renewals/SavingsSection";
+import {
+  findDetectedRenewalForSignal,
+  findRenewalForSignal,
+  getSignalReviewKey,
+  scrollToRenewalReviewKey,
+  scrollToSubscriptionSavings,
+} from "./renewals/signalReview";
+import {
+  getRenewalSignalDismissalId,
+  readRenewalSignalDismissals,
+  writeRenewalSignalDismissals,
+} from "./renewals/signalDismissals";
 import { buildCancelledSavingsOutcome, buildNegotiatedSavingsOutcome } from "./renewals/savingsOutcomeBuilders";
 import { useRenewalLedgerTransactions } from "./renewals/useRenewalLedgerTransactions";
 import {
@@ -327,7 +339,8 @@ export default memo(function RenewalsTab({
   const [editStep, setEditStep] = useState<number>(0);
   const [expandedStacks, setExpandedStacks] = useState<Record<string, boolean>>({});
   const [expandedSignalRows, setExpandedSignalRows] = useState<Record<string, boolean>>({});
-  const [dismissedSignalIds, setDismissedSignalIds] = useState<Record<string, boolean>>({});
+  const [dismissedSignalIds, setDismissedSignalIds] = useState<Record<string, boolean>>(() => isDemo ? {} : readRenewalSignalDismissals());
+  const [savingsExpanded, setSavingsExpanded] = useState(false);
   const [stackAssignment, setStackAssignment] = useState<StackAssignmentState | null>(null);
   const [newStack, setNewStack] = useState<NewStackState | null>(null);
   const [stackCardEdit, setStackCardEdit] = useState<StackCardEditState | null>(null);
@@ -335,6 +348,14 @@ export default memo(function RenewalsTab({
   const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
   const [pendingDetectedSuggestionId, setPendingDetectedSuggestionId] = useState<string | null>(null);
   const [renewalDateAction, setRenewalDateAction] = useState<RenewalDateActionState | null>(null);
+
+  const dismissAuditSignal = useCallback((signalId: string) => {
+    setDismissedSignalIds((currentValue) => {
+      const nextValue = { ...currentValue, [signalId]: true };
+      if (!isDemo) writeRenewalSignalDismissals(nextValue);
+      return nextValue;
+    });
+  }, [isDemo]);
 
   useEffect(() => {
     if (!stackAssignment && !newStack && !stackCardEdit && !bulkCardEdit) return;
@@ -564,17 +585,22 @@ export default memo(function RenewalsTab({
       map.set(key, currentSignals);
     };
     for (const signal of subscriptionSignals.priceHikes) {
+      const id = getRenewalSignalDismissalId(signal, "price-hike");
+      if (dismissedSignalIds[id]) continue;
       const pct = formatPercentIncrease(signal.pctIncrease);
       const title = pct ? `Price up ${pct}` : "Price increased";
       const description = signal.previousMedianAmount != null
         ? `Was ${fmt(signal.previousMedianAmount)}${signal.currentAmount != null ? `, now ${fmt(signal.currentAmount)}` : ""}`
         : "Review the latest charge.";
-      push(signalKey(signal), { kind: "priceHike", severity: "warning", title, description, detectedAt: signalRecencyValue(signal) });
+      push(signalKey(signal), { id, kind: "priceHike", severity: "warning", title, description, detectedAt: signalRecencyValue(signal) });
     }
     for (const signal of subscriptionSignals.trialConversions) {
+      const id = getRenewalSignalDismissalId(signal, "trial-conversion");
+      if (dismissedSignalIds[id]) continue;
       const days = Number(signal.daysSinceConversion);
       const happened = Number.isFinite(days) && days >= 0;
       push(signalKey(signal), {
+        id,
         kind: "trialConversion",
         severity: happened ? "critical" : "warning",
         title: happened ? "Trial converted" : "Trial conversion pending",
@@ -583,16 +609,21 @@ export default memo(function RenewalsTab({
       });
     }
     for (const signal of subscriptionSignals.zombieCandidates.filter((candidate) => candidate.confidence === "high")) {
+      const id = getRenewalSignalDismissalId(signal, "inactivity");
+      if (dismissedSignalIds[id]) continue;
       push(signalKey(signal), {
+        id,
         kind: "zombie",
         severity: "info",
         title: "No recent activity",
-        description: `No use signal in ${signal.lookbackDays || 90} days`,
+        description: signal.lastActivityDate
+          ? `Last verified activity ${formatRenewalDueDate(signal.lastActivityDate)}`
+          : `No verified activity in ${signal.lookbackDays || 90} days`,
         detectedAt: signalRecencyValue(signal),
       });
     }
     return map;
-  }, [privacyMode, subscriptionSignals]);
+  }, [dismissedSignalIds, privacyMode, subscriptionSignals]);
 
   const paymentOptionGroups = useMemo<PaymentOptionGroup[]>(() => {
     const bankGroupsByName = (bankAccounts || []).reduce<Record<string, PaymentOption[]>>((groups, account) => {
@@ -1145,6 +1176,31 @@ export default memo(function RenewalsTab({
     refreshSuggestions: () => void;
     loading?: boolean;
   };
+  const reviewAuditSignal = useCallback((signal: AuditSavingsSignal) => {
+    const matchedRenewal = findRenewalForSignal(signal, allItems);
+    if (matchedRenewal) {
+      const reviewKey = getSignalReviewKey(matchedRenewal);
+      const containingStack = stackGroups.find((stack) =>
+        stack.children.some((child) => child.originalIndex === matchedRenewal.originalIndex)
+      );
+      if (containingStack) {
+        setExpandedStacks((currentValue) => ({ ...currentValue, [containingStack.id]: true }));
+      }
+      setExpandedSignalRows((currentValue) => ({ ...currentValue, [reviewKey]: true }));
+      scrollToRenewalReviewKey(reviewKey, 20);
+      return;
+    }
+
+    const detectedSuggestion = findDetectedRenewalForSignal(signal, detected || []);
+    if (!detectedSuggestion) return;
+    const draft = buildDetectedSubscriptionDraft(detectedSuggestion, cards || [], bankAccounts || []);
+    if (draft) openAddReviewDraft(draft, detectedSuggestion.id);
+  }, [allItems, bankAccounts, cards, detected, openAddReviewDraft, stackGroups]);
+
+  const reviewBundleOpportunities = useCallback(() => {
+    setSavingsExpanded(true);
+    scrollToSubscriptionSavings(20);
+  }, []);
   const missedRewards = rewardDecisionContext.missedRewards;
   const renewalRewardKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -1182,7 +1238,7 @@ export default memo(function RenewalsTab({
   const topRenewalSignals = useMemo<SignalCardProps[]>(() => {
     const cards: Array<SignalCardProps & { sort: number; date: string; id: string }> = [];
     const addCard = (signal: AuditSavingsSignal, props: SignalCardProps, sort: number) => {
-      const id = String(signal.id || `${props.title}-${signalKey(signal)}-${signalRecencyValue(signal)}`);
+      const id = getRenewalSignalDismissalId(signal, String(props.title));
       if (dismissedSignalIds[id]) return;
       cards.push({ ...props, id, sort, date: signalRecencyValue(signal) });
     };
@@ -1197,8 +1253,8 @@ export default memo(function RenewalsTab({
           title: `${signal.providerName || "Trial"} ${happened ? "converted" : "conversion pending"}`,
           description: `${signal.paidAmount != null ? `${fmt(signal.trialAmount || 0)} trial, now ${fmt(signal.paidAmount)} monthly` : "Trial billing changed"}${happened && Number.isFinite(days) ? ` · ${days} days ago` : ""}`,
           actionLabel: "Review",
-          onAction: () => setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(signal)]: true })),
-          onDismiss: () => setDismissedSignalIds((currentValue) => ({ ...currentValue, [String(signal.id || `${signalKey(signal)}-trial`)]: true })),
+          onAction: () => reviewAuditSignal(signal),
+          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "trial-conversion")),
         },
         happened ? 0 : 2
       );
@@ -1212,8 +1268,8 @@ export default memo(function RenewalsTab({
           title: `${signal.providerName || "Subscription"} price increased`,
           description: `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} -> ${fmt(signal.currentAmount)}` : ""}`,
           actionLabel: "Review",
-          onAction: () => setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(signal)]: true })),
-          onDismiss: () => setDismissedSignalIds((currentValue) => ({ ...currentValue, [String(signal.id || `${signalKey(signal)}-price`)]: true })),
+          onAction: () => reviewAuditSignal(signal),
+          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "price-hike")),
         },
         1
       );
@@ -1224,31 +1280,32 @@ export default memo(function RenewalsTab({
         {
           severity: "info",
           title: `${signal.providerName || "Subscription"} may be unused`,
-          description: `Billing continues with no activity signal in ${signal.lookbackDays || 90} days.`,
+          description: signal.lastActivityDate
+            ? `Billing continues; last verified activity was ${formatRenewalDueDate(signal.lastActivityDate)}.`
+            : `Billing continues with no verified activity in ${signal.lookbackDays || 90} days.`,
           actionLabel: "Review",
-          onAction: () => setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(signal)]: true })),
-          onDismiss: () => setDismissedSignalIds((currentValue) => ({ ...currentValue, [String(signal.id || `${signalKey(signal)}-zombie`)]: true })),
+          onAction: () => reviewAuditSignal(signal),
+          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "inactivity")),
         },
         3
       );
     }
     for (const signal of subscriptionSignals.bundleOpportunities || []) {
-      cards.push({
-        id: String(signal.id || `bundle-${signal.bundleName || signal.providerName || "opportunity"}`),
-        sort: 4,
-        date: signal.detectedAt || "",
-        severity: "info",
-        title: `Bundle opportunity: ${signal.bundleName || signal.providerName || "Service bundle"}`,
-        description:
-          signal.currentMonthlyAmount != null && signal.serviceCount != null && signal.bundleMonthlyAmount != null && signal.savingsMonthlyAmount != null
-            ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)}. Save ${fmt(signal.savingsMonthlyAmount)}/mo.`
-            : "Review whether a bundle would lower monthly subscription spend.",
-        actionLabel: "Review bundle",
-        onAction: () => {
-          if (signal.bundleName?.toLowerCase().includes("apple")) window.open("https://www.apple.com/apple-one/", "_blank", "noopener,noreferrer");
-          else if (signal.bundleName?.toLowerCase().includes("disney")) window.open("https://www.disneyplus.com/welcome/disney-bundle", "_blank", "noopener,noreferrer");
+      addCard(
+        signal,
+        {
+          severity: "info",
+          title: `Bundle opportunity: ${signal.bundleName || signal.providerName || "Service bundle"}`,
+          description:
+            signal.currentMonthlyAmount != null && signal.serviceCount != null && signal.bundleMonthlyAmount != null && signal.savingsMonthlyAmount != null
+              ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)}. Save ${fmt(signal.savingsMonthlyAmount)}/mo.`
+              : "Review whether a bundle would lower monthly subscription spend.",
+          actionLabel: "Review",
+          onAction: reviewBundleOpportunities,
+          onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "bundle")),
         },
-      });
+        4
+      );
     }
     if (showBestCardChip && missedRewardsMonthlyTotal > 1) {
       cards.push({
@@ -1261,14 +1318,17 @@ export default memo(function RenewalsTab({
           ? `Top opportunity: use ${topMissedRewardDetail.optimalCard} at ${topMissedRewardDetail.merchantName}.`
           : "Review card choices on recurring charges.",
         actionLabel: "Best Card",
-        onAction: () => setShowBestCardChip(true),
+        onAction: () => {
+          setShowBestCardChip(true);
+          if (topMissedRewardDetail?.merchantName) reviewAuditSignal({ providerName: topMissedRewardDetail.merchantName });
+        },
       });
     }
 
     return cards
       .sort((left, right) => left.sort - right.sort || right.date.localeCompare(left.date))
       .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
-  }, [dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
+  }, [dismissAuditSignal, dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, reviewAuditSignal, reviewBundleOpportunities, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
   const savingsOpportunities = useMemo(
     () =>
       detectRenewalSavingsOpportunities({
@@ -1363,15 +1423,15 @@ export default memo(function RenewalsTab({
     </EmptyStateProBannerFrame>
   ) : null;
   const auditSnapshotNote = (
-    <div data-renewals-audit-note="true" style={{ padding: "8px 16px", flexShrink: 0 }}>
+    <div data-renewals-audit-note="true" style={{ padding: "4px 0", flexShrink: 0 }}>
       <div
         style={{
-          minHeight: 42,
+          minHeight: 34,
           boxSizing: "border-box",
-          borderRadius: 18,
+          borderRadius: 0,
           border: `1px solid ${T.status.green}28`,
           background: "transparent",
-          padding: "10px 14px",
+          padding: "7px 8px",
           display: "flex",
           alignItems: "center",
           gap: 8,
@@ -1509,15 +1569,35 @@ export default memo(function RenewalsTab({
     };
     if (!hasRenewalContent) return [];
     if (hasPriceHikes) {
+      const firstPriceHike = subscriptionSignals.priceHikes[0];
       return [
         primaryAction,
         {
+          key: "review-price-hikes",
           label: "Review price hikes",
-          variant: "secondary",
-          onClick: () => {
-            const first = subscriptionSignals.priceHikes[0];
-            if (first) setExpandedSignalRows((currentValue) => ({ ...currentValue, [signalKey(first)]: true }));
-          },
+          node: (
+            <button
+              type="button"
+              data-review-price-hikes="true"
+              onClick={() => firstPriceHike && reviewAuditSignal(firstPriceHike)}
+              style={{
+                minHeight: 28,
+                padding: "0 6px",
+                border: "none",
+                borderRadius: 0,
+                background: "transparent",
+                color: T.status.amber,
+                fontFamily: T.font.sans,
+                fontSize: 10,
+                fontWeight: 900,
+                textTransform: "uppercase",
+                letterSpacing: "0.04em",
+                cursor: "pointer",
+              }}
+            >
+              Review price hikes
+            </button>
+          ),
         },
         ...(cardOptionsAction ? [cardOptionsAction] : refreshAction ? [refreshAction] : []),
       ];
@@ -1530,7 +1610,7 @@ export default memo(function RenewalsTab({
       primaryAction,
       ...(cardOptionsAction ? [cardOptionsAction] : []),
     ];
-  }, [cards, hasRenewalContent, openAddSubscription, openBulkCardEdit, proEnabled, refreshSuggestions, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
+  }, [cards, hasRenewalContent, openAddSubscription, openBulkCardEdit, proEnabled, refreshSuggestions, reviewAuditSignal, showAdd, showBestCardChip, subscriptionSignals.priceHikes, subscriptionSuggestionsLoading, toggleBestCardChip]);
   // When hosted in the Cash Flow tab row, contextual actions render in that
   // toolbar (right of the Bills/Budget toggle) instead of inside the summary
   // card, keeping the card a clean insight block.
@@ -1726,7 +1806,7 @@ export default memo(function RenewalsTab({
             display: hasRenewalContent || showAdd ? "grid" : "flex",
             flexDirection: "column",
             gridTemplateColumns: "1fr",
-            gap: T.spacing.lg,
+            gap: T.spacing.md,
             alignItems: "start",
             flex: 1,
             minHeight: 0,
@@ -1739,7 +1819,7 @@ export default memo(function RenewalsTab({
                 position: "static",
                 top: T.spacing.lg,
                 display: "grid",
-                gap: T.spacing.md,
+                gap: T.spacing.sm,
                 minWidth: 0,
               }}
             >
@@ -1749,6 +1829,7 @@ export default memo(function RenewalsTab({
                   summary={statusSummary}
                   fallbackStatus="No recurring subscription load yet"
                   signals={topRenewalSignals}
+                  signalLayout="compact-grid"
                   actions={useToolbarActions ? [] : statusActions}
                   actionAlignment="center"
                   presentation="flat"
@@ -1822,22 +1903,6 @@ export default memo(function RenewalsTab({
         {hasRenewalContent ? proUpsell : null}
         {hasRenewalContent ? auditSnapshotNote : null}
 
-        {hasRenewalContent ? (
-          <SavingsSection
-            opportunities={savingsOpportunities}
-            outcomes={savingsOutcomes}
-            renewals={renewals}
-            privacyMode={privacyMode}
-            onManageOpportunity={manageSavingsOpportunity}
-            onNegotiateOpportunity={openSavingsNegotiation}
-            onRecordNegotiatedOpportunity={recordNegotiatedSavings}
-            onCancelOpportunity={(opportunity) => {
-              const renewal = getRenewalForSavingsOpportunity(opportunity);
-              if (renewal) cancelRenewal(renewal as GroupedRenewalItem, opportunity.renewalIndex);
-            }}
-          />
-        ) : null}
-
         {hasRenewalContent && (
         <div
           style={{
@@ -1845,7 +1910,7 @@ export default memo(function RenewalsTab({
             alignItems: "center",
             justifyContent: "space-between",
             gap: T.spacing.md,
-            marginBottom: T.spacing.md,
+            marginBottom: T.spacing.xs,
             flexWrap: "wrap",
           }}
         >
@@ -1883,6 +1948,24 @@ export default memo(function RenewalsTab({
           </div>
         </div>
         )}
+
+        {hasRenewalContent ? (
+          <SavingsSection
+            opportunities={savingsOpportunities}
+            outcomes={savingsOutcomes}
+            renewals={renewals}
+            privacyMode={privacyMode}
+            expanded={savingsExpanded}
+            onExpandedChange={setSavingsExpanded}
+            onManageOpportunity={manageSavingsOpportunity}
+            onNegotiateOpportunity={openSavingsNegotiation}
+            onRecordNegotiatedOpportunity={recordNegotiatedSavings}
+            onCancelOpportunity={(opportunity) => {
+              const renewal = getRenewalForSavingsOpportunity(opportunity);
+              if (renewal) cancelRenewal(renewal as GroupedRenewalItem, opportunity.renewalIndex);
+            }}
+          />
+        ) : null}
 
         {hasRenewalContent && stackGroups.length > 0 && (
           <div style={{ display: "grid", gap: T.spacing.sm, marginBottom: T.spacing.md }}>
@@ -1964,6 +2047,7 @@ export default memo(function RenewalsTab({
                           return (
                           <div
                             key={`${stack.id}-${child.originalIndex ?? child.name}`}
+                            data-renewal-review-key={getSignalReviewKey(child)}
                             style={{ minWidth: 0 }}
                           >
                           {editing === childIndex ? (
@@ -2144,6 +2228,7 @@ export default memo(function RenewalsTab({
                   const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);
                   const rowSignalKeys = itemSignalKeys(item);
                   const rowSignals = rowSignalKeys.flatMap((key) => rowSignalsByKey.get(key) || []);
+                  const firstRowSignal = rowSignals[0];
                   const rowSignal = paused
                     ? {
                         severity: "warning" as SignalSeverity,
@@ -2160,12 +2245,15 @@ export default memo(function RenewalsTab({
                         description: buildSkippedLabel(item),
                         kind: "skipped",
                       }
-                    : rowSignals[0]
+                    : firstRowSignal
                       ? {
-                          severity: rowSignals[0].severity,
-                          title: rowSignals[0].title,
-                          description: rowSignals[0].description,
-                          kind: rowSignals[0].kind,
+                          severity: firstRowSignal.severity,
+                          title: firstRowSignal.title,
+                          description: firstRowSignal.description,
+                          kind: firstRowSignal.kind,
+                          dense: true,
+                          flatActions: true,
+                          onDismiss: () => dismissAuditSignal(firstRowSignal.id),
                         }
                       : undefined;
                   const rowExpanded = rowSignalKeys.some((key) => expandedSignalRows[key]) || Boolean(expandedSignalRows[itemKey] || expandedSignalRows[itemExpansionKey]);
@@ -2183,7 +2271,7 @@ export default memo(function RenewalsTab({
                   };
                   const showStackControls = rowExpanded && isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !paused;
                   const rowDetail = (
-                    <div style={{ display: "grid", gap: T.spacing.sm }}>
+                    <div style={{ display: "grid", gap: T.spacing.xs }}>
                       {skipped ? (
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.sm, flexWrap: "wrap" }}>
                           <span style={{ color: T.status.amber, fontSize: T.type.sm.fontSize, fontWeight: 850 }}>
@@ -2210,21 +2298,28 @@ export default memo(function RenewalsTab({
                             <SignalCard
                               key={`${signal.kind}-${signal.title}`}
                               compact
+                              dense
+                              flatActions
                               severity={signal.severity}
                               title={signal.title}
                               description={signal.description}
+                              onDismiss={() => dismissAuditSignal(signal.id)}
                             />
                           ))}
                         </div>
                       ) : null}
                       {showStackControls ? (
-                        <div style={{ display: "grid", gap: T.spacing.xs }}>
-                          <label style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.xs, flexWrap: "wrap" }}>
+                          <span style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>
                             Stack grouping
-                          </label>
-                          <Button variant="secondary" size="small" onClick={() => openStackAssignment(item, renewalIndex)}>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openStackAssignment(item, renewalIndex)}
+                            style={{ minHeight: 26, padding: "0 4px", border: "none", borderRadius: 0, background: "transparent", color: T.accent.primary, fontFamily: T.font.sans, fontSize: 11, fontWeight: 900, cursor: "pointer" }}
+                          >
                             {item.stackParentName ? `Current: ${item.stackParentName}` : "Choose stack"}
-                          </Button>
+                          </button>
                         </div>
                       ) : null}
                       {rowExpanded && item.source ? (
@@ -2247,8 +2342,9 @@ export default memo(function RenewalsTab({
                     <div
                       key={itemKey}
                       data-renewal-row-shell="true"
+                      data-renewal-review-key={itemExpansionKey}
                       style={{
-                        padding: `${T.spacing.sm}px 0`,
+                        padding: `${T.spacing.xs}px 0`,
                         borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
                         opacity: skipped || paused ? 0.72 : 1,
                         // 'backwards' (not 'both') fill: a forwards-filling

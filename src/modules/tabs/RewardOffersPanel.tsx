@@ -100,6 +100,7 @@ interface RewardOffersPanelProps {
   isNarrowPhone: boolean;
   transactions?: unknown[];
   proEnabled?: boolean;
+  referenceDate?: Date;
   stage2Gate?: FreeRewardOfferStage2Resolution;
   gateTelemetryContext?: Record<string, unknown>;
   onChange: (offers: RewardOffer[]) => boolean | void;
@@ -201,6 +202,7 @@ export default function RewardOffersPanel({
   gateTelemetryContext = {},
   onChange,
   onUpgrade,
+  referenceDate = new Date(),
 }: RewardOffersPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
@@ -215,12 +217,12 @@ export default function RewardOffersPanel({
   const activeOffersRef = useRef(activeOffers);
   activeOffersRef.current = activeOffers;
   const hydratedOffers = useMemo(
-    () => hydrateRewardOffersWithTransactions(activeOffers, transactions as never[]),
-    [activeOffers, transactions]
+    () => hydrateRewardOffersWithTransactions(activeOffers, transactions as never[], referenceDate),
+    [activeOffers, referenceDate, transactions]
   );
   // Surface time-sensitive offers first: soonest expiry on top, undated offers last.
   const actionableOffers = hydratedOffers
-    .filter((offer) => isRewardOfferActionable(offer))
+    .filter((offer) => isRewardOfferActionable(offer, referenceDate))
     .sort((left, right) => {
       const leftExpiry = left.expiresAt || "";
       const rightExpiry = right.expiresAt || "";
@@ -229,7 +231,7 @@ export default function RewardOffersPanel({
       if (rightExpiry) return 1;
       return 0;
     });
-  const retiredOffers = hydratedOffers.filter((offer) => !isRewardOfferActionable(offer));
+  const retiredOffers = hydratedOffers.filter((offer) => !isRewardOfferActionable(offer, referenceDate));
   const activeOfferCount = actionableOffers.length;
   const retiredOfferCount = retiredOffers.length;
   const offerValueTotal = actionableOffers.reduce((sum, offer) => sum + (Number(offer.fixedValue) || Number(offer.maxReward) || 0), 0);

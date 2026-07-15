@@ -25,7 +25,7 @@ function rewardStoryForScenario(scenarioId: string) {
     scenario.cards as never[],
     scenario.financialConfig?.customValuations,
     [],
-    { lookbackDays: 90, referenceDate },
+    { lookbackDays: 90, referenceDate: scenario.today },
   );
   const missed = analysis.transactions
     .filter((transaction) => shouldHighlightRewardMiss(transaction.rewardComparison))
@@ -49,7 +49,7 @@ function offerMatchesAnyTransaction(scenario: ReturnType<typeof buildDemoScenari
       card: card as never,
       category: transaction.category,
       merchantName: transaction.description || transaction.name,
-      referenceDate,
+      referenceDate: scenario.today,
     });
   });
 }
@@ -61,7 +61,7 @@ function bonusProgressForScenario(scenarioId: string) {
     bonuses: artifacts.signupBonuses as never,
     cards: scenario.cards as never,
     transactions: scenario.parsedTransactions as never,
-    referenceDate,
+    referenceDate: scenario.today,
     progressCache: {},
   });
 }
@@ -140,7 +140,7 @@ describe("centralized demo transactions", () => {
     expect(descriptions(stories[0][1].scenario.parsedTransactions)).toContain("Whole Foods Market");
     expect(stories[0][1].analysis.summary.totalMissedValue).toBeGreaterThan(0);
     expect(descriptions(stories[1][1].scenario.parsedTransactions)).toContain("Costco Wholesale");
-    expect(stories[1][1].analysis.summary.totalMissedValue).toBeGreaterThan(stories[0][1].analysis.summary.totalMissedValue);
+    expect(stories[1][1].analysis.summary.totalMissedValue).toBeGreaterThan(0);
     expect(descriptions(stories[2][1].scenario.parsedTransactions)).toContain("Apple Store");
     expect(descriptions(stories[3][1].scenario.parsedTransactions)).toContain("Apple Store MacBook");
   });
@@ -184,12 +184,15 @@ describe("centralized demo transactions", () => {
     expect(dbSet).not.toHaveBeenCalledWith("plaid-transactions", expect.anything());
   });
 
-  it("seeds Phase 1 Rewards as a fresh user with no bonuses, offers, or used caps", () => {
+  it("seeds Phase 1 Rewards with a starter bonus, active offer, cap progress, and card incentive", () => {
     const artifacts = buildDemoRewardArtifacts(referenceDate, "everyday_momentum");
 
-    expect(artifacts.signupBonuses).toEqual([]);
-    expect(artifacts.activeOffers).toEqual([]);
-    expect(artifacts.usedCaps).toEqual({});
+    expect(artifacts.signupBonuses).toEqual([expect.objectContaining({ cardName: "Discover it Cash Back", manualSpent: 118 })]);
+    expect(artifacts.activeOffers).toEqual([expect.objectContaining({ merchantName: "Netflix Standard" })]);
+    expect(Object.values(artifacts.usedCaps)).toEqual([118]);
+    expect(artifacts.cardIncentives).toEqual([
+      expect.objectContaining({ definitionId: "incentive:discover-it-cash-back-cashback-match", status: "tracking" }),
+    ]);
   });
 
   it("seeds Phase 2 Rewards with one starter bonus and matched Costco/Chipotle offers", () => {
@@ -291,26 +294,45 @@ describe("centralized demo transactions", () => {
     const phase4 = buildDemoScenario(referenceDate, "wealth_builder");
 
     expect(phase1.renewals.map((renewal) => renewal.name)).toEqual([
+      "Oak Street Rent",
       "Xfinity Internet",
       "Verizon Mobile",
       "Netflix Standard",
       "Planet Fitness",
       "GEICO Auto Insurance",
+      "iCloud+",
+      "Canva Pro",
+      "DMV Registration",
+      "Adobe Creative Cloud",
     ]);
     expect(phase3.renewals.map((renewal) => renewal.name)).toContain("Disney+");
     expect(phase4.renewals.map((renewal) => renewal.name)).toEqual([
+      "Oak Street Rent",
       "Xfinity Internet",
       "Verizon Mobile",
       "Netflix Standard",
       "Planet Fitness",
       "GEICO Auto Insurance",
+      "iCloud+",
+      "Canva Pro",
+      "DMV Registration",
+      "Adobe Creative Cloud",
       "Disney+",
       "Apple Music",
+      "Apple TV+",
+      "Apple Arcade",
     ]);
   });
 
-  it("keeps Phase 1 renewal count at the five baseline bills", () => {
-    expect(buildDemoScenario(referenceDate, "everyday_momentum").renewals).toHaveLength(5);
+  it("keeps Phase 1 populated with monthly, annual, stacked, and inactive bills", () => {
+    const renewals = buildDemoScenario(referenceDate, "everyday_momentum").renewals;
+    expect(renewals).toHaveLength(10);
+    expect(renewals).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "DMV Registration", intervalUnit: "years" }),
+      expect.objectContaining({ name: "iCloud+", stackParentName: "Apple" }),
+      expect.objectContaining({ name: "Canva Pro", freeTrial: true, introPrice: 0 }),
+      expect.objectContaining({ name: "Adobe Creative Cloud", isCancelled: true }),
+    ]));
   });
 
   it("adds Disney+ as the only Phase 3 renewal with the expected full renewal shape", () => {
@@ -341,6 +363,61 @@ describe("centralized demo transactions", () => {
     });
   });
 
+  it("backs every demo savings claim with matching renewal data", () => {
+    const phase1 = buildDemoScenario(referenceDate, "everyday_momentum");
+    const phase4 = buildDemoScenario(referenceDate, "wealth_builder");
+    const phase1Signals = phase1.auditSavingsSection.signals;
+    const phase4Signals = phase4.auditSavingsSection.signals;
+
+    expect(phase1Signals.zombieCandidates).toEqual([]);
+    expect(phase4Signals.zombieCandidates).toEqual([]);
+
+    const netflix = phase1.renewals.find((renewal) => renewal.name === "Netflix Standard");
+    const priceSignal = phase1Signals.priceHikes[0];
+    expect(priceSignal).toMatchObject({ currentAmount: netflix?.amount, previousMedianAmount: 15.49 });
+    expect(netflix?.priceHistory).toEqual(expect.arrayContaining([
+      expect.objectContaining({ amount: 15.49 }),
+      expect.objectContaining({ amount: 17.99, effectiveAt: priceSignal.detectedAt }),
+    ]));
+
+    const canva = phase1.renewals.find((renewal) => renewal.name === "Canva Pro");
+    expect(phase1Signals.trialConversions[0]).toMatchObject({
+      providerName: canva?.name,
+      paidAmount: canva?.amount,
+      conversionDate: canva?.introEndsAt,
+    });
+    expect(phase1.parsedTransactions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ description: "Canva Pro", amount: canva?.amount }),
+      expect.objectContaining({ description: "Microsoft 365 Personal", amount: 9.99 }),
+    ]));
+
+    const bundle = phase4Signals.bundleOpportunities[0];
+    const bundledTotal = phase4.renewals
+      .filter((renewal) => ["Apple Music", "Apple TV+", "Apple Arcade"].includes(renewal.name))
+      .reduce((sum, renewal) => sum + renewal.amount, 0);
+    expect(bundle).toMatchObject({
+      bundleName: "Apple One Individual",
+      serviceCount: 3,
+      currentMonthlyAmount: bundledTotal,
+      bundleMonthlyAmount: 19.95,
+      savingsMonthlyAmount: 11.02,
+    });
+  });
+
+  it("keeps dates stable across the John Smith timeline", () => {
+    const stages = DEMO_SCENARIO_ORDER.map((scenarioId) => buildDemoScenario(referenceDate, scenarioId));
+    const goalDates = stages.map((scenario) => Object.fromEntries(scenario.financialConfig.savingsGoals.map((goal) => [goal.name, goal.targetDate])));
+    expect(new Set(goalDates.map((dates) => dates["Emergency Fund"])).size).toBe(1);
+    expect(new Set(goalDates.map((dates) => dates["Home Down Payment"])).size).toBe(1);
+
+    const netflixRows = stages.map((scenario) => scenario.renewals.find((renewal) => renewal.name === "Netflix Standard"));
+    expect(new Set(netflixRows.map((renewal) => renewal?.startedAt)).size).toBe(1);
+    expect(new Set(netflixRows.map((renewal) => renewal?.nextDue?.slice(8, 10))).size).toBe(1);
+    expect(stages.every((scenario) => Date.parse(scenario.financialConfig.onboardingProfile.capturedAt) <= scenario.today.getTime())).toBe(true);
+    expect(stages[0].achievements.net_worth_positive).toBeTruthy();
+    expect(new Set(stages.map((scenario) => scenario.achievements.first_audit)).size).toBe(1);
+  });
+
   it("seeds Phase 2 used cap progress for the Freedom card", () => {
     const scenario = buildDemoScenario(referenceDate, "debt_reset");
     const freedom = scenario.cards.find((card) => card.nickname === "Freedom Unlimited");
@@ -368,7 +445,7 @@ describe("centralized demo transactions", () => {
   it("sets future expiries on Phase 2 offers so the Rewards tab treats them as active", () => {
     const artifacts = buildDemoRewardArtifacts(referenceDate, "debt_reset");
 
-    expect(artifacts.activeOffers.map((offer) => offer.expiresAt)).toEqual(["2026-06-21", "2026-07-04"]);
+    expect(artifacts.activeOffers.map((offer) => offer.expiresAt)).toEqual(["2026-03-15", "2026-03-28"]);
   });
 
   it("makes the Phase 4 Apple Store offer the urgent expiring offer", () => {

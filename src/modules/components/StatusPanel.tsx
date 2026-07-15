@@ -56,6 +56,7 @@ export interface StatusPanelProps {
   signals?: SignalCardProps[];
   actions?: StatusPanelAction[];
   actionAlignment?: "start" | "center";
+  signalLayout?: "auto" | "compact-grid";
   presentation?: "default" | "flat";
   style?: CSSProperties;
 }
@@ -165,6 +166,7 @@ export function StatusPanel({
   signals = [],
   actions = [],
   actionAlignment = "start",
+  signalLayout = "auto",
   presentation = "default",
   style,
 }: StatusPanelProps) {
@@ -173,7 +175,8 @@ export function StatusPanel({
   const [viewportWidth, setViewportWidth] = useState(() => (typeof window === "undefined" ? 1024 : window.innerWidth));
   const isNarrow = viewportWidth < 768;
   const isCompactMobile = viewportWidth < 480;
-  const useHorizontalRail = isNarrow && signals.length > 2;
+  const useCompactSignalGrid = signalLayout === "compact-grid";
+  const useHorizontalRail = !useCompactSignalGrid && isNarrow && signals.length > 2;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -346,9 +349,16 @@ export function StatusPanel({
       )}
       {signals.length > 0 ? (
         <div
-          data-signal-layout={useHorizontalRail ? "rail" : "stack"}
+          data-signal-layout={useCompactSignalGrid ? "compact-grid" : useHorizontalRail ? "rail" : "stack"}
           style={
-            useHorizontalRail
+            useCompactSignalGrid
+              ? {
+                  display: "grid",
+                  gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))",
+                  gap: T.spacing.sm,
+                  alignItems: "stretch",
+                }
+              : useHorizontalRail
               ? {
                   display: "flex",
                   gap: T.spacing.md,
@@ -365,9 +375,9 @@ export function StatusPanel({
           {signals.map((signal, index) => (
             <div
               key={`${String(signal.title)}-${index}`}
-              style={useHorizontalRail ? { flex: "0 0 min(82vw, 320px)", scrollSnapAlign: "start" } : undefined}
+              style={useCompactSignalGrid ? { minWidth: 0, height: "100%" } : useHorizontalRail ? { flex: "0 0 min(82vw, 320px)", scrollSnapAlign: "start" } : undefined}
             >
-              <SignalCard {...signal} />
+              <SignalCard {...signal} {...(useCompactSignalGrid ? { compact: true, dense: true, flatActions: true, style: { height: "100%", boxSizing: "border-box", ...signal.style } } : {})} />
             </div>
           ))}
         </div>

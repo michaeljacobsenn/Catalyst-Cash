@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 
 import type { Renewal } from "../../../types/index.js";
-import { Button } from "../../components/Button.js";
 import { T } from "../../constants.js";
 import {
   buildRenewalPriceHistoryDisplay,
@@ -52,8 +51,8 @@ export default function RenewalSpendDetail({
       aria-label={`Spend history for ${renewal.name}`}
       style={{
         display: "grid",
-        gap: T.spacing.sm,
-        paddingTop: T.spacing.sm,
+        gap: T.spacing.xs,
+        paddingTop: T.spacing.xs,
         borderTop: `1px solid ${T.border.subtle}`,
       }}
     >
@@ -71,13 +70,28 @@ export default function RenewalSpendDetail({
             </div>
           </>
         ) : (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.sm, flexWrap: "wrap" }}>
-            <span style={{ color: T.text.secondary, fontSize: T.type.sm.fontSize }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.xs, flexWrap: "wrap" }}>
+            <span style={{ color: T.text.secondary, fontSize: T.type.xs.fontSize }}>
               Since when? Set a start date to see lifetime spend
             </span>
-            <Button variant="tertiary" size="small" onClick={onSetStartDate}>
+            <button
+              type="button"
+              onClick={onSetStartDate}
+              style={{
+                minHeight: 26,
+                padding: "0 4px",
+                border: "none",
+                borderRadius: 0,
+                background: "transparent",
+                color: T.accent.primary,
+                fontFamily: T.font.sans,
+                fontSize: 11,
+                fontWeight: 900,
+                cursor: "pointer",
+              }}
+            >
               Set start date
-            </Button>
+            </button>
           </div>
         )}
       </div>

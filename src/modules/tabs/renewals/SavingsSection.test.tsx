@@ -24,8 +24,8 @@ describe("SavingsSection", () => {
       />
     );
 
-    expect(html).toContain("Projected annual reduction $261.12/yr");
-    expect(html).toContain("Realized $0.00 so far");
+    expect(html).toContain("Subscription savings");
+    expect(html).toContain("Realized $0.00 · projected $261.12/yr");
     expect(html).not.toContain("Saved $261.12");
   });
 });

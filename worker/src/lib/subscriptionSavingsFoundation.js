@@ -1030,27 +1030,32 @@ function detectSubscriptionSignals({ transactions = [], candidates = [], activit
   for (const candidate of candidates) {
     const key = safeProviderId(candidate.providerName);
     if (!key || !candidateKeys.has(key)) continue;
+    const providerActivity = explicitActivity
+      .filter((signal) => signal.key === key)
+      .sort((left, right) => left.date.localeCompare(right.date));
+    const latestProviderActivity = providerActivity.at(-1);
+    // Billing data proves only that a charge exists. An inactivity claim is
+    // allowed only when this exact provider supplied a dated usage signal.
+    if (!latestProviderActivity) continue;
     const renewalOrChargeDate = normalizeDateKey(candidate.renewalDate) || referenceDateKey;
     const activitySince = shiftDays(referenceDateKey, -config.zombieLookbackDays);
-    const hasExplicitActivity = explicitActivity.some((signal) => {
-      const age = daysBetween(signal.date, referenceDateKey);
-      return signal.key === key && Number.isFinite(age) && age >= 0 && age <= config.zombieLookbackDays;
-    });
+    const activityAge = daysBetween(latestProviderActivity.date, referenceDateKey);
+    if (!Number.isFinite(activityAge) || activityAge < 0 || activityAge <= config.zombieLookbackDays) continue;
     const nonBillingActivity = (groups.get(key) || []).some((transaction) => {
       const age = daysBetween(transaction.date, referenceDateKey);
       return Number.isFinite(age) && age >= 0 && age <= config.zombieLookbackDays && !recurringIds.has(String(transaction.id));
     });
-    if (hasExplicitActivity || nonBillingActivity) continue;
+    if (nonBillingActivity) continue;
     zombieCandidates.push({
       id: signalId("zombie", key, renewalOrChargeDate),
       providerName: candidate.providerName,
       canonicalMerchantKey: key,
       lastChargeDate: normalizeDateKey(candidate.renewalDate) || null,
-      lastActivityDate: null,
+      lastActivityDate: latestProviderActivity.date,
       lookbackDays: config.zombieLookbackDays,
-      confidence: explicitActivity.length > 0 ? "high" : candidate.occurrenceCount >= 3 ? "medium" : "low",
+      confidence: "high",
       evidence: {
-        activitySignalSourcesChecked: explicitActivity.length > 0 ? ["explicit_activity"] : ["transaction_fallback"],
+        activitySignalSourcesChecked: [latestProviderActivity.source],
         billingTransactionIds: Array.isArray(candidate.transactionIds) ? candidate.transactionIds.slice(-6) : [],
         activitySince,
       },
@@ -1063,27 +1068,14 @@ function detectSubscriptionSignals({ transactions = [], candidates = [], activit
 const BUNDLE_DEFINITIONS = [
   {
     id: "apple_one",
-    bundleName: "Apple One",
+    bundleName: "Apple One Individual",
     providerName: "Apple",
-    bundleMonthlyAmount: 37.95,
+    // US price verified against https://www.apple.com/apple-one/ on 2026-07-14.
+    bundleMonthlyAmount: 19.95,
     servicePatterns: [
-      { key: "icloud", label: "iCloud+", pattern: /\bicloud\b|\bcloud\b/i },
       { key: "music", label: "Apple Music", pattern: /\bapple\s*music\b|\bmusic\b/i },
       { key: "tv", label: "Apple TV+", pattern: /\btv\+\b|\bapple\s*tv\b/i },
       { key: "arcade", label: "Apple Arcade", pattern: /\barcade\b/i },
-      { key: "news", label: "Apple News+", pattern: /\bnews\+?\b/i },
-      { key: "fitness", label: "Apple Fitness+", pattern: /\bfitness\+?\b/i },
-    ],
-  },
-  {
-    id: "disney_bundle",
-    bundleName: "Disney Bundle",
-    providerName: "Disney",
-    bundleMonthlyAmount: 16.99,
-    servicePatterns: [
-      { key: "disney", label: "Disney+", pattern: /\bdisney\+?\b/i },
-      { key: "hulu", label: "Hulu", pattern: /\bhulu\b/i },
-      { key: "espn", label: "ESPN+", pattern: /\bespn\+?\b/i },
     ],
   },
 ];

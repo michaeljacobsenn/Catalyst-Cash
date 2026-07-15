@@ -14,6 +14,7 @@ import {
 import {
   archiveCardIncentive,
   loadCardIncentives,
+  normalizeCardIncentives,
   upsertCardIncentive,
   type TrackedCardIncentive,
 } from "../cardIncentives.js";
@@ -38,6 +39,7 @@ export default function CardIncentivesPanel({
   transactions,
   customValuations,
   activeOffers = [],
+  demoIncentives = null,
 }: CardIncentivesPanelProps) {
   const toast = useToast();
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("card-incentives");
@@ -47,6 +49,10 @@ export default function CardIncentivesPanel({
   const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
+    if (demoIncentives) {
+      setTracked(normalizeCardIncentives(demoIncentives));
+      return undefined;
+    }
     let mounted = true;
     void loadCardIncentives()
       .then((next) => {
@@ -58,7 +64,7 @@ export default function CardIncentivesPanel({
     return () => {
       mounted = false;
     };
-  }, [toast]);
+  }, [demoIncentives, toast]);
 
   const matchedDefinitions = useMemo(
     () => getBrowseablePublicCardIncentivesForCards(activeCreditCards),

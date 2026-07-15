@@ -64,6 +64,7 @@ const InvestmentsSection = lazy(() => import("../portfolio/InvestmentsSection.js
 const OtherAssetsSection = lazy(() => import("../portfolio/OtherAssetsSection.js"));
 const TransactionsSection = lazy(() => import("../portfolio/TransactionsSection.js"));
 const AddAccountSheet = lazy(() => import("./AddAccountSheet.js"));
+const LazyDebtSimulator = lazy(() => import("./DebtSimulator.js"));
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
 const ENABLE_PLAID = true;
@@ -1453,6 +1454,13 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       <div data-vault-content-group="ordered-sections" style={{ display: "grid", gap: 0 }}>
         <div data-vault-order="credit-cards">{creditCardsSection}</div>
         <div data-vault-order="debts">{debtsSection}</div>
+        {hasAnyPortfolioItems ? (
+          <div data-vault-order="debt-simulator" style={{ marginTop: 8 }}>
+            <Suspense fallback={null}>
+              <LazyDebtSimulator cards={cards} financialConfig={financialConfig} showDebtFreeState={Boolean(isTest)} />
+            </Suspense>
+          </div>
+        ) : null}
         <div data-vault-order="cash" style={{ marginTop: hasLiabilitySections ? 8 : 0 }}>
           {bankAccountsSectionContent}
         </div>

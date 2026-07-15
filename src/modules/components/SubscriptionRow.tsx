@@ -38,7 +38,7 @@ export interface SubscriptionRowProps extends SubscriptionRowOverflowActions {
   visualKind?: "merchant" | "institution";
   visualFallback?: string;
   stackName?: string | null;
-  signal?: Pick<SignalCardProps, "severity" | "title" | "description"> & { kind?: string };
+  signal?: Pick<SignalCardProps, "severity" | "title" | "description" | "onDismiss" | "flatActions" | "dense"> & { kind?: string };
   recommendationReasoning?: ReactNode;
   recommendationTone?: "success" | "neutral";
   bestCardCallout?: ReactNode;

@@ -21,4 +21,24 @@ describe("demo scenario meta", () => {
       );
     }
   });
+
+  it("keeps the canonical feature checklist aligned with the expanded tour", () => {
+    const outline = getDemoFeatureOutline();
+
+    expect(outline.find((section) => section.surface === "Dashboard")?.panels).toEqual(
+      expect.arrayContaining(["Achievement badges", "Weekly challenge"])
+    );
+    expect(outline.find((section) => section.surface === "Budget")?.panels).toContain("30-day cash-flow calendar");
+    expect(outline.find((section) => section.surface === "Rewards")?.panels).toEqual(
+      expect.arrayContaining(["Loyalty programs", "Card incentives", "Reward caps"])
+    );
+    expect(outline.find((section) => section.surface === "Portfolio")?.panels).toEqual(
+      expect.arrayContaining(["Debt payoff simulator", "What-if sandbox", "Installment debts"])
+    );
+    expect(outline.find((section) => section.surface === "History and exports")?.panels).toContain("28-week journey");
+    expect(outline.find((section) => section.surface === "Bills")?.panels).toEqual(
+      expect.arrayContaining(["Collapsible subscription savings", "Lifetime paid and price history", "Dismissible evidence signals", "Review deep links"])
+    );
+    expect(outline.find((section) => section.surface === "Bills")?.panels).not.toContain("Zombie subscription signal");
+  });
 });

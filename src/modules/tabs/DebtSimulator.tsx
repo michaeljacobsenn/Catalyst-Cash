@@ -34,6 +34,7 @@ interface PayoffResult {
 interface DebtSimulatorProps {
   cards?: PortfolioCard[];
   financialConfig?: CatalystCashConfig;
+  showDebtFreeState?: boolean;
 }
 
 const FLOOR_MIN_PAYMENT_CENTS = 2500; // $25 absolute floor
@@ -146,7 +147,7 @@ function simulatePayoff(debts: SimDebt[], extraMonthly: number, strategy: "avala
   return { months, totalInterest: fromCents(totalInterestCents), timeline };
 }
 
-export default function DebtSimulator({ cards = [], financialConfig }: DebtSimulatorProps) {
+export default function DebtSimulator({ cards = [], financialConfig, showDebtFreeState = false }: DebtSimulatorProps) {
   const [extraPayment, setExtraPayment] = useState(100);
   const [showSim, setShowSim] = useState(false);
   const [activeStrategy, setActiveStrategy] = useState<"avalanche" | "snowball">("avalanche");
@@ -180,7 +181,20 @@ export default function DebtSimulator({ cards = [], financialConfig }: DebtSimul
   const snowball = useMemo(() => simulatePayoff(debts, extraPayment, "snowball"), [debts, extraPayment]);
 
   const totalDebt = debts.reduce((s, d) => s + (Number(d.balance) || 0), 0);
-  if (totalDebt < 50) return null; // Don't show if no meaningful debt
+  if (totalDebt < 50) {
+    if (!showDebtFreeState) return null;
+    return (
+      <Card animate delay={400}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <UiGlyph glyph="✅" size={20} color={T.status.green} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary }}>Debt Payoff Simulator</div>
+            <div style={{ fontSize: 11, color: T.status.green, marginTop: 2 }}>All tracked debts are paid off in this snapshot.</div>
+          </div>
+        </div>
+      </Card>
+    );
+  }
 
   // Active projection based on toggle
   const activeProjection = activeStrategy === "avalanche" ? avalanche : snowball;

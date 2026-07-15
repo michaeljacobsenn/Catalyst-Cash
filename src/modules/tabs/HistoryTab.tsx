@@ -124,8 +124,8 @@ const sortAuditsNewestFirst = (audits: AuditRecord[] = []): AuditRecord[] => (
   [...audits].sort((left, right) => getAuditSortTime(right) - getAuditSortTime(left))
 );
 
-export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false): AuditRecord[] => (
-  proEnabled ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
+export const getTierVisibleAuditHistory = (audits: AuditRecord[] = [], proEnabled = false, demoActive = false): AuditRecord[] => (
+  proEnabled || demoActive ? sortAuditsNewestFirst(audits) : sortAuditsNewestFirst(audits).slice(0, FREE_HISTORY_LIMIT)
 );
 
 export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: _themeTick = 0, onBack }: HistoryTabProps) {
@@ -147,10 +147,10 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const [exportAuditRecord, setExportAuditRecord] = useState<AuditRecord | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
 
-  const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled);
+  const demoOrTestActivity = Boolean(current?.isTest || current?.isDemoHistory || current?.demoScenarioId);
+  const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled, demoOrTestActivity);
   const realAuditCount = audits.filter((audit) => !audit.isTest && !audit.isDemoHistory && !audit.demoScenarioId).length;
   const historyGateActive = !proEnabled && audits.length > visibleAudits.length;
-  const demoOrTestActivity = Boolean(current?.isTest || current?.isDemoHistory || current?.demoScenarioId);
   const realHistoryGateActive = !proEnabled && !demoOrTestActivity && realAuditCount > FREE_HISTORY_LIMIT;
   const valueProof = useValueProof();
   const qualifyingValueProof = qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds);
@@ -654,11 +654,13 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
                           <span style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.01em" }}>
                             {fmtDate(audit.date || audit.ts)}
                           </span>
-                          {audit.isTest && (
+                          {(audit.isDemoHistory || audit.demoScenarioId) ? (
                             <Badge variant="amber" style={{ padding: "3px 6px" }}>
-                              TEST
+                              DEMO
                             </Badge>
-                          )}
+                          ) : audit.isTest ? (
+                            <Badge variant="amber" style={{ padding: "3px 6px" }}>TEST</Badge>
+                          ) : null}
                         </div>
                         {!selMode && (
                           <div style={{ display: "flex", gap: 12, flexShrink: 0 }}>

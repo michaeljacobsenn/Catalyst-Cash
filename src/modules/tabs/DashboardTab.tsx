@@ -4,6 +4,7 @@ import { performCloudBackup } from "../backup.js";
 import { uploadToICloud } from "../cloudSync.js";
 import AlertStrip from "../dashboard/AlertStrip.js";
 import DailyBriefCard from "../dashboard/DailyBriefCard.js";
+import BadgeStrip from "../dashboard/BadgeStrip.js";
 import DeferredTrialCallout from "../dashboard/DeferredTrialCallout.js";
 import TrialClaimedPopup from "../dashboard/TrialClaimedPopup.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
@@ -63,8 +64,10 @@ import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import "./DashboardTab.css";
 
 import type { AuditRecord, CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
+import type { WeeklyChallengesProps } from "./WeeklyChallenges.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
+const LazyWeeklyChallenges = lazy(() => import("./WeeklyChallenges.js"));
 const LazyConfetti = lazy(() => import("react-confetti"));
 
 interface DashboardSectionProps {
@@ -865,11 +868,26 @@ export default memo(function DashboardTab({
     !potentialOpportunities.loading &&
     !potentialOpportunities.excludedDemo &&
     (potentialOpportunities.items.length > 0 || potentialOpportunities.dismissedCount > 0);
+  const demoExperience = current as (AuditRecord & {
+    demoAchievements?: Record<string, number>;
+    demoWeeklyChallenge?: WeeklyChallengesProps["demoState"];
+  }) | null;
   const dashboardSections = orderDashboardSections(
     [
       {
         id: "yourPlan",
         content: <YourPlanCard />,
+      },
+      {
+        id: "achievements",
+        content: demoExperience?.demoAchievements ? (
+          <DashboardSection marginTop={4}>
+            <BadgeStrip badges={demoExperience.demoAchievements} />
+            <Suspense fallback={null}>
+              <LazyWeeklyChallenges demoState={demoExperience.demoWeeklyChallenge || null} />
+            </Suspense>
+          </DashboardSection>
+        ) : null,
       },
       {
         id: "valueProof",

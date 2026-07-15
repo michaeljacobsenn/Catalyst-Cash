@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { detectRecurringCharges } from "../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { getShortCardLabel } from "./cards.js";
+import { buildDemoRecurringDetectionTransactions, DEMO_SCENARIO_ORDER } from "./demoScenario.js";
 import { log } from "./logger.js";
 import { getBankAccountLabel, RENEWAL_PAYMENT_TYPES } from "./renewalPaymentSources.js";
 import { filterDeletedRenewals, getDeletedRenewalKeys, isRenewalDeleted } from "./renewalTombstones.js";
@@ -269,9 +270,13 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
   const [detected, setDetected] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const demoScenarioId = DEMO_SCENARIO_ORDER.find((scenarioId) =>
+    (existingRenewals || []).some((renewal) => String(renewal?.id || "").startsWith(`demo-${scenarioId.replaceAll("_", "-")}-`))
+  );
+  const isDemo = Boolean(demoScenarioId);
 
   useEffect(() => {
-    if (!isPro) {
+    if (!isPro && !isDemo) {
       setDetected([]);
       setLoading(false);
       return;
@@ -280,11 +285,17 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
     async function scan() {
       try {
         setLoading(true);
-        const [stored, dismissedIds, deletedRenewalKeys] = await Promise.all([
-          getHydratedStoredTransactions(),
-          db.get("dismissed-suggestions").then((res) => new Set(res || [])),
-          getDeletedRenewalKeys(),
-        ]);
+        const [stored, dismissedIds, deletedRenewalKeys] = isDemo
+          ? [
+              { data: buildDemoRecurringDetectionTransactions(new Date(), demoScenarioId) },
+              new Set(),
+              new Set(),
+            ]
+          : await Promise.all([
+              getHydratedStoredTransactions(),
+              db.get("dismissed-suggestions").then((res) => new Set(res || [])),
+              getDeletedRenewalKeys(),
+            ]);
 
         if (!stored || !stored.data) {
           setDetected([]);
@@ -310,7 +321,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
     }
 
     scan();
-  }, [existingRenewals, cards, bankAccounts, isPro, refreshVersion]);
+  }, [existingRenewals, cards, bankAccounts, demoScenarioId, isDemo, isPro, refreshVersion]);
 
   const refreshSuggestions = useCallback(() => {
     setRefreshVersion((version) => version + 1);
@@ -320,6 +331,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
     const suggestion = detected.find((item) => item?.id === suggestionId);
     const dismissedKey = suggestion?.dismissalKey || suggestionId;
     setDetected((prev) => prev.filter((suggestionItem) => suggestionItem.id !== suggestionId));
+    if (isDemo) return;
     try {
       const existing = await db.get("dismissed-suggestions") || [];
       if (!existing.includes(dismissedKey)) {

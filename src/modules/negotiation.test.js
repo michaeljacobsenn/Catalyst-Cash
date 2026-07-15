@@ -29,7 +29,7 @@ test("validates and extracts the bundled negotiation templates payload envelope"
   });
   expect(result.count).toBe(templates.length);
   expect(result.count).toBeGreaterThan(50);
-  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("$20-$40/mo");
+  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("discounts are not guaranteed");
 });
 
 test("rejects malformed negotiation template envelopes fail-closed", () => {
@@ -77,7 +77,7 @@ test("falls back to bundled negotiation templates for malformed envelopes", () =
     { now: new Date("2026-05-14T12:00:00.000Z") }
   );
 
-  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("$20-$40/mo");
+  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("discounts are not guaranteed");
   expect(getNegotiableMerchant("COMCAST CABLE TRL...")?.merchant).toBe("Comcast");
   expect(getNegotiableMerchant("Spotfy")?.merchant).toBe("Spotify");
 });

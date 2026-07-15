@@ -17,16 +17,23 @@ interface ChallengeTemplate {
   points: number;
 }
 
-interface WeeklyChallenge extends ChallengeTemplate {
+export interface WeeklyChallenge extends ChallengeTemplate {
   week: string;
   completed: boolean;
 }
 
-interface ChallengeStats {
+export interface ChallengeStats {
   totalCompleted: number;
   streak: number;
   totalPoints: number;
   lastWeek: string;
+}
+
+export interface WeeklyChallengesProps {
+  demoState?: {
+    challenge: WeeklyChallenge;
+    stats: ChallengeStats;
+  } | null;
 }
 
 // Challenge templates — personalized at runtime based on user data
@@ -152,13 +159,20 @@ function seededShuffle<T>(arr: T[], seed: number): T[] {
   return a;
 }
 
-export default function WeeklyChallenges() {
+export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesProps) {
   const [challenge, setChallenge] = useState<WeeklyChallenge | null>(null);
   const [completed, setCompleted] = useState(false);
   const [stats, setStats] = useState<ChallengeStats>({ totalCompleted: 0, streak: 0, totalPoints: 0, lastWeek: "" });
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    if (demoState) {
+      setChallenge({ ...demoState.challenge });
+      setCompleted(Boolean(demoState.challenge.completed));
+      setStats({ ...demoState.stats });
+      setLoaded(true);
+      return undefined;
+    }
     (async () => {
       const weekKey = getWeekKey();
       const savedChallenge = (await db.get("weekly-challenge")) as WeeklyChallenge | null;
@@ -199,13 +213,23 @@ export default function WeeklyChallenges() {
       setStats(savedStats);
       setLoaded(true);
     })();
-  }, []);
+  }, [demoState]);
 
   const handleComplete = async () => {
     if (!challenge || completed) return;
     const updatedChallenge = { ...challenge, completed: true };
     setChallenge(updatedChallenge);
     setCompleted(true);
+    if (demoState) {
+      setStats({
+        ...stats,
+        totalCompleted: stats.totalCompleted + 1,
+        streak: stats.streak + 1,
+        totalPoints: stats.totalPoints + (challenge.points || 0),
+        lastWeek: challenge.week,
+      });
+      return;
+    }
     await db.set("weekly-challenge", updatedChallenge);
 
     const newStats = {

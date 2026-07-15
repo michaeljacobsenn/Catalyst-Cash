@@ -10,14 +10,21 @@ const DEMO_GUARDED_DB_KEYS = new Set([
   "bank-accounts",
   "budget-lines-v2",
   "card-portfolio",
+  "challenge-stats",
+  "cw-active-offers",
+  "cw-card-incentives",
+  "cw-signup-bonuses",
+  "cw-used-caps",
   "current-audit",
   "current-debts",
   "financial-config",
   "move-states",
+  "loyalty-programs",
   "plaid-transactions",
   "renewals",
   "trend-context",
   "unlocked-badges",
+  "weekly-challenge",
 ]);
 
 let demoPersistenceGuardActive = false;

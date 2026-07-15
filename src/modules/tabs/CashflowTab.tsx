@@ -1,14 +1,18 @@
   import React,{ useState,type Dispatch,type SetStateAction } from "react";
   import type { BankAccount,Card,CatalystCashConfig,Renewal } from "../../types/index.js";
   import { T } from "../constants.js";
+  import { useAudit } from "../contexts/AuditContext.js";
   import { useNavigation } from "../contexts/NavigationContext.js";
-  import { ReceiptText, Wallet } from "../icons";
+  import { usePortfolio } from "../contexts/PortfolioContext.js";
+  import { useSettings } from "../contexts/SettingsContext.js";
+  import { Calendar, ReceiptText, Wallet } from "../icons";
   import { ViewToggle } from "../ui.js";
   import BudgetTab from "./BudgetTab.js";
+  import CashFlowCalendar from "./CashFlowCalendar.js";
   import RenewalsTab from "./RenewalsTab.js";
   import type { RenewalDraftState } from "./renewals/model";
 
-type CashflowView = "renewals" | "budget";
+type CashflowView = "renewals" | "budget" | "calendar";
 
 interface ToastApi {
   success?: (message: string) => void;
@@ -75,6 +79,9 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
   // contextual actions (Bills view portals its Add / Card Options cluster here).
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
   const { navState, clearNavState } = useNavigation();
+  const { current } = useAudit();
+  const { cards, renewals } = usePortfolio();
+  const { financialConfig } = useSettings();
   const _cashflowTypesAnchor: {
     cards?: Card[];
     bankAccounts?: BankAccount[];
@@ -87,7 +94,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
   React.useEffect(() => {
     const handleSwitch = (event: Event): void => {
       const customEvent = event as SwitchCashflowViewEvent;
-      if (customEvent.detail === "budget" || customEvent.detail === "renewals") {
+      if (customEvent.detail === "budget" || customEvent.detail === "renewals" || customEvent.detail === "calendar") {
         setActiveView(customEvent.detail);
       }
     };
@@ -103,7 +110,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
       suggestedExpenseId?: string | null;
       ts?: string | number | null;
     } | null;
-    if (requested?.cashflowView === "budget" || requested?.cashflowView === "renewals") {
+    if (requested?.cashflowView === "budget" || requested?.cashflowView === "renewals" || requested?.cashflowView === "calendar") {
       setActiveView(requested.cashflowView);
       setHighlightedView(requested.setupHighlight || null);
       if (requested.cashflowView === "renewals" && requested.renewalDraft) {
@@ -151,6 +158,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
           options={[
             { id: "renewals", label: "Bills", icon: ReceiptText },
             { id: "budget", label: "Budget", icon: Wallet },
+            { id: "calendar", label: "Calendar", icon: Calendar },
           ]}
           active={activeView}
           onChange={setActiveView}
@@ -178,6 +186,18 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
             prefillRenewalDraft={activeView === "renewals" ? pendingRenewalDraft : null}
             onPrefillRenewalDraftConsumed={() => setPendingRenewalDraft(null)}
           />
+        </div>
+        <div style={{ display: activeView === "calendar" ? "block" : "none", height: "100%", minHeight: 0, overflowY: "auto" }}>
+          <div className="page-body" style={{ width: "100%", maxWidth: 768, margin: "0 auto" }}>
+            <CashFlowCalendar
+              config={financialConfig}
+              cards={cards}
+              renewals={renewals}
+              checkingBalance={Number(current?.form?.checking || financialConfig?.checkingBalance || 0)}
+              {...(current?.form?.date || current?.date ? { snapshotDate: current?.form?.date || current?.date } : {})}
+              proEnabled={proEnabled || Boolean(current?.isTest || current?.isDemoHistory)}
+            />
+          </div>
         </div>
       </div>
     </div>

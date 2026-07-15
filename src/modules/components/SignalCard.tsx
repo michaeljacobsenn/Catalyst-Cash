@@ -14,6 +14,8 @@ export interface SignalCardProps {
   onAction?: () => void;
   onDismiss?: () => void;
   compact?: boolean;
+  dense?: boolean;
+  flatActions?: boolean;
   icon?: ReactNode;
   style?: CSSProperties;
 }
@@ -33,15 +35,17 @@ export function SignalCard({
   onAction,
   onDismiss,
   compact = false,
+  dense = false,
+  flatActions = false,
   icon,
   style,
 }: SignalCardProps) {
   const privacyMode = usePrivacyMode();
   const meta = SEVERITY_META[severity];
   const Icon = meta.icon;
-  const radius = compact ? T.radius.md : T.radius.lg;
-  const iconSize = compact ? T.spacing.lg : T.radius.lg;
-  const iconBoxSize = compact ? T.spacing["2xl"] : T.spacing["2xl"] + T.spacing.sm;
+  const radius = dense ? T.radius.sm : compact ? T.radius.md : T.radius.lg;
+  const iconSize = dense ? 14 : compact ? T.spacing.lg : T.radius.lg;
+  const iconBoxSize = dense ? 24 : compact ? T.spacing["2xl"] : T.spacing["2xl"] + T.spacing.sm;
   const renderedTitle = maskCurrencyNode(title, privacyMode);
   const renderedDescription = maskCurrencyNode(description, privacyMode);
 
@@ -52,13 +56,13 @@ export function SignalCard({
       style={{
         display: "grid",
         gridTemplateColumns: `${iconBoxSize}px minmax(0,1fr) auto`,
-        gap: compact ? T.spacing.xs : T.spacing.md,
-        alignItems: compact ? "center" : "start",
-        padding: compact ? `${T.spacing.sm - T.spacing.xs / 2}px ${T.spacing.md}px` : T.spacing.md,
+        gap: dense ? T.spacing.sm : compact ? T.spacing.xs : T.spacing.md,
+        alignItems: compact || dense ? "center" : "start",
+        padding: dense ? "6px 8px" : compact ? `${T.spacing.sm - T.spacing.xs / 2}px ${T.spacing.md}px` : T.spacing.md,
         borderRadius: radius,
         border: `1px solid ${meta.color}`,
         background: `linear-gradient(135deg, ${meta.bg}, ${T.bg.elevated})`,
-        boxShadow: compact ? T.shadow.sm : T.shadow.elevated,
+        boxShadow: dense ? "none" : compact ? T.shadow.sm : T.shadow.elevated,
         minWidth: 0,
         ...style,
       }}
@@ -68,7 +72,7 @@ export function SignalCard({
         style={{
           width: iconBoxSize,
           height: iconBoxSize,
-          borderRadius: compact ? T.radius.md : T.radius.lg,
+          borderRadius: dense ? T.radius.sm : compact ? T.radius.md : T.radius.lg,
           display: "grid",
           placeItems: "center",
           background: meta.bg,
@@ -79,14 +83,14 @@ export function SignalCard({
       >
         {icon || <Icon size={iconSize} color={meta.color} />}
       </div>
-      <div style={{ minWidth: 0, display: "grid", gap: compact ? T.spacing.xs / 2 : T.spacing.xs }}>
+      <div style={{ minWidth: 0, display: "grid", gap: dense ? 2 : compact ? T.spacing.xs / 2 : T.spacing.xs }}>
         <div
           style={{
             color: T.text.primary,
             fontFamily: T.font.sans,
-            fontSize: compact ? T.type.sm.fontSize : T.type.base.fontSize,
+            fontSize: dense ? T.type.xs.fontSize : compact ? T.type.sm.fontSize : T.type.base.fontSize,
             fontWeight: 850,
-            lineHeight: compact ? T.type.sm.lineHeight : T.type.base.lineHeight,
+            lineHeight: dense ? T.type.xs.lineHeight : compact ? T.type.sm.lineHeight : T.type.base.lineHeight,
             overflowWrap: "anywhere",
             whiteSpace: "normal",
           }}
@@ -98,8 +102,8 @@ export function SignalCard({
             style={{
               color: T.text.secondary,
               fontFamily: T.font.sans,
-              fontSize: compact ? T.type.xs.fontSize : T.type.sm.fontSize,
-              lineHeight: compact ? T.type.xs.lineHeight : T.type.sm.lineHeight,
+              fontSize: dense ? 11 : compact ? T.type.xs.fontSize : T.type.sm.fontSize,
+              lineHeight: dense ? 1.25 : compact ? T.type.xs.lineHeight : T.type.sm.lineHeight,
               overflowWrap: "anywhere",
               whiteSpace: "normal",
             }}
@@ -108,23 +112,70 @@ export function SignalCard({
           </div>
         ) : null}
       </div>
-      <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.sm, flexShrink: 0 }}>
+      <div style={{ display: "inline-flex", alignItems: "center", gap: dense ? 2 : T.spacing.sm, flexShrink: 0 }}>
         {actionLabel && onAction ? (
-          <Button size={compact ? "small" : "medium"} variant={severity === "critical" ? "primary" : "secondary"} onClick={onAction}>
-            {actionLabel}
-          </Button>
+          flatActions ? (
+            <button
+              type="button"
+              onClick={onAction}
+              style={{
+                minHeight: 28,
+                padding: "0 6px",
+                border: "none",
+                borderRadius: 0,
+                background: "transparent",
+                color: meta.color,
+                fontFamily: T.font.sans,
+                fontSize: 11,
+                fontWeight: 900,
+                cursor: "pointer",
+              }}
+            >
+              {actionLabel}
+            </button>
+          ) : (
+            <Button size={compact ? "small" : "medium"} variant={severity === "critical" ? "primary" : "secondary"} onClick={onAction}>
+              {actionLabel}
+            </Button>
+          )
         ) : null}
         {onDismiss ? (
-          <Button
-            aria-label="Dismiss signal"
-            size={compact ? "small" : "medium"}
-            variant="icon"
-            icon={<X size={compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />}
-            onClick={(event) => {
-              event.stopPropagation();
-              onDismiss();
-            }}
-          />
+          flatActions ? (
+            <button
+              type="button"
+              aria-label="Dismiss signal"
+              title="Dismiss"
+              onClick={(event) => {
+                event.stopPropagation();
+                onDismiss();
+              }}
+              style={{
+                width: 28,
+                height: 28,
+                padding: 0,
+                border: "none",
+                borderRadius: 0,
+                background: "transparent",
+                color: T.text.secondary,
+                display: "inline-grid",
+                placeItems: "center",
+                cursor: "pointer",
+              }}
+            >
+              <X size={dense ? 15 : compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />
+            </button>
+          ) : (
+            <Button
+              aria-label="Dismiss signal"
+              size={compact ? "small" : "medium"}
+              variant="icon"
+              icon={<X size={compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDismiss();
+              }}
+            />
+          )
         ) : null}
       </div>
     </div>

@@ -181,6 +181,25 @@ describe("StatusPanel", () => {
     ]);
   });
 
+  it("uses an equal compact grid instead of a horizontal rail when requested", () => {
+    render(
+      <StatusPanel
+        status="Signals"
+        signalLayout="compact-grid"
+        signals={[
+          { severity: "warning", title: "Price increased", description: "One line" },
+          { severity: "critical", title: "Trial converted", description: "A longer detail that still shares the row height" },
+        ]}
+      />
+    );
+
+    const layout = container?.querySelector("[data-signal-layout='compact-grid']") as HTMLElement | null;
+    expect(layout).toBeTruthy();
+    expect(layout?.style.display).toBe("grid");
+    expect(layout?.style.overflowX).toBe("");
+    expect(container?.querySelectorAll("[data-compact='true']").length).toBe(2);
+  });
+
   it("renders one, two, and three actions", () => {
     for (const count of [1, 2, 3]) {
       render(

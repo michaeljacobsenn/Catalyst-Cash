@@ -69,6 +69,9 @@ describe("buildPreDemoFinancialConfigRestoreAction", () => {
     try {
       expect(shouldBlockDemoDbSet("financial-config", { preferredName: "Real" })).toBe(true);
       expect(shouldBlockDemoDbSet("unlocked-badges", { first_audit: Date.now() })).toBe(true);
+      expect(shouldBlockDemoDbSet("weekly-challenge", { id: "demo" })).toBe(true);
+      expect(shouldBlockDemoDbSet("cw-card-incentives", [{ id: "demo-incentive" }])).toBe(true);
+      expect(shouldBlockDemoDbSet("loyalty-programs", [{ id: "demo-loyalty" }])).toBe(true);
       expect(shouldBlockDemoDbSet("ai-consent-accepted", true)).toBe(false);
       await withDemoPersistenceBypass(async () => {
         expect(shouldBlockDemoDbSet("financial-config", { preferredName: "Real" })).toBe(false);

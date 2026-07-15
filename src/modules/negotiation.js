@@ -10,7 +10,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Comcast",
     aliases: ["Xfinity", "Comcast"],
     type: "ISP",
-    tactic: "Under the FTC Click-to-Cancel rule, Xfinity must offer online cancellation. However, calling retention (say 'cancel service') yields $20-$40/mo discounts. Mention T-Mobile 5G Home or a local fiber provider. Ask for the 'new customer promotional rate' applied to your existing account. Target: 30-50% discount for 12 months.",
+    tactic: "Review the current plan, equipment fees, and any contract terms in your Xfinity account. Compare equivalent local offers, then ask support which lower-cost plans or account credits you actually qualify for. Confirm the new monthly total and end date in writing before changing service; discounts are not guaranteed.",
   },
   {
     merchant: "AT&T",
@@ -66,7 +66,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Verizon Wireless",
     aliases: ["Verizon", "Verizon Wireless", "VZW"],
     type: "Cellular",
-    tactic: "Call 800-922-0204 and ask for the loyalty department. Mention T-Mobile's buyout offers or switching to an MVNO like Visible ($25/mo on Verizon's own network). Ask about unadvertised loyalty discounts; Verizon commonly offers $10-$15/line/mo credits for 12-24 months.",
+    tactic: "Review line, device-payment, perk, and autopay charges in the Verizon account. Compare plans with the same data and device terms, then ask support which current plan changes or account offers apply. Verify taxes, device credits, and the effective date before switching.",
   },
   {
     merchant: "T-Mobile",
@@ -86,7 +86,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Netflix",
     aliases: ["Netflix"],
     type: "Streaming",
-    tactic: "Netflix doesn't negotiate directly, but the current cancel flow shows a retention offer 70% of the time. Start the cancellation at netflix.com/cancelplan. You'll typically see: (1) downgrade to ad-supported, or (2) a free month to reconsider. Complete the flow to see the offer; you can always resubscribe.",
+    tactic: "Netflix does not publish a negotiation program. Compare the plans available in your account, including feature and household limits, and choose the least expensive option that fits. If you cancel, rely only on terms shown in your account; a retention offer is not guaranteed.",
   },
   {
     merchant: "Hulu",
@@ -98,7 +98,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Disney+",
     aliases: ["Disney+", "Disney Plus"],
     type: "Streaming",
-    tactic: "Cancel via the app or disneyplus.com/account. Disney+ often offers a discounted rate ($4.99/mo for 3 months) on the cancellation screen. If you have the bundle (Disney+/Hulu/ESPN+), cancel the bundle and resubscribe to individual services at promotional rates.",
+    tactic: "Compare the Disney+ plans and bundles currently available in your account against the services you actually use. Include ads, taxes, and any Hulu or ESPN access in the comparison. Confirm the final recurring price before changing or cancelling; promotional pricing is not guaranteed.",
   },
   {
     merchant: "Max (HBO)",
@@ -122,7 +122,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Apple TV+",
     aliases: ["Apple TV+", "Apple TV Plus"],
     type: "Streaming",
-    tactic: "Apple TV+ is $9.99/mo but Apple frequently offers 3-month free trials with device purchases, student bundles, or Apple One bundle savings. Check if Apple One ($19.95/mo for 6 services) is cheaper than your individual subscriptions combined.",
+    tactic: "Apple TV is currently listed at $12.99/mo in the U.S. Compare John's actual Apple Music, TV, and Arcade charges with Apple One Individual at $19.95/mo. Check current eligibility and equivalent iCloud storage in Apple's subscription settings before changing plans.",
   },
   {
     merchant: "YouTube TV",
@@ -146,7 +146,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Apple Music",
     aliases: ["Apple Music"],
     type: "Streaming",
-    tactic: "Apple Music doesn't negotiate directly, but check: (1) Student plan at $5.99/mo, (2) Apple One bundle savings, (3) Carrier deals; Verizon/T-Mobile sometimes include Apple Music free with certain plans. Cancel and wait for re-subscription offers.",
+    tactic: "Apple Music does not publish a negotiation program. Check whether you qualify for a current student, family, carrier, or Apple One option, then compare the complete recurring cost and sharing rules in Apple's subscription settings before changing plans.",
   },
   {
     merchant: "Amazon Prime",
@@ -166,7 +166,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Adobe Creative Cloud",
     aliases: ["Adobe", "Adobe Creative Cloud", "Adobe CC"],
     type: "Software",
-    tactic: "Call Adobe at 800-833-6687 and say 'cancel subscription'. Adobe retention offers 2-3 months free or a 40-60% discount for the remainder of your annual term. Key: if on an annual plan, canceling early incurs a 50% remaining-term fee; the retention discount avoids this. Ask for the 'Photography Plan' at $9.99/mo if you only need Photoshop + Lightroom.",
+    tactic: "Open Adobe account billing and identify whether the plan is monthly or an annual commitment. Review the cancellation terms and any fee shown for this specific account, then compare only the Adobe apps John still uses with the current plans offered to him. Do not confirm a change until the final recurring total and commitment are clear.",
   },
   {
     merchant: "Microsoft 365",
@@ -178,7 +178,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "iCloud+",
     aliases: ["iCloud", "iCloud+", "Apple iCloud"],
     type: "Software",
-    tactic: "iCloud doesn't negotiate pricing, but Apple One ($19.95/mo) bundles iCloud 50GB + Music + TV+ + Arcade + Fitness+. If you pay for 2+ Apple services separately, switching to Apple One often saves $5-$15/mo.",
+    tactic: "iCloud+ does not publish a negotiation program. Apple One Individual includes 50GB of iCloud+ alongside Music, TV, and Arcade, but larger existing storage can remain a separate charge. Compare equivalent storage and John's actual service charges before treating any bundle difference as savings.",
   },
   {
     merchant: "Dropbox",
@@ -218,7 +218,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Planet Fitness",
     aliases: ["Planet Fitness", "PF"],
     type: "Gym",
-    tactic: "Planet Fitness may still require in-person or certified-letter cancellation in many states. Visit your home club and say you're canceling due to relocation or financial hardship. They often offer 1-3 months free or a rate freeze. Check if your state's consumer protection laws require online cancellation under the FTC Click-to-Cancel rule.",
+    tactic: "Catalyst can see the Planet Fitness charge, not gym attendance. Review the membership agreement and the cancellation methods shown by John's home club or online account. Ask for the exact final billing date and any buyout or annual fee in writing; do not assume a retention offer.",
   },
   {
     merchant: "LA Fitness",
@@ -314,7 +314,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "GEICO",
     aliases: ["GEICO", "Geico"],
     type: "Insurance",
-    tactic: "Call and ask for a policy review. Mention you got a lower quote from Progressive, USAA, or a direct writer. Ask about multi-policy, safe driver, military, federal employee, and low-mileage discounts. Also ask about telematics (DriveEasy) discounts; up to 25% off for safe driving.",
+    tactic: "Request a policy review using John's current coverage limits, deductibles, drivers, mileage, and vehicles. Compare equivalent written quotes and ask which discounts he is actually eligible for. Do not lower required coverage or count a telematics discount until the insurer confirms it.",
   },
   {
     merchant: "State Farm",
@@ -386,7 +386,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Apple Arcade",
     aliases: ["Apple Arcade"],
     type: "Gaming",
-    tactic: "Cancel via Settings → Apple ID → Subscriptions. Apple Arcade ($6.99/mo) is included in Apple One ($19.95/mo). If you pay for 3+ Apple services, Apple One saves money. After cancellation, Apple sometimes offers a free month re-trial after 30+ days.",
+    tactic: "Apple Arcade is currently listed at $6.99/mo in the U.S. Compare Music, TV, and Arcade with Apple One Individual at $19.95/mo, then verify current eligibility and the final total in Apple's subscription settings. Do not assume a re-trial or promotional offer.",
   },
 
   // Dating Apps (Medium success; 50-70%)
@@ -574,7 +574,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Canva Pro",
     aliases: ["Canva", "Canva Pro"],
     type: "Software",
-    tactic: "Cancel at canva.com/settings/billing. Canva Pro ($12.99/mo) shows retention offers of 30-50% off during cancellation. The Canva for Teams plan ($14.99/mo per person) is more cost-effective if you have 2+ users. Canva Free includes 250k+ templates; evaluate if Pro features are truly needed.",
+    tactic: "Review Canva account billing and compare the Pro features John actually uses with Canva Free and the current official plans. Canva's public U.S. pricing lists Pro at $144/year, while monthly and regional totals can differ. Treat only an offer shown in John's account as real.",
   },
   {
     merchant: "Zoom",
@@ -646,7 +646,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Apple Fitness+",
     aliases: ["Apple Fitness+", "Apple Fitness Plus"],
     type: "Fitness",
-    tactic: "Cancel via Settings → Apple ID → Subscriptions. Apple Fitness+ ($9.99/mo) is included in Apple One Premier ($32.95/mo). It's also included free for 3 months with new Apple Watch purchases. After cancellation, Apple occasionally offers a free month to return.",
+    tactic: "Apple Fitness+ is included in Apple One Premier, currently listed at $37.95/mo in the U.S. Compare the complete Premier bundle with the Apple services actually used, and verify any device trial in Apple's subscription settings. Do not assume a return offer.",
   },
   {
     merchant: "WHOOP",

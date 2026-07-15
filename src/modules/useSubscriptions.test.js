@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildDetectedSubscriptionCandidates } from "./useSubscriptions.js";
+import { buildDemoRecurringDetectionTransactions, buildDemoScenario } from "./demoScenario.js";
 
 const cards = [
   { id: "card_1", name: "Delta SkyMiles Gold Business", _plaidAccountId: "plaid_card_1" },
@@ -22,6 +23,21 @@ function chatGptTxn(id, date, overrides = {}) {
 }
 
 describe("subscription auto-detection", () => {
+  it("gives every demo phase an evidence-backed Microsoft 365 subscription to review", () => {
+    const referenceDate = new Date("2026-05-20T12:00:00.000Z");
+    const scenario = buildDemoScenario(referenceDate, "steady_builder");
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: buildDemoRecurringDetectionTransactions(referenceDate, "steady_builder"),
+      existingRenewals: scenario.renewals,
+      cards: scenario.cards,
+      bankAccounts: scenario.bankAccounts,
+    });
+
+    expect(candidates).toEqual([
+      expect.objectContaining({ name: "Microsoft", amount: 9.99, frequency: "monthly" }),
+    ]);
+  });
+
   it("keeps two same-card ChatGPT subscriptions that renew on the same day", () => {
     const candidates = buildDetectedSubscriptionCandidates({
       txns: [
