@@ -825,7 +825,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={rewardsCompactRecordStyle}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
                   <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "30px minmax(0, 1fr)", alignItems: "center", gap: 9 }}>
-                    <BrandMark identifier={issuerLabel} kind="institution" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 9 }} />
+                    <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 9 }} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 950, color: T.text.primary, lineHeight: 1.2 }}>
                         {formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus")}
@@ -934,7 +934,7 @@ function CatalogBonusRow({
     <div data-rewards-list-row="catalog-bonus" style={rewardsCompactBrowseRowStyle}>
       <div style={rewardsCatalogRowHeaderStyle}>
         <div style={rewardsCatalogRowIdentityStyle}>
-          <BrandMark identifier={issuerLabel} kind="institution" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
+          <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
               {formatPublicWelcomeBonusTitle(catalogBonus.title) || catalogBonus.cardName || "Welcome bonus"}

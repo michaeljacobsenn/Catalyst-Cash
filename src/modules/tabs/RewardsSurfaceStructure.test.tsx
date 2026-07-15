@@ -498,6 +498,7 @@ describe("Rewards surface structure", () => {
 
     const bonusRow = container?.querySelector("[data-rewards-list-row='welcome-bonus']") as HTMLElement | null;
     expect(bonusRow).toBeTruthy();
+    expect(bonusRow?.querySelector('[data-brand-kind="issuer"][data-brand-identifier="chase"]')).toBeTruthy();
     expect(bonusRow?.style.borderTopStyle).toBe("none");
     expect(bonusRow?.style.borderBottom).toContain("1px solid");
     expect(bonusRow?.style.background).toBe("transparent");

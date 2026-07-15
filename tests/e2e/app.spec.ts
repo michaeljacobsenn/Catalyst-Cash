@@ -126,6 +126,7 @@ test.describe("Catalyst Cash end-to-end", () => {
   ]) {
     test(`shows the onboarding trial offer when status is ${trialStatus.name}`, async ({ page }) => {
       await mockBaseApi(page, "live");
+      await installMockNativeSecureStorage(page);
       await page.route("**/api/trial/start", async (route) => {
         await route.fulfill({
           status: trialStatus.status,

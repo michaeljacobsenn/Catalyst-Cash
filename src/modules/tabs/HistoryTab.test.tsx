@@ -245,6 +245,15 @@ describe("HistoryTab tier visibility limits", () => {
     expect(container?.textContent).toContain("DEMO");
   });
 
+  it("keeps the stored count inline with the Audit History label", () => {
+    mocks.history = fakeAudits(7);
+    renderHistoryTab(false, undefined, true);
+
+    const headerMeta = container?.querySelector('[data-history-header-meta="true"]');
+    expect(headerMeta?.textContent).toContain("Audit History");
+    expect(headerMeta?.textContent).toContain("7 stored");
+  });
+
   it("opens the Pro paywall from the Free full-history entry", async () => {
     mocks.history = fakeAudits(15);
     renderHistoryTab(false);

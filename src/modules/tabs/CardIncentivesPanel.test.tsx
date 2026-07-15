@@ -208,6 +208,7 @@ describe("CardIncentivesPanel", () => {
     expect(header?.querySelector('[data-rewards-tracker-body="true"]')).toBeNull();
     expect(row?.style.background).toBe("transparent");
     expect(row?.style.borderRadius).toBe("0px");
+    expect(row?.querySelector('[data-brand-kind="issuer"][data-brand-identifier="discover"]')).toBeTruthy();
     expect(footer).toBeTruthy();
 
     click(disclosure as HTMLButtonElement);

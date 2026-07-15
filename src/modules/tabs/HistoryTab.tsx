@@ -276,28 +276,31 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           <AuditExportSheet audit={exportAuditRecord} onClose={() => setExportAuditRecord(null)} toast={toast} />
         )}
         <div style={{ paddingTop: 6, paddingBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ minHeight: 32, display: "flex", alignItems: "center", justifyContent: isAuditHome ? "flex-end" : "space-between", gap: 12 }}>
-            {!isAuditHome && (
-              <button type="button"
-                onClick={onBack ?? (() => navTo("audit"))}
-                aria-label="Back"
-                style={{
-                  width: 24,
-                  height: 32,
-                  background: "transparent",
-                  border: "none",
-                  color: T.text.primary,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-start",
-                  cursor: "pointer",
-                  flexShrink: 0,
-                  padding: 0,
-                }}
-              >
-                <ArrowLeft size={18} strokeWidth={2.4} />
-              </button>
-            )}
+          {!isAuditHome && (
+            <button type="button"
+              onClick={onBack ?? (() => navTo("audit"))}
+              aria-label="Back"
+              style={{
+                width: 24,
+                height: 32,
+                background: "transparent",
+                border: "none",
+                color: T.text.primary,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-start",
+                cursor: "pointer",
+                flexShrink: 0,
+                padding: 0,
+              }}
+            >
+              <ArrowLeft size={18} strokeWidth={2.4} />
+            </button>
+          )}
+          <div data-history-header-meta="true" style={{ minWidth: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ fontSize: 9, fontWeight: 800, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.08em" }}>
+              Audit History
+            </div>
             <Mono size={10} color={T.text.dim} style={{ display: "block", flexShrink: 0, whiteSpace: "nowrap", textAlign: "right" }}>
               {!proEnabled && audits.length > visibleAudits.length
                 ? `${visibleAudits.length} shown · ${audits.length} stored`
@@ -305,9 +308,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             </Mono>
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 9, fontWeight: 800, color: T.accent.primary, fontFamily: T.font.mono, letterSpacing: "0.08em", marginBottom: 2 }}>
-              AUDIT HISTORY
-            </div>
             <h1 style={{ fontSize: "clamp(22px, 5vw, 28px)", fontWeight: 850, margin: 0, letterSpacing: "-0.04em", lineHeight: 1.02 }}>Briefing Archive</h1>
           </div>
           <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5, maxWidth: 660 }}>

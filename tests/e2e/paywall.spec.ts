@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   CORE_JOURNEY_SEED,
+  installMockNativeSecureStorage,
   installMockRevenueCat,
   mockBaseApi,
   readAppStorage,
@@ -88,6 +89,7 @@ test.describe("Paywall purchase journey", () => {
   });
 
   test("keeps the promotional trial visible when the status endpoint is down", async ({ page }) => {
+    await installMockNativeSecureStorage(page);
     await page.route("**/api/trial/start", async (route) => {
       await route.fulfill({
         status: 503,
@@ -148,6 +150,7 @@ test.describe("Paywall purchase journey", () => {
   });
 
   test("shows the no-card promotional trial without rendering a StoreKit intro offer", async ({ page }) => {
+    await installMockNativeSecureStorage(page);
     await page.route("**/api/trial/start", async (route) => {
       const body = route.request().postDataJSON() as { action?: string } | null;
       await route.fulfill({
