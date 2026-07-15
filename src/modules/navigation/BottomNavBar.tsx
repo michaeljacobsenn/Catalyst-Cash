@@ -1,18 +1,10 @@
-import {
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    type MouseEvent as ReactMouseEvent,
-    type TouchEvent as ReactTouchEvent,
-  } from "react";
-  import { T } from "../constants.js";
-  import { PRIMARY_TAB_ORDER } from "../contexts/NavigationContext.js";
-  import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
-  import { haptic } from "../haptics.js";
-  import { Activity, ArrowLeftRight, Clock, Home, Plus, Settings, Sparkles, Wallet } from "../icons";
-  import { deferInputNavigation } from "./deferredNavigation.js";
-  import { preloadTab } from "./TabRenderer.js";
+import { useMemo } from "react";
+import { T } from "../constants.js";
+import { PRIMARY_TAB_ORDER } from "../contexts/NavigationContext.js";
+import type { AppTab, NavViewState } from "../contexts/NavigationContext.js";
+import { haptic } from "../haptics.js";
+import { Activity, ArrowLeftRight, Home, Sparkles, Wallet } from "../icons";
+import { preloadTab } from "./TabRenderer.js";
 
 interface BottomNavBarProps {
   tab: AppTab;
@@ -30,7 +22,6 @@ type BottomNavItem = {
   id: PrimaryTab;
   label: string;
   icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-  hasQuickMenu?: boolean;
 };
 
 export default function BottomNavBar({
@@ -43,15 +34,13 @@ export default function BottomNavBar({
   transactionFeedTab,
   setTransactionFeedTab,
 }: BottomNavBarProps) {
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showQuickMenu, setShowQuickMenu] = useState(false);
   const navHidden = hidden;
   const navCovered = showGuide || covered;
 
   const navItems = useMemo<BottomNavItem[]>(
     () => {
       const items: Record<PrimaryTab, BottomNavItem> = {
-        audit: { id: "audit", label: "Audit", icon: Activity, hasQuickMenu: true },
+        audit: { id: "audit", label: "Audit", icon: Activity },
         cashflow: { id: "cashflow", label: "Cashflow", icon: ArrowLeftRight },
         dashboard: { id: "dashboard", label: "Home", icon: Home },
         portfolio: { id: "portfolio", label: "Portfolio", icon: Wallet },
@@ -66,10 +55,6 @@ export default function BottomNavBar({
   const preloadNavTarget = (targetTab: AppTab) => {
     void preloadTab(targetTab);
   };
-
-  useEffect(() => {
-    if (navHidden || navCovered) setShowQuickMenu(false);
-  }, [navCovered, navHidden]);
 
   return (
     <>
@@ -103,68 +88,6 @@ export default function BottomNavBar({
           transition: "opacity .3s ease",
         }}
       >
-      {showQuickMenu && (
-        <>
-          <div
-            style={{ position: "fixed", inset: 0, zIndex: 99, background: "transparent" }}
-            onClick={() => setShowQuickMenu(false)}
-            onTouchStart={() => setShowQuickMenu(false)}
-          />
-          <div
-            className="gesture-glass gesture-shadow-soft"
-            style={{
-              position: "absolute",
-              bottom: "calc(env(safe-area-inset-bottom, 16px) + 84px)",
-              left: "50%",
-              transform: "translateX(-50%)",
-              background: T.bg.glass,
-              backdropFilter: "blur(20px)",
-              WebkitBackdropFilter: "blur(20px)",
-              border: `1px solid ${T.border.default}`,
-              borderRadius: T.radius.lg,
-              padding: 8,
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-              zIndex: 100,
-              boxShadow: T.shadow.card,
-              width: 220,
-              animation: "slideUpMenu .2s ease",
-            }}
-          >
-            <button type="button"
-              onClick={() => {
-                setShowQuickMenu(false);
-                deferInputNavigation(navTo);
-              }}
-              style={quickMenuButtonStyle}
-            >
-              <Plus size={18} color={T.accent.emerald} /> Start New Audit
-            </button>
-            <button type="button"
-              onClick={() => {
-                setShowQuickMenu(false);
-                navTo("history");
-              }}
-              style={quickMenuButtonStyle}
-            >
-              <Clock size={18} color={T.accent.primary} /> Audit History
-            </button>
-
-            <div style={{ height: 1, background: T.border.default, margin: "4px 0" }} />
-            <button type="button"
-              onClick={() => {
-                setShowQuickMenu(false);
-                navTo("settings");
-              }}
-              style={quickMenuButtonStyle}
-            >
-              <Settings size={18} color={T.text.dim} /> App Configuration
-            </button>
-          </div>
-        </>
-      )}
-
       {loading && (
         <div
           style={{
@@ -228,28 +151,7 @@ export default function BottomNavBar({
         />
         {navItems.map((n, index) => {
           const Icon = n.icon;
-          const hasQuickMenu = n.hasQuickMenu;
           const active = tab === n.id;
-
-          const handlePressStart = (event: ReactMouseEvent<HTMLButtonElement> | ReactTouchEvent<HTMLButtonElement>) => {
-            if ("button" in event && event.type === "mousedown" && event.button !== 0) return;
-            preloadNavTarget(n.id);
-            longPressTimer.current = setTimeout(() => {
-              setShowQuickMenu(true);
-              longPressTimer.current = null;
-            }, 350);
-          };
-
-          const handlePressEnd = (event: ReactMouseEvent<HTMLButtonElement> | ReactTouchEvent<HTMLButtonElement>) => {
-            if ("button" in event && event.type === "mouseup" && event.button !== 0) return;
-            if (!longPressTimer.current) return;
-            clearTimeout(longPressTimer.current);
-            longPressTimer.current = null;
-            if (tab !== n.id) {
-              haptic.tabPrimaryAction();
-              navTo(n.id);
-            }
-          };
 
           return (
             <button type="button"
@@ -257,35 +159,20 @@ export default function BottomNavBar({
               role="tab"
               aria-selected={active}
               aria-current={active ? "page" : undefined}
-              onMouseDown={hasQuickMenu ? handlePressStart : undefined}
-              onMouseUp={hasQuickMenu ? handlePressEnd : undefined}
-              onMouseLeave={
-                hasQuickMenu
-                  ? () => {
-                      if (longPressTimer.current) clearTimeout(longPressTimer.current);
-                    }
-                  : undefined
-              }
-              onTouchStart={hasQuickMenu ? handlePressStart : undefined}
-              onTouchEnd={hasQuickMenu ? handlePressEnd : undefined}
               onPointerEnter={() => preloadNavTarget(n.id)}
               onPointerDown={() => preloadNavTarget(n.id)}
               onFocus={() => preloadNavTarget(n.id)}
               aria-label={n.label}
-              onClick={
-                !hasQuickMenu
-                  ? () => {
-                      if (tab === n.id) {
-                        if (transactionFeedTab === n.id) {
-                          setTransactionFeedTab(null);
-                        }
-                      } else {
-                        haptic.tabPrimaryAction();
-                        navTo(n.id);
-                      }
-                    }
-                  : undefined
-              }
+              onClick={() => {
+                if (tab === n.id) {
+                  if (transactionFeedTab === n.id) {
+                    setTransactionFeedTab(null);
+                  }
+                } else {
+                  haptic.tabPrimaryAction();
+                  navTo(n.id);
+                }
+              }}
               style={{
                 flex: 1,
                 display: "flex",
@@ -390,17 +277,3 @@ export default function BottomNavBar({
     </>
   );
 }
-
-const quickMenuButtonStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 12,
-  padding: 12,
-  background: "transparent",
-  border: "none",
-  color: T.text.primary,
-  fontSize: 14,
-  fontWeight: 600,
-  cursor: "pointer",
-  borderRadius: T.radius.sm,
-};
