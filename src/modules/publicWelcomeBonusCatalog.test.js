@@ -325,31 +325,25 @@ describe("publicWelcomeBonusCatalog validation", () => {
     }
   });
 
-  it("bundles the current limited-time Royal ONE offer set", () => {
+  it("drops expired Royal ONE offers and keeps the reverified Hilton set", () => {
     const byId = new Map(getActivePublicWelcomeBonuses().map((bonus) => [bonus.id, bonus]));
 
-    expect(byId.get("bonus:bofa-royal-one-45000-2000-90")).toMatchObject({
-      issuer: "Bank of America",
-      cardName: "Royal ONE Visa Signature Credit Card",
-      rewardAmount: 45000,
-      rewardCurrency: "ROYAL_ONE_POINTS",
-      spendRequired: 2000,
-      spendWindowDays: 90,
-      limitedTime: true,
-      endsAt: "2026-07-14",
-      verifiedAt: "2026-07-13",
-    });
-    expect(byId.get("bonus:bofa-royal-one-plus-70000-3000-90")).toMatchObject({
-      issuer: "Bank of America",
-      cardName: "Royal ONE Plus Visa Signature Credit Card",
-      rewardAmount: 70000,
-      rewardCurrency: "ROYAL_ONE_POINTS",
-      spendRequired: 3000,
-      spendWindowDays: 90,
-      limitedTime: true,
-      endsAt: "2026-07-14",
-      verifiedAt: "2026-07-13",
-    });
+    expect(byId.has("bonus:bofa-royal-one-45000-2000-90")).toBe(false);
+    expect(byId.has("bonus:bofa-royal-one-plus-70000-3000-90")).toBe(false);
+
+    for (const id of [
+      "bonus:amex-hilton-honors-100000-2000-180",
+      "bonus:amex-hilton-surpass-130000-3000-180",
+      "bonus:amex-hilton-aspire-175000-6000-180",
+    ]) {
+      expect(byId.get(id)).toMatchObject({
+        issuer: "American Express",
+        verifiedAt: "2026-07-15",
+        limitedTime: true,
+        endsAt: "2026-07-29",
+        source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+      });
+    }
   });
 
   it("falls back to bundled bonuses when an envelope is invalid", () => {
