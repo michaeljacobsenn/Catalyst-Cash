@@ -20,6 +20,7 @@ import BadgeStrip from "../dashboard/BadgeStrip.js";
 import DeferredTrialCallout from "../dashboard/DeferredTrialCallout.js";
 import TrialClaimedPopup from "../dashboard/TrialClaimedPopup.js";
 import DashboardOverview from "../dashboard/DashboardOverview.js";
+import DashboardProPaywall from "../dashboard/DashboardProPaywall.js";
 import FreedomScoreCard from "../dashboard/FreedomScoreCard.js";
 import { computeFreedomScore } from "../dashboard/freedomScore.js";
 import {
@@ -92,7 +93,6 @@ import "./DashboardTab.css";
 import type { AuditRecord, CatalystCashConfig, HealthScore, StructuredNextAction } from "../../types/index.js";
 import type { WeeklyChallengesProps } from "./WeeklyChallenges.js";
 
-const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 const LazyWeeklyChallenges = lazy(() => import("./WeeklyChallenges.js"));
 const LazyConfetti = lazy(() => import("react-confetti"));
 
@@ -1199,11 +1199,7 @@ export default memo(function DashboardTab({
 
           <TrialClaimedPopup />
           <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
-          {showPaywall ? (
-            <Suspense fallback={null}>
-              <LazyProPaywall onClose={() => setShowPaywall(false)} source="dashboard" />
-            </Suspense>
-          ) : null}
+          {showPaywall ? <DashboardProPaywall onClose={() => setShowPaywall(false)} /> : null}
         </div>
       </div>
     );
@@ -1240,9 +1236,7 @@ export default memo(function DashboardTab({
       <>
            {/* Pro Upgrade Banner — slim strip, placed after hero so data leads */}
            {showPaywall && (
-             <Suspense fallback={null}>
-               <LazyProPaywall onClose={() => setShowPaywall(false)} source="dashboard" />
-             </Suspense>
+             <DashboardProPaywall onClose={() => setShowPaywall(false)} />
            )}
 
            <section

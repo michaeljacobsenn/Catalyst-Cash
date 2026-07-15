@@ -6,6 +6,7 @@ import UiGlyph from "../UiGlyph.js";
 import { titleCaseHeading } from "../textCase.js";
 import { db } from "../utils.js";
 import { Check } from "../icons";
+import { log } from "../logger.js";
 
 type ChallengeDifficulty = "easy" | "medium" | "hard";
 
@@ -21,6 +22,7 @@ interface ChallengeTemplate {
 export interface WeeklyChallenge extends ChallengeTemplate {
   week: string;
   completed: boolean;
+  completionSnapshot?: ChallengeStats;
 }
 
 export interface ChallengeStats {
@@ -171,7 +173,52 @@ function normalizeStoredChallenge(value: unknown, weekKey: string): WeeklyChalle
   const stored = value as Partial<WeeklyChallenge>;
   if (stored.week !== weekKey || typeof stored.id !== "string") return null;
   const template = CHALLENGE_TEMPLATES.find((candidate) => candidate.id === stored.id);
-  return template ? { ...template, week: weekKey, completed: Boolean(stored.completed) } : null;
+  if (!template) return null;
+  const completed = Boolean(stored.completed);
+  const completionSnapshot = completed && stored.completionSnapshot && typeof stored.completionSnapshot === "object"
+    ? normalizeChallengeStats(stored.completionSnapshot)
+    : null;
+  return {
+    ...template,
+    week: weekKey,
+    completed,
+    ...(completionSnapshot ? { completionSnapshot } : {}),
+  };
+}
+
+function getPreviousWeekKey(weekKey: string): string {
+  const [yearPart, weekPart] = weekKey.split("-W");
+  const year = Number(yearPart);
+  const week = Number(weekPart);
+  if (!Number.isInteger(year) || !Number.isInteger(week) || week < 1 || week > 53) return "";
+  if (week > 1) return `${year}-W${String(week - 1).padStart(2, "0")}`;
+  return getWeekKey(new Date(year - 1, 11, 28));
+}
+
+export function applyChallengeCompletion(stats: ChallengeStats, challenge: WeeklyChallenge): ChallengeStats {
+  const current = normalizeChallengeStats(stats);
+  if (challenge.completed) return current;
+  const previousWeek = getPreviousWeekKey(challenge.week);
+  return normalizeChallengeStats({
+    totalCompleted: current.totalCompleted + 1,
+    streak: current.lastWeek === previousWeek ? current.streak + 1 : 1,
+    totalPoints: current.totalPoints + challenge.points,
+    lastWeek: challenge.week,
+  });
+}
+
+export function revertChallengeCompletion(stats: ChallengeStats, challenge: WeeklyChallenge): ChallengeStats {
+  const current = normalizeChallengeStats(stats);
+  if (!challenge.completed) return current;
+  const nextStreak = current.lastWeek === challenge.week ? Math.max(0, current.streak - 1) : current.streak;
+  return normalizeChallengeStats({
+    totalCompleted: Math.max(0, current.totalCompleted - 1),
+    streak: nextStreak,
+    totalPoints: Math.max(0, current.totalPoints - challenge.points),
+    lastWeek: current.lastWeek === challenge.week
+      ? nextStreak > 0 ? getPreviousWeekKey(challenge.week) : ""
+      : current.lastWeek,
+  });
 }
 
 // Deterministic shuffle with seed
@@ -193,6 +240,7 @@ export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesP
   const [completed, setCompleted] = useState(false);
   const [stats, setStats] = useState<ChallengeStats>({ totalCompleted: 0, streak: 0, totalPoints: 0, lastWeek: "" });
   const [loaded, setLoaded] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     if (demoState) {
@@ -240,34 +288,52 @@ export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesP
     })();
   }, [demoState]);
 
-  const handleComplete = async () => {
-    if (!challenge || completed) return;
-    const updatedChallenge = { ...challenge, completed: true };
+  const handleCompletionToggle = async () => {
+    if (!challenge || updating) return;
+    const previousChallenge = challenge;
+    const previousStats = normalizeChallengeStats(stats);
+    const nextCompleted = !completed;
+    const challengeWithoutSnapshot = { ...challenge };
+    delete challengeWithoutSnapshot.completionSnapshot;
+    const updatedChallenge: WeeklyChallenge = nextCompleted
+      ? { ...challenge, completed: true, completionSnapshot: previousStats }
+      : { ...challengeWithoutSnapshot, completed: false };
+    const updatedStats = nextCompleted
+      ? applyChallengeCompletion(previousStats, challenge)
+      : challenge.completionSnapshot
+        ? normalizeChallengeStats(challenge.completionSnapshot)
+        : revertChallengeCompletion(previousStats, challenge);
+
+    setUpdating(true);
     setChallenge(updatedChallenge);
-    setCompleted(true);
-    if (demoState) {
-      setStats(normalizeChallengeStats({
-        totalCompleted: stats.totalCompleted + 1,
-        streak: stats.streak + 1,
-        totalPoints: stats.totalPoints + challenge.points,
-        lastWeek: challenge.week,
-      }));
+    setCompleted(nextCompleted);
+    setStats(updatedStats);
+
+    try {
+      if (!demoState) {
+        await Promise.all([
+          db.set("weekly-challenge", updatedChallenge),
+          db.set("challenge-stats", updatedStats),
+        ]);
+      }
+    } catch (error) {
+      setChallenge(previousChallenge);
+      setCompleted(completed);
+      setStats(previousStats);
+      log.error("weekly-focus", "Unable to update Weekly Focus completion", { error, nextCompleted });
+      setUpdating(false);
       return;
     }
-    await db.set("weekly-challenge", updatedChallenge);
 
-    const newStats = normalizeChallengeStats({
-      totalCompleted: stats.totalCompleted + 1,
-      streak: stats.streak + 1,
-      totalPoints: stats.totalPoints + challenge.points,
-      lastWeek: challenge.week,
-    });
-    setStats(newStats);
-    await db.set("challenge-stats", newStats);
-
-    // Unlock badges
-    await unlockBadge("challenge_complete");
-    if (newStats.streak >= 4) await unlockBadge("challenge_streak_4");
+    if (nextCompleted && !demoState) {
+      try {
+        await unlockBadge("challenge_complete");
+        if (updatedStats.streak >= 4) await unlockBadge("challenge_streak_4");
+      } catch (error) {
+        log.warn("weekly-focus", "Weekly Focus saved, but achievement unlock failed", { error });
+      }
+    }
+    setUpdating(false);
   };
 
   if (!loaded || !challenge) return null;
@@ -303,49 +369,33 @@ export default function WeeklyChallenges({ demoState = null }: WeeklyChallengesP
             {stats.totalCompleted > 0 ? ` · ${stats.totalCompleted} completed${stats.streak > 0 ? ` · ${stats.streak}-week streak` : ""}` : ""}
           </div>
         </div>
-        {!completed ? (
-          <button
-            type="button"
-            aria-label="Mark Weekly Focus Complete"
-            title="Mark complete"
-            onClick={handleComplete}
-            style={{
-              width: 40,
-              minWidth: 40,
-              height: 40,
-              minHeight: 40,
-              padding: 0,
-              borderRadius: 99,
-              border: `1px solid ${T.border.default}`,
-              background: "transparent",
-              color: T.text.secondary,
-              display: "grid",
-              placeItems: "center",
-              cursor: "pointer",
-              boxShadow: "none",
-              flexShrink: 0,
-            }}
-          >
-            <Check size={16} strokeWidth={2.5} aria-hidden="true" />
-          </button>
-        ) : (
-          <span
-            aria-label="Weekly Focus Complete"
-            style={{
-              width: 40,
-              minWidth: 40,
-              height: 40,
-              borderRadius: 99,
-              background: T.status.greenDim,
-              color: T.status.green,
-              display: "grid",
-              placeItems: "center",
-              flexShrink: 0,
-            }}
-          >
-            <Check size={16} strokeWidth={2.7} aria-hidden="true" />
-          </span>
-        )}
+        <button
+          type="button"
+          aria-label={completed ? "Mark Weekly Focus Incomplete" : "Mark Weekly Focus Complete"}
+          aria-pressed={completed}
+          title={completed ? "Mark incomplete" : "Mark complete"}
+          disabled={updating}
+          onClick={handleCompletionToggle}
+          style={{
+            width: 40,
+            minWidth: 40,
+            height: 40,
+            minHeight: 40,
+            padding: 0,
+            borderRadius: 99,
+            border: `1px solid ${completed ? `${T.status.green}40` : T.border.default}`,
+            background: completed ? T.status.greenDim : "transparent",
+            color: completed ? T.status.green : T.text.secondary,
+            display: "grid",
+            placeItems: "center",
+            cursor: updating ? "wait" : "pointer",
+            boxShadow: "none",
+            flexShrink: 0,
+            opacity: updating ? 0.7 : 1,
+          }}
+        >
+          <Check size={16} strokeWidth={completed ? 2.7 : 2.5} aria-hidden="true" />
+        </button>
       </div>
     </section>
   );

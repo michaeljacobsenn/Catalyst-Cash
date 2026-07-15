@@ -105,7 +105,8 @@ describe("Dashboard visual treatment", () => {
     expect(dailySource).toContain("const [purchaseCheckOpen, setPurchaseCheckOpen] = useState(false)");
     expect(dailySource).toContain("aria-expanded={purchaseCheckOpen}");
     expect(dailySource).toContain("{purchaseCheckOpen ? (");
-    expect(weeklySource).toContain('aria-label="Mark Weekly Focus Complete"');
+    expect(weeklySource).toContain('"Mark Weekly Focus Complete"');
+    expect(weeklySource).toContain('"Mark Weekly Focus Incomplete"');
     expect(weeklySource).toContain("width: 40");
     expect(weeklySource).not.toContain("minWidth: 140");
   });

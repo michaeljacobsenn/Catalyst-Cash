@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { getWeekKey, normalizeChallengeStats } from "./WeeklyChallenges.js";
+import {
+  applyChallengeCompletion,
+  getWeekKey,
+  normalizeChallengeStats,
+  revertChallengeCompletion,
+  type WeeklyChallenge,
+} from "./WeeklyChallenges.js";
 
 describe("WeeklyChallenges math", () => {
   it("handles ISO week boundaries", () => {
@@ -24,5 +30,27 @@ describe("WeeklyChallenges math", () => {
 
   it("caps counters that could overflow the interface", () => {
     expect(normalizeChallengeStats({ totalCompleted: Number.MAX_SAFE_INTEGER }).totalCompleted).toBe(999_999);
+  });
+
+  it("increments and reverses completion math without allowing negative counters", () => {
+    const challenge: WeeklyChallenge = {
+      id: "no_sub",
+      emoji: "📵",
+      title: "Review one subscription",
+      desc: "Review it.",
+      difficulty: "easy",
+      points: 30,
+      week: "2026-W01",
+      completed: false,
+    };
+    const before = { totalCompleted: 4, streak: 4, totalPoints: 120, lastWeek: "2025-W52" };
+    const after = applyChallengeCompletion(before, challenge);
+
+    expect(after).toEqual({ totalCompleted: 5, streak: 5, totalPoints: 150, lastWeek: "2026-W01" });
+    expect(revertChallengeCompletion(after, { ...challenge, completed: true })).toEqual(before);
+    expect(revertChallengeCompletion(
+      { totalCompleted: 0, streak: 0, totalPoints: 0, lastWeek: "2026-W01" },
+      { ...challenge, completed: true },
+    )).toEqual({ totalCompleted: 0, streak: 0, totalPoints: 0, lastWeek: "" });
   });
 });
