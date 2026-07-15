@@ -251,6 +251,12 @@ export default function BottomNavBar({
             }
           };
 
+          const handleKeyboardActivation = (event: ReactMouseEvent<HTMLButtonElement>) => {
+            if (event.detail !== 0 || tab === n.id) return;
+            haptic.tabPrimaryAction();
+            navTo(n.id);
+          };
+
           return (
             <button type="button"
               key={n.id}
@@ -273,8 +279,9 @@ export default function BottomNavBar({
               onFocus={() => preloadNavTarget(n.id)}
               aria-label={n.label}
               onClick={
-                !hasQuickMenu
-                  ? () => {
+                hasQuickMenu
+                  ? handleKeyboardActivation
+                  : () => {
                       if (tab === n.id) {
                         if (transactionFeedTab === n.id) {
                           setTransactionFeedTab(null);
@@ -284,7 +291,6 @@ export default function BottomNavBar({
                         navTo(n.id);
                       }
                     }
-                  : undefined
               }
               style={{
                 flex: 1,
