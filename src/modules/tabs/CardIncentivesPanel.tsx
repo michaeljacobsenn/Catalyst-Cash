@@ -12,6 +12,7 @@ import {
   getTaskChainStatus,
 } from "../cardIncentiveTaskChain.js";
 import {
+  CARD_INCENTIVES_UPDATED_EVENT,
   archiveCardIncentive,
   loadCardIncentives,
   normalizeCardIncentives,
@@ -66,17 +67,32 @@ export default function CardIncentivesPanel({
     };
   }, [demoIncentives, toast]);
 
+  useEffect(() => {
+    if (demoIncentives || typeof window === "undefined") return undefined;
+    const refresh = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      setTracked(normalizeCardIncentives(detail));
+    };
+    window.addEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
+  }, [demoIncentives]);
+
   const matchedDefinitions = useMemo(
     () => getBrowseablePublicCardIncentivesForCards(activeCreditCards),
     [activeCreditCards]
   );
   const visibleTracked = useMemo(
-    () => tracked.filter((incentive) => !incentive.archivedAt),
+    () => tracked.filter((incentive) =>
+      !incentive.archivedAt &&
+      incentive.status !== "received" &&
+      incentive.status !== "missed" &&
+      incentive.status !== "cancelled"
+    ),
     [tracked]
   );
   const trackedKeys = useMemo(
-    () => new Set(visibleTracked.map((incentive) => `${incentive.definitionId}:${incentive.cardId}`)),
-    [visibleTracked]
+    () => new Set(tracked.filter((incentive) => !incentive.archivedAt).map((incentive) => `${incentive.definitionId}:${incentive.cardId}`)),
+    [tracked]
   );
   const browseable = useMemo(
     () => matchedDefinitions.filter(

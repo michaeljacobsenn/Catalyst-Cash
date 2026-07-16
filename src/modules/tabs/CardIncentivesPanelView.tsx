@@ -167,7 +167,7 @@ export default function CardIncentivesPanelView({
             openManualAdd={openManualAdd}
           />
         </div>
-        {sectionExpanded ? (
+        {sectionExpanded && visibleTracked.length === 0 ? (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
             <div style={rewardsSectionHelperTextStyle}>
               Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.
@@ -272,7 +272,7 @@ export default function CardIncentivesPanelView({
                     <div style={rewardsCatalogRowIdentityStyle}>
                       <BrandMark
                         identifier={incentive.issuer || incentive.cardName}
-                        kind="institution"
+                        kind="issuer"
                         size="sm"
                         fallback={incentive.issuer || incentive.cardName}
                         style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }}

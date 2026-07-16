@@ -67,6 +67,7 @@ vi.mock("../appConfig.js", async (importOriginal) => ({
 
 vi.mock("../haptics.js", () => ({
   haptic: {
+    medium: vi.fn(),
     warning: vi.fn(),
   },
 }));
@@ -114,12 +115,12 @@ function fakeAudits(count: number): AuditRecord[] {
   return Array.from({ length: count }, (_, index) => fakeAudit(index));
 }
 
-function renderHistoryTab(proEnabled = false, onBack?: () => void) {
+function renderHistoryTab(proEnabled = false, onBack?: () => void, isAuditHome = false) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root?.render(<HistoryTab toast={{ error: mocks.toastError }} proEnabled={proEnabled} onBack={onBack} />);
+    root?.render(<HistoryTab toast={{ error: mocks.toastError }} proEnabled={proEnabled} onBack={onBack} isAuditHome={isAuditHome} />);
   });
 }
 
@@ -244,6 +245,15 @@ describe("HistoryTab tier visibility limits", () => {
     expect(container?.textContent).toContain("DEMO");
   });
 
+  it("keeps the stored count inline with the Audit History label", () => {
+    mocks.history = fakeAudits(7);
+    renderHistoryTab(false, undefined, true);
+
+    const headerMeta = container?.querySelector('[data-history-header-meta="true"]');
+    expect(headerMeta?.textContent).toContain("Audit History");
+    expect(headerMeta?.textContent).toContain("7 stored");
+  });
+
   it("opens the Pro paywall from the Free full-history entry", async () => {
     mocks.history = fakeAudits(15);
     renderHistoryTab(false);
@@ -296,6 +306,25 @@ describe("HistoryTab tier visibility limits", () => {
 
     expect(onBack).toHaveBeenCalledTimes(1);
     expect(mocks.navTo).not.toHaveBeenCalled();
+  });
+
+  it("acts as the canonical Audit home without a redundant back step", async () => {
+    mocks.history = fakeAudits(2);
+    renderHistoryTab(false, undefined, true);
+
+    expect(container?.querySelector('button[aria-label="Back"]')).toBeNull();
+
+    await clickElement(buttonsNamed("Run New Audit")[0]);
+    expect(mocks.navTo).toHaveBeenCalledWith("input");
+
+    mocks.navTo.mockClear();
+    const deleteButton = buttonsNamed("Delete")[0];
+    let auditRow = deleteButton?.parentElement;
+    while (auditRow && auditRow.style.cursor !== "pointer") auditRow = auditRow.parentElement;
+    await clickElement(auditRow || undefined);
+
+    expect(mocks.setResultsBackTarget).toHaveBeenCalledWith("audit");
+    expect(mocks.navTo).toHaveBeenCalledWith("results", expect.objectContaining({ isTest: false }));
   });
 
   it("Pro sees and exports the full stored archive up to retention", async () => {

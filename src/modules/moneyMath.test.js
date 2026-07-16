@@ -20,8 +20,8 @@ describe("toCents", () => {
   });
 
   it("handles negative string formats", () => {
-    // toCents strips non-numeric characters — sign is not preserved from string input
-    // Use numeric input for negative values
+    expect(toCents("-$500.25")).toBe(-50025);
+    expect(toCents("($500.25)")).toBe(-50025);
     expect(toCents(-500)).toBe(-50000);
   });
 
@@ -42,9 +42,18 @@ describe("toCents", () => {
     expect(toCents(".99")).toBe(99);
   });
 
-  it("handles strings with multiple decimals (strips to first valid float)", () => {
-    // toCents uses parseFloat after stripping non-numeric — '1.2.3' → '1.23' (strips second dot) not '1.2'
+  it("accepts normal decimals and rejects malformed numeric strings", () => {
     expect(toCents("1.23")).toBe(123);
+    expect(toCents("1.2.3")).toBe(0);
+    expect(toCents("1,23.45")).toBe(0);
+    expect(toCents("12abc")).toBe(0);
+    expect(toCents("--12")).toBe(0);
+  });
+
+  it("saturates values that cannot be represented safely in integer cents", () => {
+    expect(toCents(Number.MAX_VALUE)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(toCents("999999999999999999999999")).toBe(Number.MAX_SAFE_INTEGER);
+    expect(Number.isSafeInteger(toCents(Number.MAX_VALUE))).toBe(true);
   });
 });
 
@@ -114,6 +123,12 @@ describe("monthlyInterestCents", () => {
   it("handles small balances", () => {
     // $1.00 at 24% APR → ~$0.02/month
     expect(monthlyInterestCents(100, 2400)).toBe(2);
+  });
+
+  it("contains non-finite and oversized interest inputs", () => {
+    expect(monthlyInterestCents(Infinity, 2400)).toBe(0);
+    expect(monthlyInterestCents(10000, Infinity)).toBe(0);
+    expect(Number.isSafeInteger(monthlyInterestCents(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER))).toBe(true);
   });
 });
 

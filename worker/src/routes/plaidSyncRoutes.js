@@ -15,6 +15,10 @@ import {
 } from "../lib/plaidCooldowns.js";
 import { isUnlimitedActor, logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
 import {
+  limitFreeTransactionPreview,
+  shouldRefreshTransactionsForTier,
+} from "../lib/plaidFreeTransactionPreview.js";
+import {
   extractPlaidProviderError,
   getPlaidDatasetTimestamp,
   hasPlaidBalancesPayload,
@@ -229,17 +233,26 @@ async function handlePlaidForceSyncRoute(context) {
           for (const item of targetItems) {
             const { access_token, item_id: syncItemId } = item;
             try {
+              const normalizedItemId = syncItemId || "default";
+              const existingRow = await getStoredSyncRow(env.DB, plaidActor.userId, normalizedItemId);
+              const lastTransactionSyncAt = await getPlaidDatasetTimestamp(
+                env.DB,
+                plaidActor.userId,
+                normalizedItemId,
+                "transactions",
+                existingRow
+              );
               // Manual sync should complete before we return so the client can read fresh data immediately.
               const result = await refreshPlaidItemCache({
                 db: env.DB,
                 userId: plaidActor.userId,
-                itemId: syncItemId || "default",
+                itemId: normalizedItemId,
                 accessToken: access_token,
                 plaidDomain,
                 env,
-                existingRow: await getStoredSyncRow(env.DB, plaidActor.userId, syncItemId || "default"),
+                existingRow,
                 refreshBalances: true,
-                refreshTransactions: true,
+                refreshTransactions: shouldRefreshTransactionsForTier({ tierId, lastTransactionSyncAt }),
                 refreshLiabilities: true,
                 ignoreTransactionErrors: true,
               });
@@ -386,13 +399,15 @@ async function handlePlaidDeepSyncRoute(context) {
 
 async function handlePlaidSyncStatusRoute(context) {
   if (context.url.pathname !== "/api/sync/status") return null;
-  const { request, url: _url, env, ctx: _ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain: _plaidDomain, reqBody: _reqBody, workerLog: _workerLog, getPlaidCostTierId: _getPlaidCostTierId, getPlaidCooldownMs: _getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
+  const { request, url: _url, env, ctx: _ctx, cors, buildHeaders, fetchWithTimeout: _fetchWithTimeout, plaidActor, plaidDomain: _plaidDomain, reqBody: _reqBody, workerLog: _workerLog, getPlaidCostTierId, getPlaidCooldownMs: _getPlaidCooldownMs, isPlaidCostTierEnforced: _isPlaidCostTierEnforced } = context;
   let _plaidEndpoint = "";
   let _plaidBody = {};
 
           // Frontend requests latest data from D1, entirely bypassing Plaid
           if (request.method !== "POST") return new Response("{}", { status: 405 });
           if (!env.DB) return new Response(JSON.stringify({ error: "DB not configured" }), { status: 500, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
+          const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
+          const tierId = getPlaidCostTierId(tierResolution, env);
 
           const { results } = await env.DB.prepare("SELECT * FROM sync_data WHERE user_id = ?").bind(plaidActor.userId).all();
           if (!results || results.length === 0) {
@@ -462,12 +477,13 @@ async function handlePlaidSyncStatusRoute(context) {
             .sort()
             .at(-1) || null;
 
+          const transactionPayload = aggregatePayload(payloadRows, "transactions_json");
           return new Response(JSON.stringify({
             hasData: true,
             last_synced_at: latestSyncedAt,
             balances: aggregatePayload(payloadRows, "balances_json"),
             liabilities: aggregatePayload(payloadRows, "liabilities_json"),
-            transactions: aggregatePayload(payloadRows, "transactions_json"),
+            transactions: tierId === "free" ? limitFreeTransactionPreview(transactionPayload) : transactionPayload,
             sync_freshness: Object.fromEntries(freshnessRows),
           }), { status: 200, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
         

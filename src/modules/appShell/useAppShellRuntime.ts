@@ -2,6 +2,7 @@ import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuditRecord, Card as CardType, Renewal } from "../../types/index.js";
+import type { NavViewState } from "../contexts/NavigationContext.js";
 import { AUTO_BACKUP_IMPORTANT_CHANGE_EVENT } from "../autoBackupSignals.js";
 import { normalizeAppError } from "../appErrors.js";
 import { isBiometricInteractionActive } from "../biometricSession.js";
@@ -12,6 +13,63 @@ import { registerNotificationDeepLinks, triggerStoreArrivalNotification } from "
 import { getGatingMode, isPro, SUBSCRIPTION_STATE_CHANGED_EVENT, syncRemoteGatingMode } from "../subscription.js";
 import type { ToastApi } from "../Toast.js";
 type AppTab = "dashboard" | "cashflow" | "audit" | "portfolio" | "chat" | "settings" | "history" | "results" | "input";
+
+interface NotificationRouteDetail {
+  route?: unknown;
+  ruleId?: unknown;
+  destination?: unknown;
+}
+
+interface NotificationNavigation {
+  tab: AppTab;
+  viewState?: NavViewState;
+}
+
+const NOTIFICATION_RULE_DESTINATIONS: Record<string, NotificationNavigation> = {
+  renewalPriceRise: { tab: "cashflow", viewState: { cashflowView: "renewals", setupHighlight: "cashflow-renewal-savings" } },
+  promoEnding: { tab: "cashflow", viewState: { cashflowView: "renewals", setupHighlight: "cashflow-renewal-savings" } },
+  rewardCapNearing: { tab: "portfolio", viewState: { portfolioView: "rewards" } },
+  signupBonusDeadline: { tab: "portfolio", viewState: { portfolioView: "rewards" } },
+  cardIncentiveDeadline: { tab: "portfolio", viewState: { portfolioView: "rewards" } },
+  benefitCreditExpiry: { tab: "portfolio", viewState: { portfolioView: "rewards" } },
+  trackedOfferExpiry: { tab: "portfolio", viewState: { portfolioView: "rewards" } },
+  loyaltyExpiry: { tab: "portfolio", viewState: { portfolioView: "rewards" } },
+  missedRewardsWeekly: { tab: "portfolio", viewState: { portfolioView: "ledger", ledgerFilter: "reward-misses" } },
+  trialValueSummary: { tab: "dashboard", viewState: { dashboardHighlight: "value-proof" } },
+};
+
+const NOTIFICATION_DESTINATIONS: Record<string, NotificationNavigation> = {
+  audit: { tab: "audit" },
+  "best-card": { tab: "portfolio", viewState: { portfolioView: "bestCard" } },
+  bills: { tab: "cashflow", viewState: { cashflowView: "renewals", setupHighlight: "cashflow-renewals" } },
+  budget: { tab: "cashflow", viewState: { cashflowView: "budget", setupHighlight: "cashflow-budget" } },
+  dashboard: { tab: "dashboard" },
+  "plaid-settings": { tab: "settings", viewState: { settingsMenu: "plaid", settingsHighlight: "bank-connections" } },
+  "portfolio-vault": { tab: "portfolio", viewState: { portfolioView: "vault", setupHighlight: "portfolio-vault" } },
+  "value-proof": { tab: "dashboard", viewState: { dashboardHighlight: "value-proof" } },
+};
+
+const NOTIFICATION_ROUTE_TABS: Record<string, AppTab> = {
+  audit: "audit",
+  dashboard: "dashboard",
+  budget: "cashflow",
+  cashflow: "cashflow",
+  portfolio: "portfolio",
+  chat: "chat",
+  settings: "settings",
+  history: "history",
+};
+
+export function resolveNotificationNavigation(detail: NotificationRouteDetail): NotificationNavigation {
+  const ruleId = typeof detail?.ruleId === "string" ? detail.ruleId : "";
+  if (ruleId && NOTIFICATION_RULE_DESTINATIONS[ruleId]) return NOTIFICATION_RULE_DESTINATIONS[ruleId];
+
+  const destination = typeof detail?.destination === "string" ? detail.destination : "";
+  if (destination && NOTIFICATION_DESTINATIONS[destination]) return NOTIFICATION_DESTINATIONS[destination];
+
+  const route = typeof detail?.route === "string" ? detail.route : "";
+  return { tab: NOTIFICATION_ROUTE_TABS[route] ?? "dashboard" };
+}
 
 interface SimulatedNotification {
   title: string;
@@ -860,7 +918,7 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
  * When a user taps a notification, navigates to the tab specified
  * in extra.route (e.g., "audit", "dashboard", "budget", "cashflow").
  */
-export function useNotificationDeepLinks(navTo: (tab: AppTab) => void) {
+export function useNotificationDeepLinks(navTo: (tab: AppTab, viewState?: NavViewState | null) => void) {
   const navToRef = useRef(navTo);
   useEffect(() => { navToRef.current = navTo; }, [navTo]);
 
@@ -870,20 +928,10 @@ export function useNotificationDeepLinks(navTo: (tab: AppTab) => void) {
 
     // Listen for the custom event dispatched by the listener
     const handler = (event: Event) => {
-      const route = (event as CustomEvent<{ route: string }>).detail?.route;
-      if (route && typeof route === "string") {
-        const TAB_MAP: Record<string, AppTab> = {
-          audit: "audit",
-          dashboard: "dashboard",
-          budget: "cashflow",
-          cashflow: "cashflow",
-          portfolio: "portfolio",
-          chat: "chat",
-          settings: "settings",
-          history: "history",
-        };
-        navToRef.current(TAB_MAP[route] ?? "dashboard");
-      }
+      const destination = resolveNotificationNavigation(
+        (event as CustomEvent<NotificationRouteDetail>).detail || {}
+      );
+      navToRef.current(destination.tab, destination.viewState ?? null);
     };
 
     window.addEventListener("app-notification-route", handler);

@@ -1,5 +1,6 @@
   import { getDebtSourceId } from "./assetSourceIds.js";
   import { fromBps,fromCents,toCents } from "./moneyMath.js";
+  import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
 
 const BPS_SCALE = 10000;
 const DEFAULT_SWR_BPS = 400; // 4.00%
@@ -13,10 +14,11 @@ const DEFAULT_INFLATION_BPS = 250; // 2.50%
  * which is correct for APR strings but wrong if the value is already a
  * decimal fraction (0.04 meaning 4%). This helper disambiguates.
  */
-function pctToBps(value, fallbackBps) {
+function pctToBps(value, fallbackBps, { allowZero = false } = {}) {
   if (value == null || value === "") return fallbackBps;
   const n = typeof value === "string" ? parseFloat(value) : value;
-  if (!Number.isFinite(n) || n === 0) return fallbackBps;
+  if (!Number.isFinite(n)) return fallbackBps;
+  if (n === 0) return allowZero ? 0 : fallbackBps;
   // Values < 1 are assumed to be decimal fractions (0.04 = 4%)
   // Values >= 1 are assumed to be whole percentages (4 = 4%)
   if (Math.abs(n) < 1) return Math.round(n * BPS_SCALE);
@@ -39,7 +41,7 @@ function addMonths(date, months) {
   return out;
 }
 
-function annualizeIncomeSourceCents(source) {
+export function annualizeIncomeSourceCents(source) {
   const amountCents = Math.max(0, toCents(source?.amount || 0));
   const frequency = String(source?.frequency || "monthly").toLowerCase();
   if (amountCents <= 0) return 0;
@@ -101,23 +103,43 @@ function monthlyBudgetAmountCents(category) {
 }
 
 function annualExpensesFromInputsCents(config = {}, renewals = [], cards = []) {
+  const weeklyAllowanceCents = Math.max(0, toCents(config?.weeklySpendAllowance || 0));
+  const weeklyAllowanceCategoryPattern = /\b(grocer|grocery|groceries|dining|restaurant|food|gas|fuel|transport|transit|shopping|entertainment|fun|day[- ]?to[- ]?day)\b/i;
   const budgetMonthlyCents = (config?.budgetCategories || []).reduce(
-    (sum, cat) => sum + monthlyBudgetAmountCents(cat),
+    (sum, category) => {
+      const label = `${category?.name || ""} ${category?.group || ""}`;
+      if (weeklyAllowanceCents > 0 && weeklyAllowanceCategoryPattern.test(label)) return sum;
+      return sum + monthlyBudgetAmountCents(category);
+    },
     0
   );
   const annualBudgetCents = budgetMonthlyCents * 12;
-  const annualAllowanceCents = Math.max(0, toCents(config?.weeklySpendAllowance || 0)) * 52;
+  const annualAllowanceCents = weeklyAllowanceCents * 52;
+  const hasHousingCategory = (config?.budgetCategories || []).some(category =>
+    /\b(rent|mortgage|housing)\b/i.test(`${category?.name || ""} ${category?.group || ""}`)
+  );
+  const monthlyHousingCents = hasHousingCategory
+    ? 0
+    : Math.max(
+      0,
+      toCents(config?.monthlyRent || 0),
+      toCents(config?.mortgagePayment || 0),
+      toCents(config?.monthlyHousingCost || 0)
+    );
   const annualRenewalsCents = (renewals || [])
     .filter(r => !r?.isCancelled)
     .reduce((sum, r) => sum + annualizeRenewalCents(r), 0);
 
   const annualCardMinimumsCents = (cards || [])
-    .filter(c => toCents(c?.balance || 0) > 0)
+    .filter(c => toCents(getVisibleCardBalance(c)) > 0)
     .reduce((sum, c) => sum + Math.max(0, toCents(c?.minPayment || 0)) * 12, 0);
 
   const excludedNonCardDebtIds = new Set(config?.excludedNonCardDebtIds || []);
   const annualNonCardMinimumsCents = (config?.nonCardDebts || [])
-    .filter((d, index) => toCents(d?.balance || 0) > 0 && !excludedNonCardDebtIds.has(getDebtSourceId(d, index)))
+    .filter((d, index) => {
+      const balance = !d?._plaidManualFallback && d?._plaidBalance != null ? d._plaidBalance : d?.balance;
+      return toCents(balance || 0) > 0 && !excludedNonCardDebtIds.has(getDebtSourceId(d, index));
+    })
     .reduce((sum, d) => {
       const minimumCents = Math.max(0, toCents(d?.minimum ?? d?.minPayment ?? 0));
       return sum + minimumCents * 12;
@@ -126,6 +148,7 @@ function annualExpensesFromInputsCents(config = {}, renewals = [], cards = []) {
   return (
     annualBudgetCents +
     annualAllowanceCents +
+    (monthlyHousingCents * 12) +
     annualRenewalsCents +
     annualCardMinimumsCents +
     annualNonCardMinimumsCents
@@ -317,59 +340,69 @@ function buildUnreachableProjection(base, reason) {
   };
 }
 
+/**
+ * @param {{
+ *   financialConfig?: Partial<import("../types/index.js").CatalystCashConfig>,
+ *   renewals?: import("../types/index.js").Renewal[],
+ *   cards?: import("../types/index.js").Card[],
+ *   portfolioMarketValue?: number,
+ *   monthlyIncomeChange?: number,
+ *   monthlyExpenseChange?: number,
+ *   asOfDate?: string,
+ * }} [options]
+ */
 export function computeFireProjection({
   financialConfig = {},
   renewals = [],
   cards = [],
   portfolioMarketValue = 0,
+  monthlyIncomeChange = 0,
+  monthlyExpenseChange = 0,
   asOfDate = new Date().toISOString().split("T")[0],
 } = {}) {
-  const annualIncomeGrossCents = annualIncomeFromConfigCents(financialConfig);
-  const annualExpensesCents = annualExpensesFromInputsCents(financialConfig, renewals, cards);
+  const baselineAnnualIncomeCents = annualIncomeFromConfigCents(financialConfig);
+  const baselineAnnualExpensesCents = annualExpensesFromInputsCents(financialConfig, renewals, cards);
+  const annualIncomeCents = Math.max(
+    0,
+    baselineAnnualIncomeCents + (Math.trunc(toCents(monthlyIncomeChange || 0)) * 12)
+  );
+  const annualExpensesCents = Math.max(
+    0,
+    baselineAnnualExpensesCents + (Math.trunc(toCents(monthlyExpenseChange || 0)) * 12)
+  );
   const currentPortfolioCents = currentPortfolioFromInputsCents(financialConfig, portfolioMarketValue);
 
-  // Apply tax modeling — estimate effective federal tax to get post-tax income
-  const filingStatus = String(financialConfig?.filingStatus || "single").toLowerCase();
-  const taxResult = estimateEffectiveTaxRate(annualIncomeGrossCents, filingStatus);
+  // Catalyst income inputs are explicitly net take-home amounts. Taxing them
+  // again here materially understates savings and lengthens the projection.
+  const annualSavingsCents = annualIncomeCents - annualExpensesCents;
 
-  // State tax — deducted alongside federal when stateCode is configured
-  const stateCode = financialConfig?.stateCode || "";
-  const stateResult = estimateStateTax(annualIncomeGrossCents, stateCode);
-
-  // If user provided an explicit tax bracket percentage, use that instead
-  const explicitTaxPct = financialConfig?.taxBracketPercent;
-  let annualTaxCents;
-  let effectiveTaxRateBps;
-  if (explicitTaxPct != null && Number.isFinite(Number(explicitTaxPct)) && Number(explicitTaxPct) > 0) {
-    effectiveTaxRateBps = Math.round(Number(explicitTaxPct) * 100);
-    annualTaxCents = Math.round((annualIncomeGrossCents * effectiveTaxRateBps) / BPS_SCALE);
-  } else {
-    effectiveTaxRateBps = taxResult.effectiveRateBps + stateResult.stateRateBps;
-    annualTaxCents = taxResult.totalTaxCents + stateResult.stateTaxCents;
-  }
-
-  const annualIncomePostTaxCents = annualIncomeGrossCents - annualTaxCents;
-  const annualSavingsCents = annualIncomePostTaxCents - annualExpensesCents;
-
-  const swrBps = pctToBps(financialConfig?.fireSafeWithdrawalPct, DEFAULT_SWR_BPS);
-  const expectedReturnBps = pctToBps(
+  const swrBps = Math.min(1000, Math.max(100,
+    pctToBps(financialConfig?.fireSafeWithdrawalPct, DEFAULT_SWR_BPS)
+  ));
+  const expectedReturnBps = Math.min(10000, Math.max(-9900, pctToBps(
     financialConfig?.fireExpectedReturnPct ?? financialConfig?.arbitrageTargetAPR,
-    DEFAULT_EXPECTED_RETURN_BPS
-  );
-  const inflationBps = pctToBps(financialConfig?.fireInflationPct, DEFAULT_INFLATION_BPS);
+    DEFAULT_EXPECTED_RETURN_BPS,
+    { allowZero: true }
+  )));
+  const inflationBps = Math.min(10000, Math.max(-9900,
+    pctToBps(financialConfig?.fireInflationPct, DEFAULT_INFLATION_BPS, { allowZero: true })
+  ));
 
   const targetPortfolioCents = Math.ceil((annualExpensesCents * BPS_SCALE) / swrBps);
   const base = {
     status: "ok",
     reason: null,
-    annualIncomeGross: fromCents(annualIncomeGrossCents),
-    annualIncome: fromCents(annualIncomePostTaxCents),
-    annualTax: fromCents(annualTaxCents),
-    effectiveTaxRatePct: fromBps(effectiveTaxRateBps),
+    incomeBasis: "take-home",
+    annualIncomeGross: fromCents(annualIncomeCents),
+    annualIncome: fromCents(annualIncomeCents),
+    annualTax: 0,
+    effectiveTaxRatePct: 0,
+    baselineAnnualIncome: fromCents(baselineAnnualIncomeCents),
+    baselineAnnualExpenses: fromCents(baselineAnnualExpensesCents),
     annualExpenses: fromCents(annualExpensesCents),
     annualSavings: fromCents(annualSavingsCents),
     savingsRatePct:
-      annualIncomePostTaxCents > 0 ? safeNumber((annualSavingsCents / annualIncomePostTaxCents) * 100, null) : null,
+      annualIncomeCents > 0 ? safeNumber((annualSavingsCents / annualIncomeCents) * 100, null) : null,
     currentPortfolio: fromCents(currentPortfolioCents),
     targetPortfolio: fromCents(targetPortfolioCents),
     safeWithdrawalPct: fromBps(swrBps),
@@ -399,53 +432,46 @@ export function computeFireProjection({
   // Real return r = ((1+nominal)/(1+inflation)) - 1, represented in bps.
   const realFactorScaled = ((BPS_SCALE + expectedReturnBps) * BPS_SCALE) / (BPS_SCALE + inflationBps);
   const realReturnBps = Math.round(realFactorScaled - BPS_SCALE);
-  const realReturn = realReturnBps / BPS_SCALE;
-  const annualSavings = annualSavingsCents / 100;
-  const currentPortfolio = currentPortfolioCents / 100;
+  const nominalAnnualReturn = expectedReturnBps / BPS_SCALE;
+  const annualInflation = inflationBps / BPS_SCALE;
+  const monthlyRealReturn = Math.pow((1 + nominalAnnualReturn) / (1 + annualInflation), 1 / 12) - 1;
+  const monthlySavings = annualSavingsCents / 1200;
+  let projectedPortfolio = currentPortfolioCents / 100;
   const targetPortfolio = targetPortfolioCents / 100;
 
   base.realReturnPct = fromBps(realReturnBps);
-  base.stateTaxPct = fromBps(stateResult.stateRateBps);
-  base.stateTaxAnnual = fromCents(stateResult.stateTaxCents);
-  base.stateCode = stateCode || null;
+  base.stateTaxPct = 0;
+  base.stateTaxAnnual = 0;
+  base.stateCode = null;
 
-  if (annualIncomePostTaxCents <= 0 && annualSavingsCents <= 0) {
+  if (annualIncomeCents <= 0 && annualSavingsCents <= 0) {
     return buildUnreachableProjection(base, "zero-income-negative-savings");
   }
   if (annualSavingsCents <= 0 && realReturnBps <= 0) {
     return buildUnreachableProjection(base, "negative-savings-and-nonpositive-real-return");
   }
-  if (currentPortfolio <= 0 && annualSavings <= 0) {
+  if (projectedPortfolio <= 0 && monthlySavings <= 0) {
     return buildUnreachableProjection(base, "no-capital-base");
   }
-
-  let years = null;
-
-  if (annualSavings <= 0 && realReturn > 0) {
-    const growthRatio = targetPortfolio / currentPortfolio;
-    if (growthRatio <= 1) years = 0;
-    else years = Math.log(growthRatio) / Math.log(1 + realReturn);
-  } else if (Math.abs(realReturn) < 1e-9) {
-    const required = targetPortfolio - currentPortfolio;
-    if (annualSavings <= 0) return buildUnreachableProjection(base, "zero-real-return-without-positive-savings");
-    years = required <= 0 ? 0 : required / annualSavings;
-  } else {
-    // Solve: target = P(1+r)^n + C((1+r)^n - 1)/r
-    const numerator = targetPortfolio * realReturn + annualSavings;
-    const denominator = currentPortfolio * realReturn + annualSavings;
-    if (numerator <= 0 || denominator <= 0) {
-      return buildUnreachableProjection(base, "invalid-log-domain");
-    }
-    const ratio = numerator / denominator;
-    years = Math.log(ratio) / Math.log(1 + realReturn);
-  }
-
-  years = sanitizeYears(years);
-  if (years == null) {
+  if (!Number.isFinite(monthlyRealReturn) || monthlyRealReturn <= -1) {
     return buildUnreachableProjection(base, "unstable-projection");
   }
 
-  const months = Math.max(0, Math.ceil(years * 12));
+  let months = 0;
+  const maxMonths = 150 * 12;
+  while (months < maxMonths && projectedPortfolio < targetPortfolio) {
+    projectedPortfolio = Math.max(0, projectedPortfolio * (1 + monthlyRealReturn) + monthlySavings);
+    months += 1;
+    if (projectedPortfolio <= 0 && monthlySavings <= 0) {
+      return buildUnreachableProjection(base, "portfolio-depleted");
+    }
+  }
+  if (projectedPortfolio < targetPortfolio) {
+    return buildUnreachableProjection(base, "projection-exceeds-150-years");
+  }
+
+  const years = sanitizeYears(months / 12);
+  if (years == null) return buildUnreachableProjection(base, "unstable-projection");
   const asOf = new Date(`${asOfDate}T00:00:00Z`);
   const fireDate = addMonths(asOf, months);
 

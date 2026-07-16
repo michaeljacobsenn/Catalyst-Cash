@@ -191,8 +191,8 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
             <div style={{ minWidth: 0, display: "grid", gap: 5 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <UiGlyph glyph="💰" size={15} color={isDemo ? T.text.dim : T.accent.emerald} />
-                <span style={{ fontSize: 10, fontWeight: 850, color: isDemo ? T.text.dim : T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase" }}>
-                  {isDemo ? "Demo guard" : `Value proof · ${periodLabel}`}
+                <span style={{ fontSize: 10, fontWeight: 850, color: isDemo ? T.text.dim : T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.035em" }}>
+                  {isDemo ? "Demo Guard" : `Value Proof · ${periodLabel}`}
                 </span>
               </div>
               <div style={{ fontSize: 16, fontWeight: 900, color: T.text.primary, lineHeight: 1.25, letterSpacing: 0 }}>
@@ -215,7 +215,7 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Value proof breakdown"
+          aria-label="Value Proof Breakdown"
           style={{
             position: "fixed",
             inset: 0,
@@ -244,8 +244,8 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
           >
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 14 }}>
               <div>
-                <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.07em", textTransform: "uppercase", marginBottom: 6 }}>
-                  Value proof breakdown
+                <div style={{ fontSize: 10, fontWeight: 850, color: T.accent.emerald, fontFamily: T.font.mono, letterSpacing: "0.035em", marginBottom: 6 }}>
+                  Value Proof Breakdown
                 </div>
                 <div style={{ fontSize: 24, fontWeight: 950, color: T.text.primary, letterSpacing: 0 }}>
                   {isDemo ? "Demo excluded" : displayMoney(display.totalFoundCents, privacyMode)}

@@ -11,6 +11,7 @@ import type {
 } from "../../../types/index.js";
 
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
+import { getFreedomScorePresentation } from "../../dashboard/financialPresentation.js";
 import { fmtMoney, parseCurrency } from "../../utils/formatting.js";
 
 export { buildResultsInvestmentsSummary } from "./investmentsSummary.js";
@@ -388,9 +389,7 @@ function getResultsToneForStatus(status: string | null | undefined, safetyState:
 
 function getResultsToneForScore(score: number | null | undefined) {
   if (!Number.isFinite(Number(score))) return "neutral" as const;
-  if (Number(score) >= 80) return "green" as const;
-  if (Number(score) >= 60) return "amber" as const;
-  return "red" as const;
+  return getFreedomScorePresentation(score).tone;
 }
 
 function normalizeOverviewCandidate(text: string | null | undefined) {

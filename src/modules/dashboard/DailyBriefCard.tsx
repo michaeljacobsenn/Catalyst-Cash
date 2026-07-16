@@ -2,14 +2,15 @@ import { useMemo, useState } from "react";
 
 import { DynamicFitText } from "../components/DynamicFitText.js";
 import { T } from "../constants.js";
+import { titleCaseHeading } from "../textCase.js";
 import { haptic } from "../haptics.js";
 import {
   ArrowUpRight,
+  ChevronDown,
   MessageCircle,
 } from "../icons";
 import { buildSpendCheckPresets, evaluateBeforeSpend } from "./dailyBrief.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
-import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 
 interface DailyBriefCardProps {
   visible: boolean;
@@ -53,11 +54,19 @@ interface DailyBriefCardProps {
   onAskAI?: (prompt: string) => void;
 }
 
+const finiteNumber = (value: unknown, fallback = 0) => {
+  const numeric = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(numeric) ? numeric : fallback;
+};
+
+const nonNegativeNumber = (value: unknown) => Math.max(0, finiteNumber(value));
+
 const formatMoney = (value: number, privacyMode: boolean) => {
-  const formatted = Number(value || 0).toLocaleString("en-US", {
+  const safeValue = finiteNumber(value);
+  const formatted = safeValue.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
-    maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 2,
+    maximumFractionDigits: Math.abs(safeValue) >= 100 ? 0 : 2,
   });
   return privacyMode ? maskCurrencyText(formatted) : formatted;
 };
@@ -75,6 +84,7 @@ export default function DailyBriefCard({
 }: DailyBriefCardProps) {
   const privacyMode = usePrivacyMode();
   const [amount, setAmount] = useState("");
+  const [purchaseCheckOpen, setPurchaseCheckOpen] = useState(false);
   const decision = useMemo(() => evaluateBeforeSpend(amount, dailyBrief), [amount, dailyBrief]);
   void privacyModeProp;
 
@@ -82,11 +92,10 @@ export default function DailyBriefCard({
   const isLightMode = T._mode === "light";
   const viewportWidth = typeof window !== "undefined" ? Math.min(window.innerWidth, window.visualViewport?.width || window.innerWidth) : 0;
   const compactLayout = isSmallPhone || isCompactWidth || viewportWidth <= 1024;
-  const todayRoom = Math.max(0, Number(dailyBrief.dailyAverageSpend ?? dailyBrief.todayRoom ?? 0));
-  const safeToSpend = Math.max(0, Number(dailyBrief.paycheckSpend ?? dailyBrief.safeToSpend ?? 0));
-  const protectedNeed = Math.max(0, Number(dailyBrief.protectedNeed || 0));
-  const roomRatio = safeToSpend > 0 ? Math.max(6, Math.min(100, Math.round((safeToSpend / Math.max(safeToSpend + protectedNeed, 1)) * 100))) : 6;
-  const daysToPayday = Math.max(1, Number(dailyBrief.daysToPayday || 7));
+  const todayRoom = nonNegativeNumber(dailyBrief.dailyAverageSpend ?? dailyBrief.todayRoom);
+  const safeToSpend = nonNegativeNumber(dailyBrief.paycheckSpend ?? dailyBrief.safeToSpend);
+  const protectedNeed = nonNegativeNumber(dailyBrief.protectedNeed);
+  const daysToPayday = Math.max(1, Math.min(365, Math.ceil(nonNegativeNumber(dailyBrief.daysToPayday) || 7)));
   const theme = {
     glassPanelStrong: "transparent",
     glassBorder: isLightMode ? "rgba(108,124,154,0.15)" : "rgba(166,184,216,0.12)",
@@ -106,7 +115,8 @@ export default function DailyBriefCard({
       : nextBillDays === 0
         ? "Due today"
         : `${nextBillDays}d away`;
-  const pacePercent = dailyBrief.spendPace?.percent;
+  const rawPacePercent = finiteNumber(dailyBrief.spendPace?.percent, Number.NaN);
+  const pacePercent = Number.isFinite(rawPacePercent) ? Math.max(0, Math.min(999, rawPacePercent)) : null;
   const paceColor =
     dailyBrief.spendPace?.level === "hot"
       ? T.status.red
@@ -122,11 +132,13 @@ export default function DailyBriefCard({
           ? T.status.green
           : safetyColor;
   const dayLabel = dailyBrief.daysToPayday === 1 ? "1 day to payday" : `${dailyBrief.daysToPayday || 7} days to payday`;
-  const runwayLabel = dailyBrief.runwayWeeks == null ? "Learning" : `${Number(dailyBrief.runwayWeeks).toFixed(Number(dailyBrief.runwayWeeks) >= 10 ? 0 : 1)} wk`;
-  const remainingAfterSpend = Number(decision.remaining);
+  const runwayWeeks = finiteNumber(dailyBrief.runwayWeeks, Number.NaN);
+  const runwayLabel = Number.isFinite(runwayWeeks) ? `${Math.max(0, runwayWeeks).toFixed(runwayWeeks >= 10 ? 0 : 1)} wk` : "Learning";
+  const remainingAfterSpend = finiteNumber(decision.remaining, Number.NaN);
   const remainingLabel = Number.isFinite(remainingAfterSpend) ? formatMoney(Math.max(0, remainingAfterSpend), privacyMode) : "Learning";
-  const overDailyPace = Math.max(0, Number(amount || 0) - todayRoom);
-  const roomUsedPercent = safeToSpend > 0 ? Math.max(4, Math.min(100, Math.round((Number(amount || 0) / safeToSpend) * 100))) : 100;
+  const purchaseAmount = nonNegativeNumber(amount);
+  const overDailyPace = Math.max(0, purchaseAmount - todayRoom);
+  const roomUsedPercent = safeToSpend > 0 ? Math.max(4, Math.min(100, Math.round((purchaseAmount / safeToSpend) * 100))) : 100;
   const spendPresets = buildSpendCheckPresets(todayRoom);
   const dailyAnswer =
     String(dailyBrief.level || "").toLowerCase() === "urgent"
@@ -144,7 +156,7 @@ export default function DailyBriefCard({
         : dailyBrief.spendPace?.level === "watch"
           ? "Getting close"
           : "On track";
-  const hasPurchaseAmount = Number(amount || 0) > 0;
+  const hasPurchaseAmount = purchaseAmount > 0;
 
   const askPrompt = (prompt: string) => {
     if (!canAskAI || !onAskAI) return;
@@ -170,56 +182,45 @@ export default function DailyBriefCard({
     <section
       className="daily-brief-card"
       style={{
-        ...sectionOpenStyle(SECTION_TONES.cash, { gap: 0, padding: compactLayout ? "16px 0" : "18px 0" }),
+        display: "block",
         position: "relative",
         overflow: "hidden",
-        padding: compactLayout ? "16px 0" : "18px 0",
-        marginBottom: 12,
+        padding: "0 0 8px",
+        marginBottom: 0,
         background: "transparent",
-        borderBottom: "1px solid rgba(148,163,184,0.24)",
         boxShadow: "none",
       }}
     >
-      <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: compactLayout ? 10 : 12 }}>
+      <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: compactLayout ? 8 : 10 }}>
         <div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 10, fontWeight: 900, color: safetyColor, fontFamily: T.font.mono, letterSpacing: "0.12em", textTransform: "uppercase", marginBottom: 7 }}>
-              PAYCHECK PLAN <span style={{ color: T.text.dim, letterSpacing: "0.04em", textTransform: "none" }}>· {daysToPayday} day plan</span>
+            <div style={{ fontSize: 10, fontWeight: 900, color: safetyColor, fontFamily: T.font.mono, letterSpacing: "0.04em", marginBottom: 5 }}>
+              Paycheck Plan <span style={{ color: T.text.dim, letterSpacing: "0.02em" }}>· {daysToPayday} Day Plan</span>
             </div>
-            <h2 style={{ margin: 0, fontFamily: T.font.display, color: T.text.primary, fontSize: compactLayout ? 24 : 26, lineHeight: 1.02, letterSpacing: 0, fontWeight: 950 }}>
+            <h2 style={{ margin: 0, fontFamily: T.font.display, color: T.text.primary, fontSize: compactLayout ? 19 : 22, lineHeight: 1.12, letterSpacing: "-0.015em", fontWeight: 900 }}>
               {dailyAnswer}
             </h2>
           </div>
         </div>
 
-        <section aria-label="Paycheck plan summary" style={{ minWidth: 0 }}>
+        <section aria-label="Paycheck plan summary" style={{ minWidth: 0, display: "grid", gap: 7 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
               <DynamicFitText
                 dataRole="daily-brief-payday"
-                steps={compactLayout ? [T.type.heroSm, T.type["3xl"], T.type["2xl"]] : [T.type.heroMd, T.type.heroSm, T.type["3xl"], T.type["2xl"]]}
+                steps={[T.type["3xl"], T.type["2xl"]]}
                 style={{ fontFamily: T.font.display, fontWeight: 950, letterSpacing: 0, color: privacyMode ? T.text.dim : safetyColor, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}
               >
                 {formatMoney(safeToSpend, privacyMode)}
               </DynamicFitText>
-              <p style={{ margin: compactLayout ? "8px 0 10px" : "9px 0 12px", color: T.text.secondary, fontSize: 12, lineHeight: 1.38 }}>
-                {dailyBrief.action || "Use this as the daily spending guardrail before your next paycheck."}
-              </p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", color: T.text.secondary, fontSize: 11, lineHeight: 1.35, marginBottom: 10 }}>
+            <div style={{ flexShrink: 0, textAlign: "right", color: T.text.secondary, fontSize: 10.5, lineHeight: 1.35 }}>
+              <div>{dailyAverageLabel}</div>
+              <div style={{ color: T.text.dim }}>{dayLabel}</div>
+            </div>
+          </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "5px 12px", color: T.text.secondary, fontSize: 10.5, lineHeight: 1.35 }}>
                 <span><strong style={{ color: safetyColor, fontWeight: 900 }}>{protectedLabel}</strong></span>
-                <span>{dailyAverageLabel}</span>
-                <span>{dayLabel}</span>
                 <span>Next bill <strong style={{ color: T.text.primary, fontWeight: 850 }}>{nextBillName}</strong> · {nextBillLabel}{dailyBrief.nextBill ? ` · ${formatMoney(dailyBrief.nextBill.amount || 0, privacyMode)}` : ""}</span>
-                <span>SPEND PACE <strong style={{ color: paceColor, fontWeight: 850 }}>{pacePercent == null ? "Learning" : `${pacePercent}%`}</strong> · {spendPaceLabel}</span>
-              </div>
-              <div style={{ height: 7, borderRadius: 999, overflow: "hidden", background: isLightMode ? "rgba(41,149,106,0.10)" : "rgba(255,255,255,0.06)", border: `1px solid ${isLightMode ? "rgba(41,149,106,0.08)" : "rgba(255,255,255,0.05)"}` }}>
-                <div
-                  style={{
-                    width: `${roomRatio}%`,
-                    height: "100%",
-                    borderRadius: 999,
-                    background: `linear-gradient(90deg, ${safetyColor}, ${T.status.blue})`,
-                    boxShadow: "none",
-                  }}
-                />
+                <span>Spend Pace <strong style={{ color: paceColor, fontWeight: 850 }}>{pacePercent == null ? "Learning" : `${pacePercent}%`}</strong> · {spendPaceLabel}</span>
               </div>
         </section>
 
@@ -233,7 +234,7 @@ export default function DailyBriefCard({
         >
           <div
             style={{
-              padding: compactLayout ? "10px 0 0" : "12px 0 0",
+              padding: compactLayout ? "6px 0 0" : "8px 0 0",
               borderRadius: 0,
               background: theme.glassPanelStrong,
               border: "none",
@@ -242,43 +243,49 @@ export default function DailyBriefCard({
               minWidth: 0,
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+            <button
+              type="button"
+              aria-expanded={purchaseCheckOpen}
+              aria-controls="purchase-check-controls"
+              onClick={() => {
+                haptic.selection();
+                setPurchaseCheckOpen((currentValue) => !currentValue);
+              }}
+              style={{
+                width: "100%",
+                minHeight: 42,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                padding: 0,
+                border: "none",
+                background: "transparent",
+                color: T.text.primary,
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.09em", textTransform: "uppercase" }}>
-                  Check a purchase
+                <div style={{ fontSize: 11, color: T.text.primary, fontWeight: 850 }}>
+                  Check a Purchase
                 </div>
-                <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 2 }}>
-                  Type a purchase. Catalyst checks payday cash and daily pace before you buy.
+                <div style={{ fontSize: 10.5, color: T.text.dim, marginTop: 2 }}>
+                  {purchaseCheckOpen ? "Enter an amount or choose a shortcut." : "See if it fits before payday."}
                 </div>
               </div>
-              {canAskAI && hasPurchaseAmount && (
-                <button
-                  type="button"
-                  onClick={spendCheckPrompt}
-                  style={{
-                    width: 40,
-                    minWidth: 40,
-                    height: 40,
-                    minHeight: 40,
-                    borderRadius: 16,
-                    border: `1px solid ${decisionColor}30`,
-                    background: `linear-gradient(145deg, ${decisionColor}20, ${decisionColor}0d)`,
-                    color: decisionColor,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                    opacity: 1,
-                    boxShadow: `0 12px 26px ${decisionColor}14`,
-                    flexShrink: 0,
-                  }}
-                  aria-label="Ask AI if this purchase fits the payday plan"
-                >
-                  <ArrowUpRight size={17} strokeWidth={2.6} />
-                </button>
-              )}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: compactLayout ? "1fr" : "minmax(0, 1fr) auto", gap: 8, alignItems: "stretch" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.text.secondary, fontSize: 10, fontWeight: 850, flexShrink: 0 }}>
+                {purchaseCheckOpen ? "Close" : "Check"}
+                <ChevronDown
+                  size={14}
+                  aria-hidden="true"
+                  style={{ transform: purchaseCheckOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 160ms ease" }}
+                />
+              </span>
+            </button>
+            {purchaseCheckOpen ? (
+            <div id="purchase-check-controls" style={{ paddingTop: 7 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8, alignItems: "stretch" }}>
               <div
                 style={{
                   minWidth: 0,
@@ -310,7 +317,7 @@ export default function DailyBriefCard({
                   placeholder="Amount"
                 />
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 7 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
                 {spendPresets.map((preset) => (
                   <button
                     type="button"
@@ -320,15 +327,17 @@ export default function DailyBriefCard({
                       setAmount(String(preset));
                     }}
                     style={{
-                      minWidth: compactLayout ? 0 : 42,
-                      height: compactLayout ? 38 : 40,
-                      minHeight: compactLayout ? 38 : 40,
-                      borderRadius: 15,
-                      border: `1px solid ${theme.glassBorder}`,
-                      background: theme.chipBg,
+                      minWidth: 44,
+                      width: 44,
+                      height: 44,
+                      minHeight: 44,
+                      padding: 0,
+                      borderRadius: 99,
+                      border: "none",
+                      background: "transparent",
                       color: T.text.secondary,
-                      fontSize: 11,
-                      fontWeight: 900,
+                      fontSize: 10,
+                      fontWeight: 800,
                       fontFamily: T.font.mono,
                       cursor: "pointer",
                     }}
@@ -338,7 +347,7 @@ export default function DailyBriefCard({
                 ))}
               </div>
             </div>
-            <div
+            {hasPurchaseAmount ? <><div
               style={{
                 marginTop: 10,
                 padding: "10px 11px",
@@ -382,18 +391,46 @@ export default function DailyBriefCard({
               </div>
             </div>
             <div style={{ marginTop: 10 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
                 <div style={{ fontSize: 13, fontWeight: 950, color: decisionColor, letterSpacing: "-0.01em" }}>
-                  {decision.title}
+                  {titleCaseHeading(decision.title)}
                 </div>
                 <div style={{ color: T.text.dim, fontSize: 9, fontFamily: T.font.mono, fontWeight: 900, whiteSpace: "nowrap" }}>
                   {runwayLabel}
                 </div>
+                {canAskAI ? (
+                  <button
+                    type="button"
+                    onClick={spendCheckPrompt}
+                    aria-label="Ask AI if this purchase fits the payday plan"
+                    style={{
+                      width: 34,
+                      minWidth: 34,
+                      height: 34,
+                      minHeight: 34,
+                      borderRadius: 99,
+                      border: `1px solid ${decisionColor}30`,
+                      background: `${decisionColor}12`,
+                      color: decisionColor,
+                      display: "grid",
+                      placeItems: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <ArrowUpRight size={15} strokeWidth={2.6} />
+                  </button>
+                ) : null}
               </div>
               <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.42 }}>
                 {decision.message}
               </div>
+            </div></> : (
+              <div style={{ marginTop: 9, color: T.text.muted, fontSize: 10.5, lineHeight: 1.4 }}>
+                Enter an amount to see what remains after protected bills and your cash floor.
+              </div>
+            )}
             </div>
+            ) : null}
           </div>
 
           {!compactLayout && canAskAI && (
@@ -412,8 +449,8 @@ export default function DailyBriefCard({
             >
               <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.09em", textTransform: "uppercase" }}>
-                    Daily AI prompts
+                  <div style={{ fontSize: 10, color: T.text.dim, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.035em" }}>
+                    Daily AI Prompts
                   </div>
                   <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 1 }}>
                     Includes amount, context, bills, pace, and result.

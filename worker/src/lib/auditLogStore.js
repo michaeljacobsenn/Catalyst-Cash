@@ -35,10 +35,11 @@ export function trimResponsePreview(text) {
 
 
 
-export function buildUsage(promptTokens = 0, completionTokens = 0) {
+export function buildUsage(promptTokens = 0, completionTokens = 0, cachedPromptTokens = 0) {
   return {
     promptTokens: Number.isFinite(promptTokens) ? promptTokens : 0,
     completionTokens: Number.isFinite(completionTokens) ? completionTokens : 0,
+    cachedPromptTokens: Number.isFinite(cachedPromptTokens) ? cachedPromptTokens : 0,
   };
 }
 
@@ -77,7 +78,7 @@ export async function countUsefulMonthlyAuditLogsByModel(db, { userId, model, at
 
 
 export function trackAiUsage(ctx, env, payload) {
-  if (!env?.DB) return;
+  if (!env?.DB) return null;
   const task = recordAiUsageDaily(env.DB, payload).catch((error) => {
     workerLog(env, "warn", "ai-usage-roi", "Failed to record AI usage aggregate.", {
       error: redactForWorkerLogs(error),
@@ -88,6 +89,7 @@ export function trackAiUsage(ctx, env, payload) {
   if (ctx?.waitUntil) {
     ctx.waitUntil(task);
   }
+  return task;
 }
 
 
@@ -111,7 +113,11 @@ export function mergeUsage(provider, parsed, usage) {
   if (!parsed || !usage) return usage;
 
   if (provider === "openai" && parsed.usage) {
-    return buildUsage(parsed.usage.prompt_tokens || 0, parsed.usage.completion_tokens || 0);
+    return buildUsage(
+      parsed.usage.prompt_tokens || 0,
+      parsed.usage.completion_tokens || 0,
+      parsed.usage.prompt_tokens_details?.cached_tokens || 0
+    );
   }
 
   if (provider === "anthropic" || provider === "claude") {
@@ -214,7 +220,7 @@ export async function updateAuditLogRow(db, logId, updates = {}) {
 
 
 export async function captureStreamAuditLog(db, logId, provider, response) {
-  if (!db || !logId || !response) return;
+  if (!db || !logId || !response) return buildUsage();
 
   const rawBody = await response.text().catch(() => "");
   let preview = "";
@@ -240,6 +246,7 @@ export async function captureStreamAuditLog(db, logId, provider, response) {
     completionTokens: usage.completionTokens,
     responsePreview: preview,
   });
+  return usage;
 }
 
 
@@ -255,4 +262,3 @@ export async function purgeExpiredAuditLogs(db, retentionDays) {
   if (!db) return;
   await db.prepare("DELETE FROM audit_log WHERE created_at < datetime('now', ?)").bind(`-${retentionDays} days`).run();
 }
-

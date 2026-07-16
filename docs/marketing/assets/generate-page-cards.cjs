@@ -1,4 +1,4 @@
-/* Render per-page OG share cards from the 2026-07-08 banner template.
+/* Render per-page OG share cards from the current banner template.
    Writes 1200x630 PNGs to site/img; pass an output directory to also keep 2400x1260 source renders. */
 const path = require("node:path");
 const fs = require("node:fs");
@@ -6,9 +6,10 @@ const sharp = require("sharp");
 
 const ROOT = "/Users/michaeljacobsen/Desktop/CatalystCash";
 const ASSETS = path.join(ROOT, "docs/marketing/assets");
-const TEMPLATE = path.join(ASSETS, "catalyst-social-banner-2026-07-08.html");
+const TEMPLATE = path.join(ROOT, "scripts/templates/catalyst-social-banner-2026-07-16.html");
 const SITE_IMG_OUT = path.join(ROOT, "site/img");
 const RAW_OUT = process.argv[2] || "";
+const CARD_RELEASE = process.env.PAGE_CARD_RELEASE || "20260716-3";
 const selectedSlugs = new Set(
   (process.env.PAGE_CARD_SLUGS || "")
     .split(",")
@@ -59,8 +60,8 @@ const PAGES = {
     subhead: "Budget, renewals, ledger, rewards, and weekly audits without a percentage-of-savings fee.",
     trust: ["No savings toll", "Manual ledger control", "Renewals in context"],
     url: "catalystcash.app/compare/rocket-money",
-    shot: "ledger.png",
-    alt: "Catalyst Cash transaction ledger screenshot",
+    shot: "bills.png",
+    alt: "Catalyst Cash recurring bills and subscription savings screenshot",
   },
   ynab: {
     category: "YNAB alternative",
@@ -68,8 +69,8 @@ const PAGES = {
     subhead: "Safe-to-spend, card rewards, net worth, renewals, debt, and weekly action guidance in one iPhone workflow.",
     trust: ["Budget plus rewards", "Weekly action packet", "Local-first record"],
     url: "catalystcash.app/compare/ynab",
-    shot: "audit.png",
-    alt: "Catalyst Cash weekly audit screenshot",
+    shot: "budget.png",
+    alt: "Catalyst Cash monthly budget status screenshot",
   },
   "simple-safe-to-spend-replacement": {
     category: "Simple replacement",
@@ -86,8 +87,8 @@ const PAGES = {
     subhead: "Manual-first budgeting, bills, ledger, cards, renewals, audits, and Ask AI, with bank sync optional.",
     trust: ["Manual entry works", "Plaid optional", "No data selling"],
     url: "catalystcash.app/budget-without-linking-your-bank",
-    shot: "ledger.png",
-    alt: "Catalyst Cash transaction ledger screenshot",
+    shot: "budget.png",
+    alt: "Catalyst Cash manual budget status screenshot",
   },
   faq: {
     category: "Questions answered",
@@ -104,8 +105,8 @@ const PAGES = {
     subhead: "Import or enter balances, check bills and debts, review the audit, and use Ask AI when the plan gets messy.",
     trust: ["Start with the basics", "Review each week", "Ask focused questions"],
     url: "catalystcash.app/guide",
-    shot: "audit.png",
-    alt: "Catalyst Cash weekly audit screenshot",
+    shot: "audit-result.png",
+    alt: "Catalyst Cash weekly audit results screenshot",
   },
   privacy: {
     category: "Privacy policy",
@@ -149,8 +150,8 @@ const PAGES = {
     subhead: "Read the usage terms for Catalyst Cash, including educational AI output, subscriptions, disclaimers, and dispute terms.",
     trust: ["Educational software", "Subscription details", "Plain limits"],
     url: "catalystcash.app/terms",
-    shot: "ledger.png",
-    alt: "Catalyst Cash transaction ledger screenshot",
+    shot: "home.png",
+    alt: "Catalyst Cash money snapshot screenshot",
   },
 };
 
@@ -190,6 +191,17 @@ function buildPageHtml(template, cfg) {
   return html;
 }
 
+async function assertImagesLoaded(page, slug) {
+  const broken = await page.locator("img").evaluateAll((images) =>
+    images
+      .filter((image) => !image.complete || image.naturalWidth === 0 || image.naturalHeight === 0)
+      .map((image) => image.getAttribute("src") || "(missing src)"),
+  );
+  if (broken.length) {
+    throw new Error(`${slug} card has broken images: ${broken.join(", ")}`);
+  }
+}
+
 async function main() {
   fs.mkdirSync(SITE_IMG_OUT, { recursive: true });
   if (RAW_OUT) fs.mkdirSync(RAW_OUT, { recursive: true });
@@ -200,38 +212,51 @@ async function main() {
 
   for (const [slug, cfg] of Object.entries(PAGES)) {
     if (selectedSlugs.size && !selectedSlugs.has(slug)) continue;
+    const shotPath = path.join(SITE_IMG_OUT, "shots", cfg.shot);
+    if (!fs.existsSync(shotPath)) {
+      throw new Error(`${slug} card screenshot does not exist: ${shotPath}`);
+    }
     const tempPath = path.join(ASSETS, `.tmp-card-${slug}.html`);
     fs.writeFileSync(tempPath, buildPageHtml(template, cfg));
     try {
       await page.goto(`file://${tempPath}?v=og`, { waitUntil: "networkidle" });
       await page.waitForTimeout(250);
+      await assertImagesLoaded(page, slug);
       const screenshot = await page.screenshot({ type: "png" });
       if (RAW_OUT) {
-        fs.writeFileSync(path.join(RAW_OUT, `share-${slug}-dark-20260708-2400.png`), screenshot);
+        fs.writeFileSync(path.join(RAW_OUT, `share-${slug}-dark-${CARD_RELEASE}-2400.png`), screenshot);
       }
       await sharp(screenshot)
         .resize(1200, 630)
         .png()
-        .toFile(path.join(SITE_IMG_OUT, `share-${slug}-dark-20260708.png`));
+        .toFile(path.join(SITE_IMG_OUT, `share-${slug}-dark-${CARD_RELEASE}.png`));
       console.log(`Rendered ${slug}`);
     } finally {
       fs.unlinkSync(tempPath);
     }
   }
 
-  // Re-render the homepage card too: its device screenshot (home.png) was refreshed.
+  // Render the homepage through the same temp directory as page cards so its
+  // relative icon and screenshot paths resolve consistently.
   if (!selectedSlugs.size || selectedSlugs.has("home")) {
-    await page.goto(`file://${TEMPLATE}?v=og`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(250);
-    const screenshot = await page.screenshot({ type: "png" });
-    if (RAW_OUT) {
-      fs.writeFileSync(path.join(RAW_OUT, "share-home-dark-20260708-2400.png"), screenshot);
+    const tempPath = path.join(ASSETS, ".tmp-card-home.html");
+    fs.writeFileSync(tempPath, template);
+    try {
+      await page.goto(`file://${tempPath}?v=og`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(250);
+      await assertImagesLoaded(page, "home");
+      const screenshot = await page.screenshot({ type: "png" });
+      if (RAW_OUT) {
+        fs.writeFileSync(path.join(RAW_OUT, `share-home-dark-${CARD_RELEASE}-2400.png`), screenshot);
+      }
+      await sharp(screenshot)
+        .resize(1200, 630)
+        .png()
+        .toFile(path.join(SITE_IMG_OUT, `share-home-dark-${CARD_RELEASE}.png`));
+      console.log("Rendered home");
+    } finally {
+      fs.unlinkSync(tempPath);
     }
-    await sharp(screenshot)
-      .resize(1200, 630)
-      .png()
-      .toFile(path.join(SITE_IMG_OUT, "share-home-dark-20260708.png"));
-    console.log("Rendered home");
   }
 
   await browser.close();

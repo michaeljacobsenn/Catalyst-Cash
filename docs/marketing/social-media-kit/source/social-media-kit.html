@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Catalyst Cash social identity renderer</title>
+  <style>
+    :root {
+      --bg: #05070d;
+      --panel: #09111f;
+      --text: #f5f7fb;
+      --muted: #aeb9ca;
+      --dim: #738096;
+      --green: #35eba7;
+      --cyan: #52cde7;
+      --violet: #8a63ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    .art {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      isolation: isolate;
+      background:
+        radial-gradient(circle at 78% 82%, rgba(53, 235, 167, 0.16), transparent 34%),
+        radial-gradient(circle at 89% 15%, rgba(138, 99, 255, 0.15), transparent 30%),
+        radial-gradient(circle at 18% 0%, rgba(82, 205, 231, 0.07), transparent 25%),
+        var(--bg);
+    }
+
+    .art::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      opacity: 0.52;
+      background:
+        linear-gradient(rgba(124, 143, 178, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124, 143, 178, 0.07) 1px, transparent 1px);
+      background-size: max(7vh, 48px) max(7vh, 48px);
+      mask-image: linear-gradient(90deg, black, rgba(0, 0, 0, 0.25) 76%, transparent);
+    }
+
+    .art::after {
+      content: "";
+      position: absolute;
+      inset: 3.5%;
+      z-index: 8;
+      pointer-events: none;
+      border: 1px solid rgba(163, 177, 201, 0.18);
+      border-radius: min(4vh, 32px);
+    }
+
+    .profile-shell {
+      display: none;
+      position: absolute;
+      inset: 0;
+      place-items: center;
+      background:
+        radial-gradient(circle at 50% 56%, rgba(53, 235, 167, 0.2), transparent 43%),
+        radial-gradient(circle at 65% 28%, rgba(138, 99, 255, 0.16), transparent 36%),
+        #05070d;
+    }
+
+    .profile-mark {
+      display: block;
+      width: 92%;
+      height: 92%;
+      object-fit: contain;
+      border-radius: 24%;
+    }
+
+    [data-kind="profile"]::before,
+    [data-kind="profile"]::after {
+      display: none;
+    }
+
+    [data-kind="profile"] .profile-shell {
+      display: grid;
+    }
+
+    [data-kind="profile"] .banner-content {
+      display: none;
+    }
+
+    .brand {
+      position: absolute;
+      top: 11%;
+      left: 7%;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      gap: 2vh;
+    }
+
+    .brand img {
+      width: 10vh;
+      height: 10vh;
+      max-width: 76px;
+      max-height: 76px;
+      border-radius: 23%;
+    }
+
+    .brand strong {
+      font-size: min(5.4vh, 38px);
+      letter-spacing: -0.035em;
+      white-space: nowrap;
+    }
+
+    .brand span {
+      display: block;
+      margin-top: 0.45vh;
+      color: var(--muted);
+      font-size: min(2.5vh, 17px);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .copy {
+      position: absolute;
+      top: 31%;
+      left: 7%;
+      z-index: 3;
+      width: 57%;
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 1.7vh;
+      margin-bottom: 2.3vh;
+      color: var(--green);
+      font-size: min(2.8vh, 19px);
+      font-weight: 700;
+      letter-spacing: 0.23em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 5vh;
+      height: 2px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--green), var(--cyan), var(--violet));
+    }
+
+    h1 {
+      max-width: 100%;
+      margin: 0;
+      font-size: min(12vh, 86px);
+      line-height: 0.96;
+      letter-spacing: -0.057em;
+      text-wrap: balance;
+    }
+
+    h1 .accent {
+      color: var(--green);
+      background: linear-gradient(90deg, var(--green), var(--cyan) 58%, var(--violet));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subhead {
+      max-width: 86%;
+      margin: 2.8vh 0 0;
+      color: var(--muted);
+      font-size: min(4.1vh, 28px);
+      font-weight: 500;
+      line-height: 1.35;
+      text-wrap: balance;
+    }
+
+    .trust {
+      position: absolute;
+      left: 7%;
+      bottom: 11%;
+      z-index: 3;
+      display: flex;
+      gap: 4vh;
+      color: #d6dce7;
+      font-size: min(2.8vh, 18px);
+      font-weight: 650;
+    }
+
+    .trust span {
+      display: flex;
+      align-items: center;
+      gap: 1vh;
+      white-space: nowrap;
+    }
+
+    .trust span::before {
+      content: "";
+      width: 1.2vh;
+      height: 1.2vh;
+      min-width: 6px;
+      min-height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 2vh rgba(53, 235, 167, 0.52);
+    }
+
+    .device {
+      position: absolute;
+      z-index: 2;
+      top: 7%;
+      right: 6%;
+      width: min(48vh, 29vw);
+      padding: 1.3vh;
+      border: 0.8vh solid #353a44;
+      border-radius: 8vh;
+      background: #07090e;
+      box-shadow: 0 7vh 16vh rgba(0, 0, 0, 0.56), 0 0 11vh rgba(138, 99, 255, 0.1);
+      transform: rotate(1.2deg);
+      transform-origin: 50% 18%;
+    }
+
+    .device::after {
+      content: "";
+      position: absolute;
+      inset: -1.6vh;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 9vh;
+    }
+
+    .island {
+      position: absolute;
+      z-index: 5;
+      top: 2.3vh;
+      left: 50%;
+      width: 13.2vh;
+      height: 4.1vh;
+      border-radius: 99px;
+      background:
+        radial-gradient(circle at 82% 50%, #12223a 0 0.65vh, #010207 0.8vh),
+        #010207;
+      transform: translateX(-50%);
+    }
+
+    .screen {
+      overflow: hidden;
+      border-radius: 6vh;
+      background: #030610;
+    }
+
+    .status {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 6.2vh;
+      padding: 0.7vh 3.2vh 0 4.1vh;
+      font-size: 2.4vh;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    .status svg {
+      width: 10.6vh;
+      height: auto;
+    }
+
+    .shot {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .ambient {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+    }
+
+    .ambient i {
+      position: absolute;
+      display: block;
+      border: 1px solid rgba(111, 236, 191, 0.19);
+      border-radius: 50%;
+      box-shadow: inset 0 0 8vh rgba(53, 235, 167, 0.03);
+    }
+
+    .ambient i:nth-child(1) {
+      right: 8%;
+      bottom: -34%;
+      width: 62vh;
+      height: 62vh;
+    }
+
+    .ambient i:nth-child(2) {
+      right: 19%;
+      bottom: -11%;
+      width: 32vh;
+      height: 32vh;
+      border-color: rgba(138, 99, 255, 0.23);
+    }
+
+    .ambient i:nth-child(3) {
+      left: 8%;
+      top: 17%;
+      width: 11vh;
+      height: 11vh;
+      border-radius: 28%;
+      transform: rotate(45deg);
+    }
+
+    [data-variant="x"] .brand,
+    [data-variant="facebook"] .brand {
+      left: 23%;
+    }
+
+    [data-variant="x"] .copy,
+    [data-variant="facebook"] .copy {
+      left: 23%;
+      width: 54%;
+    }
+
+    [data-variant="x"] .trust,
+    [data-variant="facebook"] .trust {
+      left: 23%;
+    }
+
+    [data-variant="x"] .device {
+      right: 5%;
+      opacity: 0.92;
+    }
+
+    [data-variant="x"] .brand {
+      top: 14%;
+    }
+
+    [data-variant="x"] .trust {
+      bottom: 14%;
+    }
+
+    [data-variant="facebook"] .brand {
+      top: 10%;
+    }
+
+    [data-variant="facebook"] .copy {
+      top: 35%;
+      width: 62%;
+    }
+
+    [data-variant="facebook"] .device {
+      right: 1.5%;
+      opacity: 0.52;
+    }
+
+    [data-variant="linkedin-company"] .brand,
+    [data-variant="linkedin-company"] .copy,
+    [data-variant="linkedin-company"] .trust {
+      left: 25%;
+    }
+
+    [data-variant="linkedin-company"] .copy {
+      top: 29%;
+      width: 49%;
+    }
+
+    [data-variant="linkedin-company"] .device {
+      right: 8%;
+    }
+
+    [data-variant="linkedin-founder"] .brand,
+    [data-variant="linkedin-founder"] .copy,
+    [data-variant="linkedin-founder"] .trust {
+      left: 21%;
+    }
+
+    [data-variant="youtube"] .brand {
+      top: 38.3%;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    [data-variant="youtube"] .copy {
+      top: 45%;
+      left: 50%;
+      width: 48%;
+      text-align: center;
+      transform: translateX(-50%);
+    }
+
+    [data-variant="youtube"] .eyebrow,
+    [data-variant="youtube"] .trust {
+      display: none;
+    }
+
+    [data-variant="youtube"] h1 {
+      font-size: 84px;
+    }
+
+    [data-variant="youtube"] .subhead {
+      max-width: 100%;
+      margin-top: 20px;
+      font-size: 30px;
+    }
+
+    [data-variant="youtube"] .device {
+      right: 7%;
+      width: 42vh;
+      opacity: 0.48;
+      filter: saturate(0.9);
+    }
+
+    [data-variant="reddit"] .brand {
+      top: 28%;
+      left: 4%;
+      gap: 1.4vh;
+    }
+
+    [data-variant="reddit"] .brand img {
+      width: 46%;
+      height: 46%;
+      max-width: 56px;
+      max-height: 56px;
+    }
+
+    [data-variant="reddit"] .brand strong {
+      font-size: 25px;
+    }
+
+    [data-variant="reddit"] .brand span,
+    [data-variant="reddit"] .eyebrow,
+    [data-variant="reddit"] .subhead,
+    [data-variant="reddit"] .trust,
+    [data-variant="reddit"] .device {
+      display: none;
+    }
+
+    [data-variant="reddit"] .copy {
+      top: 35%;
+      left: 36%;
+      width: 58%;
+    }
+
+    [data-variant="reddit"] h1 {
+      font-size: 27px;
+      line-height: 1.08;
+      letter-spacing: -0.04em;
+    }
+
+    [data-variant="discord"] .brand,
+    [data-variant="discord"] .copy,
+    [data-variant="discord"] .trust,
+    [data-variant="discord"] .device {
+      display: none;
+    }
+
+    [data-variant="discord"]::before {
+      opacity: 0.34;
+      mask-image: none;
+    }
+
+    [data-variant="pinterest"] .copy {
+      top: 28%;
+      width: 56%;
+    }
+
+    [data-variant="pinterest"] .device {
+      width: min(52vh, 31vw);
+      right: 7%;
+    }
+  </style>
+</head>
+<body>
+  <main class="art" id="art" data-kind="banner" data-variant="x">
+    <div class="profile-shell">
+      <img class="profile-mark" src="../../../../assets/icon.png" alt="" />
+    </div>
+
+    <div class="banner-content">
+      <div class="brand">
+        <img src="../../../../public/icon-512.png" alt="" />
+        <div>
+          <strong>Catalyst Cash</strong>
+          <span>Private personal finance for iPhone</span>
+        </div>
+      </div>
+
+      <section class="copy">
+        <div class="eyebrow" id="eyebrow"></div>
+        <h1 id="headline"></h1>
+        <p class="subhead" id="subhead"></p>
+      </section>
+
+      <div class="trust">
+        <span>Private by design</span>
+        <span>No ads</span>
+        <span>Bank sync optional</span>
+      </div>
+
+      <div class="device" aria-hidden="true">
+        <span class="island"></span>
+        <div class="screen">
+          <div class="status">
+            <span>9:41</span>
+            <svg viewBox="0 0 74 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="0" y="7.2" width="3" height="4.6" rx="1" fill="#fff" />
+              <rect x="4.6" y="5" width="3" height="6.8" rx="1" fill="#fff" />
+              <rect x="9.2" y="2.8" width="3" height="9" rx="1" fill="#fff" />
+              <rect x="13.8" y="0.6" width="3" height="11.2" rx="1" fill="#fff" />
+              <path d="M26.3 4.9a9.4 9.4 0 0 1 12.4 0" stroke="#fff" stroke-width="1.9" stroke-linecap="round" />
+              <path d="M28.9 7.8a5.6 5.6 0 0 1 7.2 0" stroke="#fff" stroke-width="1.9" stroke-linecap="round" />
+              <circle cx="32.5" cy="10.7" r="1.5" fill="#fff" />
+              <rect x="48.5" y="0.9" width="20" height="10.2" rx="3.1" stroke="rgba(255,255,255,0.45)" />
+              <rect x="50.3" y="2.7" width="16.4" height="6.6" rx="1.7" fill="#fff" />
+              <path d="M70 4.2a2 2 0 0 1 0 3.6z" fill="rgba(255,255,255,0.45)" />
+            </svg>
+          </div>
+          <img class="shot" src="../../../../site/img/shots/home.png" alt="" />
+        </div>
+      </div>
+
+      <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+  </main>
+
+  <script>
+    const copy = {
+      x: {
+        eyebrow: "Private money clarity",
+        headline: "Know what’s <span class=\"accent\">safe to spend.</span>",
+        subhead: "Budgets, bills, rewards, and the next move worth making."
+      },
+      facebook: {
+        eyebrow: "Your money, made decidable",
+        headline: "Know what’s <span class=\"accent\">safe to spend.</span>",
+        subhead: "Private budgeting, bill planning, rewards, and weekly guidance."
+      },
+      "linkedin-company": {
+        eyebrow: "Private personal finance",
+        headline: "Clarity before every <span class=\"accent\">money decision.</span>",
+        subhead: "Safe-to-spend, card rewards, and weekly action guidance—in one private iPhone app."
+      },
+      "linkedin-founder": {
+        eyebrow: "Catalyst Cash",
+        headline: "Know what’s <span class=\"accent\">safe to spend.</span>",
+        subhead: "Private personal finance built for decisive next moves."
+      },
+      youtube: {
+        eyebrow: "",
+        headline: "Money clarity you can <span class=\"accent\">act on.</span>",
+        subhead: "Private audits • safe-to-spend • smarter card rewards"
+      },
+      reddit: {
+        eyebrow: "",
+        headline: "Private money clarity. <span class=\"accent\">No ads. No data selling.</span>",
+        subhead: ""
+      },
+      discord: { eyebrow: "", headline: "", subhead: "" },
+      pinterest: {
+        eyebrow: "Plan with clarity",
+        headline: "Make every dollar <span class=\"accent\">easier to direct.</span>",
+        subhead: "Private budgets, bills, rewards, and weekly action guidance."
+      },
+      bluesky: {
+        eyebrow: "Private by design",
+        headline: "Know what’s <span class=\"accent\">safe to spend.</span>",
+        subhead: "Your money record stays on your iPhone."
+      },
+      mastodon: {
+        eyebrow: "Local-first personal finance",
+        headline: "Your money. Your phone. <span class=\"accent\">Your next move.</span>",
+        subhead: "Private money guidance without ads or data selling."
+      }
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const kind = params.get("kind") || "banner";
+    const variant = params.get("variant") || "x";
+    const art = document.getElementById("art");
+    art.dataset.kind = kind;
+    art.dataset.variant = variant;
+
+    const selected = copy[variant] || copy.x;
+    document.getElementById("eyebrow").textContent = selected.eyebrow;
+    document.getElementById("headline").innerHTML = selected.headline;
+    document.getElementById("subhead").textContent = selected.subhead;
+
+    window.__assetReady = false;
+    Promise.all(
+      [...document.images].map((image) => {
+        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+        return image.decode();
+      })
+    ).then(() => document.fonts.ready).then(() => {
+      window.__assetReady = true;
+    });
+  </script>
+</body>
+</html>

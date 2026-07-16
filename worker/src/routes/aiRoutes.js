@@ -230,6 +230,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
 
     const { snapshot, systemPrompt: rawSystemPrompt, context, type, history, model, stream, provider, responseFormat } = body;
     const resolvedType = normalizeAuditRequestType(type, isChat ? "chat" : "audit");
+    const promptCacheKey = requestActor?.actorId ? `${resolvedType}:${auditUserId}` : undefined;
 
     if (!resolvedType) {
       return new Response(JSON.stringify({ error: "Invalid audit request type" }), {
@@ -603,6 +604,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         stream: providerShouldStream,
         responseFormat: responseFormat || "json",
         structuredOutputVariant: effectiveContext?.variant,
+        promptCacheKey,
         timeoutMs: providerTimeoutMs,
       });
 
@@ -622,16 +624,20 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           driftWarning: false,
           driftDetails: [],
         });
-        ctx.waitUntil(captureStreamAuditLog(env.DB, auditLogId, selectedProvider, result.clone()));
-        trackAiUsage(ctx, env, {
-          userId: auditUserId,
-          feature: resolvedType,
-          provider: selectedProvider,
-          model: resolvedModel,
-          promptTokens: budgetedRequest.estimatedTokens,
-          completionTokens: 0,
-          success: true,
-        });
+        ctx.waitUntil(
+          captureStreamAuditLog(env.DB, auditLogId, selectedProvider, result.clone()).then((usage) =>
+            trackAiUsage(null, env, {
+              userId: auditUserId,
+              feature: resolvedType,
+              provider: selectedProvider,
+              model: resolvedModel,
+              promptTokens: usage.promptTokens || budgetedRequest.estimatedTokens,
+              completionTokens: usage.completionTokens,
+              cachedPromptTokens: usage.cachedPromptTokens,
+              success: true,
+            })
+          )
+        );
         emitAiUsageTelemetry({
           env,
           ctx,
@@ -673,6 +679,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           model: resolvedModel,
           stream: false,
           responseFormat: "text",
+          promptCacheKey,
           timeoutMs: Math.min(providerTimeoutMs, 18_000),
         });
         result = retryResult;
@@ -724,6 +731,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
               model: resolvedModel,
               stream: false,
               responseFormat: "json",
+              promptCacheKey,
               timeoutMs: Math.min(retryBudgetMs, providerTimeoutMs),
             });
             result = retryResult;
@@ -774,6 +782,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           resolvedModel,
           providerTimeoutMs,
           selectedProvider,
+          promptCacheKey,
           effectiveContext,
           result,
           resultText,
@@ -793,7 +802,13 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           subscriptionSavingsGuardrailResult
         );
       }
-      const usage = typeof result === "string" ? buildUsage() : buildUsage(result?.usage?.promptTokens, result?.usage?.completionTokens);
+      const usage = typeof result === "string"
+        ? buildUsage()
+        : buildUsage(
+            result?.usage?.promptTokens,
+            result?.usage?.completionTokens,
+            result?.usage?.cachedPromptTokens
+          );
       trackAiUsage(ctx, env, {
         userId: auditUserId,
         feature: resolvedType,
@@ -801,6 +816,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         model: resolvedModel,
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,
+        cachedPromptTokens: usage.cachedPromptTokens,
         success: !hitDegradedFallback,
       });
       await insertAuditLogRow(env.DB, {
@@ -886,6 +902,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           model: resolvedModel,
           promptTokens: 0,
           completionTokens: 0,
+          cachedPromptTokens: 0,
           success: false,
         });
         return new Response(JSON.stringify({ result: fallback }), {
@@ -908,6 +925,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         model: resolvedModel,
         promptTokens: 0,
         completionTokens: 0,
+        cachedPromptTokens: 0,
         success: false,
       });
       return new Response(JSON.stringify({ error: message }), {

@@ -16,14 +16,33 @@ import { extractDashboardMetrics, fmt } from "../utils.js";
 import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
 import { computeFreedomScore } from "./freedomScore.js";
+import { getFreedomScorePresentation } from "./financialPresentation.js";
 import { getDebtSourceId, getOtherAssetSourceId } from "../assetSourceIds.js";
 import { resolveGoalCurrentAmount } from "../savingsGoalModel.js";
+import { fromCents, toCents } from "../moneyMath.js";
+
+const MAX_SAFE_CENTS_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+
+function moneyAmount(value, { nonNegative = false } = {}) {
+  const amount = fromCents(toCents(value));
+  return nonNegative ? Math.max(0, amount) : amount;
+}
+
+function sumMoney(values) {
+  const total = values.reduce((sum, value) => sum + BigInt(toCents(value)), 0n);
+  const bounded = total > MAX_SAFE_CENTS_BIGINT
+    ? Number.MAX_SAFE_INTEGER
+    : total < -MAX_SAFE_CENTS_BIGINT
+      ? -Number.MAX_SAFE_INTEGER
+      : Number(total);
+  return fromCents(bounded);
+}
 
 export function getVisibleBankAccountBalance(account = {}) {
   if (!account?._plaidManualFallback && account?._plaidBalance != null) {
-    return Number(account._plaidBalance) || 0;
+    return moneyAmount(account._plaidBalance);
   }
-  return Number(account?.balance || 0) || 0;
+  return moneyAmount(account?.balance);
 }
 
 export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
@@ -34,9 +53,9 @@ export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
 
       const balance = getVisibleBankAccountBalance(account);
       if (accountType === "savings") {
-        totals.savings += balance;
+        totals.savings = sumMoney([totals.savings, balance]);
       } else {
-        totals.checking += balance;
+        totals.checking = sumMoney([totals.checking, balance]);
       }
       totals.hasCashAccounts = true;
       return totals;
@@ -46,17 +65,19 @@ export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
 }
 
 export function getInvestmentHoldingValue(holding = {}, marketPrices = {}) {
-  const shares = Number(holding?.shares) || 0;
+  const rawShares = Number(holding?.shares);
+  const shares = Number.isFinite(rawShares) && rawShares > 0 ? rawShares : 0;
   // Price-locked holdings (e.g. deterministic demo fixtures) must ignore live
   // quotes so every surface reconciles to the same seeded value.
   const refreshedPrice = Number(marketPrices?.[holding?.symbol]?.price);
   if (!holding?.priceLocked && Number.isFinite(refreshedPrice) && refreshedPrice > 0 && shares > 0) {
-    return refreshedPrice * shares;
+    return moneyAmount(refreshedPrice * shares, { nonNegative: true });
   }
   const manualValue = Number(holding?.manualValue ?? holding?.value);
   if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
-  const fallbackPrice = Number(holding?.lastKnownPrice) || 0;
-  return shares * fallbackPrice;
+  const rawFallbackPrice = Number(holding?.lastKnownPrice);
+  const fallbackPrice = Number.isFinite(rawFallbackPrice) && rawFallbackPrice > 0 ? rawFallbackPrice : 0;
+  return moneyAmount(shares * fallbackPrice, { nonNegative: true });
 }
 
 export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {}) {
@@ -73,13 +94,13 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
     const bucket = normalizeInvestmentBucket(account?.bucket);
     if (!bucket || !(bucket in totals)) return totals;
     if (isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) return totals;
-    totals[bucket] += Number(account?._plaidBalance || 0);
+    totals[bucket] = sumMoney([totals[bucket], moneyAmount(account?._plaidBalance, { nonNegative: true })]);
     return totals;
   }, { ...emptyBucketTotals });
   const plaidBucketDisplayTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
     const bucket = normalizeInvestmentBucket(account?.bucket);
     if (!bucket || !(bucket in totals)) return totals;
-    totals[bucket] += Number(account?._plaidBalance || 0);
+    totals[bucket] = sumMoney([totals[bucket], moneyAmount(account?._plaidBalance, { nonNegative: true })]);
     return totals;
   }, { ...emptyBucketTotals });
   const sections = [
@@ -125,14 +146,14 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
     let manualIncludedCount = 0;
     for (const h of items) {
       const value = getInvestmentHoldingValue(h, marketPrices);
-      displayTotal += value;
+      displayTotal = sumMoney([displayTotal, value]);
       if (!isManualHoldingExcluded(excludedSourceIds, s.key, h)) {
-        total += value;
+        total = sumMoney([total, value]);
         manualIncludedCount += 1;
       }
     }
-    const combinedTotal = total + (plaidBucketTotals[s.key] || 0);
-    const combinedDisplayTotal = displayTotal + (plaidBucketDisplayTotals[s.key] || 0);
+    const combinedTotal = sumMoney([total, plaidBucketTotals[s.key]]);
+    const combinedDisplayTotal = sumMoney([displayTotal, plaidBucketDisplayTotals[s.key]]);
     const combinedCount =
       manualIncludedCount +
       ((financialConfig?.plaidInvestments || []).filter((pi) =>
@@ -141,8 +162,8 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
     if (combinedDisplayTotal > 0 || s.enabled) {
       result.push({ ...s, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });
     }
-    grandTotal += combinedTotal;
-    displayGrandTotal += combinedDisplayTotal;
+    grandTotal = sumMoney([grandTotal, combinedTotal]);
+    displayGrandTotal = sumMoney([displayGrandTotal, combinedDisplayTotal]);
   }
   return { accounts: result, total: grandTotal, displayTotal: displayGrandTotal };
 }
@@ -160,38 +181,38 @@ export function computePortfolioMetrics({
 
   const excludedOtherAssetIds = new Set(financialConfig?.excludedOtherAssetIds || []);
   const excludedNonCardDebtIds = new Set(financialConfig?.excludedNonCardDebtIds || []);
-  const totalOtherAssetsDisplay = otherAssets.reduce((s, a) => s + (a.value || 0), 0);
+  const totalOtherAssetsDisplay = sumMoney(otherAssets.map((asset) => moneyAmount(asset?.value, { nonNegative: true })));
   const totalOtherAssets = otherAssets.reduce((s, a, index) => {
     if (excludedOtherAssetIds.has(getOtherAssetSourceId(a, index))) return s;
-    return s + (a.value || 0);
+    return sumMoney([s, moneyAmount(a?.value, { nonNegative: true })]);
   }, 0);
   const totalDebtBalance = nonCardDebts.reduce((s, d, index) => {
     if (excludedNonCardDebtIds.has(getDebtSourceId(d, index))) return s;
-    return s + (d.balance || 0);
+    return sumMoney([s, moneyAmount(d?.balance, { nonNegative: true })]);
   }, 0);
 
   const cashAccounts = computeCashTotalsFromBankAccounts(bankAccounts);
-  const aiChecking = dashboardMetrics?.checking ?? financialConfig?.checkingBalance ?? 0;
-  const aiSavings = dashboardMetrics?.vault ?? financialConfig?.vaultBalance ?? 0;
+  const aiChecking = moneyAmount(dashboardMetrics?.checking ?? financialConfig?.checkingBalance);
+  const aiSavings = moneyAmount(dashboardMetrics?.vault ?? financialConfig?.vaultBalance);
 
   // Spendable cash = checking accounts ONLY (what you can actually spend today)
   const spendableCash = cashAccounts.hasCashAccounts ? cashAccounts.checking : aiChecking;
-  const savingsGoalReferenceTotal = savingsGoals.reduce((s, g) => s + resolveGoalCurrentAmount(g, bankAccounts), 0);
+  const savingsGoalReferenceTotal = sumMoney(savingsGoals.map((goal) => resolveGoalCurrentAmount(goal, bankAccounts)));
   // Savings goals are planning references. Actual cash is counted through linked/manual savings accounts.
   const savingsCash = cashAccounts.hasCashAccounts ? cashAccounts.savings : aiSavings;
   // Total liquid = checking + savings (for net worth / overview)
-  const liquidCash = spendableCash + savingsCash;
+  const liquidCash = sumMoney([spendableCash, savingsCash]);
 
   // Credit card balances are liabilities — include in net worth
   const ccDebt = cards.reduce((s, c) => {
-    const bal = parseFloat(c._plaidBalance ?? c.balance) || 0;
-    if ((c.type === "credit" || !c.type) && bal > 0) return s + bal;
+    const bal = moneyAmount(c?._plaidBalance ?? c?.balance, { nonNegative: true });
+    if ((c.type === "credit" || !c.type) && bal > 0) return sumMoney([s, bal]);
     return s;
   }, 0);
 
-  const totalInvestments = investmentSnapshot?.total || 0;
-  const totalInvestmentsDisplay = investmentSnapshot?.displayTotal || 0;
-  const netWorth = liquidCash + totalInvestments + totalOtherAssets - totalDebtBalance - ccDebt;
+  const totalInvestments = moneyAmount(investmentSnapshot?.total, { nonNegative: true });
+  const totalInvestmentsDisplay = moneyAmount(investmentSnapshot?.displayTotal, { nonNegative: true });
+  const netWorth = sumMoney([liquidCash, totalInvestments, totalOtherAssets, -totalDebtBalance, -ccDebt]);
 
   return {
     spendableCash,
@@ -536,9 +557,9 @@ export default function useDashboardData() {
         if (latestScore >= avgScore) {
           result.push({
             icon: "📈",
-            color: T.status.green,
-            title: "Freedom Score",
-            text: `${latestScore}/100, ${Math.round(latestScore - avgScore)}pts above demo trend`,
+            color: getFreedomScorePresentation(latestScore).color,
+            title: "Audit Score",
+            text: `${latestScore}/100, ${Math.round(latestScore - avgScore)} points above demo trend`,
           });
         }
       }
@@ -654,16 +675,16 @@ export default function useDashboardData() {
         if (latest < avg - 5)
           result.push({
             icon: "📉",
-            color: T.status.amber,
-            title: "Freedom Score",
+            color: getFreedomScorePresentation(latest).color,
+            title: "Audit Score",
             text: `${latest}/100, below ${Math.round(avg)} avg`,
           });
         else if (latest > avg + 5 && latest >= 70)
           result.push({
             icon: "📈",
-            color: T.status.green,
-            title: "Freedom Score",
-            text: `${latest}/100, ${Math.round(latest - avg)}pts above avg`,
+            color: getFreedomScorePresentation(latest).color,
+            title: "Audit Score",
+            text: `${latest}/100, ${Math.round(latest - avg)} points above average`,
           });
       }
       if (

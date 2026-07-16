@@ -19,7 +19,7 @@ import type {
   TrendContextEntry,
 } from "../../types/index.js";
 import { applyAuditHistoryRetention, normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
-import { BADGE_DEFINITIONS, evaluateBadges } from "../badges.js";
+import { evaluateBadges } from "../badges.js";
 import { getActualSpendForLine } from "../budgetEngine.js";
 import { computeStreak, getISOWeekNum } from "../dateHelpers.js";
 import { generateStrategy, mergeSnapshotDebts } from "../engine.js";
@@ -1042,7 +1042,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           try {
             computedStreak = computeStreak(nextHistory);
 
-            const { unlocked, newlyUnlocked } = (await evaluateBadges({
+            const { unlocked } = (await evaluateBadges({
               history: nextHistory,
               streak: computedStreak,
               financialConfig,
@@ -1050,12 +1050,6 @@ export function AuditProvider({ children }: AuditProviderProps) {
               current: audit,
             })) as { unlocked: Record<string, number>; newlyUnlocked: string[] };
             setBadges(unlocked);
-            if (newlyUnlocked.length > 0) {
-              const names = newlyUnlocked
-                .map((id) => BADGE_DEFINITIONS.find((badge: { id: string; name: string }) => badge.id === id)?.name)
-                .filter((name): name is string => Boolean(name));
-              if (names.length) toast.success(`Badge unlocked: ${names.join(", ")}!`);
-            }
           } catch (badgeError: unknown) {
             log.error("audit", "Badge evaluation failed", { error: badgeError });
           }

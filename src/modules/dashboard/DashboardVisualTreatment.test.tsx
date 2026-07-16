@@ -20,8 +20,7 @@ describe("Dashboard visual treatment", () => {
     const nextActionSource = sliceBetween(dashboardSource, 'aria-label="Money Snapshot next action"', "</section>");
 
     expect(dashboardSource).toContain("function getCapitalPositionColor");
-    expect(dashboardSource).toContain("if (value < 0) return T.status.red");
-    expect(dashboardSource).toContain("return T.status.blue");
+    expect(dashboardSource).toContain("return getBalanceColor(value, T.text.primary)");
     expect(capitalSource).toContain("color: privacyMode ? T.text.dim : capitalPositionColor");
     expect(capitalSource).not.toContain("color: privacyMode ? T.text.dim : T.text.primary");
     expect(nextActionSource).toContain("color: safetyColor");
@@ -52,16 +51,23 @@ describe("Dashboard visual treatment", () => {
     expect(dashboardSource).toContain('const isStable = safetyLevel !== "urgent" && safetyLevel !== "caution"');
   });
 
-  it("navy retreats to Dashboard command and link surfaces", async () => {
+  it("keeps the account summary semantic and action-led", async () => {
     const overviewSource = await readText("src/modules/dashboard/DashboardOverview.tsx");
-    const runwayLabelSource = sliceBetween(overviewSource, '<span style={{ fontSize: 10, fontWeight: 850, color: safeColor', "</span>");
-    const syncActionSource = sliceBetween(overviewSource, "<Zap size={10}", "</button>");
-    const freeBannerSource = sliceBetween(overviewSource, "{showFreeBanner && (", "</button>");
+    expect(overviewSource).toContain("getBalanceColor(checking, T.text.secondary)");
+    expect(overviewSource).toContain("cardDebt > 0 ? T.status.red : T.status.green");
+    expect(overviewSource).toContain('isDemo ? "Preview Demo Ledger" : proEnabled ? "Review Ledger" : "Preview Ledger"');
+    expect(overviewSource).toContain('"5 cached transactions · Pro unlocks full review"');
+    expect(overviewSource).toContain('isDemo ? "Sample" : proEnabled ? "Open" : "Preview"');
+  });
 
-    expect(runwayLabelSource).toContain("color: safeColor");
-    expect(runwayLabelSource).not.toContain("color: T.accent.primary");
-    expect(syncActionSource).toContain("T.accent.primary");
-    expect(freeBannerSource).toContain("color: T.accent.primary");
+  it("hides redundant visible section labels while preserving semantic section names", async () => {
+    const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
+
+    for (const id of ["alerts", "dailyBrief", "weeklyFocus", "overview", "yourPlan", "freedomScore", "achievements"]) {
+      expect(dashboardSource).toContain(`  "${id}",`);
+    }
+    expect(dashboardSource).toContain("const showVisibleLabel = !HIDDEN_DASHBOARD_SECTION_LABELS.has(id)");
+    expect(dashboardSource).toContain("<section data-dashboard-section={id} aria-label={label}");
   });
 
   it("medium data-viz color surfaces are encoded with status-led tokens", async () => {
@@ -71,11 +77,12 @@ describe("Dashboard visual treatment", () => {
     const setupSource = await readText("src/modules/dashboard/SetupChecklistCard.tsx");
     const safetySource = await readText("src/modules/dashboard/SafetySnapshotCard.tsx");
 
-    expect(dailySource).toContain("linear-gradient(90deg, ${safetyColor}, ${T.status.blue})");
-    expect(overviewSource).toContain("linear-gradient(90deg, ${safeColor}, ${scoreColor})");
-    expect(freedomSource).toContain("if (score >= 60) return [T.status.blue, T.status.green]");
+    expect(dailySource).toContain('aria-label="Paycheck plan summary"');
+    expect(dailySource).not.toContain("roomRatio");
+    expect(overviewSource).toContain('data-account-summary="true"');
+    expect(freedomSource).toContain("getFreedomScorePresentation(data.score)");
     expect(freedomSource).not.toContain("[T.status.blue, T.accent.primary]");
-    expect(overviewSource).toContain("function SavingsRateCard");
+    expect(overviewSource).toContain("function savingsRatePresentation");
     expect(setupSource).toContain("background: T.status.green");
     expect(safetySource).toContain("color={privacyMode ? T.text.dim : safetyColor}");
   });
@@ -83,12 +90,25 @@ describe("Dashboard visual treatment", () => {
   it("high-intensity dashboard surfaces remain excluded", async () => {
     const dailySource = await readText("src/modules/dashboard/DailyBriefCard.tsx");
     const insightsSource = await readText("src/modules/dashboard/InsightsBoardCard.tsx");
-    const purchaseCheckSource = sliceBetween(dailySource, "Check a purchase", "Daily AI prompts");
+    const purchaseCheckSource = sliceBetween(dailySource, "Check a Purchase", "Daily AI Prompts");
 
     expect(purchaseCheckSource).toContain("decisionColor");
     expect(purchaseCheckSource).not.toContain("safetyColor");
     expect(insightsSource).toContain("color: safetyColor");
     expect(insightsSource).not.toContain("background: `${safetyColor}");
+  });
+
+  it("keeps the paycheck decision and weekly action compact by default", async () => {
+    const dailySource = await readText("src/modules/dashboard/DailyBriefCard.tsx");
+    const weeklySource = await readText("src/modules/tabs/WeeklyChallenges.tsx");
+
+    expect(dailySource).toContain("const [purchaseCheckOpen, setPurchaseCheckOpen] = useState(false)");
+    expect(dailySource).toContain("aria-expanded={purchaseCheckOpen}");
+    expect(dailySource).toContain("{purchaseCheckOpen ? (");
+    expect(weeklySource).toContain('"Mark Weekly Focus Complete"');
+    expect(weeklySource).toContain('"Mark Weekly Focus Incomplete"');
+    expect(weeklySource).toContain("width: 40");
+    expect(weeklySource).not.toContain("minWidth: 140");
   });
 
   it("blank dashboard setup, hero, and backup sections use the flat divider treatment", async () => {
@@ -97,7 +117,7 @@ describe("Dashboard visual treatment", () => {
     const emptySource = await readText("src/modules/dashboard/EmptyDashboard.tsx");
     const overviewSource = await readText("src/modules/dashboard/DashboardOverview.tsx");
     const emptyHeroSource = sliceBetween(emptySource, 'data-empty-dashboard-hero="flat"', "{showFinancesAtAGlance");
-    const syncWarningSource = sliceBetween(overviewSource, "syncState.phase === \"syncing\" || syncState.phase === \"warning\"", "{showFreeBanner");
+    const syncWarningSource = sliceBetween(overviewSource, "syncState.phase === \"syncing\" || syncState.phase === \"warning\"", "</section>");
 
     expect(setupSource).toContain("borderTop: `1px solid ${T.accent.emerald}32`");
     expect(setupSource).toContain('background: "transparent"');
@@ -110,7 +130,7 @@ describe("Dashboard visual treatment", () => {
     expect(emptyHeroSource).toContain("borderTop: `1px solid ${T.accent.emerald}32`");
     expect(emptyHeroSource).not.toContain("<Card");
     expect(emptyHeroSource).not.toContain("boxShadow");
-    expect(syncWarningSource).toContain("boxShadow: `inset 0 1px 0 rgba(255,255,255,0.03)`");
+    expect(syncWarningSource).toContain("Bank sync needs attention");
   });
 
   it("keeps empty dashboard finance metrics compact on narrow screens", async () => {

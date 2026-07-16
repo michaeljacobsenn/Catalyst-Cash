@@ -991,7 +991,11 @@ class FakeD1 {
     }
 
     if (sql.includes("INSERT INTO ai_usage_daily")) {
-      const [dayKey, userId, feature, provider, model, promptTokens, completionTokens, successCount, errorCount] = params;
+      const includesCachedPromptTokens = sql.includes("cached_prompt_tokens");
+      const [dayKey, userId, feature, provider, model, promptTokens, completionTokens] = params;
+      const cachedPromptTokens = includesCachedPromptTokens ? params[7] : 0;
+      const successCount = params[includesCachedPromptTokens ? 8 : 7];
+      const errorCount = params[includesCachedPromptTokens ? 9 : 8];
       const index = this.aiUsageDaily.findIndex(entry =>
         entry.day_key === dayKey &&
         entry.user_id === userId &&
@@ -1008,6 +1012,7 @@ class FakeD1 {
         request_count: 1,
         prompt_tokens: Number(promptTokens || 0),
         completion_tokens: Number(completionTokens || 0),
+        cached_prompt_tokens: Number(cachedPromptTokens || 0),
         success_count: Number(successCount || 0),
         error_count: Number(errorCount || 0),
         updated_at: "2026-03-13 12:00:00",
@@ -1018,6 +1023,7 @@ class FakeD1 {
           request_count: Number(this.aiUsageDaily[index].request_count || 0) + 1,
           prompt_tokens: Number(this.aiUsageDaily[index].prompt_tokens || 0) + next.prompt_tokens,
           completion_tokens: Number(this.aiUsageDaily[index].completion_tokens || 0) + next.completion_tokens,
+          cached_prompt_tokens: Number(this.aiUsageDaily[index].cached_prompt_tokens || 0) + next.cached_prompt_tokens,
           success_count: Number(this.aiUsageDaily[index].success_count || 0) + next.success_count,
           error_count: Number(this.aiUsageDaily[index].error_count || 0) + next.error_count,
           updated_at: "2026-03-13 12:00:00",
@@ -5503,7 +5509,7 @@ describe("AI provider routing and gating", () => {
         put: vi.fn(async () => undefined),
       },
     });
-    const fetchMock = vi.fn(async (input) => {
+    const fetchMock = vi.fn(async (input, init) => {
       const url = String(input);
       if (url === "https://api.revenuecat.com/v1/subscribers/rc_user_123") {
         return new Response(
@@ -5518,6 +5524,9 @@ describe("AI provider routing and gating", () => {
         );
       }
       if (url === "https://api.openai.com/v1/chat/completions") {
+        const providerBody = JSON.parse(String(init?.body || "{}"));
+        expect(providerBody.prompt_cache_key).toBe(`audit:${session.payload.actorId}`);
+        expect(providerBody.prompt_cache_key).not.toContain("@");
         return new Response(
           JSON.stringify({
             choices: [{ message: { content: "" } }],

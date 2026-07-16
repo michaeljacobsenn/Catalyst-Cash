@@ -14,6 +14,7 @@ import {
   saveMerchantCategoryRule,
 } from "../tabs/transactionFeed/merchantCategoryRules";
 import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
+import { REWARDS_HISTORY_UPDATED_EVENT } from "../rewardsHistory.js";
 import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
 import { db } from "../utils.js";
 import { trackFirstQualifyingProof } from "./proofMilestone.js";
@@ -68,6 +69,7 @@ export function useValueProof() {
   }));
   const [merchantRulesVersion, setMerchantRulesVersion] = useState(0);
   const [cardIncentivesVersion, setCardIncentivesVersion] = useState(0);
+  const [rewardsHistoryVersion, setRewardsHistoryVersion] = useState(0);
   // Once a result has been produced, later dep changes (e.g. foreground
   // rehydrates swapping array identities) recompute in the background while
   // the previous result stays displayed — flipping back to loading would
@@ -86,6 +88,13 @@ export function useValueProof() {
     const refresh = () => setCardIncentivesVersion((version) => version + 1);
     window.addEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const refresh = () => setRewardsHistoryVersion((version) => version + 1);
+    window.addEventListener(REWARDS_HISTORY_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(REWARDS_HISTORY_UPDATED_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -151,7 +160,7 @@ export function useValueProof() {
     return () => {
       cancelled = true;
     };
-  }, [cardIncentivesVersion, cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals]);
+  }, [cardIncentivesVersion, cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals, rewardsHistoryVersion]);
 
   const display = useMemo(
     () => chooseDisplayResult(state.ytd, state.allTime, minDisplayCents),

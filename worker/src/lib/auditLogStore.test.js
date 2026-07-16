@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { insertAuditLogRow, updateAuditLogRow } from "./auditLogStore.js";
+import {
+  buildUsage,
+  captureStreamAuditLog,
+  insertAuditLogRow,
+  mergeUsage,
+  updateAuditLogRow,
+} from "./auditLogStore.js";
 
 function createAuditLogDb() {
   const rows = new Map();
@@ -92,6 +98,51 @@ describe("audit log store", () => {
       completion_tokens: 9,
       parse_succeeded: 1,
       response_preview: "Done with $[amount]",
+    });
+  });
+
+  it("merges cached prompt tokens from the final OpenAI usage chunk", () => {
+    const usage = mergeUsage("openai", {
+      usage: {
+        prompt_tokens: 1200,
+        completion_tokens: 80,
+        prompt_tokens_details: { cached_tokens: 1024 },
+      },
+    }, buildUsage());
+
+    expect(usage).toEqual({
+      promptTokens: 1200,
+      completionTokens: 80,
+      cachedPromptTokens: 1024,
+    });
+  });
+
+  it("returns cached prompt tokens after consuming a streamed OpenAI response", async () => {
+    const db = createAuditLogDb();
+    await insertAuditLogRow(db, {
+      id: "log-stream",
+      provider: "openai",
+      model: "gpt-test",
+      userId: "actor_123",
+    });
+    const response = new Response([
+      'data: {"choices":[{"delta":{"content":"Hello"}}]}',
+      'data: {"choices":[],"usage":{"prompt_tokens":1400,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":1152}}}',
+      "data: [DONE]",
+      "",
+    ].join("\n"));
+
+    const usage = await captureStreamAuditLog(db, "log-stream", "openai", response);
+
+    expect(usage).toEqual({
+      promptTokens: 1400,
+      completionTokens: 20,
+      cachedPromptTokens: 1152,
+    });
+    expect(db.rows.get("log-stream")).toMatchObject({
+      prompt_tokens: 1400,
+      completion_tokens: 20,
+      response_preview: "Hello",
     });
   });
 });

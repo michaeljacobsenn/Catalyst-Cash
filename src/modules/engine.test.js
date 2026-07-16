@@ -451,9 +451,10 @@ describe("projectDebtPayoff — Compound Interest Amortization", () => {
 
     // A 0% collection balance with no minimum should also pay down cleanly with ~no interest.
     const collection = projectDebtPayoff(
-      [{ name: "Old Utility Collection", balance: 760, apr: 0, minPayment: 0 }],
+      [{ name: "Old Utility Collection", type: "collections", balance: 760, apr: 0, minPayment: 0 }],
       0,
-      "2024-01-01"
+      "2024-01-01",
+      24.99
     );
     expect(collection.totalMonths).toBeGreaterThan(0);
     expect(collection.totalMonths).toBeLessThan(600);
@@ -494,7 +495,7 @@ describe("projectDebtPayoff — Compound Interest Amortization", () => {
   it("handles promo APR expiration mid-timeline", () => {
     // Debt starts with 0% promo APR that expires in 2 months
     const withPromo = projectDebtPayoff(
-      [{ name: "Promo Card", balance: 5000, apr: 24, minPayment: 100, hasPromoApr: true, promoAprExp: "2024-03-01" }],
+      [{ name: "Promo Card", balance: 5000, apr: 24, minPayment: 100, hasPromoApr: true, promoAprAmount: 0, promoAprExp: "2024-03-01" }],
       0,
       "2024-01-01"
     );

@@ -10,6 +10,7 @@ import { useSwipeBack } from "../hooks/useSwipeGesture.js";
 import { preloadInputForm } from "../navigation/deferredNavigation.js";
   import { getModel } from "../providers.js";
 import InteractiveStackPane from "../navigation/InteractiveStackPane.js";
+import { resolveResultsBackTarget } from "../navigation/resultsBackTarget.js";
 
   import type { ToastApi } from "../Toast.js";
   import { ErrorBoundary } from "../ui.js";
@@ -194,7 +195,7 @@ export default function OverlayManager({
   const shouldMountHistory = tab === "history" || mountedOverlayTabs.has("history");
   const overlaySwipeResults = useSwipeBack(
     useCallback(() => {
-      const target = resultsBackTarget === "history" ? "history" : "audit";
+      const target = resolveResultsBackTarget(resultsBackTarget);
       setResultsBackTarget(null);
       navTo(target);
     }, [navTo, resultsBackTarget, setResultsBackTarget]),
@@ -333,7 +334,7 @@ export default function OverlayManager({
               helperText="The previous audit did not finish cleanly. Rerun the audit to generate a complete result."
               onCancel={() => {
                 dismissRecoverableAuditDraft().catch(() => {});
-                const target = resultsBackTarget === "history" ? "history" : "audit";
+                const target = resolveResultsBackTarget(resultsBackTarget);
                 setResultsBackTarget(null);
                 navTo(target);
               }}
@@ -353,7 +354,7 @@ export default function OverlayManager({
                   }}
                   streak={trendContextLength}
                   onBack={() => {
-                    const target = resultsBackTarget === "history" ? "history" : "audit";
+                    const target = resolveResultsBackTarget(resultsBackTarget);
                     setResultsBackTarget(null);
                     navTo(target);
                   }}

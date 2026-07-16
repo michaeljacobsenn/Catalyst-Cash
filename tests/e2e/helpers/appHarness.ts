@@ -1093,15 +1093,22 @@ export async function factoryResetFromBackupSettings(page: Page) {
 
   const factoryReset = page.getByRole("button", { name: "Factory Reset" });
   if (await factoryReset.count() === 0) {
-    const dangerZone = page.getByText("Danger zone").first();
-    await expect(dangerZone).toBeVisible();
-    await dangerZone.click({ force: true });
+    const dangerZoneDetails = page.locator("details").filter({ hasText: "Danger zone" }).first();
+    const dangerZoneSummary = dangerZoneDetails.locator("summary");
+    await expect(dangerZoneSummary).toBeVisible();
+    await dangerZoneSummary.click({ force: true });
+    if (await factoryReset.count() === 0) {
+      await dangerZoneDetails.evaluate((details: HTMLDetailsElement) => {
+        details.open = true;
+      });
+    }
+    await expect(factoryReset).toBeVisible();
   }
   await factoryReset.scrollIntoViewIfNeeded();
   await expect(factoryReset).toBeVisible();
-  await factoryReset.click({ force: true });
+  await factoryReset.evaluate((button: HTMLButtonElement) => button.click());
   await expect(page.getByText("Wipe EVERYTHING and reset to defaults?")).toBeVisible();
-  await page.getByRole("button", { name: "Wipe Data" }).click({ force: true });
+  await page.getByRole("button", { name: "Wipe Data" }).evaluate((button: HTMLButtonElement) => button.click());
   await expect(page.getByRole("button", { name: /Full Setup/i })).toBeVisible({ timeout: 10000 });
 }
 

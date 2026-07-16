@@ -62,8 +62,8 @@ export default function InsightsBoardCard({
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.05em", textTransform: "uppercase" }}>
-          From your last audit
+        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.dim, fontFamily: T.font.mono, letterSpacing: "0.025em" }}>
+          From Your Last Audit
         </div>
         <div style={{ color: safetyColor, fontSize: 10, fontWeight: 800, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
           {safetyLabel}

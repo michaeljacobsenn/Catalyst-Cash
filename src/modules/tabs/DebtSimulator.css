@@ -1,0 +1,160 @@
+.debt-payoff-range {
+  width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background:
+    linear-gradient(
+      to right,
+      var(--debt-range-active) 0%,
+      var(--debt-range-active) var(--debt-range-fill),
+      var(--debt-range-track) var(--debt-range-fill),
+      var(--debt-range-track) 100%
+    )
+    center / 100% 6px no-repeat !important;
+  box-shadow: none !important;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.debt-payoff-range:focus {
+  border: 0 !important;
+  background:
+    linear-gradient(
+      to right,
+      var(--debt-range-active) 0%,
+      var(--debt-range-active) var(--debt-range-fill),
+      var(--debt-range-track) var(--debt-range-fill),
+      var(--debt-range-track) 100%
+    )
+    center / 100% 6px no-repeat !important;
+  box-shadow: none !important;
+}
+
+.debt-payoff-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.debt-payoff-range::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 3px solid var(--debt-range-thumb-ring);
+  border-radius: 50%;
+  background: var(--debt-range-thumb);
+  box-shadow: 0 2px 8px var(--debt-range-thumb-shadow);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.debt-payoff-range::-moz-range-track {
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.debt-payoff-range::-moz-range-progress {
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.debt-payoff-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--debt-range-thumb-ring);
+  border-radius: 50%;
+  background: var(--debt-range-thumb);
+  box-shadow: 0 2px 8px var(--debt-range-thumb-shadow);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.debt-payoff-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--debt-range-focus), 0 2px 8px var(--debt-range-thumb-shadow);
+}
+
+.debt-payoff-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px var(--debt-range-focus), 0 2px 8px var(--debt-range-thumb-shadow);
+}
+
+.debt-payoff-range:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+
+.debt-payoff-range:active::-moz-range-thumb {
+  transform: scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .debt-payoff-range::-webkit-slider-thumb,
+  .debt-payoff-range::-moz-range-thumb {
+    transition: none;
+  }
+}
+
+.debt-simulator-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(3, 6, 14, 0.72);
+}
+
+.debt-simulator-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-elevated, #0d1421);
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+  border-radius: 18px 18px 0 0;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.38);
+  animation: debt-simulator-sheet-in 180ms ease-out both;
+}
+
+@media (min-width: 700px) {
+  .debt-simulator-overlay {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .debt-simulator-sheet {
+    max-height: calc(100dvh - 48px);
+    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+    border-radius: 18px;
+  }
+}
+
+@keyframes debt-simulator-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .debt-simulator-sheet {
+    animation: none;
+  }
+}

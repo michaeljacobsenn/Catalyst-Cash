@@ -1,6 +1,7 @@
 import { fetchJson } from "../api.js";
 import { trackFunnel, trackRepeatableFunnel } from "../funnelAnalytics.js";
 import { refreshRevenueCatCustomerInfo } from "./revenueCatCustomerInfo.js";
+import { getSecretStorageStatus } from "../secureStore.js";
 import { db } from "../utils.js";
 import type { ValueProofComponent, ValueProofResult } from "../valueProof/model.js";
 
@@ -125,19 +126,26 @@ export async function readTrialLifecycle(): Promise<TrialLifecycleRecord | null>
   return asRecord(value) as unknown as TrialLifecycleRecord | null;
 }
 
+async function canUseProtectedTrialService() {
+  const status = await getSecretStorageStatus().catch(() => null);
+  return status?.canPersistSecrets === true;
+}
+
 async function writeTrialLifecycle(record: TrialLifecycleRecord) {
   await db.set(TRIAL_LIFECYCLE_KEY, record);
   return record;
 }
 
 export async function getOptimisticTrialOfferEligibility() {
-  const [customerInfo, lifecycle] = await Promise.all([
+  const [customerInfo, lifecycle, protectedIdentityAvailable] = await Promise.all([
     refreshRevenueCatCustomerInfo().catch(() => null),
     readTrialLifecycle(),
+    canUseProtectedTrialService(),
   ]);
   const state = getTrialStateFromCustomerInfo(customerInfo);
   return {
-    eligible: state.status === "never" && !lifecycle,
+    eligible: protectedIdentityAvailable && state.status === "never" && !lifecycle,
+    reason: protectedIdentityAvailable ? null : "protected_identity_unavailable",
     state,
     lifecycle,
   };
@@ -199,8 +207,14 @@ export async function consumeTrialClaimCelebration(): Promise<{ claimedAt?: stri
 }
 
 export async function getTrialEligibility() {
-  const customerInfo = await refreshRevenueCatCustomerInfo();
+  const [customerInfo, protectedIdentityAvailable] = await Promise.all([
+    refreshRevenueCatCustomerInfo(),
+    canUseProtectedTrialService(),
+  ]);
   const state = getTrialStateFromCustomerInfo(customerInfo);
+  if (!protectedIdentityAvailable) {
+    return { eligible: false, reason: "protected_identity_unavailable", state };
+  }
   if (state.status !== "never") return { eligible: false, reason: state.status, state };
   const response = await fetchJson("/api/trial/start", {
     method: "POST",
@@ -214,6 +228,9 @@ export async function trackTrialOfferSeen(source: string) {
 }
 
 export async function startTrial({ source, valueProof }: { source: string; valueProof?: ValueProofResult | null }) {
+  if (!(await canUseProtectedTrialService())) {
+    return { started: false, reason: "protected_identity_unavailable" };
+  }
   const startProof = await captureTrialProofSnapshot(valueProof);
   const response = await fetchJson("/api/trial/start", {
     method: "POST",

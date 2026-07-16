@@ -56,6 +56,11 @@ describe("computeNextReminderDate", () => {
     expect(result.getHours()).toBe(9);
   });
 
+  it("defaults safely when the stored paycheck time is outside a real clock", () => {
+    expect(computeNextReminderDate("Friday", "24:00")?.getHours()).toBe(9);
+    expect(computeNextReminderDate("Friday", "09:60")?.getHours()).toBe(9);
+  });
+
   it("pushes to next week if closest occurrence is in the past", () => {
     // Now = Monday 10:00. Monday paycheck at 12:00 → notify at 00:00 (already past)
     const result = computeNextReminderDate("Monday", "12:00");

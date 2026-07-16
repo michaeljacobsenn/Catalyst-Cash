@@ -20,6 +20,7 @@
     NonCardDebt,
     Renewal,
   } from "../../types/index.js";
+  import { BADGES_UPDATED_EVENT } from "../badges.js";
   import { ensureCardIds } from "../cards.js";
   import { loadCardCatalog } from "../issuerCards.js";
 import { log } from "../logger.js";
@@ -184,6 +185,17 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   const bankAccountsRef = useRef<BankAccount[]>([]);
   const renewalsRef = useRef<Renewal[]>([]);
   const loadPlaidHelpers = async () => import("../plaid/portfolioFlow.js");
+
+  useEffect(() => {
+    const handleBadgeUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ badges?: BadgeMap }>).detail;
+      if (detail?.badges && typeof detail.badges === "object") {
+        setBadges((previous) => keepIdentityIfEqual(previous, detail.badges || {}));
+      }
+    };
+    window.addEventListener(BADGES_UPDATED_EVENT, handleBadgeUpdate);
+    return () => window.removeEventListener(BADGES_UPDATED_EVENT, handleBadgeUpdate);
+  }, []);
 
   useEffect(() => {
     isPortfolioReadyRef.current = isPortfolioReady;

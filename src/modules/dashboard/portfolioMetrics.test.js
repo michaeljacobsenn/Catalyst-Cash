@@ -83,6 +83,32 @@ describe("portfolio cash metrics", () => {
     expect(metrics.totalDebtBalance).toBe(3000);
     expect(metrics.netWorth).toBe(7000);
   });
+
+  it("contains malformed and non-finite portfolio inputs instead of poisoning totals", () => {
+    const metrics = computePortfolioMetrics({
+      financialConfig: {
+        otherAssets: [{ value: "1000" }, { value: "not-money" }, { value: Infinity }],
+        nonCardDebts: [{ balance: "250.50" }, { balance: Infinity }],
+      },
+      bankAccounts: [
+        { accountType: "checking", balance: "2,000.25" },
+        { accountType: "savings", balance: Infinity },
+      ],
+      cards: [{ type: "credit", balance: "500.10" }],
+      investmentSnapshot: { total: Infinity, displayTotal: "broken" },
+      dashboardMetrics: {},
+    });
+
+    expect(metrics).toMatchObject({
+      liquidCash: 2000.25,
+      totalOtherAssets: 1000,
+      totalDebtBalance: 250.5,
+      ccDebt: 500.1,
+      totalInvestments: 0,
+      netWorth: 2249.65,
+    });
+    expect(Object.values(metrics).every((value) => Number.isFinite(value))).toBe(true);
+  });
 });
 
 describe("portfolio investment metrics", () => {
@@ -117,5 +143,17 @@ describe("portfolio investment metrics", () => {
         count: 1,
       }),
     ]);
+  });
+
+  it("keeps invalid quotes, shares, and linked balances finite", () => {
+    expect(getInvestmentHoldingValue({ shares: Infinity, lastKnownPrice: 200 }, {})).toBe(0);
+    expect(getInvestmentHoldingValue({ shares: 4, lastKnownPrice: Infinity }, {})).toBe(0);
+    const snapshot = buildInvestmentSnapshot({
+      trackBrokerage: true,
+      plaidInvestments: [{ bucket: "brokerage", _plaidBalance: Infinity }],
+      holdings: { brokerage: [{ shares: 2, lastKnownPrice: 25.125 }] },
+    });
+    expect(snapshot.total).toBe(50.25);
+    expect(Number.isFinite(snapshot.displayTotal)).toBe(true);
   });
 });

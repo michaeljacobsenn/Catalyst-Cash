@@ -376,6 +376,7 @@ describe("value proof model", () => {
           confirmedAt: "2026-07-19T12:00:00.000Z",
           confirmationSource: "user",
         },
+        archivedAt: "2026-07-20T10:00:00.000Z",
       }],
     });
 

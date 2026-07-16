@@ -125,4 +125,44 @@ describe("evaluateBadges", () => {
     });
     expect(result.newlyUnlocked).toContain("debt_halved");
   });
+
+  it("sorts audit history before comparing debt milestones", async () => {
+    const oldest = makeAudit({
+      ts: new Date("2025-01-01T12:00:00Z").getTime(),
+      form: { checking: 3000, ally: 500, debts: [{ id: "card", balance: 10000 }] },
+    });
+    const latest = makeAudit({
+      ts: new Date("2026-01-01T12:00:00Z").getTime(),
+      form: { checking: 3000, ally: 500, debts: [{ id: "card", balance: 4000 }] },
+    });
+    const middle = makeAudit({
+      ts: new Date("2025-06-01T12:00:00Z").getTime(),
+      form: { checking: 3000, ally: 500, debts: [{ id: "card", balance: 7000 }] },
+    });
+    const result = await evaluateBadges({
+      ...baseArgs,
+      history: [oldest, latest, middle, makeAudit({ ts: new Date("2025-09-01T12:00:00Z").getTime() })],
+      current: latest,
+    });
+    expect(result.newlyUnlocked).toContain("debt_halved");
+  });
+
+  it("does not unlock money or score achievements from non-finite input", async () => {
+    const invalidAudit = makeAudit({
+      form: { checking: 0, ally: Infinity, debts: [{ balance: Infinity }] },
+      parsed: { status: "GREEN", healthScore: { score: Infinity }, netWorth: Infinity },
+    });
+    const result = await evaluateBadges({
+      ...baseArgs,
+      history: [invalidAudit],
+      current: invalidAudit,
+    });
+    expect(result.newlyUnlocked).not.toEqual(expect.arrayContaining(["score_80", "score_90", "savings_1k", "savings_5k", "savings_10k", "net_worth_positive"]));
+  });
+
+  it("rejects malformed stored badge state", async () => {
+    db.get.mockResolvedValueOnce({ first_audit: Infinity, made_up: Date.now() });
+    const result = await evaluateBadges({ ...baseArgs, history: [], current: null });
+    expect(result.unlocked).toEqual({});
+  });
 });

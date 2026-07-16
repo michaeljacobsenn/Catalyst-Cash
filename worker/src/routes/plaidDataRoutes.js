@@ -10,6 +10,7 @@ import {
   recordPlaidUsageAttributionBestEffort,
 } from "../lib/plaidCache.js";
 import { isUnlimitedActor, logUnlimitedActorBypass } from "../lib/unlimitedActor.js";
+import { limitFreeTransactionPreview } from "../lib/plaidFreeTransactionPreview.js";
 
 async function handlePlaidBalancesRoute(context) {
   if (context.url.pathname !== "/plaid/balances") return null;
@@ -337,7 +338,7 @@ async function handlePlaidTransactionsRoute(context) {
           );
           if (Array.isArray(cachedTransactionsPayload?.transactions) && cachedTransactionsPayload.transactions.length > 0) {
             if (tierId === "free") {
-              return new Response(JSON.stringify(cachedTransactionsPayload), {
+              return new Response(JSON.stringify(limitFreeTransactionPreview(cachedTransactionsPayload)), {
                 status: 200,
                 headers: buildHeaders(cors, { "Content-Type": "application/json" }),
               });

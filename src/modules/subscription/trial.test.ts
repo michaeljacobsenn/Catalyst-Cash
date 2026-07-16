@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fetchJsonMock, refreshCustomerInfoMock, trackFunnelMock, trackRepeatableMock, store } = vi.hoisted(() => ({
+const { fetchJsonMock, getSecretStorageStatusMock, refreshCustomerInfoMock, trackFunnelMock, trackRepeatableMock, store } = vi.hoisted(() => ({
   fetchJsonMock: vi.fn(),
+  getSecretStorageStatusMock: vi.fn(),
   refreshCustomerInfoMock: vi.fn(),
   trackFunnelMock: vi.fn(async () => true),
   trackRepeatableMock: vi.fn(async () => true),
@@ -9,6 +10,7 @@ const { fetchJsonMock, refreshCustomerInfoMock, trackFunnelMock, trackRepeatable
 }));
 
 vi.mock("../api.js", () => ({ fetchJson: fetchJsonMock }));
+vi.mock("../secureStore.js", () => ({ getSecretStorageStatus: getSecretStorageStatusMock }));
 vi.mock("../winbackNotifications.js", () => ({ scheduleTrialExpiryWinback: vi.fn(async () => true) }));
 vi.mock("./revenueCatCustomerInfo.js", () => ({ refreshRevenueCatCustomerInfo: refreshCustomerInfoMock }));
 vi.mock("../funnelAnalytics.js", () => ({
@@ -27,6 +29,7 @@ import {
   TRIAL_LIFECYCLE_KEY,
   deferTrialOffer,
   getOptimisticTrialOfferEligibility,
+  getTrialEligibility,
   getTrialPeriodProof,
   getTrialStateFromCustomerInfo,
   isDefinitiveTrialIneligibility,
@@ -66,6 +69,8 @@ function proof(totalFoundCents: number, missedRewardsCents: number, renewalSavin
 beforeEach(() => {
   store.clear();
   fetchJsonMock.mockReset();
+  getSecretStorageStatusMock.mockReset();
+  getSecretStorageStatusMock.mockResolvedValue({ canPersistSecrets: true, mode: "native-secure" });
   refreshCustomerInfoMock.mockReset();
   trackFunnelMock.mockClear();
   trackRepeatableMock.mockClear();
@@ -116,6 +121,26 @@ describe("RevenueCat promotional trial state", () => {
     expect(isDefinitiveTrialIneligibility({ eligible: false, reason: "already_claimed" })).toBe(true);
     expect(isDefinitiveTrialIneligibility({ eligible: false, reason: "existing_pro_history" })).toBe(true);
     expect(isDefinitiveTrialIneligibility({ eligible: false, reason: "service_unavailable" })).toBe(false);
+  });
+
+  it("does not call the protected trial endpoint when secure identity is unavailable", async () => {
+    getSecretStorageStatusMock.mockResolvedValue({ canPersistSecrets: false, mode: "web-limited" });
+    refreshCustomerInfoMock.mockResolvedValue(customerInfo(null));
+
+    await expect(getOptimisticTrialOfferEligibility()).resolves.toMatchObject({
+      eligible: false,
+      reason: "protected_identity_unavailable",
+    });
+    await expect(getTrialEligibility()).resolves.toMatchObject({
+      eligible: false,
+      reason: "protected_identity_unavailable",
+    });
+    await expect(startTrial({ source: "onboarding" })).resolves.toEqual({
+      started: false,
+      reason: "protected_identity_unavailable",
+    });
+
+    expect(fetchJsonMock).not.toHaveBeenCalled();
   });
 
   it("persists and tracks a deferred onboarding offer", async () => {

@@ -275,12 +275,17 @@ Educational only — not professional financial, tax, or legal advice. Consult a
 }
 
 function mergeProviderUsage(left, right) {
-  const leftUsage = typeof left === "string" ? buildUsage() : buildUsage(left?.usage?.promptTokens, left?.usage?.completionTokens);
-  const rightUsage = typeof right === "string" ? buildUsage() : buildUsage(right?.usage?.promptTokens, right?.usage?.completionTokens);
+  const leftUsage = typeof left === "string"
+    ? buildUsage()
+    : buildUsage(left?.usage?.promptTokens, left?.usage?.completionTokens, left?.usage?.cachedPromptTokens);
+  const rightUsage = typeof right === "string"
+    ? buildUsage()
+    : buildUsage(right?.usage?.promptTokens, right?.usage?.completionTokens, right?.usage?.cachedPromptTokens);
   return {
     usage: buildUsage(
       leftUsage.promptTokens + rightUsage.promptTokens,
-      leftUsage.completionTokens + rightUsage.completionTokens
+      leftUsage.completionTokens + rightUsage.completionTokens,
+      leftUsage.cachedPromptTokens + rightUsage.cachedPromptTokens
     ),
   };
 }
@@ -295,6 +300,7 @@ export async function enforceBlockedGateChatOutput({
   resolvedModel,
   providerTimeoutMs,
   selectedProvider,
+  promptCacheKey,
   effectiveContext,
   result,
   resultText,
@@ -336,6 +342,7 @@ export async function enforceBlockedGateChatOutput({
     model: resolvedModel,
     stream: false,
     responseFormat: "text",
+    promptCacheKey,
     timeoutMs: Math.min(providerTimeoutMs, 18_000),
   });
   const retryText = stripThoughtProcess(typeof retryResult === "string" ? retryResult : retryResult?.text || "");

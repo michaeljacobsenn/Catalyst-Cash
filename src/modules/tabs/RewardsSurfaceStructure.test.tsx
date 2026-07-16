@@ -36,7 +36,6 @@ vi.mock("../haptics.js", () => ({
 import { buildRewardsOperationalSummary, RewardsTrackerHeader } from "./CardWizardTab.js";
 import SignupBonusPanel from "./SignupBonusPanel.js";
 import RewardOffersPanel from "./RewardOffersPanel.js";
-import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
 import { ToastProvider } from "../Toast.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -154,7 +153,7 @@ describe("Rewards surface structure", () => {
     ]);
   });
 
-  it("renders Welcome bonuses as an open section with an explanation and flat metric cells", async () => {
+  it("hides the Welcome bonuses explanation when tracked items already provide context", async () => {
     await render(
       <SignupBonusPanel
         activeCreditCards={[sampleCard]}
@@ -171,7 +170,7 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='welcome-bonuses']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="welcome-bonuses"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body?.textContent).toContain("Track welcome-bonus spending progress and deadlines after opening a card.");
+    expect(body?.textContent).not.toContain("Track welcome-bonus spending progress and deadlines after opening a card.");
     expect(container?.querySelector("[data-rewards-metric-grid='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
@@ -282,50 +281,7 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-bonus-browse='catalog']")).toBeNull();
   });
 
-  it("archives completed welcome bonuses into retained local history before removing active tracking", async () => {
-    const onChange = vi.fn();
-    await render(
-      <SignupBonusPanel
-        activeCreditCards={[sampleCard]}
-        bonuses={[{ ...sampleBonus, manualSpent: 500 }]}
-        transactions={[]}
-        isNarrowPhone={false}
-        proEnabled
-        onChange={onChange}
-      />,
-    );
-    await flushEffects();
-
-    const retiredToggle = container?.querySelector("[data-rewards-subgroup-toggle='retired-welcome-bonuses']") as HTMLButtonElement | null;
-    expect(retiredToggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(container?.querySelector("[data-rewards-bonus-archive-action='true']")).toBeNull();
-    await act(async () => retiredToggle?.click());
-    expect(retiredToggle?.getAttribute("aria-expanded")).toBe("true");
-
-    const archiveButton = container?.querySelector("[data-rewards-bonus-archive-action='true']") as HTMLButtonElement | null;
-    expect(archiveButton).toBeTruthy();
-    await act(async () => {
-      archiveButton?.click();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    const archive = dbStore.get(SIGNUP_BONUS_ARCHIVE_KEY) as Array<Record<string, unknown>>;
-    expect(archive?.[0]).toMatchObject({
-      bonusId: "bonus-1",
-      cardId: "card-1",
-      cardName: "Freedom",
-      rewardAmount: 200,
-      status: "completed",
-      totalSpend: 500,
-      remainingSpend: 0,
-    });
-    expect(archive?.[0]?.completedAt).toEqual(expect.any(String));
-    expect(onChange).toHaveBeenCalledWith([]);
-    expect(hapticSuccess).toHaveBeenCalled();
-  });
-
-  it("keeps the Activated offers explanation while hiding metrics for a retired offer", async () => {
+  it("hides the Activated offers explanation when a retired item remains in the category", async () => {
     await render(
       <RewardOffersPanel
         activeCreditCards={[sampleCard]}
@@ -339,7 +295,7 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-open-section='activated-offers']")).toBeTruthy();
     const header = container?.querySelector('[data-rewards-tracker-section-header="activated-offers"]');
     const body = header?.querySelector('[data-rewards-tracker-body="true"]');
-    expect(body?.textContent).toContain("Track activated card offers, eligible purchases, savings, and expiration dates.");
+    expect(body).toBeNull();
     expect(container?.querySelector("[data-rewards-metric-grid='activated-offers']")).toBeNull();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='activated-offers']")).toHaveLength(0);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
@@ -376,17 +332,13 @@ describe("Rewards surface structure", () => {
         />
         <RewardOffersPanel
           activeCreditCards={[sampleCard]}
-          activeOffers={[sampleOffer]}
+          activeOffers={[{ ...sampleOffer, expiresAt: "2099-06-20" }]}
           isNarrowPhone={false}
           onChange={vi.fn()}
         />
       </div>,
     );
     await flushEffects();
-
-    const retiredOfferToggle = container?.querySelector("[data-rewards-subgroup-toggle='retired-offers']") as HTMLButtonElement | null;
-    expect(retiredOfferToggle?.getAttribute("aria-expanded")).toBe("false");
-    await act(async () => retiredOfferToggle?.click());
 
     const bonusRow = container?.querySelector("[data-rewards-list-row='welcome-bonus']") as HTMLElement | null;
     const offerRow = container?.querySelector("[data-rewards-list-row='activated-offer']") as HTMLElement | null;
@@ -418,17 +370,19 @@ describe("Rewards surface structure", () => {
     expect(source).not.toContain("<StatCard");
   });
 
-  it("renders rewards tracking in points, bonuses, offers, then card-incentive order", async () => {
+  it("renders rewards tracking in points, bonuses, offers, card incentives, then unified history order", async () => {
     const source = await readText("src/modules/tabs/CardWizardTab.tsx");
     const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
     const welcomeIndex = source.indexOf("<LazySignupBonusPanel");
     const offersIndex = source.indexOf("<LazyRewardOffersPanel");
     const incentiveIndex = source.indexOf("<LazyCardIncentivesPanel");
+    const historyIndex = source.indexOf("<LazyRewardsHistory");
 
     expect(loyaltyIndex).toBeGreaterThan(-1);
     expect(welcomeIndex).toBeGreaterThan(loyaltyIndex);
     expect(offersIndex).toBeGreaterThan(welcomeIndex);
     expect(incentiveIndex).toBeGreaterThan(offersIndex);
+    expect(historyIndex).toBeGreaterThan(incentiveIndex);
   });
 
   it("Loyalty balances uses the same open-section and header contract", async () => {
@@ -544,6 +498,7 @@ describe("Rewards surface structure", () => {
 
     const bonusRow = container?.querySelector("[data-rewards-list-row='welcome-bonus']") as HTMLElement | null;
     expect(bonusRow).toBeTruthy();
+    expect(bonusRow?.querySelector('[data-brand-kind="issuer"][data-brand-identifier="chase"]')).toBeTruthy();
     expect(bonusRow?.style.borderTopStyle).toBe("none");
     expect(bonusRow?.style.borderBottom).toContain("1px solid");
     expect(bonusRow?.style.background).toBe("transparent");
@@ -554,17 +509,11 @@ describe("Rewards surface structure", () => {
     await render(
       <RewardOffersPanel
         activeCreditCards={[sampleCard]}
-        activeOffers={[sampleOffer]}
+        activeOffers={[{ ...sampleOffer, expiresAt: "2099-06-20" }]}
         isNarrowPhone={false}
         onChange={vi.fn()}
       />,
     );
-
-    const retiredOfferToggle = container?.querySelector("[data-rewards-subgroup-toggle='retired-offers']") as HTMLButtonElement | null;
-    expect(retiredOfferToggle?.getAttribute("aria-expanded")).toBe("false");
-    expect(container?.querySelector("[data-rewards-list-row='activated-offer']")).toBeNull();
-    await act(async () => retiredOfferToggle?.click());
-    expect(retiredOfferToggle?.getAttribute("aria-expanded")).toBe("true");
 
     const offerRow = container?.querySelector("[data-rewards-list-row='activated-offer']") as HTMLElement | null;
     expect(offerRow).toBeTruthy();
@@ -624,7 +573,7 @@ describe("Rewards surface structure", () => {
     expect(offersSource).not.toContain("boxShadow: T.shadow");
   });
 
-  it("expanded rewards panels always explain what each category tracks", async () => {
+  it("keeps concise helper copy available for empty expanded rewards categories", async () => {
     const [pointsSource, bonusesSource, offersSource, incentivesSource] = await Promise.all([
       readText("src/modules/tabs/LoyaltyProgramsPanel.tsx"),
       readText("src/modules/tabs/SignupBonusPanel.tsx"),

@@ -106,6 +106,7 @@ const LazyRewardOffersPanel = lazy(() => import("./RewardOffersPanel.js"));
 const LazyLoyaltyProgramsPanel = lazy(() => import("./LoyaltyProgramsPanel.js"));
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 const LazyCardIncentivesPanel = lazy(() => import("./CardIncentivesPanel.js"));
+const LazyRewardsHistory = lazy(() => import("./RewardsHistory.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 const LazyRecentMerchantChips = lazy(() => import("./cardWizard/RecentMerchantChips.js"));
 const BestCardResultSurface = lazy(() =>
@@ -1833,6 +1834,21 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               customValuations={customValuations}
               activeOffers={activeOffers}
               demoIncentives={demoRewardArtifacts?.cardIncentives || null}
+            />
+          </Suspense>
+        )}
+
+        {rewardsTrackerOnly && (
+          <Suspense fallback={null}>
+            <LazyRewardsHistory
+              activeCreditCards={activeCreditCards}
+              signupBonuses={signupBonuses}
+              signupBonusProgress={signupBonusProgress}
+              activeOffers={trackedActiveOffers}
+              cardIncentives={cardIncentives}
+              referenceDate={rewardReferenceDate}
+              onSignupBonusesChange={persistSignupBonuses}
+              onActiveOffersChange={persistActiveOffers}
             />
           </Suspense>
         )}

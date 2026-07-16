@@ -126,7 +126,7 @@ describe("Dashboard money cards", () => {
     expect(text()).toContain("$1,320 reserved");
     expect(text()).toContain("$97.00/day avg");
     expect(text()).toContain("Next bill Geico · 3d away · $182");
-    expect(text()).toContain("SPEND PACE 62% · On track");
+    expect(text()).toContain("Spend Pace 62% · On track");
   });
 
   it("masks DailyBriefCard currency in privacy mode", () => {

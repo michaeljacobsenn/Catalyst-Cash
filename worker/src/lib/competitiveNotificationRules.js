@@ -16,28 +16,28 @@ export const COMPETITIVE_NOTIFICATION_RULES = Object.freeze({
   benefitCreditExpiry: portfolioRule(
     6104,
     "Card Credit Expiring",
-    "A tracked card benefit credit is expiring soon. Open Catalyst Cash to use it before the reset.",
+    "Review Rewards before the reset so an already-paid-for benefit does not go unused.",
     "#E0A84D",
     { daysBefore: 21 }
   ),
   trackedOfferExpiry: portfolioRule(
     6105,
     "Tracked Offer Expiring",
-    "A tracked card offer still has value left. Open Catalyst Cash to review it before it expires.",
+    "Review Rewards before the deadline so the remaining offer value does not get left behind.",
     "#2ECC71",
     { daysBefore: 21 }
   ),
   missedRewardsWeekly: portfolioRule(
     6106,
     "Rewards Left on the Table",
-    "Recent spending may have missed better card rewards. Open Catalyst Cash to tune next week's card choices.",
+    "Recent card choices are worth reviewing. Open the Ledger decisions to improve the next purchase.",
     "#7B69D8",
     { maxPerWeek: 1, minAmountCents: 200 }
   ),
   trialValueSummary: portfolioRule(
     6109,
     "Your Trial Results",
-    "Your trial found value so far. Open Catalyst Cash to review your 7-day results.",
+    "Your 7-day trial has a result to review. Open the summary to see what contributed.",
     "#7B69D8",
     { enabled: true, maxPerWeek: 1 }
   ),

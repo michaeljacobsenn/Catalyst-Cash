@@ -12,6 +12,7 @@ describe("provider structured output contracts", () => {
       const body = JSON.parse(init.body);
       expect(body.max_completion_tokens).toBe(6500);
       expect(body.reasoning_effort).toBe("low");
+      expect(body.prompt_cache_key).toBe("audit:actor_123");
       expect(body.response_format).toMatchObject({
         type: "json_schema",
         json_schema: {
@@ -31,7 +32,11 @@ describe("provider structured output contracts", () => {
       return new Response(
         JSON.stringify({
           choices: [{ message: { content: '{"category":"dining"}' } }],
-          usage: { prompt_tokens: 20, completion_tokens: 5 },
+          usage: {
+            prompt_tokens: 20,
+            completion_tokens: 5,
+            prompt_tokens_details: { cached_tokens: 12 },
+          },
         }),
         { status: 200 }
       );
@@ -46,9 +51,36 @@ describe("provider structured output contracts", () => {
       stream: false,
       responseFormat: "json",
       structuredOutputVariant: "location-categorization",
+      promptCacheKey: "audit:actor_123",
     });
 
     expect(result.text).toBe('{"category":"dining"}');
+    expect(result.usage).toEqual({ promptTokens: 20, completionTokens: 5, cachedPromptTokens: 12 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes the prompt cache key through the non-reasoning OpenAI branch", async () => {
+    const fetchMock = vi.fn(async (_input, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.max_tokens).toBe(1100);
+      expect(body.prompt_cache_key).toBe("chat:actor_456");
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "ok" } }],
+        usage: { prompt_tokens: 15, completion_tokens: 2 },
+      }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await callOpenAI("test-key", {
+      snapshot: "question",
+      systemPrompt: "Answer briefly.",
+      history: [],
+      model: "gpt-4.1-mini",
+      stream: false,
+      responseFormat: "text",
+      promptCacheKey: "chat:actor_456",
+    });
+
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

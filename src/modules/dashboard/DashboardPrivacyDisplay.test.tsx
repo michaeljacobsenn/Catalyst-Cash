@@ -81,11 +81,11 @@ describe("dashboard privacy display", () => {
     );
 
     const text = container?.textContent || "";
-    expect(text).toContain("PAYCHECK PLAN");
+    expect(text).toContain("Paycheck Plan");
     expect(text).toContain("You have about $•••••• until payday.");
     expect(text).toContain("Internet");
     expect(text).toContain("26d away");
-    expect(text).toContain("SPEND PACE");
+    expect(text).toContain("Spend Pace");
     expect(text).toContain("Cash Check");
     expect(text).toContain("Available after bills");
     expect(text).toContain("Kept safe for bills and floor");

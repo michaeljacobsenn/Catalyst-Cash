@@ -13,6 +13,7 @@ const OUTPUT_DIR = path.resolve("output/playwright/visual-pass-site");
 
 const SITE_PAGES = [
   { id: "home", path: "index.html" },
+  { id: "about", path: "about.html" },
   { id: "compare", path: "compare.html" },
   { id: "compare-cardpointers", path: "compare/cardpointers.html" },
   { id: "compare-maxrewards", path: "compare/maxrewards.html" },

@@ -120,9 +120,21 @@ export default function FIReSimulator({ currentNetWorth = 0, annualIncome = 0, a
         <Card animate style={{ marginBottom: 16, borderTop: `4px solid ${T.accent.emerald}`, position: "relative" }}>
             {showSandbox && (
                 <ScenarioSandbox
-                    currentNetWorth={nw}
-                    currentAnnualIncome={income}
-                    currentAnnualExpenses={effectiveExpenses}
+                    financialConfig={{
+                        incomeSources: [{
+                            id: "fire-simulator-income",
+                            name: "Take-home income",
+                            amount: income,
+                            frequency: "yearly",
+                            type: "income",
+                            nextDate: "",
+                        }],
+                        budgetCategories: [{ name: "Planned outflow", monthlyTarget: effectiveExpenses / 12 }],
+                        fireSafeWithdrawalPct: withdrawalRate,
+                        fireExpectedReturnPct: marketReturn,
+                        fireInflationPct: 0,
+                    }}
+                    portfolioMarketValue={nw}
                     onClose={() => setShowSandbox(false)}
                 />
             )}

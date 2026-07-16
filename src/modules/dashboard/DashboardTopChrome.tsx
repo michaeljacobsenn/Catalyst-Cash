@@ -36,7 +36,7 @@ export function BackupNudgeCard({
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
         <Shield size={14} color={T.status.amber} />
         <span style={{ fontSize: 11, fontWeight: 800, color: T.status.amber, fontFamily: T.font.mono, letterSpacing: "0.04em" }}>
-          BACKUP REMINDER
+          Backup Reminder
         </span>
         <button type="button"
           onClick={onDismissBackupNudge}

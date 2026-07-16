@@ -1,4 +1,5 @@
 import { stripPaycheckParens } from "../utils.js";
+import { titleCaseHeading } from "../textCase.js";
 import type { StructuredNextAction } from "../../types/index.js";
 
 export interface DashboardNextAction {
@@ -22,21 +23,36 @@ export function splitDashboardSentences(text: string | null | undefined): string
 export function buildDashboardNextAction(action: StructuredNextAction | null | undefined): DashboardNextAction | null {
   if (!action || typeof action !== "object") return null;
 
-  const headline = stripPaycheckParens(action.title || "").replace(/\s+/g, " ").trim();
+  const headline = titleCaseHeading(stripPaycheckParens(action.title || "").replace(/\s+/g, " ").trim()).replace(/\.$/, "");
   const detail = stripPaycheckParens(action.detail || "").replace(/\s+/g, " ").trim();
   const amount = action.amount || null;
-  const clean = [headline, detail, amount].filter(Boolean).join(" ").trim();
+  const clean = [headline, detail, amount].filter(Boolean).join(" · ").trim();
   if (!clean || (!headline && !detail)) return null;
 
   const label = /^route\b/i.test(headline)
-    ? "Route now"
+    ? "Route Now"
     : /^protect\b/i.test(headline)
-      ? "Protect cash"
+      ? "Protect Cash"
       : /^pause\b/i.test(headline)
-        ? "Pause move"
-        : "Best next move";
+        ? "Pause Move"
+        : "Best Next Move";
 
   return { clean, headline: headline || detail, detail: headline ? detail : "", amountMatch: amount, amount, label };
+}
+
+export function hasUsefulDashboardNextAction(action: DashboardNextAction | null | undefined): boolean {
+  if (!action?.headline.trim()) return false;
+
+  const normalizedHeadline = action.headline.replace(/\s+/g, " ").trim().toLowerCase();
+  const normalizedDetail = action.detail.replace(/\s+/g, " ").trim().toLowerCase();
+  const detailAddsContext =
+    normalizedDetail.length >= 20 &&
+    normalizedDetail !== normalizedHeadline &&
+    !/^review (the|your) (latest )?audit\b/.test(normalizedDetail);
+  const amountValue = Number(String(action.amount || "").replace(/[^0-9.-]/g, ""));
+  const hasPositiveAmount = Number.isFinite(amountValue) && amountValue > 0;
+
+  return detailAddsContext || hasPositiveAmount;
 }
 
 export function normalizeDashboardStatus(status: string | null | undefined): "GREEN" | "YELLOW" | "RED" | "UNKNOWN" {

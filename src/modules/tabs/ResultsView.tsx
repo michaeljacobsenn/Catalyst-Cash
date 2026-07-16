@@ -993,7 +993,7 @@ export default memo(function ResultsView({
             <ScoreRing score={scoreValue} color={scoreToneStyles.color} size={isSmallPhone ? 96 : 108} />
             <div style={{ minWidth: 0, justifySelf: isSmallPhone ? "center" : "stretch" }}>
               <div style={{ color: scoreToneStyles.color, fontFamily: T.font.mono, fontSize: 10.5, fontWeight: 900, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                Freedom score
+                Freedom Score
               </div>
               <div style={{ marginTop: 4, color: T.text.primary, fontSize: "clamp(22px, 6vw, 30px)", fontFamily: T.font.display, fontWeight: 900, lineHeight: 1.05, letterSpacing: 0 }}>
                 {resultsOverview.grade}

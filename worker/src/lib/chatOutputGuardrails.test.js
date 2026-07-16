@@ -69,6 +69,6 @@ describe("chat output guardrails", () => {
     expect(result.resultText).toContain("Your $250/month surplus has one job right now");
     expect(result.resultText).toContain("getting your emergency cushion to $1,500");
     expect(result.resultText).toContain("Educational only — not professional financial, tax, or legal advice.");
-    expect(result.result.usage).toEqual({ promptTokens: 7, completionTokens: 10 });
+    expect(result.result.usage).toEqual({ promptTokens: 7, completionTokens: 10, cachedPromptTokens: 0 });
   });
 });

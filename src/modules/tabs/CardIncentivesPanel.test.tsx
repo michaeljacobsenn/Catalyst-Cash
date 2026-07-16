@@ -205,8 +205,10 @@ describe("CardIncentivesPanel", () => {
     expect(panel?.style.background).toBe("transparent");
     expect(header?.style.borderRadius).toBe("12px");
     expect(disclosure?.getAttribute("aria-expanded")).toBe("true");
+    expect(header?.querySelector('[data-rewards-tracker-body="true"]')).toBeNull();
     expect(row?.style.background).toBe("transparent");
     expect(row?.style.borderRadius).toBe("0px");
+    expect(row?.querySelector('[data-brand-kind="issuer"][data-brand-identifier="discover"]')).toBeTruthy();
     expect(footer).toBeTruthy();
 
     click(disclosure as HTMLButtonElement);
@@ -215,7 +217,7 @@ describe("CardIncentivesPanel", () => {
     expect(window.localStorage.getItem("rewards-section-expanded:card-incentives")).toBe("false");
   });
 
-  it("drives add, validation, edit-cancel, posting confirmation, archive, and cancellation through the shared sheet", async () => {
+  it("drives add, validation, edit-cancel, and posting confirmation through the shared sheet", async () => {
     await renderPanel();
     await flush();
 
@@ -281,25 +283,10 @@ describe("CardIncentivesPanel", () => {
       realizedValueUsd: 7.5,
     });
 
-    click(buttonByText("Archive"));
-    await flush();
-    expect(container?.textContent).not.toContain("No incentive programs are being tracked yet.");
-
-    click(buttonByText("Browse"));
-    click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
-    click(byLabel<HTMLButtonElement>("Issuer match end date"));
-    click(buttonByText("Today"));
-    click(byLabel<HTMLButtonElement>("Confirm new cardmember incentive eligibility"));
-    click(buttonByText("Start tracking"));
-    await flush();
-    click(buttonByText("Cancel"));
-    await flush();
-
-    stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
-    expect(stored[0]).toMatchObject({ status: "cancelled" });
+    expect(container?.textContent).not.toContain("Discover it Cash Back");
   });
 
-  it("drives Freedom Rise add, validation, enrollment, cancellation, and archive through shared sheets", async () => {
+  it("drives Freedom Rise add, validation, enrollment, and cancellation through shared sheets", async () => {
     await renderPanel();
     await flush();
 
@@ -363,9 +350,7 @@ describe("CardIncentivesPanel", () => {
     stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
     expect(stored[0]).toMatchObject({ status: "cancelled" });
 
-    click(buttonByText("Archive"));
-    await flush();
-    expect(container?.textContent).not.toContain("No incentive programs are being tracked yet.");
+    expect(container?.textContent).not.toContain("Chase Freedom Rise");
   });
 
   it("requires 90-day completion and a user-confirmed posting before realizing Freedom Rise value", async () => {

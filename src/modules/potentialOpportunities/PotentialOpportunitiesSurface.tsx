@@ -7,6 +7,7 @@ import {
 } from "../funnelAnalytics.js";
 import { ArrowRight, BadgePercent, Banknote, Gift, Lock, Repeat, RotateCw, Trash2, TrendingDown, X } from "../icons";
 import { maskCurrencyText } from "../privacyDisplay.js";
+import { titleCaseHeading } from "../textCase.js";
 import type { PotentialOpportunityItem, PotentialOpportunitySourceType } from "./model.js";
 
 interface PotentialOpportunitiesSurfaceProps {
@@ -120,7 +121,7 @@ function DismissedOpportunitiesReview({
           {items.map((item) => (
             <div key={item.id} style={{ display: "grid", gap: 8, padding: "10px 2px", borderTop: `1px solid ${T.border.subtle}` }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ color: T.text.primary, fontSize: 12.5, fontWeight: 850, lineHeight: 1.3 }}>{item.title}</div>
+                <div style={{ color: T.text.primary, fontSize: 12.5, fontWeight: 850, lineHeight: 1.3 }}>{titleCaseHeading(item.title)}</div>
                 <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.35 }}>{item.detail}</div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
@@ -221,7 +222,7 @@ export default function PotentialOpportunitiesSurface({
     <div data-potential-opportunities-area="true" style={{ display: "grid", gap: 8 }}>
       {items.length > 0 ? (
         <section
-      aria-label="Potential opportunities"
+      aria-label="Potential Opportunities"
       data-potential-opportunities="true"
       style={{
         // Amber emphasis lives in the border, not a background wash: a
@@ -237,8 +238,8 @@ export default function PotentialOpportunitiesSurface({
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ color: T.status.amber, fontSize: 10, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: 0, textTransform: "uppercase" }}>
-            Potential opportunities
+          <div style={{ color: T.status.amber, fontSize: 10, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.025em" }}>
+            Potential Opportunities
           </div>
           <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 12, lineHeight: 1.45, maxWidth: 580 }}>
             These are signals from your tracked activity. They are not counted as tracked value until you act and record the outcome.
@@ -286,7 +287,7 @@ export default function PotentialOpportunitiesSurface({
                 </span>
                 <span style={{ minWidth: 0 }}>
                   <span style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ color: T.text.primary, fontSize: 13, fontWeight: 850, lineHeight: 1.25 }}>{item.title}</span>
+                    <span style={{ color: T.text.primary, fontSize: 13, fontWeight: 850, lineHeight: 1.25 }}>{titleCaseHeading(item.title)}</span>
                     {amount ? (
                       <span style={{ color: T.status.amber, fontSize: 11, fontWeight: 900, fontFamily: T.font.mono }}>
                         Potential {amount}

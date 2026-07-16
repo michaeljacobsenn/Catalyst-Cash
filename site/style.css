@@ -471,16 +471,43 @@ body.nav-open {
 }
 
 .hero-chip {
+    --connector: 38px;
     position: absolute;
     z-index: 3;
     display: flex;
+    width: max-content;
+    max-width: 270px;
     flex-direction: column;
-    gap: 3px;
-    padding: 14px 18px;
-    border-radius: 14px;
+    gap: 2px;
+    padding: 12px 14px;
     border: 1px solid var(--line-2);
-    background: var(--panel-2);
-    box-shadow: 0 18px 44px -20px rgba(0, 0, 0, 0.8);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: none;
+}
+
+.hero-chip::before,
+.hero-chip::after {
+    position: absolute;
+    top: 50%;
+    content: "";
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.hero-chip::after {
+    width: var(--connector);
+    height: 1px;
+    background: var(--green);
+}
+
+.hero-chip::before {
+    z-index: 1;
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--green-2);
+    border-radius: 50%;
+    background: var(--bg);
 }
 
 .hero-chip .k {
@@ -496,23 +523,30 @@ body.nav-open {
     font-family: var(--font-d);
     font-weight: 600;
     font-size: 19px;
+    line-height: 1.18;
     letter-spacing: -0.01em;
     color: var(--green-2);
 }
 
 .hero-chip .s {
     font-size: 12px;
+    line-height: 1.4;
     color: var(--muted);
 }
 
-.hero-chip-score {
-    top: 30%;
-    left: max(-12px, 1%);
-}
 
 .hero-chip-room {
-    bottom: 11%;
-    right: max(-12px, 1%);
+    right: -88px;
+    bottom: 27%;
+    border-left-color: var(--green);
+}
+
+.hero-chip-room::after {
+    right: 100%;
+}
+
+.hero-chip-room::before {
+    right: calc(100% + var(--connector) - 3px);
 }
 
 /* ------------------------------------------------------- iPhone device */
@@ -918,17 +952,22 @@ body.nav-open {
 
 /* -------------------------------------------------------------- privacy */
 .privacy {
-    border-radius: 26px;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    overflow: hidden;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+}
+
+.why-price-flat {
+    overflow: visible;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
 }
 
 .privacy-inner {
     display: grid;
     grid-template-columns: 0.9fr 1.1fr;
-    gap: clamp(36px, 5vw, 72px);
-    padding: clamp(36px, 5vw, 64px);
+    gap: clamp(48px, 7vw, 96px);
+    padding: clamp(44px, 6vw, 72px) 0;
 }
 
 .privacy-copy h2 {
@@ -1625,6 +1664,10 @@ body.nav-open {
         padding: 24px 0 12px;
     }
 
+    .hero-chip-room {
+        right: calc(50% - 330px);
+    }
+
     .feature {
         grid-template-columns: 1fr;
         gap: 44px;
@@ -1701,22 +1744,8 @@ body.nav-open {
         --w: min(258px, 72vw);
     }
 
-    .hero-chip .v {
-        font-size: 16px;
-    }
-
-    .hero-chip .s {
+    .hero-chip {
         display: none;
-    }
-
-    .hero-chip-score {
-        top: 36%;
-        left: 0;
-    }
-
-    .hero-chip-room {
-        bottom: 5%;
-        right: 0;
     }
 
     .receipts-grid {

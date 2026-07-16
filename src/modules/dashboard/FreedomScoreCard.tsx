@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { T } from "../constants.js";
 import { Activity, ChevronDown, DollarSign, Lock, Shield, Target, TrendingUp } from "../icons";
-import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { getFreedomScorePresentation } from "./financialPresentation.js";
 
 /**
  * @typedef {Object} PillarData
@@ -41,13 +41,6 @@ function pillarColor(accentKey) {
   return map[accentKey] || T.accent.primary;
 }
 
-function scoreGradient(score) {
-  if (score >= 80) return [T.status.green, T.accent.emerald];
-  if (score >= 60) return [T.status.blue, T.status.green];
-  if (score >= 40) return [T.status.amber, T.status.blue];
-  return [T.status.red, T.status.amber];
-}
-
 /**
  * Premium ring-gauge card for the Financial Freedom Score.
  *
@@ -58,8 +51,9 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
 
   if (!data || typeof data.score !== "number") return null;
 
-  const { score, label, pillars } = data;
-  const [gradStart, gradEnd] = scoreGradient(score);
+  const { label, pillars } = data;
+  const scoreStatus = getFreedomScorePresentation(data.score);
+  const { score } = scoreStatus;
 
   // SVG ring parameters
   const size = 72;
@@ -74,9 +68,9 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
   return (
     <div
       style={{
-        ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }),
+        display: "grid",
+        gap: 0,
         marginBottom: 12,
-        borderBottom: `1px solid ${T.border.subtle}`,
         overflow: "hidden",
       }}
     >
@@ -103,8 +97,8 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
           <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
             <defs>
               <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={gradStart} />
-                <stop offset="100%" stopColor={gradEnd} />
+                <stop offset="0%" stopColor={scoreStatus.color} />
+                <stop offset="100%" stopColor={scoreStatus.color} />
               </linearGradient>
             </defs>
             {/* Track */}
@@ -145,7 +139,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
               style={{
                 fontSize: 20,
                 fontWeight: 900,
-                color: gradStart,
+                color: scoreStatus.color,
                 fontFamily: T.font.mono,
                 lineHeight: 1,
                 letterSpacing: "-0.02em",
@@ -176,12 +170,11 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
               fontWeight: 850,
               color: T.text.dim,
               letterSpacing: "0.14em",
-              textTransform: "uppercase",
               fontFamily: T.font.mono,
               marginBottom: 5,
             }}
           >
-            FREEDOM SCORE
+            Freedom Score
           </div>
           <div
             style={{
@@ -202,11 +195,7 @@ export default function FreedomScoreCard({ data, proEnabled, onUpgrade }) {
               lineHeight: 1.4,
             }}
           >
-            {score >= 85 ? "Your financial position is exceptionally strong." :
-             score >= 70 ? "Solid foundation. Keep building momentum." :
-             score >= 50 ? "Making progress across multiple pillars." :
-             score >= 30 ? "Early stages. Each improvement compounds." :
-             "Start filling in your profile to see this score grow."}
+            {scoreStatus.guidance}
           </div>
         </div>
 
