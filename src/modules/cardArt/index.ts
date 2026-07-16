@@ -22,6 +22,7 @@ export interface ResolvedCardArt extends CardArtEntry {
   cardKey: string;
   src: string;
   srcSet?: string;
+  fallbackSrc?: string;
 }
 
 type CardArtManifest = Record<string, CardArtEntry>;
@@ -104,10 +105,12 @@ export function getCardArt(card: Pick<PortfolioCard, "name" | "nickname" | "inst
     for (const cardKey of getCatalogCardInheritanceKeys(candidate)) {
       const entry = activeCardArtManifest[cardKey];
       if (!entry) continue;
+      const bundledFallback = !entry.bundled ? bundledCardArtManifest[cardKey] : null;
       return {
         ...entry,
         cardKey,
         ...resolveEntrySrc(entry),
+        ...(bundledFallback ? { fallbackSrc: resolveEntrySrc(bundledFallback).src } : {}),
       };
     }
   }

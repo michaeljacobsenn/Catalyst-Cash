@@ -3,8 +3,19 @@
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "../types/index.js";
+
+const imageCacheMocks = vi.hoisted(() => ({
+  load: vi.fn(),
+  refresh: vi.fn(),
+}));
+
+vi.mock("./imageBlobCache.js", () => ({
+  imageBlobCache: imageCacheMocks,
+  isRemoteImageUrl: (url: string | null | undefined) => /^https?:\/\//i.test(String(url || "")),
+}));
+
 import CardBrandVisual from "./CardBrandVisual.js";
 import { IMAGE_RETRY_DELAYS_MS } from "./hooks/usePersistentImageSource.js";
 
@@ -12,6 +23,15 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+
+beforeEach(() => {
+  imageCacheMocks.load.mockReset();
+  imageCacheMocks.refresh.mockReset();
+  imageCacheMocks.load.mockReturnValue(new Promise(() => {}));
+  imageCacheMocks.refresh.mockRejectedValue(new Error("unavailable"));
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:issuer") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+});
 
 afterEach(() => {
   if (root) {
@@ -71,16 +91,21 @@ describe("CardBrandVisual", () => {
     expect(container?.textContent).toContain("1184");
   });
 
-  it("uses a RewardCardVisual gradient after all issuer logo sources fail", () => {
+  it("uses a RewardCardVisual gradient after all issuer logo sources fail", async () => {
     vi.useFakeTimers();
     render(<CardBrandVisual card={syntheticFallbackCard} />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
+    act(() => {
+      container?.querySelector("img")?.dispatchEvent(new Event("error", { bubbles: true }));
+    });
     for (const delayMs of IMAGE_RETRY_DELAYS_MS) {
-      act(() => {
-        container?.querySelector("img")?.dispatchEvent(new Event("error", { bubbles: true }));
-      });
-      act(() => {
-        vi.advanceTimersByTime(delayMs);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delayMs);
+        await Promise.resolve();
       });
     }
     act(() => {

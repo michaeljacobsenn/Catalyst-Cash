@@ -18,6 +18,7 @@ import { resetPublicOffersToBundled } from "./publicOffersCatalog.js";
 import { resetPublicWelcomeBonusesToBundled } from "./publicWelcomeBonusCatalog.js";
 import { resetPublicCardIncentivesToBundled } from "./publicCardIncentiveCatalog.js";
 import { resetLoyaltyProgramCatalogToBundled } from "./loyaltyProgramCatalog.js";
+import { resetCardArtToBundled } from "./cardArt/index.js";
 
 const storage = new Map();
 
@@ -107,6 +108,19 @@ const TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD = [
 const TEST_LOYALTY_PROGRAMS_PAYLOAD = [
   { id: "test-program", name: "Test Program", type: "other", currency: "TEST_POINTS", defaultCentsPerPoint: 1.2 },
 ];
+const TEST_CARD_ART_PAYLOAD = {
+  "Test Card": {
+    slug: "test-card",
+    path: "/img/card-art/test-card.123456789abc.webp",
+    retinaPath: "/img/card-art/test-card.123456789abc@2x.webp",
+    bundled: false,
+    aspect: 1.586,
+    orientation: "landscape",
+    accent: "#123456",
+    source: "https://example.com/test-card",
+    sourcedAt: "2026-07-16",
+  },
+};
 
 function cloneValidSignedEnvelope(overrides = {}) {
   return {
@@ -333,6 +347,7 @@ describe("OTA rewards catalog sync", () => {
     resetPublicWelcomeBonusesToBundled();
     resetPublicCardIncentivesToBundled();
     resetLoyaltyProgramCatalogToBundled();
+    resetCardArtToBundled();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -342,6 +357,7 @@ describe("OTA rewards catalog sync", () => {
     localStorage.setItem("ota_catalog_version", "2026-04-01");
     localStorage.setItem("ota_catalog_synced_at", "2026-04-01T00:00:00.000Z");
     localStorage.setItem("ota_valuations", JSON.stringify({ CASH: 1 }));
+    localStorage.setItem("ota_card_art", JSON.stringify(TEST_CARD_ART_PAYLOAD));
 
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -363,7 +379,44 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_version")).toBeNull();
     expect(localStorage.getItem("ota_catalog_synced_at")).toBeNull();
     expect(localStorage.getItem("ota_valuations")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ota_card_art"))).toEqual(TEST_CARD_ART_PAYLOAD);
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
+  });
+
+  it("keeps valid signed card art available when an unrelated rewards section fails strict validation", async () => {
+    const generatedAt = new Date().toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 2,
+            version: "2026-07-16.1",
+            generatedAt,
+            reviewedAt: generatedAt,
+            REWARDS_CATALOG: {
+              "Invalid Unrelated Card": { "catch-all": 2 },
+            },
+            CARD_ART: TEST_CARD_ART_PAYLOAD,
+            signature: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+              signedAt: generatedAt,
+            },
+            publicKey: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789-_",
+            },
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_catalog")).toBeNull();
+    expect(localStorage.getItem("ota_catalog_sync_failed_at")).not.toBeNull();
+    expect(JSON.parse(localStorage.getItem("ota_card_art"))).toEqual(TEST_CARD_ART_PAYLOAD);
   });
 
   it("caches app config from the Worker config payload", async () => {
@@ -471,6 +524,7 @@ describe("OTA rewards catalog sync", () => {
             reviewedAt: generatedAt,
             PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
             PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            CARD_ART: TEST_CARD_ART_PAYLOAD,
             PUBLIC_CARD_INCENTIVES: TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD,
             LOYALTY_PROGRAMS: TEST_LOYALTY_PROGRAMS_PAYLOAD,
             signature: {
@@ -522,6 +576,7 @@ describe("OTA rewards catalog sync", () => {
 
     expect(localStorage.getItem("ota_public_offers")).toBeNull();
     expect(localStorage.getItem("ota_public_welcome_bonuses")).toBeNull();
+    expect(localStorage.getItem("ota_card_art")).toBeNull();
   });
 
   it("does not cache public offers or welcome bonuses when the catalog envelope is stale", async () => {
@@ -536,6 +591,7 @@ describe("OTA rewards catalog sync", () => {
             reviewedAt: staleGeneratedAt,
             PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
             PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            CARD_ART: TEST_CARD_ART_PAYLOAD,
           }
         : null,
     })));
@@ -544,6 +600,7 @@ describe("OTA rewards catalog sync", () => {
 
     expect(localStorage.getItem("ota_public_offers")).toBeNull();
     expect(localStorage.getItem("ota_public_welcome_bonuses")).toBeNull();
+    expect(localStorage.getItem("ota_card_art")).toBeNull();
   });
 
   it("rejects newer rewards catalog payloads with an unsupported schema version", async () => {

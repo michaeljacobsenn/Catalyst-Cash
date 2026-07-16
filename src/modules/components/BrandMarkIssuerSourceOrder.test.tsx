@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrandAssetKind } from "../brandAssets/index.js";
 
 vi.mock("../hooks/usePersistentImageSource.js", () => ({
-  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false }),
+  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false, markLoaded: () => {} }),
 }));
 
 vi.mock("../brandAssets/index.js", async (importOriginal) => {

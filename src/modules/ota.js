@@ -164,7 +164,6 @@ function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
     localStorage.removeItem("ota_catalog");
     localStorage.removeItem("ota_valuations");
     localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
-    localStorage.removeItem("ota_card_art");
     localStorage.removeItem("ota_loyalty_programs");
     localStorage.removeItem("ota_public_card_incentives");
     localStorage.removeItem("ota_catalog_version");
@@ -569,13 +568,13 @@ function validateCatalogEnvelope(payload) {
   return true;
 }
 
-function validateCatalogSyncEnvelope(payload) {
+function validateCatalogTransportEnvelope(payload) {
   const signedEnvelope = validateSignedOtaCatalogEnvelope(payload);
   if (!signedEnvelope.valid) {
     log.warn("ota", `Remote catalog envelope failed validation (${signedEnvelope.reason}). Not caching.`);
     return false;
   }
-  return validateCatalogEnvelope(payload);
+  return true;
 }
 
 function validateMerchantsPayload(merchants) {
@@ -826,10 +825,17 @@ export async function syncOTAData() {
       const payload = catalogResult.value;
       const remoteCatalogOlderThanBuiltIn = Boolean(payload.REWARDS_CATALOG && isRemoteCatalogOlderThanBuiltIn(payload));
       const catalogHasEndpointPayload = hasCatalogEndpointPayload(payload);
+      let catalogTransportEnvelopeValid = null;
+      const getCatalogTransportEnvelopeValid = () => {
+        if (catalogTransportEnvelopeValid == null) {
+          catalogTransportEnvelopeValid = !catalogHasEndpointPayload || validateCatalogTransportEnvelope(payload);
+        }
+        return catalogTransportEnvelopeValid;
+      };
       let strictCatalogEnvelopeValid = null;
       const getStrictCatalogEnvelopeValid = () => {
         if (strictCatalogEnvelopeValid == null) {
-          strictCatalogEnvelopeValid = !catalogHasEndpointPayload || validateCatalogSyncEnvelope(payload);
+          strictCatalogEnvelopeValid = getCatalogTransportEnvelopeValid() && validateCatalogEnvelope(payload);
         }
         return strictCatalogEnvelopeValid;
       };
@@ -923,7 +929,7 @@ export async function syncOTAData() {
           log.warn("ota", "Remote loyalty programs failed validation. Not caching.");
         }
       }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.CARD_ART != null) {
+      if (!remoteCatalogOlderThanBuiltIn && getCatalogTransportEnvelopeValid() && payload.CARD_ART != null) {
         if (validateCardArtPayload(payload.CARD_ART) && await injectCardArtPayload(payload.CARD_ART)) {
           localStorage.setItem("ota_card_art", JSON.stringify(payload.CARD_ART));
           hotAppliedCatalog = true;

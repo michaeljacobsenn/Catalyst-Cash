@@ -57,7 +57,7 @@ function LoyaltyLogoFallback({ name }: { name: string }) {
 }
 
 export default function LoyaltyProgramLogo({ logoUrl, name }: LoyaltyProgramLogoProps) {
-  const { src, fallBackToNetwork } = usePersistentImageSource(logoUrl);
+  const { src, fallBackToNetwork, markLoaded } = usePersistentImageSource(logoUrl);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => setFailed(false), [logoUrl]);
@@ -76,6 +76,7 @@ export default function LoyaltyProgramLogo({ logoUrl, name }: LoyaltyProgramLogo
         onError={() => {
           if (!fallBackToNetwork()) setFailed(true);
         }}
+        onLoad={markLoaded}
         style={{ width: "100%", height: "100%", objectFit: "contain" }}
       />
     </span>

@@ -87,6 +87,7 @@
       "slug": "amazon-visa",
       "raw": "assets/card-art-raw/amazon-visa.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
       "sourceImage": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/amazon_visa.png",
       "sourcedAt": "2026-07-09"
@@ -95,6 +96,7 @@
       "slug": "american-express-blue-business-plus-card",
       "raw": "assets/card-art-raw/american-express-blue-business-plus-card.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/30214/",
       "sourceImage": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/blue-business-plus.png",
       "sourcedAt": "2026-07-09"
@@ -103,6 +105,7 @@
       "slug": "american-express-blue-cash-everyday-card",
       "raw": "assets/card-art-raw/american-express-blue-cash-everyday-card.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.americanexpress.com/us/credit-cards/card/blue-cash-everyday/",
       "sourceImage": "https://icm.aexp-static.com/acquisition/card-art/NUS000000305_480x304_straight_withname.png",
       "sourcedAt": "2026-07-08"
@@ -339,6 +342,7 @@
       "slug": "chase-freedom-flex",
       "raw": "assets/card-art-raw/chase-freedom-flex.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.chase.com/personal/credit-cards/freedom/flex",
       "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/chase-freedom/freedom-flex/card_freedomFlex_MC.png",
       "sourcedAt": "2026-07-09"
@@ -363,6 +367,7 @@
       "slug": "chase-sapphire-preferred",
       "raw": "assets/card-art-raw/chase-sapphire-preferred.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.chase.com/sapphire-cards/personal/preferred",
       "sourceImage": "https://www.chase.com/content/dam/unified-assets/sapphire-cards/personal/preferred/aaa-bbb-ccc-assets/card_sapphirePref_VS.png",
       "sourcedAt": "2026-07-09"
@@ -419,6 +424,7 @@
       "slug": "citi-custom-cash-card",
       "raw": "assets/card-art-raw/citi-custom-cash-card.webp",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.citi.com/credit-cards/citi-custom-cash-credit-card",
       "sourceImage": "https://aemapi.citi.com/content/dam/cfs/uspb/usmkt/cards/en/static/images/citi-custom-cash-credit-card/citi-custom-cash-credit-card_306x192.webp?w=194&h=122",
       "sourcedAt": "2026-07-08"
@@ -459,6 +465,7 @@
       "slug": "citi-strata-premier-card",
       "raw": "assets/card-art-raw/citi-strata-premier-card.jpg",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/issuers/citi.html",
       "sourceImage": "https://cdn.prodstatic.com/shared/images/cards/cc4c54f0-0d3f-11ef-8061-419b99b523ee.png",
       "sourcedAt": "2026-07-10"
@@ -507,6 +514,7 @@
       "slug": "delta-skymiles-gold-business-american-express-card",
       "raw": "assets/card-art-raw/delta-skymiles-gold-business-american-express-card.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-gold/",
       "sourceImage": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/gold-delta-skymiles-business.png",
       "sourcedAt": "2026-07-09"
@@ -555,6 +563,7 @@
       "slug": "discover-it-cash-back",
       "raw": "assets/card-art-raw/discover-it-cash-back.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.discover.com/company/newsroom/media-downloads/",
       "sourceImage": "https://www.discover.com/company/images/newsroom/media-downloads/discover-it.png",
       "sourcedAt": "2026-07-09"
@@ -571,6 +580,7 @@
       "slug": "discover-it-miles",
       "raw": "assets/card-art-raw/discover-it-miles.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.discover.com/company/newsroom/media-downloads/",
       "sourceImage": "https://www.discover.com/company/images/newsroom/media-downloads/discover-it-miles.png",
       "sourcedAt": "2026-07-09"
@@ -869,6 +879,7 @@
       "slug": "jetblue-plus-card",
       "raw": "assets/card-art-raw/jetblue-plus-card.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.jetblue.com/trueblue/credit-cards",
       "sourceImage": "https://legacycms.jetblue.com/public/dam/ui-assets/promos/Cards/Plus.png",
       "sourcedAt": "2026-07-09"
@@ -925,6 +936,7 @@
       "slug": "marriott-bonvoy-business-american-express-card",
       "raw": "assets/card-art-raw/marriott-bonvoy-business-american-express-card.webp",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/amex-marriott-bonvoy-business-credit-card/",
       "sourceImage": "https://offeroptimist.com/images/amex/marriott-bonvoy-business.webp",
       "sourceNote": "Official Amex CDN caps this face at 319x202 (icm.aexp-static.com cardarts/amex-marriott-bonvoy-business.png); offeroptimist mirror serves the identical current face at 480x304, verified against the official asset side by side.",
@@ -1049,6 +1061,7 @@
       "slug": "quicksilver-cash-rewards",
       "raw": "assets/card-art-raw/quicksilver-cash-rewards.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.capitalone.com/credit-cards/quicksilver/",
       "sourceImage": "https://ecm.capitalone.com/WCM/card/products/qs_cardart_prim_1290x812.png",
       "sourcedAt": "2026-07-09"
@@ -1460,6 +1473,7 @@
       "slug": "venture-rewards",
       "raw": "assets/card-art-raw/venture-rewards.png",
       "bundled": false,
+      "bundleInApp": true,
       "source": "https://www.capitalone.com/credit-cards/venture/",
       "sourceImage": "https://ecm.capitalone.com/WCM/digital/reviews-forms/us-card/venture-metal-gen-flat-standard.png",
       "sourcedAt": "2026-07-09"
