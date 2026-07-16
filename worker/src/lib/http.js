@@ -9,6 +9,7 @@ const SECURITY_HEADERS = {
 
 const LOOPBACK_ORIGIN_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const PAGES_PREVIEW_ORIGIN_RE = /^https:\/\/(?:[a-z0-9-]+\.)*catalystcash\.pages\.dev$/i;
+const NATIVE_APP_ORIGINS = new Set(["catalystcash://localhost", "capacitor://localhost"]);
 
 function getAllowedOrigins(env) {
   return (env.ALLOWED_ORIGIN || "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev")
@@ -24,7 +25,7 @@ export function corsHeaders(origin, env) {
     allowed.includes(normalizedOrigin) ||
     LOOPBACK_ORIGIN_RE.test(normalizedOrigin) ||
     PAGES_PREVIEW_ORIGIN_RE.test(normalizedOrigin) ||
-    normalizedOrigin === "capacitor://localhost";
+    NATIVE_APP_ORIGINS.has(normalizedOrigin);
   return {
     "Access-Control-Allow-Origin": isAllowed ? normalizedOrigin : allowed[0],
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
