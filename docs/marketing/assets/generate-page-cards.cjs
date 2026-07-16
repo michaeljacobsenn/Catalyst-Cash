@@ -9,6 +9,7 @@ const ASSETS = path.join(ROOT, "docs/marketing/assets");
 const TEMPLATE = path.join(ROOT, "scripts/templates/catalyst-social-banner-2026-07-16.html");
 const SITE_IMG_OUT = path.join(ROOT, "site/img");
 const RAW_OUT = process.argv[2] || "";
+const CARD_RELEASE = process.env.PAGE_CARD_RELEASE || "20260716";
 const selectedSlugs = new Set(
   (process.env.PAGE_CARD_SLUGS || "")
     .split(",")
@@ -207,31 +208,38 @@ async function main() {
       await page.waitForTimeout(250);
       const screenshot = await page.screenshot({ type: "png" });
       if (RAW_OUT) {
-        fs.writeFileSync(path.join(RAW_OUT, `share-${slug}-dark-20260708-2400.png`), screenshot);
+        fs.writeFileSync(path.join(RAW_OUT, `share-${slug}-dark-${CARD_RELEASE}-2400.png`), screenshot);
       }
       await sharp(screenshot)
         .resize(1200, 630)
         .png()
-        .toFile(path.join(SITE_IMG_OUT, `share-${slug}-dark-20260708.png`));
+        .toFile(path.join(SITE_IMG_OUT, `share-${slug}-dark-${CARD_RELEASE}.png`));
       console.log(`Rendered ${slug}`);
     } finally {
       fs.unlinkSync(tempPath);
     }
   }
 
-  // Re-render the homepage card too: its device screenshot (home.png) was refreshed.
+  // Render the homepage through the same temp directory as page cards so its
+  // relative icon and screenshot paths resolve consistently.
   if (!selectedSlugs.size || selectedSlugs.has("home")) {
-    await page.goto(`file://${TEMPLATE}?v=og`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(250);
-    const screenshot = await page.screenshot({ type: "png" });
-    if (RAW_OUT) {
-      fs.writeFileSync(path.join(RAW_OUT, "share-home-dark-20260708-2400.png"), screenshot);
+    const tempPath = path.join(ASSETS, ".tmp-card-home.html");
+    fs.writeFileSync(tempPath, template);
+    try {
+      await page.goto(`file://${tempPath}?v=og`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(250);
+      const screenshot = await page.screenshot({ type: "png" });
+      if (RAW_OUT) {
+        fs.writeFileSync(path.join(RAW_OUT, `share-home-dark-${CARD_RELEASE}-2400.png`), screenshot);
+      }
+      await sharp(screenshot)
+        .resize(1200, 630)
+        .png()
+        .toFile(path.join(SITE_IMG_OUT, `share-home-dark-${CARD_RELEASE}.png`));
+      console.log("Rendered home");
+    } finally {
+      fs.unlinkSync(tempPath);
     }
-    await sharp(screenshot)
-      .resize(1200, 630)
-      .png()
-      .toFile(path.join(SITE_IMG_OUT, "share-home-dark-20260708.png"));
-    console.log("Rendered home");
   }
 
   await browser.close();
