@@ -1412,6 +1412,7 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   "Discover it Cash Back": {
     currency: "CASH", "catch-all": 1,
+    aliases: ["Discover it"],
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },

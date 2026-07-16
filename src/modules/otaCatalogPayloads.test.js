@@ -98,5 +98,16 @@ describe("published catalog.json embedded OTA payloads", () => {
     expect(applied).toBe(true);
     expect(Object.keys(getActiveCardArtManifest()).length).toBe(Object.keys(catalog.CARD_ART).length);
     expect(getActiveCardArtManifest()["Chase Freedom Unlimited"]?.path).toContain("/img/card-art/");
+    for (const discoverCard of [
+      "Discover it Cash Back",
+      "Discover it Miles",
+      "Discover it Chrome",
+      "Discover it Secured",
+      "Discover it Student Cash Back",
+      "Discover it Student Chrome",
+      "Discover NHL Credit Card",
+    ]) {
+      expect(getActiveCardArtManifest()[discoverCard]?.path).toContain("/img/card-art/");
+    }
   });
 });
