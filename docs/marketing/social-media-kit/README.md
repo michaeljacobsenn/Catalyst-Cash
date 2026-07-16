@@ -35,7 +35,7 @@ Also included:
 
 ## Strategy used
 
-- Profile exports are mark-only and preserve generous circular-crop safety. Small avatars should identify the app, not attempt to carry a wordmark.
+- Profile exports use the high-resolution neon Catalyst mark from `assets/icon.png` with generous circular-crop safety. Banner wordmarks use `public/icon-512.png`; the glass App Store icon is intentionally not used in this social kit.
 - Every banner leads with one customer outcome instead of a feature list.
 - Text and product UI stay inside each platform's practical safe area.
 - The current Money Snapshot UI supports the message without obscuring it.
@@ -64,7 +64,7 @@ Also included:
 
 ## Source and regeneration
 
-The renderer lives in `source/social-media-kit.html`. It uses the current app icon at `public/AppStoreIcon-1024.png` and the current website Money Snapshot screenshot at `site/img/shots/home.png`.
+The renderer lives in `source/social-media-kit.html`. It uses `assets/icon.png` for profile exports, `public/icon-512.png` for banner wordmarks, and the current website Money Snapshot screenshot at `site/img/shots/home.png`.
 
 When the logo or website screenshot changes:
 
