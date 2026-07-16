@@ -388,20 +388,58 @@ function validateSignupBonusCalendarPayload(calendar, cardName) {
   });
 }
 
-function validateCatalogPayload(catalog) {
+function normalizeCatalogLookupName(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\b(credit card|card)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function resolveCatalogRuleKey(catalog, reference) {
+  const directKey = String(reference || "").trim();
+  if (!directKey) return null;
+  if (Object.prototype.hasOwnProperty.call(catalog, directKey)) return directKey;
+
+  const normalizedReference = normalizeCatalogLookupName(directKey);
+  if (!normalizedReference) return null;
+  const matches = Object.entries(catalog)
+    .filter(([key, rules]) => {
+      if (normalizeCatalogLookupName(key) === normalizedReference) return true;
+      return Array.isArray(rules?.aliases) && rules.aliases.some((alias) => normalizeCatalogLookupName(alias) === normalizedReference);
+    })
+    .map(([key]) => key);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function resolveCatalogCurrency(catalog, cardName, visited = new Set()) {
+  const cardKey = resolveCatalogRuleKey(catalog, cardName);
+  if (!cardKey || visited.has(cardKey)) return null;
+  visited.add(cardKey);
+
+  const rules = catalog[cardKey];
+  if (!rules || typeof rules !== "object" || Array.isArray(rules)) return null;
+  if (typeof rules.currency === "string" && rules.currency.trim()) return rules.currency.trim();
+  if (typeof rules.variantOf !== "string" || !rules.variantOf.trim()) return null;
+  return resolveCatalogCurrency(catalog, rules.variantOf, visited);
+}
+
+export function validateCatalogPayload(catalog) {
   if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return false;
   for (const [cardName, rules] of Object.entries(catalog)) {
-    if (typeof rules !== "object" || rules === null) {
+    if (typeof rules !== "object" || rules === null || Array.isArray(rules)) {
       log.warn("ota", `Invalid rules for card "${cardName}". Rejecting payload.`);
       return false;
     }
-    if (typeof rules.currency !== "string" || !rules.currency.trim()) {
+    if (!resolveCatalogCurrency(catalog, cardName)) {
       log.warn("ota", `Missing currency for card "${cardName}". Rejecting payload.`);
       return false;
     }
     // Multiplier bounds check (0-20 is generous for hotel points like Hilton 14x)
     for (const [key, val] of Object.entries(rules)) {
-      if (["currency", "caps", "capPeriods", "notes", "mobileWallet", "bonusRules", "choiceBonuses", "rotatingCalendar", "signupBonusCalendar", "cardStatus", "discontinuedAt", "lastReviewed"].includes(key)) continue;
+      if (["currency", "caps", "capPeriods", "notes", "annualFee", "pointValuation", "bonusRules", "choiceBonuses", "rotatingCalendar", "signupBonusCalendar", "cardStatus", "discontinuedAt", "lastReviewed"].includes(key)) continue;
       if (["rotating", "highest-spend"].includes(key)) {
         if (typeof val !== "number" || val < 0 || val > 20) {
           log.warn("ota", `Multiplier out of bounds: ${cardName}.${key} = ${val}`);

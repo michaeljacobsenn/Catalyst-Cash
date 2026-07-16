@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
 
 import {
   getMerchantDatabaseFromOtaEnvelope,
   syncOTAData,
+  validateCatalogPayload,
   validateMerchantOtaEnvelope,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
@@ -203,6 +205,58 @@ describe("signed OTA catalog envelope validation", () => {
         },
       }), { now: VALID_SIGNED_CATALOG_NOW }).reason
     ).toBe("invalid_public_key_metadata");
+  });
+});
+
+describe("rewards catalog payload validation", () => {
+  it("accepts the complete bundled production rewards catalog", async () => {
+    const envelope = JSON.parse(await readFile("public/data/catalog.json", "utf8"));
+    expect(validateCatalogPayload(envelope.REWARDS_CATALOG)).toBe(true);
+  });
+
+  it("accepts cards with a direct currency", () => {
+    expect(validateCatalogPayload({
+      "Direct Card": { currency: "CASH", "catch-all": 2 },
+    })).toBe(true);
+  });
+
+  it("accepts a variant whose currency resolves through an in-payload parent", () => {
+    expect(validateCatalogPayload({
+      "Chase Marriott premium co-brand family": { abstract: true, currency: "MARRIOTT_BONVOY", "catch-all": 2 },
+      "The Ritz-Carlton Credit Card": { variantOf: "Chase Marriott premium co-brand family", annualFee: 450 },
+    })).toBe(true);
+  });
+
+  it("resolves variant parents by a unique catalog alias", () => {
+    expect(validateCatalogPayload({
+      "Premium Family": { currency: "POINTS", aliases: ["Legacy Premium Family"] },
+      "Premium Variant": { variantOf: "Legacy Premium Family" },
+    })).toBe(true);
+  });
+
+  it("rejects variants whose parent is missing", () => {
+    expect(validateCatalogPayload({
+      "Orphan Variant": { variantOf: "Missing Family" },
+    })).toBe(false);
+  });
+
+  it("rejects inheritance cycles that never resolve a currency", () => {
+    expect(validateCatalogPayload({
+      "Cycle A": { variantOf: "Cycle B" },
+      "Cycle B": { variantOf: "Cycle A" },
+    })).toBe(false);
+  });
+
+  it("still rejects non-variant cards without a currency", () => {
+    expect(validateCatalogPayload({
+      "Incomplete Card": { "catch-all": 1 },
+    })).toBe(false);
+  });
+
+  it("does not exempt mobile-wallet reward multipliers from bounds checks", () => {
+    expect(validateCatalogPayload({
+      "Invalid Wallet Card": { currency: "CASH", mobileWallet: 25 },
+    })).toBe(false);
   });
 });
 

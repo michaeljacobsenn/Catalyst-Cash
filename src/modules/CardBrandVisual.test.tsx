@@ -3,9 +3,10 @@
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Card } from "../types/index.js";
 import CardBrandVisual from "./CardBrandVisual.js";
+import { IMAGE_RETRY_DELAYS_MS } from "./hooks/usePersistentImageSource.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,6 +23,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   document.body.innerHTML = "";
+  vi.useRealTimers();
 });
 
 function render(element: React.ReactNode) {
@@ -70,11 +72,17 @@ describe("CardBrandVisual", () => {
   });
 
   it("uses a RewardCardVisual gradient after all issuer logo sources fail", () => {
+    vi.useFakeTimers();
     render(<CardBrandVisual card={syntheticFallbackCard} />);
 
-    act(() => {
-      container?.querySelector("img")?.dispatchEvent(new Event("error", { bubbles: true }));
-    });
+    for (const delayMs of IMAGE_RETRY_DELAYS_MS) {
+      act(() => {
+        container?.querySelector("img")?.dispatchEvent(new Event("error", { bubbles: true }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(delayMs);
+      });
+    }
     act(() => {
       container?.querySelector("img")?.dispatchEvent(new Event("error", { bubbles: true }));
     });
