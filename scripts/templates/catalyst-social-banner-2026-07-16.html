@@ -236,56 +236,21 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      height: 76px;
-      padding: 0 46px 0 42px;
+      height: 64px;
+      padding: 7px 34px 0 45px;
       color: white;
       background: #030610;
-      font-size: 23px;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      font-size: 25px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
     }
 
     .status-icons {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 17px;
-      letter-spacing: 0.02em;
-    }
-
-    .signal {
-      display: inline-flex;
-      align-items: end;
-      gap: 3px;
-      height: 16px;
-    }
-
-    .signal i {
-      display: block;
-      width: 4px;
-      border-radius: 3px;
-      background: white;
-    }
-
-    .signal i:nth-child(1) { height: 6px; }
-    .signal i:nth-child(2) { height: 9px; }
-    .signal i:nth-child(3) { height: 12px; }
-    .signal i:nth-child(4) { height: 16px; }
-
-    .battery {
-      width: 30px;
-      height: 14px;
-      padding: 2px;
-      border: 2px solid rgba(255, 255, 255, 0.75);
-      border-radius: 4px;
-    }
-
-    .battery::before {
-      content: "";
-      display: block;
-      width: 20px;
-      height: 6px;
-      border-radius: 2px;
-      background: white;
+      width: 112px;
+      height: auto;
+      flex: none;
     }
 
     .app-shot {
@@ -321,11 +286,18 @@
       <div class="screen">
         <div class="status">
           <span>9:41</span>
-          <span class="status-icons">
-            <span class="signal"><i></i><i></i><i></i><i></i></span>
-            <span>⌁</span>
-            <span class="battery"></span>
-          </span>
+          <svg class="status-icons" viewBox="0 0 74 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="7.2" width="3" height="4.6" rx="1" fill="#fff" />
+            <rect x="4.6" y="5" width="3" height="6.8" rx="1" fill="#fff" />
+            <rect x="9.2" y="2.8" width="3" height="9" rx="1" fill="#fff" />
+            <rect x="13.8" y="0.6" width="3" height="11.2" rx="1" fill="#fff" />
+            <path d="M26.3 4.9a9.4 9.4 0 0 1 12.4 0" stroke="#fff" stroke-width="1.9" stroke-linecap="round" />
+            <path d="M28.9 7.8a5.6 5.6 0 0 1 7.2 0" stroke="#fff" stroke-width="1.9" stroke-linecap="round" />
+            <circle cx="32.5" cy="10.7" r="1.5" fill="#fff" />
+            <rect x="48.5" y="0.9" width="20" height="10.2" rx="3.1" stroke="rgba(255,255,255,0.45)" />
+            <rect x="50.3" y="2.7" width="16.4" height="6.6" rx="1.7" fill="#fff" />
+            <path d="M70 4.2a2 2 0 0 1 0 3.6z" fill="rgba(255,255,255,0.45)" />
+          </svg>
         </div>
         <img class="app-shot" src="../../../site/img/shots/home.png" alt="Catalyst Cash money snapshot screenshot" />
       </div>

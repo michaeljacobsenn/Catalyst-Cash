@@ -9,7 +9,7 @@ const ASSETS = path.join(ROOT, "docs/marketing/assets");
 const TEMPLATE = path.join(ROOT, "scripts/templates/catalyst-social-banner-2026-07-16.html");
 const SITE_IMG_OUT = path.join(ROOT, "site/img");
 const RAW_OUT = process.argv[2] || "";
-const CARD_RELEASE = process.env.PAGE_CARD_RELEASE || "20260716-2";
+const CARD_RELEASE = process.env.PAGE_CARD_RELEASE || "20260716-3";
 const selectedSlugs = new Set(
   (process.env.PAGE_CARD_SLUGS || "")
     .split(",")
