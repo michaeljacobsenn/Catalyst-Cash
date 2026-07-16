@@ -56,11 +56,15 @@ function getStructuredOutputContract(variant) {
   };
 }
 
-function buildUsage(promptTokens = 0, completionTokens = 0) {
-  return {
+function buildUsage(promptTokens = 0, completionTokens = 0, cachedPromptTokens) {
+  const usage = {
     promptTokens: Number.isFinite(promptTokens) ? promptTokens : 0,
     completionTokens: Number.isFinite(completionTokens) ? completionTokens : 0,
   };
+  if (cachedPromptTokens !== undefined) {
+    usage.cachedPromptTokens = Number.isFinite(cachedPromptTokens) ? cachedPromptTokens : 0;
+  }
+  return usage;
 }
 
 function extractHistoryText(entry) {
@@ -143,7 +147,20 @@ export async function callGemini(apiKey, { snapshot, systemPrompt, history, mode
   };
 }
 
-export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, model, stream, responseFormat, structuredOutputVariant, timeoutMs = 240_000 }) {
+export async function callOpenAI(
+  apiKey,
+  {
+    snapshot,
+    systemPrompt,
+    history,
+    model,
+    stream,
+    responseFormat,
+    structuredOutputVariant,
+    promptCacheKey,
+    timeoutMs = 240_000,
+  }
+) {
   const m = model || DEFAULTS.openai;
   const isReasoning = isReasoningModel(m);
   const maxOutputTokens = resolveOutputBudget("openai", m, responseFormat);
@@ -153,6 +170,7 @@ export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, mode
     stream: stream || false,
     messages: [{ role: "system", content: systemPrompt }, ...normalizeOpenAIHistory(history), { role: "user", content: snapshot }],
   };
+  if (promptCacheKey) body.prompt_cache_key = promptCacheKey;
 
   if (isReasoning) {
     body.max_completion_tokens = maxOutputTokens;
@@ -202,7 +220,11 @@ export async function callOpenAI(apiKey, { snapshot, systemPrompt, history, mode
   const data = await res.json();
   return {
     text: data.choices?.[0]?.message?.content || "",
-    usage: buildUsage(data.usage?.prompt_tokens || 0, data.usage?.completion_tokens || 0),
+    usage: buildUsage(
+      data.usage?.prompt_tokens || 0,
+      data.usage?.completion_tokens || 0,
+      data.usage?.prompt_tokens_details?.cached_tokens || 0
+    ),
   };
 }
 
