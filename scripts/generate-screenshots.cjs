@@ -33,6 +33,8 @@ const DEVICES = [
   },
 ];
 
+const LEGACY_FRAME_NAMES = ["03-ledger-search-insights.png"];
+
 const FRAMES = [
   {
     rawName: "01-dashboard-money-snapshot.png",
@@ -47,10 +49,10 @@ const FRAMES = [
     phaseLabel: "Phase 2",
   },
   {
-    rawName: "03-ledger-search-insights.png",
-    compositorName: "ledger-top.png",
-    scenarioId: "steady_builder",
-    phaseLabel: "Phase 3",
+    rawName: "03-rewards-tracker.png",
+    compositorName: "rewards-top.png",
+    scenarioId: "wealth_builder",
+    phaseLabel: "Phase 4",
   },
   {
     rawName: "04-vault-rebuilt.png",
@@ -91,6 +93,24 @@ const FRAMES = [
   {
     rawName: "10-private-backups.png",
     compositorName: "backup-top.png",
+    scenarioId: "wealth_builder",
+    phaseLabel: "Phase 4",
+  },
+];
+
+const WEBSITE_FRAMES = [
+  {
+    compositorName: "dashboard-site-top.png",
+    scenarioId: "wealth_builder",
+    phaseLabel: "Phase 4",
+  },
+  {
+    compositorName: "audit-home-top.png",
+    scenarioId: "wealth_builder",
+    phaseLabel: "Phase 4",
+  },
+  {
+    compositorName: "ledger-top.png",
     scenarioId: "wealth_builder",
     phaseLabel: "Phase 4",
   },
@@ -227,9 +247,35 @@ async function loadDemoData(page) {
   await waitForSettledUi(page);
 }
 
+async function captureWebsiteFrames(page, deviceDir) {
+  const [dashboardFrame, auditFrame, ledgerFrame] = WEBSITE_FRAMES;
+
+  await closeSettings(page);
+  await selectDemoPhase(page, dashboardFrame);
+  await clickMainTab(page, "Home");
+  await page.locator('[data-dashboard-forecast-indicator="true"]').waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  await page.getByText(/Capital Position|Money Snapshot/i).first().waitFor({ state: "visible", timeout: 15000 });
+  await capture(page, deviceDir, dashboardFrame.compositorName);
+
+  await selectDemoPhase(page, auditFrame);
+  await clickMainTab(page, "Audit");
+  await page.getByText(/Briefing Archive|Run New Audit/i).first().waitFor({ state: "visible", timeout: 15000 });
+  await capture(page, deviceDir, auditFrame.compositorName);
+
+  await selectDemoPhase(page, ledgerFrame);
+  await clickMainTab(page, "Portfolio");
+  await clickSubTab(page, "Ledger");
+  await page.getByPlaceholder("Search merchant, category, account").waitFor({ state: "visible", timeout: 15000 });
+  await capture(page, deviceDir, ledgerFrame.compositorName);
+}
+
 async function captureDevice(browser, device) {
   const deviceDir = device.outputDir;
-  cleanFrames(deviceDir, FRAMES.map((frame) => getFrameName(frame, device)));
+  cleanFrames(deviceDir, [
+    ...FRAMES.map((frame) => getFrameName(frame, device)),
+    ...(device.useCompositorNames ? WEBSITE_FRAMES.map((frame) => frame.compositorName) : []),
+    ...LEGACY_FRAME_NAMES,
+  ]);
   const context = await browser.newContext({
     viewport: { width: device.width, height: device.height },
     deviceScaleFactor: device.deviceScaleFactor,
@@ -261,11 +307,9 @@ async function captureDevice(browser, device) {
 
     await selectDemoPhase(page, FRAMES[2]);
     await clickMainTab(page, "Portfolio");
-    await clickSubTab(page, "Ledger");
-    const ledgerSearch = page.getByPlaceholder("Search merchant, category, account");
-    await ledgerSearch.waitFor({ state: "visible", timeout: 15000 });
-    await ledgerSearch.fill("Sweetgreen");
-    await page.waitForTimeout(500);
+    await clickSubTab(page, "Rewards");
+    await page.getByRole("heading", { name: "Bonuses & Offers", exact: true }).waitFor({ state: "visible", timeout: 15000 });
+    await page.getByText(/112,000|Active bonuses|Track Points/i).first().waitFor({ state: "visible", timeout: 15000 });
     await capture(page, deviceDir, getFrameName(FRAMES[2], device));
 
     await selectDemoPhase(page, FRAMES[3]);
@@ -276,8 +320,19 @@ async function captureDevice(browser, device) {
 
     await selectDemoPhase(page, FRAMES[4]);
     await clickMainTab(page, "Audit");
-    await page.getByText(/Weekly Audit|Run New Audit|Prepare Next Audit|Audit Summary/i).first().waitFor({ state: "visible", timeout: 15000 });
+    const openedLatestAudit = await safeClick(
+      page.getByText(/^\d{2}-\d{2}-\d{4}$/).first(),
+      "latest weekly briefing",
+    );
+    if (!openedLatestAudit) throw new Error("Could not open the latest weekly briefing.");
+    await page.getByRole("heading", { name: "Audit Summary", exact: true }).waitFor({ state: "visible", timeout: 15000 });
     await capture(page, deviceDir, getFrameName(FRAMES[4], device));
+    const returnedFromBriefing = await safeClick(
+      page.getByRole("button", { name: "Back", exact: true }),
+      "return from weekly briefing",
+    );
+    if (!returnedFromBriefing) throw new Error("Could not return from the weekly briefing.");
+    await page.getByRole("tab", { name: "Audit", exact: true }).waitFor({ state: "visible", timeout: 15000 });
 
     await selectDemoPhase(page, FRAMES[5]);
     await clickMainTab(page, "Portfolio");
@@ -306,6 +361,10 @@ async function captureDevice(browser, device) {
     await selectDemoPhase(page, FRAMES[9]);
     await openSettingsSection(page, /Backup & Sync/i, "Backup & Data");
     await capture(page, deviceDir, getFrameName(FRAMES[9], device));
+
+    if (device.useCompositorNames) {
+      await captureWebsiteFrames(page, deviceDir);
+    }
 
     if (consoleErrors.length) {
       console.warn(`Console errors for ${device.name}:`);

@@ -918,17 +918,15 @@ body.nav-open {
 
 /* -------------------------------------------------------------- privacy */
 .privacy {
-    border-radius: 26px;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    overflow: hidden;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
 }
 
 .privacy-inner {
     display: grid;
     grid-template-columns: 0.9fr 1.1fr;
-    gap: clamp(36px, 5vw, 72px);
-    padding: clamp(36px, 5vw, 64px);
+    gap: clamp(48px, 7vw, 96px);
+    padding: clamp(44px, 6vw, 72px) 0;
 }
 
 .privacy-copy h2 {

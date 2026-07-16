@@ -1,4 +1,4 @@
-/* Render per-page OG share cards from the 2026-07-08 banner template.
+/* Render per-page OG share cards from the current banner template.
    Writes 1200x630 PNGs to site/img; pass an output directory to also keep 2400x1260 source renders. */
 const path = require("node:path");
 const fs = require("node:fs");
@@ -6,7 +6,7 @@ const sharp = require("sharp");
 
 const ROOT = "/Users/michaeljacobsen/Desktop/CatalystCash";
 const ASSETS = path.join(ROOT, "docs/marketing/assets");
-const TEMPLATE = path.join(ASSETS, "catalyst-social-banner-2026-07-08.html");
+const TEMPLATE = path.join(ROOT, "scripts/templates/catalyst-social-banner-2026-07-16.html");
 const SITE_IMG_OUT = path.join(ROOT, "site/img");
 const RAW_OUT = process.argv[2] || "";
 const selectedSlugs = new Set(
