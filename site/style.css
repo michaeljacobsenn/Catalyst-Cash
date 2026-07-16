@@ -534,23 +534,9 @@ body.nav-open {
     color: var(--muted);
 }
 
-.hero-chip-score {
-    top: 20%;
-    left: -48px;
-    max-width: 240px;
-    border-right-color: var(--green);
-}
-
-.hero-chip-score::after {
-    left: 100%;
-}
-
-.hero-chip-score::before {
-    left: calc(100% + var(--connector) - 3px);
-}
 
 .hero-chip-room {
-    right: -48px;
+    right: -88px;
     bottom: 27%;
     border-left-color: var(--green);
 }
@@ -1669,10 +1655,6 @@ body.nav-open {
 
     .hero-stage {
         padding: 24px 0 12px;
-    }
-
-    .hero-chip-score {
-        left: calc(50% - 330px);
     }
 
     .hero-chip-room {
