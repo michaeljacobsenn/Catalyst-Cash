@@ -956,6 +956,13 @@ body.nav-open {
     border-bottom: 1px solid var(--line);
 }
 
+.why-price-flat {
+    overflow: visible;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
 .privacy-inner {
     display: grid;
     grid-template-columns: 0.9fr 1.1fr;
