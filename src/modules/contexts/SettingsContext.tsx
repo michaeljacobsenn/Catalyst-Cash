@@ -23,6 +23,7 @@ import {
   import { normalizeAcknowledgedDuplicateKeys } from "../plaidDuplicateResolution.js";
   import { DEFAULT_MODEL_ID,DEFAULT_PROVIDER_ID,getProvider } from "../providers.js";
   import { getSecretStorageStatus,migrateToSecureItem } from "../secureStore.js";
+  import { hydrateStorageWithRetry } from "./storageHydration.js";
   import { getCurrentTier,getPreferredModelForTier,normalizeModelForTier } from "../subscription.js";
   import { db } from "../utils.js";
 
@@ -379,15 +380,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   const rehydrateSettings = useCallback(async (): Promise<void> => {
     try {
-      setApiKey("");
-      setAiProvider(DEFAULT_PROVIDER_ID);
-      setAiModel(DEFAULT_MODEL_ID);
-      setPersona(null);
-      setPersonalRules("");
-      setAutoBackupInterval("off");
-      setNotifPermission("prompt");
-      setAiConsent(false);
-      setShowAiConsent(false);
       // financialConfig is intentionally NOT reset to defaults here: doing so
       // published a default-config identity on every foreground rehydrate,
       // re-rendering all consumers twice. Defaults are applied below only
@@ -415,6 +407,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         savedPersona,
         backupInterval,
         savedTheme,
+        lastResetYear,
       ] = (await Promise.all([
         db.get("api-key"),
         db.get("ai-provider"),
@@ -425,6 +418,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         db.get("ai-persona"),
         db.get("auto-backup-interval"),
         db.get("theme-mode"),
+        db.get("ytd-reset-year"),
       ])) as [
         string | null,
         string | null,
@@ -435,6 +429,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         PersonaMode,
         BackupInterval | null,
         ThemeMode | null,
+        number | null,
       ];
 
       const notifStatus = await withSettingsBootFallback(
@@ -443,13 +438,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         "denied" as const
       );
       const notifGranted = notifStatus === "granted";
-
-      setNotifPermission(notifGranted ? "granted" : notifStatus === "prompt" ? "prompt" : "denied");
-
-      // Show pre-prompt if OS hasn't been asked yet and the user is new (no saved config)
-      if (notifStatus === "prompt" && !finConf) {
-        setShowNotifPrePrompt(true);
-      }
 
       const effectiveTier = await withSettingsBootFallback(
         "subscription-tier",
@@ -462,8 +450,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         modId || getPreferredModelForTier(effectiveTier.id) || DEFAULT_MODEL_ID,
         validProvider.id
       );
-      setAiProvider(validProvider.id);
-      setAiModel(validModelId);
       if (modId !== validModelId) {
         await db.set("ai-model", validModelId);
       }
@@ -477,22 +463,26 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
           )) as string | null)
         : null;
 
-      if (provKey) {
-        setApiKey(provKey);
-      } else if (legacyKey && !secretStorageStatus.canPersistSecrets) {
+      if (!provKey && legacyKey && !secretStorageStatus.canPersistSecrets) {
         await db.del("api-key");
       }
 
-      if (personalRulesValue) setPersonalRules(personalRulesValue);
-      if (consent) setAiConsent(true);
       const sanitizedPersona = sanitizeStoredPersona(savedPersona);
-      setPersona(sanitizedPersona);
       if (savedPersona !== sanitizedPersona) {
         await db.set("ai-persona", sanitizedPersona);
       }
-      setAutoBackupInterval(backupInterval || "off");
 
       const resolvedTheme = resolveStoredThemeMode(savedTheme, pendingThemeOverrideRef.current);
+      setApiKey(provKey || "");
+      setAiProvider(validProvider.id);
+      setAiModel(validModelId);
+      setPersonalRules(personalRulesValue || "");
+      setAiConsent(Boolean(consent));
+      setShowAiConsent(false);
+      setPersona(sanitizedPersona);
+      setAutoBackupInterval(backupInterval || "off");
+      setNotifPermission(notifGranted ? "granted" : notifStatus === "prompt" ? "prompt" : "denied");
+      setShowNotifPrePrompt(notifStatus === "prompt" && !finConf);
       setThemeModeRaw(resolvedTheme);
 
       if (finConf) {
@@ -503,7 +493,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         }
         const merged: CatalystCashConfig = { ...DEFAULT_FINANCIAL_CONFIG, ...finConf };
         const currentYear = new Date().getFullYear();
-        const lastResetYear = (await db.get("ytd-reset-year")) as number | null;
 
         if (lastResetYear && lastResetYear < currentYear) {
           merged.rothContributedYTD = 0;
@@ -528,15 +517,17 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       }
     } catch (error: unknown) {
       void log.error("settings", "Settings context initialization failed", error);
+      throw error;
     }
   }, []);
 
   useEffect(() => {
     const initSettings = async (): Promise<void> => {
       try {
-        await rehydrateSettings();
-      } finally {
+        await hydrateStorageWithRetry(rehydrateSettings);
         setIsSettingsReady(true);
+      } catch (error) {
+        void log.error("settings", "Settings remained unavailable after hydration retries", error);
       }
     };
 

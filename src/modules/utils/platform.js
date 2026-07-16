@@ -5,13 +5,38 @@ import { shouldBlockDemoDbSet } from "../demoReset.js";
 import { log } from "../logger.js";
 
 const NativeFaceId = registerPlugin("FaceId");
-const PREFS_TIMEOUT_MS = 2000;
+const PREFS_READ_TIMEOUT_MS = 5000;
+let nativePreferencesDbPromise = null;
 
-function withPrefsTimeout(promise) {
+function withPrefsTimeout(promise, operation) {
+  let timer = null;
   return Promise.race([
     promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("Preferences bridge timed out")), PREFS_TIMEOUT_MS)),
-  ]);
+    new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`Preferences ${operation} timed out`)),
+        PREFS_READ_TIMEOUT_MS
+      );
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function getNativePreferencesDb() {
+  nativePreferencesDbPromise ||= import("../nativePreferencesStorage.js")
+    .then(module => module.nativePreferencesDb);
+  return nativePreferencesDbPromise;
+}
+
+function parseStoredValue(value) {
+  if (value === null || value === undefined || value === "") return null;
+  return JSON.parse(value);
+}
+
+function getLocalValue(key) {
+  const value = localStorage.getItem(key);
+  return value ? parseStoredValue(value) : null;
 }
 
 export const FaceId = {
@@ -34,13 +59,15 @@ export const PdfViewer = registerPlugin("PdfViewer");
 
 export const db = {
   async get(key) {
+    if (Capacitor.isNativePlatform()) {
+      return (await getNativePreferencesDb()).get(key);
+    }
     try {
-      const { value } = await withPrefsTimeout(Preferences.get({ key }));
-      return value ? JSON.parse(value) : null;
+      const { value } = await withPrefsTimeout(Preferences.get({ key }), "read");
+      return parseStoredValue(value);
     } catch {
       try {
-        const localValue = localStorage.getItem(key);
-        return localValue ? JSON.parse(localValue) : null;
+        return getLocalValue(key);
       } catch {
         return null;
       }
@@ -51,8 +78,11 @@ export const db = {
       void log.warn("storage", "Blocked demo data from persistent storage", { key });
       return false;
     }
+    if (Capacitor.isNativePlatform()) {
+      return (await getNativePreferencesDb()).set(key, value);
+    }
     try {
-      await withPrefsTimeout(Preferences.set({ key, value: JSON.stringify(value) }));
+      await withPrefsTimeout(Preferences.set({ key, value: JSON.stringify(value) }), "write");
       return true;
     } catch {
       try {
@@ -64,8 +94,11 @@ export const db = {
     }
   },
   async del(key) {
+    if (Capacitor.isNativePlatform()) {
+      return (await getNativePreferencesDb()).del(key);
+    }
     try {
-      await withPrefsTimeout(Preferences.remove({ key }));
+      await withPrefsTimeout(Preferences.remove({ key }), "delete");
     } catch {
       try {
         localStorage.removeItem(key);
@@ -75,8 +108,11 @@ export const db = {
     }
   },
   async keys() {
+    if (Capacitor.isNativePlatform()) {
+      return (await getNativePreferencesDb()).keys();
+    }
     try {
-      const { keys } = await withPrefsTimeout(Preferences.keys());
+      const { keys } = await withPrefsTimeout(Preferences.keys(), "list keys");
       return keys;
     } catch {
       try {
@@ -87,8 +123,11 @@ export const db = {
     }
   },
   async clear() {
+    if (Capacitor.isNativePlatform()) {
+      return (await getNativePreferencesDb()).clear();
+    }
     try {
-      await withPrefsTimeout(Preferences.clear());
+      await withPrefsTimeout(Preferences.clear(), "clear");
     } catch {
       try {
         localStorage.clear();

@@ -24,6 +24,7 @@ import {
   saveConnections,
 } from "./plaid/connectionState.js";
 import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
+import { log } from "./logger.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
 import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
@@ -492,6 +493,80 @@ export async function getCloudBackupBlockReason() {
   return "Cloud backup skipped because seeded QA data was detected while linked bank connections still exist.";
 }
 
+const BACKUP_PLANNING_NUMBER_FIELDS = [
+  "paycheckStandard",
+  "paycheckFirstOfMonth",
+  "weeklySpendAllowance",
+  "emergencyFloor",
+  "checkingBuffer",
+  "greenStatusTarget",
+  "emergencyReserveTarget",
+];
+const BACKUP_PLANNING_ARRAY_FIELDS = [
+  "budgetCategories",
+  "savingsGoals",
+  "incomeSources",
+  "nonCardDebts",
+  "otherAssets",
+  "insuranceDeductibles",
+  "bigTicketItems",
+];
+
+function countActiveBackupRenewals(backup) {
+  const renewals = backup?.data?.renewals;
+  if (!Array.isArray(renewals)) return 0;
+  return renewals.filter((renewal) => !(
+    renewal?.active === false ||
+    renewal?.isCancelled === true ||
+    renewal?.status === "cancelled"
+  )).length;
+}
+
+function countConfiguredPlanningSignals(backup) {
+  const config = backup?.data?.["financial-config"];
+  if (!config || typeof config !== "object" || Array.isArray(config)) return 0;
+  const numericSignals = BACKUP_PLANNING_NUMBER_FIELDS
+    .filter((field) => Number.isFinite(Number(config[field])) && Number(config[field]) !== 0)
+    .length;
+  const collectionSignals = BACKUP_PLANNING_ARRAY_FIELDS
+    .filter((field) => Array.isArray(config[field]) && config[field].length > 0)
+    .length;
+  return numericSignals + collectionSignals;
+}
+
+function countBackupRows(backup, key) {
+  const value = backup?.data?.[key];
+  return Array.isArray(value) ? value.length : 0;
+}
+
+export function detectDestructiveBackupRegression(previousBackup, nextBackup) {
+  if (!previousBackup?.data || !nextBackup?.data) {
+    return { suspicious: false, collapsedSections: [] };
+  }
+
+  const collapsedSections = [];
+  const previousActiveRenewals = countActiveBackupRenewals(previousBackup);
+  const nextActiveRenewals = countActiveBackupRenewals(nextBackup);
+  if (previousActiveRenewals >= 2 && nextActiveRenewals === 0) collapsedSections.push("active expenses");
+
+  const previousPlanningSignals = countConfiguredPlanningSignals(previousBackup);
+  const nextPlanningSignals = countConfiguredPlanningSignals(nextBackup);
+  if (previousPlanningSignals >= 2 && nextPlanningSignals === 0) collapsedSections.push("financial settings");
+
+  const previousAuditCount = countBackupRows(previousBackup, "audit-history");
+  const nextAuditCount = countBackupRows(nextBackup, "audit-history");
+  if (previousAuditCount >= 2 && nextAuditCount === 0) collapsedSections.push("audit history");
+
+  const previousBudgetCount = countBackupRows(previousBackup, "budget-lines-v2");
+  const nextBudgetCount = countBackupRows(nextBackup, "budget-lines-v2");
+  if (previousBudgetCount >= 2 && nextBudgetCount === 0) collapsedSections.push("budget lines");
+
+  return {
+    suspicious: collapsedSections.length >= 2,
+    collapsedSections,
+  };
+}
+
 let activeCloudBackupPromise = null;
 
 /**
@@ -545,6 +620,15 @@ export async function performCloudBackup({
     }
 
     const backup = await buildBackupPayload({ personalRules });
+    const previousSnapshot = await getBackupSnapshotPayload(0).catch(() => null);
+    const regression = detectDestructiveBackupRegression(previousSnapshot, backup);
+    if (regression.suspicious) {
+      const reason = `Automatic backup stopped because ${regression.collapsedSections.join(" and ")} disappeared together.`;
+      void log.error("backup", "Blocked destructive automatic backup regression", {
+        collapsedSections: regression.collapsedSections,
+      });
+      return { success: false, skipped: true, reason };
+    }
 
     // Save a local snapshot before uploading for rollback capability
     await saveBackupSnapshot(backup).catch(() => {});
