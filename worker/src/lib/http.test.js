@@ -15,6 +15,15 @@ describe("worker corsHeaders", () => {
     );
   });
 
+  it("allows both current and legacy Capacitor app origins", () => {
+    const env = {
+      ALLOWED_ORIGIN: "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev",
+    };
+
+    expect(corsHeaders("catalystcash://localhost", env)["Access-Control-Allow-Origin"]).toBe("catalystcash://localhost");
+    expect(corsHeaders("capacitor://localhost", env)["Access-Control-Allow-Origin"]).toBe("capacitor://localhost");
+  });
+
   it("falls back to the primary origin for untrusted origins", () => {
     const env = {
       ALLOWED_ORIGIN: "https://catalystcash.app,https://www.catalystcash.app,https://catalystcash.pages.dev",
