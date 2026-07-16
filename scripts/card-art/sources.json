@@ -543,6 +543,14 @@
       "sourceImage": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/delta-reserve-business.png",
       "sourcedAt": "2026-07-09"
     },
+    "Discover NHL Credit Card": {
+      "slug": "discover-nhl-credit-card",
+      "raw": "assets/card-art-raw/discover-nhl-credit-card.png",
+      "bundled": false,
+      "source": "https://www.discover.com/credit-cards/cash-back/nhl-card/",
+      "sourceImage": "https://www.discover.com/content/dam/discover/en_us/credit-cards/card-acquisitions/grey-redesign/global/images/cardart/cardart-NHL-Shield-620-374.png",
+      "sourcedAt": "2026-07-16"
+    },
     "Discover it Cash Back": {
       "slug": "discover-it-cash-back",
       "raw": "assets/card-art-raw/discover-it-cash-back.png",

@@ -1,6 +1,6 @@
 {
-  "version": "2026-07-15.1",
-  "generatedAt": "2026-07-15T12:06:46.000Z",
+  "version": "2026-07-16.1",
+  "generatedAt": "2026-07-16T15:02:53.000Z",
   "reviewedAt": "2026-07-15T12:06:46.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
@@ -7240,6 +7240,9 @@
     "Discover it Cash Back": {
       "currency": "CASH",
       "catch-all": 1,
+      "aliases": [
+        "Discover it"
+      ],
       "rotating": 5,
       "caps": {
         "rotating": 1500
@@ -10785,6 +10788,17 @@
       "accent": "#A6ACC5",
       "source": "https://www.discover.com/company/newsroom/media-downloads/",
       "sourcedAt": "2026-07-09"
+    },
+    "Discover NHL Credit Card": {
+      "slug": "discover-nhl-credit-card",
+      "path": "/img/card-art/discover-nhl-credit-card.ad31cabea322.webp",
+      "retinaPath": "/img/card-art/discover-nhl-credit-card.12baeff5040e@2x.webp",
+      "bundled": false,
+      "aspect": 1.444,
+      "orientation": "landscape",
+      "accent": "#999A9A",
+      "source": "https://www.discover.com/credit-cards/cash-back/nhl-card/",
+      "sourcedAt": "2026-07-16"
     },
     "Disney Inspire Visa": {
       "slug": "disney-inspire-visa",
