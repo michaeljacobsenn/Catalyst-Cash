@@ -5,11 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const { dbStore, getDisconnectedPlaidItemIds, pruneStoredCardIncentiveReferencesForActiveCards } = vi.hoisted(() => ({
-  dbStore: new Map<string, unknown>(),
-  getDisconnectedPlaidItemIds: vi.fn(),
-  pruneStoredCardIncentiveReferencesForActiveCards: vi.fn(async () => ({ changed: false })),
-}));
+const { dbStore, dbGet, dbSet, dbDel, getDisconnectedPlaidItemIds, pruneStoredCardIncentiveReferencesForActiveCards } = vi.hoisted(() => {
+  const dbStore = new Map<string, unknown>();
+  return {
+    dbStore,
+    dbGet: vi.fn(async (key: string) => (dbStore.has(key) ? dbStore.get(key) : null)),
+    dbSet: vi.fn(async (key: string, value: unknown) => {
+      dbStore.set(key, value);
+    }),
+    dbDel: vi.fn(async (key: string) => {
+      dbStore.delete(key);
+    }),
+    getDisconnectedPlaidItemIds: vi.fn(),
+    pruneStoredCardIncentiveReferencesForActiveCards: vi.fn(async () => ({ changed: false })),
+  };
+});
 
 vi.mock("@capacitor/app", () => ({
   App: {
@@ -25,15 +35,15 @@ vi.mock("@capacitor/core", () => ({
 
 vi.mock("../utils.js", () => ({
   db: {
-    get: vi.fn(async (key: string) => (dbStore.has(key) ? dbStore.get(key) : null)),
-    set: vi.fn(async (key: string, value: unknown) => {
-      dbStore.set(key, value);
-    }),
-    del: vi.fn(async (key: string) => {
-      dbStore.delete(key);
-    }),
+    get: dbGet,
+    set: dbSet,
+    del: dbDel,
   },
   advanceExpiredDate: vi.fn((date: string) => date),
+}));
+
+vi.mock("./storageHydration.js", () => ({
+  hydrateStorageWithRetry: (task: () => Promise<unknown>) => task(),
 }));
 
 vi.mock("../cards.js", () => ({
@@ -206,6 +216,10 @@ function RemoveCardsProbe() {
 describe("PortfolioProvider launch hydration", () => {
   beforeEach(() => {
     dbStore.clear();
+    dbGet.mockReset();
+    dbGet.mockImplementation(async (key: string) => (dbStore.has(key) ? dbStore.get(key) : null));
+    dbSet.mockClear();
+    dbDel.mockClear();
     getDisconnectedPlaidItemIds.mockReset();
     pruneStoredCardIncentiveReferencesForActiveCards.mockClear();
   });
@@ -244,6 +258,41 @@ describe("PortfolioProvider launch hydration", () => {
       const stored = dbStore.get("renewals") as Array<{ id?: string }>;
       expect(stored[0]?.id).toMatch(/^renewal-test-/);
     });
+  });
+
+  it("never publishes or persists empty portfolio state when native hydration fails", async () => {
+    const storedRenewals = [{ id: "live-renewal", name: "Live renewal", amount: 12 }];
+    const storedCards = [{ id: "live-card", name: "Live card" }];
+    const storedBankAccounts = [{ id: "live-bank", name: "Live bank" }];
+    dbStore.set("renewals", storedRenewals);
+    dbStore.set("card-portfolio", storedCards);
+    dbStore.set("bank-accounts", storedBankAccounts);
+    dbGet.mockImplementation(async (key: string) => {
+      if (key === "renewals") throw new Error("native storage unavailable");
+      return dbStore.has(key) ? dbStore.get(key) : null;
+    });
+
+    const snapshots: Array<{ ready: boolean; cards: number; banks: number; renewals: number }> = [];
+    renderInDom(
+      <PortfolioProvider>
+        <Probe onSnapshot={snapshot => snapshots.push(snapshot)} />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => {
+      expect(dbGet).toHaveBeenCalledWith("renewals");
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(snapshots.at(-1)).toEqual({ ready: false, cards: 0, banks: 0, renewals: 0 });
+    expect(dbStore.get("renewals")).toBe(storedRenewals);
+    expect(dbStore.get("card-portfolio")).toBe(storedCards);
+    expect(dbStore.get("bank-accounts")).toBe(storedBankAccounts);
+    expect(dbSet).not.toHaveBeenCalledWith("renewals", []);
+    expect(dbSet).not.toHaveBeenCalledWith("card-portfolio", []);
+    expect(dbSet).not.toHaveBeenCalledWith("bank-accounts", []);
   });
 
   it("runs card-incentive cleanup immediately when a card is deleted", async () => {

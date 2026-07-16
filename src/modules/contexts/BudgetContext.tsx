@@ -5,7 +5,9 @@ import { useSettings } from "./SettingsContext.js";
 import { usePortfolio } from "./PortfolioContext.js";
 import { computeBudgetStatus, computeCycleIncome, suggestLinesFromAudit, suggestLinesFromRenewals } from "../budgetEngine.js";
 import { normalizeBudgetLines } from "../budgetBuckets.js";
+import { log } from "../logger.js";
 import { db } from "../utils.js";
+import { hydrateStorageWithRetry } from "./storageHydration.js";
 
 type BudgetBucket = "bills" | "needs" | "wants" | "savings";
 
@@ -157,15 +159,18 @@ export function BudgetProvider({ children, currentAuditCategories, isDemoBudget 
     let cancelled = false;
     (async () => {
       try {
-        const saved = (await db.get(DB_KEY)) as BudgetLine[] | null;
-        const normalized = normalizeBudgetLines(saved);
-        if (cancelled) return;
-        setPersistedLines(normalized.lines as BudgetLine[]);
-        if (normalized.changed) {
-          await db.set(DB_KEY, normalized.lines);
-        }
-      } finally {
+        await hydrateStorageWithRetry(async () => {
+          const saved = (await db.get(DB_KEY)) as BudgetLine[] | null;
+          const normalized = normalizeBudgetLines(saved);
+          if (cancelled) return;
+          setPersistedLines(normalized.lines as BudgetLine[]);
+          if (normalized.changed) {
+            await db.set(DB_KEY, normalized.lines);
+          }
+        });
         if (!cancelled) setIsBudgetReady(true);
+      } catch (error) {
+        void log.error("budget", "Budget state remained unavailable after hydration retries", error);
       }
     })();
     return () => {

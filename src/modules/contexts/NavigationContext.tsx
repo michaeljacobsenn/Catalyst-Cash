@@ -1,7 +1,9 @@
   import type { Dispatch,ReactNode,SetStateAction } from "react";
   import React,{ createContext,useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
   import type { AuditRecord } from "../../types/index.js";
+  import { log } from "../logger.js";
   import { db } from "../utils.js";
+  import { hydrateStorageWithRetry } from "./storageHydration.js";
 
 export type AppTab =
   | "dashboard"
@@ -116,7 +118,9 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
   // Onboarding initialization
   useEffect(() => {
-    void rehydrateNavigation();
+    void hydrateStorageWithRetry(rehydrateNavigation).catch((error) => {
+      void log.error("navigation", "Navigation state remained unavailable after hydration retries", error);
+    });
   }, [rehydrateNavigation]);
 
   useEffect(() => {

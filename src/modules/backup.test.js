@@ -43,6 +43,10 @@ vi.mock("./crypto.js", () => ({
   isEncrypted,
 }));
 
+vi.mock("./logger.js", () => ({
+  log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
+
 vi.mock("./plaid/matching.js", () => ({
   ensureConnectionAccountsPresent: vi.fn((connection, cards = [], bankAccounts = [], _cardCatalog = null, plaidInvestments = []) => {
     const nextCards = [...cards];
@@ -146,6 +150,7 @@ vi.mock("./plaid/connectionState.js", async () => {
 
 import {
   buildBackupPayload,
+  detectDestructiveBackupRegression,
   exportBackup,
   getBackupSnapshotPayload,
   getCloudBackupBlockReason,
@@ -832,6 +837,85 @@ describe("backup utilities", () => {
       dbStore.set("plaid-connections", [{ id: "conn_1", institutionName: "Chase", accounts: [] }]);
 
       await expect(getCloudBackupBlockReason()).resolves.toMatch(/seeded QA data/i);
+    });
+
+    it("detects a simultaneous collapse of active expenses and financial settings", () => {
+      const previousBackup = {
+        data: {
+          renewals: [
+            { id: "one", amount: 10 },
+            { id: "two", amount: 20 },
+          ],
+          "financial-config": {
+            paycheckStandard: 2_000,
+            emergencyFloor: 1_000,
+            savingsGoals: [{ id: "goal" }],
+          },
+        },
+      };
+      const nextBackup = {
+        data: {
+          renewals: [{ id: "cancelled", amount: 5, status: "cancelled" }],
+          "financial-config": {
+            paycheckStandard: 0,
+            emergencyFloor: 0,
+            savingsGoals: [],
+          },
+        },
+      };
+
+      expect(detectDestructiveBackupRegression(previousBackup, nextBackup)).toEqual({
+        suspicious: true,
+        collapsedSections: ["active expenses", "financial settings"],
+      });
+    });
+
+    it("allows a single intentionally cleared section", () => {
+      const previousBackup = {
+        data: {
+          renewals: [{ id: "one" }, { id: "two" }],
+          "financial-config": { paycheckStandard: 2_000, emergencyFloor: 1_000 },
+        },
+      };
+      const nextBackup = {
+        data: {
+          renewals: [],
+          "financial-config": { paycheckStandard: 2_000, emergencyFloor: 1_000 },
+        },
+      };
+
+      expect(detectDestructiveBackupRegression(previousBackup, nextBackup)).toEqual({
+        suspicious: false,
+        collapsedSections: ["active expenses"],
+      });
+    });
+
+    it("preserves the prior snapshot when automatic backup sees a destructive collapse", async () => {
+      const previousPayload = {
+        app: "Catalyst Cash",
+        version: "2.1.4",
+        exportedAt: "2026-07-15T12:00:00.000Z",
+        data: {
+          renewals: [{ id: "one" }, { id: "two" }],
+          "financial-config": { paycheckStandard: 2_000, emergencyFloor: 1_000 },
+        },
+      };
+      const previousHistory = [{
+        savedAt: "2026-07-15T12:00:00.000Z",
+        version: "2.1.4",
+        keyCount: 2,
+        payload: previousPayload,
+      }];
+      dbStore.set("backup-snapshot-history", previousHistory);
+      dbStore.set("renewals", [{ id: "cancelled", status: "cancelled" }]);
+      dbStore.set("financial-config", { paycheckStandard: 0, emergencyFloor: 0 });
+      const upload = vi.fn(async () => true);
+
+      await expect(performCloudBackup({ upload, passphrase: "passphrase", force: true }))
+        .resolves.toMatchObject({ success: false, skipped: true, reason: expect.stringMatching(/disappeared together/i) });
+
+      expect(upload).not.toHaveBeenCalled();
+      expect(dbStore.get("backup-snapshot-history")).toBe(previousHistory);
     });
 
     it("uploads and snapshots structured nextAction in cloud backup payloads", async () => {

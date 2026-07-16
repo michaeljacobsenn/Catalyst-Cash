@@ -47,6 +47,7 @@ import { usePortfolio } from "./PortfolioContext.js";
 import { useBudget } from "./BudgetContext.js";
 import { useSettings } from "./SettingsContext.js";
 import { keepIdentityIfEqual } from "./stateIdentity.js";
+import { hydrateStorageWithRetry } from "./storageHydration.js";
 import { usePendingAuditConsent } from "./usePendingAuditConsent.js";
 import {
   buildContributionAutoUpdates,
@@ -287,15 +288,17 @@ export function AuditProvider({ children }: AuditProviderProps) {
       }
     } catch (initError: unknown) {
       log.error("audit", "Audit context init error", { error: initError });
+      throw initError;
     }
   }, []);
 
   useEffect(() => {
     const initAudit = async (): Promise<void> => {
       try {
-        await rehydrateAudit();
-      } finally {
+        await hydrateStorageWithRetry(rehydrateAudit);
         setIsAuditReady(true);
+      } catch (error) {
+        log.error("audit", "Audit state remained unavailable after hydration retries", { error });
       }
     };
     void initAudit();

@@ -38,7 +38,8 @@ import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { rolloverRenewalForToday } from "../renewalSchedule";
   import { buildVaultCardAnnualFees } from "../tabs/renewals/cardAnnualFees.js";
   import { advanceExpiredDate,db } from "../utils.js";
-  import { keepIdentityIfEqual } from "./stateIdentity.js";
+import { keepIdentityIfEqual } from "./stateIdentity.js";
+import { hydrateStorageWithRetry } from "./storageHydration.js";
   import { useSettings } from "./SettingsContext.js";
 
 interface PortfolioProviderProps {
@@ -297,6 +298,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
     const task = (async (): Promise<void> => {
       isRehydratingPortfolioRef.current = true;
+      let publishedStoredState = false;
       try {
       let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
       const getPlaidHelpers = async () => {
@@ -410,6 +412,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       if (catalogResult.catalog) setCardCatalog(catalogResult.catalog);
       if (catalogResult.updatedAt) setCardCatalogUpdatedAt(catalogResult.updatedAt);
       setIsPortfolioReady(true);
+      publishedStoredState = true;
 
       let activePlaidInvestments = Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : [];
       let activeNonCardDebts = Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [];
@@ -606,11 +609,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       if (catalogResult.updatedAt) setCardCatalogUpdatedAt(catalogResult.updatedAt);
       } catch (error: unknown) {
         void log.error("portfolio", "Portfolio context initialization failed", error);
-        if (!isPortfolioReady) {
-          setRenewals([]);
-          setCards([]);
-          setBankAccounts([]);
-        }
+        if (!publishedStoredState) throw error;
       } finally {
         isRehydratingPortfolioRef.current = false;
         rehydratePromiseRef.current = null;
@@ -624,9 +623,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   useEffect(() => {
     const initPortfolio = async (): Promise<void> => {
       try {
-        await rehydratePortfolio();
-      } finally {
-        setIsPortfolioReady(true);
+        await hydrateStorageWithRetry(rehydratePortfolio);
+      } catch (error) {
+        void log.error("portfolio", "Portfolio remained unavailable after hydration retries", error);
       }
     };
 
