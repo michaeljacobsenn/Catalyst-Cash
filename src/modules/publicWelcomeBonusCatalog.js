@@ -10,8 +10,8 @@
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-14.4";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-14T18:36:03.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-15.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-15T12:06:46.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -547,7 +547,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "HILTON_HONORS",
     spendRequired: 2000,
     spendWindowDays: 180,
-    verifiedAt: "2026-06-01",
+    verifiedAt: "2026-07-15",
     limitedTime: true,
     endsAt: "2026-07-29",
     source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
@@ -563,7 +563,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "HILTON_HONORS",
     spendRequired: 3000,
     spendWindowDays: 180,
-    verifiedAt: "2026-06-01",
+    verifiedAt: "2026-07-15",
     limitedTime: true,
     endsAt: "2026-07-29",
     source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
@@ -579,7 +579,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "HILTON_HONORS",
     spendRequired: 6000,
     spendWindowDays: 180,
-    verifiedAt: "2026-06-01",
+    verifiedAt: "2026-07-15",
     limitedTime: true,
     endsAt: "2026-07-29",
     source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
@@ -867,38 +867,6 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     source: "https://www.bankofamerica.com/credit-cards/products/premium-rewards-elite-credit-card/",
     cardMatchers: [{ issuer: "Bank of America", names: ["Premium Rewards Elite"] }],
     notes: "Public Bank of America page showed 75,000 online bonus points after $5,000 in 90 days. Verify current terms.",
-  },
-  {
-    id: "bonus:bofa-royal-one-45000-2000-90",
-    issuer: "Bank of America",
-    cardName: "Royal ONE Visa Signature Credit Card",
-    title: "Royal ONE limited-time online offer",
-    rewardAmount: 45000,
-    rewardCurrency: "ROYAL_ONE_POINTS",
-    spendRequired: 2000,
-    spendWindowDays: 90,
-    limitedTime: true,
-    endsAt: "2026-07-14",
-    verifiedAt: "2026-07-13",
-    source: "https://www.bankofamerica.com/credit-cards/products/royal-one-credit-card/",
-    cardMatchers: [{ issuer: "Bank of America", names: ["Royal ONE Visa Signature Credit Card", "Royal ONE Visa Signature", "Royal ONE"] }],
-    notes: "Public Bank of America page showed 45,000 points after $2,000 in purchases in the first 90 days. Royal Caribbean's official offer page showed the limited-time promotion ending July 14, 2026.",
-  },
-  {
-    id: "bonus:bofa-royal-one-plus-70000-3000-90",
-    issuer: "Bank of America",
-    cardName: "Royal ONE Plus Visa Signature Credit Card",
-    title: "Royal ONE Plus limited-time online offer",
-    rewardAmount: 70000,
-    rewardCurrency: "ROYAL_ONE_POINTS",
-    spendRequired: 3000,
-    spendWindowDays: 90,
-    limitedTime: true,
-    endsAt: "2026-07-14",
-    verifiedAt: "2026-07-13",
-    source: "https://www.bankofamerica.com/credit-cards/products/royal-one-plus-credit-card/",
-    cardMatchers: [{ issuer: "Bank of America", names: ["Royal ONE Plus Visa Signature Credit Card", "Royal ONE Plus Visa Signature", "Royal ONE Plus"] }],
-    notes: "Public Bank of America page showed 70,000 points after $3,000 in purchases in the first 90 days. Royal Caribbean's official offer page showed the limited-time promotion ending July 14, 2026.",
   },
   {
     id: "bonus:wells-fargo-active-cash-200-500-90",

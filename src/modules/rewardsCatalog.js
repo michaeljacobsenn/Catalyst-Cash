@@ -1412,6 +1412,7 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   "Discover it Cash Back": {
     currency: "CASH", "catch-all": 1,
+    aliases: ["Discover it"],
     rotating: 5,
     caps: { rotating: 1500 },
     capPeriods: { rotating: "quarter" },
@@ -2968,8 +2969,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.07.14",
-  builtInReviewedAt: "2026-07-14T18:36:03.000Z",
+  builtInVersion: "2026.07.15",
+  builtInReviewedAt: "2026-07-15T12:06:46.000Z",
   freshnessWindowDays: 14,
   currentWindowDays: 45,
   staleWindowDays: 90,

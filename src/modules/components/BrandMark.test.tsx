@@ -3,10 +3,20 @@
 import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const persistentImageMocks = vi.hoisted(() => ({
+  fallBackToNetwork: vi.fn(() => false),
+  markLoaded: vi.fn(),
+}));
 
 vi.mock("../hooks/usePersistentImageSource.js", () => ({
-  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false }),
+  usePersistentImageSource: (source: string | null) => ({
+    src: source,
+    isObjectUrl: false,
+    fallBackToNetwork: persistentImageMocks.fallBackToNetwork,
+    markLoaded: persistentImageMocks.markLoaded,
+  }),
 }));
 
 import { BrandMark, getBackendBrandAssetImageUrl, getLogoDevImageUrl } from "./BrandMark";
@@ -15,6 +25,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+
+beforeEach(() => {
+  persistentImageMocks.fallBackToNetwork.mockReset();
+  persistentImageMocks.fallBackToNetwork.mockReturnValue(false);
+  persistentImageMocks.markLoaded.mockReset();
+});
 
 afterEach(() => {
   if (root) {
@@ -141,7 +157,7 @@ describe("BrandMark", () => {
     expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/americanexpress");
     expect(image?.getAttribute("src")).toContain("domain=americanexpress.com");
     expect(image?.getAttribute("src")).not.toContain("svg");
-    expect(container?.textContent).toBe("");
+    expect(container?.textContent).toBe("AE");
   });
 
   it("treats Capital One 360 account names as Capital One backend assets, not Discover", () => {
@@ -154,7 +170,7 @@ describe("BrandMark", () => {
     expect(image?.getAttribute("src")).toContain("/api/brand-assets/institution/capitalone");
     expect(image?.getAttribute("src")).toContain("domain=capitalone.com");
     expect(image?.getAttribute("src")).not.toContain("svg");
-    expect(container?.textContent).toBe("");
+    expect(container?.textContent).toBe("CO");
   });
 
   it("routes unbundled institutions through the backend logo proxy before issuer surfaces", () => {
@@ -259,20 +275,64 @@ describe("BrandMark", () => {
     expect(bundledImage?.getAttribute("src")).toContain("svg");
   });
 
-  it("renders a generic institution placeholder while backend institution images load", () => {
+  it("renders an issuer-aware institution placeholder while backend institution images load", () => {
     render(<BrandMark identifier="Capital One" kind="institution" size="md" fallback="Capital One" />);
 
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
     expect(container?.querySelector("[data-brand-pending-placeholder='institution']")).toBeTruthy();
-    expect(container?.textContent).toBe("");
+    expect(container?.textContent).toBe("CO");
   });
 
-  it("renders a generic issuer placeholder while backend issuer images load", () => {
+  it("renders an issuer-aware placeholder while backend issuer images load", () => {
     render(<BrandMark identifier="Citi" kind="issuer" size="md" fallback="Citi" />);
 
     expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
     expect(container?.querySelector("[data-brand-pending-placeholder='issuer']")).toBeTruthy();
-    expect(container?.textContent).toBe("");
+    expect(container?.textContent).toBe("C");
+  });
+
+  it("renders a polished issuer-aware fallback after remote recovery is exhausted", () => {
+    render(<BrandMark identifier="Capital One" kind="issuer" size="md" fallback="Capital One" />);
+
+    const image = container?.querySelector("img");
+    act(() => {
+      image?.dispatchEvent(new Event("error", { bubbles: true }));
+    });
+
+    expect(container?.querySelector("img")).toBeNull();
+    expect(container?.querySelector("[data-brand-source='financial-fallback']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-financial-fallback='terminal']")).toBeTruthy();
+    expect(container?.textContent).toContain("CO");
+  });
+
+  it("keeps a failed WebKit decode on the shared recovery path before using terminal fallback", async () => {
+    const completeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+    const naturalWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    const decodeDescriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "decode");
+    persistentImageMocks.fallBackToNetwork.mockReturnValue(true);
+    Object.defineProperty(HTMLImageElement.prototype, "complete", { configurable: true, get: () => true });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 0 });
+    Object.defineProperty(HTMLImageElement.prototype, "decode", {
+      configurable: true,
+      value: () => Promise.reject(new Error("decode failed")),
+    });
+
+    try {
+      render(<BrandMark identifier="Ally" kind="institution" size="md" fallback="Ally" />);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(persistentImageMocks.fallBackToNetwork).toHaveBeenCalled();
+      expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+      expect(container?.querySelector("[data-brand-source='financial-fallback']")).toBeNull();
+    } finally {
+      if (completeDescriptor) Object.defineProperty(HTMLImageElement.prototype, "complete", completeDescriptor);
+      if (naturalWidthDescriptor) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", naturalWidthDescriptor);
+      if (decodeDescriptor) Object.defineProperty(HTMLImageElement.prototype, "decode", decodeDescriptor);
+      else delete (HTMLImageElement.prototype as HTMLImageElement & { decode?: unknown }).decode;
+    }
   });
 
   it("applies the requested image fit to remote images", () => {
@@ -384,7 +444,7 @@ describe("BrandMark", () => {
     expect(mark?.getAttribute("data-brand-identifier")).toBe(brandKey);
     expect(image?.getAttribute("src")).toContain("/api/brand-assets/merchant/");
     expect(image?.getAttribute("src")).toContain(`domain=${encodeURIComponent(domain)}`);
-    expect(image?.getAttribute("src")).toContain("v=v2");
+    expect(image?.getAttribute("src")).toContain("v=v3");
     expect(image?.getAttribute("src")).not.toContain(".svg");
   });
 
@@ -588,7 +648,7 @@ describe("BrandMark", () => {
     const url = getBackendBrandAssetImageUrl("DentalSave Plan", "merchant", 40);
     expect(url).toContain("/api/brand-assets/merchant/dentalsave");
     expect(url).toContain("domain=dentalsave.com");
-    expect(url).toContain("v=v2");
+    expect(url).toContain("v=v3");
 
     const institutionUrl = getBackendBrandAssetImageUrl("Citi", "institution", 40);
     expect(institutionUrl).toContain("/api/brand-assets/institution/citi");

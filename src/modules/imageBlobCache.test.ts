@@ -30,6 +30,18 @@ describe("image blob cache", () => {
     expect(records.get(url)?.lastAccessed).toBe(42);
   });
 
+  it("still serves a valid hit when updating its LRU timestamp fails", async () => {
+    const url = "https://catalystcash.app/img/card-art/card.hash.webp";
+    const blob = new Blob(["cached"], { type: "image/webp" });
+    const { storage } = createMemoryStorage([{ url, blob, size: blob.size, lastAccessed: 1 }]);
+    vi.mocked(storage.put).mockRejectedValueOnce(new Error("IndexedDB write temporarily failed"));
+    const fetchImage = vi.fn();
+    const cache = createImageBlobCache({ storage, fetchImage, now: () => 42 });
+
+    await expect(cache.load(url)).resolves.toBe(blob);
+    expect(fetchImage).not.toHaveBeenCalled();
+  });
+
   it("deletes a corrupted entry and falls back to the network", async () => {
     const url = "https://catalystcash.app/img/card-art/card.hash.webp";
     const corruptBlob = new Blob(["not-image"], { type: "text/plain" });
@@ -40,8 +52,40 @@ describe("image blob cache", () => {
     const result = await cache.load(url);
     expect(result.type).toBe("image/webp");
     expect(fetchImage).toHaveBeenCalledOnce();
+    expect(fetchImage).toHaveBeenCalledWith(url, { cache: "default" });
     expect(storage.delete).toHaveBeenCalledWith(url);
     expect(records.get(url)?.blob).toBe(result);
+  });
+
+  it("refreshes through a cache-busted request and stores the result under the canonical URL", async () => {
+    const url = "https://catalystcash.app/img/card-art/card.hash.webp";
+    const requestUrl = `${url}?cc_image_retry=1`;
+    const staleBlob = new Blob(["stale"], { type: "image/webp" });
+    const { records, storage } = createMemoryStorage([{ url, blob: staleBlob, size: staleBlob.size, lastAccessed: 1 }]);
+    const fetchImage = vi.fn(async () => imageResponse("refreshed"));
+    const cache = createImageBlobCache({ storage, fetchImage, now: () => 60 });
+
+    const refreshed = await cache.refresh(url, requestUrl);
+
+    expect(fetchImage).toHaveBeenCalledWith(requestUrl, { cache: "no-store" });
+    expect(records.has(requestUrl)).toBe(false);
+    expect(records.get(url)?.blob).toBe(refreshed);
+    fetchImage.mockClear();
+    await expect(cache.load(url)).resolves.toBe(refreshed);
+    expect(fetchImage).not.toHaveBeenCalled();
+  });
+
+  it("preserves the last stored blob when a refresh request fails", async () => {
+    const url = "https://api.catalystcash.app/api/brand-assets/institution/americanexpress";
+    const storedBlob = new Blob(["last-known-good"], { type: "image/png" });
+    const { records, storage } = createMemoryStorage([{ url, blob: storedBlob, size: storedBlob.size, lastAccessed: 1 }]);
+    const fetchImage = vi.fn(async () => new Response(null, { status: 503 }));
+    const cache = createImageBlobCache({ storage, fetchImage });
+
+    await expect(cache.refresh(url, `${url}?cc_image_retry=1`)).rejects.toThrow("Image request failed (503)");
+
+    expect(records.get(url)?.blob).toBe(storedBlob);
+    expect(storage.delete).not.toHaveBeenCalled();
   });
 
   it("evicts the least-recently-used entries when the size cap is exceeded", async () => {

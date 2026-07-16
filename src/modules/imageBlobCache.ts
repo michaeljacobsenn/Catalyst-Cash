@@ -14,7 +14,7 @@ export interface ImageBlobCacheStorage {
 
 interface ImageBlobCacheOptions {
   storage?: ImageBlobCacheStorage;
-  fetchImage?: (url: string) => Promise<Response>;
+  fetchImage?: (url: string, init?: RequestInit) => Promise<Response>;
   maxBytes?: number;
   maxEntryBytes?: number;
   now?: () => number;
@@ -53,6 +53,9 @@ function createIndexedDbStorage(): ImageBlobCacheStorage | null {
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error || new Error("Image cache database failed to open"));
+      }).catch((error) => {
+        databasePromise = null;
+        throw error;
       });
     }
     return databasePromise;
@@ -103,20 +106,11 @@ function isValidImageRecord(record: ImageBlobCacheRecord | null, url: string): r
 
 export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
   const storage = options.storage || createIndexedDbStorage();
-  const fetchImage = options.fetchImage || ((url: string) => fetch(url, { cache: "force-cache" }));
+  const fetchImage = options.fetchImage || ((url: string, init?: RequestInit) => fetch(url, init));
   const maxBytes = options.maxBytes || DEFAULT_IMAGE_CACHE_MAX_BYTES;
   const maxEntryBytes = options.maxEntryBytes || DEFAULT_IMAGE_CACHE_MAX_ENTRY_BYTES;
   const now = options.now || Date.now;
   const inFlight = new Map<string, Promise<Blob>>();
-
-  const remove = async (url: string) => {
-    if (!storage) return;
-    try {
-      await storage.delete(url);
-    } catch {
-      // Cache cleanup is best-effort; the original URL remains the fallback.
-    }
-  };
 
   const evict = async () => {
     if (!storage) return;
@@ -130,17 +124,46 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     }
   };
 
+  const storeBlob = async (url: string, blob: Blob) => {
+    if (!storage || blob.size > maxEntryBytes) return;
+    try {
+      await storage.put({ url, blob, size: blob.size, lastAccessed: now() });
+      await evict();
+    } catch {
+      // Quota and IndexedDB failures are non-fatal; the fetched blob still renders.
+    }
+  };
+
+  const fetchAndStore = async (url: string, requestUrl: string, cache: RequestCache) => {
+    const response = await fetchImage(requestUrl, { cache });
+    if (!response.ok) throw new Error(`Image request failed (${response.status})`);
+    const blob = await response.blob();
+    if (!(blob instanceof Blob) || blob.size <= 0 || !/^image\//i.test(blob.type)) throw new Error("Image response was invalid");
+    await storeBlob(url, blob);
+    return blob;
+  };
+
+  const runInFlight = (key: string, task: () => Promise<Blob>) => {
+    const pending = inFlight.get(key);
+    if (pending) return pending;
+    const promise = task().finally(() => inFlight.delete(key));
+    inFlight.set(key, promise);
+    return promise;
+  };
+
   const load = async (url: string) => {
     if (!isRemoteImageUrl(url)) throw new Error("Only remote image URLs are cacheable");
-    const pending = inFlight.get(url);
-    if (pending) return pending;
 
-    const task = (async () => {
+    return runInFlight(`load:${url}`, async () => {
       if (storage) {
         try {
           const cached = await storage.get(url);
           if (isValidImageRecord(cached, url)) {
-            await storage.put({ ...cached, lastAccessed: now() });
+            try {
+              await storage.put({ ...cached, lastAccessed: now() });
+            } catch {
+              // A failed LRU touch must never discard an otherwise valid cached image.
+            }
             return cached.blob;
           }
           if (cached) await storage.delete(url);
@@ -148,28 +171,16 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
           // Storage failure falls through to the network without breaking the image.
         }
       }
-
-      const response = await fetchImage(url);
-      if (!response.ok) throw new Error(`Image request failed (${response.status})`);
-      const blob = await response.blob();
-      if (!(blob instanceof Blob) || blob.size <= 0 || !/^image\//i.test(blob.type)) throw new Error("Image response was invalid");
-
-      if (storage && blob.size <= maxEntryBytes) {
-        try {
-          await storage.put({ url, blob, size: blob.size, lastAccessed: now() });
-          await evict();
-        } catch {
-          // Quota and IndexedDB failures are non-fatal; the fetched blob still renders.
-        }
-      }
-      return blob;
-    })().finally(() => inFlight.delete(url));
-
-    inFlight.set(url, task);
-    return task;
+      return fetchAndStore(url, url, "default");
+    });
   };
 
-  return { load, remove, evict };
+  const refresh = async (url: string, requestUrl = url) => {
+    if (!isRemoteImageUrl(url) || !isRemoteImageUrl(requestUrl)) throw new Error("Only remote image URLs are cacheable");
+    return runInFlight(`refresh:${url}:${requestUrl}`, () => fetchAndStore(url, requestUrl, "no-store"));
+  };
+
+  return { load, refresh, evict };
 }
 
 export const imageBlobCache = createImageBlobCache();

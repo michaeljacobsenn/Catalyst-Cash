@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
 
 import {
   getMerchantDatabaseFromOtaEnvelope,
   syncOTAData,
+  validateCatalogPayload,
   validateMerchantOtaEnvelope,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
@@ -16,6 +18,7 @@ import { resetPublicOffersToBundled } from "./publicOffersCatalog.js";
 import { resetPublicWelcomeBonusesToBundled } from "./publicWelcomeBonusCatalog.js";
 import { resetPublicCardIncentivesToBundled } from "./publicCardIncentiveCatalog.js";
 import { resetLoyaltyProgramCatalogToBundled } from "./loyaltyProgramCatalog.js";
+import { resetCardArtToBundled } from "./cardArt/index.js";
 
 const storage = new Map();
 
@@ -105,6 +108,19 @@ const TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD = [
 const TEST_LOYALTY_PROGRAMS_PAYLOAD = [
   { id: "test-program", name: "Test Program", type: "other", currency: "TEST_POINTS", defaultCentsPerPoint: 1.2 },
 ];
+const TEST_CARD_ART_PAYLOAD = {
+  "Test Card": {
+    slug: "test-card",
+    path: "/img/card-art/test-card.123456789abc.webp",
+    retinaPath: "/img/card-art/test-card.123456789abc@2x.webp",
+    bundled: false,
+    aspect: 1.586,
+    orientation: "landscape",
+    accent: "#123456",
+    source: "https://example.com/test-card",
+    sourcedAt: "2026-07-16",
+  },
+};
 
 function cloneValidSignedEnvelope(overrides = {}) {
   return {
@@ -206,6 +222,58 @@ describe("signed OTA catalog envelope validation", () => {
   });
 });
 
+describe("rewards catalog payload validation", () => {
+  it("accepts the complete bundled production rewards catalog", async () => {
+    const envelope = JSON.parse(await readFile("public/data/catalog.json", "utf8"));
+    expect(validateCatalogPayload(envelope.REWARDS_CATALOG)).toBe(true);
+  });
+
+  it("accepts cards with a direct currency", () => {
+    expect(validateCatalogPayload({
+      "Direct Card": { currency: "CASH", "catch-all": 2 },
+    })).toBe(true);
+  });
+
+  it("accepts a variant whose currency resolves through an in-payload parent", () => {
+    expect(validateCatalogPayload({
+      "Chase Marriott premium co-brand family": { abstract: true, currency: "MARRIOTT_BONVOY", "catch-all": 2 },
+      "The Ritz-Carlton Credit Card": { variantOf: "Chase Marriott premium co-brand family", annualFee: 450 },
+    })).toBe(true);
+  });
+
+  it("resolves variant parents by a unique catalog alias", () => {
+    expect(validateCatalogPayload({
+      "Premium Family": { currency: "POINTS", aliases: ["Legacy Premium Family"] },
+      "Premium Variant": { variantOf: "Legacy Premium Family" },
+    })).toBe(true);
+  });
+
+  it("rejects variants whose parent is missing", () => {
+    expect(validateCatalogPayload({
+      "Orphan Variant": { variantOf: "Missing Family" },
+    })).toBe(false);
+  });
+
+  it("rejects inheritance cycles that never resolve a currency", () => {
+    expect(validateCatalogPayload({
+      "Cycle A": { variantOf: "Cycle B" },
+      "Cycle B": { variantOf: "Cycle A" },
+    })).toBe(false);
+  });
+
+  it("still rejects non-variant cards without a currency", () => {
+    expect(validateCatalogPayload({
+      "Incomplete Card": { "catch-all": 1 },
+    })).toBe(false);
+  });
+
+  it("does not exempt mobile-wallet reward multipliers from bounds checks", () => {
+    expect(validateCatalogPayload({
+      "Invalid Wallet Card": { currency: "CASH", mobileWallet: 25 },
+    })).toBe(false);
+  });
+});
+
 describe("merchant OTA payload envelopes", () => {
   it("validates the bundled merchant payload envelope without changing runtime data", () => {
     const bundledEnvelope = getBundledMerchantPayloadEnvelope();
@@ -279,6 +347,7 @@ describe("OTA rewards catalog sync", () => {
     resetPublicWelcomeBonusesToBundled();
     resetPublicCardIncentivesToBundled();
     resetLoyaltyProgramCatalogToBundled();
+    resetCardArtToBundled();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -288,6 +357,7 @@ describe("OTA rewards catalog sync", () => {
     localStorage.setItem("ota_catalog_version", "2026-04-01");
     localStorage.setItem("ota_catalog_synced_at", "2026-04-01T00:00:00.000Z");
     localStorage.setItem("ota_valuations", JSON.stringify({ CASH: 1 }));
+    localStorage.setItem("ota_card_art", JSON.stringify(TEST_CARD_ART_PAYLOAD));
 
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -309,7 +379,44 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_version")).toBeNull();
     expect(localStorage.getItem("ota_catalog_synced_at")).toBeNull();
     expect(localStorage.getItem("ota_valuations")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("ota_card_art"))).toEqual(TEST_CARD_ART_PAYLOAD);
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
+  });
+
+  it("keeps valid signed card art available when an unrelated rewards section fails strict validation", async () => {
+    const generatedAt = new Date().toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 2,
+            version: "2026-07-16.1",
+            generatedAt,
+            reviewedAt: generatedAt,
+            REWARDS_CATALOG: {
+              "Invalid Unrelated Card": { "catch-all": 2 },
+            },
+            CARD_ART: TEST_CARD_ART_PAYLOAD,
+            signature: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+              signedAt: generatedAt,
+            },
+            publicKey: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789-_",
+            },
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_catalog")).toBeNull();
+    expect(localStorage.getItem("ota_catalog_sync_failed_at")).not.toBeNull();
+    expect(JSON.parse(localStorage.getItem("ota_card_art"))).toEqual(TEST_CARD_ART_PAYLOAD);
   });
 
   it("caches app config from the Worker config payload", async () => {
@@ -347,9 +454,9 @@ describe("OTA rewards catalog sync", () => {
   it("keeps an existing newer cached catalog when the remote endpoint rolls back", async () => {
     const cachedCatalog = { "Newer Cached Card": { currency: "CASH", "catch-all": 3 } };
     localStorage.setItem("ota_catalog", JSON.stringify(cachedCatalog));
-    localStorage.setItem("ota_catalog_version", "2026-07-14.5");
-    localStorage.setItem("ota_catalog_reviewed_at", "2026-07-14T20:00:00.000Z");
-    localStorage.setItem("ota_catalog_synced_at", "2026-07-14T20:00:00.000Z");
+    localStorage.setItem("ota_catalog_version", "2026-07-15.2");
+    localStorage.setItem("ota_catalog_reviewed_at", "2026-07-15T12:07:00.000Z");
+    localStorage.setItem("ota_catalog_synced_at", "2026-07-15T12:07:00.000Z");
 
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -367,7 +474,7 @@ describe("OTA rewards catalog sync", () => {
     await syncOTAData();
 
     expect(JSON.parse(localStorage.getItem("ota_catalog"))).toEqual(cachedCatalog);
-    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-07-14.5");
+    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-07-15.2");
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
@@ -378,9 +485,9 @@ describe("OTA rewards catalog sync", () => {
       json: async () => String(url).includes("catalog")
         ? {
             schemaVersion: 2,
-            version: "2026-07-14.5",
+            version: "2026-07-15.2",
             generatedAt,
-            reviewedAt: "2026-07-14T20:00:00.000Z",
+            reviewedAt: generatedAt,
             REWARDS_CATALOG: {
               "Future Scoped Card": {
                 currency: "CASH",
@@ -397,7 +504,7 @@ describe("OTA rewards catalog sync", () => {
 
     await syncOTAData();
 
-    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-07-14.5");
+    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-07-15.2");
     expect(JSON.parse(localStorage.getItem("ota_catalog"))["Future Scoped Card"].caps.online_shopping).toEqual({
       amount: 1500,
       period: "quarter",
@@ -417,6 +524,7 @@ describe("OTA rewards catalog sync", () => {
             reviewedAt: generatedAt,
             PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
             PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            CARD_ART: TEST_CARD_ART_PAYLOAD,
             PUBLIC_CARD_INCENTIVES: TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD,
             LOYALTY_PROGRAMS: TEST_LOYALTY_PROGRAMS_PAYLOAD,
             signature: {
@@ -468,6 +576,7 @@ describe("OTA rewards catalog sync", () => {
 
     expect(localStorage.getItem("ota_public_offers")).toBeNull();
     expect(localStorage.getItem("ota_public_welcome_bonuses")).toBeNull();
+    expect(localStorage.getItem("ota_card_art")).toBeNull();
   });
 
   it("does not cache public offers or welcome bonuses when the catalog envelope is stale", async () => {
@@ -482,6 +591,7 @@ describe("OTA rewards catalog sync", () => {
             reviewedAt: staleGeneratedAt,
             PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
             PUBLIC_WELCOME_BONUSES: TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD,
+            CARD_ART: TEST_CARD_ART_PAYLOAD,
           }
         : null,
     })));
@@ -490,6 +600,7 @@ describe("OTA rewards catalog sync", () => {
 
     expect(localStorage.getItem("ota_public_offers")).toBeNull();
     expect(localStorage.getItem("ota_public_welcome_bonuses")).toBeNull();
+    expect(localStorage.getItem("ota_card_art")).toBeNull();
   });
 
   it("rejects newer rewards catalog payloads with an unsupported schema version", async () => {
@@ -498,8 +609,8 @@ describe("OTA rewards catalog sync", () => {
       json: async () => String(url).includes("catalog")
         ? {
             schemaVersion: 99,
-            version: "2026-07-14.5",
-            reviewedAt: "2026-07-14T20:00:00.000Z",
+            version: "2026-07-15.2",
+            reviewedAt: "2026-07-15T12:07:00.000Z",
             REWARDS_CATALOG: {
               "Unsupported Schema Card": { currency: "CASH", "catch-all": 2 },
             },

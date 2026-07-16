@@ -30,17 +30,32 @@ export default function CardArtImage({
   style,
 }: CardArtImageProps) {
   const imageRef = useRef<HTMLImageElement | null>(null);
+  const preferredFailedRef = useRef(false);
+  const fallbackFailedRef = useRef(false);
   const preferredSrc = getPreferredCardArtSource(art);
-  const { src: persistentSrc, fallBackToNetwork } = usePersistentImageSource(preferredSrc, isRemoteImageUrl(preferredSrc));
+  const fallbackSrc = isRemoteImageUrl(preferredSrc) ? art.fallbackSrc : undefined;
+  const { src: persistentSrc, fallBackToNetwork, markLoaded } = usePersistentImageSource(preferredSrc, isRemoteImageUrl(preferredSrc));
   const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (loadedCardArtSrcs.has(preferredSrc) ? preferredSrc : null));
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [failedFallbackSrc, setFailedFallbackSrc] = useState<string | null>(null);
   const imageLoaded = loadedSrc === preferredSrc || loadedCardArtSrcs.has(preferredSrc);
   const imageFailed = failedSrc === preferredSrc;
+  const fallbackFailed = Boolean(fallbackSrc && failedFallbackSrc === fallbackSrc);
+  const hasUsableFallback = Boolean(fallbackSrc && !fallbackFailed);
 
   useEffect(() => {
+    preferredFailedRef.current = false;
+    fallbackFailedRef.current = false;
     setLoadedSrc(loadedCardArtSrcs.has(preferredSrc) ? preferredSrc : null);
     setFailedSrc(null);
-  }, [preferredSrc]);
+    setFailedFallbackSrc(null);
+  }, [fallbackSrc, preferredSrc]);
+
+  const markPreferredSourceFailed = () => {
+    preferredFailedRef.current = true;
+    setFailedSrc(preferredSrc);
+    if (!fallbackSrc || fallbackFailedRef.current) onError?.();
+  };
 
   useEffect(() => {
     if (!preferredSrc || !persistentSrc || loadedSrc === preferredSrc || imageFailed) return;
@@ -54,8 +69,7 @@ export default function CardArtImage({
     if (typeof image.decode !== "function") {
       if (image.complete && image.naturalWidth <= 0) {
         if (fallBackToNetwork()) return;
-        setFailedSrc(preferredSrc);
-        onError?.();
+        markPreferredSourceFailed();
       }
       return;
     }
@@ -70,16 +84,15 @@ export default function CardArtImage({
       if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== persistentSrc) return;
       if (image.complete && image.naturalWidth <= 0) {
         if (fallBackToNetwork()) return;
-        setFailedSrc(preferredSrc);
-        onError?.();
+        markPreferredSourceFailed();
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [fallBackToNetwork, imageFailed, loadedSrc, onError, persistentSrc, preferredSrc]);
+  }, [fallBackToNetwork, fallbackFailed, fallbackSrc, imageFailed, loadedSrc, onError, persistentSrc, preferredSrc]);
 
-  if (imageFailed) return null;
+  if (imageFailed && !hasUsableFallback) return null;
 
   return (
     <span
@@ -100,7 +113,7 @@ export default function CardArtImage({
         ...style,
       }}
     >
-      {!imageLoaded ? (
+      {!imageLoaded && !hasUsableFallback ? (
         <span
           aria-hidden="true"
           style={{
@@ -113,31 +126,61 @@ export default function CardArtImage({
           }}
         />
       ) : null}
-      <img
-        ref={imageRef}
-        src={persistentSrc || undefined}
-        loading={imageLoading}
-        decoding="async"
-        alt=""
-        draggable={false}
-        onError={() => {
-          if (fallBackToNetwork()) return;
-          setFailedSrc(preferredSrc);
-          onError?.();
-        }}
-        onLoad={() => {
-          loadedCardArtSrcs.add(preferredSrc);
-          setLoadedSrc(preferredSrc);
-        }}
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "block",
-          objectFit: "contain",
-          opacity: imageLoaded ? 1 : 0,
-          transition: "opacity 0.18s ease",
-        }}
-      />
+      {hasUsableFallback ? (
+        <img
+          data-card-art-local-fallback="true"
+          src={fallbackSrc}
+          loading={imageLoading}
+          decoding="async"
+          alt=""
+          draggable={false}
+          onError={() => {
+            fallbackFailedRef.current = true;
+            setFailedFallbackSrc(fallbackSrc || null);
+            if (preferredFailedRef.current) onError?.();
+          }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            display: "block",
+            objectFit: "contain",
+            opacity: imageLoaded ? 0 : 1,
+            transition: "opacity 0.18s ease",
+          }}
+        />
+      ) : null}
+      {!imageFailed ? (
+        <img
+          ref={imageRef}
+          data-card-art-preferred="true"
+          src={persistentSrc || undefined}
+          loading={imageLoading}
+          decoding="async"
+          alt=""
+          draggable={false}
+          onError={() => {
+            if (fallBackToNetwork()) return;
+            markPreferredSourceFailed();
+          }}
+          onLoad={() => {
+            markLoaded();
+            loadedCardArtSrcs.add(preferredSrc);
+            setLoadedSrc(preferredSrc);
+          }}
+          style={{
+            position: "relative",
+            zIndex: 1,
+            width: "100%",
+            height: "100%",
+            display: "block",
+            objectFit: "contain",
+            opacity: imageLoaded ? 1 : 0,
+            transition: "opacity 0.18s ease",
+          }}
+        />
+      ) : null}
     </span>
   );
 }

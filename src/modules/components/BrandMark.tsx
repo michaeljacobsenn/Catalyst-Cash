@@ -96,7 +96,7 @@ export interface BrandMarkProps {
 
 const SIZE_PX: Record<BrandMarkSize, number> = { sm: 24, md: 40, lg: 64 };
 const HASH_COLORS = [T.accent.primary, T.accent.emerald, T.status.blue, T.status.amber, T.status.purple, T.accent.teal];
-const BACKEND_BRAND_ASSET_VERSION = "v2";
+const BACKEND_BRAND_ASSET_VERSION = "v3";
 const loadedBrandImageSrcs = new Set<string>();
 
 type BrandGlyphTheme = {
@@ -303,6 +303,93 @@ function getInstitutionThemeKey(identifier: string, fallback?: string, normalize
   return fallback || identifier || normalizedIdentifier || "Institution";
 }
 
+function FinancialBrandFallback({
+  label,
+  monogram,
+  sizePx,
+  theme,
+  pending = false,
+}: {
+  label: string;
+  monogram: string;
+  sizePx: number;
+  theme: ReturnType<typeof getRewardCardSurfaceTheme>;
+  pending?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-brand-financial-fallback={pending ? "pending" : "terminal"}
+      style={{
+        position: "absolute",
+        inset: 0,
+        display: "grid",
+        placeItems: "center",
+        overflow: "hidden",
+        color: theme.text,
+      }}
+    >
+      <span
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "linear-gradient(145deg, rgba(255,255,255,0.24) 0%, transparent 42%, rgba(255,255,255,0.08) 100%)",
+          opacity: pending ? 0.58 : 0.82,
+        }}
+      />
+      <span
+        style={{
+          position: "absolute",
+          width: "72%",
+          height: "180%",
+          right: "-42%",
+          top: "-44%",
+          border: `1px solid ${hexToRgba(theme.accent, 0.32)}`,
+          borderRadius: 999,
+          transform: "rotate(28deg)",
+          opacity: pending ? 0.42 : 0.7,
+        }}
+      />
+      <Landmark
+        aria-hidden="true"
+        size={Math.max(13, Math.round(sizePx * 0.62))}
+        color={theme.text}
+        strokeWidth={1.6}
+        style={{
+          position: "absolute",
+          right: -Math.round(sizePx * 0.08),
+          bottom: -Math.round(sizePx * 0.08),
+          opacity: pending ? 0.08 : 0.12,
+        }}
+      />
+      <span
+        style={{
+          position: "relative",
+          zIndex: 1,
+          display: "grid",
+          placeItems: "center",
+          minWidth: Math.max(15, Math.round(sizePx * 0.64)),
+          minHeight: Math.max(15, Math.round(sizePx * 0.64)),
+          padding: monogram.length > 2 ? "0 2px" : 0,
+          borderRadius: Math.max(5, Math.round(sizePx * 0.2)),
+          background: hexToRgba(theme.badgeBg || theme.text, pending ? 0.08 : 0.15),
+          border: `1px solid ${hexToRgba(theme.text, pending ? 0.16 : 0.28)}`,
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 3px 8px rgba(0,0,0,0.14)",
+          fontFamily: T.font.sans,
+          fontSize: Math.max(8, Math.round(sizePx * (monogram.length > 2 ? 0.22 : 0.31))),
+          fontWeight: 950,
+          lineHeight: 1,
+          letterSpacing: monogram.length > 2 ? "-0.04em" : "-0.02em",
+          opacity: pending ? 0.78 : 1,
+        }}
+        title={label}
+      >
+        {monogram}
+      </span>
+    </span>
+  );
+}
+
 export function BrandMark({
   identifier,
   kind,
@@ -356,6 +443,13 @@ export function BrandMark({
   const renderedSrc = persistentSource.src;
   const label = fallback || identifier || normalizedIdentifier || "Brand";
   const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
+  const financialThemeKey = kind === "institution" || kind === "issuer"
+    ? getInstitutionThemeKey(identifier, fallback, normalizedIdentifier)
+    : null;
+  const financialTheme = useMemo(() => {
+    if (!financialThemeKey) return null;
+    return getRewardCardSurfaceTheme({ institution: financialThemeKey, name: financialThemeKey });
+  }, [financialThemeKey]);
   const brandGlyph = allowBrandGlyphs && kind === "merchant" && !officialIcon && !src ? getBrandGlyphTheme(normalizedIdentifier) : null;
   const neutralCategory = !officialIcon && !brandGlyph && shouldRenderNeutralCategory(kind, bundledSrc, backendBrandAssetSrc);
   const inferredCategoryTheme = neutralCategory ? getGenericCategoryTheme(identifier, fallback) : null;
@@ -368,9 +462,10 @@ export function BrandMark({
     ? "official-icon"
     : src
     ? (src === bundledSrc ? "bundled" : "backend-brand-asset")
-    : terminalFallback ? "terminal-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
+    : terminalFallback ? "terminal-fallback" : financialTheme ? "financial-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
   const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getMonogram(label, normalizedIdentifier);
+  const financialMonogram = financialThemeKey ? getMonogram(financialThemeKey, normalizedIdentifier) : monogram;
   const imageLoaded = Boolean(src && renderedSrc && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && !imageLoaded);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
@@ -404,7 +499,10 @@ export function BrandMark({
       return;
     }
     if (typeof image.decode !== "function") {
-      if (image.complete) markImageSourceFailed(src);
+      if (image.complete) {
+        if (persistentSource.fallBackToNetwork()) return;
+        markImageSourceFailed(src);
+      }
       return;
     }
     let cancelled = false;
@@ -413,62 +511,15 @@ export function BrandMark({
       if (image.naturalWidth > 0) markImageSourceLoaded(src);
     }).catch(() => {
       if (cancelled || imageRef.current !== image || (image.currentSrc || image.src) !== renderedSrc) return;
-      if (image.complete && image.naturalWidth <= 0) markImageSourceFailed(src);
+      if (image.complete && image.naturalWidth <= 0) {
+        if (persistentSource.fallBackToNetwork()) return;
+        markImageSourceFailed(src);
+      }
     });
     return () => {
       cancelled = true;
     };
   }, [backendBrandAssetSrc, bundledSrc, loadedSrc, renderedSrc, src]);
-
-  const institutionTheme = kind === "institution"
-    ? getRewardCardSurfaceTheme({
-      institution: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
-      name: getInstitutionThemeKey(identifier, fallback, normalizedIdentifier),
-    })
-    : null;
-
-  if (institutionTheme && !terminalFallback && !officialIcon && !src && !brandGlyph && !neutralCategory) {
-    return (
-      <span
-        className={className}
-        aria-label={label}
-        title={label}
-        data-brand-kind={kind}
-        data-brand-identifier={normalizedIdentifier || undefined}
-        data-brand-key={normalizedIdentifier ? normalizedIdentifier.replace(/([a-z])([0-9])/gi, "$1-$2").replace(/([0-9])([a-z])/gi, "$1-$2").replace(/one$/i, "-one") : undefined}
-        data-brand-source="issuer-surface"
-        style={{
-          width: sizePx,
-          height: sizePx,
-          minWidth: sizePx,
-          minHeight: sizePx,
-          borderRadius: Math.max(8, Math.round(sizePx * 0.28)),
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          overflow: "hidden",
-          position: "relative",
-          background: institutionTheme.gradient,
-          border: `1px solid ${institutionTheme.border}`,
-          color: institutionTheme.text,
-          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 18px ${hexToRgba(institutionTheme.accent, 0.14)}`,
-          flexShrink: 0,
-          boxSizing: "border-box",
-          ...style,
-        }}
-      >
-        <span
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: "linear-gradient(135deg, rgba(255,255,255,0.16), transparent 42%, rgba(255,255,255,0.08))",
-            pointerEvents: "none",
-          }}
-        />
-      </span>
-    );
-  }
 
   return (
     <span
@@ -498,6 +549,8 @@ export function BrandMark({
           ? officialIcon.background
           : neutralCategory
           ? `linear-gradient(135deg, ${hexToRgba(categoryColor, 0.17)}, ${hexToRgba(categoryColor, 0.08)})`
+          : financialTheme
+          ? financialTheme.gradient
           : `linear-gradient(135deg, ${hexToRgba(hashColor, 0.22)}, rgba(15,23,42,0.08))`,
         border: brandGlyph
           ? `1px solid ${brandGlyph.border}`
@@ -505,14 +558,16 @@ export function BrandMark({
           ? `1px solid ${pendingBrandGlyph.border}`
           : officialIcon
           ? `1px solid ${officialIcon.border || "rgba(148, 163, 184, 0.24)"}`
-          : neutralCategory ? `1px solid ${hexToRgba(categoryColor, 0.26)}` : `1px solid ${hexToRgba(hashColor, 0.36)}`,
-        color: visibleBrandGlyph ? visibleBrandGlyph.fg : officialIcon ? officialIcon.fill : neutralCategory ? categoryColor : T.text.primary,
+          : neutralCategory ? `1px solid ${hexToRgba(categoryColor, 0.26)}`
+          : financialTheme ? `1px solid ${financialTheme.border}` : `1px solid ${hexToRgba(hashColor, 0.36)}`,
+        color: visibleBrandGlyph ? visibleBrandGlyph.fg : officialIcon ? officialIcon.fill : neutralCategory ? categoryColor : financialTheme ? financialTheme.text : T.text.primary,
         boxShadow: brandGlyph
           ? `inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 18px ${brandGlyph.shadow || "rgba(15,23,42,0.10)"}`
           : pendingBrandGlyph
           ? `inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 18px ${pendingBrandGlyph.shadow || "rgba(15,23,42,0.10)"}`
           : officialIcon ? "inset 0 1px 0 rgba(255,255,255,0.28), 0 8px 18px rgba(15,23,42,0.08)"
           : neutralCategory ? `inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 18px ${hexToRgba(categoryColor, 0.08)}`
+          : financialTheme ? `inset 0 1px 0 rgba(255,255,255,0.18), 0 8px 18px ${hexToRgba(financialTheme.accent, 0.16)}`
           : `inset 0 1px 0 rgba(255,255,255,0.20), 0 8px 18px ${hexToRgba(hashColor, 0.10)}`,
         flexShrink: 0,
         boxSizing: "border-box",
@@ -563,7 +618,11 @@ export function BrandMark({
               >
                 {pendingFallback}
               </span>
-            ) : pendingFinancialPlaceholder || pendingAssetPlaceholder ? (
+            ) : pendingFinancialPlaceholder && financialTheme ? (
+              <span aria-hidden="true" data-brand-pending-placeholder={kind} style={{ position: "absolute", inset: 0 }}>
+                <FinancialBrandFallback label={label} monogram={financialMonogram} sizePx={sizePx} theme={financialTheme} pending />
+              </span>
+            ) : pendingAssetPlaceholder ? (
               <span
                 aria-hidden="true"
                 data-brand-pending-placeholder={kind}
@@ -580,9 +639,7 @@ export function BrandMark({
                   zIndex: 1,
                 }}
               >
-                {pendingAssetPlaceholder ? monogram : (
-                  <Landmark size={Math.max(13, Math.round(sizePx * 0.48))} color={T.text.secondary} strokeWidth={2} />
-                )}
+                {monogram}
               </span>
             ) : visibleBrandGlyph ? (
               <span
@@ -650,6 +707,7 @@ export function BrandMark({
               markImageSourceFailed(src);
             }}
             onLoad={() => {
+              persistentSource.markLoaded();
               markImageSourceLoaded(src);
             }}
             style={{
@@ -682,6 +740,8 @@ export function BrandMark({
         >
           {terminalFallback}
         </span>
+      ) : financialTheme ? (
+        <FinancialBrandFallback label={label} monogram={financialMonogram} sizePx={sizePx} theme={financialTheme} />
       ) : brandGlyph ? (
         <span
           aria-hidden="true"
