@@ -96,7 +96,7 @@ export interface BrandMarkProps {
 
 const SIZE_PX: Record<BrandMarkSize, number> = { sm: 24, md: 40, lg: 64 };
 const HASH_COLORS = [T.accent.primary, T.accent.emerald, T.status.blue, T.status.amber, T.status.purple, T.accent.teal];
-const BACKEND_BRAND_ASSET_VERSION = "v2";
+const BACKEND_BRAND_ASSET_VERSION = "v3";
 const loadedBrandImageSrcs = new Set<string>();
 
 type BrandGlyphTheme = {
@@ -707,6 +707,7 @@ export function BrandMark({
               markImageSourceFailed(src);
             }}
             onLoad={() => {
+              persistentSource.markLoaded();
               markImageSourceLoaded(src);
             }}
             style={{

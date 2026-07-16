@@ -24,7 +24,7 @@ vi.mock("../utils.js", () => ({
 vi.mock("../Toast.js", () => ({ useToast: () => toast }));
 vi.mock("../subscription.js", () => ({ shouldShowGating: () => true }));
 vi.mock("../hooks/usePersistentImageSource.js", () => ({
-  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false }),
+  usePersistentImageSource: (source: string | null) => ({ src: source, isObjectUrl: false, fallBackToNetwork: () => false, markLoaded: () => {} }),
 }));
 vi.mock("../loyaltyAnalytics.js", () => ({
   trackLoyaltyProgramAdded: trackAdded,

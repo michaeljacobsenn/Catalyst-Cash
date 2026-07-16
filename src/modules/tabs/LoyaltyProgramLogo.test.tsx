@@ -7,12 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const persistentImageMocks = vi.hoisted(() => ({
   fallBackToNetwork: vi.fn(() => false),
+  markLoaded: vi.fn(),
 }));
 
 vi.mock("../hooks/usePersistentImageSource.js", () => ({
   usePersistentImageSource: (source: string | null) => ({
     src: source,
     fallBackToNetwork: persistentImageMocks.fallBackToNetwork,
+    markLoaded: persistentImageMocks.markLoaded,
   }),
 }));
 
@@ -26,6 +28,7 @@ let container: HTMLDivElement | null = null;
 beforeEach(() => {
   persistentImageMocks.fallBackToNetwork.mockReset();
   persistentImageMocks.fallBackToNetwork.mockReturnValue(false);
+  persistentImageMocks.markLoaded.mockReset();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

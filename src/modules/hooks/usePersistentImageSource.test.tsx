@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const cacheMocks = vi.hoisted(() => ({
   load: vi.fn(),
-  remove: vi.fn(),
+  refresh: vi.fn(),
 }));
 
 vi.mock("../imageBlobCache.js", () => ({
@@ -49,6 +49,13 @@ async function flushImageLoad() {
   });
 }
 
+async function advanceRetry(delayMs: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(delayMs);
+    await Promise.resolve();
+  });
+}
+
 function currentSrc() {
   return container?.querySelector("[data-current-src]")?.getAttribute("data-current-src") || "";
 }
@@ -56,9 +63,9 @@ function currentSrc() {
 beforeEach(() => {
   vi.useFakeTimers();
   cacheMocks.load.mockReset();
-  cacheMocks.remove.mockReset();
-  cacheMocks.remove.mockResolvedValue(undefined);
-  cacheMocks.load.mockResolvedValue(new Blob(["image"], { type: "image/png" }));
+  cacheMocks.refresh.mockReset();
+  cacheMocks.load.mockResolvedValue(new Blob(["cached"], { type: "image/png" }));
+  cacheMocks.refresh.mockResolvedValue(new Blob(["refreshed"], { type: "image/png" }));
   objectUrlSequence = 0;
   Object.defineProperty(URL, "createObjectURL", {
     configurable: true,
@@ -88,52 +95,61 @@ describe("usePersistentImageSource", () => {
     ["Ally institution", "https://api.catalystcash.app/api/brand-assets/institution/ally?domain=ally.com"],
     ["Capital One institution", "https://api.catalystcash.app/api/brand-assets/institution/capitalone?domain=capitalone.com"],
     ["card art", "https://catalystcash.app/img/card-art/discover-it-cash-back.webp"],
-  ])("recovers %s through cache, direct network, and three delayed retries", async (_label, source) => {
+  ])("recovers %s through a cache-busted fetch that replaces the canonical stored blob", async (_label, source) => {
     render(source);
     await flushImageLoad();
-
     expect(currentSrc()).toBe("blob:cached-1");
 
     act(() => {
       expect(latest?.fallBackToNetwork()).toBe(true);
     });
-    expect(currentSrc()).toBe(source);
-
-    act(() => {
-      expect(latest?.fallBackToNetwork()).toBe(true);
-      expect(latest?.fallBackToNetwork()).toBe(true);
-    });
     expect(currentSrc()).toBe("");
-    expect(latest?.retryAttempt).toBe(1);
+    expect(latest?.retryPending).toBe(true);
 
-    for (let attempt = 1; attempt <= IMAGE_RETRY_DELAYS_MS.length; attempt += 1) {
-      act(() => {
-        vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[attempt - 1]);
-      });
-      expect(currentSrc()).toContain(`cc_image_retry=${attempt}`);
-      if (attempt < IMAGE_RETRY_DELAYS_MS.length) {
-        act(() => {
-          expect(latest?.fallBackToNetwork()).toBe(true);
-        });
-        expect(currentSrc()).toBe("");
-      }
-    }
+    await advanceRetry(IMAGE_RETRY_DELAYS_MS[0]);
 
-    act(() => {
-      expect(latest?.fallBackToNetwork()).toBe(false);
-    });
-    expect(cacheMocks.remove).toHaveBeenCalledWith(source);
+    expect(cacheMocks.refresh).toHaveBeenCalledWith(source, expect.stringContaining("cc_image_retry=1"));
+    expect(currentSrc()).toBe("blob:cached-2");
+    expect(latest?.retryPending).toBe(false);
   });
 
-  it("uses the direct network source when the persistent cache cannot load", async () => {
+  it("starts durable recovery when the initial cache/network load fails", async () => {
     const source = "https://api.catalystcash.app/api/brand-assets/institution/chase?domain=chase.com";
-    cacheMocks.load.mockRejectedValueOnce(new Error("cache unavailable"));
+    cacheMocks.load.mockRejectedValueOnce(new Error("stale CORS response"));
 
     render(source);
     await flushImageLoad();
+    expect(currentSrc()).toBe("");
+    expect(latest?.retryPending).toBe(true);
 
-    expect(currentSrc()).toBe(source);
-    expect(latest?.isObjectUrl).toBe(false);
+    await advanceRetry(IMAGE_RETRY_DELAYS_MS[0]);
+
+    expect(cacheMocks.refresh).toHaveBeenCalledWith(source, expect.stringContaining("cc_image_retry=1"));
+    expect(currentSrc()).toBe("blob:cached-1");
+  });
+
+  it("uses a final direct source only after durable refresh attempts fail, then re-persists it on load", async () => {
+    const source = "https://api.catalystcash.app/api/brand-assets/institution/americanexpress?domain=americanexpress.com";
+    cacheMocks.refresh.mockRejectedValue(new Error("temporarily unavailable"));
+    render(source);
+    await flushImageLoad();
+
+    act(() => {
+      latest?.fallBackToNetwork();
+    });
+    for (const delayMs of IMAGE_RETRY_DELAYS_MS) await advanceRetry(delayMs);
+
+    expect(cacheMocks.refresh).toHaveBeenCalledTimes(IMAGE_RETRY_DELAYS_MS.length);
+    expect(currentSrc()).toContain(`cc_image_retry=${IMAGE_RETRY_DELAYS_MS.length + 1}`);
+    expect(latest?.fallBackToNetwork()).toBe(false);
+
+    cacheMocks.refresh.mockResolvedValueOnce(new Blob(["persisted"], { type: "image/png" }));
+    act(() => {
+      latest?.markLoaded();
+    });
+    await flushImageLoad();
+
+    expect(cacheMocks.refresh).toHaveBeenLastCalledWith(source, currentSrc());
   });
 
   it("cancels a pending retry when the source changes", async () => {
@@ -144,16 +160,13 @@ describe("usePersistentImageSource", () => {
 
     act(() => {
       latest?.fallBackToNetwork();
-      latest?.fallBackToNetwork();
     });
     render(second);
     await flushImageLoad();
 
-    act(() => {
-      vi.advanceTimersByTime(10_000);
-    });
+    await advanceRetry(10_000);
     expect(currentSrc()).toBe("blob:cached-2");
-    expect(currentSrc()).not.toContain("cc_image_retry");
+    expect(cacheMocks.refresh).not.toHaveBeenCalled();
   });
 
   it("never retries local or explicitly disabled sources", () => {

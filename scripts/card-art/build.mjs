@@ -88,7 +88,8 @@ async function buildEntry(cardName, sourceConfig) {
     await fs.writeFile(path.join(SITE_CARD_ART_DIR, retinaFileName), retinaBuffer);
   }
 
-  if (sourceConfig.bundled) {
+  const bundleInApp = Boolean(sourceConfig.bundled || sourceConfig.bundleInApp);
+  if (bundleInApp) {
     await fs.writeFile(path.join(PUBLIC_CARD_ART_DIR, standardFileName), standardBuffer);
   }
 
@@ -110,7 +111,7 @@ async function buildEntry(cardName, sourceConfig) {
     source: sourceConfig.source,
     sourcedAt: sourceConfig.sourcedAt,
   };
-  return { entry, sourceLongEdge, resolutionPolicy };
+  return { entry, bundleInApp, sourceLongEdge, resolutionPolicy };
 }
 
 // iCloud/Finder sync on this repo's Desktop location resurrects deleted files
@@ -156,7 +157,12 @@ async function main() {
   const manifest = Object.fromEntries(
     built.map(([cardName, { entry }]) => [cardName, entry]).sort(([a], [b]) => a.localeCompare(b))
   );
-  const bundledManifest = Object.fromEntries(Object.entries(manifest).filter(([, entry]) => entry.bundled));
+  const bundledManifest = Object.fromEntries(
+    built
+      .filter(([, result]) => result.bundleInApp)
+      .map(([cardName, { entry }]) => [cardName, { ...entry, bundled: true }])
+      .sort(([a], [b]) => a.localeCompare(b))
+  );
 
   await writeManifest(bundledManifest);
   await writeCatalogPayload(manifest);

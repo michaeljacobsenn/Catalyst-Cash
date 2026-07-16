@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const persistentImageMocks = vi.hoisted(() => ({
   fallBackToNetwork: vi.fn(() => false),
+  markLoaded: vi.fn(),
 }));
 
 vi.mock("../hooks/usePersistentImageSource.js", () => ({
@@ -14,6 +15,7 @@ vi.mock("../hooks/usePersistentImageSource.js", () => ({
     src: source,
     isObjectUrl: false,
     fallBackToNetwork: persistentImageMocks.fallBackToNetwork,
+    markLoaded: persistentImageMocks.markLoaded,
   }),
 }));
 
@@ -27,6 +29,7 @@ let container: HTMLDivElement | null = null;
 beforeEach(() => {
   persistentImageMocks.fallBackToNetwork.mockReset();
   persistentImageMocks.fallBackToNetwork.mockReturnValue(false);
+  persistentImageMocks.markLoaded.mockReset();
 });
 
 afterEach(() => {
@@ -441,7 +444,7 @@ describe("BrandMark", () => {
     expect(mark?.getAttribute("data-brand-identifier")).toBe(brandKey);
     expect(image?.getAttribute("src")).toContain("/api/brand-assets/merchant/");
     expect(image?.getAttribute("src")).toContain(`domain=${encodeURIComponent(domain)}`);
-    expect(image?.getAttribute("src")).toContain("v=v2");
+    expect(image?.getAttribute("src")).toContain("v=v3");
     expect(image?.getAttribute("src")).not.toContain(".svg");
   });
 
@@ -645,7 +648,7 @@ describe("BrandMark", () => {
     const url = getBackendBrandAssetImageUrl("DentalSave Plan", "merchant", 40);
     expect(url).toContain("/api/brand-assets/merchant/dentalsave");
     expect(url).toContain("domain=dentalsave.com");
-    expect(url).toContain("v=v2");
+    expect(url).toContain("v=v3");
 
     const institutionUrl = getBackendBrandAssetImageUrl("Citi", "institution", 40);
     expect(institutionUrl).toContain("/api/brand-assets/institution/citi");
