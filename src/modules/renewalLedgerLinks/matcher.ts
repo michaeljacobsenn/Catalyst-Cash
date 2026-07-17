@@ -11,7 +11,6 @@ import type {
   RenewalLedgerMatchReason,
   RenewalLedgerMatchResult,
   RenewalLedgerTransactionMatch,
-  TransactionDecisionRef,
 } from "./types.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -21,10 +20,6 @@ function addToIndex(index: Map<string, Set<string>>, key: string, renewalId: str
   const values = index.get(key) || new Set<string>();
   values.add(renewalId);
   index.set(key, values);
-}
-
-function matchesDecision(decision: TransactionDecisionRef, id: string, fingerprint: string) {
-  return Boolean((decision.transactionId && decision.transactionId === id) || decision.fingerprint === fingerprint);
 }
 
 function dayDistance(left: string, right: string) {
@@ -74,10 +69,21 @@ function transientRenewalCadenceMatches(renewal: Renewal, date: string) {
 function pushMatch(result: RenewalLedgerMatchResult, match: RenewalLedgerTransactionMatch) {
   result.byTransactionId.set(match.transactionId, match);
   for (const renewalId of [match.renewalId, ...match.competingRenewalIds].filter(Boolean) as string[]) {
-    const list = result.byRenewalId.get(renewalId) || [];
-    list.push(match);
-    result.byRenewalId.set(renewalId, list);
+    const list = result.byRenewalId.get(renewalId);
+    if (list) list.push(match);
+    else result.byRenewalId.set(renewalId, [match]);
   }
+}
+
+function decisionRenewalIds(
+  byTransactionId: Map<string, Set<string>>,
+  byFingerprint: Map<string, Set<string>>,
+  transactionId: string,
+  fingerprint: string
+) {
+  const renewalIds = new Set(byTransactionId.get(transactionId) || []);
+  for (const renewalId of byFingerprint.get(fingerprint) || []) renewalIds.add(renewalId);
+  return [...renewalIds];
 }
 
 interface Claim {
@@ -103,10 +109,22 @@ export function matchRenewalLedgerTransactions({
   const relationshipById = new Map(records.map((record) => [record.renewalId, record]));
   for (const record of records) result.byRenewalId.set(record.renewalId, []);
   const merchantIndex = new Map<string, Set<string>>();
+  const exclusionTransactionIndex = new Map<string, Set<string>>();
+  const exclusionFingerprintIndex = new Map<string, Set<string>>();
+  const anchorTransactionIndex = new Map<string, Set<string>>();
+  const anchorFingerprintIndex = new Map<string, Set<string>>();
   const legacyMerchantIndex = new Map<string, string[]>();
   for (const record of records) {
     for (const key of record.merchantKeys) addToIndex(merchantIndex, `key:${key}`, record.renewalId);
     for (const entityId of record.merchantEntityIds) addToIndex(merchantIndex, `entity:${entityId}`, record.renewalId);
+    for (const decision of record.exclusions) {
+      if (decision.transactionId) addToIndex(exclusionTransactionIndex, decision.transactionId, record.renewalId);
+      addToIndex(exclusionFingerprintIndex, decision.fingerprint, record.renewalId);
+    }
+    for (const decision of record.anchors) {
+      if (decision.transactionId) addToIndex(anchorTransactionIndex, decision.transactionId, record.renewalId);
+      addToIndex(anchorFingerprintIndex, decision.fingerprint, record.renewalId);
+    }
   }
   for (const renewal of renewals || []) {
     const renewalId = String(renewal.id || "");
@@ -123,7 +141,9 @@ export function matchRenewalLedgerTransactions({
     result.transactionsById.set(id, transaction);
     const descriptor = describeRenewalLedgerTransaction(transaction);
     descriptors.set(id, descriptor);
-    fingerprints.set(descriptor.fingerprint, [...(fingerprints.get(descriptor.fingerprint) || []), id]);
+    const ids = fingerprints.get(descriptor.fingerprint);
+    if (ids) ids.push(id);
+    else fingerprints.set(descriptor.fingerprint, [id]);
   }
   for (const [fingerprint, ids] of fingerprints) {
     if (ids.length > 1) result.fingerprintCollisions.add(fingerprint);
@@ -141,15 +161,18 @@ export function matchRenewalLedgerTransactions({
       continue;
     }
     const fingerprint = descriptor.fingerprint;
-    const explicitExclusions = records.filter((record) =>
-      record.exclusions.some((decision) => matchesDecision(decision, id, fingerprint))
+    const explicitExclusions = decisionRenewalIds(
+      exclusionTransactionIndex,
+      exclusionFingerprintIndex,
+      id,
+      fingerprint
     );
     if (explicitExclusions.length > 0) {
       const [first, ...rest] = explicitExclusions;
       pushMatch(result, {
         transactionId: id,
-        renewalId: first?.renewalId || null,
-        competingRenewalIds: rest.map((record) => record.renewalId),
+        renewalId: first || null,
+        competingRenewalIds: rest,
         state: "excluded",
         reasons: ["explicitly_excluded"],
         priceReview: false,
@@ -157,13 +180,16 @@ export function matchRenewalLedgerTransactions({
       continue;
     }
 
-    const explicitClaims = records.filter((record) =>
-      record.anchors.some((decision) => matchesDecision(decision, id, fingerprint))
+    const explicitClaims = decisionRenewalIds(
+      anchorTransactionIndex,
+      anchorFingerprintIndex,
+      id,
+      fingerprint
     );
     if (explicitClaims.length === 1 && !result.fingerprintCollisions.has(fingerprint)) {
       pushMatch(result, {
         transactionId: id,
-        renewalId: explicitClaims[0]?.renewalId || null,
+        renewalId: explicitClaims[0] || null,
         competingRenewalIds: [],
         state: "linked",
         reasons: ["explicitly_confirmed"],
@@ -175,7 +201,7 @@ export function matchRenewalLedgerTransactions({
       pushMatch(result, {
         transactionId: id,
         renewalId: null,
-        competingRenewalIds: explicitClaims.map((record) => record.renewalId),
+        competingRenewalIds: explicitClaims,
         state: "suggested",
         reasons: ["competing_expense"],
         priceReview: false,

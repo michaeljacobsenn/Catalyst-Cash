@@ -192,9 +192,14 @@ export function transactionAmountCents(transaction: RenewalLedgerTransaction) {
 }
 
 export function transactionMerchantKey(transaction: RenewalLedgerTransaction) {
-  return canonicalMerchantKey(
-    transaction.merchantKey || transaction.merchantName || transaction.description || transaction.name
-  );
+  const explicitKey = text(transaction.merchantKey);
+  if (explicitKey) {
+    return explicitKey
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+  }
+  return canonicalMerchantKey(transaction.merchantName || transaction.description || transaction.name);
 }
 
 export function transactionMerchantEntityId(transaction: RenewalLedgerTransaction) {
