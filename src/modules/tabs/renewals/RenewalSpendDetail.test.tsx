@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("RenewalSpendDetail", () => {
-  it("renders linked lifetime spend and price history", () => {
+  it("labels schedule-only history as estimated instead of fuzzy Ledger spend", () => {
     const container = renderDetail({
       renewal: {
         name: "Cloud Plan",
@@ -50,8 +50,8 @@ describe("RenewalSpendDetail", () => {
       onSetStartDate: vi.fn(),
     });
 
-    expect(container.textContent).toContain("$20 since Mar 2024");
-    expect(container.textContent).toContain("From 2 linked ledger charges");
+    expect(container.textContent).toContain("Estimated lifetime $60");
+    expect(container.textContent).toContain("Link Ledger charges");
     expect(container.textContent).toContain("Detected price change");
   });
 

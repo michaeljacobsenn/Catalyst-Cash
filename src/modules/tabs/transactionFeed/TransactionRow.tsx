@@ -188,6 +188,14 @@ export function TransactionRow({
             </button>
           </>
         )}
+        {txn.linkedRenewalName ? (
+          <>
+            <span style={{ opacity: 0.4 }}>·</span>
+            <span aria-label={`Linked recurring expense ${txn.linkedRenewalName}`} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: T.accent.primary }}>
+              {txn.linkedRenewalName}
+            </span>
+          </>
+        ) : null}
       </div>
     </div>
   );

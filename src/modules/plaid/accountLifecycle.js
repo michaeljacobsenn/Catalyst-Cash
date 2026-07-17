@@ -10,8 +10,7 @@ import {
 } from "./connectionState.js";
 import { getConnectionPlaidAccountIds } from "./connectionPortfolio.js";
 import { API_BASE, fetchPlaidBackend } from "./syncBackend.js";
-import { TRANSACTIONS_STORAGE_KEY } from "./transactions.js";
-import { db } from "../utils.js";
+import { loadStoredTransactionsState, saveStoredTransactions } from "../storedTransactions.js";
 
 function normalizePlaidAccountId(value) {
   return String(value || "").trim();
@@ -54,8 +53,9 @@ export async function purgeStoredTransactionsForPlaidAccountIds(plaidAccountIds 
           .filter(Boolean)
       );
   if (accountIds.size === 0) return 0;
-  const stored = await db.get(TRANSACTIONS_STORAGE_KEY);
-  const transactions = Array.isArray(stored?.data) ? stored.data : [];
+  const stored = await loadStoredTransactionsState();
+  if (!stored.ready) throw stored.error || new Error("Transaction storage is unavailable");
+  const transactions = stored.data;
   if (!transactions.length) return 0;
 
   const filtered = transactions.filter((transaction) => {
@@ -65,10 +65,7 @@ export async function purgeStoredTransactionsForPlaidAccountIds(plaidAccountIds 
 
   const removed = transactions.length - filtered.length;
   if (removed > 0) {
-    await db.set(TRANSACTIONS_STORAGE_KEY, {
-      data: filtered,
-      fetchedAt: stored?.fetchedAt || new Date().toISOString(),
-    });
+    await saveStoredTransactions(filtered, stored);
   }
 
   return removed;

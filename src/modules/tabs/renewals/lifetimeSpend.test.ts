@@ -7,7 +7,7 @@ import {
 } from "./lifetimeSpend";
 
 describe("renewal lifetime spend", () => {
-  it("uses linked ledger charges before schedule estimates", () => {
+  it("counts only explicitly confirmed Ledger transaction IDs", () => {
     const result = calculateRenewalLifetimeSpend(
       {
         id: "renewal-netflix",
@@ -20,18 +20,19 @@ describe("renewal lifetime spend", () => {
       },
       [
         { date: "2024-02-01", amount: 15.99, merchantName: "Other Service", linkedCardId: "card-1" },
-        { date: "2024-03-01", amount: 15.99, merchantName: "NETFLIX.COM", linkedCardId: "card-1" },
-        { date: "2024-04-01", amount: 19.99, merchantName: "Netflix", linkedCardId: "card-1" },
+        { id: "march", date: "2024-03-01", amount: 15.99, merchantName: "NETFLIX.COM", linkedCardId: "card-1" },
+        { id: "april", date: "2024-04-01", amount: 19.99, merchantName: "Netflix", linkedCardId: "card-1" },
         { date: "2024-05-01", amount: 19.99, merchantName: "Netflix", linkedCardId: "other-card" },
         { date: "2024-06-01", amount: 19.99, merchantName: "Netflix", linkedCardId: "card-1", isCredit: true },
       ],
-      "2024-06-15"
+      "2024-06-15",
+      ["march", "april"]
     );
 
     expect(result).toEqual({
       amountCents: 3598,
       sinceDate: "2024-03-01",
-      method: "linked_ledger",
+      method: "confirmed_ledger",
       transactionCount: 2,
       cycleCount: 0,
       estimated: false,
@@ -86,7 +87,7 @@ describe("renewal lifetime spend", () => {
     const formatted = formatRenewalLifetimeSpend({
       amountCents: 41200,
       sinceDate: "2024-03-01",
-      method: "linked_ledger",
+      method: "confirmed_ledger",
       transactionCount: 20,
       cycleCount: 0,
       estimated: false,

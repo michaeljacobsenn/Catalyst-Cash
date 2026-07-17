@@ -1,35 +1,18 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { Mono } from "../../components.js";
 import { Badge as UIBadge, Card as UICard } from "../../ui.js";
-import { Plus, X, Zap } from "../../icons";
+import { Zap } from "../../icons";
 import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
 import { haptic } from "../../haptics.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
+import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
 import { fmt } from "../../utils.js";
 
-interface SubscriptionSuggestion {
-  id: string;
-  name: string;
-  amount: number;
-  interval: number;
-  intervalUnit: string;
-  cadence: string;
-  category?: string;
-  source?: string;
-  chargedTo?: string;
-  chargedToId?: string;
-  chargedToType?: string;
-  nextDue?: string;
-  txDate: string;
-  confidence: number;
-  dismissalKey?: string;
-}
-
 interface DetectedSubscriptionsCardProps {
-  detected: SubscriptionSuggestion[];
-  onReviewSuggestion: (suggestion: SubscriptionSuggestion) => void;
-  dismissSuggestion: (id: string) => void;
+  detected: DetectedRenewalSuggestion[];
+  onReviewSuggestion: (suggestion: DetectedRenewalSuggestion) => void;
+  onNotRecurring: (suggestion: DetectedRenewalSuggestion) => void;
 }
 
 interface CardProps {
@@ -51,8 +34,9 @@ const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
 export default function DetectedSubscriptionsCard({
   detected,
   onReviewSuggestion,
-  dismissSuggestion,
+  onNotRecurring,
 }: DetectedSubscriptionsCardProps) {
+  const privacyMode = usePrivacyMode();
   if (!detected.length) return null;
 
   return (
@@ -80,7 +64,7 @@ export default function DetectedSubscriptionsCard({
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <Zap size={14} color={T.accent.primary} />
           <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>
-            Detected Subscriptions
+            Suggested recurring expenses
           </span>
         </div>
         <Badge variant="accent" size="sm">{detected.length} found</Badge>
@@ -91,72 +75,57 @@ export default function DetectedSubscriptionsCard({
             key={sub.id}
             style={{
               display: "flex",
-              alignItems: "center",
+              alignItems: "flex-start",
               justifyContent: "space-between",
               padding: "12px 0",
               borderBottom: i === detected.length - 1 ? "none" : `1px solid ${T.border.subtle}`
             }}
           >
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: T.text.primary }}>
-                {sub.name}
+            <div style={{ display: "flex", gap: 10, minWidth: 0 }}>
+              <div aria-hidden="true" style={{ width: 36, height: 36, flex: "0 0 36px", display: "grid", placeItems: "center", border: `1px solid ${T.border.default}`, color: T.accent.primary, fontWeight: 900 }}>
+                {sub.name.slice(0, 1).toUpperCase()}
               </div>
-              <div style={{ fontSize: 12, color: T.text.dim, marginTop: 2 }}>
-                Last seen {formatIsoDateMmDdYyyy(sub.txDate, sub.txDate)} · {sub.chargedTo}
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: T.text.primary }}>{sub.name}</div>
+                <div style={{ fontSize: 12, color: T.text.secondary, marginTop: 3 }}>
+                  {privacyMode ? maskCurrencyText(fmt(sub.amount)) : fmt(sub.amount)} · {sub.cadence}
+                </div>
+                <div style={{ fontSize: 12, color: T.text.dim, marginTop: 3 }}>
+                  {sub.occurrenceCount || sub.transactionIds?.length || 0} posted charge{(sub.occurrenceCount || sub.transactionIds?.length) === 1 ? "" : "s"} · last {formatIsoDateMmDdYyyy(sub.lastSeenAt || sub.txDate, sub.lastSeenAt || sub.txDate)}
+                  {sub.paymentSource?.label || sub.chargedTo ? ` · ${sub.paymentSource?.label || sub.chargedTo}` : ""}
+                </div>
+                <div style={{ fontSize: 11, color: T.accent.primary, marginTop: 4, fontWeight: 800 }}>
+                  {sub.matchTier === "strong" ? "Strong match" : sub.matchTier === "possible" ? "Possible match" : "Likely match"}
+                </div>
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <Mono size={14} weight={700} color={T.text.primary}>
-                {fmt(sub.amount)}
-              </Mono>
-              <div style={{ display: "flex", gap: 4 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 }}>
                 <button type="button"
-                  aria-label={`Review detected subscription ${sub.name}`}
+                  aria-label={`Review suggested recurring expense ${sub.name}`}
                   onClick={() => {
                     onReviewSuggestion(sub);
                     haptic.selection();
                   }}
                   style={{
-                    background: T.accent.primary,
-                    color: T.bg.base,
-                    border: "none",
-                    width: 28,
-                    minWidth: 28,
-                    height: 28,
-                    minHeight: 28,
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer"
+                    background: "transparent", color: T.accent.primary, border: "none",
+                    minHeight: 44, padding: "0 10px", fontWeight: 800, cursor: "pointer"
                   }}
                 >
-                  <Plus size={16} />
+                  Review
                 </button>
                 <button type="button"
-                  aria-label={`Dismiss detected subscription ${sub.name}`}
+                  aria-label={`Mark ${sub.name} as not recurring`}
                   onClick={() => {
-                    dismissSuggestion(sub.id);
+                    onNotRecurring(sub);
                     haptic.light();
                   }}
                   style={{
-                    background: T.bg.elevated,
-                    color: T.text.dim,
-                    border: `1px solid ${T.border.subtle}`,
-                    width: 28,
-                    minWidth: 28,
-                    height: 28,
-                    minHeight: 28,
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer"
+                    background: "transparent", color: T.text.secondary, border: "none",
+                    minHeight: 44, padding: "0 10px", fontWeight: 800, cursor: "pointer"
                   }}
                 >
-                  <X size={16} />
+                  Not recurring
                 </button>
-              </div>
             </div>
           </div>
         ))}

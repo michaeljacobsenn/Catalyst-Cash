@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
-import type { Card } from "../../../types/index.js";
+import type { Card, Renewal } from "../../../types/index.js";
 import { getShortCardLabel } from "../../cards.js";
 import BrandMark from "../../components/BrandMark.js";
 import { BadgePercent, Check, ListOrdered, Search, X } from "../../icons";
 import RewardCardVisual from "../../RewardCardVisual.js";
 import { usePrivacyMode } from "../../privacyDisplay.js";
+import type { RenewalLedgerTransactionMatch } from "../../renewalLedgerLinks/types.js";
+import { isConfirmedSpendEligible } from "../../renewalLedgerLinks/normalize.js";
+import ExpenseLinkSection from "./ExpenseLinkSection.js";
 import { formatRewardRate, getCategoryLabel, getNormalizedCategoryKey } from "./helpers";
 import type { DrawerGestureHandlers } from "./FilterPickerDrawer";
 import type { MerchantCategoryRuleMatchMode } from "./merchantCategoryRules";
@@ -18,11 +21,16 @@ interface TransactionReviewDrawerProps {
   categoryOptions: string[];
   cardGroups: Array<{ label: string; cards: Card[] }>;
   activeCreditCards: Card[];
+  renewals?: Renewal[];
+  expenseMatch?: RenewalLedgerTransactionMatch | null;
+  expenseLinksLoading?: boolean;
   paymentCardSearch: string;
   setPaymentCardSearch: (value: string) => void;
   onClose: () => void;
   onSaveCategoryRule: (transaction: TransactionRecord, category: string, matchMode: MerchantCategoryRuleMatchMode) => void | Promise<void>;
   onOverrideTransactionLink: (transaction: TransactionRecord, override: { linkedCardId?: string | null; linkedBankAccountId?: string | null }) => void | Promise<void>;
+  onSaveExpenseLink?: (transaction: TransactionRecord, renewalId: string | null, futureMatchingApproved: boolean) => void | Promise<void>;
+  onCreateExpense?: (transaction: TransactionRecord) => void;
   gestureHandlers: DrawerGestureHandlers;
 }
 
@@ -32,11 +40,16 @@ export function TransactionReviewDrawer({
   categoryOptions,
   cardGroups,
   activeCreditCards,
+  renewals = [],
+  expenseMatch = null,
+  expenseLinksLoading = false,
   paymentCardSearch,
   setPaymentCardSearch,
   onClose,
   onSaveCategoryRule,
   onOverrideTransactionLink,
+  onSaveExpenseLink = () => undefined,
+  onCreateExpense = () => undefined,
   gestureHandlers,
 }: TransactionReviewDrawerProps) {
   const privacyMode = usePrivacyMode();
@@ -50,6 +63,10 @@ export function TransactionReviewDrawer({
     linkedBankAccountId: transaction.linkedBankAccountId || null,
   });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const currentExpenseId = expenseMatch?.state === "linked" ? expenseMatch.renewalId : null;
+  const [selectedExpenseId, setSelectedExpenseId] = useState<string | null>(currentExpenseId);
+  const [futureMatchingApproved, setFutureMatchingApproved] = useState(false);
   const availableCategories = useMemo(
     () => Array.from(new Set([currentCategory, ...categoryOptions].filter(Boolean))).sort(),
     [categoryOptions, currentCategory]
@@ -64,21 +81,62 @@ export function TransactionReviewDrawer({
       linkedBankAccountId: transaction.linkedBankAccountId || null,
     });
     setSaving(false);
-  }, [currentCategory, transaction.id, transaction.linkedBankAccountId, transaction.linkedCardId]);
+    setSaveError(null);
+    setSelectedExpenseId(currentExpenseId);
+    setFutureMatchingApproved(false);
+  }, [currentCategory, currentExpenseId, transaction.id, transaction.linkedBankAccountId, transaction.linkedCardId]);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const drawer = drawerRef.current;
+    const focusableSelector = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+    window.requestAnimationFrame(() => drawer?.querySelector<HTMLElement>(focusableSelector)?.focus());
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !drawer) return;
+      const focusable = [...drawer.querySelectorAll<HTMLElement>(focusableSelector)];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
+  }, [drawerRef, onClose]);
 
   const linkChanged =
     (selectedLink.linkedCardId || null) !== (transaction.linkedCardId || null)
     || (selectedLink.linkedBankAccountId || null) !== (transaction.linkedBankAccountId || null);
-  const canSave = saveMerchantRule || linkChanged;
+  const expenseChanged = selectedExpenseId !== currentExpenseId || (Boolean(selectedExpenseId) && futureMatchingApproved);
+  const canSave = saveMerchantRule || linkChanged || expenseChanged;
 
   const handleSave = async () => {
     if (!canSave || saving) return;
     setSaving(true);
-    await Promise.all([
-      saveMerchantRule ? onSaveCategoryRule(transaction, selectedCategory, matchMode) : Promise.resolve(),
-      linkChanged ? onOverrideTransactionLink(transaction, selectedLink) : Promise.resolve(),
-    ]);
-    onClose();
+    setSaveError(null);
+    try {
+      await Promise.all([
+        saveMerchantRule ? onSaveCategoryRule(transaction, selectedCategory, matchMode) : Promise.resolve(),
+        linkChanged ? onOverrideTransactionLink(transaction, selectedLink) : Promise.resolve(),
+        expenseChanged ? onSaveExpenseLink(transaction, selectedExpenseId, futureMatchingApproved) : Promise.resolve(),
+      ]);
+      onClose();
+    } catch {
+      setSaveError("Catalyst could not save these changes.");
+      setSaving(false);
+    }
   };
 
   const drawer = (
@@ -86,7 +144,10 @@ export function TransactionReviewDrawer({
       <section
         ref={drawerRef}
         className="txn-payment-drawer txn-transaction-review-drawer"
-        aria-label="Review transaction"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="transaction-review-title"
+        aria-describedby="transaction-review-description"
         onMouseDown={event => event.stopPropagation()}
         onTouchStart={gestureHandlers.stopTouchPropagation}
         onTouchMove={gestureHandlers.stopTouchPropagation}
@@ -96,9 +157,9 @@ export function TransactionReviewDrawer({
           <div className="txn-payment-drawer-drag-zone"><div className="txn-payment-drawer-grabber" /></div>
           <div className="txn-payment-drawer-header">
             <div>
-              <span className="txn-filter-kicker">Payment Method</span>
-              <h3>Review Transaction</h3>
-              <p>Set category rules or payment details for {transaction.description || transaction.name || "this transaction"}.</p>
+              <span className="txn-filter-kicker">Ledger details</span>
+              <h3 id="transaction-review-title">Review Transaction</h3>
+              <p id="transaction-review-description">Set its category, payment method, or recurring expense link.</p>
             </div>
             <button type="button" className="txn-payment-drawer-close" aria-label="Cancel transaction review" onClick={onClose}>
               <X size={18} />
@@ -138,6 +199,18 @@ export function TransactionReviewDrawer({
               </button>
             </div>
           </div>
+
+          <ExpenseLinkSection
+            renewals={renewals}
+            match={expenseMatch}
+            selectedRenewalId={selectedExpenseId}
+            futureMatchingApproved={futureMatchingApproved}
+            onSelectedRenewalIdChange={setSelectedExpenseId}
+            onFutureMatchingApprovedChange={setFutureMatchingApproved}
+            onCreateExpense={() => onCreateExpense(transaction)}
+            loading={expenseLinksLoading}
+            disabledReason={isConfirmedSpendEligible(transaction) ? null : transaction.pending ? "Pending charges can be linked after they post." : "Credits, transfers, payments, and zero-value rows cannot be linked as spending."}
+          />
 
           {rewardComparison && (
             <>
@@ -203,6 +276,7 @@ export function TransactionReviewDrawer({
         </div>
 
         <div className="txn-transaction-review-footer">
+          {saveError ? <div role="alert" aria-live="polite" style={{ width: "100%" }}>{saveError} Your selections are still here.</div> : null}
           <button type="button" className="txn-transaction-review-cancel" onClick={onClose}>Cancel</button>
           <button type="button" className="txn-transaction-review-save" disabled={!canSave || saving} onClick={() => void handleSave()}>
             {saving ? "Saving…" : "Save changes"}

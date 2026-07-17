@@ -6,6 +6,7 @@ import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { log } from "./logger.js";
 import { getDisconnectedPlaidItemIds } from "./plaid/connectionState.js";
 import { removeDisconnectedPlaidPortfolioRecords } from "./plaid/connectionPortfolio.js";
+import { RENEWAL_LEDGER_LINKS_STORAGE_KEY } from "./renewalLedgerLinks/types.js";
 import { isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
 import { pruneSignupBonusReferencesForActiveCards } from "./signupBonusCleanup.js";
 import { db } from "./utils.js";
@@ -21,6 +22,7 @@ const HOUSEHOLD_SYNC_EXCLUDED_KEYS = new Set([
   "household-id-protected",
   "household-passcode-protected",
   "plaid-connections-sanitized",
+  RENEWAL_LEDGER_LINKS_STORAGE_KEY,
   HOUSEHOLD_SYNC_VERSION_KEY,
   HOUSEHOLD_LAST_SYNC_TS_KEY,
 ]);

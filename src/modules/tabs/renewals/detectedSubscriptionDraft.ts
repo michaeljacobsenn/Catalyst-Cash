@@ -1,25 +1,9 @@
 import type { BankAccount, Card as PortfolioCard } from "../../../types/index.js";
 
 import { resolveRenewalPaymentState } from "../../renewalPaymentSources.js";
+import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
 
 import type { RenewalDraftState } from "./model";
-
-interface DetectedSubscriptionDraftInput {
-  name?: string | null;
-  displayName?: string | null;
-  amount?: number | string | null;
-  amountCents?: number | string | null;
-  cycleAmountCents?: number | string | null;
-  interval?: number | string | null;
-  intervalUnit?: string | null;
-  cadence?: string | null;
-  source?: string | null;
-  chargedTo?: string | null;
-  chargedToId?: string | null;
-  chargedToType?: string | null;
-  category?: string | null;
-  nextDue?: string | null;
-}
 
 function cleanText(value: unknown) {
   return String(value || "").trim();
@@ -30,14 +14,19 @@ function cleanCents(value: unknown) {
   return Number.isFinite(number) && number > 0 ? Math.round(number) : 0;
 }
 
-function amountFromSuggestion(suggestion: DetectedSubscriptionDraftInput) {
+type DraftSuggestionFields = Partial<DetectedRenewalSuggestion> & {
+  displayName?: unknown;
+  amountCents?: unknown;
+};
+
+function amountFromSuggestion(suggestion: DraftSuggestionFields) {
   const cents = cleanCents(suggestion.cycleAmountCents) || cleanCents(suggestion.amountCents);
   if (cents > 0) return String(cents / 100);
   const amount = Number(suggestion.amount);
   return Number.isFinite(amount) && amount > 0 ? String(amount) : "";
 }
 
-function intervalFromSuggestion(suggestion: DetectedSubscriptionDraftInput) {
+function intervalFromSuggestion(suggestion: DraftSuggestionFields) {
   const explicitInterval = Number(suggestion.interval);
   const explicitUnit = cleanText(suggestion.intervalUnit);
   if (Number.isFinite(explicitInterval) && explicitInterval > 0 && explicitUnit) {
@@ -52,25 +41,26 @@ function intervalFromSuggestion(suggestion: DetectedSubscriptionDraftInput) {
 }
 
 export function buildDetectedSubscriptionDraft(
-  suggestion: DetectedSubscriptionDraftInput,
+  suggestion: DetectedRenewalSuggestion | object,
   cards: PortfolioCard[] = [],
   bankAccounts: BankAccount[] = []
 ): RenewalDraftState | null {
-  const name = cleanText(suggestion?.name || suggestion?.displayName);
+  const candidate = suggestion as DraftSuggestionFields;
+  const name = cleanText(candidate.name || candidate.displayName);
   if (!name) return null;
-  const paymentState = resolveRenewalPaymentState(suggestion, cards, bankAccounts);
-  const interval = intervalFromSuggestion(suggestion);
+  const paymentState = resolveRenewalPaymentState(candidate, cards, bankAccounts);
+  const interval = intervalFromSuggestion(candidate);
   return {
     name,
-    amount: amountFromSuggestion(suggestion),
+    amount: amountFromSuggestion(candidate),
     interval: interval.interval,
     intervalUnit: interval.intervalUnit,
-    source: cleanText(suggestion.source) || "Detected recurring charge",
-    chargedTo: paymentState.chargedTo || cleanText(suggestion.chargedTo),
-    chargedToId: paymentState.chargedToId || cleanText(suggestion.chargedToId),
-    chargedToType: paymentState.chargedToType || cleanText(suggestion.chargedToType),
-    category: cleanText(suggestion.category) || "subs",
-    nextDue: cleanText(suggestion.nextDue),
+    source: cleanText(candidate.source) || "Detected recurring charge",
+    chargedTo: paymentState.chargedTo || cleanText(candidate.chargedTo),
+    chargedToId: paymentState.chargedToId || cleanText(candidate.chargedToId),
+    chargedToType: paymentState.chargedToType || cleanText(candidate.chargedToType),
+    category: cleanText(candidate.category) || "subs",
+    nextDue: cleanText(candidate.nextDue),
     startedAt: "",
     introPrice: "",
     introEndsAt: "",

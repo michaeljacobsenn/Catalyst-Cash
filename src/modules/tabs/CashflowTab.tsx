@@ -10,7 +10,8 @@
   import BudgetTab from "./BudgetTab.js";
   import CashFlowCalendar from "./CashFlowCalendar.js";
   import RenewalsTab from "./RenewalsTab.js";
-  import type { RenewalDraftState } from "./renewals/model";
+import type { RenewalDraftState } from "./renewals/model";
+import type { DetectedRenewalSuggestion } from "../renewalLedgerLinks/types.js";
 
 type CashflowView = "renewals" | "budget" | "calendar";
 
@@ -63,6 +64,7 @@ interface RenewalsTabProps {
 
 interface RenewalPrefillRequest {
   draft: RenewalDraftState;
+  evidence?: DetectedRenewalSuggestion | null;
   suggestionId?: string | null;
   nonce?: string | number | null;
 }
@@ -107,6 +109,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
       cashflowView?: CashflowView;
       setupHighlight?: string | null;
       renewalDraft?: RenewalDraftState | null;
+      renewalEvidence?: DetectedRenewalSuggestion | null;
       suggestedExpenseId?: string | null;
       ts?: string | number | null;
     } | null;
@@ -116,6 +119,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
       if (requested.cashflowView === "renewals" && requested.renewalDraft) {
         setPendingRenewalDraft({
           draft: requested.renewalDraft,
+          evidence: requested.renewalEvidence || null,
           suggestionId: requested.suggestedExpenseId || null,
           nonce: requested.ts || Date.now(),
         });

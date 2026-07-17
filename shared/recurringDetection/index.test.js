@@ -19,6 +19,33 @@ function tx(id, merchant, date, amount, extra = {}) {
 }
 
 describe("recurringDetection", () => {
+  it("keeps the same merchant on two payment sources in separate series lanes", () => {
+    const candidates = detectRecurringCharges([
+      tx("a1", "Stream Co", "2026-04-15", 12, { linkedCardId: "card-a" }),
+      tx("a2", "Stream Co", "2026-05-15", 12, { linkedCardId: "card-a" }),
+      tx("a3", "Stream Co", "2026-06-15", 12, { linkedCardId: "card-a" }),
+      tx("b1", "Stream Co", "2026-04-15", 12, { linkedCardId: "card-b" }),
+      tx("b2", "Stream Co", "2026-05-15", 12, { linkedCardId: "card-b" }),
+      tx("b3", "Stream Co", "2026-06-15", 12, { linkedCardId: "card-b" }),
+    ]);
+    expect(candidates).toHaveLength(2);
+    expect(candidates.map((candidate) => candidate.transactionIds.sort())).toEqual(expect.arrayContaining([
+      ["a1", "a2", "a3"],
+      ["b1", "b2", "b3"],
+    ]));
+    expect(new Set(candidates.map((candidate) => candidate.laneId)).size).toBe(2);
+  });
+
+  it("rejects pending transactions before recurrence analysis", () => {
+    expect(
+      detectRecurringCharges([
+        tx("pending-a", "Streamly Plus", "2026-01-05", 12.99, { pending: true }),
+        tx("pending-b", "Streamly Plus", "2026-02-05", 12.99, { pending: true }),
+        tx("posted-c", "Streamly Plus", "2026-03-05", 12.99, { pending: false }),
+      ])
+    ).toEqual([]);
+  });
+
   it("detects stable monthly recurring charges with explicit cycle/monthly/annual cents", () => {
     const [candidate] = detectRecurringCharges([
       tx("a", "Streamly Plus", "2026-01-05", 12.99),

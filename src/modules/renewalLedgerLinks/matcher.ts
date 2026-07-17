@@ -1,0 +1,301 @@
+import type { Renewal } from "../../types/index.js";
+
+import {
+  canonicalMerchantKey,
+  describeRenewalLedgerTransaction,
+  transactionId,
+} from "./normalize.js";
+import type {
+  RenewalLedgerLinkRecord,
+  RenewalLedgerMatcherInput,
+  RenewalLedgerMatchReason,
+  RenewalLedgerMatchResult,
+  RenewalLedgerTransactionMatch,
+  TransactionDecisionRef,
+} from "./types.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function addToIndex(index: Map<string, Set<string>>, key: string, renewalId: string) {
+  if (!key) return;
+  const values = index.get(key) || new Set<string>();
+  values.add(renewalId);
+  index.set(key, values);
+}
+
+function matchesDecision(decision: TransactionDecisionRef, id: string, fingerprint: string) {
+  return Boolean((decision.transactionId && decision.transactionId === id) || decision.fingerprint === fingerprint);
+}
+
+function dayDistance(left: string, right: string) {
+  const a = Date.parse(`${left}T12:00:00Z`);
+  const b = Date.parse(`${right}T12:00:00Z`);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.abs(Math.round((a - b) / DAY_MS)) : Infinity;
+}
+
+function cadenceDays(record: RenewalLedgerLinkRecord) {
+  const interval = Math.max(1, record.cadence.interval);
+  const unit = record.cadence.intervalUnit.toLowerCase();
+  if (unit.startsWith("day")) return interval;
+  if (unit.startsWith("week")) return interval * 7;
+  if (unit.startsWith("year")) return interval * 365;
+  return interval * 30.4375;
+}
+
+function cadenceMatches(record: RenewalLedgerLinkRecord, date: string) {
+  const anchor = record.cadence.anchorDate;
+  if (!anchor) return true;
+  if (record.cadence.expectedEndDate && date > record.cadence.expectedEndDate) return false;
+  const distance = dayDistance(anchor, date);
+  if (!Number.isFinite(distance)) return false;
+  const cycle = cadenceDays(record);
+  const remainder = distance % cycle;
+  return Math.min(remainder, cycle - remainder) <= record.cadence.dayWindow;
+}
+
+function renewalSourceId(renewal: Renewal | undefined) {
+  return String(renewal?.chargedToId || renewal?.linkedCardId || "").trim();
+}
+
+function transientRenewalCadenceMatches(renewal: Renewal, date: string) {
+  const anchor = String(renewal.nextDue || "").slice(0, 10);
+  if (!anchor) return false;
+  const record = {
+    cadence: {
+      interval: Math.max(1, Number(renewal.interval) || 1),
+      intervalUnit: String(renewal.intervalUnit || "months"),
+      anchorDate: anchor,
+      dayWindow: 3,
+    },
+  } as RenewalLedgerLinkRecord;
+  return cadenceMatches(record, date);
+}
+
+function pushMatch(result: RenewalLedgerMatchResult, match: RenewalLedgerTransactionMatch) {
+  result.byTransactionId.set(match.transactionId, match);
+  for (const renewalId of [match.renewalId, ...match.competingRenewalIds].filter(Boolean) as string[]) {
+    const list = result.byRenewalId.get(renewalId) || [];
+    list.push(match);
+    result.byRenewalId.set(renewalId, list);
+  }
+}
+
+interface Claim {
+  renewalId: string;
+  reasons: RenewalLedgerMatchReason[];
+  priceReview: boolean;
+  approved: boolean;
+}
+
+export function matchRenewalLedgerTransactions({
+  store,
+  renewals,
+  transactions,
+}: RenewalLedgerMatcherInput): RenewalLedgerMatchResult {
+  const result: RenewalLedgerMatchResult = {
+    byTransactionId: new Map(),
+    byRenewalId: new Map(),
+    transactionsById: new Map(),
+    fingerprintCollisions: new Set(),
+  };
+  const renewalById = new Map((renewals || []).map((renewal) => [String(renewal.id || ""), renewal]));
+  const records = Object.values(store.byRenewalId || {});
+  const relationshipById = new Map(records.map((record) => [record.renewalId, record]));
+  for (const record of records) result.byRenewalId.set(record.renewalId, []);
+  const merchantIndex = new Map<string, Set<string>>();
+  const legacyMerchantIndex = new Map<string, string[]>();
+  for (const record of records) {
+    for (const key of record.merchantKeys) addToIndex(merchantIndex, `key:${key}`, record.renewalId);
+    for (const entityId of record.merchantEntityIds) addToIndex(merchantIndex, `entity:${entityId}`, record.renewalId);
+  }
+  for (const renewal of renewals || []) {
+    const renewalId = String(renewal.id || "");
+    if (!renewalId || relationshipById.has(renewalId)) continue;
+    const key = canonicalMerchantKey(renewal.name);
+    if (key) legacyMerchantIndex.set(key, [...(legacyMerchantIndex.get(key) || []), renewalId]);
+  }
+
+  const fingerprints = new Map<string, string[]>();
+  const descriptors = new Map<string, ReturnType<typeof describeRenewalLedgerTransaction>>();
+  for (const transaction of transactions || []) {
+    const id = transactionId(transaction);
+    if (!id) continue;
+    result.transactionsById.set(id, transaction);
+    const descriptor = describeRenewalLedgerTransaction(transaction);
+    descriptors.set(id, descriptor);
+    fingerprints.set(descriptor.fingerprint, [...(fingerprints.get(descriptor.fingerprint) || []), id]);
+  }
+  for (const [fingerprint, ids] of fingerprints) {
+    if (ids.length > 1) result.fingerprintCollisions.add(fingerprint);
+  }
+
+  for (const [id, transaction] of result.transactionsById) {
+    if (transaction.pending === true) {
+      pushMatch(result, { transactionId: id, renewalId: null, competingRenewalIds: [], state: "unlinked", reasons: ["pending"], priceReview: false });
+      continue;
+    }
+    const descriptor = descriptors.get(id);
+    if (!descriptor) continue;
+    if (!descriptor.eligible) {
+      pushMatch(result, { transactionId: id, renewalId: null, competingRenewalIds: [], state: "unlinked", reasons: [], priceReview: false });
+      continue;
+    }
+    const fingerprint = descriptor.fingerprint;
+    const explicitExclusions = records.filter((record) =>
+      record.exclusions.some((decision) => matchesDecision(decision, id, fingerprint))
+    );
+    if (explicitExclusions.length > 0) {
+      const [first, ...rest] = explicitExclusions;
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: first?.renewalId || null,
+        competingRenewalIds: rest.map((record) => record.renewalId),
+        state: "excluded",
+        reasons: ["explicitly_excluded"],
+        priceReview: false,
+      });
+      continue;
+    }
+
+    const explicitClaims = records.filter((record) =>
+      record.anchors.some((decision) => matchesDecision(decision, id, fingerprint))
+    );
+    if (explicitClaims.length === 1 && !result.fingerprintCollisions.has(fingerprint)) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: explicitClaims[0]?.renewalId || null,
+        competingRenewalIds: [],
+        state: "linked",
+        reasons: ["explicitly_confirmed"],
+        priceReview: false,
+      });
+      continue;
+    }
+    if (explicitClaims.length > 1 || (explicitClaims.length > 0 && result.fingerprintCollisions.has(fingerprint))) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: null,
+        competingRenewalIds: explicitClaims.map((record) => record.renewalId),
+        state: "suggested",
+        reasons: ["competing_expense"],
+        priceReview: false,
+      });
+      continue;
+    }
+
+    const candidates = new Set<string>();
+    const merchantKey = descriptor.merchantKey;
+    const entityId = descriptor.merchantEntityId;
+    for (const renewalId of merchantIndex.get(`key:${merchantKey}`) || []) candidates.add(renewalId);
+    for (const renewalId of merchantIndex.get(`entity:${entityId}`) || []) candidates.add(renewalId);
+    const claims: Claim[] = [];
+    for (const renewalId of candidates) {
+      const record = relationshipById.get(renewalId);
+      if (!record) continue;
+      const reasons: RenewalLedgerMatchReason[] = ["same_merchant"];
+      if (!cadenceMatches(record, descriptor.date)) continue;
+      reasons.push("cadence_match");
+      const expectedSource = renewalSourceId(renewalById.get(renewalId));
+      const actualSource = descriptor.paymentSourceId;
+      const sourceMatches = !expectedSource || !actualSource || expectedSource === actualSource;
+      if (sourceMatches) reasons.push("same_payment_source");
+      else reasons.push("payment_source_changed");
+      const amountDelta = Math.abs(descriptor.amountCents - record.amountPolicy.expectedCycleCents);
+      const priceReview = record.amountPolicy.behavior === "fixed" && amountDelta > record.amountPolicy.toleranceCents;
+      if (priceReview) reasons.push("amount_changed");
+      const approved =
+        record.mode === "confirmed_series" &&
+        record.futureMatchingApproved &&
+        sourceMatches;
+      claims.push({ renewalId, reasons, priceReview, approved });
+    }
+
+    const approvedClaims = claims.filter((claim) => claim.approved);
+    if (approvedClaims.length === 1) {
+      const claim = approvedClaims[0];
+      if (!claim) continue;
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: claim.renewalId,
+        competingRenewalIds: [],
+        state: "linked",
+        reasons: claim.reasons,
+        priceReview: claim.priceReview,
+      });
+    } else if (approvedClaims.length > 1) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: null,
+        competingRenewalIds: approvedClaims.map((claim) => claim.renewalId),
+        state: "suggested",
+        reasons: ["competing_expense"],
+        priceReview: false,
+      });
+    } else if (claims.length === 1) {
+      const claim = claims[0];
+      if (!claim) continue;
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: claim.renewalId,
+        competingRenewalIds: [],
+        state: "suggested",
+        reasons: claim.reasons,
+        priceReview: claim.priceReview,
+      });
+    } else if (claims.length > 1) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: null,
+        competingRenewalIds: claims.map((claim) => claim.renewalId),
+        state: "suggested",
+        reasons: ["competing_expense"],
+        priceReview: false,
+      });
+    } else {
+      const fuzzyRenewalIds = legacyMerchantIndex.get(merchantKey) || [];
+      const transientClaims = fuzzyRenewalIds.filter((renewalId) => {
+        const renewal = renewalById.get(renewalId);
+        if (!renewal || !transientRenewalCadenceMatches(renewal, descriptor.date)) return false;
+        const expectedSource = renewalSourceId(renewal);
+        return !expectedSource || Boolean(descriptor.paymentSourceId && descriptor.paymentSourceId === expectedSource);
+      });
+      if (transientClaims.length === 1) {
+        const transientRenewalId = transientClaims[0];
+        if (!transientRenewalId) continue;
+        const renewal = renewalById.get(transientRenewalId);
+        const reasons: RenewalLedgerMatchReason[] = ["same_merchant", "cadence_match"];
+        if (renewalSourceId(renewal)) reasons.push("same_payment_source");
+        pushMatch(result, {
+          transactionId: id,
+          renewalId: transientRenewalId,
+          competingRenewalIds: [],
+          state: "suggested",
+          reasons,
+          priceReview: false,
+        });
+      } else if (transientClaims.length > 1) {
+        pushMatch(result, {
+          transactionId: id,
+          renewalId: null,
+          competingRenewalIds: transientClaims,
+          state: "suggested",
+          reasons: ["competing_expense"],
+          priceReview: false,
+        });
+      } else if (fuzzyRenewalIds.length === 1) {
+        pushMatch(result, {
+          transactionId: id,
+          renewalId: fuzzyRenewalIds[0] || null,
+          competingRenewalIds: [],
+          state: "estimated",
+          reasons: ["legacy_fuzzy_estimate"],
+          priceReview: false,
+        });
+      } else {
+        pushMatch(result, { transactionId: id, renewalId: null, competingRenewalIds: [], state: "unlinked", reasons: [], priceReview: false });
+      }
+    }
+  }
+
+  return result;
+}

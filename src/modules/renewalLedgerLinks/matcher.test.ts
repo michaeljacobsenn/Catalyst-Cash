@@ -1,0 +1,196 @@
+import { describe, expect, it } from "vitest";
+
+import { matchRenewalLedgerTransactions } from "./matcher.js";
+import { createEmptyRenewalLedgerLinkStore, transactionFingerprint } from "./normalize.js";
+import type { RenewalLedgerLinkRecord, RenewalLedgerTransaction } from "./types.js";
+
+function transaction(id: string, overrides: Partial<RenewalLedgerTransaction> = {}): RenewalLedgerTransaction {
+  return {
+    id,
+    merchantName: "Streamly",
+    merchantKey: "streamly",
+    date: "2026-07-15",
+    amount: 19.99,
+    linkedCardId: "card-1",
+    pending: false,
+    isCredit: false,
+    ...overrides,
+  };
+}
+
+function record(renewalId: string, overrides: Partial<RenewalLedgerLinkRecord> = {}): RenewalLedgerLinkRecord {
+  return {
+    renewalId,
+    mode: "confirmed_series",
+    futureMatchingApproved: true,
+    merchantKeys: ["streamly"],
+    merchantEntityIds: [],
+    cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+    amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+    anchors: [],
+    exclusions: [],
+    provenance: "manual",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function run(records: RenewalLedgerLinkRecord[], transactions: RenewalLedgerTransaction[]) {
+  const store = createEmptyRenewalLedgerLinkStore();
+  store.byRenewalId = Object.fromEntries(records.map((item) => [item.renewalId, item]));
+  const renewals = records.map((item, index) => ({
+    id: item.renewalId,
+    name: `Expense ${index + 1}`,
+    amount: item.amountPolicy.expectedCycleCents / 100,
+    interval: item.cadence.interval,
+    intervalUnit: item.cadence.intervalUnit,
+    chargedToId: `card-${index + 1}`,
+  }));
+  return matchRenewalLedgerTransactions({ store, renewals, transactions });
+}
+
+describe("renewal Ledger matcher", () => {
+  it("applies explicit exclusion before explicit confirmation or series matching", () => {
+    const row = transaction("transaction-1");
+    const decision = {
+      transactionId: "transaction-1",
+      fingerprint: transactionFingerprint(row),
+      origin: "manual" as const,
+      updatedAt: "2026-07-17T00:00:00Z",
+    };
+    const result = run([
+      record("renewal-1", {
+        anchors: [{ ...decision, state: "confirmed" }],
+        exclusions: [{ ...decision, state: "excluded" }],
+      }),
+    ], [row]);
+
+    expect(result.byTransactionId.get("transaction-1")).toMatchObject({
+      state: "excluded",
+      reasons: ["explicitly_excluded"],
+    });
+  });
+
+  it("keeps same-merchant series separate by current payment source", () => {
+    const result = run(
+      [record("renewal-1"), record("renewal-2")],
+      [transaction("card-1-charge", { linkedCardId: "card-1" }), transaction("card-2-charge", { linkedCardId: "card-2" })]
+    );
+
+    expect(result.byTransactionId.get("card-1-charge")).toMatchObject({ state: "linked", renewalId: "renewal-1" });
+    expect(result.byTransactionId.get("card-2-charge")).toMatchObject({ state: "linked", renewalId: "renewal-2" });
+  });
+
+  it("links a clear fixed series amount change but raises price review", () => {
+    const result = run([record("renewal-1")], [transaction("price-change", { amount: 22.99 })]);
+
+    expect(result.byTransactionId.get("price-change")).toMatchObject({
+      state: "linked",
+      renewalId: "renewal-1",
+      priceReview: true,
+      reasons: expect.arrayContaining(["amount_changed"]),
+    });
+  });
+
+  it("does not raise price review for variable series", () => {
+    const result = run([
+      record("renewal-1", { amountPolicy: { expectedCycleCents: 10000, behavior: "variable", toleranceCents: 5000 } }),
+    ], [transaction("utility", { amount: 145 })]);
+
+    expect(result.byTransactionId.get("utility")).toMatchObject({ state: "linked", priceReview: false });
+  });
+
+  it("requires review for a changed payment source", () => {
+    const result = run([record("renewal-1")], [transaction("moved-card", { linkedCardId: "card-other" })]);
+
+    expect(result.byTransactionId.get("moved-card")).toMatchObject({
+      state: "suggested",
+      renewalId: "renewal-1",
+      reasons: expect.arrayContaining(["payment_source_changed"]),
+    });
+  });
+
+  it("leaves equal-quality competing claims unassigned", () => {
+    const store = createEmptyRenewalLedgerLinkStore();
+    store.byRenewalId = {
+      "renewal-1": record("renewal-1"),
+      "renewal-2": record("renewal-2"),
+    };
+    const result = matchRenewalLedgerTransactions({
+      store,
+      renewals: [
+        { id: "renewal-1", name: "One", amount: 19.99, interval: 1, intervalUnit: "months", chargedToId: "card-1" },
+        { id: "renewal-2", name: "Two", amount: 19.99, interval: 1, intervalUnit: "months", chargedToId: "card-1" },
+      ],
+      transactions: [transaction("ambiguous")],
+    });
+
+    expect(result.byTransactionId.get("ambiguous")).toMatchObject({
+      state: "suggested",
+      renewalId: null,
+      reasons: ["competing_expense"],
+    });
+  });
+
+  it("offers non-destructive deterministic suggestions for legacy renewals without durable rules", () => {
+    const store = createEmptyRenewalLedgerLinkStore();
+    const result = matchRenewalLedgerTransactions({
+      store,
+      renewals: [{ id: "legacy", name: "Streamly", amount: 19.99, interval: 1, intervalUnit: "months", nextDue: "2026-08-15", chargedToId: "card-1" }],
+      transactions: [transaction("legacy-match")],
+    });
+    expect(result.byTransactionId.get("legacy-match")).toMatchObject({
+      state: "suggested",
+      renewalId: "legacy",
+      reasons: expect.arrayContaining(["same_merchant", "same_payment_source", "cadence_match"]),
+    });
+    expect(store.byRenewalId).toEqual({});
+  });
+
+  it("never counts pending rows as linked", () => {
+    const result = run([record("renewal-1")], [transaction("pending", { pending: true })]);
+    expect(result.byTransactionId.get("pending")).toMatchObject({ state: "unlinked", reasons: ["pending"] });
+  });
+
+  it("never counts credits, transfers, account payments, zero rows, or ID-less rows as spending", () => {
+    const result = run([record("renewal-1")], [
+      transaction("credit", { isCredit: true }),
+      transaction("transfer", { category: "transfer out" }),
+      transaction("payment", { subcategory: "credit card payment" }),
+      transaction("zero", { amount: 0 }),
+      transaction("", {}),
+    ]);
+    for (const id of ["credit", "transfer", "payment", "zero"]) {
+      expect(result.byTransactionId.get(id)).toMatchObject({ state: "unlinked" });
+    }
+    expect(result.byTransactionId.has("")).toBe(false);
+  });
+
+  it("matches about 5,000 transactions against 100 expenses without a cartesian scan", () => {
+    const records = Array.from({ length: 100 }, (_, index) => record(`renewal-${index}`, {
+      merchantKeys: [`merchant_${index}`],
+    }));
+    const store = createEmptyRenewalLedgerLinkStore();
+    store.byRenewalId = Object.fromEntries(records.map((item) => [item.renewalId, item]));
+    const renewals = records.map((item, index) => ({
+      id: item.renewalId,
+      name: `Merchant ${index}`,
+      amount: 19.99,
+      interval: 1,
+      intervalUnit: "months",
+      chargedToId: "card-1",
+    }));
+    const transactions = Array.from({ length: 5000 }, (_, index) => transaction(`transaction-${index}`, {
+      merchantKey: `merchant_${index % 100}`,
+      merchantName: `Merchant ${index % 100}`,
+      date: `2026-07-${String((index % 28) + 1).padStart(2, "0")}`,
+    }));
+    const startedAt = performance.now();
+    const result = matchRenewalLedgerTransactions({ store, renewals, transactions });
+    const duration = performance.now() - startedAt;
+
+    expect(result.byTransactionId).toHaveLength(5000);
+    expect(duration).toBeLessThan(750);
+  });
+});

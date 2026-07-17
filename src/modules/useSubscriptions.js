@@ -5,9 +5,11 @@ import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { getShortCardLabel } from "./cards.js";
 import { buildDemoRecurringDetectionTransactions, DEMO_SCENARIO_ORDER } from "./demoScenario.js";
 import { log } from "./logger.js";
+import { loadRenewalLedgerLinkStore } from "./renewalLedgerLinks/storage.js";
+import { RENEWAL_LEDGER_LINKS_UPDATED_EVENT } from "./renewalLedgerLinks/types.js";
 import { getBankAccountLabel, RENEWAL_PAYMENT_TYPES } from "./renewalPaymentSources.js";
 import { filterDeletedRenewals, getDeletedRenewalKeys, isRenewalDeleted } from "./renewalTombstones.js";
-import { getHydratedStoredTransactions } from "./storedTransactions.js";
+import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from "./storedTransactions.js";
 import { db } from "./utils.js";
 
 function amountKey(amount) {
@@ -170,18 +172,29 @@ function legacyCandidateFor(sharedCandidate, context) {
     .filter(Boolean);
   const interval = intervalForCadence(sharedCandidate.cadence);
   const paymentSource = paymentSourceFor(latestTransaction, context.cards, context.bankAccounts);
+  const occurrenceCount = sharedCandidate.occurrenceCount || entries.length;
+  const matchTier = sharedCandidate.evidenceLevel === "possible_annual"
+    ? "possible"
+    : occurrenceCount >= 3 && sharedCandidate.amountStability === "stable" && Boolean(paymentSource.chargedToId)
+      ? "strong"
+      : "likely";
   return {
     id: `sub_${cyrb53(`${sharedCandidate.id}|${sharedCandidate.merchantKey}`)}`,
     dismissalKey: suggestionDismissalKey(sharedCandidate, entries),
+    laneDismissalKey: `subscription-lane:${cyrb53(`${sharedCandidate.merchantKey || ""}|${sharedCandidate.laneId || sharedCandidate.id || ""}`)}`,
     baseName: titleCaseName(sharedCandidate.displayName || sharedCandidate.providerName),
     name: titleCaseName(sharedCandidate.displayName || sharedCandidate.providerName),
     amount: Math.round(sharedCandidate.cycleAmountCents) / 100,
     cycleAmountCents: sharedCandidate.cycleAmountCents,
     monthlyAmountCents: sharedCandidate.monthlyAmountCents,
     annualAmountCents: sharedCandidate.annualAmountCents,
+    merchantKey: sharedCandidate.merchantKey || "",
+    merchantEntityId: sharedCandidate.merchantEntityId || null,
+    transactionIds: entries.map(transactionIdFor).filter(Boolean),
+    occurrenceCount,
     interval: interval.interval,
     intervalUnit: interval.intervalUnit,
-    cadence: `${interval.interval} ${interval.intervalUnit}`,
+    cadence: sharedCandidate.cadence || `${interval.interval} ${interval.intervalUnit}`,
     category: appCategoryFor(sharedCandidate),
     broadCategory: sharedCandidate.broadCategory,
     amountBucketLabel: sharedCandidate.amountBucketLabel,
@@ -192,10 +205,19 @@ function legacyCandidateFor(sharedCandidate, context) {
     completedInstallmentCount: sharedCandidate.completedInstallmentCount,
     remainingInstallmentCount: sharedCandidate.remainingInstallmentCount,
     remainingAmountCents: sharedCandidate.remainingAmountCents,
-    source: `Detected from ${sharedCandidate.occurrenceCount || entries.length} transaction${(sharedCandidate.occurrenceCount || entries.length) === 1 ? "" : "s"}`,
+    source: `Detected from ${occurrenceCount} transaction${occurrenceCount === 1 ? "" : "s"}`,
     ...paymentSource,
+    paymentSource: {
+      id: paymentSource.chargedToId,
+      type: paymentSource.chargedToType,
+      label: paymentSource.chargedTo,
+    },
     nextDue: sharedCandidate.nextDue || "",
     txDate: sharedCandidate.lastSeenAt || latestTransaction?.date || "",
+    lastSeenAt: sharedCandidate.lastSeenAt || latestTransaction?.date || "",
+    seriesId: sharedCandidate.seriesId || sharedCandidate.id,
+    laneId: sharedCandidate.laneId || sharedCandidate.id,
+    matchTier,
     confidence: confidenceScore(sharedCandidate),
     frequency: interval.frequency,
     _trackingKey: "",
@@ -209,6 +231,7 @@ export function buildDetectedSubscriptionCandidates({
   bankAccounts = [],
   dismissedIds = new Set(),
   deletedRenewalKeys = new Set(),
+  relationshipStore = null,
 } = {}) {
   const transactionById = new Map();
   for (const transaction of txns || []) {
@@ -248,6 +271,13 @@ export function buildDetectedSubscriptionCandidates({
 
   const existingBuckets = buildExistingRenewalBuckets(filterDeletedRenewals(existingRenewals, deletedRenewalKeys));
   const untrackedCandidates = [];
+  const decidedTransactionIds = new Set(
+    Object.values(relationshipStore?.byRenewalId || {}).flatMap((record) =>
+      [...(record?.anchors || []), ...(record?.exclusions || [])]
+        .map((decision) => String(decision?.transactionId || ""))
+        .filter(Boolean)
+    )
+  );
   for (const candidate of legacyCandidates) {
     if (isRenewalDeleted(candidate, deletedRenewalKeys)) continue;
     const remainingTracked = existingBuckets.get(candidate._trackingKey) || 0;
@@ -255,7 +285,8 @@ export function buildDetectedSubscriptionCandidates({
       existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
       continue;
     }
-    if (!dismissedIds.has(candidate.dismissalKey)) untrackedCandidates.push(candidate);
+    if (candidate.transactionIds.some((id) => decidedTransactionIds.has(id))) continue;
+    if (!dismissedIds.has(candidate.dismissalKey) && !dismissedIds.has(candidate.laneDismissalKey)) untrackedCandidates.push(candidate);
   }
 
   return untrackedCandidates
@@ -270,6 +301,8 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
   const [detected, setDetected] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [error, setError] = useState(null);
+  const [stale, setStale] = useState(false);
   const demoScenarioId = DEMO_SCENARIO_ORDER.find((scenarioId) =>
     (existingRenewals || []).some((renewal) => String(renewal?.id || "").startsWith(`demo-${scenarioId.replaceAll("_", "-")}-`))
   );
@@ -285,21 +318,22 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
     async function scan() {
       try {
         setLoading(true);
-        const [stored, dismissedIds, deletedRenewalKeys] = isDemo
+        const [stored, dismissedIds, deletedRenewalKeys, relationshipState] = isDemo
           ? [
               { data: buildDemoRecurringDetectionTransactions(new Date(), demoScenarioId) },
               new Set(),
               new Set(),
+              { store: null },
             ]
           : await Promise.all([
               getHydratedStoredTransactions(),
               db.get("dismissed-suggestions").then((res) => new Set(res || [])),
               getDeletedRenewalKeys(),
+              loadRenewalLedgerLinkStore(),
             ]);
 
         if (!stored || !stored.data) {
-          setDetected([]);
-          setLoading(false);
+          setStale(true);
           return;
         }
 
@@ -310,10 +344,15 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
           bankAccounts,
           dismissedIds,
           deletedRenewalKeys,
+          relationshipStore: relationshipState.store,
         });
 
         setDetected(results);
+        setError(stored.error || relationshipState.error || null);
+        setStale(Boolean(stored.stale || relationshipState.stale));
       } catch (e) {
+        setError(e);
+        setStale(true);
         void log.error("subscriptions", "Subscription scan failed", { error: e });
       } finally {
         setLoading(false);
@@ -323,24 +362,41 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
     scan();
   }, [existingRenewals, cards, bankAccounts, demoScenarioId, isDemo, isPro, refreshVersion]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const refresh = () => setRefreshVersion((version) => version + 1);
+    window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, refresh);
+    window.addEventListener(RENEWAL_LEDGER_LINKS_UPDATED_EVENT, refresh);
+    return () => {
+      window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, refresh);
+      window.removeEventListener(RENEWAL_LEDGER_LINKS_UPDATED_EVENT, refresh);
+    };
+  }, []);
+
   const refreshSuggestions = useCallback(() => {
     setRefreshVersion((version) => version + 1);
   }, []);
 
-  const dismissSuggestion = async (suggestionId) => {
+  const dismissSuggestion = async (suggestionId, scope = "evidence") => {
     const suggestion = detected.find((item) => item?.id === suggestionId);
-    const dismissedKey = suggestion?.dismissalKey || suggestionId;
-    setDetected((prev) => prev.filter((suggestionItem) => suggestionItem.id !== suggestionId));
-    if (isDemo) return;
+    const dismissedKey = scope === "lane"
+      ? suggestion?.laneDismissalKey || suggestion?.dismissalKey || suggestionId
+      : suggestion?.dismissalKey || suggestionId;
+    if (isDemo) {
+      setDetected((prev) => prev.filter((suggestionItem) => suggestionItem.id !== suggestionId));
+      return;
+    }
     try {
       const existing = await db.get("dismissed-suggestions") || [];
       if (!existing.includes(dismissedKey)) {
-        await db.set("dismissed-suggestions", [...existing, dismissedKey]);
+        const saved = await db.set("dismissed-suggestions", [...existing, dismissedKey]);
+        if (saved !== true) throw new Error("Suggestion dismissal failed");
       }
+      setDetected((prev) => prev.filter((suggestionItem) => suggestionItem.id !== suggestionId));
     } catch {
-      // Dismissal persistence is best-effort only.
+      throw new Error("Catalyst could not save this suggestion decision.");
     }
   };
 
-  return { detected, loading, dismissSuggestion, refreshSuggestions };
+  return { detected, loading, stale, error, dismissSuggestion, refreshSuggestions };
 }

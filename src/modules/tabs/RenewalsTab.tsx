@@ -43,6 +43,9 @@ import {
   RefreshCw,
 } from "../icons";
 import { getNegotiableMerchant } from "../negotiation.js";
+import { removeRenewalLedgerRelationship } from "../renewalLedgerLinks/actions.js";
+import type { DetectedRenewalSuggestion } from "../renewalLedgerLinks/types.js";
+import { useRenewalLedgerLinks } from "../renewalLedgerLinks/useRenewalLedgerLinks.js";
 import {
   getBankAccountLabel,
   getRenewalPaymentOptionValue,
@@ -114,7 +117,6 @@ import {
   writeRenewalSignalDismissals,
 } from "./renewals/signalDismissals";
 import { buildCancelledSavingsOutcome, buildNegotiatedSavingsOutcome } from "./renewals/savingsOutcomeBuilders";
-import { useRenewalLedgerTransactions } from "./renewals/useRenewalLedgerTransactions";
 import {
   detectRenewalSavingsOpportunities,
   type RenewalSavingsOpportunity,
@@ -122,10 +124,16 @@ import {
 import { addRenewalInterval, buildSkippedRenewal, buildSkippedRenewalFromVisibleDue } from "../renewalSchedule";
 import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
+import DetectedSubscriptionEvidence from "./renewals/DetectedSubscriptionEvidence";
+import DetectedSuggestionDecisionDialog from "./renewals/DetectedSuggestionDecisionDialog";
 import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
 import RenewalDateActionSheet from "./renewals/RenewalDateActionSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
+import RenewalLedgerLinkDrawer from "./renewals/RenewalLedgerLinkDrawer";
+import { useDetectedRenewalCreation } from "./renewals/useDetectedRenewalCreation";
+import { findDetectedSuggestionOverlap, useDetectedSuggestionDecisions } from "./renewals/useDetectedSuggestionDecisions";
+import { useRenewalPriceChange } from "./renewals/useRenewalPriceChange";
 import StackOverlays, { type BulkCardEditState, type NewStackState, type StackAssignmentState, type StackCardEditState } from "./renewals/StackOverlays";
 import {
   buildSkippedLabel,
@@ -168,6 +176,7 @@ interface RenewalsTabProps {
 
 interface RenewalPrefillRequest {
   draft: RenewalDraftState;
+  evidence?: DetectedRenewalSuggestion | null;
   suggestionId?: string | null;
   nonce?: string | number | null;
 }
@@ -191,24 +200,6 @@ interface RenewalDateActionState {
 
 type EditRenewalState = RenewalDraftState;
 type AddRenewalState = RenewalDraftState;
-
-interface SubscriptionSuggestion {
-  id: string;
-  name: string;
-  amount: number;
-  interval: number;
-  intervalUnit: string;
-  cadence: string;
-  category?: string;
-  source?: string;
-  chargedTo?: string;
-  chargedToId?: string;
-  chargedToType?: string;
-  nextDue?: string;
-  txDate: string;
-  confidence: number;
-  dismissalKey?: string;
-}
 
 interface PaymentOption {
   value: string;
@@ -267,8 +258,6 @@ export default memo(function RenewalsTab({
     } | null;
   }>({ activeOffers: [], signupBonusProgress: [], cardIncentives: [], missedRewards: null });
   const [savingsOutcomes, setSavingsOutcomes] = useState<SubscriptionSavingsOutcome[]>([]);
-  const ledgerTransactions = useRenewalLedgerTransactions();
-
   const isDemo = !!current?.isTest;
 
   // Demo mode: use local state so cancel/restore/delete actually work
@@ -282,6 +271,17 @@ export default memo(function RenewalsTab({
   const setRenewals = isDemo ? setDemoRenewals : portfolioContext.setRenewals;
   const cards = isDemo ? current.demoPortfolio?.cards || [] : portfolioContext.cards;
   const bankAccounts = isDemo ? current.demoPortfolio?.bankAccounts || [] : portfolioContext.bankAccounts;
+  const renewalLedgerLinks = useRenewalLedgerLinks(renewals);
+  const ledgerTransactions = renewalLedgerLinks.transactions;
+  const persistRenewalsAcknowledged = useCallback(async (nextRenewals: Renewal[]) => {
+    if (isDemo) {
+      setDemoRenewals(nextRenewals);
+      return;
+    }
+    await portfolioContext.persistRenewals(nextRenewals);
+  }, [isDemo, portfolioContext]);
+  const detectedCreation = useDetectedRenewalCreation(persistRenewalsAcknowledged);
+  const clearDetectedCreationError = detectedCreation.clearError;
   const customValuations = useMemo(
     () => financialConfig?.customValuations || {},
     [financialConfig?.customValuations]
@@ -346,7 +346,9 @@ export default memo(function RenewalsTab({
   const [stackCardEdit, setStackCardEdit] = useState<StackCardEditState | null>(null);
   const [bulkCardEdit, setBulkCardEdit] = useState<BulkCardEditState | null>(null);
   const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
-  const [pendingDetectedSuggestionId, setPendingDetectedSuggestionId] = useState<string | null>(null);
+  const [pendingDetectedSuggestion, setPendingDetectedSuggestion] = useState<DetectedRenewalSuggestion | null>(null);
+  const [createSeparateDetectedExpense, setCreateSeparateDetectedExpense] = useState(false);
+  const [reviewingRenewalLedgerId, setReviewingRenewalLedgerId] = useState<string | null>(null);
   const [renewalDateAction, setRenewalDateAction] = useState<RenewalDateActionState | null>(null);
 
   const dismissAuditSignal = useCallback((signalId: string) => {
@@ -356,6 +358,8 @@ export default memo(function RenewalsTab({
       return nextValue;
     });
   }, [isDemo]);
+
+  const updateTrackedPrice = useRenewalPriceChange(renewals || [], persistRenewalsAcknowledged);
 
   useEffect(() => {
     if (!stackAssignment && !newStack && !stackCardEdit && !bulkCardEdit) return;
@@ -760,6 +764,14 @@ export default memo(function RenewalsTab({
       const deletionTarget = renewalToDelete || item;
       await recordRemovedRenewal(deletionTarget).catch(() => {});
       const deletedId = String(deletionTarget?.id || "").trim();
+      if (deletedId) {
+        try {
+          await removeRenewalLedgerRelationship(deletedId);
+        } catch {
+          window.alert("Catalyst could not remove this expense's Ledger links. Try again before deleting it.");
+          return;
+        }
+      }
       setRenewals(prev =>
         (prev || []).filter((renewal, idx) =>
           deletedId ? String(renewal?.id || "").trim() !== deletedId : idx !== renewalIndex
@@ -1113,34 +1125,37 @@ export default memo(function RenewalsTab({
     setAddForm(createEmptyRenewalFormState());
     setAddStep(0);
     setAddToStackTarget(targetStack || null);
-    setPendingDetectedSuggestionId(null);
+    setPendingDetectedSuggestion(null);
     setShowAdd(true);
     haptic.selection();
   }, []);
 
-  const openAddReviewDraft = useCallback((draft: RenewalDraftState, suggestionId?: string | null) => {
+  const openAddReviewDraft = useCallback((draft: RenewalDraftState, suggestion?: DetectedRenewalSuggestion | null) => {
     setEditing(null);
     setAddForm({ ...createEmptyRenewalFormState(), ...draft });
     setAddStep(0);
     setAddToStackTarget(null);
-    setPendingDetectedSuggestionId(suggestionId ? String(suggestionId) : null);
+    setPendingDetectedSuggestion(suggestion || null);
+    setCreateSeparateDetectedExpense(false);
+    clearDetectedCreationError();
     setShowAdd(true);
     haptic.selection();
-  }, []);
+  }, [clearDetectedCreationError]);
 
   useEffect(() => {
     if (!prefillRenewalDraft?.draft) return;
-    openAddReviewDraft(prefillRenewalDraft.draft, prefillRenewalDraft.suggestionId);
+    openAddReviewDraft(prefillRenewalDraft.draft, prefillRenewalDraft.evidence || null);
     onPrefillRenewalDraftConsumed?.();
   }, [
     onPrefillRenewalDraftConsumed,
     openAddReviewDraft,
     prefillRenewalDraft?.draft,
+    prefillRenewalDraft?.evidence,
     prefillRenewalDraft?.nonce,
     prefillRenewalDraft?.suggestionId,
   ]);
 
-  const addItem = (): void => {
+  const addItem = async (): Promise<void> => {
     if (!addForm.name.trim() || !addForm.amount) return;
     const paymentState = resolveRenewalPaymentState(addForm, cards || [], bankAccounts || []);
     const label = paymentState.chargedTo;
@@ -1159,23 +1174,47 @@ export default memo(function RenewalsTab({
     } else if (addToStackTarget?.parentMerchant) {
       newItem = assignRenewalToStack(newItem, addToStackTarget.parentMerchant);
     }
-    void clearDeletedRenewal(newItem);
-    setRenewals((prev) => [...(prev || []), newItem]);
+    if (pendingDetectedSuggestion && !isDemo) {
+      try {
+        await detectedCreation.createDetectedRenewal({
+          renewal: newItem,
+          suggestion: pendingDetectedSuggestion,
+          transactions: ledgerTransactions,
+          nextRenewals: [...(renewals || []), newItem],
+          approveFuture: pendingDetectedSuggestion.matchTier !== "possible",
+        });
+      } catch {
+        return;
+      }
+      await clearDeletedRenewal(newItem).catch(() => undefined);
+    } else {
+      await clearDeletedRenewal(newItem);
+      setRenewals((prev) => [...(prev || []), newItem]);
+    }
     if (addToStackTarget) setExpandedStacks((currentValue) => ({ ...currentValue, [addToStackTarget.id]: true }));
-    if (pendingDetectedSuggestionId) dismissSuggestion(pendingDetectedSuggestionId);
+    if (pendingDetectedSuggestion) {
+      await Promise.resolve(dismissSuggestion(pendingDetectedSuggestion.id)).catch(() => refreshSuggestions());
+    }
+    if (pendingDetectedSuggestion) window.toast?.success?.(`${newItem.name} added with ${pendingDetectedSuggestion.transactionIds?.length || 0} linked charges.`);
     setAddForm(createEmptyRenewalFormState());
     setAddToStackTarget(null);
-    setPendingDetectedSuggestionId(null);
+    setPendingDetectedSuggestion(null);
     setAddStep(0);
     setShowAdd(false);
   };
 
   const { detected, dismissSuggestion, refreshSuggestions, loading: subscriptionSuggestionsLoading } = useSubscriptions(renewals, cards, bankAccounts, proEnabled) as {
-    detected: SubscriptionSuggestion[];
-    dismissSuggestion: (suggestionId: string) => void;
+    detected: DetectedRenewalSuggestion[];
+    dismissSuggestion: (suggestionId: string, scope?: "evidence" | "lane") => Promise<void>;
     refreshSuggestions: () => void;
     loading?: boolean;
   };
+  const detectedDecisions = useDetectedSuggestionDecisions({
+    renewals: renewals || [],
+    transactions: ledgerTransactions,
+    dismissSuggestion,
+    refreshSuggestions,
+  });
   const reviewAuditSignal = useCallback((signal: AuditSavingsSignal) => {
     const matchedRenewal = findRenewalForSignal(signal, allItems);
     if (matchedRenewal) {
@@ -1194,7 +1233,7 @@ export default memo(function RenewalsTab({
     const detectedSuggestion = findDetectedRenewalForSignal(signal, detected || []);
     if (!detectedSuggestion) return;
     const draft = buildDetectedSubscriptionDraft(detectedSuggestion, cards || [], bankAccounts || []);
-    if (draft) openAddReviewDraft(draft, detectedSuggestion.id);
+    if (draft) openAddReviewDraft(draft, detectedSuggestion);
   }, [allItems, bankAccounts, cards, detected, openAddReviewDraft, stackGroups]);
 
   const reviewBundleOpportunities = useCallback(() => {
@@ -1525,7 +1564,7 @@ export default memo(function RenewalsTab({
       if (showAdd) {
         setAddToStackTarget(null);
         setAddForm(createEmptyRenewalFormState());
-        setPendingDetectedSuggestionId(null);
+        setPendingDetectedSuggestion(null);
         setAddStep(0);
         setShowAdd(false);
         return;
@@ -1646,18 +1685,21 @@ export default memo(function RenewalsTab({
       })}
     </div>
   );
+  const pendingDetectedOverlap = createSeparateDetectedExpense
+    ? null
+    : findDetectedSuggestionOverlap(pendingDetectedSuggestion, renewals || [], renewalLedgerLinks.matches);
   const addSubscriptionForm = showAdd ? (
     <ManualEntryDialog
       open
       onClose={() => {
         setAddToStackTarget(null);
         setAddForm(createEmptyRenewalFormState());
-        setPendingDetectedSuggestionId(null);
+        setPendingDetectedSuggestion(null);
         setAddStep(0);
         setShowAdd(false);
       }}
       eyebrow="Expense workspace"
-      title={pendingDetectedSuggestionId ? "Review detected expense" : addToStackTarget ? `Add to ${addToStackTarget.parentName}` : "Add expense"}
+      title={pendingDetectedSuggestion ? "Review suggested expense" : addToStackTarget ? `Add to ${addToStackTarget.parentName}` : "Add expense"}
       description="Add the payment details first, then set the schedule and any trial or price-change context."
       accent={T.accent.primary}
     >
@@ -1701,6 +1743,29 @@ export default memo(function RenewalsTab({
           </button>
         </div>
       ) : null}
+      {pendingDetectedSuggestion ? (
+        <DetectedSubscriptionEvidence
+          suggestion={pendingDetectedSuggestion}
+          transactions={ledgerTransactions}
+          privacyMode={privacyMode}
+          overlappingRenewal={pendingDetectedOverlap}
+          linkingExisting={detectedDecisions.saving}
+          linkError={detectedDecisions.error}
+          onCreateSeparate={() => setCreateSeparateDetectedExpense(true)}
+          onLinkToExisting={() => {
+            if (!pendingDetectedOverlap) return;
+            void detectedDecisions.linkToRenewal(pendingDetectedOverlap, pendingDetectedSuggestion, () => {
+              setPendingDetectedSuggestion(null);
+              setShowAdd(false);
+            });
+          }}
+        />
+      ) : null}
+      {detectedCreation.error ? (
+        <div role="alert" style={{ color: T.status.danger, fontSize: 12 }}>
+          {detectedCreation.error} Your edits are still here. Try saving again.
+        </div>
+      ) : null}
       <RenewalFormWizard
         value={addForm}
         onChange={(patch) => setAddForm((currentValue) => ({ ...currentValue, ...patch }))}
@@ -1711,13 +1776,13 @@ export default memo(function RenewalsTab({
         formInputStyle={formInputStyle}
         categorySelectOptions={categorySelectOptions}
         variant="add"
-        submitLabel={addToStackTarget ? "Add To Stack" : "Add Bill"}
-        submitDisabled={addStep === 2 && (!addForm.name.trim() || !addForm.amount)}
-        onSubmit={addItem}
+        submitLabel={pendingDetectedSuggestion ? `Add expense & link ${pendingDetectedSuggestion.transactionIds?.length || pendingDetectedSuggestion.occurrenceCount || 0} charges` : addToStackTarget ? "Add To Stack" : "Add Bill"}
+        submitDisabled={detectedCreation.saving || (addStep === 2 && (!addForm.name.trim() || !addForm.amount))}
+        onSubmit={() => { void addItem(); }}
         onCancel={() => {
           setAddToStackTarget(null);
           setAddForm(createEmptyRenewalFormState());
-          setPendingDetectedSuggestionId(null);
+          setPendingDetectedSuggestion(null);
           setAddStep(0);
           setShowAdd(false);
           haptic.light();
@@ -1761,6 +1826,9 @@ export default memo(function RenewalsTab({
       onSaveBulkCardEdit={saveBulkCardEdit}
     />
   );
+  const reviewingRenewalLedger = reviewingRenewalLedgerId
+    ? (renewals || []).find((renewal) => renewal.id === reviewingRenewalLedgerId) || null
+    : null;
 
   const negotiateSheetOverlay = (
     <NegotiationSheet
@@ -1859,11 +1927,34 @@ export default memo(function RenewalsTab({
             detected={detected}
             onReviewSuggestion={(suggestion) => {
               const draft = buildDetectedSubscriptionDraft(suggestion, cards || [], bankAccounts || []);
-              if (draft) openAddReviewDraft(draft, suggestion.id);
+              if (draft) openAddReviewDraft(draft, suggestion);
             }}
-            dismissSuggestion={dismissSuggestion}
+            onNotRecurring={(suggestion) => {
+              detectedDecisions.open(suggestion);
+            }}
           />
         )}
+
+        {detectedDecisions.suggestion ? (
+          <DetectedSuggestionDecisionDialog
+            suggestion={detectedDecisions.suggestion}
+            renewals={renewals || []}
+            saving={detectedDecisions.saving}
+            error={detectedDecisions.error}
+            onClose={detectedDecisions.close}
+            onOneTime={detectedDecisions.dismissLane}
+            onDismiss={detectedDecisions.dismissEvidence}
+            onAlreadyTracked={detectedDecisions.linkSelectedRenewal}
+          />
+        ) : null}
+        {reviewingRenewalLedger ? (
+          <RenewalLedgerLinkDrawer
+            renewal={reviewingRenewalLedger}
+            result={renewalLedgerLinks.matches}
+            privacyMode={privacyMode}
+            onClose={() => setReviewingRenewalLedgerId(null)}
+          />
+        ) : null}
 
         {!hasRenewalContent ? proUpsell : null}
 
@@ -1885,7 +1976,7 @@ export default memo(function RenewalsTab({
                       onClick={() => {
                         setAddForm(createEmptyRenewalFormState());
                         setAddStep(0);
-                        setPendingDetectedSuggestionId(null);
+                        setPendingDetectedSuggestion(null);
                         setShowAdd(true);
                       }}
                     >
@@ -2103,6 +2194,15 @@ export default memo(function RenewalsTab({
                                 transactions={ledgerTransactions}
                                 privacyMode={privacyMode}
                                 onSetStartDate={() => startEdit(child, childIndex, 1)}
+                                matchResult={renewalLedgerLinks.matches}
+                                ledgerReady={renewalLedgerLinks.ledgerState.ready}
+                                ledgerStale={renewalLedgerLinks.ledgerState.stale}
+                                ledgerLoading={renewalLedgerLinks.ledgerState.loading}
+                                lastSyncedAt={renewalLedgerLinks.ledgerState.lastSyncedAt}
+                                ledgerCoverageComplete={renewalLedgerLinks.ledgerState.coverageComplete}
+                                onReviewMatches={() => setReviewingRenewalLedgerId(String(child.id || ""))}
+                                onViewLedger={() => navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId: child.id } })}
+                                onUpdateTrackedPrice={(amount, effectiveAt) => updateTrackedPrice(String(child.id || ""), amount, effectiveAt)}
                               />
                             ) : null}
                           </SubscriptionRow>
@@ -2333,6 +2433,15 @@ export default memo(function RenewalsTab({
                           transactions={ledgerTransactions}
                           privacyMode={privacyMode}
                           onSetStartDate={item.isCardAF ? openVault : () => startEdit(item, renewalIndex, 1)}
+                          matchResult={renewalLedgerLinks.matches}
+                          ledgerReady={renewalLedgerLinks.ledgerState.ready}
+                          ledgerStale={renewalLedgerLinks.ledgerState.stale}
+                          ledgerLoading={renewalLedgerLinks.ledgerState.loading}
+                          lastSyncedAt={renewalLedgerLinks.ledgerState.lastSyncedAt}
+                          ledgerCoverageComplete={renewalLedgerLinks.ledgerState.coverageComplete}
+                          onReviewMatches={() => setReviewingRenewalLedgerId(String(item.id || ""))}
+                          onViewLedger={() => navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId: item.id } })}
+                          onUpdateTrackedPrice={(amount, effectiveAt) => updateTrackedPrice(String(item.id || ""), amount, effectiveAt)}
                         />
                       ) : null}
                     </div>

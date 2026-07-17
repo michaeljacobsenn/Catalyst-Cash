@@ -51,6 +51,62 @@ afterEach(() => {
 });
 
 describe("TransactionReviewDrawer", () => {
+  it("links a posted charge to an expense with future matching unchecked by default", async () => {
+    const onSaveExpenseLink = vi.fn(async () => undefined);
+    const transaction: TransactionRecord = { id: "txn_expense", date: "2026-06-01", amount: 20, description: "Stream Co" };
+    render(
+      <TransactionReviewDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        transaction={transaction}
+        categoryOptions={[]}
+        cardGroups={[]}
+        activeCreditCards={[]}
+        renewals={[{ id: "renewal_stream", name: "Stream Co", amount: 20, interval: 1, intervalUnit: "months" }]}
+        expenseMatch={null}
+        paymentCardSearch=""
+        setPaymentCardSearch={vi.fn()}
+        onClose={vi.fn()}
+        onSaveCategoryRule={vi.fn()}
+        onOverrideTransactionLink={vi.fn()}
+        onSaveExpenseLink={onSaveExpenseLink}
+        onCreateExpense={vi.fn()}
+        gestureHandlers={noopGestures}
+      />
+    );
+    clickByText("Stream Co");
+    await act(async () => clickByText("Save changes"));
+    expect(onSaveExpenseLink).toHaveBeenCalledWith(transaction, "renewal_stream", false);
+  });
+
+  it("requires dedicated confirmation before reassigning a linked charge", () => {
+    render(
+      <TransactionReviewDrawer
+        drawerRef={React.createRef<HTMLElement>()}
+        transaction={{ id: "txn_move", date: "2026-06-01", amount: 20, description: "Stream Co" }}
+        categoryOptions={[]}
+        cardGroups={[]}
+        activeCreditCards={[]}
+        renewals={[
+          { id: "renewal_a", name: "First expense", amount: 20, interval: 1, intervalUnit: "months" },
+          { id: "renewal_b", name: "Second expense", amount: 20, interval: 1, intervalUnit: "months" },
+        ]}
+        expenseMatch={{ transactionId: "txn_move", renewalId: "renewal_a", competingRenewalIds: [], state: "linked", reasons: ["explicitly_confirmed"], priceReview: false }}
+        paymentCardSearch=""
+        setPaymentCardSearch={vi.fn()}
+        onClose={vi.fn()}
+        onSaveCategoryRule={vi.fn()}
+        onOverrideTransactionLink={vi.fn()}
+        onSaveExpenseLink={vi.fn()}
+        onCreateExpense={vi.fn()}
+        gestureHandlers={noopGestures}
+      />
+    );
+    clickByText("Second expense");
+    expect(document.body.textContent).toContain("Move this charge to another expense?");
+    clickByText("Move charge");
+    expect(document.body.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain("Second expense");
+  });
+
   it("can reset a transaction back to automatic payment matching", () => {
     const onOverrideTransactionLink = vi.fn();
     const onClose = vi.fn();

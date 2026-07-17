@@ -57,6 +57,7 @@ export interface PortfolioContextValue {
   setBankAccounts: Dispatch<SetStateAction<BankAccount[]>>;
   renewals: Renewal[];
   setRenewals: Dispatch<SetStateAction<Renewal[]>>;
+  persistRenewals: (renewals: Renewal[]) => Promise<void>;
   cardCatalog: IssuerCardCatalog | null;
   setCardCatalog: Dispatch<SetStateAction<IssuerCardCatalog | null>>;
   cardCatalogUpdatedAt: number | null;
@@ -257,6 +258,24 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     });
   }, [persistPortfolioSlice]);
 
+  const persistRenewals = useCallback(async (nextRenewals: Renewal[]) => {
+    if (!isPortfolioReadyRef.current) {
+      throw new Error("Renewals are not ready to save.");
+    }
+    if (isRehydratingPortfolioRef.current && rehydratePromiseRef.current) {
+      await rehydratePromiseRef.current;
+    }
+    if (hasDemoRecords(nextRenewals)) {
+      renewalsRef.current = nextRenewals;
+      setRenewals(nextRenewals);
+      return;
+    }
+    const saved = await db.set("renewals", nextRenewals);
+    if (saved !== true) throw new Error("Renewal persistence failed.");
+    renewalsRef.current = nextRenewals;
+    setRenewals(nextRenewals);
+  }, []);
+
   const flushPortfolioState = useCallback(async () => {
     if (!isPortfolioReadyRef.current || isRehydratingPortfolioRef.current) return;
     if (hasDemoRecords(cardsRef.current) || hasDemoRecords(bankAccountsRef.current) || hasDemoRecords(renewalsRef.current)) return;
@@ -411,6 +430,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       setBankAccounts(activeBankAccounts);
       if (catalogResult.catalog) setCardCatalog(catalogResult.catalog);
       if (catalogResult.updatedAt) setCardCatalogUpdatedAt(catalogResult.updatedAt);
+      isPortfolioReadyRef.current = true;
       setIsPortfolioReady(true);
       publishedStoredState = true;
 
@@ -674,6 +694,19 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
   const cardAnnualFees = useMemo<Renewal[]>(() => buildVaultCardAnnualFees(cards), [cards]);
 
+  useEffect(() => {
+    if (!isPortfolioReady) return;
+    void import("../renewalLedgerLinks/storage.js")
+      .then(({ reconcileOrphanRenewalLedgerLinks }) => (
+        reconcileOrphanRenewalLedgerLinks(renewals.map((renewal) => String(renewal.id || "")))
+      ))
+      .catch((error) => {
+        void log.warn("portfolio", "Renewal Ledger orphan reconciliation failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }, [isPortfolioReady, renewals]);
+
   const value = useMemo<PortfolioContextValue>(() => ({
     cards,
     setCards: setCardsAndPersist,
@@ -681,6 +714,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     setBankAccounts: setBankAccountsAndPersist,
     renewals,
     setRenewals: setRenewalsAndPersist,
+    persistRenewals,
     cardCatalog,
     setCardCatalog,
     cardCatalogUpdatedAt,
@@ -699,6 +733,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     setBankAccountsAndPersist,
     renewals,
     setRenewalsAndPersist,
+    persistRenewals,
     cardCatalog,
     cardCatalogUpdatedAt,
     badges,

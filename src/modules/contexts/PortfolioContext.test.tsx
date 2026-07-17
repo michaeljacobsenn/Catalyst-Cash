@@ -213,6 +213,17 @@ function RemoveCardsProbe() {
   return null;
 }
 
+function PersistRenewalsProbe({ onResult }: { onResult: (result: string) => void }) {
+  const portfolio = usePortfolio();
+  useEffect(() => {
+    if (!portfolio.isPortfolioReady) return;
+    void portfolio.persistRenewals([{ id: "acknowledged", name: "Acknowledged", amount: 10, interval: 1, intervalUnit: "months" }])
+      .then(() => onResult("saved"))
+      .catch((error) => onResult(error instanceof Error ? error.message : "failed"));
+  }, [onResult, portfolio.isPortfolioReady, portfolio.persistRenewals]);
+  return null;
+}
+
 describe("PortfolioProvider launch hydration", () => {
   beforeEach(() => {
     dbStore.clear();
@@ -258,6 +269,19 @@ describe("PortfolioProvider launch hydration", () => {
       const stored = dbStore.get("renewals") as Array<{ id?: string }>;
       expect(stored[0]?.id).toMatch(/^renewal-test-/);
     });
+  });
+
+  it("does not treat a false native renewal write as acknowledged persistence", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbSet.mockImplementation(async (key: string, value: unknown) => {
+      if (key === "renewals" && Array.isArray(value) && value.some((item) => item?.id === "acknowledged")) return false;
+      dbStore.set(key, value);
+      return true;
+    });
+    const results: string[] = [];
+    renderInDom(<PortfolioProvider><PersistRenewalsProbe onResult={(result) => results.push(result)} /></PortfolioProvider>);
+    await waitForAssertion(() => expect(results).toContain("Renewal persistence failed."));
+    expect(dbStore.get("renewals")).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "acknowledged" })]));
   });
 
   it("never publishes or persists empty portfolio state when native hydration fails", async () => {

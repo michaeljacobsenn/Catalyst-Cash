@@ -1,0 +1,85 @@
+import { requestImportantAutoBackup } from "../autoBackupSignals.js";
+import { db } from "../utils.js";
+
+import { createEmptyRenewalLedgerLinkStore, normalizeRenewalLedgerLinkStore } from "./normalize.js";
+import type { RenewalLedgerLinkStoreV1 } from "./types.js";
+import { RENEWAL_LEDGER_LINKS_STORAGE_KEY, RENEWAL_LEDGER_LINKS_UPDATED_EVENT } from "./types.js";
+
+let lastKnownStore: RenewalLedgerLinkStoreV1 | null = null;
+
+export interface RenewalLedgerLinkLoadState {
+  store: RenewalLedgerLinkStoreV1;
+  loading: false;
+  ready: boolean;
+  stale: boolean;
+  compatible: boolean;
+  error: unknown;
+  discardedRenewalIds: string[];
+}
+
+function dispatchUpdated(detail: Record<string, unknown>) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(RENEWAL_LEDGER_LINKS_UPDATED_EVENT, { detail }));
+  }
+}
+
+export async function loadRenewalLedgerLinkStore(): Promise<RenewalLedgerLinkLoadState> {
+  try {
+    const normalized = normalizeRenewalLedgerLinkStore(await db.get(RENEWAL_LEDGER_LINKS_STORAGE_KEY));
+    lastKnownStore = normalized.store;
+    return {
+      ...normalized,
+      loading: false,
+      ready: true,
+      stale: false,
+      error: null,
+    };
+  } catch (error) {
+    return {
+      store: lastKnownStore || createEmptyRenewalLedgerLinkStore(),
+      loading: false,
+      ready: Boolean(lastKnownStore),
+      stale: true,
+      compatible: Boolean(lastKnownStore),
+      error,
+      discardedRenewalIds: [],
+    };
+  }
+}
+
+export async function saveRenewalLedgerLinkStore(
+  nextStore: RenewalLedgerLinkStoreV1,
+  detail: Record<string, unknown> = {},
+  options: { requestBackup?: boolean } = {}
+) {
+  const normalized = normalizeRenewalLedgerLinkStore(nextStore);
+  if (!normalized.compatible) throw new Error("Unsupported renewal Ledger relationship version");
+  const saved = await db.set(RENEWAL_LEDGER_LINKS_STORAGE_KEY, normalized.store);
+  if (saved !== true) {
+    const error = new Error("Renewal Ledger relationship write failed");
+    Object.assign(error, { code: "RENEWAL_LEDGER_LINK_WRITE_FAILED" });
+    throw error;
+  }
+  lastKnownStore = normalized.store;
+  dispatchUpdated({ updatedAt: normalized.store.updatedAt, ...detail });
+  if (options.requestBackup !== false) requestImportantAutoBackup("renewal-ledger-link-changed");
+  return normalized.store;
+}
+
+export async function reconcileOrphanRenewalLedgerLinks(renewalIds: Iterable<string>) {
+  const state = await loadRenewalLedgerLinkStore();
+  if (!state.ready || !state.compatible) return state.store;
+  const activeIds = new Set([...renewalIds].map((id) => String(id || "").trim()).filter(Boolean));
+  const byRenewalId = Object.fromEntries(
+    Object.entries(state.store.byRenewalId).filter(([renewalId]) => activeIds.has(renewalId))
+  );
+  if (Object.keys(byRenewalId).length === Object.keys(state.store.byRenewalId).length) return state.store;
+  return saveRenewalLedgerLinkStore(
+    { ...state.store, byRenewalId, updatedAt: new Date().toISOString() },
+    { reason: "orphan-reconciliation" }
+  );
+}
+
+export function resetRenewalLedgerLinkStorageForTests() {
+  lastKnownStore = null;
+}

@@ -492,6 +492,54 @@ describe("backup utilities", () => {
   });
 
   describe("buildBackupPayload", () => {
+    it("round-trips renewal Ledger relationships while raw transactions stay excluded", async () => {
+      const relationships = {
+        schemaVersion: 1, matcherVersion: 1, updatedAt: "2026-07-17T12:00:00Z",
+        byRenewalId: {
+          "renewal-cloud-plan": {
+            renewalId: "renewal-cloud-plan", mode: "manual_only", futureMatchingApproved: false,
+            merchantKeys: ["cloud_plan"], merchantEntityIds: [],
+            cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-07-15", dayWindow: 3 },
+            amountPolicy: { expectedCycleCents: 2000, behavior: "fixed", toleranceCents: 200 },
+            anchors: [{ transactionId: "transaction-1", fingerprint: "txnfp1_opaque", state: "confirmed", origin: "manual", updatedAt: "2026-07-17T12:00:00Z" }],
+            exclusions: [],
+            provenance: "manual",
+            createdAt: "2026-07-17T12:00:00Z", updatedAt: "2026-07-17T12:00:00Z",
+          },
+        },
+      };
+      dbStore.set("renewals", [{ id: "renewal-cloud-plan", name: "Cloud Plan", amount: 20, interval: 1, intervalUnit: "months" }]);
+      dbStore.set("renewal-ledger-links-v1", relationships);
+      dbStore.set("plaid-transactions", { data: [{ id: "transaction-1", merchantName: "Private", amount: 20 }] });
+      const backup = await buildBackupPayload({ exportedAt: "2026-07-17T12:00:00Z" });
+      expect(backup.data["renewal-ledger-links-v1"]).toEqual(relationships);
+      expect(backup.data["plaid-transactions"]).toBeUndefined();
+      dbStore.clear();
+      await restoreBackupPayload(backup);
+      expect(dbStore.get("renewal-ledger-links-v1")).toEqual(relationships);
+      expect(dbStore.has("plaid-transactions")).toBe(false);
+    });
+    it("clears stale local relationships when a legacy backup restores renewals without the relationship key", async () => {
+      dbStore.set("renewal-ledger-links-v1", {
+        schemaVersion: 1, matcherVersion: 1, byRenewalId: { stale: {} }, updatedAt: "2026-01-01T00:00:00Z",
+      });
+
+      await restoreBackupPayload({
+        app: "Catalyst Cash",
+        version: "2.1.5",
+        exportedAt: "2026-07-17T12:00:00Z",
+        data: {
+          renewals: [{ id: "renewal-restored", name: "Restored", amount: 10, interval: 1, intervalUnit: "months" }],
+        },
+      });
+
+      expect(dbStore.get("renewal-ledger-links-v1")).toMatchObject({
+        schemaVersion: 1,
+        matcherVersion: 1,
+        byRenewalId: {},
+      });
+    });
+
     it("round-trips renewal identity and spend history through portable backups", async () => {
       const renewal = {
         id: "renewal-cloud-plan",
