@@ -1,4 +1,5 @@
 import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
+import { cleanPaymentMethodLabel } from "../../components/PaymentMethodMeta.js";
 
 export type DetectedSuggestionTone = "green" | "purple" | "amber";
 
@@ -8,6 +9,7 @@ export interface DetectedSuggestionPresentation {
   cadenceLabel: string;
   lastSeenLabel: string;
   evidenceLabel: string;
+  compactEvidenceLabel: string;
   explanation: string;
   paymentSourceLabel: string;
   isManualReview: boolean;
@@ -52,7 +54,9 @@ export function getDetectedSuggestionPresentation(
   suggestion: DetectedRenewalSuggestion
 ): DetectedSuggestionPresentation {
   const occurrenceCount = suggestion.occurrenceCount || suggestion.transactionIds?.length || 0;
-  const paymentSourceLabel = String(suggestion.paymentSource?.label || suggestion.chargedTo || "").trim();
+  const paymentSourceLabel = cleanPaymentMethodLabel(
+    suggestion.paymentSource?.label || suggestion.chargedTo
+  );
   const cadenceLabel = detectedCadenceLabel(suggestion);
   const lastSeenLabel = formatDetectedSuggestionDate(suggestion.lastSeenAt || suggestion.txDate);
   const isManualReview = suggestion.evidenceLevel === "manual_review";
@@ -63,6 +67,7 @@ export function getDetectedSuggestionPresentation(
       : "Likely match";
   const tierTone = suggestion.matchTier === "strong" ? "green" : suggestion.matchTier === "possible" ? "amber" : "purple";
   const evidenceLabel = `${occurrenceCount} posted charge${occurrenceCount === 1 ? "" : "s"}${lastSeenLabel ? ` · last ${lastSeenLabel}` : ""}`;
+  const compactEvidenceLabel = `${occurrenceCount} posted${lastSeenLabel ? ` · ${lastSeenLabel}` : ""}`;
 
   let explanation = "Recurring billing pattern found";
   if (isManualReview) {
@@ -85,6 +90,7 @@ export function getDetectedSuggestionPresentation(
     cadenceLabel,
     lastSeenLabel,
     evidenceLabel,
+    compactEvidenceLabel,
     explanation,
     paymentSourceLabel,
     isManualReview,

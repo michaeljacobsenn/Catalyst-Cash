@@ -91,7 +91,10 @@ describe("DetectedSubscriptionsCard", () => {
     expect(brandMark?.getAttribute("data-brand-glyphs")).toBe("false");
     expect(brandMark?.style.width).toBe("34px");
     expect(document.body.textContent).toContain("$12.99");
-    expect(document.body.textContent).toContain("3 posted charges · last Jul 15");
+    expect(document.body.textContent).toContain("3 posted · Jul 15");
+    expect(document.body.querySelector(".detected-renewals-card__evidence")?.getAttribute("aria-label")).toBe(
+      "3 posted charges · last Jul 15 · Payment source: Freedom Unlimited"
+    );
     expect(document.body.textContent).toContain("Strong match");
     expect(document.body.textContent).not.toContain("07-15-2026");
   });

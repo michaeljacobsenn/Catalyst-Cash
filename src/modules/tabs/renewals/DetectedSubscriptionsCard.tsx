@@ -42,6 +42,10 @@ export default function DetectedSubscriptionsCard({
         {visible.map((suggestion) => {
           const presentation = getDetectedSuggestionPresentation(suggestion);
           const amount = privacyMode ? maskCurrencyText(fmt(suggestion.amount)) : fmt(suggestion.amount);
+          const accessibleEvidenceLabel = [
+            presentation.evidenceLabel,
+            presentation.paymentSourceLabel ? `Payment source: ${presentation.paymentSourceLabel}` : "",
+          ].filter(Boolean).join(" · ");
           return (
             <li key={suggestion.id} className="detected-renewals-card__item">
               <article className="detected-renewals-card__row">
@@ -58,22 +62,26 @@ export default function DetectedSubscriptionsCard({
                   />
                 </span>
                 <div className="detected-renewals-card__body">
-                  <div className="detected-renewals-card__copy">
-                    <div className="detected-renewals-card__name-row">
-                      <strong className="detected-renewals-card__name">{suggestion.name}</strong>
-                      <Badge variant={presentation.tierTone} size="sm">{presentation.tierLabel}</Badge>
+                  <div className="detected-renewals-card__summary">
+                    <div className="detected-renewals-card__copy">
+                      <div className="detected-renewals-card__name-row">
+                        <strong className="detected-renewals-card__name" title={suggestion.name}>{suggestion.name}</strong>
+                        <Badge variant={presentation.tierTone} size="sm">{presentation.tierLabel}</Badge>
+                      </div>
+                      <div
+                        className="detected-renewals-card__evidence"
+                        title={accessibleEvidenceLabel}
+                        aria-label={accessibleEvidenceLabel}
+                      >
+                        {presentation.compactEvidenceLabel}
+                        {presentation.paymentSourceLabel ? (
+                          <><span aria-hidden="true"> · </span><CreditCard aria-hidden="true" size={11} />{presentation.paymentSourceLabel}</>
+                        ) : null}
+                      </div>
                     </div>
-                    <div className="detected-renewals-card__cadence">
-                      <span className="detected-renewals-card__amount">{amount}</span> · {presentation.cadenceLabel}
-                    </div>
-                    <div
-                      className="detected-renewals-card__evidence"
-                      title={[presentation.evidenceLabel, presentation.paymentSourceLabel].filter(Boolean).join(" · ")}
-                    >
-                      {presentation.evidenceLabel}
-                      {presentation.paymentSourceLabel ? (
-                        <><span aria-hidden="true"> · </span><CreditCard aria-hidden="true" size={11} style={{ verticalAlign: "-1px", marginRight: 4 }} />{presentation.paymentSourceLabel}</>
-                      ) : null}
+                    <div className="detected-renewals-card__price">
+                      <span className="detected-renewals-card__amount">{amount}</span>
+                      <span className="detected-renewals-card__cadence">{presentation.cadenceLabel}</span>
                     </div>
                   </div>
                   <div className="detected-renewals-card__actions" role="group" aria-label={`Actions for ${suggestion.name}`}>

@@ -6,7 +6,7 @@ The full E2E spec still exercises linking, unlinking, reassignment, duplicate su
 
 | Trigger | Visible response | Viewport | Proof |
 | --- | --- | ---: | --- |
-| Open Bills with strong and likely candidates | Flat, compact rows anchor each merchant mark to its identity while restrained 44-point text actions finish with Review at the trailing edge | 390×844 | [01 suggestions](01-suggestions-390x844.png) |
+| Open Bills with strong and likely candidates | One compact Ledger-style panel groups two-line merchant rows, right-aligns amount and cadence, and ends each quiet 44-point action rail with Review | 390×844 | [01 suggestions](01-suggestions-390x844.png) |
 | Review an unlinked Spotify transaction | Ledger-style summary and flush-aligned Recurring, Category, and Payment Method content replace nested panels | 440×956 | [02 transaction review](02-review-transaction-440x956.png) |
 | Expand Payment Method | Search, source defaults, and card choices stay flush in one flat divider hierarchy with no nested cards or gradients | 440×956 | [11 payment method](11-review-transaction-payment-440x956.png) |
 | Choose an expense and search Music | Focused search and a single flat result row appear without another enclosing card | 440×956 | [03 expense search](03-review-transaction-search-440x956.png) |

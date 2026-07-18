@@ -45,7 +45,14 @@ describe("detected suggestion presentation", () => {
       evidenceLabel: "3 posted charges · last Jul 15",
       explanation: "Stable cadence on the same payment source",
       paymentSourceLabel: "Freedom Unlimited",
+      compactEvidenceLabel: "3 posted · Jul 15",
     });
+  });
+
+  it("removes redundant payment-source detail from compact evidence", () => {
+    expect(getDetectedSuggestionPresentation(suggestion({
+      paymentSource: { id: "card-1", type: "card", label: "Freedom (Freedom Unlimited)" },
+    })).paymentSourceLabel).toBe("Freedom");
   });
 
   it("labels variable two-occurrence evidence without overstating confidence", () => {

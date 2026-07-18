@@ -1,18 +1,24 @@
 .detected-renewals-card {
-  margin-bottom: 14px;
+  margin: 0 0 14px;
   padding: 0;
-  border-top: 1px solid rgba(148, 163, 184, 0.14);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 16px;
+  background: var(--cc-bg-card, #0d1422);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.025);
 }
 
 .detected-renewals-card__header {
   min-height: 40px;
-  padding: 0 2px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: var(--cc-bg-nav-glass, rgba(15, 23, 42, 0.72));
 }
 
 .detected-renewals-card__title {
@@ -25,6 +31,10 @@
   font-weight: 850;
 }
 
+.detected-renewals-card__title > svg {
+  color: #c4b5fd;
+}
+
 .detected-renewals-card__list {
   list-style: none;
   display: grid;
@@ -34,7 +44,7 @@
 
 .detected-renewals-card__item {
   min-width: 0;
-  padding: 6px 2px;
+  padding: 9px 12px 3px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
 }
 
@@ -61,27 +71,40 @@
   min-width: 0;
 }
 
+.detected-renewals-card__summary {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+
 .detected-renewals-card__copy {
   min-width: 0;
   display: grid;
-  gap: 1px;
+  gap: 3px;
 }
 
 .detected-renewals-card__name-row {
   min-width: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
   gap: 6px;
 }
 
 .detected-renewals-card__name {
   min-width: 0;
   color: var(--cc-text-primary, #f8fafc);
-  font-size: 14px;
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
   font-weight: 850;
   line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .detected-renewals-card__name-row > :last-child {
@@ -90,17 +113,29 @@
 
 .detected-renewals-card__amount {
   color: var(--cc-text-primary, #f8fafc);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 850;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.detected-renewals-card__cadence,
+.detected-renewals-card__price {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+}
+
+.detected-renewals-card__cadence {
+  color: rgba(148, 163, 184, 0.76);
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
 .detected-renewals-card__evidence {
   min-width: 0;
   color: rgba(203, 213, 225, 0.76);
-  font-size: 11.5px;
+  font-size: 10.75px;
   line-height: 1.3;
 }
 
@@ -111,13 +146,18 @@
   white-space: nowrap;
 }
 
+.detected-renewals-card__evidence > svg {
+  margin: 0 3px;
+  vertical-align: -1px;
+}
+
 .detected-renewals-card__actions {
   min-height: 44px;
-  margin-top: -2px;
+  margin-top: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 
 .detected-renewals-card__action {
@@ -133,8 +173,11 @@
 }
 
 .detected-renewals-card__action--review {
-  min-width: 52px;
-  padding-right: 0 !important;
+  min-width: 68px;
+  padding-inline: 10px !important;
+  border: 1px solid rgba(167, 139, 250, 0.24) !important;
+  border-radius: 10px !important;
+  background: rgba(139, 92, 246, 0.1) !important;
   color: #c4b5fd !important;
 }
 
@@ -165,11 +208,19 @@
 }
 
 @media (max-width: 420px) {
+  .detected-renewals-card__header {
+    padding-inline: 10px;
+  }
+
+  .detected-renewals-card__item {
+    padding-inline: 10px;
+  }
+
   .detected-renewals-card__action {
     padding-inline: 3px !important;
   }
 
   .detected-renewals-card__action--review {
-    padding-right: 0 !important;
+    padding-inline: 9px !important;
   }
 }
