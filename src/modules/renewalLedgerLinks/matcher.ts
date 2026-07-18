@@ -284,8 +284,11 @@ export function matchRenewalLedgerTransactions({
       const expectedSource = renewalSourceId(renewalById.get(renewalId));
       const actualSource = descriptor.paymentSourceId;
       const sourceMatches = !expectedSource || !actualSource || expectedSource === actualSource;
-      if (sourceMatches) reasons.push("same_payment_source");
-      else reasons.push("payment_source_changed");
+      if (expectedSource && actualSource && expectedSource === actualSource) {
+        reasons.push("same_payment_source");
+      } else if (expectedSource && actualSource) {
+        reasons.push("payment_source_changed");
+      }
       const expectedCycleCents = currentExpectedCycleCents(record, renewalById.get(renewalId));
       const amountDelta = Math.abs(descriptor.amountCents - expectedCycleCents);
       const priceReviewThresholdCents = fixedPriceReviewThresholdCents(record, expectedCycleCents);

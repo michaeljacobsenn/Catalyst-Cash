@@ -2,11 +2,13 @@ import { useMemo, useState } from "react";
 
 import type { Renewal } from "../../../types/index.js";
 import { T } from "../../constants.js";
+import { AlertCircle } from "../../icons.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { keepRenewalTrackedPrice } from "../../renewalLedgerLinks/actions.js";
 import { transactionAmountCents, transactionDate } from "../../renewalLedgerLinks/normalize.js";
 import { selectRenewalLedgerMatches, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
 import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
+import "./RenewalLedgerTracking.css";
 
 interface Props {
   renewal: Renewal;
@@ -26,23 +28,6 @@ function money(cents: number, privacyMode: boolean) {
   return privacyMode ? maskCurrencyText(value) : value;
 }
 
-const primaryPriceAction = {
-  minHeight: 44,
-  padding: "0 14px",
-  border: `1px solid ${T.accent.primary}`,
-  borderRadius: 10,
-  background: T.accent.primaryDim,
-  color: T.accent.primary,
-  fontWeight: 800,
-};
-
-const secondaryPriceAction = {
-  ...primaryPriceAction,
-  border: `1px solid ${T.border.default}`,
-  background: T.bg.elevated,
-  color: T.text.primary,
-};
-
 export default function RenewalLedgerTracking({
   renewal,
   matchResult,
@@ -61,15 +46,17 @@ export default function RenewalLedgerTracking({
   const tracking = useMemo(() => selectRenewalLedgerTracking(matchResult, String(renewal.id || "")), [matchResult, renewal.id]);
   const hasRelationship = matchResult.byRenewalId.has(String(renewal.id || ""));
   const hasLedgerData = matchResult.transactionsById.size > 0;
-  const priceReview = useMemo(() => selectRenewalLedgerMatches(matchResult, String(renewal.id || ""))
-    .linked
-    .filter((match) => match.priceReview)
-    .sort((left, right) => {
-      const rightTransaction = matchResult.transactionsById.get(right.transactionId);
-      const leftTransaction = matchResult.transactionsById.get(left.transactionId);
-      return transactionDate(rightTransaction || {}).localeCompare(transactionDate(leftTransaction || {}));
-    })[0] || null,
-  [matchResult, renewal.id]);
+  const relationshipNeedsVerification = hasRelationship && tracking.status === "not_linked";
+  const priceReview = useMemo(() => {
+    const latestLinkedMatch = selectRenewalLedgerMatches(matchResult, String(renewal.id || ""))
+      .linked
+      .sort((left, right) => {
+        const rightTransaction = matchResult.transactionsById.get(right.transactionId);
+        const leftTransaction = matchResult.transactionsById.get(left.transactionId);
+        return transactionDate(rightTransaction || {}).localeCompare(transactionDate(leftTransaction || {}));
+      })[0] || null;
+    return latestLinkedMatch?.priceReview ? latestLinkedMatch : null;
+  }, [matchResult, renewal.id]);
   const priceTransaction = priceReview ? matchResult.transactionsById.get(priceReview.transactionId) : null;
   const updatePrice = async () => {
     if (!priceTransaction) return;
@@ -116,6 +103,8 @@ export default function RenewalLedgerTracking({
           ? "Reconnect to verify"
           : !hasLedgerData
             ? hasRelationship ? "Reconnect to verify" : "No Ledger data"
+          : relationshipNeedsVerification
+            ? "Reconnect to verify"
           : tracking.status === "tracked"
             ? `Tracked · ${tracking.confirmedCount} charge${tracking.confirmedCount === 1 ? "" : "s"}`
             : tracking.status === "review"
@@ -133,20 +122,47 @@ export default function RenewalLedgerTracking({
         <button type="button" onClick={onViewLedger} style={{ minHeight: 44, border: 0, background: "transparent", color: T.accent.primary, fontWeight: 800 }}>{hasLedgerData ? "View in Ledger" : "Sync or connect Ledger"}</button>
       </div>
       {priceReview && priceTransaction ? (
-        <div role="status" style={{ border: `1px solid ${T.status.warning}`, padding: 10, color: T.text.primary }}>
-          Latest linked charge was {money(transactionAmountCents(priceTransaction), privacyMode)}; tracked price is {money(Math.round(Number(renewal.amount) * 100), privacyMode)}.
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-            <button type="button" disabled={priceSaving} style={primaryPriceAction} onClick={() => setConfirmPriceUpdate(true)}>Update tracked price</button>
-            <button type="button" disabled={priceSaving} style={secondaryPriceAction} onClick={() => { void keepPrice(); }}>Keep {money(Math.round(Number(renewal.amount) * 100), privacyMode)}</button>
+        <div role="status" className="renewal-ledger-price-review">
+          <div className="renewal-ledger-price-review__heading">
+            <span className="renewal-ledger-price-review__icon" aria-hidden="true"><AlertCircle size={18} /></span>
+            <span>
+              <strong>Price change to review</strong>
+              <small>Linked charge · tracked price unchanged</small>
+            </span>
           </div>
-          {priceError ? <div role="alert" aria-live="polite" style={{ color: T.status.danger, marginTop: 8 }}>{priceError}</div> : null}
+          <div className="renewal-ledger-price-review__comparison" aria-label="Price comparison">
+            <div>
+              <span>Latest linked charge</span>
+              <strong>{money(transactionAmountCents(priceTransaction), privacyMode)}</strong>
+            </div>
+            <div>
+              <span>Tracked price</span>
+              <strong>{money(Math.round(Number(renewal.amount) * 100), privacyMode)}</strong>
+            </div>
+          </div>
+          <p className="renewal-ledger-price-review__explanation">
+            This charge remains linked. Catalyst has not changed your tracked price.
+          </p>
+          <div className="renewal-ledger-price-review__actions">
+            <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action" onClick={() => setConfirmPriceUpdate(true)}>Update tracked price</button>
+            <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action renewal-ledger-price-review__action--secondary" onClick={() => { void keepPrice(); }}>Keep {money(Math.round(Number(renewal.amount) * 100), privacyMode)}</button>
+          </div>
+          <p className="renewal-ledger-price-review__hint">
+            Keep dismisses this charge&apos;s review only. A later changed charge may prompt you again.
+          </p>
+          {priceError ? (
+            <div role="alert" aria-live="polite" className="renewal-ledger-price-review__error">
+              <AlertCircle size={16} aria-hidden="true" />
+              <span>{priceError}</span>
+            </div>
+          ) : null}
           {confirmPriceUpdate ? (
-            <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-price-update-title" style={{ marginTop: 10, padding: 12, border: `1px solid ${T.border.default}`, background: T.bg.base }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-price-update-title" aria-describedby="confirm-price-update-description" className="renewal-ledger-price-review__confirmation">
               <strong id="confirm-price-update-title">Update the tracked price?</strong>
-              <p style={{ color: T.text.secondary, fontSize: 12 }}>Catalyst will add this detected change to price history. Existing linked charges will not change.</p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" disabled={priceSaving} style={secondaryPriceAction} onClick={() => setConfirmPriceUpdate(false)}>Cancel</button>
-                <button type="button" disabled={priceSaving} style={primaryPriceAction} onClick={() => { void updatePrice(); }}>{priceSaving ? "Saving…" : `Confirm ${money(transactionAmountCents(priceTransaction), privacyMode)}`}</button>
+              <p id="confirm-price-update-description">Catalyst will add this detected change to price history. Existing linked charges will not change.</p>
+              <div className="renewal-ledger-price-review__confirmation-actions">
+                <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action renewal-ledger-price-review__action--secondary" onClick={() => setConfirmPriceUpdate(false)}>Cancel</button>
+                <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action" onClick={() => { void updatePrice(); }}>{priceSaving ? "Saving…" : `Confirm ${money(transactionAmountCents(priceTransaction), privacyMode)}`}</button>
               </div>
             </div>
           ) : null}

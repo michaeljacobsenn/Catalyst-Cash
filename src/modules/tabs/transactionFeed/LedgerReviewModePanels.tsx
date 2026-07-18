@@ -1,14 +1,25 @@
 import { Suspense, lazy } from "react";
 
 import { T } from "../../constants.js";
-import { AlertCircle } from "../../icons";
+import { AlertCircle, Link2 } from "../../icons";
 
 const LazyProPaywall = lazy(() => import("../ProPaywall.js"));
 
-export function LedgerReviewSummaryBar({ title, onExit }: { title: string; onExit: () => void }) {
+export function LedgerReviewSummaryBar({
+  title,
+  onExit,
+  description = "Potential only; sorted by estimated incremental rewards.",
+  exitLabel = "Full ledger",
+}: {
+  title: string;
+  onExit: () => void;
+  description?: string;
+  exitLabel?: string;
+}) {
   return (
     <div
       data-ledger-review-mode="reward-misses"
+      className="ledger-review-summary-bar"
       style={{
         display: "flex",
         alignItems: "center",
@@ -19,16 +30,18 @@ export function LedgerReviewSummaryBar({ title, onExit }: { title: string; onExi
         background: T.bg.base,
       }}
     >
-      <div style={{ minWidth: 0 }}>
+      <div className="ledger-review-summary-bar__copy" style={{ minWidth: 0, flex: "1 1 240px" }}>
         <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary }}>{title}</div>
         <div style={{ marginTop: 3, fontSize: 11.5, color: T.text.secondary, lineHeight: 1.4 }}>
-          Potential only; sorted by estimated incremental rewards.
+          {description}
         </div>
       </div>
       <button
         type="button"
+        className="ledger-review-summary-bar__exit"
         onClick={onExit}
         style={{
+          minHeight: 44,
           border: `1px solid ${T.border.default}`,
           background: T.bg.surface,
           color: T.text.secondary,
@@ -38,9 +51,10 @@ export function LedgerReviewSummaryBar({ title, onExit }: { title: string; onExi
           fontWeight: 850,
           cursor: "pointer",
           whiteSpace: "nowrap",
+          flexShrink: 0,
         }}
       >
-        Full ledger
+        {exitLabel}
       </button>
     </div>
   );
@@ -125,6 +139,61 @@ export function LedgerReviewEmptyState({ onExit }: { onExit: () => void }) {
         }}
       >
         Back to full ledger
+      </button>
+    </div>
+  );
+}
+
+export function ExpenseLedgerEmptyState({ onExit }: { onExit: () => void }) {
+  return (
+    <div
+      style={{
+        minHeight: 360,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "48px 28px",
+        textAlign: "center",
+        gap: 10,
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          width: 52,
+          height: 52,
+          display: "inline-grid",
+          placeItems: "center",
+          border: `1px solid ${T.accent.primary}38`,
+          borderRadius: 17,
+          background: `${T.accent.primary}12`,
+          color: T.accent.primary,
+        }}
+      >
+        <Link2 size={23} />
+      </span>
+      <p style={{ margin: "4px 0 0", color: T.text.primary, fontSize: 15, fontWeight: 900 }}>No linked charges available</p>
+      <p style={{ maxWidth: 300, margin: 0, color: T.text.dim, fontSize: 12, lineHeight: 1.55 }}>
+        This expense has no available Ledger charges in the current snapshot. Its saved relationship remains intact.
+      </p>
+      <button
+        type="button"
+        onClick={onExit}
+        style={{
+          minHeight: 44,
+          marginTop: 7,
+          padding: "0 18px",
+          border: `1px solid ${T.accent.primary}42`,
+          borderRadius: 12,
+          background: `${T.accent.primary}14`,
+          color: T.accent.primary,
+          fontSize: 12,
+          fontWeight: 850,
+          cursor: "pointer",
+        }}
+      >
+        Show all transactions
       </button>
     </div>
   );

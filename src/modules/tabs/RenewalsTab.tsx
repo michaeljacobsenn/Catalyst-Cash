@@ -127,6 +127,7 @@ import { addRenewalInterval, buildSkippedRenewal, buildSkippedRenewalFromVisible
 import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
 import DetectedSubscriptionEvidence from "./renewals/DetectedSubscriptionEvidence";
+import DetectedRenewalSaveError from "./renewals/DetectedRenewalSaveError";
 import DetectedSuggestionDecisionDialog from "./renewals/DetectedSuggestionDecisionDialog";
 import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
@@ -1771,9 +1772,7 @@ export default memo(function RenewalsTab({
         />
       ) : null}
       {detectedCreation.error ? (
-        <div role="alert" style={{ color: T.status.danger, fontSize: 12 }}>
-          {detectedCreation.error} Your edits are still here. Try saving again.
-        </div>
+        <DetectedRenewalSaveError message={detectedCreation.error} />
       ) : null}
       <RenewalFormWizard
         value={addForm}

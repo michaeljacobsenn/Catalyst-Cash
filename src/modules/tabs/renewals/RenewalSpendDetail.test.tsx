@@ -69,4 +69,24 @@ describe("RenewalSpendDetail", () => {
     act(() => button?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(onSetStartDate).toHaveBeenCalledTimes(1);
   });
+
+  it("asks for reconnection without offering to relink a restored relationship", () => {
+    const container = renderDetail({
+      renewal: { id: "restored-expense", name: "Restored expense", amount: 12, interval: 1, intervalUnit: "months", startedAt: "2026-01-01" },
+      transactions: [],
+      referenceDate: "2026-07-17",
+      matchResult: {
+        byTransactionId: new Map(),
+        byRenewalId: new Map([["restored-expense", []]]),
+        transactionsById: new Map(),
+        fingerprintCollisions: new Set(),
+      },
+      ledgerReady: true,
+      onSetStartDate: vi.fn(),
+    });
+
+    expect(container.textContent).toContain("Reconnect to verify");
+    expect(container.textContent).toContain("Sync or connect Ledger");
+    expect(container.textContent).not.toContain("Link Ledger charges");
+  });
 });

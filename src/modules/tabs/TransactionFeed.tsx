@@ -73,7 +73,7 @@ import { TransactionStatsHeader } from "./transactionFeed/StatsHeader";
 import { TransactionResultsList } from "./transactionFeed/TransactionResultsList";
 import { TransactionReviewDrawer } from "./transactionFeed/TransactionReviewDrawer";
 import { useTransactionExpenseLinks } from "./transactionFeed/useTransactionExpenseLinks";
-import { LedgerReviewEmptyState, LedgerReviewGate, LedgerReviewSummaryBar } from "./transactionFeed/LedgerReviewModePanels";
+import { ExpenseLedgerEmptyState, LedgerReviewEmptyState, LedgerReviewGate, LedgerReviewSummaryBar } from "./transactionFeed/LedgerReviewModePanels";
 import { useLedgerRewardReviewMode } from "./transactionFeed/useLedgerRewardReviewMode";
 import type {
   LegacyTransactionResult,
@@ -1239,6 +1239,10 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           <LedgerReviewSummaryBar
             title={expenseLinks.active ? expenseLinks.title : ledgerReviewMode.title}
             onExit={expenseLinks.active ? expenseLinks.exit : exitReviewMode}
+            {...(expenseLinks.active ? {
+              description: "Confirmed and reviewable charges for this expense. Only linked charges count toward tracked spending.",
+              exitLabel: "All transactions",
+            } : {})}
           />
         )}
 
@@ -1366,10 +1370,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             onExit={exitReviewMode}
           />
         ) : expenseLinks.active && expenseLinks.count === 0 ? (
-          <div style={{ padding: "60px 32px", textAlign: "center", color: T.text.secondary }}>
-            <p>No Ledger charges are available for this expense.</p>
-            <button type="button" style={{ minHeight: 44 }} onClick={expenseLinks.exit}>Show all transactions</button>
-          </div>
+          <ExpenseLedgerEmptyState onExit={expenseLinks.exit} />
         ) : reviewModeActive && reviewTransactions.length === 0 ? (
           <LedgerReviewEmptyState onExit={exitReviewMode} />
         ) : !ledgerScopedModeActive && filtered.length === 0 ? (

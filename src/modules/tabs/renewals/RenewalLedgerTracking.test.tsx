@@ -43,14 +43,18 @@ function priceReviewResult(): RenewalLedgerMatchResult {
   };
 }
 
-function renderTracking(onUpdateTrackedPrice = vi.fn(async () => undefined)) {
+function renderTracking(
+  onUpdateTrackedPrice = vi.fn(async () => undefined),
+  matchResult = priceReviewResult(),
+  renewalAmount = 19.99
+) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => root?.render(
     <RenewalLedgerTracking
-      renewal={{ id: "renewal-price", name: "Stream Co", amount: 19.99, interval: 1, intervalUnit: "months" }}
-      matchResult={priceReviewResult()}
+      renewal={{ id: "renewal-price", name: "Stream Co", amount: renewalAmount, interval: 1, intervalUnit: "months" }}
+      matchResult={matchResult}
       privacyMode={false}
       ledgerReady
       ledgerStale={false}
@@ -78,7 +82,35 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("RenewalLedgerTracking price review", () => {
+describe("RenewalLedgerTracking", () => {
+  it("preserves relationship status when its linked evidence is unavailable", () => {
+    const unrelatedTransaction = {
+      id: "txn-unrelated",
+      date: "2026-07-16",
+      amount: 8.99,
+      merchantName: "Unrelated Merchant",
+    };
+    const result: RenewalLedgerMatchResult = {
+      byTransactionId: new Map(),
+      byRenewalId: new Map([["renewal-price", []]]),
+      transactionsById: new Map([[unrelatedTransaction.id, unrelatedTransaction]]),
+      fingerprintCollisions: new Set(),
+    };
+
+    renderTracking(vi.fn(async () => undefined), result);
+
+    expect(document.body.textContent).toContain("Reconnect to verify");
+    expect(document.body.textContent).not.toContain("Not linked");
+  });
+
+  it("explains that a price review does not alter the link or tracked price", () => {
+    renderTracking();
+
+    expect(document.body.textContent).toContain("Price change to review");
+    expect(document.body.textContent).toContain("This charge remains linked. Catalyst has not changed your tracked price.");
+    expect(document.body.textContent).toContain("Keep dismisses this charge's review only. A later changed charge may prompt you again.");
+  });
+
   it("persists Keep tracked price against the reviewed evidence", async () => {
     renderTracking();
 
@@ -109,5 +141,43 @@ describe("RenewalLedgerTracking price review", () => {
     await act(async () => buttonNamed("Confirm $22.99").click());
 
     expect(onUpdateTrackedPrice).toHaveBeenCalledWith(22.99, "2026-07-15");
+  });
+
+  it("does not reverse-alert on an older amount after the newest linked charge matches the accepted price", () => {
+    const olderTransaction = { ...transaction, id: "txn-old-price", date: "2026-06-15", amount: 19.99 };
+    const newestTransaction = { ...transaction, id: "txn-accepted-price", amount: 22.99 };
+    const olderMatch = {
+      transactionId: olderTransaction.id,
+      renewalId: "renewal-price",
+      competingRenewalIds: [],
+      state: "linked" as const,
+      reasons: ["amount_changed" as const],
+      priceReview: true,
+    };
+    const newestMatch = {
+      transactionId: newestTransaction.id,
+      renewalId: "renewal-price",
+      competingRenewalIds: [],
+      state: "linked" as const,
+      reasons: ["same_merchant" as const],
+      priceReview: false,
+    };
+    const result: RenewalLedgerMatchResult = {
+      byTransactionId: new Map([
+        [olderTransaction.id, olderMatch],
+        [newestTransaction.id, newestMatch],
+      ]),
+      byRenewalId: new Map([["renewal-price", [olderMatch, newestMatch]]]),
+      transactionsById: new Map([
+        [olderTransaction.id, olderTransaction],
+        [newestTransaction.id, newestTransaction],
+      ]),
+      fingerprintCollisions: new Set(),
+    };
+
+    renderTracking(vi.fn(async () => undefined), result, 22.99);
+
+    expect(document.body.textContent).not.toContain("Price change to review");
+    expect(document.body.textContent).toContain("Last confirmed 2026-07-15 · $22.99");
   });
 });

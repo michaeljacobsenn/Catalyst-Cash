@@ -47,8 +47,8 @@ export function useDetectedSuggestionDecisions({ renewals, transactions, dismiss
     try {
       await dismissSuggestion(suggestion.id, scope);
       setSuggestion(null);
-    } catch (decisionError) {
-      setError(decisionError instanceof Error ? decisionError.message : "Could not save this decision.");
+    } catch {
+      setError("Catalyst could not save this choice. Try again.");
     } finally {
       setSaving(false);
     }
@@ -70,8 +70,8 @@ export function useDetectedSuggestionDecisions({ renewals, transactions, dismiss
       await Promise.resolve(dismissSuggestion(targetSuggestion.id)).catch(() => refreshSuggestions());
       if (suggestion?.id === targetSuggestion.id) setSuggestion(null);
       onLinked?.();
-    } catch (linkError) {
-      setError(linkError instanceof Error ? linkError.message : "Could not link these charges.");
+    } catch {
+      setError("Catalyst could not link these charges. Try again.");
     } finally {
       setSaving(false);
     }

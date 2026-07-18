@@ -1,22 +1,95 @@
-import type { RenewalLedgerMatchReason } from "../../renewalLedgerLinks/types.js";
+import type { RenewalLedgerMatchReason, RenewalLedgerTransactionMatch } from "../../renewalLedgerLinks/types.js";
 import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
 import type { TransactionRecord } from "./types.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 
-const REASON_LABELS: Partial<Record<RenewalLedgerMatchReason, string>> = {
-  same_merchant: "Same merchant",
-  same_payment_source: "Same payment source",
-  cadence_match: "Expected billing date",
-  amount_changed: "Amount changed",
-  payment_source_changed: "Payment source changed",
-  competing_expense: "More than one expense matches",
-  pending: "Pending charges cannot be linked",
-  explicitly_excluded: "You excluded this charge",
-  explicitly_confirmed: "You linked this charge",
-};
-
 export function expenseLinkReasonText(reasons: RenewalLedgerMatchReason[]) {
-  return reasons.map((reason) => REASON_LABELS[reason]).filter(Boolean).slice(0, 3).join(" · ");
+  const evidence = new Set(reasons);
+  if (evidence.has("competing_expense")) return "More than one expense matches. Choose the right one.";
+  if (evidence.has("pending")) return "Pending charges can be linked after they post.";
+  if (evidence.has("explicitly_excluded")) return "You excluded this charge from recurring spending.";
+  if (evidence.has("payment_source_changed")) {
+    return evidence.has("same_merchant") && evidence.has("cadence_match")
+      ? "Merchant and billing timing match, but the payment source changed."
+      : "The payment source changed. Review before linking.";
+  }
+  if (evidence.has("amount_changed")) {
+    return evidence.has("same_merchant") && evidence.has("cadence_match")
+      ? "Merchant and billing timing match, but the amount changed."
+      : "The amount changed. Review before linking.";
+  }
+  if (evidence.has("same_merchant") && evidence.has("same_payment_source") && evidence.has("cadence_match")) {
+    return "Same merchant, payment source, and billing date.";
+  }
+  if (evidence.has("same_merchant") && evidence.has("cadence_match")) return "Same merchant and expected billing date.";
+  if (evidence.has("same_merchant") && evidence.has("same_payment_source")) return "Same merchant and payment source.";
+  if (evidence.has("same_merchant")) return "Same merchant. Review the source and billing date.";
+  if (evidence.has("legacy_fuzzy_estimate")) return "Possible merchant match. Verify it before linking.";
+  if (evidence.has("explicitly_confirmed")) return "You linked this charge.";
+  return "Review this charge before linking it.";
+}
+
+export type ExpenseLinkStatusTone = "linked" | "suggested" | "warning" | "neutral";
+
+export interface ExpenseLinkStatusPresentation {
+  label: string;
+  detail: string;
+  tone: ExpenseLinkStatusTone;
+}
+
+interface ExpenseLinkStatusInput {
+  match: RenewalLedgerTransactionMatch | null;
+  currentRenewalId: string | null;
+  currentRenewalName?: string | null;
+  selectedRenewalId: string | null;
+  selectedRenewalName?: string | null;
+  suggestedRenewalName?: string | null;
+}
+
+export function getExpenseLinkStatusPresentation({
+  match,
+  currentRenewalId,
+  currentRenewalName,
+  selectedRenewalId,
+  selectedRenewalName,
+  suggestedRenewalName,
+}: ExpenseLinkStatusInput): ExpenseLinkStatusPresentation {
+  if (selectedRenewalId !== currentRenewalId) {
+    if (!selectedRenewalId) {
+      return { label: "Will unlink", detail: "This charge will stop counting toward the expense after you save.", tone: "warning" };
+    }
+    if (currentRenewalId) {
+      return { label: `Will move to ${selectedRenewalName || "another expense"}`, detail: "The current expense will keep its other linked charges.", tone: "warning" };
+    }
+    return { label: `Will link to ${selectedRenewalName || "this expense"}`, detail: "This posted charge will count toward tracked spending after you save.", tone: "linked" };
+  }
+
+  if (currentRenewalId) {
+    return {
+      label: `Linked to ${currentRenewalName || "recurring expense"}`,
+      detail: "This posted charge counts toward tracked spending.",
+      tone: "linked",
+    };
+  }
+
+  if (match?.state === "excluded") {
+    return { label: "Excluded", detail: expenseLinkReasonText(match.reasons), tone: "neutral" };
+  }
+  if (match?.state === "estimated") {
+    return { label: "Possible match", detail: expenseLinkReasonText(match.reasons), tone: "warning" };
+  }
+  if (match?.state === "suggested") {
+    return {
+      label: suggestedRenewalName ? `Suggested: ${suggestedRenewalName}` : "Suggested match",
+      detail: expenseLinkReasonText(match.reasons),
+      tone: match.reasons.includes("competing_expense") || match.reasons.includes("payment_source_changed") ? "warning" : "suggested",
+    };
+  }
+  return {
+    label: "Not linked",
+    detail: "No deterministic match found. Choose an expense or create one.",
+    tone: "neutral",
+  };
 }
 
 export function buildSingleTransactionEvidenceSeed(transaction: TransactionRecord): DetectedRenewalSuggestion {

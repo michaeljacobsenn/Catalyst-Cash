@@ -148,6 +148,44 @@ describe("renewal Ledger matcher", () => {
     });
   });
 
+  it("does not claim matching payment-source evidence when either stable ID is unavailable", () => {
+    const store = createEmptyRenewalLedgerLinkStore();
+    store.byRenewalId = { "renewal-1": record("renewal-1") };
+    const missingTransactionSource = matchRenewalLedgerTransactions({
+      store,
+      renewals: [{
+        id: "renewal-1",
+        name: "Streamly",
+        amount: 19.99,
+        interval: 1,
+        intervalUnit: "months",
+        chargedToId: "card-1",
+      }],
+      transactions: [transaction("missing-transaction-source", { linkedCardId: null })],
+    });
+    const missingRenewalSource = matchRenewalLedgerTransactions({
+      store,
+      renewals: [{
+        id: "renewal-1",
+        name: "Streamly",
+        amount: 19.99,
+        interval: 1,
+        intervalUnit: "months",
+        chargedToId: "",
+      }],
+      transactions: [transaction("missing-renewal-source")],
+    });
+
+    for (const match of [
+      missingTransactionSource.byTransactionId.get("missing-transaction-source"),
+      missingRenewalSource.byTransactionId.get("missing-renewal-source"),
+    ]) {
+      expect(match).toMatchObject({ state: "linked", renewalId: "renewal-1" });
+      expect(match?.reasons).not.toContain("same_payment_source");
+      expect(match?.reasons).not.toContain("payment_source_changed");
+    }
+  });
+
   it("keeps an exact transaction-ID anchor linked when an identical twin exists", () => {
     const anchored = transaction("anchored-twin");
     const twin = transaction("unanchored-twin");

@@ -76,10 +76,7 @@ export function useDetectedRenewalCreation(
     try {
       return await persistDetectedRenewalCommand({ renewal, suggestion, transactions, nextRenewals, approveFuture }, persistRenewals);
     } catch (creationError) {
-      const message = creationError instanceof Error
-        ? creationError.message
-        : "Catalyst could not save this expense and its Ledger links.";
-      setError(message);
+      setError("Catalyst could not save this expense and its Ledger links.");
       throw creationError;
     } finally {
       setSaving(false);

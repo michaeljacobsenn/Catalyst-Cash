@@ -68,6 +68,7 @@ export default function RenewalSpendDetail({
     () => matchResult ? selectRenewalLedgerTracking(matchResult, String(renewal.id || "")) : null,
     [matchResult, renewal.id]
   );
+  const hasRelationship = Boolean(matchResult?.byRenewalId.has(String(renewal.id || "")));
   const coverage = useMemo(
     () => matchResult ? selectConfirmedSpendCoverage(renewal, matchResult, transactions) : null,
     [matchResult, renewal, transactions]
@@ -106,9 +107,11 @@ export default function RenewalSpendDetail({
             <div style={{ color: T.text.primary, fontSize: T.type.base.fontSize, fontWeight: 900 }}>
               Estimated lifetime {displayAmount(estimate.amountCents)}
             </div>
-            <button type="button" onClick={onReviewMatches} style={{ justifySelf: "start", minHeight: 44, padding: 0, border: 0, background: "transparent", color: T.accent.primary, fontWeight: 900 }}>
-              Link Ledger charges
-            </button>
+            {!hasRelationship ? (
+              <button type="button" onClick={onReviewMatches} style={{ justifySelf: "start", minHeight: 44, padding: 0, border: 0, background: "transparent", color: T.accent.primary, fontWeight: 900 }}>
+                Link Ledger charges
+              </button>
+            ) : null}
           </>
         ) : (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.xs, flexWrap: "wrap" }}>

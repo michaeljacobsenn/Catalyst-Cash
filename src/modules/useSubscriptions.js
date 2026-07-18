@@ -173,9 +173,15 @@ function legacyCandidateFor(sharedCandidate, context) {
   const interval = intervalForCadence(sharedCandidate.cadence);
   const paymentSource = paymentSourceFor(latestTransaction, context.cards, context.bankAccounts);
   const occurrenceCount = sharedCandidate.occurrenceCount || entries.length;
+  const supportingPaymentSources = entries.map((transaction) =>
+    paymentSourceFor(transaction, context.cards, context.bankAccounts)
+  );
+  const hasOneStablePaymentSource = Boolean(paymentSource.chargedToId)
+    && supportingPaymentSources.length === occurrenceCount
+    && supportingPaymentSources.every((source) => source.chargedToId === paymentSource.chargedToId);
   const matchTier = sharedCandidate.evidenceLevel === "possible_annual"
     ? "possible"
-    : occurrenceCount >= 3 && sharedCandidate.amountStability === "stable" && Boolean(paymentSource.chargedToId)
+    : occurrenceCount >= 3 && sharedCandidate.amountStability === "stable" && hasOneStablePaymentSource
       ? "strong"
       : "likely";
   return {

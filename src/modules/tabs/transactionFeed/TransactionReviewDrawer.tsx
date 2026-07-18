@@ -4,12 +4,14 @@ import { createPortal } from "react-dom";
 import type { Card, Renewal } from "../../../types/index.js";
 import { getShortCardLabel } from "../../cards.js";
 import BrandMark from "../../components/BrandMark.js";
-import { BadgePercent, Check, ListOrdered, Search, X } from "../../icons";
+import { BadgePercent, Check, CreditCard, Link2, ListOrdered, Search, X } from "../../icons";
 import RewardCardVisual from "../../RewardCardVisual.js";
 import { usePrivacyMode } from "../../privacyDisplay.js";
 import type { RenewalLedgerTransactionMatch } from "../../renewalLedgerLinks/types.js";
 import { isConfirmedSpendEligible } from "../../renewalLedgerLinks/normalize.js";
 import ExpenseLinkSection from "./ExpenseLinkSection.js";
+import TransactionReviewSection from "./TransactionReviewSection";
+import TransactionReviewSummary from "./TransactionReviewSummary";
 import { formatRewardRate, getCategoryLabel, getNormalizedCategoryKey } from "./helpers";
 import type { DrawerGestureHandlers } from "./FilterPickerDrawer";
 import type { MerchantCategoryRuleMatchMode } from "./merchantCategoryRules";
@@ -67,6 +69,7 @@ export function TransactionReviewDrawer({
   const currentExpenseId = expenseMatch?.state === "linked" ? expenseMatch.renewalId : null;
   const [selectedExpenseId, setSelectedExpenseId] = useState<string | null>(currentExpenseId);
   const [futureMatchingApproved, setFutureMatchingApproved] = useState(false);
+  const [expandedSection, setExpandedSection] = useState<"recurring" | "category" | "payment" | null>("recurring");
   const availableCategories = useMemo(
     () => Array.from(new Set([currentCategory, ...categoryOptions].filter(Boolean))).sort(),
     [categoryOptions, currentCategory]
@@ -84,6 +87,7 @@ export function TransactionReviewDrawer({
     setSaveError(null);
     setSelectedExpenseId(currentExpenseId);
     setFutureMatchingApproved(false);
+    setExpandedSection("recurring");
   }, [currentCategory, currentExpenseId, transaction.id, transaction.linkedBankAccountId, transaction.linkedCardId]);
 
   useEffect(() => {
@@ -121,6 +125,32 @@ export function TransactionReviewDrawer({
     || (selectedLink.linkedBankAccountId || null) !== (transaction.linkedBankAccountId || null);
   const expenseChanged = selectedExpenseId !== currentExpenseId || (Boolean(selectedExpenseId) && futureMatchingApproved);
   const canSave = saveMerchantRule || linkChanged || expenseChanged;
+  const selectedExpenseName = selectedExpenseId
+    ? renewals.find((renewal) => renewal.id === selectedExpenseId)?.name
+    : null;
+  const suggestedExpenseName = expenseMatch?.renewalId
+    ? renewals.find((renewal) => renewal.id === expenseMatch.renewalId)?.name
+    : null;
+  const recurringSummary = selectedExpenseName
+    ? String(selectedExpenseName)
+    : expenseMatch?.state === "suggested" && suggestedExpenseName
+      ? `Suggested · ${suggestedExpenseName}`
+      : expenseMatch?.state === "estimated" && suggestedExpenseName
+        ? `Possible · ${suggestedExpenseName}`
+        : expenseMatch?.state === "excluded"
+          ? "Excluded"
+          : "Not linked";
+  const selectedPaymentCard = selectedLink.linkedCardId
+    ? activeCreditCards.find((card) => String(card.id) === selectedLink.linkedCardId)
+    : null;
+  const paymentSummary = selectedPaymentCard
+    ? getShortCardLabel(activeCreditCards, selectedPaymentCard) || selectedPaymentCard.nickname || selectedPaymentCard.name || "Selected card"
+    : selectedLink.linkedBankAccountId
+      ? transaction.accountName || "Bank account"
+      : "Automatic matching";
+  const toggleSection = (section: "recurring" | "category" | "payment") => {
+    setExpandedSection((current) => current === section ? null : section);
+  };
 
   const handleSave = async () => {
     if (!canSave || saving) return;
@@ -168,14 +198,38 @@ export function TransactionReviewDrawer({
         </div>
 
         <div className="txn-transaction-review-body">
-          <div className="txn-payment-drawer-summary">
-            <span>{transaction.accountName || transaction.institution || "Current source"}</span>
-            <strong>{getCategoryLabel(transaction.category, transaction.description)}</strong>
-          </div>
+          <TransactionReviewSummary transaction={transaction} />
 
-          <div className="txn-filter-panel txn-transaction-review-rule-panel">
-            <div className="txn-filter-section">
-              <div className="txn-filter-label-row"><ListOrdered size={13} /><span>Category Rule</span></div>
+          <TransactionReviewSection
+            id="transaction-review-recurring"
+            title="Recurring expense"
+            summary={recurringSummary}
+            icon={<Link2 size={18} />}
+            expanded={expandedSection === "recurring"}
+            onToggle={() => toggleSection("recurring")}
+          >
+            <ExpenseLinkSection
+              renewals={renewals}
+              match={expenseMatch}
+              selectedRenewalId={selectedExpenseId}
+              futureMatchingApproved={futureMatchingApproved}
+              onSelectedRenewalIdChange={setSelectedExpenseId}
+              onFutureMatchingApprovedChange={setFutureMatchingApproved}
+              onCreateExpense={() => onCreateExpense(transaction)}
+              loading={expenseLinksLoading}
+              disabledReason={isConfirmedSpendEligible(transaction) ? null : transaction.pending ? "Pending charges can be linked after they post." : "Credits, transfers, payments, and zero-value rows cannot be linked as spending."}
+            />
+          </TransactionReviewSection>
+
+          <TransactionReviewSection
+            id="transaction-review-category"
+            title="Category"
+            summary={`${getCategoryLabel(selectedCategory)}${saveMerchantRule ? " · Merchant rule on" : ""}`}
+            icon={<ListOrdered size={18} />}
+            expanded={expandedSection === "category"}
+            onToggle={() => toggleSection("category")}
+          >
+            <div className="txn-review-category-panel">
               <div className="txn-date-range-grid">
                 <label className="txn-date-field">
                   <span>Category</span>
@@ -198,25 +252,20 @@ export function TransactionReviewDrawer({
                 {saveMerchantRule && <Check size={16} />}
               </button>
             </div>
-          </div>
-
-          <ExpenseLinkSection
-            renewals={renewals}
-            match={expenseMatch}
-            selectedRenewalId={selectedExpenseId}
-            futureMatchingApproved={futureMatchingApproved}
-            onSelectedRenewalIdChange={setSelectedExpenseId}
-            onFutureMatchingApprovedChange={setFutureMatchingApproved}
-            onCreateExpense={() => onCreateExpense(transaction)}
-            loading={expenseLinksLoading}
-            disabledReason={isConfirmedSpendEligible(transaction) ? null : transaction.pending ? "Pending charges can be linked after they post." : "Credits, transfers, payments, and zero-value rows cannot be linked as spending."}
-          />
+          </TransactionReviewSection>
 
           {rewardComparison && (
-            <>
-              <div className="txn-payment-drawer-summary">
-                <span>Payment method</span>
-                <strong>Best available: {transaction.optimalCard?.name || "No card match"} · {formatRewardRate(rewardComparison.optimalYield)}</strong>
+            <TransactionReviewSection
+              id="transaction-review-payment"
+              title="Payment method"
+              summary={paymentSummary}
+              icon={<CreditCard size={18} />}
+              expanded={expandedSection === "payment"}
+              onToggle={() => toggleSection("payment")}
+            >
+              <div className="txn-review-payment-insight">
+                <span>Best available</span>
+                <strong>{transaction.optimalCard?.name || "No card match"} · {formatRewardRate(rewardComparison.optimalYield)}</strong>
               </div>
 
               <div className="txn-payment-search">
@@ -271,15 +320,20 @@ export function TransactionReviewDrawer({
                   <div className="txn-payment-empty">No cards match that search.</div>
                 )}
               </div>
-            </>
+            </TransactionReviewSection>
           )}
         </div>
 
         <div className="txn-transaction-review-footer">
-          {saveError ? <div role="alert" aria-live="polite" style={{ width: "100%" }}>{saveError} Your selections are still here.</div> : null}
+          {saveError ? (
+            <div role="status" aria-live="polite" className="txn-review-save-error">
+              <strong>Couldn&apos;t save.</strong>
+              <span>Your selections are still here.</span>
+            </div>
+          ) : null}
           <button type="button" className="txn-transaction-review-cancel" onClick={onClose}>Cancel</button>
           <button type="button" className="txn-transaction-review-save" disabled={!canSave || saving} onClick={() => void handleSave()}>
-            {saving ? "Saving…" : "Save changes"}
+            {saving ? "Saving…" : saveError ? "Try again" : "Save changes"}
           </button>
         </div>
       </section>
