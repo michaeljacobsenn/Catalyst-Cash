@@ -83,14 +83,39 @@ describe("renewal Ledger matcher", () => {
     expect(result.byTransactionId.get("card-2-charge")).toMatchObject({ state: "linked", renewalId: "renewal-2" });
   });
 
-  it("links a clear fixed series amount change but raises price review", () => {
-    const result = run([record("renewal-1")], [transaction("price-change", { amount: 22.99 })]);
+  it("flags a canonical 15% fixed-series hike without weakening auto-link safety", () => {
+    const result = run([record("renewal-1", {
+      amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 300 },
+    })], [transaction("price-change", { amount: 22.99 })]);
 
     expect(result.byTransactionId.get("price-change")).toMatchObject({
       state: "linked",
       renewalId: "renewal-1",
       priceReview: true,
       reasons: expect.arrayContaining(["amount_changed"]),
+    });
+  });
+
+  it("flags a two-dollar hike on a low-cost fixed series", () => {
+    const result = run([record("renewal-1", {
+      amountPolicy: { expectedCycleCents: 299, behavior: "fixed", toleranceCents: 200 },
+    })], [transaction("cheap-price-change", { amount: 4.99 })]);
+
+    expect(result.byTransactionId.get("cheap-price-change")).toMatchObject({
+      state: "linked",
+      renewalId: "renewal-1",
+      priceReview: true,
+      reasons: expect.arrayContaining(["amount_changed"]),
+    });
+  });
+
+  it("ignores fixed-series variation below the price-review floor", () => {
+    const result = run([record("renewal-1")], [transaction("minor-variation", { amount: 20.49 })]);
+
+    expect(result.byTransactionId.get("minor-variation")).toMatchObject({
+      state: "linked",
+      renewalId: "renewal-1",
+      priceReview: false,
     });
   });
 

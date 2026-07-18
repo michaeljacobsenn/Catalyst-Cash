@@ -14,6 +14,8 @@ import type {
 } from "./types.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FIXED_PRICE_REVIEW_FLOOR_CENTS = 100;
+const FIXED_PRICE_REVIEW_RATE = 0.03;
 
 function addToIndex(index: Map<string, Set<string>>, key: string, renewalId: string) {
   if (!key) return;
@@ -79,6 +81,14 @@ function currentExpectedCycleCents(record: RenewalLedgerLinkRecord, renewal: Ren
   const currentAmount = Number(renewal?.amount);
   if (Number.isFinite(currentAmount) && currentAmount > 0) return Math.round(currentAmount * 100);
   return record.amountPolicy.expectedCycleCents;
+}
+
+function fixedPriceReviewThresholdCents(record: RenewalLedgerLinkRecord, expectedCycleCents: number) {
+  const reviewThreshold = Math.max(
+    FIXED_PRICE_REVIEW_FLOOR_CENTS,
+    Math.round(expectedCycleCents * FIXED_PRICE_REVIEW_RATE)
+  );
+  return Math.min(record.amountPolicy.toleranceCents, reviewThreshold);
 }
 
 function priceReviewDismissalKey(
@@ -278,7 +288,10 @@ export function matchRenewalLedgerTransactions({
       else reasons.push("payment_source_changed");
       const expectedCycleCents = currentExpectedCycleCents(record, renewalById.get(renewalId));
       const amountDelta = Math.abs(descriptor.amountCents - expectedCycleCents);
-      const amountChanged = record.amountPolicy.behavior === "fixed" && amountDelta > record.amountPolicy.toleranceCents;
+      const priceReviewThresholdCents = fixedPriceReviewThresholdCents(record, expectedCycleCents);
+      const amountChanged = record.amountPolicy.behavior === "fixed" &&
+        amountDelta > 0 &&
+        amountDelta >= priceReviewThresholdCents;
       const amountOutlier = record.amountPolicy.behavior === "fixed" &&
         amountDelta > record.amountPolicy.toleranceCents * 2;
       if (amountChanged) reasons.push("amount_changed");
