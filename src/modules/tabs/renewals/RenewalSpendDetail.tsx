@@ -68,7 +68,6 @@ export default function RenewalSpendDetail({
     () => matchResult ? selectRenewalLedgerTracking(matchResult, String(renewal.id || "")) : null,
     [matchResult, renewal.id]
   );
-  const hasRelationship = Boolean(matchResult?.byRenewalId.has(String(renewal.id || "")));
   const coverage = useMemo(
     () => matchResult ? selectConfirmedSpendCoverage(renewal, matchResult, transactions) : null,
     [matchResult, renewal, transactions]
@@ -90,15 +89,15 @@ export default function RenewalSpendDetail({
               <strong>{displayAmount(tracking.confirmedTotalCents)}</strong>
               <small>
                 {coverage.coverageComplete && ledgerCoverageComplete
-                  ? ` — confirmed from ${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"}`
-                  : ` since ${formatHistoryDate(coverage.earliestConfirmedDate)}`}
+                  ? `Confirmed from ${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"}`
+                  : `${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"} · since ${formatHistoryDate(coverage.earliestConfirmedDate)}`}
               </small>
             </div>
             {(!coverage.coverageComplete || !ledgerCoverageComplete) && estimate ? (
               <div className="renewal-spend-metric renewal-spend-metric--secondary">
                 <span>Estimated lifetime </span>
                 <strong>{displayAmount(estimate.amountCents)}</strong>
-                <small> based on schedule</small>
+                <small>Based on schedule</small>
               </div>
             ) : null}
           </>
@@ -106,7 +105,7 @@ export default function RenewalSpendDetail({
           <div className="renewal-spend-metric">
             <span>Estimated lifetime </span>
             <strong>{displayAmount(estimate.amountCents)}</strong>
-            {!hasRelationship ? (
+            {!matchResult ? (
               <button type="button" onClick={onReviewMatches} className="renewal-spend-action">
                 Link Ledger charges
               </button>

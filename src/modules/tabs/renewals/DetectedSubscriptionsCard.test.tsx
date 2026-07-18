@@ -82,8 +82,12 @@ describe("DetectedSubscriptionsCard", () => {
     renderCard([suggestion("spotify")]);
 
     const section = document.body.querySelector("section.detected-renewals-card");
+    const row = document.body.querySelector("article.detected-renewals-card__row");
+    const actions = document.body.querySelector('[role="group"][aria-label="Actions for Spotify"]');
     const brandMark = document.body.querySelector<HTMLElement>('[data-brand-mark="spotify"]');
     expect(section?.getAttribute("aria-labelledby")).toBe("detected-renewals-title");
+    expect(row).toBeTruthy();
+    expect(actions).toBeTruthy();
     expect(brandMark?.getAttribute("data-brand-glyphs")).toBe("false");
     expect(brandMark?.style.width).toBe("34px");
     expect(document.body.textContent).toContain("$12.99");

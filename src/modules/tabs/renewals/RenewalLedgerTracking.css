@@ -51,7 +51,7 @@
 }
 
 .renewal-spend-action,
-.renewal-ledger-tracking__actions button {
+.renewal-ledger-tracking__action {
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -125,13 +125,28 @@
   padding-top: 2px;
 }
 
-.renewal-ledger-tracking__status {
-  min-height: 44px;
+.renewal-ledger-tracking__summary {
+  min-height: 58px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
+  padding: 7px 0;
   border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.renewal-ledger-tracking__copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.renewal-ledger-tracking__status {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
 }
 
 .renewal-ledger-tracking__status > span {
@@ -146,12 +161,10 @@
   color: #e2e8f0;
   font-size: 12px;
   font-weight: 900;
-  text-align: right;
 }
 
 .renewal-ledger-tracking__warning,
 .renewal-ledger-tracking__confirmed {
-  padding-top: 7px;
   color: rgba(203, 213, 225, 0.68);
   font-size: 11px;
   line-height: 1.4;
@@ -161,12 +174,9 @@
   color: #fbbf24;
 }
 
-.renewal-ledger-tracking__actions {
-  min-height: 44px;
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  gap: 0 18px;
+.renewal-ledger-tracking__action {
+  justify-self: end;
+  white-space: nowrap;
 }
 
 .renewal-ledger-tracking--loading {
@@ -187,8 +197,8 @@
 .renewal-ledger-price-review {
   --price-review-accent: #d4a15f;
   display: grid;
-  gap: 8px;
-  padding: 10px 0;
+  gap: 6px;
+  padding: 9px 0;
   border: 0;
   border-top: 1px solid color-mix(in srgb, var(--price-review-accent) 38%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--price-review-accent) 25%, transparent);
@@ -232,44 +242,6 @@
   font-size: 12px;
   font-weight: 650;
   line-height: 1.45;
-}
-
-.renewal-ledger-price-review__comparison {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0;
-  border-top: 1px solid rgba(148, 163, 184, 0.1);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-}
-
-.renewal-ledger-price-review__comparison > div {
-  display: grid;
-  gap: 3px;
-  padding: 8px 10px 8px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.renewal-ledger-price-review__comparison > div + div {
-  padding-right: 0;
-  padding-left: 10px;
-  border-left: 1px solid rgba(148, 163, 184, 0.12);
-}
-
-.renewal-ledger-price-review__comparison span {
-  color: rgba(148, 163, 184, 0.82);
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.renewal-ledger-price-review__comparison strong {
-  color: #f8fafc;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 900;
 }
 
 .renewal-ledger-price-review__explanation,
@@ -342,8 +314,12 @@
 }
 
 @media (max-width: 360px) {
-  .renewal-ledger-price-review__comparison {
+  .renewal-ledger-tracking__summary {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .renewal-ledger-tracking__action {
+    justify-self: start;
   }
 
   .renewal-ledger-price-review__actions > button {

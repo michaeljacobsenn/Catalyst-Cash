@@ -25,6 +25,7 @@ import type {
 import ManualEntryDialog from "../../portfolio/ManualEntryDialog.js";
 
 import RenewalLedgerDecisionDialog from "./RenewalLedgerDecisionDialog.js";
+import RenewalLedgerViewAction from "./RenewalLedgerViewAction.js";
 import "./RenewalLedgerLinkDrawer.css";
 
 interface Props {
@@ -32,6 +33,7 @@ interface Props {
   result: RenewalLedgerMatchResult;
   privacyMode: boolean;
   onClose: () => void;
+  onViewLedger: () => void;
 }
 
 interface TransactionRow {
@@ -122,7 +124,7 @@ function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, onClose }: Props) {
+export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, onClose, onViewLedger }: Props) {
   const renewalId = String(renewal.id || "");
   const groups = useMemo(() => selectRenewalLedgerMatches(result, renewalId), [renewalId, result]);
   const linkedRows = useMemo(() => rowsFor(groups.linked, result), [groups.linked, result]);
@@ -338,10 +340,13 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     >
       <div className="renewal-ledger-drawer" style={style}>
         <div className="renewal-ledger-drawer__scroll">
-          <div className="renewal-ledger-summary" aria-label="Match summary">
-            <div><strong>{groups.linked.length}</strong><span>Tracked</span></div>
-            <div><strong>{groups.suggested.length}</strong><span>To review</span></div>
-            {groups.excluded.length > 0 ? <div><strong>{groups.excluded.length}</strong><span>Excluded</span></div> : null}
+          <div className="renewal-ledger-summary-tools">
+            <div className="renewal-ledger-summary" aria-label="Match summary">
+              <div><strong>{groups.linked.length}</strong><span>Tracked</span></div>
+              <div><strong>{groups.suggested.length}</strong><span>To review</span></div>
+              {groups.excluded.length > 0 ? <div><strong>{groups.excluded.length}</strong><span>Excluded</span></div> : null}
+            </div>
+            <RenewalLedgerViewAction hasUnsavedChanges={changed} onViewLedger={onViewLedger} />
           </div>
 
           {groups.linked.length === 0 && groups.suggested.length === 0 ? (

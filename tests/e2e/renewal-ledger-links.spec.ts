@@ -372,7 +372,9 @@ test("shows confirmed coverage, estimate split, price review, and privacy states
 
   await page.getByRole("button", { name: "Expand Cloud Vault details" }).click();
   const cloudDetail = page.getByLabel("Spend history for Cloud Vault");
-  await expect(cloudDetail.getByText(/Lifetime paid \$29\.97 — confirmed from 3 posted charges/)).toBeVisible();
+  await expect(cloudDetail.getByText("Lifetime paid", { exact: true })).toBeVisible();
+  await expect(cloudDetail.getByText("$29.97", { exact: true })).toBeVisible();
+  await expect(cloudDetail.getByText("Confirmed from 3 posted charges", { exact: true })).toBeVisible();
   await cloudDetail.scrollIntoViewIfNeeded();
   await capture(page, "06-linked-expense-confirmed-900x900.png");
 
@@ -675,7 +677,8 @@ test("opens a structured expense filter in Ledger", async ({ page }) => {
   await prepare(page);
   await openBills(page);
   await page.getByRole("button", { name: "Expand Cloud Vault details" }).click();
-  await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "View in Ledger" }).click();
+  await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "Review matches" }).click();
+  await page.getByRole("dialog", { name: "Review matches for Cloud Vault" }).getByRole("button", { name: "View in Ledger" }).click();
   await expect(page.getByText(/Cloud Vault Ledger charges/)).toBeVisible();
   await expect(page.getByText("Confirmed and reviewable charges for this expense. Only linked charges count toward tracked spending.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "All transactions" })).toBeVisible();
@@ -928,7 +931,8 @@ test("shows an honest empty structured filter and a cached-offline tracking stat
   });
   await openBills(page);
   await page.getByRole("button", { name: "Expand Cloud Vault details" }).click();
-  await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "View in Ledger" }).click();
+  await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "Review matches" }).click();
+  await page.getByRole("dialog", { name: "Review matches for Cloud Vault" }).getByRole("button", { name: "View in Ledger" }).click();
   await expect(page.getByText("No linked charges available", { exact: true })).toBeVisible();
   await expect(page.getByText("This expense has no available Ledger charges in the current snapshot. Its saved relationship remains intact.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show all transactions" })).toBeVisible();

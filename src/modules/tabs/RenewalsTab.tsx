@@ -1961,6 +1961,11 @@ export default memo(function RenewalsTab({
             result={renewalLedgerLinks.matches}
             privacyMode={privacyMode}
             onClose={() => setReviewingRenewalLedgerId(null)}
+            onViewLedger={() => {
+              const renewalId = reviewingRenewalLedger.id;
+              setReviewingRenewalLedgerId(null);
+              navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId } });
+            }}
           />
         ) : null}
 

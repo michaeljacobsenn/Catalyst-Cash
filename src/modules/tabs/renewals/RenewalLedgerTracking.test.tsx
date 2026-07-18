@@ -100,6 +100,7 @@ describe("RenewalLedgerTracking", () => {
     renderTracking(vi.fn(async () => undefined), result);
 
     expect(document.body.textContent).toContain("Reconnect to verify");
+    expect(document.body.textContent).toContain("Review matches");
     expect(document.body.textContent).not.toContain("Not linked");
   });
 
@@ -107,8 +108,11 @@ describe("RenewalLedgerTracking", () => {
     renderTracking();
 
     expect(document.body.textContent).toContain("Price change to review");
-    expect(document.body.textContent).toContain("This charge remains linked. Catalyst has not changed your tracked price.");
-    expect(document.body.textContent).toContain("Keep dismisses this charge's review only. A later changed charge may prompt you again.");
+    expect(document.body.textContent).toContain("Latest linked $22.99 · tracked $19.99");
+    expect(document.body.textContent).toContain("Charge stays linked; tracked price is unchanged.");
+    expect(document.body.textContent).toContain("Keep dismisses this charge only; a later change may prompt again.");
+    expect(document.body.textContent).toContain("Review matches");
+    expect(document.body.textContent).not.toContain("View in Ledger");
   });
 
   it("persists Keep tracked price against the reviewed evidence", async () => {
@@ -180,6 +184,6 @@ describe("RenewalLedgerTracking", () => {
     renderTracking(vi.fn(async () => undefined), result, 22.99);
 
     expect(document.body.textContent).not.toContain("Price change to review");
-    expect(document.body.textContent).toContain("Last confirmed 2026-07-15 · $22.99");
+    expect(document.body.textContent).toContain("Last confirmed Jul 15 · $22.99");
   });
 });

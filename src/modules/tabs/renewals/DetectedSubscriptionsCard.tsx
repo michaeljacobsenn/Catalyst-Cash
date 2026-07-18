@@ -44,20 +44,20 @@ export default function DetectedSubscriptionsCard({
           const amount = privacyMode ? maskCurrencyText(fmt(suggestion.amount)) : fmt(suggestion.amount);
           return (
             <li key={suggestion.id} className="detected-renewals-card__item">
-              <article>
-                <div className="detected-renewals-card__identity">
-                  <span aria-hidden="true">
-                    <BrandMark
-                      identifier={suggestion.merchantKey || suggestion.name}
-                      fallback={suggestion.name}
-                      kind="merchant"
-                      size="md"
-                      style={{ width: 34, height: 34, minWidth: 34, minHeight: 34 }}
-                      allowBrandGlyphs={false}
-                      genericFallbackMode="bill"
-                      imageLoading="lazy"
-                    />
-                  </span>
+              <article className="detected-renewals-card__row">
+                <span className="detected-renewals-card__mark" aria-hidden="true">
+                  <BrandMark
+                    identifier={suggestion.merchantKey || suggestion.name}
+                    fallback={suggestion.name}
+                    kind="merchant"
+                    size="md"
+                    style={{ width: 34, height: 34, minWidth: 34, minHeight: 34 }}
+                    allowBrandGlyphs={false}
+                    genericFallbackMode="bill"
+                    imageLoading="lazy"
+                  />
+                </span>
+                <div className="detected-renewals-card__body">
                   <div className="detected-renewals-card__copy">
                     <div className="detected-renewals-card__name-row">
                       <strong className="detected-renewals-card__name">{suggestion.name}</strong>
@@ -76,34 +76,34 @@ export default function DetectedSubscriptionsCard({
                       ) : null}
                     </div>
                   </div>
-                </div>
-                <div className="detected-renewals-card__actions">
-                  <Button
-                    type="button"
-                    variant="tertiary"
-                    size="medium"
-                    className="detected-renewals-card__action detected-renewals-card__action--reject"
-                    aria-label={`Mark ${suggestion.name} as not recurring`}
-                    onClick={() => {
-                      onNotRecurring(suggestion);
-                      haptic.light();
-                    }}
-                  >
-                    Not recurring
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="tertiary"
-                    size="medium"
-                    className="detected-renewals-card__action detected-renewals-card__action--review"
-                    aria-label={`Review suggested recurring expense ${suggestion.name}`}
-                    onClick={() => {
-                      onReviewSuggestion(suggestion);
-                      haptic.selection();
-                    }}
-                  >
-                    Review
-                  </Button>
+                  <div className="detected-renewals-card__actions" role="group" aria-label={`Actions for ${suggestion.name}`}>
+                    <Button
+                      type="button"
+                      variant="tertiary"
+                      size="medium"
+                      className="detected-renewals-card__action detected-renewals-card__action--review"
+                      aria-label={`Review suggested recurring expense ${suggestion.name}`}
+                      onClick={() => {
+                        onReviewSuggestion(suggestion);
+                        haptic.selection();
+                      }}
+                    >
+                      Review
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="tertiary"
+                      size="medium"
+                      className="detected-renewals-card__action detected-renewals-card__action--reject"
+                      aria-label={`Mark ${suggestion.name} as not recurring`}
+                      onClick={() => {
+                        onNotRecurring(suggestion);
+                        haptic.light();
+                      }}
+                    >
+                      Not recurring
+                    </Button>
+                  </div>
                 </div>
               </article>
             </li>

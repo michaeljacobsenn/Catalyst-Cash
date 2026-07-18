@@ -23,7 +23,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-function renderDrawer(result: RenewalLedgerMatchResult, { privacyMode = false, onClose = vi.fn() } = {}) {
+function renderDrawer(result: RenewalLedgerMatchResult, { privacyMode = false, onClose = vi.fn(), onViewLedger = vi.fn() } = {}) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -33,9 +33,10 @@ function renderDrawer(result: RenewalLedgerMatchResult, { privacyMode = false, o
       result={result}
       privacyMode={privacyMode}
       onClose={onClose}
+      onViewLedger={onViewLedger}
     />
   ));
-  return { onClose };
+  return { onClose, onViewLedger };
 }
 
 function clickButton(text: string) {
@@ -96,6 +97,25 @@ afterEach(() => {
 });
 
 describe("RenewalLedgerLinkDrawer", () => {
+  it("keeps structured Ledger navigation behind review and guards staged changes", () => {
+    const transaction = { id: "txn-view", date: "2026-07-15", amount: 20, merchantName: "Stream Co" };
+    const onViewLedger = vi.fn();
+    renderDrawer(resultFor(transaction), { onViewLedger });
+
+    clickButton("View in Ledger");
+    expect(onViewLedger).toHaveBeenCalledTimes(1);
+
+    searchFor("Stream");
+    const checkbox = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    act(() => checkbox?.click());
+    clickButton("View in Ledger");
+
+    expect(document.body.textContent).toContain("Leave without saving these link changes?");
+    expect(onViewLedger).toHaveBeenCalledTimes(1);
+    clickButton("Discard and view Ledger");
+    expect(onViewLedger).toHaveBeenCalledTimes(2);
+  });
+
   it("requires dedicated confirmation before moving a charge from another expense", async () => {
     const transaction = { id: "txn-move", date: "2026-07-15", amount: 20, merchantName: "Stream Co" };
     renderDrawer(resultFor(transaction, true));
