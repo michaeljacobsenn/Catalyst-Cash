@@ -4,6 +4,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -75,6 +76,7 @@ import {
   buildPausedRenewal,
   buildRenewalDraft,
   buildRenewalPrimaryActionPlan,
+  createRenewalId,
   getCancelUrl,
   getProjectedRenewalNextDue,
   getRenewalEffectiveAmount,
@@ -347,6 +349,7 @@ export default memo(function RenewalsTab({
   const [bulkCardEdit, setBulkCardEdit] = useState<BulkCardEditState | null>(null);
   const [addToStackTarget, setAddToStackTarget] = useState<AddToStackTarget | null>(null);
   const [pendingDetectedSuggestion, setPendingDetectedSuggestion] = useState<DetectedRenewalSuggestion | null>(null);
+  const pendingDetectedRenewalIdRef = useRef<string | null>(null);
   const [createSeparateDetectedExpense, setCreateSeparateDetectedExpense] = useState(false);
   const [reviewingRenewalLedgerId, setReviewingRenewalLedgerId] = useState<string | null>(null);
   const [renewalDateAction, setRenewalDateAction] = useState<RenewalDateActionState | null>(null);
@@ -1126,6 +1129,7 @@ export default memo(function RenewalsTab({
     setAddStep(0);
     setAddToStackTarget(targetStack || null);
     setPendingDetectedSuggestion(null);
+    pendingDetectedRenewalIdRef.current = null;
     setShowAdd(true);
     haptic.selection();
   }, []);
@@ -1136,6 +1140,7 @@ export default memo(function RenewalsTab({
     setAddStep(0);
     setAddToStackTarget(null);
     setPendingDetectedSuggestion(suggestion || null);
+    pendingDetectedRenewalIdRef.current = null;
     setCreateSeparateDetectedExpense(false);
     clearDetectedCreationError();
     setShowAdd(true);
@@ -1159,7 +1164,10 @@ export default memo(function RenewalsTab({
     if (!addForm.name.trim() || !addForm.amount) return;
     const paymentState = resolveRenewalPaymentState(addForm, cards || [], bankAccounts || []);
     const label = paymentState.chargedTo;
-    let newItem = buildNewRenewal({ ...addForm, ...paymentState }, label);
+    const detectedRenewalId = pendingDetectedSuggestion
+      ? (pendingDetectedRenewalIdRef.current ||= createRenewalId())
+      : undefined;
+    let newItem = buildNewRenewal({ ...addForm, ...paymentState }, label, detectedRenewalId);
     if (addForm.freeTrial) {
       void trackRenewalTrialFlagUsed({ surface: "expenses", source: "add", demo: isDemo });
     }
@@ -1199,6 +1207,7 @@ export default memo(function RenewalsTab({
     setAddForm(createEmptyRenewalFormState());
     setAddToStackTarget(null);
     setPendingDetectedSuggestion(null);
+    pendingDetectedRenewalIdRef.current = null;
     setAddStep(0);
     setShowAdd(false);
   };

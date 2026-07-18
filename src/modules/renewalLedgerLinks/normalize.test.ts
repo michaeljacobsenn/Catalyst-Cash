@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MAX_PRICE_REVIEW_DISMISSALS_PER_LIST,
   MAX_TRANSACTION_DECISIONS_PER_LIST,
   normalizeRenewalLedgerLinkStore,
   transactionFingerprint,
@@ -17,6 +18,7 @@ function validRecord(renewalId: string) {
     amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
     anchors: [],
     exclusions: [],
+    priceReviewDismissals: [],
     provenance: "manual",
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
@@ -38,6 +40,7 @@ describe("renewal Ledger link normalization", () => {
     expect(normalized.compatible).toBe(true);
     expect(Object.keys(normalized.store.byRenewalId)).toEqual(["valid"]);
     expect(normalized.discardedRenewalIds).toEqual(["broken"]);
+    expect(normalized.store.byRenewalId.valid?.priceReviewDismissals).toEqual([]);
   });
 
   it("fails closed for unknown schema or matcher versions", () => {
@@ -67,6 +70,42 @@ describe("renewal Ledger link normalization", () => {
     });
 
     expect(normalized.store.byRenewalId.valid?.anchors).toHaveLength(MAX_TRANSACTION_DECISIONS_PER_LIST);
+  });
+
+  it("validates and caps persisted price-review dismissals", () => {
+    const priceReviewDismissals = Array.from(
+      { length: MAX_PRICE_REVIEW_DISMISSALS_PER_LIST + 25 },
+      (_, index) => ({
+        transactionId: `transaction-${index}`,
+        fingerprint: `fingerprint-${index}`,
+        expectedCycleCents: 1999,
+        observedCycleCents: 2299 + index,
+        updatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+      })
+    );
+    priceReviewDismissals.push({
+      transactionId: "invalid",
+      fingerprint: "invalid-fingerprint",
+      expectedCycleCents: 0,
+      observedCycleCents: 0,
+      updatedAt: "not-a-date",
+    });
+    const normalized = normalizeRenewalLedgerLinkStore({
+      schemaVersion: 1,
+      matcherVersion: 1,
+      byRenewalId: { valid: { ...validRecord("valid"), priceReviewDismissals } },
+      updatedAt: "2026-07-17T00:00:00Z",
+    });
+
+    expect(normalized.store.byRenewalId.valid?.priceReviewDismissals).toHaveLength(
+      MAX_PRICE_REVIEW_DISMISSALS_PER_LIST
+    );
+    expect(normalized.store.byRenewalId.valid?.priceReviewDismissals.some(
+      (dismissal) => dismissal.transactionId === "invalid"
+    )).toBe(false);
+    expect(normalized.store.byRenewalId.valid?.priceReviewDismissals.every(
+      (dismissal) => !("observedCycleCents" in dismissal)
+    )).toBe(true);
   });
 
   it("fingerprints merchant, date, cents, and stable payment source without raw payloads", () => {

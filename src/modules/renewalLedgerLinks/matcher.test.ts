@@ -29,6 +29,7 @@ function record(renewalId: string, overrides: Partial<RenewalLedgerLinkRecord> =
     amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
     anchors: [],
     exclusions: [],
+    priceReviewDismissals: [],
     provenance: "manual",
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
@@ -93,6 +94,17 @@ describe("renewal Ledger matcher", () => {
     });
   });
 
+  it("keeps a far-out fixed amount out of confirmed spending", () => {
+    const result = run([record("renewal-1")], [transaction("amount-outlier", { amount: 499.99 })]);
+
+    expect(result.byTransactionId.get("amount-outlier")).toMatchObject({
+      state: "suggested",
+      renewalId: "renewal-1",
+      priceReview: true,
+      reasons: expect.arrayContaining(["amount_changed"]),
+    });
+  });
+
   it("does not raise price review for variable series", () => {
     const result = run([
       record("renewal-1", { amountPolicy: { expectedCycleCents: 10000, behavior: "variable", toleranceCents: 5000 } }),
@@ -109,6 +121,118 @@ describe("renewal Ledger matcher", () => {
       renewalId: "renewal-1",
       reasons: expect.arrayContaining(["payment_source_changed"]),
     });
+  });
+
+  it("keeps an exact transaction-ID anchor linked when an identical twin exists", () => {
+    const anchored = transaction("anchored-twin");
+    const twin = transaction("unanchored-twin");
+    const result = run([record("renewal-1", {
+      anchors: [{
+        transactionId: "anchored-twin",
+        fingerprint: transactionFingerprint(anchored),
+        state: "confirmed",
+        origin: "manual",
+        updatedAt: "2026-07-17T00:00:00Z",
+      }],
+    })], [anchored, twin]);
+
+    expect(result.fingerprintCollisions).toContain(transactionFingerprint(anchored));
+    expect(result.byTransactionId.get("anchored-twin")).toMatchObject({
+      state: "linked",
+      renewalId: "renewal-1",
+      reasons: ["explicitly_confirmed"],
+    });
+    expect(result.byTransactionId.get("unanchored-twin")).toMatchObject({
+      state: "suggested",
+      renewalId: "renewal-1",
+    });
+  });
+
+  it("requires review when fingerprint-only evidence collides", () => {
+    const first = transaction("first-twin");
+    const second = transaction("second-twin");
+    const result = run([record("renewal-1", {
+      anchors: [{
+        fingerprint: transactionFingerprint(first),
+        state: "confirmed",
+        origin: "manual",
+        updatedAt: "2026-07-17T00:00:00Z",
+      }],
+    })], [first, second]);
+
+    for (const id of ["first-twin", "second-twin"]) {
+      expect(result.byTransactionId.get(id)).toMatchObject({
+        state: "suggested",
+        renewalId: null,
+        reasons: ["competing_expense"],
+      });
+    }
+  });
+
+  it("enforces an expected end date even when the cadence anchor is absent", () => {
+    const result = run([record("installment", {
+      cadence: {
+        interval: 1,
+        intervalUnit: "months",
+        dayWindow: 3,
+        expectedEndDate: "2026-06-30",
+      },
+    })], [transaction("after-plan-ended", { date: "2026-07-15" })]);
+
+    expect(result.byTransactionId.get("after-plan-ended")).toMatchObject({
+      state: "unlinked",
+      renewalId: null,
+    });
+  });
+
+  it("suppresses only the exact kept-price evidence", () => {
+    const kept = transaction("kept-price", { amount: 22.99 });
+    const baseRecord = record("renewal-1", {
+      priceReviewDismissals: [{
+        transactionId: "kept-price",
+        fingerprint: transactionFingerprint(kept),
+        expectedCycleCents: 1999,
+        updatedAt: "2026-07-17T00:00:00Z",
+      }],
+    });
+
+    const keptResult = run([baseRecord], [kept]);
+    expect(keptResult.byTransactionId.get("kept-price")).toMatchObject({
+      state: "linked",
+      priceReview: false,
+      reasons: expect.arrayContaining(["amount_changed"]),
+    });
+
+    const materiallyNew = transaction("kept-price", { amount: 23.49 });
+    const changedResult = run([baseRecord], [materiallyNew]);
+    expect(changedResult.byTransactionId.get("kept-price")).toMatchObject({
+      state: "linked",
+      priceReview: true,
+      reasons: expect.arrayContaining(["amount_changed"]),
+    });
+  });
+
+  it("uses the current renewal price instead of a stale relationship amount", () => {
+    const store = createEmptyRenewalLedgerLinkStore();
+    store.byRenewalId = { "renewal-1": record("renewal-1") };
+    const result = matchRenewalLedgerTransactions({
+      store,
+      renewals: [{
+        id: "renewal-1",
+        name: "Streamly",
+        amount: 22.99,
+        interval: 1,
+        intervalUnit: "months",
+        chargedToId: "card-1",
+      }],
+      transactions: [transaction("updated-price", { amount: 22.99 })],
+    });
+
+    expect(result.byTransactionId.get("updated-price")).toMatchObject({
+      state: "linked",
+      priceReview: false,
+    });
+    expect(result.byTransactionId.get("updated-price")?.reasons).not.toContain("amount_changed");
   });
 
   it("leaves equal-quality competing claims unassigned", () => {

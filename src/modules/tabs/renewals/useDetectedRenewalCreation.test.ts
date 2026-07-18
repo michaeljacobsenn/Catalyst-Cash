@@ -66,4 +66,37 @@ describe("persistDetectedRenewalCommand", () => {
     expect(removeRelationship).toHaveBeenCalledWith("renewal-1", { requestBackup: false });
     expect(requestBackup).not.toHaveBeenCalled();
   });
+
+  it("can retry the same stable renewal after a failed orphan cleanup", async () => {
+    let relationshipExists = false;
+    const createRelationship = vi.fn(async () => {
+      relationshipExists = true;
+      return {} as never;
+    });
+    const removeRelationship = vi.fn(async () => {
+      throw new Error("cleanup unavailable");
+    });
+    const requestBackup = vi.fn();
+    const persistRenewals = vi.fn()
+      .mockRejectedValueOnce(new Error("native write failed"))
+      .mockResolvedValueOnce(undefined);
+    const command = { renewal, suggestion, transactions: [transaction], nextRenewals: [renewal] };
+
+    await expect(persistDetectedRenewalCommand(command, persistRenewals, {
+      createRelationship,
+      removeRelationship,
+      requestBackup,
+    })).rejects.toThrow("native write failed");
+    expect(relationshipExists).toBe(true);
+
+    await persistDetectedRenewalCommand(command, persistRenewals, {
+      createRelationship,
+      removeRelationship,
+      requestBackup,
+    });
+
+    expect(createRelationship).toHaveBeenCalledTimes(2);
+    expect(persistRenewals).toHaveBeenCalledTimes(2);
+    expect(requestBackup).toHaveBeenCalledTimes(1);
+  });
 });

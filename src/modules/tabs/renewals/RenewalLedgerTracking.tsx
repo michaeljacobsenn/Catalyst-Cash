@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { Renewal } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
+import { keepRenewalTrackedPrice } from "../../renewalLedgerLinks/actions.js";
 import { transactionAmountCents, transactionDate } from "../../renewalLedgerLinks/normalize.js";
 import { selectRenewalLedgerMatches, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
 import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
@@ -54,7 +55,6 @@ export default function RenewalLedgerTracking({
   onViewLedger,
   onUpdateTrackedPrice,
 }: Props) {
-  const [keptPriceTransactionId, setKeptPriceTransactionId] = useState<string | null>(null);
   const [priceSaving, setPriceSaving] = useState(false);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [confirmPriceUpdate, setConfirmPriceUpdate] = useState(false);
@@ -63,13 +63,13 @@ export default function RenewalLedgerTracking({
   const hasLedgerData = matchResult.transactionsById.size > 0;
   const priceReview = useMemo(() => selectRenewalLedgerMatches(matchResult, String(renewal.id || ""))
     .linked
-    .filter((match) => match.priceReview && match.transactionId !== keptPriceTransactionId)
+    .filter((match) => match.priceReview)
     .sort((left, right) => {
       const rightTransaction = matchResult.transactionsById.get(right.transactionId);
       const leftTransaction = matchResult.transactionsById.get(left.transactionId);
       return transactionDate(rightTransaction || {}).localeCompare(transactionDate(leftTransaction || {}));
     })[0] || null,
-  [keptPriceTransactionId, matchResult, renewal.id]);
+  [matchResult, renewal.id]);
   const priceTransaction = priceReview ? matchResult.transactionsById.get(priceReview.transactionId) : null;
   const updatePrice = async () => {
     if (!priceTransaction) return;
@@ -83,6 +83,22 @@ export default function RenewalLedgerTracking({
       setConfirmPriceUpdate(false);
     } catch {
       setPriceError("Catalyst could not save the tracked price. Try again.");
+    } finally {
+      setPriceSaving(false);
+    }
+  };
+  const keepPrice = async () => {
+    if (!priceTransaction) return;
+    setPriceSaving(true);
+    setPriceError(null);
+    try {
+      await keepRenewalTrackedPrice({
+        renewalId: String(renewal.id || ""),
+        transaction: priceTransaction,
+        expectedCycleCents: Math.round(Number(renewal.amount) * 100),
+      });
+    } catch {
+      setPriceError("Catalyst could not save your price choice. Try again.");
     } finally {
       setPriceSaving(false);
     }
@@ -121,7 +137,7 @@ export default function RenewalLedgerTracking({
           Latest linked charge was {money(transactionAmountCents(priceTransaction), privacyMode)}; tracked price is {money(Math.round(Number(renewal.amount) * 100), privacyMode)}.
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
             <button type="button" disabled={priceSaving} style={primaryPriceAction} onClick={() => setConfirmPriceUpdate(true)}>Update tracked price</button>
-            <button type="button" style={secondaryPriceAction} onClick={() => setKeptPriceTransactionId(priceReview.transactionId)}>Keep {money(Math.round(Number(renewal.amount) * 100), privacyMode)}</button>
+            <button type="button" disabled={priceSaving} style={secondaryPriceAction} onClick={() => { void keepPrice(); }}>Keep {money(Math.round(Number(renewal.amount) * 100), privacyMode)}</button>
           </div>
           {priceError ? <div role="alert" aria-live="polite" style={{ color: T.status.danger, marginTop: 8 }}>{priceError}</div> : null}
           {confirmPriceUpdate ? (

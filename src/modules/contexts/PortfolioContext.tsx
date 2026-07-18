@@ -182,6 +182,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   const [isPortfolioReady, setIsPortfolioReady] = useState<boolean>(false);
   const rehydratePromiseRef = useRef<Promise<void> | null>(null);
   const isRehydratingPortfolioRef = useRef(false);
+  const hasReconciledRenewalLedgerOrphansRef = useRef(false);
   const isPortfolioReadyRef = useRef(false);
   const cardsRef = useRef<Card[]>([]);
   const bankAccountsRef = useRef<BankAccount[]>([]);
@@ -317,6 +318,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
     const task = (async (): Promise<void> => {
       isRehydratingPortfolioRef.current = true;
+      const hydrationStartedAt = new Date().toISOString();
       let publishedStoredState = false;
       try {
       let plaidHelpers: Awaited<ReturnType<typeof loadPlaidHelpers>> | null = null;
@@ -601,6 +603,21 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       }
       await pruneStoredSignupBonusReferencesForActiveCards(db, activeCards).catch(() => ({ changed: false }));
       await pruneStoredCardIncentives(activeCards).catch(() => ({ changed: false }));
+      if (!hasReconciledRenewalLedgerOrphansRef.current) {
+        const hydratedRenewalIds = activeRenewals.map((renewal) => String(renewal.id || ""));
+        await import("../renewalLedgerLinks/storage.js")
+          .then(({ reconcileOrphanRenewalLedgerLinks }) => (
+            reconcileOrphanRenewalLedgerLinks(hydratedRenewalIds, { hydrationStartedAt })
+          ))
+          .then(() => {
+            hasReconciledRenewalLedgerOrphansRef.current = true;
+          })
+          .catch((error) => {
+            void log.warn("portfolio", "Renewal Ledger orphan reconciliation failed", {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+      }
       activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
       activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
       activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);
@@ -693,19 +710,6 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   }, [isPortfolioReady, isSettingsReady, financialConfig?.holdings]);
 
   const cardAnnualFees = useMemo<Renewal[]>(() => buildVaultCardAnnualFees(cards), [cards]);
-
-  useEffect(() => {
-    if (!isPortfolioReady) return;
-    void import("../renewalLedgerLinks/storage.js")
-      .then(({ reconcileOrphanRenewalLedgerLinks }) => (
-        reconcileOrphanRenewalLedgerLinks(renewals.map((renewal) => String(renewal.id || "")))
-      ))
-      .catch((error) => {
-        void log.warn("portfolio", "Renewal Ledger orphan reconciliation failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-  }, [isPortfolioReady, renewals]);
 
   const value = useMemo<PortfolioContextValue>(() => ({
     cards,

@@ -503,6 +503,7 @@ describe("backup utilities", () => {
             amountPolicy: { expectedCycleCents: 2000, behavior: "fixed", toleranceCents: 200 },
             anchors: [{ transactionId: "transaction-1", fingerprint: "txnfp1_opaque", state: "confirmed", origin: "manual", updatedAt: "2026-07-17T12:00:00Z" }],
             exclusions: [],
+            priceReviewDismissals: [],
             provenance: "manual",
             createdAt: "2026-07-17T12:00:00Z", updatedAt: "2026-07-17T12:00:00Z",
           },

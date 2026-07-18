@@ -4,7 +4,7 @@ import type { Renewal } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { linkTransactionToRenewal, unlinkTransactionFromRenewal } from "../../renewalLedgerLinks/actions.js";
-import { transactionAmountCents, transactionDate, transactionId } from "../../renewalLedgerLinks/normalize.js";
+import { isConfirmedSpendEligible, transactionAmountCents, transactionDate, transactionId } from "../../renewalLedgerLinks/normalize.js";
 import { selectRenewalLedgerMatches } from "../../renewalLedgerLinks/selectors.js";
 import type { RenewalLedgerMatchResult, RenewalLedgerTransaction } from "../../renewalLedgerLinks/types.js";
 import ManualEntryDialog from "../../portfolio/ManualEntryDialog.js";
@@ -37,16 +37,27 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemoveAll, setConfirmRemoveAll] = useState(false);
+  const [confirmReassignment, setConfirmReassignment] = useState(false);
   const query = search.trim().toLowerCase();
   const searchable = [...result.transactionsById.values()]
+    .filter(isConfirmedSpendEligible)
     .filter((transaction) => !query || transactionLabel(transaction).toLowerCase().includes(query))
     .slice(0, 30);
   const changed = selectedIds.size !== originalLinkedIds.size || [...selectedIds].some((id) => !originalLinkedIds.has(id));
+  const reassignedIds = [...selectedIds].filter((id) => {
+    if (originalLinkedIds.has(id)) return false;
+    const match = result.byTransactionId.get(id);
+    return match?.state === "linked" && Boolean(match.renewalId) && match.renewalId !== String(renewal.id || "");
+  });
 
   const toggle = (id: string) => setSelectedIds((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);
-    else next.add(id);
+    else {
+      const transaction = result.transactionsById.get(id);
+      if (!transaction || !isConfirmedSpendEligible(transaction)) return current;
+      next.add(id);
+    }
     return next;
   });
   const apply = async () => {
@@ -61,7 +72,10 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
       for (const id of selectedIds) {
         if (originalLinkedIds.has(id)) continue;
         const transaction = result.transactionsById.get(id);
-        if (transaction) await linkTransactionToRenewal({ renewal, transaction, futureMatchingApproved: false });
+        if (!transaction || !isConfirmedSpendEligible(transaction)) {
+          throw new Error("Only posted eligible Ledger charges can be linked.");
+        }
+        await linkTransactionToRenewal({ renewal, transaction, futureMatchingApproved: false });
       }
       onClose();
     } catch (saveError) {
@@ -72,6 +86,10 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
   const save = () => {
     if (originalLinkedIds.size > 0 && selectedIds.size === 0) {
       setConfirmRemoveAll(true);
+      return;
+    }
+    if (reassignedIds.length > 0) {
+      setConfirmReassignment(true);
       return;
     }
     void apply();
@@ -93,7 +111,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         <section><strong>Linked charges</strong>{groups.linked.map((match) => result.transactionsById.get(match.transactionId)).filter(isTransaction).map((transaction) => renderRow(transaction, "linked"))}</section>
         <section><strong>Suggested matches</strong>{groups.suggested.map((match) => result.transactionsById.get(match.transactionId)).filter(isTransaction).map((transaction) => renderRow(transaction, "suggested"))}</section>
         <section><strong>Excluded rows</strong>{groups.excluded.map((match) => result.transactionsById.get(match.transactionId)).filter(isTransaction).map((transaction) => renderRow(transaction, "excluded"))}</section>
-        <label style={{ display: "grid", gap: 6, color: T.text.secondary }}>Search for another Ledger transaction<input value={search} onChange={(event) => setSearch(event.target.value)} style={{ minHeight: 44 }} /></label>
+        <label style={{ display: "grid", gap: 6, color: T.text.secondary }}>Search for another Ledger transaction<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} style={{ minHeight: 44 }} /></label>
         {query ? <section>{searchable.map((transaction) => renderRow(transaction, "search"))}</section> : null}
         {error ? <div role="alert" aria-live="polite" style={{ color: T.status.danger }}>{error} Your selections are still here.</div> : null}
       </div>
@@ -107,6 +125,14 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           <p>This expense will return to schedule estimates.</p>
           <button type="button" onClick={() => setConfirmRemoveAll(false)} style={{ minHeight: 44 }}>Keep links</button>
           <button type="button" onClick={() => { setConfirmRemoveAll(false); void apply(); }} style={{ minHeight: 44 }}>Remove all links</button>
+        </div>
+      ) : null}
+      {confirmReassignment ? (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-ledger-reassignment-title" style={{ border: `1px solid ${T.status.warning}`, padding: 12, background: T.bg.elevated }}>
+          <strong id="confirm-ledger-reassignment-title">Move {reassignedIds.length === 1 ? "this charge" : `${reassignedIds.length} charges`} to {renewal.name}?</strong>
+          <p>{reassignedIds.length === 1 ? "It is" : "They are"} already linked to another recurring expense.</p>
+          <button type="button" disabled={saving} onClick={() => setConfirmReassignment(false)} style={{ minHeight: 44 }}>Keep current expense</button>
+          <button type="button" disabled={saving} onClick={() => { setConfirmReassignment(false); void apply(); }} style={{ minHeight: 44 }}>Move {reassignedIds.length === 1 ? "charge" : "charges"}</button>
         </div>
       ) : null}
     </ManualEntryDialog>

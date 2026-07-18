@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 
 import type { Renewal } from "../../../types/index.js";
-import { fmt } from "../../utils.js";
 
 export function useRenewalPriceChange(
   renewals: Renewal[],
@@ -9,7 +8,7 @@ export function useRenewalPriceChange(
 ) {
   return useCallback(async (renewalId: string, amount: number, effectiveAt: string) => {
     const renewal = renewals.find((item) => item.id === renewalId);
-    if (!renewal || !window.confirm(`Update ${renewal.name}'s tracked price to ${fmt(amount)}?`)) return;
+    if (!renewal) return;
     const nextRenewals = renewals.map((item) => {
       if (item.id !== renewalId) return item;
       const history = Array.isArray(item.priceHistory) ? item.priceHistory : [];

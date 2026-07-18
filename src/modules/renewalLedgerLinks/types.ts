@@ -16,6 +16,13 @@ export interface TransactionDecisionRef {
   updatedAt: string;
 }
 
+export interface PriceReviewDismissalRef {
+  transactionId?: string;
+  fingerprint: string;
+  expectedCycleCents: number;
+  updatedAt: string;
+}
+
 export interface RenewalLedgerLinkRecord {
   renewalId: string;
   mode: "manual_only" | "confirmed_series";
@@ -36,6 +43,7 @@ export interface RenewalLedgerLinkRecord {
   };
   anchors: TransactionDecisionRef[];
   exclusions: TransactionDecisionRef[];
+  priceReviewDismissals: PriceReviewDismissalRef[];
   provenance: "detected" | "manual";
   createdAt: string;
   updatedAt: string;

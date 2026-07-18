@@ -192,7 +192,7 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     fetchedAt,
     lastFetchedCount: all.length,
     historyRetainedDays: TRANSACTION_HISTORY_RETENTION_DAYS,
-    ...(transactionSnapshot ? { transactionSnapshot } : {}),
+    ...(transactionSnapshot && !reconciliation.stale ? { transactionSnapshot } : {}),
     ...(all.length === 0 && previousStored.data.length > 0 && !reconciliation.authoritative
       ? { lastEmptyFetchAt: fetchedAt }
       : {}),

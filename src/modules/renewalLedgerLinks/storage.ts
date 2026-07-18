@@ -6,6 +6,7 @@ import type { RenewalLedgerLinkStoreV1 } from "./types.js";
 import { RENEWAL_LEDGER_LINKS_STORAGE_KEY, RENEWAL_LEDGER_LINKS_UPDATED_EVENT } from "./types.js";
 
 let lastKnownStore: RenewalLedgerLinkStoreV1 | null = null;
+let mutationQueue: Promise<void> = Promise.resolve();
 
 export interface RenewalLedgerLinkLoadState {
   store: RenewalLedgerLinkStoreV1;
@@ -66,20 +67,42 @@ export async function saveRenewalLedgerLinkStore(
   return normalized.store;
 }
 
-export async function reconcileOrphanRenewalLedgerLinks(renewalIds: Iterable<string>) {
-  const state = await loadRenewalLedgerLinkStore();
-  if (!state.ready || !state.compatible) return state.store;
-  const activeIds = new Set([...renewalIds].map((id) => String(id || "").trim()).filter(Boolean));
-  const byRenewalId = Object.fromEntries(
-    Object.entries(state.store.byRenewalId).filter(([renewalId]) => activeIds.has(renewalId))
-  );
-  if (Object.keys(byRenewalId).length === Object.keys(state.store.byRenewalId).length) return state.store;
-  return saveRenewalLedgerLinkStore(
-    { ...state.store, byRenewalId, updatedAt: new Date().toISOString() },
-    { reason: "orphan-reconciliation" }
-  );
+export function runRenewalLedgerLinkMutation<T>(mutation: () => Promise<T>): Promise<T> {
+  const pending = mutationQueue.then(mutation, mutation);
+  mutationQueue = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
+export function reconcileOrphanRenewalLedgerLinks(
+  renewalIds: Iterable<string>,
+  options: { hydrationStartedAt?: string } = {}
+) {
+  return runRenewalLedgerLinkMutation(async () => {
+    const state = await loadRenewalLedgerLinkStore();
+    if (state.stale || state.error) {
+      throw state.error || new Error("Renewal Ledger relationships could not be read safely");
+    }
+    if (!state.ready || !state.compatible) return state.store;
+    const activeIds = new Set([...renewalIds].map((id) => String(id || "").trim()).filter(Boolean));
+    const hydrationStartedAt = Date.parse(String(options.hydrationStartedAt || ""));
+    const changedDuringHydration = (createdAt: string, updatedAt: string) => (
+      Number.isFinite(hydrationStartedAt) &&
+      [createdAt, updatedAt].some((value) => Date.parse(value) >= hydrationStartedAt)
+    );
+    const byRenewalId = Object.fromEntries(
+      Object.entries(state.store.byRenewalId).filter(([renewalId, record]) => (
+        activeIds.has(renewalId) || changedDuringHydration(record.createdAt, record.updatedAt)
+      ))
+    );
+    if (Object.keys(byRenewalId).length === Object.keys(state.store.byRenewalId).length) return state.store;
+    return saveRenewalLedgerLinkStore(
+      { ...state.store, byRenewalId, updatedAt: new Date().toISOString() },
+      { reason: "orphan-reconciliation" }
+    );
+  });
 }
 
 export function resetRenewalLedgerLinkStorageForTests() {
   lastKnownStore = null;
+  mutationQueue = Promise.resolve();
 }

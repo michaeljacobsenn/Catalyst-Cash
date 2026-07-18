@@ -9,16 +9,26 @@ const storage = vi.hoisted(() => ({
     return storage.setResult;
   }),
 }));
+const autoBackup = vi.hoisted(() => ({ request: vi.fn() }));
 
 vi.mock("../utils.js", () => ({ db: { get: storage.get, set: storage.set } }));
-vi.mock("../autoBackupSignals.js", () => ({ requestImportantAutoBackup: vi.fn() }));
+vi.mock("../autoBackupSignals.js", () => ({ requestImportantAutoBackup: autoBackup.request }));
 
 import {
+  createRelationship,
   excludeTransactionFromRenewal,
+  keepRenewalTrackedPrice,
   linkTransactionToRenewal,
   migratePendingTransactionDecision,
 } from "./actions.js";
-import { resetRenewalLedgerLinkStorageForTests } from "./storage.js";
+import { matchRenewalLedgerTransactions } from "./matcher.js";
+import { transactionFingerprint } from "./normalize.js";
+import {
+  loadRenewalLedgerLinkStore,
+  reconcileOrphanRenewalLedgerLinks,
+  resetRenewalLedgerLinkStorageForTests,
+} from "./storage.js";
+import type { RenewalLedgerLinkRecord } from "./types.js";
 
 const renewal = (id: string) => ({ id, name: id, amount: 19.99, interval: 1, intervalUnit: "months" });
 const transaction = (id: string, extra = {}) => ({
@@ -31,12 +41,34 @@ const transaction = (id: string, extra = {}) => ({
   pending: false,
   ...extra,
 });
+const relationship = (renewalId: string): RenewalLedgerLinkRecord => ({
+  renewalId,
+  mode: "confirmed_series",
+  futureMatchingApproved: true,
+  merchantKeys: ["streamly"],
+  merchantEntityIds: [],
+  cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-07-15", dayWindow: 3 },
+  amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+  anchors: [{
+    transactionId: "transaction-1",
+    fingerprint: transactionFingerprint(transaction("transaction-1")),
+    state: "confirmed",
+    origin: "detected_acceptance",
+    updatedAt: "2026-07-17T00:00:00Z",
+  }],
+  exclusions: [],
+  priceReviewDismissals: [],
+  provenance: "detected",
+  createdAt: "2026-07-17T00:00:00Z",
+  updatedAt: "2026-07-17T00:00:00Z",
+});
 describe("renewal Ledger relationship actions", () => {
   beforeEach(() => {
     storage.value = null;
     storage.setResult = true;
     storage.get.mockClear();
     storage.set.mockClear();
+    autoBackup.request.mockClear();
     resetRenewalLedgerLinkStorageForTests();
   });
 
@@ -47,6 +79,41 @@ describe("renewal Ledger relationship actions", () => {
     const store = storage.value as { byRenewalId: Record<string, { anchors: Array<{ transactionId?: string }> }> };
     expect(store.byRenewalId["renewal-1"]?.anchors).toEqual([]);
     expect(store.byRenewalId["renewal-2"]?.anchors.map((item) => item.transactionId)).toEqual(["transaction-1"]);
+  });
+
+  it("does not remove an exact-ID decision when a twin shares its fingerprint", async () => {
+    await linkTransactionToRenewal({ renewal: renewal("renewal-1"), transaction: transaction("twin-a") });
+    await linkTransactionToRenewal({ renewal: renewal("renewal-2"), transaction: transaction("twin-b") });
+
+    const store = storage.value as { byRenewalId: Record<string, { anchors: Array<{ transactionId?: string }> }> };
+    expect(store.byRenewalId["renewal-1"]?.anchors.map((item) => item.transactionId)).toEqual(["twin-a"]);
+    expect(store.byRenewalId["renewal-2"]?.anchors.map((item) => item.transactionId)).toEqual(["twin-b"]);
+  });
+
+  it("removes fingerprint-only fallback ownership when matching evidence is reassigned", async () => {
+    const row = transaction("replacement-id");
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-17T00:00:00Z",
+      byRenewalId: {
+        "renewal-1": {
+          ...relationship("renewal-1"),
+          anchors: [{
+            fingerprint: transactionFingerprint(row),
+            state: "confirmed",
+            origin: "manual",
+            updatedAt: "2026-07-17T00:00:00Z",
+          }],
+        },
+      },
+    };
+
+    await linkTransactionToRenewal({ renewal: renewal("renewal-2"), transaction: row });
+
+    const store = storage.value as { byRenewalId: Record<string, { anchors: Array<{ transactionId?: string }> }> };
+    expect(store.byRenewalId["renewal-1"]?.anchors).toEqual([]);
+    expect(store.byRenewalId["renewal-2"]?.anchors.map((item) => item.transactionId)).toEqual(["replacement-id"]);
   });
 
   it("moves an explicit decision from a pending ID to its posted replacement", async () => {
@@ -65,6 +132,143 @@ describe("renewal Ledger relationship actions", () => {
     const store = storage.value as { byRenewalId: Record<string, { anchors: unknown[]; exclusions: Array<{ transactionId?: string }> }> };
     expect(store.byRenewalId["renewal-1"]?.anchors).toEqual([]);
     expect(store.byRenewalId["renewal-1"]?.exclusions.map((item) => item.transactionId)).toEqual(["transaction-1"]);
+  });
+
+  it("persists an exact tracked-price dismissal with its expected baseline", async () => {
+    const row = transaction("price-review", { amount: 22.99 });
+    await linkTransactionToRenewal({ renewal: renewal("renewal-1"), transaction: row });
+    await keepRenewalTrackedPrice({
+      renewalId: "renewal-1",
+      transaction: row,
+      expectedCycleCents: 1999,
+      now: "2026-07-17T12:00:00Z",
+    });
+
+    const store = storage.value as {
+      byRenewalId: Record<string, { priceReviewDismissals: Array<Record<string, unknown>> }>;
+    };
+    expect(store.byRenewalId["renewal-1"]?.priceReviewDismissals).toEqual([{
+      transactionId: "price-review",
+      fingerprint: transactionFingerprint(row),
+      expectedCycleCents: 1999,
+      updatedAt: "2026-07-17T12:00:00Z",
+    }]);
+  });
+
+  it("keeps a tracked-price dismissal after write, reload normalization, and rematch", async () => {
+    const anchor = transaction("anchor", { date: "2026-06-15" });
+    const priceReview = transaction("price-review", { date: "2026-07-15", amount: 22.99 });
+    await linkTransactionToRenewal({
+      renewal: renewal("renewal-1"),
+      transaction: anchor,
+      futureMatchingApproved: true,
+      now: "2026-06-15T12:00:00Z",
+    });
+    await keepRenewalTrackedPrice({
+      renewalId: "renewal-1",
+      transaction: priceReview,
+      expectedCycleCents: 1999,
+      now: "2026-07-17T12:00:00Z",
+    });
+
+    resetRenewalLedgerLinkStorageForTests();
+    const hydrated = await loadRenewalLedgerLinkStore();
+    const matched = matchRenewalLedgerTransactions({
+      store: hydrated.store,
+      renewals: [{ ...renewal("renewal-1"), chargedToId: "card-1" }],
+      transactions: [priceReview],
+    });
+
+    expect(matched.byTransactionId.get("price-review")).toMatchObject({
+      state: "linked",
+      renewalId: "renewal-1",
+      priceReview: false,
+    });
+  });
+
+  it("treats an already-created relationship with the same evidence as retry success", async () => {
+    const record = relationship("renewal-1");
+    await createRelationship(record);
+    const retried = await createRelationship(record);
+
+    expect(storage.set).toHaveBeenCalledTimes(1);
+    expect(autoBackup.request).toHaveBeenCalledTimes(1);
+    expect(retried.byRenewalId["renewal-1"]?.anchors).toHaveLength(1);
+  });
+
+  it("updates an orphan relationship when a same-evidence retry contains user edits", async () => {
+    const record = relationship("renewal-1");
+    await createRelationship(record, { requestBackup: false });
+
+    const retried = await createRelationship({
+      ...record,
+      cadence: { ...record.cadence, interval: 2, dayWindow: 5 },
+      amountPolicy: { ...record.amountPolicy, expectedCycleCents: 2499 },
+      updatedAt: "2026-07-17T01:00:00Z",
+    }, { requestBackup: false });
+
+    expect(retried.byRenewalId["renewal-1"]).toMatchObject({
+      cadence: { interval: 2, dayWindow: 5 },
+      amountPolicy: { expectedCycleCents: 2499 },
+      createdAt: record.createdAt,
+      updatedAt: "2026-07-17T01:00:00Z",
+    });
+    expect(storage.set).toHaveBeenCalledTimes(2);
+  });
+
+  it("still rejects different evidence on create retry", async () => {
+    const record = relationship("renewal-1");
+    const originalAnchor = record.anchors[0];
+    if (!originalAnchor) throw new Error("Expected relationship evidence");
+    await createRelationship(record, { requestBackup: false });
+    const differentTransaction = transaction("transaction-1", { date: "2026-07-16" });
+
+    await expect(createRelationship({
+      ...record,
+      anchors: [{
+        ...originalAnchor,
+        fingerprint: transactionFingerprint(differentTransaction),
+      }],
+    }, { requestBackup: false })).rejects.toThrow("already exists");
+    expect(storage.set).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a concurrently linked relationship when hydration reconciliation follows it", async () => {
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-17T00:00:00Z",
+      byRenewalId: { orphan: relationship("orphan") },
+    };
+    const linked = linkTransactionToRenewal({
+      renewal: renewal("renewal-new"),
+      transaction: transaction("transaction-new"),
+      now: "2026-07-17T12:00:00Z",
+    });
+    const reconciled = reconcileOrphanRenewalLedgerLinks([], {
+      hydrationStartedAt: "2026-07-17T11:00:00Z",
+    });
+
+    await Promise.all([linked, reconciled]);
+
+    const persisted = storage.value as { byRenewalId: Record<string, unknown> };
+    expect(Object.keys(persisted.byRenewalId)).toEqual(["renewal-new"]);
+  });
+
+  it("never reconciles from last-known state after a relationship read failure", async () => {
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-17T00:00:00Z",
+      byRenewalId: { existing: relationship("existing") },
+    };
+    await loadRenewalLedgerLinkStore();
+    storage.get.mockRejectedValueOnce(new Error("native relationship read failed"));
+
+    await expect(reconcileOrphanRenewalLedgerLinks([])).rejects.toThrow("native relationship read failed");
+
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(Object.keys((storage.value as { byRenewalId: Record<string, unknown> }).byRenewalId)).toEqual(["existing"]);
   });
 
   it("rejects a native relationship write that resolves false", async () => {

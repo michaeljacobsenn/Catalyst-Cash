@@ -1,6 +1,7 @@
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 
 import type {
+  PriceReviewDismissalRef,
   RenewalLedgerLinkRecord,
   RenewalLedgerLinkStoreV1,
   RenewalLedgerTransaction,
@@ -12,6 +13,7 @@ import {
 } from "./types.js";
 
 export const MAX_TRANSACTION_DECISIONS_PER_LIST = 800;
+export const MAX_PRICE_REVIEW_DISMISSALS_PER_LIST = 800;
 
 function text(value: unknown) {
   return String(value || "").trim();
@@ -60,6 +62,39 @@ function decisions(value: unknown, state: "confirmed" | "excluded", now: string)
   return [...byIdentity.values()]
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
     .slice(0, MAX_TRANSACTION_DECISIONS_PER_LIST);
+}
+
+function priceReviewDismissal(value: unknown, now: string): PriceReviewDismissalRef | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  const fingerprint = text(source.fingerprint);
+  const transactionId = text(source.transactionId);
+  const expectedCycleCents = Math.round(Number(source.expectedCycleCents) || 0);
+  if (
+    !fingerprint ||
+    (!transactionId && fingerprint.length < 8) ||
+    expectedCycleCents <= 0
+  ) return null;
+  return {
+    ...(transactionId ? { transactionId } : {}),
+    fingerprint,
+    expectedCycleCents,
+    updatedAt: isoTimestamp(source.updatedAt, now),
+  };
+}
+
+function priceReviewDismissals(value: unknown, now: string) {
+  const byIdentity = new Map<string, PriceReviewDismissalRef>();
+  for (const item of Array.isArray(value) ? value : []) {
+    const normalized = priceReviewDismissal(item, now);
+    if (!normalized) continue;
+    const key = normalized.transactionId ? `id:${normalized.transactionId}` : `fp:${normalized.fingerprint}`;
+    const previous = byIdentity.get(key);
+    if (!previous || previous.updatedAt < normalized.updatedAt) byIdentity.set(key, normalized);
+  }
+  return [...byIdentity.values()]
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+    .slice(0, MAX_PRICE_REVIEW_DISMISSALS_PER_LIST);
 }
 
 export function createEmptyRenewalLedgerLinkStore(now = new Date().toISOString()): RenewalLedgerLinkStoreV1 {
@@ -116,6 +151,7 @@ export function normalizeRenewalLedgerLinkRecord(
     },
     anchors,
     exclusions,
+    priceReviewDismissals: priceReviewDismissals(source.priceReviewDismissals, now),
     provenance: source.provenance === "detected" ? "detected" : "manual",
     createdAt,
     updatedAt,

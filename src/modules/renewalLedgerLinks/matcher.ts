@@ -38,9 +38,9 @@ function cadenceDays(record: RenewalLedgerLinkRecord) {
 }
 
 function cadenceMatches(record: RenewalLedgerLinkRecord, date: string) {
+  if (record.cadence.expectedEndDate && date > record.cadence.expectedEndDate) return false;
   const anchor = record.cadence.anchorDate;
   if (!anchor) return true;
-  if (record.cadence.expectedEndDate && date > record.cadence.expectedEndDate) return false;
   const distance = dayDistance(anchor, date);
   if (!Number.isFinite(distance)) return false;
   const cycle = cadenceDays(record);
@@ -75,15 +75,18 @@ function pushMatch(result: RenewalLedgerMatchResult, match: RenewalLedgerTransac
   }
 }
 
-function decisionRenewalIds(
-  byTransactionId: Map<string, Set<string>>,
-  byFingerprint: Map<string, Set<string>>,
-  transactionId: string,
-  fingerprint: string
+function currentExpectedCycleCents(record: RenewalLedgerLinkRecord, renewal: Renewal | undefined) {
+  const currentAmount = Number(renewal?.amount);
+  if (Number.isFinite(currentAmount) && currentAmount > 0) return Math.round(currentAmount * 100);
+  return record.amountPolicy.expectedCycleCents;
+}
+
+function priceReviewDismissalKey(
+  renewalId: string,
+  fingerprint: string,
+  expectedCycleCents: number
 ) {
-  const renewalIds = new Set(byTransactionId.get(transactionId) || []);
-  for (const renewalId of byFingerprint.get(fingerprint) || []) renewalIds.add(renewalId);
-  return [...renewalIds];
+  return JSON.stringify([renewalId, fingerprint, expectedCycleCents]);
 }
 
 interface Claim {
@@ -113,17 +116,26 @@ export function matchRenewalLedgerTransactions({
   const exclusionFingerprintIndex = new Map<string, Set<string>>();
   const anchorTransactionIndex = new Map<string, Set<string>>();
   const anchorFingerprintIndex = new Map<string, Set<string>>();
+  const priceDismissalFingerprintKeys = new Set<string>();
   const legacyMerchantIndex = new Map<string, string[]>();
   for (const record of records) {
     for (const key of record.merchantKeys) addToIndex(merchantIndex, `key:${key}`, record.renewalId);
     for (const entityId of record.merchantEntityIds) addToIndex(merchantIndex, `entity:${entityId}`, record.renewalId);
     for (const decision of record.exclusions) {
       if (decision.transactionId) addToIndex(exclusionTransactionIndex, decision.transactionId, record.renewalId);
-      addToIndex(exclusionFingerprintIndex, decision.fingerprint, record.renewalId);
+      else addToIndex(exclusionFingerprintIndex, decision.fingerprint, record.renewalId);
     }
     for (const decision of record.anchors) {
       if (decision.transactionId) addToIndex(anchorTransactionIndex, decision.transactionId, record.renewalId);
-      addToIndex(anchorFingerprintIndex, decision.fingerprint, record.renewalId);
+      else addToIndex(anchorFingerprintIndex, decision.fingerprint, record.renewalId);
+    }
+    for (const dismissal of record.priceReviewDismissals) {
+      const key = priceReviewDismissalKey(
+        record.renewalId,
+        dismissal.fingerprint,
+        dismissal.expectedCycleCents
+      );
+      priceDismissalFingerprintKeys.add(key);
     }
   }
   for (const renewal of renewals || []) {
@@ -161,14 +173,23 @@ export function matchRenewalLedgerTransactions({
       continue;
     }
     const fingerprint = descriptor.fingerprint;
-    const explicitExclusions = decisionRenewalIds(
-      exclusionTransactionIndex,
-      exclusionFingerprintIndex,
-      id,
-      fingerprint
-    );
-    if (explicitExclusions.length > 0) {
-      const [first, ...rest] = explicitExclusions;
+    const fingerprintCollision = result.fingerprintCollisions.has(fingerprint);
+    const exactExclusions = [...(exclusionTransactionIndex.get(id) || [])];
+    if (exactExclusions.length > 0) {
+      const [first, ...rest] = exactExclusions;
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: first || null,
+        competingRenewalIds: rest,
+        state: "excluded",
+        reasons: ["explicitly_excluded"],
+        priceReview: false,
+      });
+      continue;
+    }
+    const fingerprintExclusions = [...(exclusionFingerprintIndex.get(fingerprint) || [])];
+    if (fingerprintExclusions.length > 0 && !fingerprintCollision) {
+      const [first, ...rest] = fingerprintExclusions;
       pushMatch(result, {
         transactionId: id,
         renewalId: first || null,
@@ -180,16 +201,11 @@ export function matchRenewalLedgerTransactions({
       continue;
     }
 
-    const explicitClaims = decisionRenewalIds(
-      anchorTransactionIndex,
-      anchorFingerprintIndex,
-      id,
-      fingerprint
-    );
-    if (explicitClaims.length === 1 && !result.fingerprintCollisions.has(fingerprint)) {
+    const exactClaims = [...(anchorTransactionIndex.get(id) || [])];
+    if (exactClaims.length === 1) {
       pushMatch(result, {
         transactionId: id,
-        renewalId: explicitClaims[0] || null,
+        renewalId: exactClaims[0] || null,
         competingRenewalIds: [],
         state: "linked",
         reasons: ["explicitly_confirmed"],
@@ -197,11 +213,45 @@ export function matchRenewalLedgerTransactions({
       });
       continue;
     }
-    if (explicitClaims.length > 1 || (explicitClaims.length > 0 && result.fingerprintCollisions.has(fingerprint))) {
+    if (exactClaims.length > 1) {
       pushMatch(result, {
         transactionId: id,
         renewalId: null,
-        competingRenewalIds: explicitClaims,
+        competingRenewalIds: exactClaims,
+        state: "suggested",
+        reasons: ["competing_expense"],
+        priceReview: false,
+      });
+      continue;
+    }
+    if (fingerprintExclusions.length > 0) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: null,
+        competingRenewalIds: fingerprintExclusions,
+        state: "suggested",
+        reasons: ["competing_expense"],
+        priceReview: false,
+      });
+      continue;
+    }
+    const fingerprintClaims = [...(anchorFingerprintIndex.get(fingerprint) || [])];
+    if (fingerprintClaims.length === 1 && !fingerprintCollision) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: fingerprintClaims[0] || null,
+        competingRenewalIds: [],
+        state: "linked",
+        reasons: ["explicitly_confirmed"],
+        priceReview: false,
+      });
+      continue;
+    }
+    if (fingerprintClaims.length > 1 || (fingerprintClaims.length > 0 && fingerprintCollision)) {
+      pushMatch(result, {
+        transactionId: id,
+        renewalId: null,
+        competingRenewalIds: fingerprintClaims,
         state: "suggested",
         reasons: ["competing_expense"],
         priceReview: false,
@@ -226,13 +276,25 @@ export function matchRenewalLedgerTransactions({
       const sourceMatches = !expectedSource || !actualSource || expectedSource === actualSource;
       if (sourceMatches) reasons.push("same_payment_source");
       else reasons.push("payment_source_changed");
-      const amountDelta = Math.abs(descriptor.amountCents - record.amountPolicy.expectedCycleCents);
-      const priceReview = record.amountPolicy.behavior === "fixed" && amountDelta > record.amountPolicy.toleranceCents;
-      if (priceReview) reasons.push("amount_changed");
+      const expectedCycleCents = currentExpectedCycleCents(record, renewalById.get(renewalId));
+      const amountDelta = Math.abs(descriptor.amountCents - expectedCycleCents);
+      const amountChanged = record.amountPolicy.behavior === "fixed" && amountDelta > record.amountPolicy.toleranceCents;
+      const amountOutlier = record.amountPolicy.behavior === "fixed" &&
+        amountDelta > record.amountPolicy.toleranceCents * 2;
+      if (amountChanged) reasons.push("amount_changed");
+      if (fingerprintCollision) reasons.push("competing_expense");
+      const priceDismissal = !fingerprintCollision && priceDismissalFingerprintKeys.has(priceReviewDismissalKey(
+        renewalId,
+        fingerprint,
+        expectedCycleCents
+      ));
+      const priceReview = amountChanged && !priceDismissal;
       const approved =
         record.mode === "confirmed_series" &&
         record.futureMatchingApproved &&
-        sourceMatches;
+        sourceMatches &&
+        !amountOutlier &&
+        !fingerprintCollision;
       claims.push({ renewalId, reasons, priceReview, approved });
     }
 
