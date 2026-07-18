@@ -46,14 +46,15 @@
   min-width: 0;
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 9px;
 }
 
 .detected-renewals-card__mark {
   display: grid;
   place-items: center;
-  align-self: center;
+  align-self: start;
+  margin-top: 1px;
 }
 
 .detected-renewals-card__body {
@@ -115,13 +116,13 @@
   margin-top: -2px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .detected-renewals-card__action {
   min-width: 0;
-  padding: 0 8px !important;
+  padding: 0 4px !important;
   border-radius: 6px !important;
   box-shadow: none !important;
   font-size: 11.5px !important;
@@ -132,6 +133,8 @@
 }
 
 .detected-renewals-card__action--review {
+  min-width: 52px;
+  padding-right: 0 !important;
   color: #c4b5fd !important;
 }
 
@@ -163,6 +166,10 @@
 
 @media (max-width: 420px) {
   .detected-renewals-card__action {
-    padding-inline: 7px !important;
+    padding-inline: 3px !important;
+  }
+
+  .detected-renewals-card__action--review {
+    padding-right: 0 !important;
   }
 }

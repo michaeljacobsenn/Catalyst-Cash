@@ -81,19 +81,6 @@ export default function DetectedSubscriptionsCard({
                       type="button"
                       variant="tertiary"
                       size="medium"
-                      className="detected-renewals-card__action detected-renewals-card__action--review"
-                      aria-label={`Review suggested recurring expense ${suggestion.name}`}
-                      onClick={() => {
-                        onReviewSuggestion(suggestion);
-                        haptic.selection();
-                      }}
-                    >
-                      Review
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="tertiary"
-                      size="medium"
                       className="detected-renewals-card__action detected-renewals-card__action--reject"
                       aria-label={`Mark ${suggestion.name} as not recurring`}
                       onClick={() => {
@@ -102,6 +89,19 @@ export default function DetectedSubscriptionsCard({
                       }}
                     >
                       Not recurring
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="tertiary"
+                      size="medium"
+                      className="detected-renewals-card__action detected-renewals-card__action--review"
+                      aria-label={`Review suggested recurring expense ${suggestion.name}`}
+                      onClick={() => {
+                        onReviewSuggestion(suggestion);
+                        haptic.selection();
+                      }}
+                    >
+                      Review
                     </Button>
                   </div>
                 </div>
