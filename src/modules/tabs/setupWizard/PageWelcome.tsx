@@ -1,168 +1,239 @@
 import { useState, type CSSProperties } from "react";
 import { T } from "../../constants.js";
-import { Check } from "../../icons.js";
 import {
-  WizBtn,
-  WizardActionRow,
-  WizardCallout,
-  WizardPageLead,
-  WizardSection,
-} from "./primitives.js";
-
-const iconTileStyle: CSSProperties = {
-  width: 34,
-  height: 34,
-  borderRadius: 12,
-  flexShrink: 0,
-  background: T.accent.primaryDim,
-  border: `1px solid ${T.accent.primary}24`,
-  color: T.accent.primary,
-  display: "grid",
-  placeItems: "center",
-  fontSize: 11,
-  fontWeight: 900,
-  fontFamily: T.font.mono,
-};
+  Check,
+  ChevronDown,
+  CreditCard,
+  PiggyBank,
+  ShieldCheck,
+  TrendingDown,
+  Wallet,
+  type LucideIcon,
+} from "../../icons.js";
+import { WizBtn, WizardActions, WizardPageLead } from "./basicPrimitives.js";
+import "./PageWelcome.css";
 
 interface PageWelcomeProps {
   onNext: () => void;
   onStartFast: () => void;
+  onRestore: () => void;
   onPreviewSample: () => void;
   previewingSample?: boolean;
 }
 
-export function PageWelcome({ onNext, onStartFast, onPreviewSample, previewingSample = false }: PageWelcomeProps) {
+type FocusLensId = "cash" | "debt" | "savings" | "cards";
+
+interface FocusLens {
+  id: FocusLensId;
+  label: string;
+  Icon: LucideIcon;
+  title: string;
+  description: string;
+  checks: string[];
+}
+
+const FOCUS_LENSES = [
+  {
+    id: "cash",
+    label: "Cash Flow",
+    Icon: Wallet,
+    title: "See What Changes Before Payday",
+    description: "Weigh pay timing, recurring costs, and weekly room before choosing a move.",
+    checks: ["Cash Timing", "Essential Costs", "Weekly Room"],
+  },
+  {
+    id: "debt",
+    label: "Pay Off Debt",
+    Icon: TrendingDown,
+    title: "Protect Cash Before Paying Extra",
+    description: "Protect your cash floor while weighing minimums and APRs.",
+    checks: ["Cash Floor", "Minimums", "APR"],
+  },
+  {
+    id: "savings",
+    label: "Build Savings",
+    Icon: PiggyBank,
+    title: "Make the Target Fit Real Cash Flow",
+    description: "Fit a savings target around bills and your next pay.",
+    checks: ["Target", "Bills", "Pay Timing"],
+  },
+  {
+    id: "cards",
+    label: "Card Rewards",
+    Icon: CreditCard,
+    title: "Judge Rewards After Fees and Fit",
+    description: "Compare card fit, fees, and reward gaps before making a change.",
+    checks: ["Card Fit", "Annual Fees", "Reward Gaps"],
+  },
+] satisfies [FocusLens, ...FocusLens[]];
+
+const NEUTRAL_LENS = {
+  label: "Preview Ready",
+  Icon: null,
+  title: "Choose a Lens to Preview",
+  description: "Tap a lens to see Catalyst's checks. Goals come next.",
+  checks: [],
+} as const;
+
+export function PageWelcome({ onNext, onStartFast, onRestore, onPreviewSample, previewingSample = false }: PageWelcomeProps) {
   const [accepted, setAccepted] = useState(false);
+  const [activeLensId, setActiveLensId] = useState<FocusLensId | null>(null);
+  const [privacyExpanded, setPrivacyExpanded] = useState(false);
+  const checkboxId = "welcome-terms-consent";
+  const privacyDetailsId = "welcome-privacy-details";
+  const activeLens = FOCUS_LENSES.find((lens) => lens.id === activeLensId) || NEUTRAL_LENS;
+  const ActiveLensIcon = activeLens.Icon;
+  const pageVariables = {
+    "--welcome-bg-elevated": T.bg.elevated,
+    "--welcome-border-default": T.border.default,
+    "--welcome-border-subtle": T.border.subtle,
+    "--welcome-primary": T.accent.primary,
+    "--welcome-primary-deep": T.accent.primaryDeep,
+    "--welcome-primary-dim": T.accent.primaryDim,
+    "--welcome-text-primary": T.text.primary,
+    "--welcome-text-secondary": T.text.secondary,
+    "--welcome-text-dim": T.text.dim,
+    "--welcome-green": T.status.green,
+    "--welcome-on-primary": T.accent.onPrimary,
+  } as CSSProperties;
+
   return (
-    <div>
-      <WizardPageLead eyebrow="Find money. Keep more of it." title="Start with one private money audit.">
-        Add only the details you choose. Catalyst can then surface recurring-cost leaks, card-reward opportunities, and the next money move worth reviewing. Quick Start gets you there faster; add depth later.
+    <div className="welcome-page" style={pageVariables}>
+      <WizardPageLead eyebrow="Your First Useful Answer" title="Find Your Next Money Move">
+        Try a sample lens. Choose your real goals next.
       </WizardPageLead>
 
-      <WizardSection>
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
-          <img
-            src="./icon-512.png"
-            alt="Catalyst Cash"
-            style={{
-              width: 58,
-              height: 58,
-              borderRadius: 16,
-              border: `1px solid ${T.border.subtle}`,
-            }}
-          />
+      <section className="welcome-lens-section" aria-labelledby="welcome-lens-title">
+        <div className="welcome-eyebrow">Preview a Decision</div>
+        <h3 id="welcome-lens-title" className="welcome-lens-title">See How Catalyst Thinks</h3>
+
+        <div className="welcome-focus-grid" role="group" aria-label="Choose a sample audit lens">
+          {FOCUS_LENSES.map(({ id, label, Icon }) => {
+            const selected = id === activeLensId;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`wiz-tap welcome-focus-button${selected ? " is-selected" : ""}`}
+                aria-pressed={selected}
+                aria-controls="welcome-lens-preview"
+                onClick={() => setActiveLensId(selected ? null : id)}
+              >
+                <span className="welcome-focus-icon" aria-hidden="true">
+                  <Icon size={15} strokeWidth={2.2} />
+                </span>
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div style={{ display: "grid", gap: 10 }}>
-          {[
-            ["1", "Add the essentials", "Pay timing, weekly spending, and your cash floor."],
-            ["2", "Run your first audit", "Turn those inputs into a prioritized private briefing."],
-            ["3", "Act on the best opportunity", "Review recurring costs, rewards, cash timing, or the next move Catalyst surfaces."],
-          ].map(([icon, title, sub]) => (
-            <div
-              key={title}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "11px 0",
-                borderTop: `1px solid ${T.border.subtle}`,
-              }}
-            >
-              <div style={iconTileStyle}>{icon}</div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.2 }}>{title}</div>
-                <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2, lineHeight: 1.35 }}>{sub}</div>
-              </div>
+        <div id="welcome-lens-preview" className={`welcome-lens-preview${activeLensId ? "" : " is-neutral"}`} aria-live="polite">
+          <div className="welcome-preview-heading">
+            {ActiveLensIcon ? (
+              <ActiveLensIcon className="welcome-preview-icon" aria-hidden="true" size={19} strokeWidth={2.2} />
+            ) : null}
+            <div className="welcome-preview-copy">
+              <div className="welcome-preview-eyebrow">{activeLens.label}</div>
+              <div className="welcome-preview-title">{activeLens.title}</div>
             </div>
-          ))}
-        </div>
-      </WizardSection>
-
-      <WizardCallout>
-        <div style={{ fontSize: 10, fontWeight: 850, color: T.text.secondary, textTransform: "uppercase", letterSpacing: "0.1em", fontFamily: T.font.mono, marginBottom: 8 }}>
-          What stays private
-        </div>
-        <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary }}>On-device by default</div>
-        <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.5, marginTop: 4 }}>
-          Core financial data stays local. Bank sync and backups stay optional.
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 10 }}>
-          {["On-device by default", "Optional bank sync", "Optional backup"].map(item => (
-            <div
-              key={item}
-              style={{
-                padding: "6px 9px",
-                borderRadius: 999,
-                background: "transparent",
-                border: `1px solid ${T.border.subtle}`,
-                fontSize: 10,
-                color: T.text.secondary,
-                fontWeight: 700,
-              }}
-            >
-              {item}
-            </div>
-          ))}
-        </div>
-      </WizardCallout>
-
-      <WizardSection style={{ marginTop: 16, marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <div
-            onClick={() => setAccepted(!accepted)}
-            role="checkbox"
-            aria-checked={accepted}
-            aria-label="Accept legal disclaimer"
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: 6,
-              flexShrink: 0,
-              marginTop: 1,
-              cursor: "pointer",
-              background: accepted ? T.accent.primary : "transparent",
-              border: `2px solid ${accepted ? T.accent.primary : T.border.default}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              transition: "transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease",
-            }}
-          >
-            {accepted && <Check size={13} color="#fff" strokeWidth={3} />}
           </div>
-          <p style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.55, margin: 0 }}>
-            I understand that this app provides{" "}
-            <strong style={{ color: T.text.primary }}>AI-generated educational content only</strong> and is{" "}
-            <strong style={{ color: T.status.amber }}>
-              not a substitute for professional financial, tax, legal, or investment advice
-            </strong>
-            . I will consult a licensed professional before making financial decisions.
-          </p>
+          <p className="welcome-preview-description">{activeLens.description}</p>
+          <div className="welcome-check-list" aria-label="What this preview considers">
+            {activeLens.checks.map((check, index) => (
+              <span key={check} className="welcome-check">
+                <span className="welcome-check-number" aria-hidden="true">0{index + 1}</span>
+                {check}
+              </span>
+            ))}
+          </div>
+          <div className="welcome-illustrative-note">Preview only. No result.</div>
         </div>
-      </WizardSection>
+      </section>
 
-      <div style={{ fontSize: 10, color: T.text.dim, marginBottom: 10, textAlign: "center" }}>You can change any of this later in Settings.</div>
-
-      <WizardActionRow style={{ display: "grid", gap: 10 }}>
-        <WizBtn onClick={onNext} disabled={!accepted} style={{ width: "100%", fontSize: 15 }}>
-          Full Setup →
-        </WizBtn>
-        <WizBtn onClick={onStartFast} disabled={!accepted} variant="ghost" style={{ width: "100%", fontSize: 14 }}>
-          I’ll add detail later
-        </WizBtn>
-        <WizBtn
-          onClick={onPreviewSample}
-          disabled={!accepted || previewingSample}
-          variant="ghost"
-          style={{ width: "100%", fontSize: 13 }}
+      <section className="welcome-privacy-section">
+        <button
+          type="button"
+          className="wiz-tap welcome-privacy-button"
+          aria-expanded={privacyExpanded}
+          aria-controls={privacyDetailsId}
+          onClick={() => setPrivacyExpanded((value) => !value)}
         >
-          {previewingSample ? "Opening sample…" : "Preview a sample finding"}
-        </WizBtn>
-        <div style={{ fontSize: 10, color: T.text.dim, lineHeight: 1.4, textAlign: "center" }}>
-          Sample scenario · Demo data, not your money
+          <ShieldCheck className="welcome-privacy-icon" aria-hidden="true" size={18} strokeWidth={2.2} />
+          <span className="welcome-privacy-copy">
+            <span className="welcome-privacy-title">Private by Default</span>
+            <span className="welcome-privacy-summary">Setup stays on this device. Backup and sync are optional.</span>
+          </span>
+          <span className="welcome-privacy-action">
+            {privacyExpanded ? "Less" : "How It Works"}
+            <ChevronDown aria-hidden="true" size={14} className={`welcome-privacy-chevron${privacyExpanded ? " is-expanded" : ""}`} />
+          </span>
+        </button>
+        {privacyExpanded ? (
+          <div id={privacyDetailsId} className="welcome-privacy-details">
+            <div className="welcome-privacy-fact">
+              <span className="welcome-privacy-fact-label">Storage</span>
+              <span>Stored on this device.</span>
+            </div>
+            <div className="welcome-privacy-fact">
+              <span className="welcome-privacy-fact-label">Audits</span>
+              <span>Only needed context is processed on request. Direct identifiers are scrubbed.</span>
+            </div>
+            <div className="welcome-privacy-fact">
+              <span className="welcome-privacy-fact-label">AI Permission</span>
+              <span>Catalyst asks before third-party AI processing.</span>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <p className="welcome-advice-note">
+        Educational AI content, not financial, tax, legal, or investment advice.
+      </p>
+
+      <div className="welcome-legal-row">
+        <label htmlFor={checkboxId} className="welcome-checkbox-hit">
+          <input
+            id={checkboxId}
+            type="checkbox"
+            className="wiz-checkbox-input welcome-checkbox"
+            data-unstyled="true"
+            checked={accepted}
+            onChange={(event) => setAccepted(event.target.checked)}
+            aria-label="Accept Terms of Service and Privacy Policy"
+          />
+          {accepted ? (
+            <span className="welcome-checkbox-indicator" aria-hidden="true" data-legal-checkbox-indicator="true">
+              <Check size={14} strokeWidth={3} />
+            </span>
+          ) : null}
+        </label>
+        <div className="welcome-legal-copy">
+          <label htmlFor={checkboxId} className="welcome-legal-label">I agree to the</label>
+          <a className="welcome-legal-link" href="https://catalystcash.app/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a>
+          <span>and</span>
+          <a className="welcome-legal-link welcome-legal-link-terminal" href="https://catalystcash.app/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
         </div>
-      </WizardActionRow>
+      </div>
+
+      <div className="welcome-autosave-note">Autosaves as you go. No bank connection required.</div>
+
+      <div className="welcome-support-actions">
+        <WizBtn onClick={onRestore} disabled={!accepted} variant="secondary">Restore or Import</WizBtn>
+        <WizBtn onClick={onPreviewSample} disabled={!accepted || previewingSample} variant="secondary">
+          {previewingSample ? "Opening Sample" : "Preview Demo"}
+        </WizBtn>
+      </div>
+
+      <WizardActions
+        showBack={false}
+        onSecondary={onStartFast}
+        secondaryLabel="Quick · 1 Min"
+        secondaryDisabled={!accepted}
+        onNext={onNext}
+        nextLabel="Full Setup · 2 Min"
+        nextDisabled={!accepted}
+      />
     </div>
   );
 }

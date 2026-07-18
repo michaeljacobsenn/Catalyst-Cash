@@ -1,23 +1,3 @@
-export const VALID_FUNNEL_EVENTS = new Set([
-  "app_opened",
-  "setup_started",
-  "setup_intent_selected",
-  "goals_updated",
-  "setup_completed",
-  "first_audit_completed",
-  "backup_configured",
-  "trial_offer_seen",
-  "trial_started",
-  "trial_value_notification",
-  "trial_expired",
-  "trial_converted",
-  "converted",
-  "churned",
-  "bank_connected",
-  "first_export",
-  "apple_id_linked",
-  "pro_unlocked",
-  "first_reward_offer_created",
-  "first_qualifying_proof",
-  "winback_scheduled",
-]);
+import { VALID_FUNNEL_EVENT_NAMES } from "../../shared/funnelEventContract.js";
+
+export const VALID_FUNNEL_EVENTS = new Set(VALID_FUNNEL_EVENT_NAMES);

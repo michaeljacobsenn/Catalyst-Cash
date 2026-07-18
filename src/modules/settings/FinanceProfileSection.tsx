@@ -1003,8 +1003,8 @@ export function FinanceProfileSection({
       <SectionCard
         id="finance-liquidity"
         eyebrow="Liquidity"
-        title="Liquid cash guardrails"
-        description="Set the cash you want Catalyst to protect before it recommends spending, investing, or debt acceleration."
+        title="Checking Guardrails"
+        description="Set your weekly spending limit and the minimum checking balance Catalyst should protect before recommending extra spending, investing, or debt payments."
         accent={T.accent.emerald}
       >
         <div style={{ display: "grid", gap: 14 }}>
@@ -1027,15 +1027,15 @@ export function FinanceProfileSection({
             </FieldBlock>
             <FieldBlock
               id="finance-liquid-cash-floor"
-              label="Liquid Cash Floor"
-              detail="Minimum accessible cash to keep in checking or savings. Investments are excluded, even if they are part of net worth."
+              label="Checking Floor"
+              detail="Minimum amount to leave in checking. Weekly spending and upcoming checking-funded bills are accounted for separately."
               highlighted={highlightedTarget === "finance-liquid-cash-floor"}
               detailMinHeight={isCompactPhone ? undefined : 72}
             >
               <TextField
                 value={financialConfig?.emergencyFloor || ""}
                 onChange={(value) => setNumericField("emergencyFloor", value)}
-                ariaLabel="Liquid Cash Floor"
+                ariaLabel="Checking Floor"
                 placeholder="0"
                 prefix="$"
                 fullWidth
@@ -1045,8 +1045,8 @@ export function FinanceProfileSection({
           <NoticeBanner
             tone="info"
             compact
-            title="Liquid means spendable soon"
-            message="Catalyst treats this as your protected checking and savings cushion. Brokerage, retirement, home equity, and other investments do not count toward this floor."
+            title="How The Floor Works"
+            message="Catalyst protects this checking amount, then accounts for your weekly spending target and upcoming checking-funded bills before treating cash as available. Savings and investments do not count toward the floor."
           />
         </div>
       </SectionCard>

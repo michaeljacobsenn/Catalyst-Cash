@@ -10,8 +10,12 @@ import {
   getPlaidInvestmentSourceId,
   isManualHoldingExcluded,
   isInvestmentSourceExcluded,
-  normalizeInvestmentBucket,
 } from "../investmentHoldings.js";
+import {
+  getManualHoldingValue,
+  getPlaidInvestmentAccountValue,
+  getPlaidInvestmentBucket,
+} from "../portfolio/investments/model.js";
 import { extractDashboardMetrics, fmt } from "../utils.js";
 import { buildDailyBriefModel } from "./dailyBrief.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
@@ -65,82 +69,29 @@ export function computeCashTotalsFromBankAccounts(bankAccounts = []) {
 }
 
 export function getInvestmentHoldingValue(holding = {}, marketPrices = {}) {
-  const rawShares = Number(holding?.shares);
-  const shares = Number.isFinite(rawShares) && rawShares > 0 ? rawShares : 0;
-  // Price-locked holdings (e.g. deterministic demo fixtures) must ignore live
-  // quotes so every surface reconciles to the same seeded value.
-  const refreshedPrice = Number(marketPrices?.[holding?.symbol]?.price);
-  if (!holding?.priceLocked && Number.isFinite(refreshedPrice) && refreshedPrice > 0 && shares > 0) {
-    return moneyAmount(refreshedPrice * shares, { nonNegative: true });
-  }
-  const manualValue = Number(holding?.manualValue ?? holding?.value);
-  if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
-  const rawFallbackPrice = Number(holding?.lastKnownPrice);
-  const fallbackPrice = Number.isFinite(rawFallbackPrice) && rawFallbackPrice > 0 ? rawFallbackPrice : 0;
-  return moneyAmount(shares * fallbackPrice, { nonNegative: true });
+  return moneyAmount(getManualHoldingValue(holding, marketPrices), { nonNegative: true });
 }
 
 export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {}) {
   const holdings = financialConfig?.holdings || {};
   const excludedSourceIds = financialConfig?.excludedInvestmentSourceIds || [];
-  const emptyBucketTotals = {
-    k401: 0,
-    roth: 0,
-    brokerage: 0,
-    hsa: 0,
-    crypto: 0,
-  };
-  const plaidBucketTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
-    const bucket = normalizeInvestmentBucket(account?.bucket);
-    if (!bucket || !(bucket in totals)) return totals;
-    if (isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) return totals;
-    totals[bucket] = sumMoney([totals[bucket], moneyAmount(account?._plaidBalance, { nonNegative: true })]);
-    return totals;
-  }, { ...emptyBucketTotals });
-  const plaidBucketDisplayTotals = (financialConfig?.plaidInvestments || []).reduce((totals, account) => {
-    const bucket = normalizeInvestmentBucket(account?.bucket);
-    if (!bucket || !(bucket in totals)) return totals;
-    totals[bucket] = sumMoney([totals[bucket], moneyAmount(account?._plaidBalance, { nonNegative: true })]);
-    return totals;
-  }, { ...emptyBucketTotals });
+  const plaidInvestments = Array.isArray(financialConfig?.plaidInvestments)
+    ? financialConfig.plaidInvestments
+    : [];
   const sections = [
-    {
-      key: "k401",
-      label: "401(k)",
-      enabled: !!financialConfig?.track401k && ((holdings.k401?.length || 0) > 0 || plaidBucketDisplayTotals.k401 > 0),
-      color: T.status.blue,
-    },
-    {
-      key: "roth",
-      label: "Roth IRA",
-      enabled: !!financialConfig?.trackRothContributions && ((holdings.roth?.length || 0) > 0 || plaidBucketDisplayTotals.roth > 0),
-      color: T.status.purple,
-    },
-    {
-      key: "brokerage",
-      label: "Brokerage",
-      enabled: !!financialConfig?.trackBrokerage && ((holdings.brokerage?.length || 0) > 0 || plaidBucketDisplayTotals.brokerage > 0),
-      color: T.accent.emerald,
-    },
-    {
-      key: "hsa",
-      label: "HSA",
-      enabled: !!financialConfig?.trackHSA && ((holdings.hsa?.length || 0) > 0 || plaidBucketDisplayTotals.hsa > 0),
-      color: T.accent.emerald,
-    },
-    {
-      key: "crypto",
-      label: "Crypto",
-      enabled: !!financialConfig?.trackCrypto && ((holdings.crypto?.length || 0) > 0 || plaidBucketDisplayTotals.crypto > 0),
-      color: T.status.amber,
-    },
+    { key: "k401", label: "401(k)", color: T.status.blue },
+    { key: "roth", label: "Roth IRA", color: T.status.purple },
+    { key: "brokerage", label: "Brokerage", color: T.accent.emerald },
+    { key: "hsa", label: "HSA", color: T.accent.emerald },
+    { key: "crypto", label: "Crypto", color: T.status.amber },
   ];
   const result = [];
   let grandTotal = 0;
   let displayGrandTotal = 0;
   for (const s of sections) {
-    const items = holdings[s.key] || [];
-    if (items.length === 0 && !s.enabled) continue;
+    const items = Array.isArray(holdings[s.key]) ? holdings[s.key].filter(Boolean) : [];
+    const linkedAccounts = plaidInvestments.filter((account) => getPlaidInvestmentBucket(account) === s.key);
+    if (items.length === 0 && linkedAccounts.length === 0) continue;
     let total = 0;
     let displayTotal = 0;
     let manualIncludedCount = 0;
@@ -152,16 +103,23 @@ export function buildInvestmentSnapshot(financialConfig = {}, marketPrices = {})
         manualIncludedCount += 1;
       }
     }
-    const combinedTotal = sumMoney([total, plaidBucketTotals[s.key]]);
-    const combinedDisplayTotal = sumMoney([displayTotal, plaidBucketDisplayTotals[s.key]]);
+    let linkedTotal = 0;
+    let linkedDisplayTotal = 0;
+    let linkedIncludedCount = 0;
+    for (const account of linkedAccounts) {
+      const value = moneyAmount(getPlaidInvestmentAccountValue(account), { nonNegative: true });
+      linkedDisplayTotal = sumMoney([linkedDisplayTotal, value]);
+      if (!isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(account))) {
+        linkedTotal = sumMoney([linkedTotal, value]);
+        linkedIncludedCount += 1;
+      }
+    }
+    const combinedTotal = sumMoney([total, linkedTotal]);
+    const combinedDisplayTotal = sumMoney([displayTotal, linkedDisplayTotal]);
     const combinedCount =
       manualIncludedCount +
-      ((financialConfig?.plaidInvestments || []).filter((pi) =>
-        normalizeInvestmentBucket(pi?.bucket) === s.key && !isInvestmentSourceExcluded(excludedSourceIds, getPlaidInvestmentSourceId(pi))
-      ).length);
-    if (combinedDisplayTotal > 0 || s.enabled) {
-      result.push({ ...s, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });
-    }
+      linkedIncludedCount;
+    result.push({ ...s, enabled: true, total: combinedTotal, displayTotal: combinedDisplayTotal, count: combinedCount });
     grandTotal = sumMoney([grandTotal, combinedTotal]);
     displayGrandTotal = sumMoney([displayGrandTotal, combinedDisplayTotal]);
   }

@@ -33,6 +33,27 @@ function render(element: React.ReactNode) {
 }
 
 describe("SearchableSelect", () => {
+  it("forwards an accessible name and description to its trigger", () => {
+    render(
+      <>
+        <div id="issuer-label">Card issuer</div>
+        <div id="issuer-help">Choose the bank that issued the card.</div>
+        <SearchableSelect
+          options={[{ value: "chase", label: "Chase" }]}
+          value={null}
+          onChange={vi.fn()}
+          aria-labelledby="issuer-label"
+          aria-describedby="issuer-help"
+        />
+      </>
+    );
+
+    const trigger = container?.querySelector<HTMLButtonElement>(".searchable-select-trigger");
+    expect(trigger?.getAttribute("aria-labelledby")).toBe("issuer-label");
+    expect(trigger?.getAttribute("aria-describedby")).toBe("issuer-help");
+    expect(trigger?.style.outline).toBe("");
+  });
+
   it("exposes listbox state and closes cleanly on Escape", () => {
     render(
       <SearchableSelect

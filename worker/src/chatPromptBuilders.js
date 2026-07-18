@@ -488,9 +488,12 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
     }
     if (fc.payday) parts.push(`Payday: ${fc.payday}`);
     if (fc.weeklySpendAllowance > 0) parts.push(`Weekly Spend Allowance: ${fmt(fc.weeklySpendAllowance)}`);
-    if (fc.emergencyFloor > 0) parts.push(`Emergency Floor: ${fmt(fc.emergencyFloor)}`);
-    if (fc.checkingBuffer > 0) parts.push(`Checking Buffer: ${fmt(fc.checkingBuffer)}`);
-    if (fc.greenStatusTarget > 0) parts.push(`Green Status Target: ${fmt(fc.greenStatusTarget)}`);
+    const effectiveCheckingFloor = Number(fc.emergencyFloor) > 0
+      ? Number(fc.emergencyFloor)
+      : Number(fc.checkingBuffer) > 0
+        ? Number(fc.checkingBuffer)
+        : 0;
+    if (effectiveCheckingFloor > 0) parts.push(`Checking Floor: ${fmt(effectiveCheckingFloor)}`);
     if (fc.emergencyReserveTarget > 0) parts.push(`Emergency Reserve Target: ${fmt(fc.emergencyReserveTarget)}`);
 
     // Contractor / Tax / State info
@@ -576,10 +579,16 @@ function buildFinancialContext(current, financialConfig, cards, renewals, histor
       parts.push(`\nHousing: Homeowner (${fmt(fc.homeEquity)} equity)`);
     }
 
-    // Credit profile
-    if (fc.creditScore) {
-      parts.push(`\nCredit Score: ${fc.creditScore}${fc.creditScoreDate ? ` (as of ${fc.creditScoreDate})` : ""}`);
-      if (fc.creditUtilization != null) parts.push(`Credit Utilization: ${fc.creditUtilization}%`);
+    // Credit profile. Native card math is authoritative; the stored value is legacy fallback only.
+    const derivedUtilization = computedStrategy?.auditSignals?.utilization?.pct;
+    const hasStoredUtilizationFallback = derivedUtilization == null && fc.creditUtilization != null;
+    if (fc.creditScore || hasStoredUtilizationFallback) {
+      if (fc.creditScore) {
+        parts.push(`\nCredit Score: ${fc.creditScore}${fc.creditScoreDate ? ` (as of ${fc.creditScoreDate})` : ""}`);
+      }
+      if (hasStoredUtilizationFallback) {
+        parts.push(`Stored Utilization Fallback: ${fc.creditUtilization}%`);
+      }
     }
 
     // Insurance deductibles
@@ -999,8 +1008,7 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
     ? [
         cash.pending != null ? `7-Day Obligations: ${fmt(cash.pending)}` : null,
         nearTerm.totalDue14Days != null ? `14-Day Funding Load: ${fmt(nearTerm.totalDue14Days)}` : null,
-        cash.emergencyFloor != null ? `Emergency Floor: ${fmt(cash.emergencyFloor)}` : null,
-        cash.checkingBuffer != null ? `Checking Buffer: ${fmt(cash.checkingBuffer)}` : null,
+        cash.emergencyFloor != null ? `Checking Floor: ${fmt(cash.emergencyFloor)}` : null,
         cash.weeklySpendAllowance != null ? `Weekly Spend Allowance: ${fmt(cash.weeklySpendAllowance)}` : null,
       ].filter(Boolean)
     : [];
@@ -1009,10 +1017,12 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
   const creditLine = !compactFreshness.usable && shouldIncludeBriefSection(chatIntent, "credit")
     ? [
         credit.creditScore != null ? `Credit Score: ${credit.creditScore}` : null,
-        credit.creditUtilization != null ? `Manual Utilization Input: ${credit.creditUtilization}%` : null,
         credit.totalCardDebt != null ? `Total CC Debt: ${fmt(credit.totalCardDebt)}` : null,
         credit.totalCardLimit != null ? `Total Limits: ${fmt(credit.totalCardLimit)}` : null,
         credit.overallUtilization != null ? `Overall Utilization: ${credit.overallUtilization}%` : null,
+        credit.overallUtilization == null && credit.creditUtilization != null
+          ? `Stored Utilization Fallback: ${credit.creditUtilization}%`
+          : null,
       ].filter(Boolean)
     : [];
   if (creditLine.length > 0) parts.push(creditLine.join(" | "));

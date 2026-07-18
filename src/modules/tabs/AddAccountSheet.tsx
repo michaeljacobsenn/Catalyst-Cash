@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import SearchableSelect from "../SearchableSelect.js";
 import { getBankNames, getBankProducts } from "../bankCatalog.js";
+import { getCardProductDisplayName } from "../cards.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
 import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } from "../debtTypes.js";
@@ -254,23 +255,19 @@ export default function AddAccountSheet({
           {/* ── CARD FORM ── */}
           {step === "card" &&
             (() => {
+              const cardProductLabel = (name: string) => getCardProductDisplayName(name, addForm.institution);
               const cardList = (() => {
                 const list = getIssuerCards(addForm.institution, cardCatalog);
                 const pinned = getPinnedForIssuer(addForm.institution, cardCatalog);
                 const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
-                const stripLabel = (n: string) => n
-                  .replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "")
-                  .replace(/\s*credit card$/i, "")
-                  .replace(/\s*card$/i, "")
-                  .trim() || n;
                 return [
                   ...list
                     .filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued")
-                    .map(c => ({ value: c.name, label: stripLabel(c.name), group: "Popular" })),
+                    .map(c => ({ value: c.name, label: cardProductLabel(c.name), group: "Popular" })),
                   ...list
                     .filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued")
                     .sort((a, b) => a.name.localeCompare(b.name))
-                    .map(c => ({ value: c.name, label: stripLabel(c.name), group: "All" })),
+                    .map(c => ({ value: c.name, label: cardProductLabel(c.name), group: "All" })),
                   { value: "__other__", label: "Other / Custom…" },
                 ];
               })();
@@ -333,7 +330,7 @@ export default function AddAccountSheet({
                                 activeHighestSpendCategories: [],
                               }))}
                               placeholder="Select Card…"
-                              displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? addForm.cardChoice.replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || addForm.cardChoice : ""}
+                              displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? cardProductLabel(addForm.cardChoice) : ""}
                               options={cardList}
                               allowCustom
                               customOptionLabel={(v) => `Use card "${v}"`}

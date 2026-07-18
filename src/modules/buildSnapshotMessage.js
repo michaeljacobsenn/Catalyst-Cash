@@ -380,7 +380,7 @@ export function buildSnapshotMessage({
       `Roth IRA: $${effectiveRoth}${rothIsSelected ? " (selected)" : rothIsLive ? " (live)" : ""}${rothDivergence}`
     );
   }
-  if (activeConfig.trackBrokerage && effectiveBrokerage) {
+  if ((useSelectedInvestmentSources || activeConfig.trackBrokerage) && effectiveBrokerage) {
     const brokIsSelected = useSelectedInvestmentSources;
     const brokIsLive = !brokIsSelected && !activeConfig.overrideBrokerageValue && preferredBrokerage.value > 0;
     const brokFormVal = Number(form.brokerage) || 0;
@@ -396,10 +396,12 @@ export function buildSnapshotMessage({
     headerLines.push(`Roth YTD Contributed: $${activeConfig.rothContributedYTD || 0}`);
     headerLines.push(`Roth Annual Limit: $${activeConfig.rothAnnualLimit || 0}`);
   }
-  if (activeConfig.track401k && (!useSelectedInvestmentSources || selectedK401 > 0)) {
+  if (effectiveK401 && (useSelectedInvestmentSources || activeConfig.track401k)) {
     headerLines.push(
       `401k Balance: $${effectiveK401}${useSelectedInvestmentSources ? " (selected)" : (!activeConfig.override401kValue && preferredK401.value > 0) ? " (live)" : ""}`
     );
+  }
+  if (activeConfig.track401k && (!useSelectedInvestmentSources || selectedK401 > 0)) {
     headerLines.push(`401k YTD Contributed: $${activeConfig.k401ContributedYTD || 0}`);
     headerLines.push(`401k Annual Limit: $${activeConfig.k401AnnualLimit || 0}`);
   }

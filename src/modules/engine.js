@@ -9,6 +9,7 @@
   import { clamp, getGradeLetter } from "./mathHelpers.js";
   import { getDebtSourceId } from "./assetSourceIds.js";
   import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
+  import { computeCreditUtilizationSummary } from "./portfolio/creditUtilization.js";
   import { rolloverRenewalForToday } from "./renewalSchedule";
 
 // Helper: Add days to a date string (YYYY-MM-DD)
@@ -202,13 +203,12 @@ function buildAuditSignals(
   const emergencyReserveTargetCents = Math.max(0, toCents(config?.emergencyReserveTarget || 0));
   const weeklySpendAllowanceCents = Math.max(0, toCents(config?.weeklySpendAllowance || 0));
   const totalDebtCents = debtEntries.reduce((sum, debt) => sum + Math.max(0, debt.balanceCents || 0), 0);
-  const revolvingDebtCents = (cards || []).reduce((sum, card) => sum + Math.max(0, toCents(card?.balance || 0)), 0);
-  const totalCardLimitCents = (cards || []).reduce((sum, card) => {
-    const limitCents = toCents(card?.limit || 0);
-    return limitCents > 0 ? sum + limitCents : sum;
-  }, 0);
-  const utilizationPct =
-    totalCardLimitCents > 0 ? round1((revolvingDebtCents / totalCardLimitCents) * 100) : null;
+  const utilizationSummary = computeCreditUtilizationSummary(cards || []);
+  const revolvingDebtCents = toCents(utilizationSummary.totalCreditBalance);
+  const totalCardLimitCents = toCents(utilizationSummary.totalCreditLimit);
+  const utilizationPct = utilizationSummary.creditUtilization == null
+    ? null
+    : round1(utilizationSummary.creditUtilization);
   const emergencyCoverageWeeks =
     weeklySpendAllowanceCents > 0 ? round1(savingsTotalCents / weeklySpendAllowanceCents) : null;
   const liquidityBufferCents = checkingBalanceCents - totalCheckingFloorCents - timeCriticalAmountCents;

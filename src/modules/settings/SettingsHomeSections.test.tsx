@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyAppConfig, getDefaultAppConfig } from "../appConfig.js";
-import { ReferralCard, SupportCommunityCard } from "./SettingsHomeSections";
+import { ReferralCard, RootSettingsSection, SupportCommunityCard } from "./SettingsHomeSections";
 
 const referralMock = vi.hoisted(() => ({
   getPendingReferral: vi.fn(async () => null),
@@ -44,8 +44,44 @@ afterEach(() => {
   container = null;
   document.body.innerHTML = "";
   (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
+  localStorage.clear();
   applyAppConfig(getDefaultAppConfig(), { source: "test" });
   vi.clearAllMocks();
+});
+
+describe("RootSettingsSection setup guidance", () => {
+  it("uses one checking-floor concept and explains separately calculated protections", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <RootSettingsSection
+          enablePlaid={false}
+          proEnabled={false}
+          shouldShowGating={false}
+          activeMenu={null}
+          onSelectMenu={vi.fn()}
+          onGuide={vi.fn()}
+          onManageSubscription={vi.fn()}
+          onUpgrade={vi.fn()}
+          financialConfig={{} as never}
+          cards={[]}
+          renewals={[]}
+          navTo={vi.fn()}
+          setupDismissed={false}
+          setSetupDismissed={vi.fn()}
+          rawTierId="free"
+        />
+      );
+    });
+
+    expect(container.textContent).toContain("Set checking floor");
+    expect(container.textContent).toContain("The floor is the minimum to protect in checking");
+    expect(container.textContent).toContain("upcoming checking-funded bills are accounted for separately");
+    expect(container.textContent).not.toContain("Set liquid cash floor");
+    expect(container.textContent).not.toContain("checking and savings only");
+  });
 });
 
 async function renderReferralCard(privacyMode: boolean) {

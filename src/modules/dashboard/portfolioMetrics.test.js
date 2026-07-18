@@ -123,7 +123,6 @@ describe("portfolio investment metrics", () => {
 
   it("counts display-cased Plaid investment buckets in dashboard totals", () => {
     const snapshot = buildInvestmentSnapshot({
-      trackBrokerage: true,
       plaidInvestments: [
         {
           id: "brokerage-linked",
@@ -140,6 +139,33 @@ describe("portfolio investment metrics", () => {
         key: "brokerage",
         total: 4800,
         displayTotal: 4800,
+        count: 1,
+      }),
+    ]);
+  });
+
+  it("matches the investment views when a linked account only exposes subtype and holding values", () => {
+    const snapshot = buildInvestmentSnapshot({
+      plaidInvestments: [
+        {
+          id: "linked-investment",
+          name: "Taxable account",
+          subtype: "brokerage",
+          _plaidBalance: 0,
+          holdings: [
+            { id: "holding-1", accountId: "linked-investment", securityId: "security-1", value: 7000 },
+          ],
+        },
+      ],
+    });
+
+    expect(snapshot.total).toBe(7000);
+    expect(snapshot.displayTotal).toBe(7000);
+    expect(snapshot.accounts).toEqual([
+      expect.objectContaining({
+        key: "brokerage",
+        total: 7000,
+        displayTotal: 7000,
         count: 1,
       }),
     ]);

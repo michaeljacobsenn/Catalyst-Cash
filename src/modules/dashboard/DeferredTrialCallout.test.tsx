@@ -5,14 +5,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { stateMock, dismissMock } = vi.hoisted(() => ({
+const { stateMock } = vi.hoisted(() => ({
   stateMock: vi.fn(),
-  dismissMock: vi.fn(),
 }));
 
 vi.mock("../subscription/trial.js", () => ({
   getDeferredTrialOfferState: stateMock,
-  dismissDeferredTrialOffer: dismissMock,
 }));
 
 import DeferredTrialCallout from "./DeferredTrialCallout.js";
@@ -35,8 +33,6 @@ async function renderCallout(onOpenPro = vi.fn()) {
 
 beforeEach(() => {
   stateMock.mockReset();
-  dismissMock.mockReset();
-  dismissMock.mockResolvedValue(undefined);
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
@@ -51,27 +47,39 @@ describe("DeferredTrialCallout", () => {
     stateMock.mockResolvedValue({ visible: true });
     const onOpenPro = await renderCallout();
 
-    expect(document.body.textContent).toContain("Your Pro week is ready");
+    expect(document.body.textContent).toContain("Complimentary Pro Week");
     expect(document.body.textContent).toContain("No card required · No auto-renewal");
-    const open = Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.trim() === "View");
+    const open = document.querySelector('[role="banner"][aria-label="Claim complimentary Pro trial"]') as HTMLButtonElement;
     act(() => open?.click());
     expect(onOpenPro).toHaveBeenCalledTimes(1);
   });
 
-  it("persists a permanent dismissal and hides immediately", async () => {
+  it("does not offer a dismiss action while the complimentary week is unclaimed", async () => {
     stateMock.mockResolvedValue({ visible: true });
     await renderCallout();
-
-    const dismiss = document.querySelector('[aria-label="Dismiss free Pro week"]') as HTMLButtonElement;
-    await act(async () => dismiss.click());
-
-    expect(dismissMock).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[aria-label="Deferred Pro trial"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Dismiss free Pro week"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Deferred Pro trial"]')).toBeTruthy();
   });
 
   it("renders nothing when the lifecycle is not eligible", async () => {
     stateMock.mockResolvedValue({ visible: false });
     await renderCallout();
     expect(document.querySelector('[aria-label="Deferred Pro trial"]')).toBeNull();
+  });
+
+  it("hides on Pro activation without recursively refreshing entitlement state", async () => {
+    stateMock.mockResolvedValue({ visible: true });
+    await renderCallout();
+    expect(document.querySelector('[aria-label="Deferred Pro trial"]')).toBeTruthy();
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("catalyst:subscription-state-changed", {
+        detail: { tier: "pro" },
+      }));
+      await Promise.resolve();
+    });
+
+    expect(document.querySelector('[aria-label="Deferred Pro trial"]')).toBeNull();
+    expect(stateMock).toHaveBeenCalledTimes(1);
   });
 });

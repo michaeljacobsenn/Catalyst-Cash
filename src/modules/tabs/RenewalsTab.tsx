@@ -1416,6 +1416,7 @@ export default memo(function RenewalsTab({
     <EmptyStateProBannerFrame data-renewals-pro-banner={hasRenewalContent ? "populated" : "empty"}>
       <ProBanner
         compact
+        paywallSource="renewals"
         onUpgrade={() => setShowPaywall(true)}
         label={hasRenewalContent ? "Find bills you forgot to track" : "Find bills automatically"}
         sublabel={hasRenewalContent ? "Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete." : "Pro scans your accounts for recurring expenses so you just confirm them"}
@@ -1833,6 +1834,7 @@ export default memo(function RenewalsTab({
                   actions={useToolbarActions ? [] : statusActions}
                   actionAlignment="center"
                   presentation="flat"
+                  summaryAfterStats={proUpsell}
                   style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
                 />
               ) : null}
@@ -1900,7 +1902,6 @@ export default memo(function RenewalsTab({
           </EmptyStateTopAnchor>
         ) : null}
 
-        {hasRenewalContent ? proUpsell : null}
         {hasRenewalContent ? auditSnapshotNote : null}
 
         {hasRenewalContent && (

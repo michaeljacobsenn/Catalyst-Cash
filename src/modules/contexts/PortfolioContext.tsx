@@ -21,6 +21,7 @@
     Renewal,
   } from "../../types/index.js";
   import { BADGES_UPDATED_EVENT } from "../badges.js";
+  import { repairKnownPlaidCardProductIdentities } from "../cardProductIdentity.js";
   import { ensureCardIds } from "../cards.js";
   import { loadCardCatalog } from "../issuerCards.js";
 import { log } from "../logger.js";
@@ -490,6 +491,10 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           window.toast?.info?.("Removed seeded QA data and restored your linked accounts.");
         }
       }
+
+      const cardProductRepairs = repairKnownPlaidCardProductIdentities(activeCards) as { cards: Card[]; changed: boolean };
+      activeCards = cardProductRepairs.cards;
+      cardsChanged ||= cardProductRepairs.changed;
 
       activeCards = activeCards.map((card: Card) => {
         if (!card.annualFeeDue) return card;

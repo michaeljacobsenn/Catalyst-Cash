@@ -8,7 +8,6 @@ interface PageIntentProps {
   onChange: (profile: OnboardingProfile) => void;
   onNext: () => void;
   onBack: () => void;
-  onSkip?: () => void;
 }
 
 function buildProfile(
@@ -27,14 +26,17 @@ function buildProfile(
   };
 }
 
-export function PageIntent({ profile, onChange, onNext, onBack, onSkip }: PageIntentProps) {
+export function PageIntent({ profile, onChange, onNext, onBack }: PageIntentProps) {
   const intents = profile?.intents || [];
   const moneyFeeling = profile?.moneyFeeling || null;
-  const allModules = Boolean(profile?.allModules);
+  const allModules = profile?.allModules ?? true;
   const canContinue = intents.length > 0 || allModules;
 
   const commitAndContinue = () => {
     if (!canContinue) return;
+    if (!profile) {
+      onChange(buildProfile(intents, moneyFeeling, allModules, null));
+    }
     void trackFunnel("setup_intent_selected", {
       intents,
       coverage: allModules ? "complete" : "focused",
@@ -60,9 +62,8 @@ export function PageIntent({ profile, onChange, onNext, onBack, onSkip }: PageIn
       <NavRow
         onBack={onBack}
         onNext={commitAndContinue}
-        nextLabel="Shape my setup"
+        nextLabel="Shape My Setup"
         nextDisabled={!canContinue}
-        {...(onSkip ? { onSkip } : {})}
       />
     </div>
   );

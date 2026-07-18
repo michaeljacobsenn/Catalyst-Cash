@@ -1,6 +1,7 @@
 import type { Renewal } from "../../../types/index.js";
 import { T } from "../../constants.js";
-import { currencySymbol, NavRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizField, WizFieldRow, WizFieldStack, WizInput } from "./primitives.js";
+import { Plus } from "../../icons.js";
+import { currencySymbol, NavRow, WIZ_SPACE, WizardActionContent, WizardChoiceTile, WizardSection, WizField, WizInput, WizRemovableRow } from "./primitives.js";
 
 interface PageSubscriptionsProps {
   renewals: Renewal[];
@@ -21,7 +22,7 @@ const quickPicks = [
   ["Max", 17],
   ["YouTube Premium", 14],
   ["Gym", 35],
-  ["Cell phone", 75],
+  ["Cell Phone", 75],
   ["Insurance", 110],
   ["Internet", 70],
 ] as const;
@@ -46,7 +47,7 @@ function monthlyRenewal(name: string, amount: number): Renewal {
 
 function numericInput(value: string) {
   const parsed = Number(String(value || "").replace(/,/g, "."));
-  return Number.isFinite(parsed) ? parsed : 0;
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
 }
 
 export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, onSkip, currencyCode }: PageSubscriptionsProps) {
@@ -73,18 +74,7 @@ export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, 
 
   return (
     <div>
-      <WizardCallout>
-        <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, marginBottom: 4 }}>Fast recurring-cost map</div>
-        <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
-          Pick common subscriptions now. You can edit exact dates and payment sources later in Renewals.
-        </div>
-      </WizardCallout>
-
-      <WizardPageLead title="Which recurring costs should the first audit watch?">
-        Start with rough monthly numbers. Catalyst will refine leaks and price changes after the first audit.
-      </WizardPageLead>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 9 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 8, marginBottom: WIZ_SPACE.sectionGap }}>
         {quickPicks.map(([name, amount]) => {
           const id = `setup-renewal-${slug(name)}`;
           const active = selectedIds.has(id);
@@ -123,31 +113,54 @@ export function PageSubscriptions({ renewals, onRenewalsChange, onNext, onBack, 
       </div>
 
       {renewals.length > 0 ? (
-        <WizardSection nested title="Selected costs">
-          <WizFieldStack>
-            {renewals.map((renewal) => (
-              <WizFieldStack key={renewal.id || renewal.name}>
-              <WizFieldRow>
-                <WizField label="Name">
-                  <WizInput value={renewal.name || ""} onChange={(value) => updateRenewal(renewal.id, { name: value.slice(0, 56) })} placeholder="Subscription" />
-                </WizField>
-                <WizField label="Monthly">
-                  <WizInput type="number" inputMode="decimal" value={renewal.amount || ""} onChange={(value) => updateRenewal(renewal.id, { amount: numericInput(value) })} placeholder="15" prefix={currency} />
-                </WizField>
-              </WizFieldRow>
-                <button type="button" onClick={() => onRenewalsChange(renewals.filter((item) => item.id !== renewal.id))} style={{ height: 48, border: "none", background: "transparent", color: T.text.dim, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
-                  Remove
-                </button>
-              </WizFieldStack>
+        <WizardSection nested title="Selected Costs" style={{ marginBottom: 0 }}>
+          <div
+            role="list"
+            aria-label="Selected Costs"
+            style={{
+              borderTop: `1px solid ${T.border.subtle}`,
+              borderBottom: `1px solid ${T.border.subtle}`,
+            }}
+          >
+            {renewals.map((renewal, index) => (
+              <div
+                key={renewal.id || renewal.name}
+                role="listitem"
+                style={{
+                  padding: "14px 0",
+                  ...(index < renewals.length - 1 ? { borderBottom: `1px solid ${T.border.subtle}` } : {}),
+                }}
+              >
+                <WizRemovableRow
+                  removeLabel={`Remove ${renewal.name || "recurring cost"}`}
+                  onRemove={() => onRenewalsChange(renewals.filter((item) => item.id !== renewal.id))}
+                  style={{ alignItems: "end" }}
+                >
+                  <div className="wiz-duo-fields">
+                    <WizField label="Name">
+                      <WizInput value={renewal.name || ""} onChange={(value) => updateRenewal(renewal.id, { name: value.slice(0, 56) })} placeholder="Subscription" />
+                    </WizField>
+                    <WizField label="Monthly">
+                      <WizInput type="number" inputMode="decimal" value={renewal.amount || ""} onChange={(value) => updateRenewal(renewal.id, { amount: numericInput(value) })} placeholder="15" prefix={currency} />
+                    </WizField>
+                  </div>
+                </WizRemovableRow>
+              </div>
             ))}
-          </WizFieldStack>
+          </div>
         </WizardSection>
       ) : null}
 
-      <WizardChoiceTile variant="action" onClick={addCustom} style={{ justifyContent: "space-between" }}>
-        <span>Add a custom recurring cost</span>
-        <span style={{ color: T.text.dim, fontSize: 11 }}>Monthly</span>
-      </WizardChoiceTile>
+      <div style={{ marginTop: renewals.length > 0 ? 18 : 0, marginBottom: WIZ_SPACE.sectionGap }}>
+        <WizardChoiceTile variant="action" onClick={addCustom}>
+          <WizardActionContent
+            icon={<Plus size={18} strokeWidth={2.3} />}
+            title="Add Custom Recurring Cost"
+            description="Enter any monthly bill or subscription."
+            endLabel="Optional"
+          />
+        </WizardChoiceTile>
+      </div>
 
       <NavRow onBack={onBack} onNext={onNext} onSkip={onSkip} />
     </div>

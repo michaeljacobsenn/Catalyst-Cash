@@ -25,12 +25,16 @@ function setReducedMotion(matches: boolean) {
   });
 }
 
-async function renderGrid(onSelect = vi.fn(), selectedPlan: "monthly" | "yearly" | "lifetime" = "yearly") {
+async function renderGrid(
+  onSelect = vi.fn(),
+  selectedPlan: "monthly" | "yearly" | "lifetime" = "yearly",
+  planChoices: ProPlanChoice[] = plans,
+) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<PlanOptionGrid plans={plans} selectedPlan={selectedPlan} onSelect={onSelect} />);
+    root?.render(<PlanOptionGrid plans={planChoices} selectedPlan={selectedPlan} onSelect={onSelect} />);
   });
   return onSelect;
 }
@@ -60,10 +64,21 @@ describe("PlanOptionGrid", () => {
     expect(annual.getAttribute("data-selected")).toBe("true");
     expect(annual.getAttribute("aria-pressed")).toBe("true");
     expect(price.style.fontVariantNumeric).toBe("tabular-nums");
-    expect(document.body.textContent).toContain("Best value · ≈ $7.50/mo");
+    expect(document.body.textContent).toContain("Save $29.89/yr vs monthly");
+    expect(document.body.textContent).toContain("Billed annually · ≈ $7.50/mo");
     expect(document.body.textContent).toContain("Pay once · ≈ 20 months of monthly");
-    expect(document.body.textContent).not.toContain("SAVE $29.89/YR VS MONTHLY");
+    expect(document.body.textContent).not.toContain("Best value");
     expect(document.body.textContent).not.toContain("PAY ONCE");
+  });
+
+  it("suppresses the annual value badge without a verified comparator", async () => {
+    await renderGrid(vi.fn(), "yearly", [
+      { ...plans[1], monthlyEquivalent: null, savingsLabel: null },
+    ]);
+
+    expect(document.body.textContent).toContain("Billed annually");
+    expect(document.body.textContent).not.toContain("Save ");
+    expect(document.body.textContent).not.toContain("Best value");
   });
 
   it("keeps selection as an explicit callback without purchasing", async () => {

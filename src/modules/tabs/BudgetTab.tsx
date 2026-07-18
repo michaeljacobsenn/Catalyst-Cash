@@ -374,7 +374,7 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
           <div style={{ width: "100%" }}>
             {shouldShowGating() && !proEnabled ? (
               <EmptyStateProBannerFrame data-budget-empty-pro-banner="compact">
-                <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
+                <ProBanner compact paywallSource="budget" onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
               </EmptyStateProBannerFrame>
             ) : null}
 
@@ -628,6 +628,12 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 </button>
               </div>
             </div>
+
+            {shouldShowGating() && !proEnabled ? (
+              <section data-budget-populated-pro-banner="compact">
+                <ProBanner compact paywallSource="budget" onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
+              </section>
+            ) : null}
 
             <section
               className="slide-up"
@@ -940,12 +946,6 @@ export default function BudgetTab({ embedded, proEnabled = false, privacyMode: _
                 Run an audit to compare each line against real-cycle spending and expose overspend before the next paycheck lands.
               </div>
             )}
-
-            {shouldShowGating() && !proEnabled ? (
-              <section data-budget-populated-pro-banner="compact">
-                <ProBanner compact onUpgrade={() => setShowPaywall(true)} label="Paycheck CFO Budget" sublabel="Pro unlocks AI-seeded budgets and overspend alerts" />
-              </section>
-            ) : null}
 
             {commandCenterView === "all" && lines.length > 0 && (
               <section

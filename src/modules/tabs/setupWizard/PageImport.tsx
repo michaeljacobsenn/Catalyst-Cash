@@ -21,7 +21,7 @@ import { restoreSanitizedPlaidConnections } from "../../backup.js";
 import { Eye, EyeOff } from "../../icons.js";
 import UiGlyph from "../../UiGlyph.js";
 import { db } from "../../utils.js";
-import { NavRow, WizardActionRow, WizardCallout, WizardChoiceTile, WizardSection, WizBtn, WizField, WizFieldStack, WizInput } from "./primitives.js";
+import { NavRow, WizardActionRow, WizardCallout, WizardChoiceTile, WizardPageLead, WizardSection, WizBtn, WizField, WizFieldStack, WizInput } from "./primitives.js";
 import type { BackupPayload, ToastApi } from "./types.js";
 
 const loadWorkbookClientModule = () => import("../../excelWorkbookClient.js");
@@ -198,6 +198,8 @@ export default function PageImport({
   const [needsPass, setNeedsPass] = useState<boolean>(false);
   const [pendingParsed, setPendingParsed] = useState<BackupPayload | null>(null);
   const [imported, setImported] = useState<boolean>(false);
+  const [showImportTools, setShowImportTools] = useState<boolean>(false);
+  const [showRecoveryVault, setShowRecoveryVault] = useState<boolean>(false);
   const [loadingLinkedRecoveryId, setLoadingLinkedRecoveryId] = useState<boolean>(false);
   const [detectedLinkedRecoveryId, setDetectedLinkedRecoveryId] = useState<string>("");
   const [hasContinuityEscrow, setHasContinuityEscrow] = useState<boolean>(false);
@@ -235,6 +237,10 @@ export default function PageImport({
         }
         setHasContinuityEscrow(Boolean(continuityState?.hasEscrow));
         setHasTrustedContinuityEscrow(Boolean(continuityState?.hasTrustedEscrow));
+        if (linkedRecoveryId || continuityState?.hasEscrow || continuityState?.hasTrustedEscrow) {
+          setShowImportTools(true);
+          setShowRecoveryVault(true);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -671,7 +677,7 @@ export default function PageImport({
                 placeholder="Enter backup passphrase"
               />
             </WizField>
-            <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+            <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", marginTop: 14 }}>
               <WizBtn
                 type="button"
                 variant="ghost"
@@ -689,6 +695,25 @@ export default function PageImport({
             </WizardActionRow>
           </form>
         </WizardSection>
+      </div>
+    );
+  }
+
+  if (!showImportTools) {
+    return (
+      <div>
+        <WizardPageLead title="Starting Fresh? Skip This Step">
+          New users do not need a backup, spreadsheet, or recovery key. Restore tools stay out of the way unless you ask for them.
+        </WizardPageLead>
+        <WizardChoiceTile
+          variant="action"
+          onClick={() => setShowImportTools(true)}
+          style={{ justifyContent: "space-between" }}
+        >
+          <span>Returning User? Restore or Import Data</span>
+          <span style={{ color: T.text.dim, fontSize: 11 }}>Optional</span>
+        </WizardChoiceTile>
+        <NavRow showBack={false} onNext={onNext} onSkip={onNext} nextLabel="Continue without import →" />
       </div>
     );
   }
@@ -749,7 +774,7 @@ export default function PageImport({
             type="button"
             onClick={() => void handleICloudRestore(icloudPasscodeRequired ? icloudPasscode.trim() : null)}
             disabled={icloudRestoring || (icloudPasscodeRequired && !icloudPasscode.trim())}
-            style={{ width: "100%", opacity: icloudRestoring ? 0.7 : 1 }}
+            style={{ width: "100%", marginTop: icloudPasscodeRequired ? 14 : 0, opacity: icloudRestoring ? 0.7 : 1 }}
           >
             {icloudRestoring ? "Checking iCloud…" : icloudPasscodeRequired ? "Restore Encrypted Backup" : "Check iCloud Backup"}
           </WizBtn>
@@ -800,7 +825,7 @@ export default function PageImport({
         </WizFieldStack>
       </WizardSection>
 
-      <WizardSection nested title="Download a blank template">
+      <WizardSection nested title="Download a Blank Template">
         <WizardActionRow style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
           <WizardChoiceTile
             variant="action"
@@ -837,11 +862,12 @@ export default function PageImport({
         </WizardActionRow>
       </WizardSection>
 
-      <WizardSection
-        nested
-        title="Restore from Recovery Vault"
-        description="Paste your Recovery Kit or enter the Recovery ID and Recovery Key you saved when you enabled encrypted cross-device recovery."
-      >
+      {showRecoveryVault ? (
+        <WizardSection
+          nested
+          title="Restore from Recovery Vault"
+          description="Paste your Recovery Kit or enter the Recovery ID and Recovery Key you saved when you enabled encrypted cross-device recovery."
+        >
         {detectedLinkedRecoveryId && recoveryVaultId === detectedLinkedRecoveryId ? (
           <WizardCallout tone="success">
             Linked Recovery Vault ID found for this protected device identity. Enter only your Recovery Key to continue restoring.
@@ -934,11 +960,21 @@ export default function PageImport({
             {importing ? "Checking Vault…" : "Restore from Vault"}
           </WizBtn>
         </WizFieldStack>
-      </WizardSection>
+        </WizardSection>
+      ) : (
+        <WizardChoiceTile
+          variant="action"
+          onClick={() => setShowRecoveryVault(true)}
+          style={{ justifyContent: "space-between" }}
+        >
+          <span>Restore With a Recovery Kit</span>
+          <span style={{ color: T.text.dim, fontSize: 11 }}>Returning user</span>
+        </WizardChoiceTile>
+      )}
 
       {imported && (
-        <WizardCallout tone="success">
-          <div style={{ fontSize: 13, fontWeight: 800, color: T.status.green, marginBottom: 4 }}>Import complete</div>
+        <WizardCallout tone="success" style={{ marginTop: 18 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: T.status.green, marginBottom: 4 }}>Import Complete</div>
           <div style={{ fontSize: 12, lineHeight: 1.6 }}>
             Your saved data has been applied. Continue setup to review and finish, or jump straight into the app.
           </div>

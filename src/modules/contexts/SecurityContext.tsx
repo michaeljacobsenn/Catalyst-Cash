@@ -2,11 +2,13 @@ import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import type { Dispatch,ReactNode,SetStateAction } from "react";
 import { createContext,useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
+import { APP_LOCK_POLICY_KEY, createAppLockPolicy, resolveAppLockPolicy, type AppLockPolicy } from "../appLockPolicy.js";
 import { isBiometricInteractionActive, shouldRunBiometricPreflight } from "../biometricSession.js";
 import { attemptBiometricUnlock } from "../biometricUnlock.js";
-import { isExternalFlowActive } from "../externalFlowGuard.js";
+import { isExternalFlowActive, subscribeExternalFlowEnd } from "../externalFlowGuard.js";
 import { log } from "../logger.js";
-import { deleteSecureItem,getSecretStorageStatus,migrateToSecureItem,setSecureItem } from "../secureStore.js";
+import SecurityBootstrapGate from "../security/SecurityBootstrapGate.js";
+import { deleteSecureItem,getSecretStorageStatus,readNativeSecureItemsStrict,resetSecretStorageProbeCache,setSecureItem } from "../secureStore.js";
 import { db } from "../utils.js";
 
 interface SecurityProviderProps {
@@ -26,6 +28,7 @@ interface SecurityContextValue {
   setPrivacyMode: Dispatch<SetStateAction<boolean>>;
   lockTimeout: number;
   setLockTimeout: Dispatch<SetStateAction<number>>;
+  updateAppLockPolicy: (policy: Omit<AppLockPolicy, "version">) => Promise<void>;
   appleLinkedId: string | null;
   setAppleLinkedId: Dispatch<SetStateAction<string | null>>;
   isSecurityReady: boolean;
@@ -39,7 +42,7 @@ interface SecurityContextValue {
   secretStorageStatus: {
     platform: "native" | "web";
     available: boolean;
-    mode: "native-secure" | "native-unavailable" | "web-limited";
+    mode: "native-secure" | "native-checking" | "native-unavailable" | "web-limited";
     canPersistSecrets: boolean;
     isHardwareBacked: boolean;
     message: string;
@@ -61,6 +64,10 @@ const SecurityContext = createContext<SecurityContextValue | null>(null);
 const SECURITY_BOOT_TIMEOUT_MS = 1500;
 const SECURITY_STORAGE_BOOT_TIMEOUT_MS = 4200;
 const FOREGROUND_RELOCK_GRACE_MS = 1500;
+const APP_PASSCODE_KEY = "app-passcode";
+const APPLE_LINKED_ID_KEY = "apple-linked-id";
+
+type SecurityBootstrapGateStatus = "loading" | "ready" | "blocked";
 
 function getFallbackStorageStatus(): SecretStorageStatus {
   if (Capacitor.isNativePlatform()) {
@@ -185,6 +192,17 @@ function syncPrivacyMode(next: boolean) {
   (window as Window & { __privacyMode?: boolean }).__privacyMode = next;
 }
 
+function getBlockedSecurityMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error || "");
+  if (message.includes("missing-passcode")) {
+    return "App Lock is enabled, but its protected passcode could not be read. Catalyst will not open your financial data until secure storage is restored.";
+  }
+  if (message.includes("invalid-secure-policy")) {
+    return "The protected App Lock policy could not be validated. Catalyst kept your financial data locked instead of resetting security.";
+  }
+  return "Secure iOS storage could not be verified. Catalyst kept your financial data locked. Retry the secure check or close and reopen the app.";
+}
+
 export function SecurityProvider({ children }: SecurityProviderProps) {
   const [requireAuth, setRequireAuth] = useState(false);
   const [appPasscode, setAppPasscode] = useState("");
@@ -196,6 +214,8 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
   const [isSecurityReady, setIsSecurityReady] = useState(false);
   const [biometricPreflightPending, setBiometricPreflightPending] = useState(false);
   const [biometricPreflightResolved, setBiometricPreflightResolved] = useState(false);
+  const [securityGateStatus, setSecurityGateStatus] = useState<SecurityBootstrapGateStatus>("loading");
+  const [securityGateMessage, setSecurityGateMessage] = useState("");
   const lastBootstrapRef = useRef<NormalizedSecurityBootstrapState | null>(null);
   const didRunLaunchPreflightRef = useRef(false);
   const [secretStorageStatus, setSecretStorageStatus] = useState<SecretStorageStatus>({
@@ -217,7 +237,40 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     });
   }, []);
 
-  const rehydrateSecurity = useCallback(async () => {
+  const updateAppLockPolicy = useCallback(async (nextPolicy: Omit<AppLockPolicy, "version">) => {
+    const policy = createAppLockPolicy(nextPolicy);
+    const nativeSecurityRuntime =
+      Capacitor.isNativePlatform() || getSecurityTestOverride()?.storageStatus?.platform === "native";
+    if (!nativeSecurityRuntime) {
+      throw new Error("App Lock is available only in the native iPhone app.");
+    }
+
+    const saved = await setSecureItem(APP_LOCK_POLICY_KEY, policy);
+    if (!saved) {
+      setIsLocked(true);
+      setSecurityGateMessage(getBlockedSecurityMessage(new Error("secure-policy-write-failed")));
+      setSecurityGateStatus("blocked");
+      throw new Error("Secure storage could not save the App Lock policy.");
+    }
+
+    setRequireAuth(policy.requireAuth);
+    setUseFaceId(policy.useFaceId);
+    setLockTimeout(policy.lockTimeout);
+    await Promise.all([
+      db.set("require-auth", policy.requireAuth),
+      db.set("use-face-id", policy.useFaceId),
+      db.set("lock-timeout", policy.lockTimeout),
+    ]).catch((error) => {
+      void log.warn("security", "App Lock preference mirror failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }, []);
+
+  const loadSecurityState = useCallback(async (): Promise<NormalizedSecurityBootstrapState | null> => {
+    setSecurityGateStatus("loading");
+    setSecurityGateMessage("");
+    setIsSecurityReady(false);
     try {
       if (Capacitor.isNativePlatform()) {
         setIsLocked(true);
@@ -247,60 +300,108 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
           ]),
         [null, null, null, null, null, null]
       );
-      const [pin, appLinked] = storageStatus.mode === "native-secure"
-        ? await withSecurityBootFallback(
-            "security-secret-migration",
-            () =>
-              Promise.all([
-                migrateToSecureItem("app-passcode", legacyPin, () => db.del("app-passcode")),
-                migrateToSecureItem("apple-linked-id", legacyAppleLinkedId, () => db.del("apple-linked-id")),
-              ]),
-            [null, null],
-            SECURITY_STORAGE_BOOT_TIMEOUT_MS
-          )
-        : [null, null];
+      const nativeSecurityRuntime = storageStatus.platform === "native";
+      if (!nativeSecurityRuntime) {
+        const webBootstrap = normalizeSecurityBootstrapState({
+          storageStatus,
+          requireAuth: false,
+          useFaceId: false,
+          lockTimeout: 0,
+          appPasscode: null,
+        });
+        lastBootstrapRef.current = webBootstrap;
+        setIsLocked(false);
+        if (pm) {
+          setPrivacyModeState(true);
+          syncPrivacyMode(true);
+        }
+        return webBootstrap;
+      }
 
-      const resolvedRequireAuth = typeof testOverride?.requireAuth === "boolean" ? testOverride.requireAuth : Boolean(ra);
-      const resolvedUseFaceId = typeof testOverride?.useFaceId === "boolean" ? testOverride.useFaceId : Boolean(uf);
-      const resolvedLockTimeout =
-        typeof testOverride?.lockTimeout === "number"
-          ? testOverride.lockTimeout
-          : lt !== null
-            ? Number(lt)
-            : 0;
+      if (storageStatus.mode !== "native-secure") {
+        throw new Error("native-secure-storage-unverified");
+      }
+
+      const secureItems = await readNativeSecureItemsStrict([
+        APP_PASSCODE_KEY,
+        APP_LOCK_POLICY_KEY,
+        APPLE_LINKED_ID_KEY,
+      ]);
+      let pin = secureItems[APP_PASSCODE_KEY];
+      let appLinked = secureItems[APPLE_LINKED_ID_KEY];
+
+      if (!pin && hasStoredAppPasscode(legacyPin as string | null | undefined)) {
+        if (!(await setSecureItem(APP_PASSCODE_KEY, legacyPin))) {
+          throw new Error("legacy-passcode-migration-failed");
+        }
+        pin = legacyPin;
+        await db.del(APP_PASSCODE_KEY);
+      }
+      if (!appLinked && typeof legacyAppleLinkedId === "string" && legacyAppleLinkedId) {
+        if (!(await setSecureItem(APPLE_LINKED_ID_KEY, legacyAppleLinkedId))) {
+          throw new Error("legacy-linked-id-migration-failed");
+        }
+        appLinked = legacyAppleLinkedId;
+        await db.del(APPLE_LINKED_ID_KEY);
+      }
+
       const resolvedPasscode = typeof testOverride?.appPasscode === "string" ? testOverride.appPasscode : pin;
-      const resolvedAppleLinkedId = appLinked;
+      const policyResolution = resolveAppLockPolicy({
+        storedPolicy: secureItems[APP_LOCK_POLICY_KEY],
+        legacyRequireAuth: typeof testOverride?.requireAuth === "boolean" ? testOverride.requireAuth : ra,
+        legacyUseFaceId: typeof testOverride?.useFaceId === "boolean" ? testOverride.useFaceId : uf,
+        legacyLockTimeout: typeof testOverride?.lockTimeout === "number" ? testOverride.lockTimeout : lt,
+        hasPasscode: hasStoredAppPasscode(resolvedPasscode as string | null | undefined),
+      });
+      if (policyResolution.status === "blocked") {
+        throw new Error(policyResolution.reason);
+      }
+
       const normalizedBootstrap = normalizeSecurityBootstrapState({
         storageStatus,
-        requireAuth: resolvedRequireAuth,
-        useFaceId: resolvedUseFaceId,
-        lockTimeout: resolvedLockTimeout,
-        appPasscode: resolvedPasscode,
+        requireAuth: policyResolution.policy.requireAuth,
+        useFaceId: policyResolution.policy.useFaceId,
+        lockTimeout: policyResolution.policy.lockTimeout,
+        appPasscode: resolvedPasscode as string | null | undefined,
       });
       lastBootstrapRef.current = normalizedBootstrap;
 
-      if (normalizedBootstrap.shouldResetPersistedAuth) {
-        await Promise.all([
-          db.set("require-auth", normalizedBootstrap.requireAuth),
-          db.set("use-face-id", normalizedBootstrap.useFaceId),
-          db.set("lock-timeout", normalizedBootstrap.lockTimeout),
-        ]);
+      if (policyResolution.shouldPersistSecurePolicy) {
+        const savedPolicy = await setSecureItem(APP_LOCK_POLICY_KEY, policyResolution.policy);
+        if (!savedPolicy) throw new Error("secure-policy-migration-failed");
       }
+      await Promise.all([
+        db.set("require-auth", normalizedBootstrap.requireAuth),
+        db.set("use-face-id", normalizedBootstrap.useFaceId),
+        db.set("lock-timeout", normalizedBootstrap.lockTimeout),
+      ]);
 
       setRequireAuth(normalizedBootstrap.requireAuth);
       setUseFaceId(normalizedBootstrap.useFaceId);
       setIsLocked(normalizedBootstrap.isLocked);
       setAppPasscode(normalizedBootstrap.appPasscode);
       setLockTimeout(normalizedBootstrap.lockTimeout);
-      if (resolvedAppleLinkedId) setAppleLinkedId(resolvedAppleLinkedId);
+      if (typeof appLinked === "string" && appLinked) setAppleLinkedId(appLinked);
       if (pm) {
         setPrivacyModeState(true);
         syncPrivacyMode(true);
       }
+      return normalizedBootstrap;
     } catch (e) {
       void log.error("security", "Security context initialization failed", e);
+      setIsLocked(true);
+      setSecurityGateMessage(getBlockedSecurityMessage(e));
+      setSecurityGateStatus("blocked");
+      return null;
     }
   }, []);
+
+  const rehydrateSecurity = useCallback(async () => {
+    resetSecretStorageProbeCache();
+    const bootstrap = await loadSecurityState();
+    setIsSecurityReady(true);
+    if (bootstrap) setSecurityGateStatus("ready");
+  }, [loadSecurityState]);
 
   useEffect(() => {
     const runLaunchBiometricPreflight = async () => {
@@ -339,22 +440,22 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     };
 
     const initSecurity = async () => {
-      try {
-        await rehydrateSecurity();
-      } finally {
-        setIsSecurityReady(true);
-      }
+      resetSecretStorageProbeCache();
+      const bootstrap = await loadSecurityState();
+      setIsSecurityReady(true);
+      if (!bootstrap) return;
       await runLaunchBiometricPreflight();
+      setSecurityGateStatus("ready");
     };
 
-    initSecurity();
+    void initSecurity();
   }, []);
 
   useEffect(() => {
-    const handleVisibilityChange = async () => {
+    const handleVisibilityChange = () => {
       const biometricActive = isBiometricInteractionActive();
       const externalFlowActive = isExternalFlowActive();
-      if (biometricActive || externalFlowActive) {
+      if (biometricActive) {
         lastBackgrounded.current = null;
         return;
       }
@@ -362,6 +463,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
       if (document.hidden) {
         lastBackgrounded.current = Date.now();
       } else {
+        if (externalFlowActive) return;
         if (
           shouldRelockOnForeground({
             requireAuth,
@@ -392,7 +494,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
 
     const register = async () => {
       pauseHandle = await CapApp.addListener("pause", () => {
-        if (isBiometricInteractionActive() || isExternalFlowActive()) {
+        if (isBiometricInteractionActive()) {
           lastBackgrounded.current = null;
           return;
         }
@@ -432,6 +534,34 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     };
   }, [requireAuth, lockTimeout]);
 
+  useEffect(() => {
+    let relockTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeExternalFlowEnd((graceUntil) => {
+      if (relockTimer) clearTimeout(relockTimer);
+      relockTimer = setTimeout(() => {
+        const externalFlowActive = isExternalFlowActive();
+        if (
+          shouldRelockOnForeground({
+            requireAuth,
+            lockTimeout,
+            lastBackgroundedAt: lastBackgrounded.current,
+            biometricInteractionActive: isBiometricInteractionActive(),
+            externalFlowActive,
+            relockGraceMs: 0,
+          })
+        ) {
+          setIsLocked(true);
+        }
+        if (!externalFlowActive) lastBackgrounded.current = null;
+      }, Math.max(0, graceUntil - Date.now()));
+    });
+
+    return () => {
+      unsubscribe();
+      if (relockTimer) clearTimeout(relockTimer);
+    };
+  }, [requireAuth, lockTimeout]);
+
   // Sync state to DB on change (after initial load)
   useEffect(() => {
     if (isSecurityReady && secretStorageStatus.mode === "native-secure") db.set("require-auth", requireAuth);
@@ -443,14 +573,24 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     if (isSecurityReady && secretStorageStatus.mode === "native-secure") db.set("lock-timeout", lockTimeout);
   }, [lockTimeout, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {
+    if (!isSecurityReady || securityGateStatus !== "ready" || secretStorageStatus.mode !== "native-secure") return;
+    const policy = createAppLockPolicy({ requireAuth, useFaceId, lockTimeout });
+    void setSecureItem(APP_LOCK_POLICY_KEY, policy).then((saved) => {
+      if (saved) return;
+      setIsLocked(true);
+      setSecurityGateMessage(getBlockedSecurityMessage(new Error("secure-policy-write-failed")));
+      setSecurityGateStatus("blocked");
+    });
+  }, [requireAuth, useFaceId, lockTimeout, isSecurityReady, securityGateStatus, secretStorageStatus.mode]);
+  useEffect(() => {
     if (isSecurityReady) db.set("privacy-mode", privacyMode);
   }, [privacyMode, isSecurityReady]);
   useEffect(() => {
     if (!isSecurityReady) return;
     if (secretStorageStatus.mode !== "native-secure") return;
-    if (hasStoredAppPasscode(appPasscode)) void setSecureItem("app-passcode", appPasscode);
-    else void deleteSecureItem("app-passcode");
-  }, [appPasscode, isSecurityReady, secretStorageStatus.mode]);
+    if (hasStoredAppPasscode(appPasscode)) void setSecureItem(APP_PASSCODE_KEY, appPasscode);
+    else if (!requireAuth) void deleteSecureItem(APP_PASSCODE_KEY);
+  }, [appPasscode, requireAuth, isSecurityReady, secretStorageStatus.mode]);
   useEffect(() => {
     if (!isSecurityReady) return;
     if (secretStorageStatus.mode !== "native-secure") return;
@@ -473,6 +613,7 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     setPrivacyMode,
     lockTimeout,
     setLockTimeout,
+    updateAppLockPolicy,
     appleLinkedId,
     setAppleLinkedId,
     isSecurityReady,
@@ -483,9 +624,19 @@ export function SecurityProvider({ children }: SecurityProviderProps) {
     secretStorageStatus,
   }), [
     requireAuth, appPasscode, useFaceId, isLocked, privacyMode, setPrivacyMode, lockTimeout,
-    appleLinkedId, isSecurityReady, rehydrateSecurity, biometricPreflightPending,
+    updateAppLockPolicy, appleLinkedId, isSecurityReady, rehydrateSecurity, biometricPreflightPending,
     biometricPreflightResolved, acknowledgeBiometricPreflight, secretStorageStatus,
   ]);
+
+  if (securityGateStatus !== "ready") {
+    return (
+      <SecurityBootstrapGate
+        status={securityGateStatus}
+        message={securityGateMessage}
+        onRetry={() => { void rehydrateSecurity(); }}
+      />
+    );
+  }
 
   return <SecurityContext.Provider value={value}>{children}</SecurityContext.Provider>;
 }

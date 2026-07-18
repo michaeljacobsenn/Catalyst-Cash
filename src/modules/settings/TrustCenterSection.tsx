@@ -25,7 +25,7 @@ export function TrustCenterSection({
 }: {
   activeMenu: SettingsMenu;
   secretStorageStatus: {
-    mode?: "native-secure" | "native-unavailable" | "web-limited";
+    mode?: "native-secure" | "native-checking" | "native-unavailable" | "web-limited";
     canPersistSecrets?: boolean;
     message?: string;
   } | null | undefined;
@@ -132,17 +132,17 @@ export function TrustCenterSection({
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
-            Share anonymous usage analytics
+            Share pseudonymous usage analytics
           </div>
           <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
-            Anonymous counts of feature usage. Never your balances, accounts, merchants, or names.
+            Feature-use counts tied to a random app identifier. Never your balances, accounts, merchants, or names.
           </div>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={shareUsageAnalytics}
-          aria-label="Share anonymous usage analytics"
+          aria-label="Share pseudonymous usage analytics"
           disabled={!analyticsToggleReady}
           onClick={handleAnalyticsToggle}
           style={{
@@ -188,7 +188,7 @@ export function TrustCenterSection({
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
-            Reminders
+            Setup return reminders
           </div>
           <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
             Up to two one-time local reminders about your saved setup after onboarding. Turning this off cancels any pending reminders.
@@ -198,7 +198,7 @@ export function TrustCenterSection({
           type="button"
           role="switch"
           aria-checked={remindersEnabled}
-          aria-label="Reminders"
+          aria-label="Setup return reminders"
           disabled={!remindersToggleReady}
           onClick={handleRemindersToggle}
           style={{

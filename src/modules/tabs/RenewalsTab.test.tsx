@@ -186,6 +186,10 @@ vi.mock("../subscription.js", async (importOriginal) => {
   };
 });
 
+vi.mock("../subscription/useComplimentaryTrialOffer.js", () => ({
+  default: () => false,
+}));
+
 vi.mock("../rewardsDecisionContext.js", () => ({
   loadRewardDecisionContext: vi.fn(() => new Promise(() => {})),
 }));
@@ -587,6 +591,7 @@ describe("RenewalsTab redesign", () => {
 
     const pageText = container?.textContent || "";
     expect(pageText.indexOf("Find bills you forgot to track")).toBeGreaterThan(-1);
+    expect(pageText.indexOf("Find bills you forgot to track")).toBeLessThan(pageText.indexOf("Next due"));
     expect(pageText.indexOf("Find bills you forgot to track")).toBeLessThan(pageText.indexOf("Changes here are included in your audit snapshot"));
     expect(pageText.indexOf("Find bills you forgot to track")).toBeLessThan(pageText.indexOf("Active Renewals"));
     expect(pageText.indexOf("Changes here are included in your audit snapshot")).toBeLessThan(pageText.indexOf("Active Renewals"));
@@ -1139,8 +1144,10 @@ describe("RenewalsTab redesign", () => {
 
     const text = container?.textContent || "";
     expect(text).toContain("Find bills you forgot to track");
+    expect(text).toContain("Next due");
     expect(text).toContain("Changes here are included in your audit snapshot");
     expect(text).toContain("Active Renewals");
+    expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Next due"));
     expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Changes here are included in your audit snapshot"));
     expect(text.indexOf("Find bills you forgot to track")).toBeLessThan(text.indexOf("Active Renewals"));
     expect(text.indexOf("Changes here are included in your audit snapshot")).toBeLessThan(text.indexOf("Active Renewals"));

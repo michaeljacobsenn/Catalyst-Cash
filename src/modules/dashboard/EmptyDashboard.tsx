@@ -1,4 +1,4 @@
-import type { ChangeEvent, ComponentType } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import { useRef } from "react";
 import { getPaywallConfig } from "../appConfig.js";
 import { T } from "../constants.js";
@@ -19,6 +19,7 @@ import { Label } from "../ui.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import type { useValueProof } from "../valueProof/useValueProof.js";
+import SetupChecklistCard, { type DashboardSetupStep } from "./SetupChecklistCard.js";
 import YourPlanCard from "./YourPlanCard.js";
 
 interface EmptyDashboardProps {
@@ -31,15 +32,7 @@ interface EmptyDashboardProps {
   proEnabled?: boolean;
   hasRealizedProof?: boolean;
   onPotentialOpportunityAction?: (item: PotentialOpportunityItem) => void | Promise<void>;
-}
-
-interface ChecklistStep {
-  id: string;
-  title: string;
-  desc: string;
-  done: boolean;
-  action: () => void;
-  icon?: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+  backupReminder?: ReactNode;
 }
 
 export default function EmptyDashboard({
@@ -51,6 +44,7 @@ export default function EmptyDashboard({
   proEnabled = false,
   hasRealizedProof = false,
   onPotentialOpportunityAction,
+  backupReminder,
 }: EmptyDashboardProps) {
   const privacyMode = usePrivacyMode();
   void privacyModeProp;
@@ -80,6 +74,7 @@ export default function EmptyDashboard({
     switch (step.doneWhen) {
       case "cards":
       case "debts":
+      case "wealth":
         onGoCards();
         return;
       case "renewals":
@@ -92,14 +87,11 @@ export default function EmptyDashboard({
       case "savingsGoal":
         onGoSettings("finance-liquid-cash-floor");
         return;
-      case "wealth":
-        onGoSettings("finance-goals");
-        return;
       default:
         onGoSettings("finance-goals");
     }
   };
-  const getIntentStepIcon = (step: EmptyDashboardIntentStep): ChecklistStep["icon"] => {
+  const getIntentStepIcon = (step: EmptyDashboardIntentStep): DashboardSetupStep["Icon"] => {
     switch (step.doneWhen) {
       case "debts":
         return TrendingDown;
@@ -124,12 +116,10 @@ export default function EmptyDashboard({
     hasWeeklySpendingLimit,
     hasEmergencyFloor,
     hasTrackedCards,
-    hasConnectedAccounts,
+    hasTrackedAccounts,
     hasRenewals,
-    connectedAccountCount,
-    connectedInputCount,
-    completedSteps,
-    progressPct,
+    trackedAccountCount,
+    accuracyComplete,
     intentChecklistSteps,
   } = deriveEmptyDashboardSetupState({
     cards,
@@ -140,14 +130,14 @@ export default function EmptyDashboard({
   });
 
   // Onboarding Checklist
-  const steps: ChecklistStep[] = [
+  const steps: DashboardSetupStep[] = [
     {
       id: "income",
       title: "Connect Income",
       desc: "Add paycheck or income basics.",
       done: hasIncome,
       action: () => onGoSettings("finance-income"),
-      icon: Wallet,
+      Icon: Wallet,
     },
     {
       id: "spending",
@@ -155,15 +145,15 @@ export default function EmptyDashboard({
       desc: "Tell Catalyst your weekly spending target.",
       done: hasWeeklySpendingLimit,
       action: () => onGoSettings("finance-weekly-spending"),
-      icon: Target,
+      Icon: Target,
     },
     {
       id: "floor",
-      title: "Set Liquid Cash Floor",
-      desc: "Protect accessible checking and savings cash before investments count.",
+      title: "Set Checking Floor",
+      desc: "Protect a minimum checking balance before extra debt payments or investing.",
       done: hasEmergencyFloor,
       action: () => onGoSettings("finance-liquid-cash-floor"),
-      icon: Shield,
+      Icon: Shield,
     },
     {
       id: "cards",
@@ -171,7 +161,7 @@ export default function EmptyDashboard({
       desc: "Add cards for balances, limits, and rewards.",
       done: hasTrackedCards,
       action: onGoCards,
-      icon: CreditCard,
+      Icon: CreditCard,
     },
     {
       id: "renewals",
@@ -179,7 +169,7 @@ export default function EmptyDashboard({
       desc: "Track subscriptions, rent, loans, and renewals.",
       done: hasRenewals,
       action: onGoRenewals,
-      icon: Repeat,
+      Icon: Repeat,
     }
   ].concat(
     intentChecklistSteps.map((step) => ({
@@ -188,7 +178,8 @@ export default function EmptyDashboard({
       desc: step.desc,
       done: step.done,
       action: () => onIntentStepAction(step),
-      icon: getIntentStepIcon(step),
+      Icon: getIntentStepIcon(step),
+      goalSpecific: true,
     }))
   );
 
@@ -196,17 +187,11 @@ export default function EmptyDashboard({
   const isSmallPhone = viewportWidth <= 390;
   const isNarrowFinanceLayout = viewportWidth <= 520;
   const isCompactMobileHeight = typeof window !== "undefined" ? window.innerWidth <= 640 && window.innerHeight <= 720 : false;
-  const nextRecommendedStep = steps.find((step) => !step.done) || null;
-  const setupComplete = completedSteps === steps.length;
-  const showFinancesAtAGlance = hasConnectedAccounts || hasRenewals;
-  const heroLabel = setupComplete ? "Ready to refresh your audit" : "Ready for your first audit";
-  const heroTitle = setupComplete
-    ? "Your money changed. Refresh the audit."
-    : "Run one audit. Find the next money move worth reviewing.";
-  const heroBody = setupComplete
-    ? "Update the health score, cash guidance, and highest-priority move from your current setup."
-    : "Start with the details you already added. You can connect banks, cards, and recurring costs later to reveal more opportunities.";
-  const primaryCtaLabel = setupComplete ? "Refresh Audit" : "Start First Audit";
+  const showFinancesAtAGlance = hasTrackedAccounts || hasRenewals;
+  const heroLabel = "Your plan is ready";
+  const heroTitle = "Run One Audit. Find the Next Money Move Worth Reviewing.";
+  const heroBody = "Your saved details are enough to begin. Add more only when it would improve the answer.";
+  const primaryCtaLabel = "Start First Audit";
   const showQualifiedProof = valueProof
     ? qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds)
     : false;
@@ -274,21 +259,9 @@ export default function EmptyDashboard({
           </div>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: isCompactMobileHeight ? "4px 14px" : "6px 16px", marginBottom: isCompactMobileHeight ? 6 : 16, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
-          <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>~2 min</strong> setup time</span>
-          <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{completedSteps}/{steps.length}</strong> setup complete</span>
-          {setupComplete && <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>{connectedInputCount}</strong> inputs connected</span>}
+        <div style={{ marginBottom: isCompactMobileHeight ? 6 : 14, color: T.text.secondary, fontSize: 12, lineHeight: 1.4 }}>
+          <span><strong style={{ color: T.text.primary, fontWeight: 850 }}>Setup Complete</strong></span>
         </div>
-
-        {nextRecommendedStep && !setupComplete && (
-          <div style={{ marginBottom: isCompactMobileHeight ? 6 : 14, textAlign: "left" }}>
-            <div style={{ fontSize: 11, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none", marginBottom: isCompactMobileHeight ? 2 : 4 }}>
-              Recommended next setup
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>{nextRecommendedStep.title}</div>
-            <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: isCompactMobileHeight ? 1.32 : 1.45, marginTop: isCompactMobileHeight ? 2 : 3 }}>{nextRecommendedStep.desc}</div>
-          </div>
-        )}
 
         <button type="button"
           aria-label={primaryCtaLabel}
@@ -315,7 +288,7 @@ export default function EmptyDashboard({
         </button>
       </section>
 
-      <YourPlanCard />
+      {backupReminder}
 
       {showFinancesAtAGlance && (() => {
         // Live summaries share Plaid-aware balance semantics with Portfolio.
@@ -342,8 +315,8 @@ export default function EmptyDashboard({
         if (monthlyCost > 0) cells.push({ label: "Monthly bills", value: fmt(monthlyCost), color: T.status.amber });
 
         // Fallbacks when no dollar values are available
-        if (!totalCash && !totalDebt && hasConnectedAccounts) {
-          cells.push({ label: "Accounts", value: `${connectedAccountCount}`, color: T.text.dim });
+        if (!totalCash && !totalDebt && hasTrackedAccounts) {
+          cells.push({ label: "Tracked accounts", value: `${trackedAccountCount}`, color: T.text.dim });
         }
         if (!monthlyCost && hasRenewals) {
           cells.push({ label: "Subscriptions", value: `${(renewals || []).length}`, color: T.text.dim });
@@ -355,6 +328,7 @@ export default function EmptyDashboard({
         return (
           <section
             className="fade-in slide-up"
+            data-empty-dashboard-finance-glance="true"
             style={{
               animationDelay: "80ms",
               marginBottom: 14,
@@ -368,12 +342,12 @@ export default function EmptyDashboard({
               <div>
                 <Label style={{ margin: 0, textTransform: "none", fontSize: 14, letterSpacing: 0 }}>Your Finances at a Glance</Label>
                 <div style={{ fontSize: 11, color: T.text.dim, marginTop: 3 }}>
-                  Connected profile signals
+                  Saved profile details
                 </div>
               </div>
               <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
-                {hasConnectedAccounts && <>{connectedAccountCount} account{connectedAccountCount !== 1 ? "s" : ""}</>}
-                {hasConnectedAccounts && hasRenewals && " · "}
+                {hasTrackedAccounts && <>{trackedAccountCount} tracked account{trackedAccountCount !== 1 ? "s" : ""}</>}
+                {hasTrackedAccounts && hasRenewals && " · "}
                 {hasRenewals && <>{(renewals || []).length} bill{(renewals || []).length !== 1 ? "s" : ""}</>}
               </div>
             </div>
@@ -449,6 +423,10 @@ export default function EmptyDashboard({
         );
       })()}
 
+      {!accuracyComplete ? <SetupChecklistCard steps={steps} isSmallPhone={isSmallPhone} /> : null}
+
+      <YourPlanCard />
+
       {showQualifiedProof && valueProof ? (
         <section
           className="fade-in slide-up"
@@ -479,111 +457,6 @@ export default function EmptyDashboard({
           />
         </section>
       ) : null}
-
-      {/* Setup checklist — hidden once all steps are complete */}
-      {!setupComplete && (
-        <section
-          className="fade-in slide-up"
-          style={{
-            animationDelay: "120ms",
-            marginBottom: 14,
-            padding: isSmallPhone ? "16px 2px" : "18px 2px",
-            background: "transparent",
-            borderTop: `1px solid ${T.accent.primary}32`,
-            borderBottom: `1px solid ${T.border.subtle}`,
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
-            <div>
-              <Label style={{ margin: 0, textTransform: "none", fontSize: 14, letterSpacing: 0 }}>
-                Setup Progress
-              </Label>
-              <div style={{ fontSize: 11, color: T.text.dim, marginTop: 2 }}>
-                Complete the essentials first, then refine later.
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <div style={{ fontSize: 11, color: T.text.dim, fontFamily: T.font.mono }}>
-                {completedSteps}/{steps.length}
-              </div>
-              <div style={{ width: 72, height: 6, background: T.border.default, borderRadius: 3, overflow: "hidden" }}>
-                <div
-                  style={{
-                    height: "100%",
-                    width: `${progressPct}%`,
-                    background: T.accent.emerald,
-                    transition: "width 0.4s cubic-bezier(.16,1,.3,1)",
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {steps.map(step => (
-              <button type="button"
-                key={step.id}
-                onClick={() => {
-                  haptic.light();
-                  step.action();
-                }}
-                className="wiz-tap"
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  minHeight: 58,
-                  padding: "12px 0",
-                  borderRadius: 0,
-                  background: "transparent",
-                  border: "none",
-                  borderBottom: `1px solid ${T.border.subtle}`,
-                  cursor: "pointer",
-                  transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
-                  textAlign: "left",
-                }}
-                aria-label={`${step.title}. ${step.done ? "Completed" : "Open setup"}. ${step.desc}`}
-              >
-                {step.icon ? (
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 8,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: step.done ? `${T.accent.emerald}18` : `${T.accent.primary}14`,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <step.icon
-                      size={15}
-                      color={step.done ? T.accent.emerald : T.accent.primary}
-                      strokeWidth={2.1}
-                    />
-                  </div>
-                ) : null}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: step.done ? T.accent.emerald : T.text.primary,
-                    }}
-                  >
-                    {step.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.4 }}>{step.desc}</div>
-                </div>
-                {step.done && <div style={{ fontSize: 11, color: T.accent.emerald, fontWeight: 800 }}>Done</div>}
-                {!step.done && <div style={{ fontSize: 14, color: T.accent.primary, minWidth: 12, textAlign: "right" }}>›</div>}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
 
       <div style={{ paddingTop: 10, textAlign: "center" }}>
         <input

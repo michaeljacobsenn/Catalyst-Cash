@@ -203,6 +203,95 @@ describe("ai chat transport", () => {
     });
   });
 
+  it("derives utilization only from cards with their own known limits", () => {
+    const brief = buildCompactFinancialBrief({
+      current: null,
+      financialConfig: { currencyCode: "USD", creditUtilization: 88 },
+      cards: [
+        { id: "modeled", name: "Known limit", institution: "Bank", balance: 300, limit: 3000 },
+        { id: "unknown", name: "Unknown limit", institution: "Bank", balance: 900 },
+        { id: "business", name: "Business", institution: "Bank", type: "business", balance: 500, limit: 1000 },
+      ],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.credit).toMatchObject({
+      creditUtilization: null,
+      totalCardLimit: 3000,
+      overallUtilization: 10,
+      largestCardLimit: 3000,
+    });
+  });
+
+  it("uses legacy utilization only when card limits cannot produce a value", () => {
+    const brief = buildCompactFinancialBrief({
+      current: null,
+      financialConfig: { currencyCode: "USD", creditUtilization: 42 },
+      cards: [{ id: "unknown", name: "Unknown limit", institution: "Bank", balance: 900 }],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.credit).toMatchObject({
+      creditUtilization: 42,
+      totalCardLimit: null,
+      overallUtilization: null,
+      largestCardLimit: null,
+    });
+  });
+
+  it("keeps absent optional numbers null instead of fabricating zeroes", () => {
+    const brief = buildCompactFinancialBrief({
+      current: null,
+      financialConfig: {
+        currencyCode: "USD",
+        birthYear: null,
+        creditScore: null,
+        creditUtilization: null,
+        emergencyFloor: null,
+      },
+      cards: [],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.profile.birthYear).toBeNull();
+    expect(brief.profile.age).toBeNull();
+    expect(brief.cash.emergencyFloor).toBeNull();
+    expect(brief.credit).toMatchObject({
+      creditScore: null,
+      creditUtilization: null,
+      overallUtilization: null,
+      largestCardLimit: null,
+    });
+  });
+
+  it("folds a legacy checking buffer into the single checking-floor field", () => {
+    const brief = buildCompactFinancialBrief({
+      current: null,
+      financialConfig: {
+        currencyCode: "USD",
+        emergencyFloor: 0,
+        checkingBuffer: 900,
+      },
+      cards: [],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.cash.emergencyFloor).toBe(900);
+    expect(brief.cash).not.toHaveProperty("checkingBuffer");
+  });
+
   it("rolls stale renewals before compressing Ask AI financial context", () => {
     const brief = buildCompactFinancialBrief({
       current: {

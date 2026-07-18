@@ -1,6 +1,8 @@
 import { InlineTooltip } from "../../ui.js";
 import { T } from "../../constants.js";
-import type { SetupWizardCombinedData, SetupWizardUpdate } from "../SetupWizard.js";
+import type { SetupWizardCombinedData, SetupWizardUpdate } from "./state.js";
+import { SETUP_DEFAULT_REGISTRY } from "./defaultRegistry.js";
+import type { SetupValueOrigins } from "./setupDefaults.js";
 import { currencySymbol, displayNumberValue, NavRow, WizardCallout, WizardPageLead, WizardSection, WizField, WizFieldStack, WizInput, WizToggle } from "./primitives.js";
 
 interface PagePassSharedProps {
@@ -9,10 +11,16 @@ interface PagePassSharedProps {
   onNext: () => void;
   onBack: () => void;
   onSkip: () => void;
+  valueOrigins?: SetupValueOrigins;
 }
 
-export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSharedProps) {
+export function PagePass2({ data, onChange, onNext, onBack, onSkip, valueOrigins = {} }: PagePassSharedProps) {
   const currency = currencySymbol(data.currencyCode);
+  const defaultAprHint = valueOrigins.defaultAPR === "user"
+    ? "Your chosen fallback for balances without a known APR"
+    : valueOrigins.defaultAPR === "restored"
+      ? "Restored fallback for balances without a known APR"
+      : SETUP_DEFAULT_REGISTRY.defaultAPR.explanation;
   return (
     <div>
       <WizardCallout>
@@ -105,7 +113,7 @@ export function PagePass2({ data, onChange, onNext, onBack, onSkip }: PagePassSh
         title="Debt Defaults"
         description="Used only when a card or debt is missing its own APR."
       >
-        <WizField label="Default APR" hint="Safe fallback for new unpaid balances without a known APR">
+        <WizField label="Default APR" hint={defaultAprHint}>
           <WizInput
             type="number"
             inputMode="decimal"

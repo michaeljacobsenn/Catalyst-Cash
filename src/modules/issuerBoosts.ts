@@ -1,3 +1,5 @@
+import { resolveKnownCardProductIdentity } from "./cardProductIdentity.js";
+
 export type IssuerBoostKey = "bank_of_america" | "us_bank";
 
 export type IssuerBoostSelection =
@@ -98,7 +100,8 @@ export function getActiveIssuerBoosts() {
 }
 
 export function getIssuerBoostKeyForCard(cardName: unknown, institution?: unknown): IssuerBoostKey | null {
-  const normalizedCard = normalizeCardName(cardName);
+  const knownIdentity = resolveKnownCardProductIdentity({ name: cardName, institution });
+  const normalizedCard = normalizeCardName(knownIdentity?.catalogKey || cardName);
   const normalizedInstitution = normalizeCardName(institution);
   if (BOFA_ELIGIBLE_CARD_NAMES.has(normalizedCard) || normalizedInstitution === "bank of america") return "bank_of_america";
   if (normalizedCard === "u s bank smartly visa signature" || normalizedInstitution === "us bank" || normalizedInstitution === "u s bank") return "us_bank";
@@ -120,7 +123,8 @@ export function resolveIssuerBoost({ cardName, category, merchantProfile, settin
   merchantProfile?: Record<string, unknown>;
   settings?: IssuerBoostSettings;
 }): IssuerBoostResolution | null {
-  const normalizedCard = normalizeCardName(cardName);
+  const knownIdentity = resolveKnownCardProductIdentity({ name: cardName });
+  const normalizedCard = normalizeCardName(knownIdentity?.catalogKey || cardName);
   if (BOFA_ELIGIBLE_CARD_NAMES.has(normalizedCard)) {
     const selection = settings.bank_of_america;
     if (selection?.program !== "bofa_preferred_rewards") return null;

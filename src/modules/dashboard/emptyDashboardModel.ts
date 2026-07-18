@@ -1,4 +1,4 @@
-import type { CatalystCashConfig } from "../../types/index.js";
+import type { CatalystCashConfig, UserIntentId } from "../../types/index.js";
 import { INTENTS, getPrimaryIntent, type IntentChecklistStep } from "../onboarding/intents.js";
 
 interface EmptyDashboardSetupInput {
@@ -7,6 +7,7 @@ interface EmptyDashboardSetupInput {
   renewals?: unknown[];
   plaidInvestments?: unknown[];
   financialConfig?: Partial<CatalystCashConfig> | null;
+  checklistIntentId?: UserIntentId | null;
 }
 
 export interface EmptyDashboardSetupState {
@@ -15,10 +16,13 @@ export interface EmptyDashboardSetupState {
   hasWeeklySpendingLimit: boolean;
   hasEmergencyFloor: boolean;
   hasTrackedCards: boolean;
+  hasTrackedAccounts: boolean;
   hasConnectedAccounts: boolean;
   hasRenewals: boolean;
+  trackedAccountCount: number;
   connectedAccountCount: number;
-  connectedInputCount: number;
+  trackedInputCount: number;
+  accuracyComplete: boolean;
   completedSteps: number;
   totalSteps: number;
   progressPct: number;
@@ -36,6 +40,15 @@ export interface EmptyDashboardIntentStep {
 
 function safeCount(value: unknown): number {
   return Array.isArray(value) ? value.length : 0;
+}
+
+function livePlaidAccountCount(value: unknown): number {
+  if (!Array.isArray(value)) return 0;
+  return value.filter((entry) => {
+    if (!entry || typeof entry !== "object") return false;
+    const account = entry as Record<string, unknown>;
+    return Boolean(String(account._plaidAccountId || "").trim()) && account._plaidManualFallback !== true;
+  }).length;
 }
 
 function hasPositiveAmount(value: unknown): boolean {
@@ -113,6 +126,7 @@ export function deriveEmptyDashboardSetupState({
   renewals = [],
   plaidInvestments = [],
   financialConfig = null,
+  checklistIntentId,
 }: EmptyDashboardSetupInput): EmptyDashboardSetupState {
   const hasIncome =
     Boolean(financialConfig?.paycheckStandard) ||
@@ -124,13 +138,16 @@ export function deriveEmptyDashboardSetupState({
   const hasTrackedCards = safeCount(cards) > 0;
   const hasProfile = hasIncome || hasWeeklySpendingLimit;
 
-  const connectedAccountCount = safeCount(cards) + safeCount(bankAccounts) + safeCount(plaidInvestments);
+  const trackedAccountCount = safeCount(cards) + safeCount(bankAccounts) + safeCount(plaidInvestments);
+  const hasTrackedAccounts = trackedAccountCount > 0;
+  const connectedAccountCount = livePlaidAccountCount(cards) + livePlaidAccountCount(bankAccounts) + livePlaidAccountCount(plaidInvestments);
   const hasConnectedAccounts = connectedAccountCount > 0;
   const hasRenewals = safeCount(renewals) > 0;
   const baseCompletedSteps = [hasIncome, hasWeeklySpendingLimit, hasEmergencyFloor, hasTrackedCards, hasRenewals].filter(Boolean).length;
-  const primaryIntent = getPrimaryIntent(financialConfig?.onboardingProfile);
-  const intentChecklistSteps: EmptyDashboardIntentStep[] = primaryIntent
-    ? INTENTS[primaryIntent].checklistSteps.map((step) => ({
+  const accuracyComplete = baseCompletedSteps === 5;
+  const checklistIntent = checklistIntentId ?? getPrimaryIntent(financialConfig?.onboardingProfile);
+  const intentChecklistSteps: EmptyDashboardIntentStep[] = checklistIntent
+    ? INTENTS[checklistIntent].checklistSteps.map((step) => ({
         ...step,
         done: isIntentStepDone({
           step,
@@ -154,10 +171,13 @@ export function deriveEmptyDashboardSetupState({
     hasWeeklySpendingLimit,
     hasEmergencyFloor,
     hasTrackedCards,
+    hasTrackedAccounts,
     hasConnectedAccounts,
     hasRenewals,
+    trackedAccountCount,
     connectedAccountCount,
-    connectedInputCount: connectedAccountCount + safeCount(renewals),
+    trackedInputCount: trackedAccountCount + safeCount(renewals),
+    accuracyComplete,
     completedSteps,
     totalSteps,
     progressPct: totalSteps > 0 ? (completedSteps / totalSteps) * 100 : 100,

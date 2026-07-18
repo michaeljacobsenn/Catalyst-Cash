@@ -391,6 +391,43 @@ describe("Engine Strategy Logic - generateStrategy", () => {
     expect(strategy.auditSignals.riskFlags).not.toContain("critical-promo-expiry");
   });
 
+  it("derives utilization from eligible cards with known limits only", () => {
+    const strategy = generateStrategy(baseConfig, {
+      snapshotDate: "2024-01-01",
+      checkingBalance: 5000,
+      cards: [
+        { name: "Known Limit", balance: 300, limit: 1000 },
+        { name: "Unknown Limit", balance: 900 },
+        { name: "Business", type: "business", balance: 800, limit: 1000 },
+        { name: "Charge", cardType: "charge", balance: 700, limit: 1000 },
+        { name: "Cancelled", isCancelled: true, balance: 600, limit: 1000 },
+      ],
+    });
+
+    expect(strategy.auditSignals.utilization).toEqual({
+      pct: 30,
+      revolvingDebt: 300,
+      totalLimits: 1000,
+    });
+    expect(strategy.auditSignals.riskFlags).toContain("elevated-utilization");
+  });
+
+  it("keeps utilization unknown when no eligible card has a known limit", () => {
+    const strategy = generateStrategy(baseConfig, {
+      snapshotDate: "2024-01-01",
+      checkingBalance: 5000,
+      cards: [{ name: "Unknown Limit", balance: 900 }],
+    });
+
+    expect(strategy.auditSignals.utilization).toEqual({
+      pct: null,
+      revolvingDebt: 0,
+      totalLimits: 0,
+    });
+    expect(strategy.auditSignals.riskFlags).not.toContain("elevated-utilization");
+    expect(strategy.auditSignals.riskFlags).not.toContain("high-utilization");
+  });
+
   it("treats submitted snapshot debts as authoritative when requested", () => {
     const merged = mergeSnapshotDebts(
       [

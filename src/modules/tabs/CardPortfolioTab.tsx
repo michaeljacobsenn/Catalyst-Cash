@@ -745,6 +745,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     <EmptyStateProBannerFrame data-vault-pro-banner={hasAnyPortfolioItems ? "populated" : "empty"}>
       <ProBanner
         compact
+        paywallSource="portfolio"
         onUpgrade={() => setShowPaywall(true)}
         label="Vault Pro"
         sublabel="Pro unlocks more Plaid links and deeper portfolio guidance"

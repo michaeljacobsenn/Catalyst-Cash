@@ -11,7 +11,7 @@
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
   import { ArrowLeft,ArrowRight,Check,ChevronDown,CreditCard,Edit3 } from "../icons";
-  import { getShortCardLabel } from "../cards.js";
+  import { getCardProductDisplayName } from "../cards.js";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
@@ -384,25 +384,23 @@ export default function CreditCardsSection({
         const nickname = (card.nickname || "").trim();
         if (nickname) return nickname;
 
-        const stripped = (card.name || "")
-            .replace(new RegExp(`^${card.institution}\\s*`, "i"), "")
-            .replace(/ from American Express$/i, "")
-            .replace(/ American Express Card$/i, "")
-            .trim();
-
-        const isGeneric = !stripped || /^(credit card|card)$/i.test(stripped);
+        const productName = getCardProductDisplayName(card.name || "", card.institution);
+        const isGeneric = !productName || /^(credit card|card)$/i.test(productName);
         if (!isGeneric) {
-            return (getShortCardLabel(sortedCards, card) || stripped)
-                .replace(/\s+/g, " ")
-                .replace(/credit card/gi, "Credit Card")
-                .trim();
+            const dupes = sortedCards.filter((candidate) => (
+                candidate.institution === card.institution && candidate.name === card.name
+            ));
+            const index = dupes.findIndex((candidate) => candidate.id === card.id);
+            return dupes.length > 1 ? `${productName} #${index >= 0 ? index + 1 : 1}` : productName;
         }
 
         const last4 = getCardLastFour(card);
         if (last4) return `Card •••${last4}`;
 
-        const dupes = sortedCards.filter((c) => c.institution === card.institution && /^(credit card|card)$/i.test((c.name || "").trim()));
-        const index = dupes.findIndex((c) => c.id === card.id);
+        const dupes = sortedCards.filter((candidate) => (
+            candidate.institution === card.institution && /^(credit card|card)$/i.test((candidate.name || "").trim())
+        ));
+        const index = dupes.findIndex((candidate) => candidate.id === card.id);
         return index >= 0 ? `Card ${index + 1}` : "Card";
     };
 
@@ -899,14 +897,14 @@ export default function CreditCardsSection({
                                                                     activeRotatingCategories: [],
                                                                     activeHighestSpendCategories: [],
                                                                     rewardRateOverrides: {},
-                                                                }))} placeholder="Choose card" displayValue={editForm.name ? editForm.name.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || editForm.name : ""} options={(() => {
+                                                                }))} placeholder="Choose card" displayValue={editForm.name ? getCardProductDisplayName(editForm.name, editForm.institution) : ""} options={(() => {
                                                                     const list = getIssuerCards(editForm.institution, cardCatalog);
                                                                     const pinned = getPinnedForIssuer(editForm.institution, cardCatalog);
                                                                     const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
-                                                                    const stripInst = n => n.replace(new RegExp(`^${editForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || n;
+                                                                    const cardProductLabel = (name: string) => getCardProductDisplayName(name, editForm.institution);
                                                                     const pinnedItems = list.filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued");
                                                                     const restActive = list.filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued").sort((a, b) => a.name.localeCompare(b.name));
-                                                                    return [...pinnedItems.map(c => ({ value: c.name, label: stripInst(c.name), group: "Popular" })), ...restActive.map(c => ({ value: c.name, label: stripInst(c.name), group: "All Cards" }))];
+                                                                    return [...pinnedItems.map(c => ({ value: c.name, label: cardProductLabel(c.name), group: "Popular" })), ...restActive.map(c => ({ value: c.name, label: cardProductLabel(c.name), group: "All Cards" }))];
                                                                 })()} />
                                                             </ManualField>
                                                         </ManualFieldGrid>

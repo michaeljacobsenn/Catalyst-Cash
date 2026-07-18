@@ -13,11 +13,11 @@ const PERIOD_SPECIFIC_TEMPLATE_PATTERN = /\b(?:this year|ytd|year to date|all[- 
 const DEFAULT_FEATURE_LED_SUBHEADLINE = "Keep the features that help you act faster across audits, rewards, and cash flow.";
 
 const COMPONENT_LABELS: Record<ValueProofComponent, string> = {
-  realized_rewards: "Known-card rewards",
-  signup_bonus: "Welcome bonuses",
-  renewal_savings: "Renewal savings",
-  move_savings: "Recorded savings",
-  missed_rewards: "Missed rewards found",
+  realized_rewards: "Estimated card rewards",
+  signup_bonus: "Tracked bonus progress",
+  renewal_savings: "Tracked renewal savings",
+  move_savings: "Recorded move savings",
+  missed_rewards: "Potential rewards missed",
 };
 
 export function formatProofCents(cents: number) {
@@ -66,7 +66,7 @@ export function buildPaybackLabel(totalFoundCents: number, annualPrice: unknown)
   const annualPriceCents = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null;
   if (!annualPriceCents) return null;
   const ratio = Math.floor(Math.max(0, Number(totalFoundCents) || 0) / annualPriceCents);
-  return ratio >= 1 ? `Tracked value is ${ratio}× the annual Pro price` : null;
+  return ratio >= 1 ? `Non-estimated recorded savings are ${ratio}× the annual Pro price` : null;
 }
 
 export function getProofComponentCents(display: ValueProofResult, components: ValueProofComponent[]) {
@@ -74,6 +74,14 @@ export function getProofComponentCents(display: ValueProofResult, components: Va
   return (display.components || []).reduce((sum, component) => {
     if (!wanted.has(component.component)) return sum;
     return sum + Math.max(0, Math.round(Number(component.foundCents) || 0));
+  }, 0);
+}
+
+export function getNonEstimatedProofComponentCents(display: ValueProofResult, components: ValueProofComponent[]) {
+  const wanted = new Set(components);
+  return (display.foundLines || []).reduce((sum, line) => {
+    if (!wanted.has(line.component) || line.estimated === true) return sum;
+    return sum + Math.max(0, Math.round(Number(line.cents) || 0));
   }, 0);
 }
 
@@ -85,15 +93,16 @@ export function buildProofSummaryRows(display: ValueProofResult) {
       cents: Math.max(0, Math.round(Number(component.foundCents) || 0)),
     }))
     .filter((row) => row.cents > 0)
-    .sort((left, right) => right.cents - left.cents)
-    .slice(0, 3);
+    .sort((left, right) => right.cents - left.cents);
 }
 
 export default function PaywallProofHeader({ display, headlineTemplates = [], subheadline, annualPrice }: PaywallProofHeaderProps) {
-  const amount = formatProofCents(display.totalFoundCents);
-  const headline = buildPaywallProofHeadline(headlineTemplates, amount, display.period);
-  const paybackLabel = buildPaybackLabel(display.totalFoundCents, annualPrice);
   const rows = buildProofSummaryRows(display);
+  const reconciledFoundCents = rows.reduce((sum, row) => sum + row.cents, 0);
+  const recordedSavingsCents = getNonEstimatedProofComponentCents(display, ["renewal_savings", "move_savings"]);
+  const amount = formatProofCents(reconciledFoundCents);
+  const headline = buildPaywallProofHeadline(headlineTemplates, amount, display.period);
+  const paybackLabel = buildPaybackLabel(recordedSavingsCents, annualPrice);
 
   return (
     <section
@@ -119,12 +128,12 @@ export default function PaywallProofHeader({ display, headlineTemplates = [], su
         </div>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "6px 10px", borderRadius: 999, border: `1px solid ${T.accent.emerald}30`, background: `${T.accent.emerald}12`, color: T.accent.emerald, fontSize: 11, fontWeight: 850 }}>
           <BadgeDollarSign size={13} strokeWidth={2.4} />
-          {paybackLabel || "Built from activity recorded in Catalyst"}
+          {paybackLabel || "Estimated and recorded value shown separately"}
         </div>
       </div>
 
       {rows.length > 0 ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}` }}>
           {rows.map((row, index) => (
             <div key={row.component} style={{ minWidth: 0, padding: "11px 7px", borderLeft: index > 0 ? `1px solid ${T.border.subtle}` : "none", textAlign: "center" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, color: T.text.primary, fontSize: 12, fontWeight: 850, fontVariantNumeric: "tabular-nums" }}>
@@ -140,7 +149,7 @@ export default function PaywallProofHeader({ display, headlineTemplates = [], su
       ) : null}
 
       <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.45, textAlign: "center", maxWidth: 390, margin: "0 auto" }}>
-        Based on tracked rewards, completed bonuses, and recorded savings outcomes in this app.
+        Headline equals the visible rows. Payback comparisons use non-estimated recorded savings only; estimates and potential missed value never count.
       </div>
     </section>
   );

@@ -283,7 +283,7 @@ vi.mock("../settings/TrustCenterSection.js", async () => {
             type="button"
             role="switch"
             aria-checked={enabled}
-            aria-label="Share anonymous usage analytics"
+            aria-label="Share pseudonymous usage analytics"
             onClick={() => {
               const next = !enabled;
               setEnabled(next);
@@ -395,7 +395,7 @@ describe("SettingsTab component routing", () => {
     await click("trust");
     await flush();
 
-    const toggle = container?.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Share anonymous usage analytics"]');
+    const toggle = container?.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Share pseudonymous usage analytics"]');
     expect(toggle?.getAttribute("aria-checked")).toBe("true");
 
     await act(async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { enterFullSetup, seedStorage } from "./helpers/appHarness";
+import { openImportFromWelcome, seedStorage } from "./helpers/appHarness";
 
 // Regression guard for setup-wizard import-tile alignment (fixed in 898c2fb2).
 // Measures the rendered geometry of the two Import Data tiles and captures
@@ -8,7 +8,7 @@ import { enterFullSetup, seedStorage } from "./helpers/appHarness";
 test("import tiles render aligned with matched icon geometry", async ({ page }) => {
   await seedStorage(page, {});
   await page.goto("/");
-  await enterFullSetup(page);
+  await openImportFromWelcome(page);
 
   const restore = page.getByText("Restore from Backup", { exact: true }).locator("xpath=ancestor::button[1]");
   const spreadsheet = page.getByText("Import Spreadsheet", { exact: true }).locator("xpath=ancestor::button[1]");

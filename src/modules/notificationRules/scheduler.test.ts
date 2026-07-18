@@ -261,7 +261,7 @@ describe("notification rule scheduler", () => {
 
     expect(scheduleNotification).toHaveBeenCalledWith(expect.objectContaining({
       id: 6109,
-      body: "Catalyst tracked a positive result during your trial. Open your 7-day summary to see what contributed.",
+      body: "Tracked value changed during your trial. Open the summary to separate confirmed savings, estimates, and potential opportunities.",
       ruleId: "trialValueSummary",
     }));
     expect(markTrialValueNotification).toHaveBeenCalledTimes(1);

@@ -33,6 +33,30 @@ afterEach(() => {
 });
 
 describe("FinanceProfileSection plan card setting", () => {
+  it("defines the checking floor without folding savings, spending, or bills into the input", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <FinanceProfileSection
+          activeMenu="finance"
+          financialConfig={{ emergencyFloor: 900 } as CatalystCashConfig}
+          financeSummaryItems={[]}
+          proEnabled={false}
+          setFinancialConfig={vi.fn()}
+          setShowPaywall={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain("Checking Guardrails");
+    expect(container.textContent).toContain("Checking Floor");
+    expect(container.textContent).toContain("Weekly spending and upcoming checking-funded bills are accounted for separately.");
+    expect(container.textContent).not.toContain("Liquid Cash Floor");
+    expect(container.querySelector('input[aria-label="Checking Floor"]')).toBeTruthy();
+  });
+
   it("loads the persisted value and saves toggle changes", async () => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -77,7 +101,7 @@ describe("FinanceProfileSection plan card setting", () => {
     });
 
     expect(analytics.trackGoalsUpdated).not.toHaveBeenCalled();
-    const debtGoal = container.querySelector('[role="checkbox"][aria-label="Get out of debt"]') as HTMLDivElement;
+    const debtGoal = container.querySelector('[role="checkbox"][aria-label="Get Out of Debt"]') as HTMLDivElement;
     await act(async () => debtGoal.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 
     expect(analytics.trackGoalsUpdated).toHaveBeenCalledWith({

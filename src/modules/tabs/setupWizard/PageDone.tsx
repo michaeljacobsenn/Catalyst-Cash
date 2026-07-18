@@ -1,111 +1,177 @@
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import type { OnboardingProfile, UserIntentId } from "../../../types/index.js";
 import { T } from "../../constants.js";
-import type { OnboardingProfile } from "../../../types/index.js";
-import { getPrimaryIntent, INTENTS } from "../../onboarding/intents.js";
-import UiGlyph from "../../UiGlyph.js";
-import { WizBtn, WizardActionRow, WizardCallout, WizardPageLead, WizardSection } from "./primitives.js";
+import { WizBtn } from "./primitives.js";
 
-export function PageDone({
-  onFinish,
-  profile,
-  preferredName,
-  trialDeferred = false,
-}: {
-  onFinish: () => void;
+interface PageDoneProps {
+  onFinish: () => void | Promise<void>;
+  onDashboard?: () => void | Promise<void>;
   profile?: OnboardingProfile | null;
   preferredName?: string;
+  selectedStepComplete?: boolean;
+  selectedActionId?: UserIntentId | null;
+  saving?: boolean;
   trialDeferred?: boolean;
-}) {
-  const primaryIntent = getPrimaryIntent(profile);
-  const primaryDefinition = primaryIntent ? INTENTS[primaryIntent] : null;
-  const name = String(preferredName || "").trim();
+}
+
+export function PageDone({ onFinish, onDashboard, saving = false }: PageDoneProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion =
-    typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const nextSteps = primaryDefinition?.checklistSteps.length
-    ? primaryDefinition.checklistSteps.map((step) => [primaryDefinition.glyph, step.title, step.desc])
-    : [
-        ["⚡", "Run your first audit", "Turn your setup into a prioritized next move."],
-        ["🏦", "Link banks later if you want", "Manual entry works fine. Live sync is just a convenience layer."],
-        ["⚙️", "Refine anything in Settings", "Targets, security, retirement tracking, and themes stay editable."],
-      ];
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  return (
-    <div>
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusDialog = window.requestAnimationFrame(() => {
+      const firstAction = dialogRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])");
+      (firstAction || dialogRef.current)?.focus({ preventScroll: true });
+    });
+
+    const trapFocus = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const actions = Array.from(dialog.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
+      if (actions.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = actions[0];
+      const last = actions[actions.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", trapFocus);
+    return () => {
+      window.cancelAnimationFrame(focusDialog);
+      document.removeEventListener("keydown", trapFocus);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const overlay = (
+    <div
+      data-setup-complete-overlay="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 100200,
+        display: "grid",
+        placeItems: "center",
+        padding: "max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px))",
+        background: "rgba(2, 6, 14, 0.82)",
+        backdropFilter: "blur(12px)",
+        WebkitBackdropFilter: "blur(12px)",
+        boxSizing: "border-box",
+      }}
+    >
       <style>{`
-        @keyframes doneRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-        @media (prefers-reduced-motion: reduce) { .done-row-enter { animation: none !important; opacity: 1 !important; } }
+        @keyframes setupCompleteDialogIn {
+          0% { opacity: 0; transform: translateY(12px) scale(0.94); }
+          70% { opacity: 1; transform: translateY(0) scale(1.018); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes setupCompleteCheckDraw {
+          from { stroke-dashoffset: 1; }
+          to { stroke-dashoffset: 0; }
+        }
       `}</style>
-      <WizardPageLead title={name ? `${name}, your first money audit is ready.` : "Your first money audit is ready."}>
-        Start with the audit, then use the result to decide which recurring cost, reward opportunity, or cash move deserves attention first.
-      </WizardPageLead>
-
-      {trialDeferred ? (
-        <p style={{ margin: "-6px 0 18px", color: T.text.secondary, fontSize: 12, lineHeight: 1.5 }}>
-          Your free Pro week is still waiting. Claim it anytime from the Pro screen.
-        </p>
-      ) : null}
-
-      <WizardSection
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="setup-complete-title"
+        aria-describedby="setup-complete-description"
+        data-setup-complete-dialog="true"
+        tabIndex={-1}
         style={{
-          marginBottom: 22,
+          width: "min(100%, 360px)",
+          padding: "30px 24px 24px",
+          border: `1px solid ${T.border.default}`,
+          borderRadius: 22,
+          background: T.bg.card,
+          boxShadow: "0 28px 80px rgba(0,0,0,0.52)",
+          color: T.text.primary,
+          textAlign: "center",
+          boxSizing: "border-box",
+          outline: "none",
+          animation: prefersReducedMotion ? "none" : "setupCompleteDialogIn 460ms cubic-bezier(0.16, 1.1, 0.3, 1) both",
         }}
       >
-        <div style={{ display: "grid" }}>
-          {nextSteps.map(([icon, title, sub], index) => (
-            <div
-              key={title}
-              className="done-row-enter"
+        <div
+          aria-hidden="true"
+          style={{
+            width: 88,
+            height: 88,
+            display: "grid",
+            placeItems: "center",
+            margin: "0 auto",
+            border: `1px solid ${T.status.green}66`,
+            borderRadius: "50%",
+            background: `${T.status.green}0f`,
+            boxShadow: `0 0 40px ${T.status.green}1f`,
+          }}
+        >
+          <svg width="54" height="54" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="27" stroke={T.status.green} strokeOpacity="0.22" strokeWidth="2" />
+            <path
+              data-setup-complete-checkmark="true"
+              d="M18 33.5 28.5 44 47 20"
+              pathLength="1"
+              stroke={T.status.green}
+              strokeWidth="5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
               style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: index > 0 ? "12px 0" : "2px 0 12px",
-                borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
-                opacity: prefersReducedMotion ? 1 : 0,
+                strokeDasharray: 1,
+                strokeDashoffset: prefersReducedMotion ? 0 : 1,
                 animation: prefersReducedMotion
                   ? "none"
-                  : `doneRowIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) ${0.12 + index * 0.12}s forwards`,
+                  : "setupCompleteCheckDraw 520ms cubic-bezier(0.2, 0.9, 0.25, 1.22) 120ms forwards",
               }}
+            />
+          </svg>
+        </div>
+
+        <h1 id="setup-complete-title" style={{ margin: "22px 0 0", fontSize: 25, fontWeight: 900, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
+          Setup Complete
+        </h1>
+        <p id="setup-complete-description" style={{ margin: "10px auto 0", maxWidth: 285, color: T.text.secondary, fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>
+          Your starting point is saved and editable. Nothing has been audited yet.
+        </p>
+
+        <div style={{ display: "grid", gap: 10, width: "100%", marginTop: 26 }}>
+          <WizBtn
+            onClick={() => void onFinish()}
+            disabled={saving}
+            style={{ width: "100%", minHeight: 50 }}
+          >
+            {saving ? "Saving Setup…" : "Run First Audit"}
+          </WizBtn>
+          {onDashboard ? (
+            <WizBtn
+              variant="secondary"
+              onClick={() => void onDashboard()}
+              disabled={saving}
+              style={{ width: "100%", minHeight: 50 }}
             >
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 12,
-                  flexShrink: 0,
-                  background: T.accent.primaryDim,
-                  border: `1px solid ${T.accent.primary}20`,
-                  display: "grid",
-                  placeItems: "center",
-                }}
-              >
-                <UiGlyph glyph={icon} size={17} color={T.accent.primary} />
-              </div>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary, lineHeight: 1.25 }}>{title}</div>
-                <div style={{ fontSize: 11.5, color: T.text.dim, marginTop: 3, lineHeight: 1.45 }}>{sub}</div>
-              </div>
-            </div>
-          ))}
+              Dashboard
+            </WizBtn>
+          ) : null}
         </div>
-      </WizardSection>
-
-      <WizardCallout>
-        <div style={{ fontSize: 12, fontWeight: 850, color: T.text.primary, marginBottom: 4 }}>
-          A note from the founder
-        </div>
-        <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
-          For years my money was scattered across half a dozen apps, and none of them could see the whole picture or tell me the smartest next move. So I built Catalyst Cash for myself, and it helped enough that I knew it could do the same for you. You've already done the hardest part by setting up. Run your first audit, keep the tools that fit your life, and come back often: the more Catalyst Cash learns, the harder it works for you. Glad you're here.
-        </div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: T.text.dim, marginTop: 8 }}>
-          Michael, Founder of Catalyst Cash
-        </div>
-      </WizardCallout>
-
-      <WizardActionRow style={{ display: "grid" }}>
-        <WizBtn onClick={onFinish} style={{ width: "100%", fontSize: 15, minHeight: 52 }}>
-          Go to Dashboard
-        </WizBtn>
-      </WizardActionRow>
+      </div>
     </div>
   );
+
+  return typeof document === "undefined" ? overlay : createPortal(overlay, document.body);
 }

@@ -26,6 +26,6 @@ export async function resetAppState({
   refresh,
 }) {
   await clearDb();
-  await Promise.all((deleteSecrets || []).map((deleteSecret) => Promise.resolve(deleteSecret()).catch(() => {})));
+  await Promise.all((deleteSecrets || []).map((deleteSecret) => Promise.resolve().then(deleteSecret)));
   await refresh();
 }

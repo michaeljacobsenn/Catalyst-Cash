@@ -12,14 +12,17 @@ const budgets = {
   cardPortfolio: 94100, // +card art thumbnails + Wave 2 override affordance, confirmed at 93777 B merged (2026-07-10)
   cardWizard: 100800, // +issuer-boost attribution atop redesigned result, confirmed at 100404 B merged (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
-  settingsTab: 67600, // +onboarding v3 goals editing in Finance Profile section, confirmed by perf check (2026-07-07)
+  settingsTab: 68000, // +card-art gallery on setup Cards page shifted shared chunks, confirmed at 67628 B (2026-07-17)
   setupWizard: 45000,
+  welcomePrimitives: 5200, // eager welcome controls, confirmed at 4646 B (2026-07-17)
+  wizardPrimitives: 23500, // form-heavy controls deferred past Welcome, confirmed at 22856 B (2026-07-17)
+  onboardingFirstRender: 46500, // SetupWizard + welcome controls, confirmed at 45499 B (2026-07-17)
   marketData: 45000,
   spreadsheet: 7000,
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 519900, // +400 B for Wave 4 post-boot loaders and focus-safe clear controls (2026-07-09)
+  shellBootJs: 520300, // +card-art gallery on setup Cards page shifted shared chunks, confirmed at 519936 B (2026-07-17)
   negotiation: 45000,
   decisionRules: 30000,
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
@@ -80,6 +83,8 @@ function main() {
     inputForm: findByPrefix(assets, "InputForm-"),
     settingsTab: findByPrefix(assets, "SettingsTab-"),
     setupWizard: findByPrefix(assets, "SetupWizard-"),
+    welcomePrimitives: findByPrefix(assets, "welcome-primitives-"),
+    wizardPrimitives: findByPrefix(assets, "wizard-primitives-"),
     marketData: findByPrefix(assets, "market-data-"),
     spreadsheet: findByPrefix(assets, "spreadsheet-"),
     workbookWorker: findByPrefix(assets, "excelWorkbook.worker-"),
@@ -100,6 +105,7 @@ function main() {
   };
 
   const shellBootJs = selected.mainEntry.bytes + selected.appChunk.bytes + selected.vendorReact.bytes + selected.vendorCapacitor.bytes;
+  const onboardingFirstRender = selected.setupWizard.bytes + selected.welcomePrimitives.bytes;
 
   const rows = [
     { metric: "mainEntry", file: selected.mainEntry.name, size: formatKb(selected.mainEntry.bytes), budget: formatKb(budgets.mainEntry) },
@@ -110,6 +116,9 @@ function main() {
     { metric: "inputForm", file: selected.inputForm.name, size: formatKb(selected.inputForm.bytes), budget: formatKb(budgets.inputForm) },
     { metric: "settingsTab", file: selected.settingsTab.name, size: formatKb(selected.settingsTab.bytes), budget: formatKb(budgets.settingsTab) },
     { metric: "setupWizard", file: selected.setupWizard.name, size: formatKb(selected.setupWizard.bytes), budget: formatKb(budgets.setupWizard) },
+    { metric: "welcomePrimitives", file: selected.welcomePrimitives.name, size: formatKb(selected.welcomePrimitives.bytes), budget: formatKb(budgets.welcomePrimitives) },
+    { metric: "wizardPrimitives", file: selected.wizardPrimitives.name, size: formatKb(selected.wizardPrimitives.bytes), budget: formatKb(budgets.wizardPrimitives) },
+    { metric: "onboardingFirstRender", file: "SetupWizard + welcomePrimitives", size: formatKb(onboardingFirstRender), budget: formatKb(budgets.onboardingFirstRender) },
     { metric: "marketData", file: selected.marketData.name, size: formatKb(selected.marketData.bytes), budget: formatKb(budgets.marketData) },
     { metric: "spreadsheet", file: selected.spreadsheet.name, size: formatKb(selected.spreadsheet.bytes), budget: formatKb(budgets.spreadsheet) },
     { metric: "workbookWorker", file: selected.workbookWorker.name, size: formatKb(selected.workbookWorker.bytes), budget: formatKb(budgets.workbookWorker) },
@@ -144,6 +153,9 @@ function main() {
     inputForm: selected.inputForm.bytes,
     settingsTab: selected.settingsTab.bytes,
     setupWizard: selected.setupWizard.bytes,
+    welcomePrimitives: selected.welcomePrimitives.bytes,
+    wizardPrimitives: selected.wizardPrimitives.bytes,
+    onboardingFirstRender,
     marketData: selected.marketData.bytes,
     spreadsheet: selected.spreadsheet.bytes,
     workbookWorker: selected.workbookWorker.bytes,

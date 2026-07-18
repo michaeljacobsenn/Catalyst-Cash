@@ -9,6 +9,8 @@ import {
   rolloverRenewalForToday,
 } from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
+import { getVisibleCardBalance } from "../../portfolio/cardBalances.js";
+import { computeCreditUtilizationSummary } from "../../portfolio/creditUtilization.js";
 import { detectRecurringCharges, toRecurringTransportCandidate } from "../../../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 import { getPrimaryIntent } from "../../onboarding/intents.js";
@@ -69,14 +71,13 @@ export interface CompactFinancialBrief {
     pending: number | null;
     available: number | null;
     emergencyFloor: number | null;
-    checkingBuffer: number | null;
     weeklySpendAllowance: number | null;
   };
   credit: {
     creditScore: number | null;
     creditUtilization: number | null;
     totalCardDebt: number;
-    totalCardLimit: number;
+    totalCardLimit: number | null;
     overallUtilization: number | null;
     linkedCardCount: number;
     largestCardLimit: number | null;
@@ -242,6 +243,7 @@ export interface CompactFinancialBrief {
 }
 
 function toNumber(value: unknown): number | null {
+  if (value == null || (typeof value === "string" && value.trim() === "")) return null;
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : null;
 }
@@ -253,11 +255,15 @@ function roundMoney(value: unknown): number {
 }
 
 function cardBalanceValue(card: Card | null | undefined): number {
-  return roundMoney(card?._plaidBalance ?? card?.balance);
+  return card ? roundMoney(getVisibleCardBalance(card)) : 0;
 }
 
 function cardLimitValue(card: Card | null | undefined): number {
-  return roundMoney(card?._plaidLimit ?? card?.limit ?? card?.creditLimit);
+  for (const candidate of [card?._plaidLimit, card?.limit, card?.creditLimit]) {
+    const numeric = Number(candidate);
+    if (Number.isFinite(numeric) && numeric > 0) return roundMoney(numeric);
+  }
+  return 0;
 }
 
 function safeContextLabel(value: unknown, fallback = ""): string {
@@ -803,13 +809,28 @@ export function buildCompactFinancialBrief({
   const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
   const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
+  const utilizationSummary = computeCreditUtilizationSummary(cardList);
   const totalCardDebt = roundMoney(cardList.reduce((sum, card) => sum + cardBalanceValue(card), 0));
-  const totalCardLimit = roundMoney(cardList.reduce((sum, card) => sum + cardLimitValue(card), 0));
+  const totalCardLimit = utilizationSummary.hasKnownLimit
+    ? roundMoney(utilizationSummary.totalCreditLimit)
+    : null;
+  const overallUtilization = utilizationSummary.creditUtilization == null
+    ? null
+    : Math.round(utilizationSummary.creditUtilization * 10) / 10;
+  const legacyUtilizationFallback = overallUtilization == null
+    ? toNumber(financialConfig?.creditUtilization)
+    : null;
   const linkedCardCount = cardList.filter((card) => Boolean(card?._plaidAccountId || card?._plaidConnectionId)).length;
-  const largestCardLimit = cardList.reduce((max, card) => Math.max(max, cardLimitValue(card)), 0);
   const totalNonCardDebt = roundMoney(
     summarizedNonCardDebts.reduce((sum, debt) => sum + (Number(debt?.balance) || 0), 0)
   );
+  const configuredCheckingFloor = toNumber(financialConfig?.emergencyFloor);
+  const legacyCheckingBuffer = toNumber(financialConfig?.checkingBuffer);
+  const effectiveCheckingFloor = configuredCheckingFloor != null && configuredCheckingFloor > 0
+    ? configuredCheckingFloor
+    : legacyCheckingBuffer != null && legacyCheckingBuffer > 0
+      ? legacyCheckingBuffer
+      : null;
   const birthYear = toNumber(financialConfig?.birthYear);
   const currentYear = new Date().getFullYear();
   const onboardingProfile = financialConfig?.onboardingProfile ?? null;
@@ -857,19 +878,18 @@ export function buildCompactFinancialBrief({
       vault: toNumber(metrics?.vault),
       pending: toNumber(metrics?.pending),
       available: toNumber(metrics?.available),
-      emergencyFloor: toNumber(financialConfig?.emergencyFloor),
-      checkingBuffer: toNumber(financialConfig?.checkingBuffer),
+      emergencyFloor: effectiveCheckingFloor,
       weeklySpendAllowance: toNumber(financialConfig?.weeklySpendAllowance),
     },
     credit: {
       creditScore: toNumber(financialConfig?.creditScore),
-      creditUtilization: toNumber(financialConfig?.creditUtilization),
+      creditUtilization: legacyUtilizationFallback,
       totalCardDebt,
       totalCardLimit,
-      overallUtilization: totalCardLimit > 0 ? Math.round((totalCardDebt / totalCardLimit) * 1000) / 10 : null,
+      overallUtilization,
       linkedCardCount,
-      largestCardLimit: largestCardLimit > 0 ? largestCardLimit : null,
-      hasEstablishedRevolvingCredit: totalCardLimit > 0 || linkedCardCount > 0,
+      largestCardLimit: utilizationSummary.largestCreditLimit,
+      hasEstablishedRevolvingCredit: utilizationSummary.hasKnownLimit || linkedCardCount > 0,
     },
     debt: {
       totalNonCardDebt,

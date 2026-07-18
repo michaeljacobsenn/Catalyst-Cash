@@ -570,6 +570,20 @@ HARD RULES:
 ========================`
     : "";
 
+  const derivedUtilization = computedStrategy?.auditSignals?.utilization?.pct;
+  const storedUtilization = Number(config?.creditUtilization);
+  const creditProfileLines = [
+    config?.creditScore
+      ? `  - Score: ${config.creditScore}${config.creditScoreDate ? ` (as of ${config.creditScoreDate})` : ""}`
+      : null,
+    derivedUtilization == null && config?.creditUtilization != null && Number.isFinite(storedUtilization)
+      ? `  - Stored Utilization Fallback: ${storedUtilization}%`
+      : null,
+  ].filter(Boolean);
+  const creditProfileData = creditProfileLines.length > 0
+    ? `CREDIT PROFILE:\n${creditProfileLines.join("\n")}`
+    : "";
+
   const liveDataSections = [
     `CARD PORTFOLIO:\n${cardData}`,
     bankAccountData ? `BANK ACCOUNTS:\n${bankAccountData}` : "",
@@ -586,9 +600,7 @@ HARD RULES:
     goalsData ? `SAVINGS GOALS:\n${goalsData}` : "",
     housingData ? `HOUSING: ${housingData}` : "",
     `INCOME CONFIGURATION & SOURCES:\n${incomeDetails.join("\n")}${incomeData ? `\n${incomeData}` : ""}`,
-    config?.creditScore
-      ? `CREDIT PROFILE:\n  - Score: ${config.creditScore}${config.creditScoreDate ? ` (as of ${config.creditScoreDate})` : ""}\n  - Utilization: ${config.creditUtilization || "N/A"}%`
-      : "",
+    creditProfileData,
     taxRegionData,
     config?.birthYear
       ? `USER AGE CONTEXT:\n  - Birth Year: ${config.birthYear}\n  - Current Age: ${new Date().getFullYear() - config.birthYear}\n  - Years to Retirement Account Access (59½): ${Math.max(0, Math.round(config.birthYear + 59.5 - new Date().getFullYear()))}`

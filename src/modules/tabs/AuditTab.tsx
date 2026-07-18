@@ -81,9 +81,10 @@ export default memo(function AuditTab({
 
         <div style={{ display: "flex", flexDirection: "column", gap: 0, flex: 1, minHeight: 0 }}>
           {showProUpsell && (
-            <EmptyStateProBannerFrame>
+            <EmptyStateProBannerFrame data-audit-empty-pro-banner="compact">
               <ProBanner
                 compact
+                paywallSource="audit"
                 onUpgrade={() => setShowPaywall(true)}
                 label="Weekly Briefing Pro"
                 sublabel="30 audits/month, broader coverage, and a deeper retained archive"

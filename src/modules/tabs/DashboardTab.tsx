@@ -685,8 +685,7 @@ export default memo(function DashboardTab({
     hasEmergencyFloor,
     hasTrackedCards,
     hasRenewals,
-    completedSteps,
-    progressPct,
+    accuracyComplete,
     intentChecklistSteps,
   } = deriveEmptyDashboardSetupState({
     cards,
@@ -695,6 +694,7 @@ export default memo(function DashboardTab({
     plaidInvestments: typedFinancialConfig?.plaidInvestments,
     financialConfig: typedFinancialConfig,
   });
+  const [accuracySuggestionsVisible, setAccuracySuggestionsVisible] = useState(true);
   const onIntentChecklistAction = (step: EmptyDashboardIntentStep) => {
     if (step.settingsHighlight) {
       onGoSettings(step.settingsHighlight);
@@ -703,6 +703,7 @@ export default memo(function DashboardTab({
     switch (step.doneWhen) {
       case "cards":
       case "debts":
+      case "wealth":
         setSetupReturnTab("dashboard");
         navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
         return;
@@ -716,9 +717,6 @@ export default memo(function DashboardTab({
       case "safety":
       case "savingsGoal":
         onGoSettings("finance-liquid-cash-floor");
-        return;
-      case "wealth":
-        onGoSettings("finance-goals");
         return;
       default:
         onGoSettings("finance-goals");
@@ -743,8 +741,8 @@ export default memo(function DashboardTab({
     },
     {
       id: "floor",
-      title: "Set Liquid Cash Floor",
-      desc: "Protect accessible checking and savings cash before investments count.",
+      title: "Set Checking Floor",
+      desc: "Protect a minimum checking balance before extra debt payments or investing.",
       done: hasEmergencyFloor,
       action: () => onGoSettings("finance-liquid-cash-floor"),
       Icon: Shield,
@@ -773,6 +771,7 @@ export default memo(function DashboardTab({
       done: step.done,
       action: () => onIntentChecklistAction(step),
       Icon: getDashboardIntentStepIcon(step),
+      goalSpecific: true,
     }))
   );
 
@@ -793,7 +792,8 @@ export default memo(function DashboardTab({
     !current?.isTest &&
     !(current as typeof current & { demoScenarioId?: string })?.demoScenarioId &&
     !(typedFinancialConfig as CatalystCashConfig & { isDemoConfig?: boolean })?.isDemoConfig &&
-    completedSteps < steps.length;
+    !accuracyComplete &&
+    accuracySuggestionsVisible;
   const scoreColor = getFreedomScorePresentation(score).color;
   const safetyColor =
     safetySnapshot.level === "urgent"
@@ -1041,9 +1041,8 @@ export default memo(function DashboardTab({
           <DashboardSection marginTop={4}>
             <SetupChecklistCard
               steps={steps}
-              completedSteps={completedSteps}
-              progressPct={progressPct}
               isSmallPhone={isSmallPhone}
+              onVisibilityChange={setAccuracySuggestionsVisible}
             />
           </DashboardSection>
         ) : null,
@@ -1166,13 +1165,14 @@ export default memo(function DashboardTab({
     return (
       <div className="page-body" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
         <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
+          <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
           <DashboardTopChrome
             greeting={greeting}
             streak={streak}
             runConfetti={runConfetti}
             windowSize={windowSize}
             LazyConfetti={LazyConfetti}
-            showBackupNudge={showBackupNudge}
+            showBackupNudge={false}
             backingUp={backingUp}
             onBackupNow={() => {
               void handleBackupNow();
@@ -1195,10 +1195,26 @@ export default memo(function DashboardTab({
             proEnabled={proEnabled}
             hasRealizedProof={showQualifiedValueProof}
             onPotentialOpportunityAction={handlePotentialOpportunityAction}
+            backupReminder={showBackupNudge ? (
+              <DashboardSection marginTop={4}>
+                <BackupNudgeCard
+                  backingUp={backingUp}
+                  onBackupNow={() => {
+                    void handleBackupNow();
+                  }}
+                  onDismissBackupNudge={() => {
+                    void dismissBackupNudge();
+                  }}
+                  onEnableAutoBackup={() => {
+                    void dismissBackupNudge();
+                    navTo("settings");
+                  }}
+                />
+              </DashboardSection>
+            ) : null}
           />
 
           <TrialClaimedPopup />
-          <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
           {showPaywall ? <DashboardProPaywall onClose={() => setShowPaywall(false)} /> : null}
         </div>
       </div>
@@ -1209,6 +1225,7 @@ export default memo(function DashboardTab({
   return (
     <div className="page-body" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
       <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
+      <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
       <DashboardTopChrome
         greeting={greeting}
         streak={streak}
@@ -1230,11 +1247,10 @@ export default memo(function DashboardTab({
       />
 
       <TrialClaimedPopup />
-      <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
 
       {/* ═══ COMMAND CENTER ═══ */}
       <>
-           {/* Pro Upgrade Banner — slim strip, placed after hero so data leads */}
+           {/* Pro Upgrade Banner, placed after the hero so data leads */}
            {showPaywall && (
              <DashboardProPaywall onClose={() => setShowPaywall(false)} />
            )}

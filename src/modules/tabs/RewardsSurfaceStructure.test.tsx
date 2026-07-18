@@ -121,6 +121,18 @@ const sampleOffer = {
 };
 
 describe("Rewards surface structure", () => {
+  it("places the populated Free Pro banner after rewards context and before tracker sections", async () => {
+    const source = await readText("src/modules/tabs/CardWizardTab.tsx");
+    const headerIndex = source.indexOf("<RewardsTrackerHeader");
+    const bannerIndex = source.indexOf('data-rewards-populated-pro-banner="compact"');
+    const loyaltyIndex = source.indexOf("<LazyLoyaltyProgramsPanel");
+
+    expect(headerIndex).toBeGreaterThanOrEqual(0);
+    expect(bannerIndex).toBeGreaterThan(headerIndex);
+    expect(loyaltyIndex).toBeGreaterThan(bannerIndex);
+    expect(source.slice(bannerIndex, loyaltyIndex)).toContain("Rewards Wallet Pro");
+  });
+
   it("renders the tracker-only Rewards header with an operational summary", async () => {
     const summary = buildRewardsOperationalSummary({
       signupBonuses: [sampleBonus],

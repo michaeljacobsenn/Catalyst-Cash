@@ -1,9 +1,10 @@
-  import type { Dispatch,ReactNode,SetStateAction } from "react";
-  import React,{ createContext,useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
-  import type { AuditRecord } from "../../types/index.js";
-  import { log } from "../logger.js";
-  import { db } from "../utils.js";
-  import { hydrateStorageWithRetry } from "./storageHydration.js";
+import type { Dispatch,ReactNode,SetStateAction } from "react";
+import React,{ createContext,useCallback,useContext,useEffect,useMemo,useRef,useState } from "react";
+import type { AuditRecord } from "../../types/index.js";
+import { log } from "../logger.js";
+import { SETUP_SAMPLE_PREVIEW_KEY } from "../onboarding/samplePreview.js";
+import { db } from "../utils.js";
+import { hydrateStorageWithRetry } from "./storageHydration.js";
 
 export type AppTab =
   | "dashboard"
@@ -89,8 +90,17 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
   const tabRef = useRef<AppTab>("dashboard");
 
   const rehydrateNavigation = useCallback(async () => {
-    const obComplete = await db.get("onboarding-complete");
-    const history = await db.get("audit-history");
+    const [samplePreviewActive, obComplete, history] = await Promise.all([
+      db.get(SETUP_SAMPLE_PREVIEW_KEY),
+      db.get("onboarding-complete"),
+      db.get("audit-history"),
+    ]);
+
+    if (samplePreviewActive) {
+      await Promise.all([db.del(SETUP_SAMPLE_PREVIEW_KEY), db.del("onboarding-complete")]);
+      setOnboardingComplete(false);
+      return;
+    }
 
     const hasHistory = Array.isArray(history) && history.length > 0 && !history[0]?.isDemoHistory;
 

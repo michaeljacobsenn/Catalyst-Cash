@@ -134,6 +134,29 @@ describe("add account bank helpers", () => {
   });
 });
 
+describe("AddAccountSheet manual card names", () => {
+  it("shows a product-only label while submitting the canonical catalog name", () => {
+    const props = renderSheet({ step: "card" });
+
+    selectByLabel("Select Issuer…", "American Express");
+    const cardSelect = document.body.querySelector('select[aria-label="Select Card…"]') as HTMLSelectElement | null;
+    const goldOption = Array.from(cardSelect?.options || [])
+      .find((option) => option.value === "American Express Gold Credit Card");
+    expect(goldOption?.textContent).toBe("Gold");
+    expect(Array.from(cardSelect?.options || []).some((option) => option.textContent === "American Express Gold Credit Card")).toBe(false);
+
+    selectByLabel("Select Card…", "American Express Gold Credit Card");
+    clickButton("Next");
+    clickButton("Next");
+    clickButton("Add Card");
+
+    expect(props.onAddCard).toHaveBeenCalledWith(expect.objectContaining({
+      institution: "American Express",
+      name: "American Express Gold Credit Card",
+    }));
+  });
+});
+
 describe("AddAccountSheet manual bank accounts", () => {
   it("does not submit while the manual bank product is incomplete", () => {
     const props = renderSheet();

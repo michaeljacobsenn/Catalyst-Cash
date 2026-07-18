@@ -1,25 +1,17 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  BankAccount,
-  BigTicketItem,
-  Card,
-  CatalystCashConfig,
-  IncomeSource,
-  NonCardDebt,
-  OnboardingProfile,
-  Renewal,
-  SavingsGoal,
-} from "../../types/index.js";
+import type { BankAccount, BigTicketItem, Card, CatalystCashConfig, IncomeSource, NonCardDebt, OnboardingProfile, Renewal, SavingsGoal, UserIntentId } from "../../types/index.js";
 import { T } from "../constants.js";
 import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSecurity } from "../contexts/SecurityContext.js";
-import { useSettings, type ThemeMode } from "../contexts/SettingsContext.js";
-import { createPlanBaseline, PLAN_BASELINE_KEY } from "../dashboard/yourPlanModel.js";
+import { DEFAULT_THEME_MODE, useSettings, type ThemeMode } from "../contexts/SettingsContext.js";
+import { deriveEmptyDashboardSetupState } from "../dashboard/emptyDashboardModel.js";
+import { assessPlanPreviewQuality, buildPreviewItems, createPlanBaseline, PLAN_BASELINE_KEY } from "../dashboard/yourPlanModel.js";
 import { setActiveCurrencyCode } from "../currency.js";
-import { trackFunnel, trackInteraction } from "../funnelAnalytics.js";
+import { createTelemetryExposureId, trackFunnel, trackInteraction } from "../funnelAnalytics.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
 import type { WizardModuleId } from "../onboarding/intents.js";
+import { SETUP_SAMPLE_PREVIEW_KEY } from "../onboarding/samplePreview.js";
 import { AI_PROVIDERS } from "../providers.js";
 import { getSecretStorageStatus, setSecureItem } from "../secureStore.js";
 import { getCurrentTier, getPreferredModelForTier, normalizeModelForTier, shouldShowGating } from "../subscription.js";
@@ -30,49 +22,34 @@ import {
   LazyPageCards, LazyPageDebts, LazyPageDone, LazyPageImport, LazyPageIntent, LazyPagePass1, LazyPagePass2,
   LazyPagePass3, LazyPagePlanPreview, LazyPageProfile, LazyPageSafety, LazyPageSubscriptions, LazyPageTrialOffer, LazyPageWealth,
 } from "./setupWizard/lazyPages.js";
+import { buildWizardFlow, clampWizardStep, findWizardPageIndex, getWizardDisplayProgress, getWizardModules, getWizardStagePosition, type WizardPageId } from "./setupWizard/flow.js";
+import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/layout.js";
 import { PageWelcome } from "./setupWizard/PageWelcome.js";
-import { buildWizardFlow, clampWizardStep, findWizardPageIndex, getWizardModules } from "./setupWizard/flow.js";
-import { WizardContent, WizardPageHeader, WizardShell, WizardTopBar } from "./setupWizard/primitives.js";
 import { useOptimisticTrialOfferVisibility } from "./setupWizard/useOptimisticTrialOfferVisibility.js";
 import {
-  buildPersonalRuleSeed,
-  buildPreviewFinancialConfig,
-  buildWizardSavePayload,
-  createInitialAiState,
-  createInitialIncomeState,
-  createInitialSecurityState,
-  createInitialSpendingState,
-  parseSetupWizardDraft,
-  type NavigationContextValue,
-  type SecurityContextValue,
-  type SetupWizardAiState,
-  type SetupWizardCombinedData,
-  type SetupWizardIncomeState,
-  type SetupWizardSecurityState,
-  type SetupWizardSpendingState,
-  type SetupWizardUpdate,
-  type ToastApi,
+  buildPersonalRuleSeed, buildPreviewFinancialConfig, createInitialAiState, createInitialIncomeState, createInitialSecurityState, createInitialSpendingState, parseSetupWizardDraft,
+  type NavigationContextValue, type SecurityContextValue, type SetupWizardAiState, type SetupWizardCombinedData, type SetupWizardIncomeState, type SetupWizardSecurityState, type SetupWizardSpendingState, type SetupWizardUpdate, type ToastApi,
 } from "./setupWizard/state.js";
-
-export type {
-  SetupWizardAiState, SetupWizardCombinedData, SetupWizardIncomeState, SetupWizardSecurityState, SetupWizardSpendingState, SetupWizardUpdate,
-} from "./setupWizard/state.js";
+import type { SetupValueOrigins } from "./setupWizard/setupDefaults.js";
+export type { SetupWizardAiState, SetupWizardCombinedData, SetupWizardIncomeState, SetupWizardSecurityState, SetupWizardSpendingState, SetupWizardUpdate } from "./setupWizard/state.js";
 
 interface ProviderModel {
   id: string;
   defaultModel: string;
   keyStorageKey?: string | null;
 }
-
 const typedProviders = AI_PROVIDERS as ProviderModel[];
 const SETUP_WIZARD_DRAFT_KEY = "setup-wizard-draft";
+const SETUP_VALUE_ORIGINS_KEY = "setup-value-origins";
 
 interface SetupWizardProps {
   onPreviewSample?: () => Promise<void> | void;
 }
 
+type SetupValueOriginTools = typeof import("./setupWizard/setupDefaults.js");
+
 export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
-  const { setRequireAuth, setAppPasscode, setUseFaceId, setIsLocked, setLockTimeout } =
+  const { setAppPasscode, setIsLocked, updateAppLockPolicy } =
     useSecurity() as SecurityContextValue;
   const { setOnboardingComplete, navTo } = useNavigation() as NavigationContextValue;
   const { themeMode, setThemeMode, setFinancialConfig, setPersonalRules } = useSettings();
@@ -94,6 +71,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [step, setStep] = useState<number>(0);
   const [fastTrack, setFastTrack] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
+  const [draftSaveState, setDraftSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const trialEligible = useOptimisticTrialOfferVisibility(shouldShowGating());
   const [trialDeferred, setTrialDeferred] = useState<boolean>(false);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
@@ -104,14 +82,16 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const [incomeSources, setIncomeSources] = useState<IncomeSource[]>([]);
   const [bigTicketItems, setBigTicketItems] = useState<BigTicketItem[]>([]);
   const [creditScore, setCreditScore] = useState<string>("");
-  const [creditUtilization, setCreditUtilization] = useState<string>("");
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
+  const [selectedPlanActionId, setSelectedPlanActionId] = useState<UserIntentId | null>(null);
   const entryMode = fastTrack ? "quick" : "full";
-  const flow = useMemo(() => buildWizardFlow(profile, entryMode, { trialEligible }), [entryMode, profile, trialEligible]);
-  const totalSteps = flow.length;
   const prefersReducedMotion =
     typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const draftSaveWarningShownRef = useRef(false);
+  const draftSaveSequenceRef = useRef(0);
+  const draftWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const onboardingExposureIdRef = useRef(createTelemetryExposureId());
 
   const [income, setIncome] = useState<SetupWizardIncomeState>(createInitialIncomeState);
   const [spending, setSpending] = useState<SetupWizardSpendingState>(createInitialSpendingState);
@@ -119,15 +99,73 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     createInitialAiState(getPreferredModelForTier(shouldShowGating() ? "free" : "pro"))
   );
   const [security, setSecurity] = useState<SetupWizardSecurityState>(createInitialSecurityState);
+  const [valueOrigins, setValueOrigins] = useState<SetupValueOrigins>({});
+  const valueOriginsRef = useRef(valueOrigins);
+  const replaceValueOrigins = useCallback((nextOrigins: SetupValueOrigins): void => {
+    valueOriginsRef.current = nextOrigins;
+    setValueOrigins(nextOrigins);
+  }, []);
   const hasPremiumAiAccess = userHasUnlockedProAccess || !shouldShowGating();
-  const applySetupDraft = useCallback((draft: unknown): boolean => {
-    const parsedDraft = parseSetupWizardDraft(draft);
+  const previewFinancialConfig = useMemo(
+    () => buildPreviewFinancialConfig({
+      income,
+      spending,
+      nonCardDebts,
+      savingsGoal,
+      incomeSources,
+      bigTicketItems,
+      creditScore,
+      profile,
+    }),
+    [bigTicketItems, creditScore, income, incomeSources, nonCardDebts, profile, savingsGoal, spending]
+  );
+  const previewItems = useMemo(
+    () => buildPreviewItems({ profile, financialConfig: previewFinancialConfig, cards, renewals }),
+    [cards, previewFinancialConfig, profile, renewals]
+  );
+  const previewQuality = useMemo(() => assessPlanPreviewQuality(previewItems), [previewItems]);
+  const selectedStepComplete = useMemo(
+    () => deriveEmptyDashboardSetupState({
+      bankAccounts,
+      cards,
+      renewals,
+      financialConfig: previewFinancialConfig,
+      checklistIntentId: selectedPlanActionId,
+    }).intentChecklistSteps[0]?.done ?? false,
+    [bankAccounts, cards, previewFinancialConfig, renewals, selectedPlanActionId]
+  );
+  const trialOfferEligible = trialEligible && previewQuality.personalValueReady;
+  const flow = useMemo(
+    () => buildWizardFlow(profile, entryMode, { trialEligible: trialOfferEligible }),
+    [entryMode, profile, trialOfferEligible]
+  );
+  const applySetupDraft = useCallback((draft: unknown, originTools: SetupValueOriginTools): boolean => {
+    const parsedDraft = parseSetupWizardDraft(draft, { trialEligible: trialOfferEligible });
     if (!parsedDraft) return false;
-    const { candidate, draftProfile, draftFastTrack, draftStep, draftIncome, draftSpending } = parsedDraft;
+    const {
+      candidate,
+      draftProfile,
+      draftFastTrack,
+      draftStep,
+      draftIncome,
+      draftSpending,
+      selectedPlanActionId: draftSelectedPlanActionId,
+    } = parsedDraft;
     setIncome((prev) => ({ ...prev, ...draftIncome }));
     setSpending((prev) => ({ ...prev, ...draftSpending }));
     setFastTrack(draftFastTrack);
     setProfile(draftProfile);
+    setSelectedPlanActionId(draftSelectedPlanActionId);
+    setTrialDeferred(parsedDraft.trialDeferred);
+    // The draft's persisted origins are the truthful provenance source. A
+    // blanket "restored" over every populated draft field would relabel this
+    // session's untouched recommended/device defaults as restored user data.
+    replaceValueOrigins({
+      ...originTools.createInitialValueOrigins(),
+      ...valueOriginsRef.current,
+      ...originTools.sanitizeSetupValueOrigins(candidate.valueOrigins),
+    });
+    if (parsedDraft.exposureId) onboardingExposureIdRef.current = parsedDraft.exposureId;
     if (Array.isArray(candidate.bankAccounts)) setBankAccounts(candidate.bankAccounts as BankAccount[]);
     if (Array.isArray(candidate.cards)) setCards(candidate.cards as Card[]);
     if (Array.isArray(candidate.renewals)) setRenewals(candidate.renewals as Renewal[]);
@@ -136,10 +174,9 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     if (Array.isArray(candidate.incomeSources)) setIncomeSources(candidate.incomeSources as IncomeSource[]);
     if (Array.isArray(candidate.bigTicketItems)) setBigTicketItems(candidate.bigTicketItems as BigTicketItem[]);
     if (typeof candidate.creditScore === "string") setCreditScore(candidate.creditScore);
-    if (typeof candidate.creditUtilization === "string") setCreditUtilization(candidate.creditUtilization);
     setStep(draftStep);
     return true;
-  }, []);
+  }, [replaceValueOrigins, trialOfferEligible]);
   const persistSetupDraft = useCallback(
     (overrides: Partial<{
       step: number;
@@ -155,13 +192,21 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       incomeSources: IncomeSource[];
       bigTicketItems: BigTicketItem[];
       creditScore: string;
-      creditUtilization: string;
+      selectedPlanActionId: UserIntentId | null;
+      pageId: WizardPageId;
+      trialDeferred: boolean;
+      valueOrigins: SetupValueOrigins;
     }> = {}) => {
+      const draftProfile = overrides.profile ?? profile;
+      const draftFastTrack = overrides.fastTrack ?? fastTrack;
+      const draftFlow = buildWizardFlow(draftProfile, draftFastTrack ? "quick" : "full", { trialEligible: trialOfferEligible });
+      const draftStep = clampWizardStep(draftFlow, overrides.step ?? step);
       const draft = {
-        step: overrides.step ?? step,
-        fastTrack: overrides.fastTrack ?? fastTrack,
-        profile: overrides.profile ?? profile,
-        flowModuleIds: getWizardModules(overrides.profile ?? profile),
+        step: draftStep,
+        pageId: overrides.pageId ?? draftFlow[draftStep]?.id,
+        fastTrack: draftFastTrack,
+        profile: draftProfile,
+        flowModuleIds: getWizardModules(draftProfile),
         income: overrides.income ?? income,
         spending: overrides.spending ?? spending,
         bankAccounts: overrides.bankAccounts ?? bankAccounts,
@@ -172,15 +217,42 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         incomeSources: overrides.incomeSources ?? incomeSources,
         bigTicketItems: overrides.bigTicketItems ?? bigTicketItems,
         creditScore: overrides.creditScore ?? creditScore,
-        creditUtilization: overrides.creditUtilization ?? creditUtilization,
+        selectedPlanActionId: overrides.selectedPlanActionId ?? selectedPlanActionId,
+        exposureId: onboardingExposureIdRef.current,
+        trialDeferred: overrides.trialDeferred ?? trialDeferred,
+        valueOrigins: overrides.valueOrigins ?? valueOriginsRef.current,
         updatedAt: new Date().toISOString(),
       };
-      void db.set(SETUP_WIZARD_DRAFT_KEY, draft);
+      const sequence = ++draftSaveSequenceRef.current;
+      setDraftSaveState("saving");
+      const operation = draftWriteQueueRef.current
+        .catch(() => undefined)
+        .then(() => db.set(SETUP_WIZARD_DRAFT_KEY, draft))
+        .then(() => undefined);
+      draftWriteQueueRef.current = operation.catch(() => undefined);
+      void operation
+        .then(() => {
+          if (sequence === draftSaveSequenceRef.current) setDraftSaveState("saved");
+        })
+        .catch(() => {
+          if (sequence !== draftSaveSequenceRef.current) return;
+          setDraftSaveState("error");
+          if (draftSaveWarningShownRef.current) return;
+          draftSaveWarningShownRef.current = true;
+          toast.error?.("Setup changes could not be saved locally. Keep this screen open and try again.");
+        });
     },
-    [bankAccounts, bigTicketItems, cards, creditScore, creditUtilization, fastTrack, income, incomeSources, nonCardDebts, profile, renewals, savingsGoal, spending, step]
+    [bankAccounts, bigTicketItems, cards, creditScore, fastTrack, income, incomeSources, nonCardDebts, profile, renewals, savingsGoal, selectedPlanActionId, spending, step, toast, trialDeferred, trialOfferEligible]
   );
-  const clearSetupDraft = useCallback(() => {
-    void db.del(SETUP_WIZARD_DRAFT_KEY);
+  const clearSetupDraft = useCallback(async (): Promise<void> => {
+    const sequence = ++draftSaveSequenceRef.current;
+    const operation = draftWriteQueueRef.current
+      .catch(() => undefined)
+      .then(() => db.del(SETUP_WIZARD_DRAFT_KEY))
+      .then(() => undefined);
+    draftWriteQueueRef.current = operation.catch(() => undefined);
+    await operation;
+    if (sequence === draftSaveSequenceRef.current) setDraftSaveState("idle");
   }, []);
 
   const hydrateWizardFromStorage = useCallback(
@@ -196,6 +268,8 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         storedBackupInterval,
         onboardingComplete,
         setupDraft,
+        storedValueOrigins,
+        originTools,
       ] = await Promise.all([
         db.get("financial-config"),
         db.get("ai-provider"),
@@ -207,12 +281,26 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         db.get("auto-backup-interval"),
         db.get("onboarding-complete"),
         db.get(SETUP_WIZARD_DRAFT_KEY),
+        db.get(SETUP_VALUE_ORIGINS_KEY),
+        import("./setupWizard/setupDefaults.js"),
       ]);
 
       const typedConfig = (config || null) as CatalystCashConfig | null;
       const nextBankAccounts = Array.isArray(storedBankAccounts) ? (storedBankAccounts as BankAccount[]) : [];
       const nextCards = Array.isArray(storedCards) ? (storedCards as Card[]) : [];
       const nextRenewals = Array.isArray(storedRenewals) ? (storedRenewals as Renewal[]) : [];
+      // "Restored" provenance requires a genuinely saved profile (wizard save,
+      // import, or backup restore, all of which stamp _fromSetupWizard).
+      // SettingsContext persists DEFAULT_FINANCIAL_CONFIG on first boot, and
+      // those seeded defaults must not be relabeled as the user's saved data.
+      const configIsRealSave = Boolean(
+        typedConfig && (typedConfig as unknown as Record<string, unknown>)._fromSetupWizard === true
+      );
+      replaceValueOrigins({
+        ...originTools.createInitialValueOrigins(),
+        ...originTools.sanitizeSetupValueOrigins(storedValueOrigins),
+        ...(configIsRealSave ? originTools.createRestoredValueOrigins(typedConfig as unknown as Record<string, unknown>) : {}),
+      });
 
       if (typedConfig) {
         setProfile(typedConfig.onboardingProfile ?? null);
@@ -235,8 +323,8 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
           currencyCode: typedConfig.currencyCode ?? prev.currencyCode,
           stateCode: typedConfig.stateCode ?? prev.stateCode,
           birthYear: typedConfig.birthYear != null ? String(typedConfig.birthYear) : prev.birthYear,
-          dependents: String(typedConfig.dependents ?? prev.dependents ?? "0"),
-          filingStatus: typedConfig.filingStatus ?? prev.filingStatus ?? "single",
+          dependents: typedConfig.dependents != null ? String(typedConfig.dependents) : prev.dependents,
+          filingStatus: typedConfig.filingStatus ?? prev.filingStatus,
           housingType: typedConfig.housingType ?? prev.housingType,
           monthlyRent: String(typedConfig.monthlyRent ?? prev.monthlyRent),
           mortgagePayment: String(typedConfig.mortgagePayment ?? prev.mortgagePayment),
@@ -263,7 +351,6 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         setIncomeSources(Array.isArray(typedConfig.incomeSources) ? typedConfig.incomeSources : []);
         setBigTicketItems(Array.isArray(typedConfig.bigTicketItems) ? typedConfig.bigTicketItems : []);
         setCreditScore(typedConfig.creditScore != null ? String(typedConfig.creditScore) : "");
-        setCreditUtilization(typedConfig.creditUtilization != null ? String(typedConfig.creditUtilization) : "");
         if (options.syncContexts) {
           setFinancialConfig(typedConfig);
         }
@@ -286,10 +373,9 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         setContextRenewals(nextRenewals);
       }
 
-      // Make "System Auto" the explicit first-run default instead of
-      // relying on the implicit SettingsContext fallback alone.
+      // Keep first-run setup and Settings on the same default owner.
       if (storedThemeMode == null) {
-        setThemeMode("system");
+        setThemeMode(DEFAULT_THEME_MODE);
       }
 
       const tierId = userHasUnlockedProAccess ? "pro" : "free";
@@ -299,12 +385,15 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         aiModel: normalizeModelForTier(tierId, (mod as string | null) ?? prev.aiModel, (prov as string | null) ?? prev.aiProvider),
       }));
       if (options.syncContexts || onboardingComplete) {
-        clearSetupDraft();
-      } else if (setupDraft && !applySetupDraft(setupDraft)) {
-        clearSetupDraft();
+        await clearSetupDraft();
+      } else if (draftSaveSequenceRef.current > 0) {
+        // The user already made edits this session, so live wizard state is
+        // newer than the stored draft; re-applying it could revert keystrokes.
+      } else if (setupDraft && !applySetupDraft(setupDraft, originTools)) {
+        await clearSetupDraft();
       }
     },
-    [applySetupDraft, clearSetupDraft, setContextBankAccounts, setContextCards, setContextRenewals, setFinancialConfig, userHasUnlockedProAccess]
+    [applySetupDraft, clearSetupDraft, replaceValueOrigins, setContextBankAccounts, setContextCards, setContextRenewals, setFinancialConfig, userHasUnlockedProAccess]
   );
 
   useEffect(() => {
@@ -317,16 +406,33 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       .catch(() => setUserHasUnlockedProAccess(false));
   }, []);
 
+  // One-shot: trialOfferEligible and tier flips change this callback's identity
+  // mid-flow, and re-hydrating then would re-apply a draft that races the
+  // queued draft write. Import completion re-hydrates via onImported directly.
+  const initialHydrationDoneRef = useRef(false);
   useEffect(() => {
-    if (!isPortfolioReady) return;
+    if (!isPortfolioReady || initialHydrationDoneRef.current) return;
+    initialHydrationDoneRef.current = true;
     void hydrateWizardFromStorage();
   }, [hydrateWizardFromStorage, isPortfolioReady]);
 
-  const updateIncome: SetupWizardUpdate<SetupWizardIncomeState> = (key, value) =>
-    setIncome((prev) => ({ ...prev, [key]: value }));
-  const updateSpending: SetupWizardUpdate<SetupWizardSpendingState> = (key, value) =>
-    setSpending((prev) => ({ ...prev, [key]: value }));
-  const updateAi: SetupWizardUpdate<SetupWizardAiState> = (key, value) =>
+  const updateIncome: SetupWizardUpdate<SetupWizardIncomeState> = (key, value) => {
+    const nextIncome = { ...income, [key]: value };
+    const nextOrigins = { ...valueOriginsRef.current, [key]: "user" } as SetupValueOrigins;
+    setIncome(nextIncome);
+    replaceValueOrigins(nextOrigins);
+    persistSetupDraft({ income: nextIncome, valueOrigins: nextOrigins });
+  };
+  const updateSpending: SetupWizardUpdate<SetupWizardSpendingState> = (key, value) => {
+    const nextSpending = { ...spending, [key]: value };
+    const nextOrigins = { ...valueOriginsRef.current, [key]: "user" } as SetupValueOrigins;
+    setSpending(nextSpending);
+    replaceValueOrigins(nextOrigins);
+    persistSetupDraft({ spending: nextSpending, valueOrigins: nextOrigins });
+  };
+  const updateAi: SetupWizardUpdate<SetupWizardAiState> = (key, value) => {
+    const nextOrigins = { ...valueOriginsRef.current, [key]: "user" } as SetupValueOrigins;
+    replaceValueOrigins(nextOrigins);
     setAi((prev) => {
       const next = { ...prev, [key]: value };
       if (key === "aiProvider") {
@@ -334,8 +440,14 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       }
       return next;
     });
-  const updateSecurity: SetupWizardUpdate<SetupWizardSecurityState> = (key, value) =>
+    persistSetupDraft({ valueOrigins: nextOrigins });
+  };
+  const updateSecurity: SetupWizardUpdate<SetupWizardSecurityState> = (key, value) => {
+    const nextOrigins = { ...valueOriginsRef.current, [key]: "user" } as SetupValueOrigins;
+    replaceValueOrigins(nextOrigins);
     setSecurity((prev) => ({ ...prev, [key]: value }));
+    persistSetupDraft({ valueOrigins: nextOrigins });
+  };
 
   const goToStep = (
     nextStep: number,
@@ -344,11 +456,12 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       profile: OnboardingProfile | null;
       income: SetupWizardIncomeState;
       spending: SetupWizardSpendingState;
+      trialDeferred: boolean;
     }> = {}
   ): void => {
     const nextProfile = overrides.profile ?? profile;
     const nextFastTrack = overrides.fastTrack ?? fastTrack;
-    const nextFlow = buildWizardFlow(nextProfile, nextFastTrack ? "quick" : "full", { trialEligible });
+    const nextFlow = buildWizardFlow(nextProfile, nextFastTrack ? "quick" : "full", { trialEligible: trialOfferEligible });
     const boundedStep = clampWizardStep(nextFlow, nextStep);
     persistSetupDraft({ step: boundedStep, ...overrides });
     setStep(boundedStep);
@@ -357,8 +470,16 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const back = (): void => goToStep(step - 1);
   const skip = (): void => next();
   const updateProfile = (nextProfile: OnboardingProfile): void => {
+    const nextSelectedPlanActionId = selectedPlanActionId && nextProfile.intents.includes(selectedPlanActionId)
+      ? selectedPlanActionId
+      : nextProfile.intents.find((intentId) => intentId !== "explore") ?? null;
     setProfile(nextProfile);
-    persistSetupDraft({ profile: nextProfile, step: clampWizardStep(buildWizardFlow(nextProfile, entryMode, { trialEligible }), step) });
+    setSelectedPlanActionId(nextSelectedPlanActionId);
+    persistSetupDraft({
+      profile: nextProfile,
+      selectedPlanActionId: nextSelectedPlanActionId,
+      step: clampWizardStep(buildWizardFlow(nextProfile, entryMode, { trialEligible: trialOfferEligible }), step),
+    });
   };
   const startFast = (): void => {
     const nextIncome = {
@@ -366,26 +487,30 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       incomeType: income.incomeType || "salary",
       paycheckDepositAccount: income.paycheckDepositAccount || "checking",
     };
-    const quickFlow = buildWizardFlow(profile, "quick", { trialEligible });
+    const quickFlow = buildWizardFlow(profile, "quick", { trialEligible: trialOfferEligible });
     const intentStep = findWizardPageIndex(quickFlow, "intent");
     setIncome(nextIncome);
     setFastTrack(true);
     goToStep(intentStep >= 0 ? intentStep : 1, { fastTrack: true, income: nextIncome });
+  };
+  const openRestore = (): void => {
+    const importStep = findWizardPageIndex(flow, "import");
+    goToStep(importStep >= 0 ? importStep : step + 1);
   };
 
   const previewSample = async (): Promise<void> => {
     if (!onPreviewSample) return;
     setSaving(true);
     try {
+      await db.set(SETUP_SAMPLE_PREVIEW_KEY, true);
       await db.set("onboarding-complete", true);
-      clearSetupDraft();
       setOnboardingComplete(true);
       setIsLocked?.(false);
-      void trackFunnel("setup_completed");
-      void scheduleWinbackNotifications();
       navTo?.("dashboard");
       await onPreviewSample();
     } catch (error: unknown) {
+      await Promise.allSettled([db.del(SETUP_SAMPLE_PREVIEW_KEY), db.del("onboarding-complete")]);
+      setOnboardingComplete(false);
       const message = error instanceof Error ? error.message : "unknown error";
       toast.error?.("Sample preview failed: " + message);
     }
@@ -398,7 +523,7 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       await db.set("ai-provider", ai.aiProvider);
       await db.set("ai-model", ai.aiModel);
       await db.set("onboarding-complete", true);
-      clearSetupDraft();
+      await clearSetupDraft();
       setOnboardingComplete(true);
       setIsLocked?.(false);
       void trackFunnel("setup_completed");
@@ -411,17 +536,35 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     setSaving(false);
   };
 
-  const saveAndFinish = async ({ goToDashboard = false }: { goToDashboard?: boolean } = {}): Promise<void> => {
+  const trackPlanCommitted = (): void => {
+    void trackInteraction("setup_plan_committed", {
+      source: "onboarding",
+      exposureId: onboardingExposureIdRef.current,
+      ...(selectedPlanActionId ? { selectedAction: selectedPlanActionId } : {}),
+      personalValueReady: previewQuality.personalValueReady,
+    });
+  };
+
+  const saveAndFinish = async ({
+    goToDashboard = false,
+    commitPlan = false,
+  }: { goToDashboard?: boolean; commitPlan?: boolean } = {}): Promise<void> => {
     setSaving(true);
     try {
-      const existing = ((await db.get("financial-config")) || {}) as Partial<CatalystCashConfig> & Record<string, unknown>;
+      const [{ buildWizardSavePayload }, storedConfig] = await Promise.all([
+        import("./setupWizard/saveRuntime.js"),
+        db.get("financial-config"),
+      ]);
+      const existing = (storedConfig || {}) as Partial<CatalystCashConfig> & Record<string, unknown>;
       const payload = buildWizardSavePayload(
-        { income, spending, nonCardDebts, savingsGoal, incomeSources, bigTicketItems, creditScore, creditUtilization, profile },
+        { income, spending, nonCardDebts, savingsGoal, incomeSources, bigTicketItems, creditScore, profile },
         existing
       );
       const merged = sanitizeManualInvestmentHoldings({ ...existing, ...payload, _fromSetupWizard: true }) as CatalystCashConfig;
       await db.set("financial-config", merged);
-      await db.set(PLAN_BASELINE_KEY, createPlanBaseline({ profile: merged.onboardingProfile, financialConfig: merged, cards, renewals }));
+      await db.set(SETUP_VALUE_ORIGINS_KEY, valueOriginsRef.current);
+      await db.set(PLAN_BASELINE_KEY, createPlanBaseline({ profile: merged.onboardingProfile, financialConfig: merged, cards, renewals, selectedActionId: selectedPlanActionId }));
+      if (commitPlan) trackPlanCommitted();
       setFinancialConfig(merged);
       setActiveCurrencyCode(merged.currencyCode || "USD");
       const personalRuleSeed = buildPersonalRuleSeed(merged.onboardingProfile);
@@ -435,10 +578,8 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         setContextBankAccounts(bankAccounts);
         await db.set("bank-accounts", bankAccounts);
       }
-      if (cards.length > 0) {
-        setContextCards(cards);
-        await db.set("card-portfolio", cards);
-      }
+      setContextCards(cards);
+      await db.set("card-portfolio", cards);
       if (renewals.length > 0) {
         setContextRenewals(renewals);
         await db.set("renewals", renewals);
@@ -460,11 +601,12 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
         const storageStatus = await getSecretStorageStatus();
         const savedPasscode = await setSecureItem("app-passcode", security.pin);
         if (savedPasscode) {
-          await db.set("require-auth", true);
-          if (security.useFaceId) await db.set("use-face-id", true);
+          await updateAppLockPolicy?.({
+            requireAuth: true,
+            useFaceId: Boolean(security.useFaceId),
+            lockTimeout: security.lockTimeout,
+          });
           setAppPasscode?.(security.pin);
-          setRequireAuth?.(true);
-          setUseFaceId?.(Boolean(security.useFaceId));
         } else if (storageStatus.mode === "native-unavailable") {
           await Promise.all([db.set("require-auth", false), db.set("use-face-id", false)]);
           toast.error?.("Secure storage is unavailable. App Lock was not enabled on this device.");
@@ -473,16 +615,14 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
           toast.error?.("App Lock is available in the native iPhone app only. Setup continued without a PIN.");
         }
       }
-      await db.set("lock-timeout", security.lockTimeout);
-      setLockTimeout?.(security.lockTimeout);
       await db.set("auto-backup-interval", security.autoBackupInterval || "off");
-      await db.set("onboarding-complete", true);
-      clearSetupDraft();
-      setIsLocked?.(false);
-      void trackFunnel("setup_completed");
-      void scheduleWinbackNotifications();
       if (goToDashboard) {
+        await db.set("onboarding-complete", true);
+        await clearSetupDraft();
+        setIsLocked?.(false);
         setOnboardingComplete(true);
+        void trackFunnel("setup_completed");
+        void scheduleWinbackNotifications();
         navTo?.("dashboard");
       } else {
         next();
@@ -502,21 +642,56 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     void saveAndFinish();
   };
 
-  const handleFinish = (): void => {
-    void db.set("onboarding-complete", true);
-    clearSetupDraft();
-    setOnboardingComplete(true);
-    setIsLocked?.(false);
-    void trackFunnel("setup_completed");
-    void scheduleWinbackNotifications();
-    navTo?.("dashboard");
+  const handleFinish = async (destination: "dashboard" | "audit" = "dashboard"): Promise<void> => {
+    setSaving(true);
+    try {
+      await db.set("onboarding-complete", true);
+      await clearSetupDraft();
+      setOnboardingComplete(true);
+      setIsLocked?.(false);
+      void trackFunnel("setup_completed");
+      void scheduleWinbackNotifications();
+      navTo?.(destination);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      toast.error?.("Setup could not be completed: " + message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePlanPreviewNext = async (): Promise<void> => {
+    if (!fastTrack) {
+      await saveAndFinish({ commitPlan: true });
+      return;
+    }
+    setSaving(true);
+    try {
+      await db.set(
+        PLAN_BASELINE_KEY,
+        createPlanBaseline({
+          profile,
+          financialConfig: previewFinancialConfig,
+          cards,
+          renewals,
+          selectedActionId: selectedPlanActionId,
+        })
+      );
+      trackPlanCommitted();
+      next();
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      toast.error?.("Your selected first move could not be saved: " + message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const pageId = flow[step]?.id;
   if (!pageId) return null;
-  const headerStep = step;
-  const headerTotal = totalSteps;
-  const activeHeaderPage = flow[headerStep];
+  const activeHeaderPage = flow[step];
+  const headerProgress = getWizardDisplayProgress(pageId);
+  const stagePosition = getWizardStagePosition(flow, pageId);
   const headerBadgeTone = fastTrack
     ? "quick"
     : pageId === "done"
@@ -528,7 +703,10 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
   const quickPreviewAvailable = fastTrack && findWizardPageIndex(flow, "planPreview") >= 0;
   const handlePass1Next = (): void => {
     if (fastTrack) {
-      void saveAndFinish({ goToDashboard: !quickPreviewAvailable });
+      void saveAndFinish({
+        goToDashboard: !quickPreviewAvailable,
+        commitPlan: !quickPreviewAvailable,
+      });
       return;
     }
     next();
@@ -538,21 +716,15 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
       back();
       return;
     }
-    back();
+    const intentStep = findWizardPageIndex(flow, "intent");
+    goToStep(intentStep >= 0 ? intentStep : step - 1);
+  };
+  const handleIntentNext = (): void => {
+    const essentialsStep = findWizardPageIndex(flow, "pass1");
+    goToStep(essentialsStep >= 0 ? essentialsStep : step + 1);
   };
 
   const combinedData: SetupWizardCombinedData = { ...income, ...spending };
-  const previewFinancialConfig = buildPreviewFinancialConfig({
-    income,
-    spending,
-    nonCardDebts,
-    savingsGoal,
-    incomeSources,
-    bigTicketItems,
-    creditScore,
-    creditUtilization,
-    profile,
-  });
   const handleCombinedChange = <K extends keyof SetupWizardCombinedData>(key: K, value: SetupWizardCombinedData[K]): void => {
     if (key in income) {
       updateIncome(key as keyof SetupWizardIncomeState, value as SetupWizardIncomeState[keyof SetupWizardIncomeState]);
@@ -571,31 +743,71 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
     setProfile(nextProfile);
     goToStep(step + 1, { profile: nextProfile });
   };
+  const handleCardsPlaidLink = async (): Promise<void> => {
+    // Lazy import keeps the Plaid pipeline out of the first-render bundle.
+    const { linkBankViaPlaid } = await import("./setupWizard/plaidLinkFlow.js");
+    // Seed storage with the manual rows first so auto-match dedupes against them,
+    // and so saveAndFinish and the linked set converge on one card list.
+    await db.set("card-portfolio", cards);
+    const linked = await linkBankViaPlaid();
+    if (!linked) return;
+    const [storedCards, storedBanks] = await Promise.all([db.get("card-portfolio"), db.get("bank-accounts")]);
+    const nextCards = Array.isArray(storedCards) ? (storedCards as Card[]) : [];
+    const nextBanks = Array.isArray(storedBanks) ? (storedBanks as BankAccount[]) : [];
+    if (nextBanks.length > 0) setBankAccounts(nextBanks);
+    setCards(nextCards);
+    persistSetupDraft({ cards: nextCards, bankAccounts: nextBanks.length > 0 ? nextBanks : bankAccounts });
+  };
+  const handleRemoveSetupCard = async (card: Card): Promise<void> => {
+    if (card._plaidAccountId) {
+      const { detachStoredPlaidAccount } = await import("../plaid/accountLifecycle.js");
+      const detached = await detachStoredPlaidAccount({
+        connectionId: card._plaidConnectionId,
+        plaidAccountId: card._plaidAccountId,
+        institutionName: card.institution,
+        type: "credit",
+        subtype: "credit card",
+        mask: card.mask || card.last4 || undefined,
+        name: card.name,
+        officialName: card.name,
+      }).catch(() => false);
+      if (!detached) throw new Error("Plaid card could not be detached");
+    }
+    const nextCards = cards.filter((candidate) => candidate.id !== card.id);
+    setCards(nextCards);
+    setContextCards(nextCards);
+    await db.set("card-portfolio", nextCards);
+    persistSetupDraft({ cards: nextCards });
+  };
 
   return (
     <WizardShell>
-      <WizardTopBar>
-        <WizardPageHeader
-          title={activeHeaderPage?.title || "Setup Wizard"}
-          subtitle={activeHeaderPage?.subtitle}
-          stepLabel={`Step ${Math.min(headerStep + 1, headerTotal)} of ${headerTotal}`}
-          badge={headerBadge}
-          badgeTone={headerBadgeTone}
-          currentStep={headerStep}
-          totalSteps={headerTotal}
-        />
-      </WizardTopBar>
+      {pageId !== "done" ? (
+        <WizardTopBar>
+          <WizardPageHeader
+            title={activeHeaderPage?.title || "Setup Wizard"}
+            subtitle={activeHeaderPage?.subtitle}
+            stepLabel={`Stage ${headerProgress.currentStep + 1} of ${headerProgress.totalSteps}`}
+            badge={headerBadge}
+            badgeTone={headerBadgeTone}
+            {...(stagePosition ? { pathLabel: `Section ${stagePosition.current} of ${stagePosition.total}` } : {})}
+            {...(pageId === "welcome" ? {} : { saveState: draftSaveState })}
+            currentStep={headerProgress.currentStep}
+            totalSteps={headerProgress.totalSteps}
+          />
+        </WizardTopBar>
+      ) : null}
       <WizardContent scrollRef={scrollRef}>
         <style>{`
           @keyframes slideFadeIn { from { opacity: 0; transform: translateY(20px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
           .wiz-input { transition: border-color 0.18s ease, box-shadow 0.18s ease; }
-          .wiz-input:focus { border-color: ${T.accent.primary} !important; box-shadow: 0 0 0 2px ${T.accent.primary}22 !important; }
           @media (min-width: 560px) { .wiz-field-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } .wiz-field-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
-          .wiz-btn:focus-visible,
-          .wiz-switch:focus-visible,
-          .wiz-tap:focus-visible {
-            outline: none;
-            box-shadow: 0 0 0 3px ${T.accent.primary}30 !important;
+          .wiz-duo-fields { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 108px; }
+          .wiz-trio-fields { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .wiz-trio-fields > .wiz-field-span { grid-column: 1 / -1; }
+          @media (min-width: 560px) {
+            .wiz-trio-fields { grid-template-columns: minmax(0, 1fr) 108px var(--wiz-trio-last, 108px); }
+            .wiz-trio-fields > .wiz-field-span { grid-column: auto; }
           }
           @media (prefers-reduced-motion: reduce) { .wiz-page-enter { animation: none !important; } }
         `}</style>
@@ -604,17 +816,17 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
             className="wiz-page-enter"
             style={{ animation: prefersReducedMotion ? "none" : "slideFadeIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) forwards" }}
           >
-            {pageId === "welcome" && (
-              <PageWelcome
-                onNext={next}
-                onStartFast={startFast}
-                onPreviewSample={() => void previewSample()}
-                previewingSample={saving}
-              />
-            )}
-            {pageId !== "welcome" && (
-              <Suspense fallback={<div style={{ padding: "32px 0", textAlign: "center", color: T.text.muted }}>Loading…</div>}>
-                {pageId === "intent" && <LazyPageIntent profile={profile} onChange={updateProfile} onNext={next} onBack={back} onSkip={skip} />}
+            <Suspense fallback={<div style={{ padding: "32px 0", textAlign: "center", color: T.text.muted }}>Loading…</div>}>
+                {pageId === "welcome" && (
+                  <PageWelcome
+                    onNext={next}
+                    onStartFast={startFast}
+                    onRestore={openRestore}
+                    onPreviewSample={() => void previewSample()}
+                    previewingSample={saving}
+                  />
+                )}
+                {pageId === "intent" && <LazyPageIntent profile={profile} onChange={updateProfile} onNext={handleIntentNext} onBack={back} />}
                 {pageId === "import" && (
                   <LazyPageImport
                     onNext={next}
@@ -627,10 +839,10 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                 {pageId === "pass1" && (
                   <LazyPagePass1
                     data={combinedData}
+                    valueOrigins={valueOrigins}
                     onChange={handleCombinedChange}
                     onNext={handlePass1Next}
                     onBack={handlePass1Back}
-                    onSkip={skip}
                     quickStart={fastTrack}
                     nextLabel={fastTrack ? (quickPreviewAvailable ? "Save & See My Plan" : "Save & Go to Dashboard") : "Next →"}
                   />
@@ -644,14 +856,9 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                       persistSetupDraft({ nonCardDebts: nextDebts });
                     }}
                     creditScore={creditScore}
-                    creditUtilization={creditUtilization}
                     onCreditScoreChange={(value) => {
                       setCreditScore(value);
                       persistSetupDraft({ creditScore: value });
-                    }}
-                    onCreditUtilizationChange={(value) => {
-                      setCreditUtilization(value);
-                      persistSetupDraft({ creditUtilization: value });
                     }}
                     onNext={() => completeModuleAndNext("debts")}
                     onBack={back}
@@ -679,13 +886,11 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                       setCards(nextCards);
                       persistSetupDraft({ cards: nextCards });
                     }}
+                    onPlaidLink={handleCardsPlaidLink}
+                    onRemoveCard={handleRemoveSetupCard}
                     onNext={() => completeModuleAndNext("cards")}
                     onBack={back}
                     onSkip={skip}
-                    onLinkPlaid={() => {
-                      const connectionsStep = findWizardPageIndex(flow, "pass3");
-                      goToStep(connectionsStep >= 0 ? connectionsStep : step + 1);
-                    }}
                   />
                 )}
                 {pageId === "safety" && (
@@ -728,13 +933,19 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                     financialConfig={previewFinancialConfig}
                     cards={cards}
                     renewals={renewals}
+                    exposureId={onboardingExposureIdRef.current}
                     preferredName={income.preferredName}
                     reducedMotion={prefersReducedMotion}
-                    onNext={next}
+                    selectedActionId={selectedPlanActionId}
+                    onSelectAction={(intentId) => {
+                      setSelectedPlanActionId(intentId);
+                      persistSetupDraft({ selectedPlanActionId: intentId });
+                    }}
+                    onNext={() => void handlePlanPreviewNext()}
                     onBack={back}
                   />
                 )}
-                {pageId === "pass2" && <LazyPagePass2 data={combinedData} onChange={handleCombinedChange} onNext={next} onBack={back} onSkip={skip} />}
+                {pageId === "pass2" && <LazyPagePass2 data={combinedData} valueOrigins={valueOrigins} onChange={handleCombinedChange} onNext={next} onBack={back} onSkip={skip} />}
                 {pageId === "pass3" && (
                   <LazyPagePass3
                     ai={ai}
@@ -754,24 +965,33 @@ export default function SetupWizard({ onPreviewSample }: SetupWizardProps) {
                   <LazyPageTrialOffer
                     profile={profile}
                     preferredName={income.preferredName}
-                    onClaimed={() => {
+                    exposureId={onboardingExposureIdRef.current}
+                    onClaimed={async () => {
                       // A successful claim is the finale: land on the dashboard,
                       // where TrialClaimedPopup picks up the pending celebration.
                       setUserHasUnlockedProAccess(true);
-                      handleFinish();
+                      await handleFinish();
                     }}
                     onSkip={() => {
                       setTrialDeferred(true);
-                      next();
+                      goToStep(step + 1, { trialDeferred: true });
                     }}
                     onBack={back}
                   />
                 )}
                 {pageId === "done" && (
-                  <LazyPageDone onFinish={handleFinish} profile={profile} preferredName={income.preferredName} trialDeferred={trialDeferred} />
+                  <LazyPageDone
+                    onFinish={() => handleFinish("audit")}
+                    onDashboard={() => handleFinish("dashboard")}
+                    profile={profile}
+                    preferredName={income.preferredName}
+                    selectedStepComplete={selectedStepComplete}
+                    selectedActionId={selectedPlanActionId}
+                    saving={saving}
+                    trialDeferred={trialDeferred}
+                  />
                 )}
-              </Suspense>
-            )}
+            </Suspense>
           </div>
       </WizardContent>
     </WizardShell>

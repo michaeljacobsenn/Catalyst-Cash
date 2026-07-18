@@ -1135,56 +1135,74 @@ export function getWizardFieldInput(page: Page, label: RegExp | string) {
 }
 
 const fullSetupButtonName = /Full Setup/i;
-const quickSetupButtonName = /Quick Start|add detail later/i;
-const skipImportButtonName = /Skip for Now/i;
+const quickSetupButtonName = /Quick/i;
+const legalAgreementCheckboxName = "Accept Terms of Service and Privacy Policy";
 const continueButtonName = /Continue/i;
 const nextButtonName = /Next/i;
-const saveAndFinishButtonName = /Save & Finish/i;
-const goToDashboardButtonName = /Go to Dashboard/i;
+const dashboardButtonName = "Dashboard";
+
+export async function openImportFromWelcome(page: Page) {
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await page.getByRole("checkbox", { name: legalAgreementCheckboxName }).check();
+  await page.getByRole("button", { name: "Restore or Import", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Import Data" })).toBeVisible();
+  await page.getByRole("button", { name: /Returning user\? Restore or import data/i }).click();
+  await expect(page.getByText("Restore from Backup", { exact: true })).toBeVisible();
+}
 
 export async function enterFullSetup(page: Page) {
   const fullSetupButton = page.getByRole("button", { name: fullSetupButtonName });
-  await expect(fullSetupButton).toBeVisible();
-  await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
+  await expect(fullSetupButton).toBeVisible({ timeout: 10000 });
+  await page.getByRole("checkbox", { name: legalAgreementCheckboxName }).click();
   await fullSetupButton.click();
   await expect(page.getByRole("heading", { name: "Your Focus" })).toBeVisible();
-  await page.getByRole("checkbox", { name: /^Get out of debt/ }).click();
-  await page.getByRole("button", { name: /^Complete setup/ }).click();
-  await page.getByRole("button", { name: "Shape my setup" }).click();
-  await expect(page.getByRole("heading", { name: "Import Data" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /^Get Out of Debt/ }).click();
+  const allSectionsButton = page.getByRole("button", { name: /^Include All Setup Sections/ });
+  if (await allSectionsButton.getAttribute("aria-pressed") !== "true") {
+    await allSectionsButton.click();
+  }
+  await page.getByRole("button", { name: "Shape My Setup" }).click();
+  await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import Data" })).toHaveCount(0);
 }
 
-export async function completeOnboarding(page: Page) {
+export async function completeOnboarding(page: Page, destination: "dashboard" | "audit" = "dashboard") {
   await page.goto("/");
 
   await enterFullSetup(page);
-  await page.getByRole("button", { name: skipImportButtonName }).click();
-  await expect(page.getByRole("heading", { name: "Essentials" })).toBeVisible();
   await page.getByRole("button", { name: nextButtonName }).click();
 
-  for (const heading of ["Debt Snapshot", "Recurring Costs", "Cards", "Safety Targets", "Wealth Targets"]) {
+  for (const heading of ["Debt Snapshot", "Recurring Costs", "Cards", "Cash Safety"]) {
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Skip" }).click();
   }
 
-  await expect(page.getByRole("heading", { name: "Plan Preview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Starting Point" })).toBeVisible();
   await page.getByRole("button", { name: continueButtonName }).click();
-  await expect(page.getByRole("heading", { name: "Connections & Security" })).toBeVisible();
-  await page.getByRole("button", { name: "Skip" }).click();
+  await expect.poll(() => readAppStorage(page, "plan-baseline"), { timeout: 5000 }).not.toBeNull();
+  await expect(page.getByRole("heading", { name: "Connections & Security" })).toHaveCount(0);
 
   const trialOffer = page.getByRole("heading", { name: /your first week is on us/i });
   await trialOffer.waitFor({ state: "visible", timeout: 1500 }).catch(() => undefined);
   if (await trialOffer.isVisible().catch(() => false)) {
-    await page.getByRole("button", { name: "Continue on Free" }).click();
+    await page.getByRole("button", { name: "Continue Free", exact: true }).click();
   }
 
-  // The done page (founder note + next steps) must render before the dashboard.
-  await expect(page.getByRole("heading", { name: "Your first money audit is ready." })).toBeVisible({ timeout: 10000 });
-  await page.getByRole("button", { name: goToDashboardButtonName }).click();
+  // The success dialog must preserve truth: setup is saved, but no audit exists yet.
+  await expect(page.getByRole("dialog", { name: "Setup Complete" })).toBeVisible({ timeout: 10000 });
+  if (destination === "audit") {
+    await page.getByRole("button", { name: "Run First Audit", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: dashboardButtonName, exact: true }).click();
+  }
 
   await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Home" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
+  if (destination === "audit") {
+    await expect(page.getByRole("tab", { name: "Audit", selected: true })).toBeVisible();
+  } else {
+    await expect(page.getByRole("tab", { name: "Home", selected: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run One Audit. Find the Next Money Move Worth Reviewing." }).first()).toBeVisible();
+  }
 }
 
 export async function completeOnboardingFast(page: Page) {
@@ -1192,11 +1210,15 @@ export async function completeOnboardingFast(page: Page) {
 
   const quickSetupButton = page.getByRole("button", { name: quickSetupButtonName });
   await expect(quickSetupButton).toBeVisible();
-  await page.getByRole("checkbox", { name: "Accept legal disclaimer" }).click();
+  await page.getByRole("checkbox", { name: legalAgreementCheckboxName }).click();
   await quickSetupButton.click();
   await expect(page.getByRole("heading", { name: "Your Focus" })).toBeVisible();
-  await page.getByRole("checkbox", { name: /^Just looking around/ }).click();
-  await page.getByRole("button", { name: "Shape my setup" }).click();
+  await page.getByRole("checkbox", { name: /^Just Looking Around/ }).click();
+  const allSectionsButton = page.getByRole("button", { name: /^Include All Setup Sections/ });
+  if (await allSectionsButton.getAttribute("aria-pressed") === "true") {
+    await allSectionsButton.click();
+  }
+  await page.getByRole("button", { name: "Shape My Setup" }).click();
   await expect(page.getByRole("heading", { name: "Quick Start" })).toBeVisible();
   await getWizardFieldInput(page, /Typical Paycheck/i).fill("3200");
   await getWizardFieldInput(page, /Weekly Spend Allowance/i).fill("425");

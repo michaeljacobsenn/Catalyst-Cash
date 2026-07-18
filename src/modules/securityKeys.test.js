@@ -4,6 +4,8 @@ import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from 
 describe("security key guards", () => {
   it("treats secure-storage aliases and entitlement metadata as sensitive", () => {
     expect(isSecuritySensitiveKey("app-passcode")).toBe(true);
+    expect(isSecuritySensitiveKey("app-lock-policy-v1")).toBe(true);
+    expect(isSecuritySensitiveKey("app-lock-attempt-state-v1")).toBe(true);
     expect(isSecuritySensitiveKey("secure:app-passcode")).toBe(true);
     expect(isSecuritySensitiveKey("subscription-state")).toBe(true);
     expect(isSecuritySensitiveKey("trial-lifecycle-local-v1")).toBe(true);

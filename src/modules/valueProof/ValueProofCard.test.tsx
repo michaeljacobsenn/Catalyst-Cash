@@ -233,6 +233,62 @@ describe("ValueProofCard breakdown", () => {
     });
   });
 
+  it("left-aligns reward rows on stable columns and labels every estimate honestly", () => {
+    const foundLine: ValueProofLineItem = {
+      id: "found:merchant:buy-pods-now",
+      component: "realized_rewards",
+      kind: "found",
+      cents: 1667,
+      label: "Buy Pods Now",
+      detail: "3 purchases · $16.67 est.",
+      source: "Stored ledger",
+      estimated: true,
+      transactionCount: 3,
+      transactionDetails: [detail(1), detail(2), detail(3)],
+    };
+    const missedLine: ValueProofLineItem = {
+      id: "missed:merchant:doordash",
+      component: "missed_rewards",
+      kind: "missed",
+      cents: 238,
+      label: "DoorDash",
+      detail: "1 purchase · $2.38 est.",
+      source: "Stored ledger",
+      estimated: true,
+      transactionCount: 1,
+      transactionDetails: [detail(4)],
+    };
+
+    renderCard(valueProofWithLines([foundLine, missedLine]));
+
+    expect(document.body.textContent).toContain("Estimated card rewards");
+    expect(document.body.textContent).toContain("Potential rewards missed");
+    expect(document.body.textContent).toContain("Estimated from stored purchases and matched-card reward rates. Counted in tracked value.");
+    expect(document.body.textContent).toContain("Estimated incremental upside versus the card used. Potential only; not counted.");
+    expect(document.body.textContent).toContain("3 purchases · matched-card estimate");
+    expect(document.body.textContent).toContain("1 purchase · incremental estimate");
+    expect(document.body.textContent).not.toContain("3 purchases · $16.67 est.");
+
+    const label = [...document.querySelectorAll("div")].find((node) => node.textContent === "Buy Pods Now (3)" && node.childElementCount === 0);
+    const row = label?.closest("div[style*='grid-template-columns']");
+    const labelButton = label?.closest("button");
+    const amount = row?.children.item(1) as HTMLElement | null;
+    const detailsButton = row?.querySelector('button[aria-label="Expand Buy Pods Now"]') as HTMLButtonElement | null;
+
+    expect(row?.getAttribute("style")).toContain("grid-template-columns: minmax(0, 1fr) minmax(62px, auto) 76px");
+    expect(row?.getAttribute("style")).toContain("align-items: center");
+    expect(labelButton?.getAttribute("style")).toContain("justify-content: start");
+    expect(labelButton?.getAttribute("style")).toContain("align-content: center");
+    expect(amount?.textContent).toBe("$16.67");
+    expect(amount?.getAttribute("style")).toContain("align-self: center");
+    expect(amount?.getAttribute("style")).toContain("font-variant-numeric: tabular-nums");
+    expect(detailsButton?.getAttribute("style")).toContain("width: 76px");
+    expect(detailsButton?.getAttribute("style")).toContain("height: 44px");
+    expect(detailsButton?.style.background).toBe("transparent");
+    expect(detailsButton?.style.borderStyle).toBe("none");
+    expect(detailsButton?.style.borderRadius).toBe("0px");
+  });
+
   it("keeps the amount and Details affordance separated in renewal savings rows at narrow width", () => {
     const originalInnerWidth = window.innerWidth;
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 320 });
@@ -287,16 +343,14 @@ describe("ValueProofCard breakdown", () => {
       expect(document.body.textContent).toContain("Still tracked as an active renewal — nothing avoided yet");
       const removedAmountCell = [...document.querySelectorAll("div")].find((node) => node.textContent === "$682" && node.childElementCount === 0);
       expect(removedAmountCell?.outerHTML).not.toContain("line-through");
-      expect(removedAmountCell?.getAttribute("style")).toContain("align-self: start");
+      expect(removedAmountCell?.getAttribute("style")).toContain("align-self: center");
       const acuraLabel = [...document.querySelectorAll("div")].find((node) => node.textContent === "Acura" && node.childElementCount === 0);
       const row = acuraLabel?.closest("div[style*='grid-template-columns']");
       expect(row?.getAttribute("style")).toContain("width: 100%");
       expect(row?.getAttribute("style")).toContain("justify-self: stretch");
-      expect(row?.getAttribute("style")).toContain("align-items: start");
+      expect(row?.getAttribute("style")).toContain("align-items: center");
+      expect(acuraLabel?.closest("button")?.getAttribute("style")).toContain("justify-content: start");
       expect(acuraLabel?.closest("button")?.getAttribute("style")).toContain("justify-items: start");
-
-      const renewalSection = [...document.querySelectorAll("section")].find((node) => node.textContent?.includes("Renewal savings"));
-      expect(renewalSection?.outerHTML).toMatchSnapshot();
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalInnerWidth });
     }

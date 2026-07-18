@@ -68,7 +68,7 @@ export default function SubscriptionPlanSection({
           <TrialPlanStatus />
         </>
       ) : (
-        <ProBanner onUpgrade={onUpgrade} label="Upgrade to Pro" sublabel={buildPromoLine(["audits", "models", "plaid"])} />
+        <ProBanner paywallSource="settings" onUpgrade={onUpgrade} label="Upgrade to Pro" sublabel={buildPromoLine(["audits", "models", "plaid"])} />
       )}
     </div>
   );

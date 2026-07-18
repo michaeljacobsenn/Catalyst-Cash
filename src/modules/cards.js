@@ -9,6 +9,78 @@ export function ensureCardIds(cards = []) {
   return { cards: updated, changed };
 }
 
+const CARD_ISSUER_DISPLAY_ALIASES = Object.freeze({
+  "alliant credit union": ["Alliant"],
+  "american express": ["Amex"],
+  "amex": ["American Express"],
+  "bank of america": ["BofA", "BOA"],
+  "bofa": ["Bank of America", "BOA"],
+  "boa": ["Bank of America", "BofA"],
+  "bread financial": ["Bread"],
+  "citibank": ["Citi"],
+  "citizens bank": ["Citizens"],
+  "digital federal credit union dcu": ["DCU"],
+  "pnc bank": ["PNC"],
+  "state employees cu": ["SECU"],
+  "td bank": ["TD"],
+  "us bank": ["U.S. Bank", "U.S. Bancorp"],
+});
+
+function normalizeCardIssuerAliasKey(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function escapeCardNamePattern(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getCardIssuerDisplayAliases(institution) {
+  const issuer = String(institution || "").trim();
+  if (!issuer || /^(other|unknown)$/i.test(issuer)) return [];
+
+  const aliases = [
+    issuer,
+    ...(CARD_ISSUER_DISPLAY_ALIASES[normalizeCardIssuerAliasKey(issuer)] || []),
+  ];
+  const parentheticalAcronym = issuer.match(/\(([^)]+)\)\s*$/)?.[1]?.trim();
+  if (parentheticalAcronym) aliases.push(parentheticalAcronym);
+
+  return Array.from(new Set(aliases.filter(Boolean)))
+    .sort((left, right) => right.length - left.length);
+}
+
+export function getCardProductDisplayName(name, institution) {
+  const sourceName = String(name || "").trim();
+  if (!sourceName) return "";
+  if (/^(credit card|card)$/i.test(sourceName)) return "Card";
+
+  let displayName = sourceName;
+  let removedIssuer = false;
+  for (const alias of getCardIssuerDisplayAliases(institution)) {
+    const aliasPattern = escapeCardNamePattern(alias).replace(/\s+/g, "\\s+");
+    const matcher = new RegExp(`(^|[^a-z0-9])${aliasPattern}[®™]?(?=$|[^a-z0-9])`, "gi");
+    const nextName = displayName.replace(matcher, "$1");
+    if (nextName !== displayName) removedIssuer = true;
+    displayName = nextName;
+  }
+
+  displayName = displayName
+    .replace(/\s+\b(?:from|by)\b\s*$/i, "")
+    .replace(/^\s*(?:[/|:;,–—-]\s*)+/, "")
+    .replace(/(?:\s*[/|:;,–—-])+\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\s+credit card$/i, "")
+    .replace(/\s+card$/i, "")
+    .trim();
+
+  return displayName || (removedIssuer ? "Card" : sourceName);
+}
+
 export function getCardLabel(cards, card) {
   if (!card) return "";
   const name = card.name || "";

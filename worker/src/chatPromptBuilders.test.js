@@ -46,6 +46,33 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("1st-of-Month Paycheck: $2,800.00");
   });
 
+  it("emits one checking floor and ignores deprecated checking targets", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {
+        emergencyFloor: 0,
+        checkingBuffer: 900,
+        greenStatusTarget: 3000,
+      },
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null
+    );
+
+    expect(prompt).toContain("Checking Floor: $900.00");
+    expect(prompt).not.toContain("Checking Buffer:");
+    expect(prompt).not.toContain("Green Status Target:");
+  });
+
   it("enforces an executive visible-response contract", () => {
     const prompt = getChatSystemPrompt(
       null,
@@ -242,6 +269,57 @@ describe("chatPromptBuilders", () => {
     expect(prompt).toContain("Chase Sapphire Preferred");
     expect(prompt).toContain("This user has minimal debt (**$800.00**).");
     expect(prompt).toContain("Netflix");
+  });
+
+  it("emits one authoritative utilization value from compact credit context", () => {
+    const buildPrompt = (credit) => getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        profile: { payFrequency: "bi-weekly", incomeType: "salary" },
+        income: {},
+        snapshot: {},
+        cash: {},
+        credit,
+        debt: { totalDebt: 0, totalNonCardDebt: 0, nonCardDebts: [] },
+        cards: [],
+        renewals: {},
+        trends: [],
+        auditHistory: [],
+      },
+      "How is my credit utilization?"
+    );
+
+    const derivedPrompt = buildPrompt({
+      creditUtilization: 88,
+      totalCardDebt: 300,
+      totalCardLimit: 3000,
+      overallUtilization: 10,
+    });
+    expect(derivedPrompt).toContain("Overall Utilization: 10%");
+    expect(derivedPrompt).not.toContain("Stored Utilization Fallback");
+    expect(derivedPrompt).not.toContain("Manual Utilization Input");
+
+    const fallbackPrompt = buildPrompt({
+      creditUtilization: 42,
+      totalCardDebt: 900,
+      totalCardLimit: 0,
+      overallUtilization: null,
+    });
+    expect(fallbackPrompt).toContain("Stored Utilization Fallback: 42%");
+    expect(fallbackPrompt).not.toContain("Overall Utilization:");
   });
 
   it("uses fresh compactState as primary AskAI context and suppresses equivalent brief derivation", () => {

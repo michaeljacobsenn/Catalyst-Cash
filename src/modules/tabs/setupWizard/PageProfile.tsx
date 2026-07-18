@@ -108,9 +108,10 @@ export function PageProfile({ data, onChange, onNext, onBack }: PageProfileProps
         <WizFieldRow>
           <WizField label="Filing status" hint="Used for tax-aware modeling">
             <WizSelect
-              value={data.filingStatus || "single"}
+              value={data.filingStatus || ""}
               onChange={v => onChange("filingStatus", v as typeof data.filingStatus)}
               options={[
+                { value: "", label: "Choose Filing Status" },
                 { value: "single", label: "Single" },
                 { value: "married_filing_jointly", label: "Married Filing Jointly" },
               ]}

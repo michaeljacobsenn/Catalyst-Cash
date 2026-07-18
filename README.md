@@ -59,9 +59,10 @@ worker/              Cloudflare Worker backend
 site/                Static marketing and support website
 public/              App public assets and generated guide files
 ios/                 Capacitor iOS project
-docs/                Launch, verification, performance, and operations docs
 scripts/             Build, sync, and generation helpers
 ```
+
+Private plans, operating records, marketing source files, and generated QA evidence are maintained locally in the sibling `CatalystCash Docs/` folder. They are not required to build, test, or deploy the app.
 
 ## Development
 

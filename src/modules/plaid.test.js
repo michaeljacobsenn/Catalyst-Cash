@@ -331,6 +331,55 @@ describe("Plaid matching", () => {
     expect(unmatched).toHaveLength(0);
   });
 
+  it("imports known Merrill credit cards as canonical Bank of America products", () => {
+    const connection = {
+      id: "item_merrill_cards",
+      institutionName: "Merrill",
+      accounts: [
+        {
+          plaidAccountId: "acct_customized",
+          name: "Customized Cash Rewards Visa Signature",
+          officialName: "Customized Cash Rewards Visa Signature",
+          type: "credit",
+          subtype: "credit card",
+          mask: "3092",
+          balance: { current: 25, available: 4975, limit: 5000 },
+        },
+        {
+          plaidAccountId: "acct_unlimited",
+          name: "Unlimited Cash Rewards Visa Signature",
+          officialName: "Unlimited Cash Rewards Visa Signature",
+          type: "credit",
+          subtype: "credit card",
+          mask: "7490",
+          balance: { current: 50, available: 9950, limit: 10000 },
+        },
+      ],
+    };
+
+    const { newCards, matched, unmatched } = autoMatchAccounts(connection, [], [], null);
+
+    expect(newCards).toEqual([
+      expect.objectContaining({
+        institution: "Bank of America",
+        name: "Bank of America Customized Cash Rewards credit card",
+        last4: "3092",
+      }),
+      expect.objectContaining({
+        institution: "Bank of America",
+        name: "Bank of America Unlimited Cash Rewards credit card",
+        last4: "7490",
+      }),
+    ]);
+    expect(newCards.every((card) => !card._plaidReviewRequired && !card._plaidReviewReason)).toBe(true);
+    expect(connection.accounts.map((account) => account.linkedCardId)).toEqual([
+      "plaid_acct_customized",
+      "plaid_acct_unlimited",
+    ]);
+    expect(matched).toHaveLength(2);
+    expect(unmatched).toHaveLength(0);
+  });
+
   it("does not revive cancelled cards from Plaid import matching", () => {
     const connection = {
       id: "item_1",
@@ -1266,6 +1315,50 @@ describe("Plaid disconnect portfolio cleanup", () => {
 });
 
 describe("Plaid sync fallback", () => {
+  it("reconnects and repairs a legacy Merrill card by canonical issuer plus last4", () => {
+    const connection = {
+      id: "item_merrill_new",
+      institutionName: "Merrill",
+      lastSync: "2026-07-18T12:00:00.000Z",
+      accounts: [{
+        plaidAccountId: "acct_merrill_new",
+        name: "Unlimited Cash Rewards Visa Signature",
+        officialName: "Unlimited Cash Rewards Visa Signature",
+        type: "credit",
+        subtype: "credit card",
+        mask: "7490",
+        linkedCardId: null,
+        balance: { current: 125, available: 9875, limit: 10000 },
+      }],
+    };
+    const cards = [{
+      id: "legacy_merrill_card",
+      institution: "Merrill",
+      name: "Unlimited Cash Rewards Visa Signature",
+      last4: "7490",
+      _plaidAccountId: "acct_merrill_old",
+      _plaidConnectionId: "item_merrill_old",
+      _plaidReviewRequired: true,
+      _plaidReviewReason: "issuer-catalog-miss",
+    }];
+
+    const synced = applyBalanceSync(connection, cards, []);
+
+    expect(connection.accounts[0].linkedCardId).toBe("legacy_merrill_card");
+    expect(synced.updatedCards).toEqual([
+      expect.objectContaining({
+        id: "legacy_merrill_card",
+        institution: "Bank of America",
+        name: "Bank of America Unlimited Cash Rewards credit card",
+        _plaidAccountId: "acct_merrill_new",
+        _plaidConnectionId: "item_merrill_new",
+        _plaidBalance: 125,
+      }),
+    ]);
+    expect(synced.updatedCards[0]).not.toHaveProperty("_plaidReviewRequired");
+    expect(synced.updatedCards[0]).not.toHaveProperty("_plaidReviewReason");
+  });
+
   it("derives a credit limit from current plus available when Plaid omits limit", () => {
     expect(
       normalizePlaidBalanceSnapshot({

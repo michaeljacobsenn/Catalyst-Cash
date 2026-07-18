@@ -1,22 +1,13 @@
 import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { beginBiometricInteraction, endBiometricInteraction, withBiometricPromptTimeout } from "../../biometricSession.js";
+import { APP_LOCK_TIMEOUT_OPTIONS } from "../../appLockPolicy.js";
 import { T } from "../../constants.js";
 import { haptic } from "../../haptics.js";
 import { AlertTriangle, CheckCircle2, Landmark, Sparkles } from "../../icons.js";
-import { sanitizeManualInvestmentHoldings } from "../../investmentHoldings.js";
-import {
-  applyBalanceSync,
-  autoMatchAccounts,
-  connectBank,
-  dedupePlaidPortfolioRecords,
-  describePlaidLinkFailure,
-  fetchBalancesAndLiabilities,
-  getConnections,
-  saveConnectionLinks,
-} from "../../plaid/portfolioFlow.js";
-import { reviewPlaidDuplicateCandidates } from "../../plaidDuplicateResolution.js";
-import { db, FaceId } from "../../utils.js";
+import { getConnections } from "../../plaid/portfolioFlow.js";
+import { FaceId } from "../../utils.js";
+import { linkBankViaPlaid } from "./plaidLinkFlow.js";
 import type { ThemeMode } from "../../contexts/SettingsContext.js";
 import type {
   SetupWizardAiState,
@@ -68,113 +59,10 @@ export function PagePass3({
 
   const handlePlaidConnect = async () => {
     setPlaidConnecting(true);
-    try {
-      await connectBank(
-        async connection => {
-          try {
-            const existingCards = (await db.get("card-portfolio")) || [];
-            const existingBanks = (await db.get("bank-accounts")) || [];
-            const existingConfig = (await db.get("financial-config")) || {};
-            const plaidInvestments = existingConfig.plaidInvestments || [];
-            const nonCardDebts = existingConfig.nonCardDebts || [];
-            const cardCatalog = (await db.get("card-catalog")) || [];
-
-            const {
-              newCards,
-              newBankAccounts,
-              newPlaidInvestments,
-              newNonCardDebts = [],
-              duplicateCandidates = [],
-            } = autoMatchAccounts(
-              connection,
-              existingCards,
-              existingBanks,
-              cardCatalog,
-              plaidInvestments,
-              { nonCardDebts }
-            );
-            const duplicateReview = reviewPlaidDuplicateCandidates({
-              connection,
-              newCards,
-              newBankAccounts,
-              newNonCardDebts,
-              duplicateCandidates,
-              cards: existingCards,
-              bankAccounts: existingBanks,
-              nonCardDebts,
-            });
-            await saveConnectionLinks(connection);
-
-            function mergeUniqueById<T extends { id?: string | null }>(existing: T[] = [], incoming: T[] = []): T[] {
-              const ids = new Set(existing.map((item) => item.id).filter(Boolean));
-              return [...existing, ...incoming.filter((item) => item.id && !ids.has(item.id))];
-            }
-
-            const dedupedState = dedupePlaidPortfolioRecords(
-              mergeUniqueById(existingCards, duplicateReview.newCards),
-              mergeUniqueById(existingBanks, duplicateReview.newBankAccounts)
-            );
-            const allCards = dedupedState.cards;
-            const allBanks = dedupedState.bankAccounts;
-            const allInvests = mergeUniqueById(plaidInvestments, newPlaidInvestments);
-            const allDebts = mergeUniqueById(nonCardDebts, duplicateReview.newNonCardDebts || newNonCardDebts);
-
-            await db.set("card-portfolio", allCards);
-            await db.set("bank-accounts", allBanks);
-            if (newPlaidInvestments.length > 0 || newNonCardDebts.length > 0) {
-              existingConfig.plaidInvestments = allInvests;
-              existingConfig.nonCardDebts = allDebts;
-              await db.set("financial-config", sanitizeManualInvestmentHoldings(existingConfig));
-            }
-
-            try {
-              const refreshed = await fetchBalancesAndLiabilities(connection.id, { maxRetries: 0 });
-              if (refreshed) {
-                const syncData = applyBalanceSync(refreshed, allCards, allBanks, allInvests, allDebts) as {
-                  updatedCards: unknown[];
-                  updatedBankAccounts: unknown[];
-                  updatedPlaidInvestments?: unknown[];
-                  updatedNonCardDebts?: unknown[];
-                };
-                const dedupedSyncState = dedupePlaidPortfolioRecords(
-                  syncData.updatedCards,
-                  syncData.updatedBankAccounts
-                );
-                await db.set("card-portfolio", dedupedSyncState.cards);
-                await db.set("bank-accounts", dedupedSyncState.bankAccounts);
-                if (syncData.updatedPlaidInvestments || syncData.updatedNonCardDebts) {
-                  if (syncData.updatedPlaidInvestments) existingConfig.plaidInvestments = syncData.updatedPlaidInvestments;
-                  if (syncData.updatedNonCardDebts) existingConfig.nonCardDebts = syncData.updatedNonCardDebts;
-                  await db.set("financial-config", sanitizeManualInvestmentHoldings(existingConfig));
-                }
-                await saveConnectionLinks(refreshed);
-              }
-            } catch {
-              // Non-fatal: account link succeeded, balances can refresh later.
-            }
-            if (duplicateReview.ambiguousCount > 0) {
-              getWindowToast()?.info?.(
-                `${duplicateReview.ambiguousCount} possible duplicate account${duplicateReview.ambiguousCount === 1 ? "" : "s"} were kept separate for review in Portfolio.`
-              );
-            }
-          } catch {
-            // Surface only the top-level error toast below.
-          }
-        },
-        (err: unknown) => {
-          const repair = describePlaidLinkFailure(err);
-          if (repair) getWindowToast()?.error?.(repair);
-        }
-      );
-
-      const conns = await getConnections();
+    const linked = await linkBankViaPlaid();
+    if (linked) {
+      const conns = await getConnections().catch(() => null);
       setPlaidCount(conns?.length || 0);
-      getWindowToast()?.success?.("Bank connected successfully!");
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Connection failed";
-      if (!message.toLowerCase().includes("exit") && !message.toLowerCase().includes("cancel")) {
-        getWindowToast()?.error?.(message || "Connection failed");
-      }
     }
     setPlaidConnecting(false);
   };
@@ -224,7 +112,9 @@ export function PagePass3({
         <>
           <WizardPageLead title="Connect Your Accounts">
             <p style={{ margin: 0 }}>
-              Link accounts if you want live balances and faster updates. You can skip this now and use manual entry first.
+              {isNative
+                ? "Link accounts if you want live balances and faster updates. You can skip this now and use manual entry first."
+                : "Plaid linking is available in the native iPhone app. You can continue with manual balances in the browser."}
             </p>
           </WizardPageLead>
 
@@ -270,7 +160,7 @@ export function PagePass3({
               </div>
             ) : (
               <p style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.5, margin: "0 0 12px 0" }}>
-                Instantly pull real-time balances from your checking, savings, and credit accounts. Plaid handles
+                Pull updated balances from your checking, savings, and credit accounts. Plaid handles
                 authentication directly and Catalyst Cash never stores your bank login credentials.
               </p>
             )}
@@ -280,7 +170,7 @@ export function PagePass3({
                   haptic.medium();
                   void handlePlaidConnect();
                 }}
-                disabled={plaidConnecting}
+                disabled={plaidConnecting || !isNative}
                 style={{
                   flex: 1,
                   padding: "14px",
@@ -290,12 +180,12 @@ export function PagePass3({
                   color: "#fff",
                   fontSize: 13,
                   fontWeight: 700,
-                  cursor: plaidConnecting ? "not-allowed" : "pointer",
-                  opacity: plaidConnecting ? 0.6 : 1,
+                  cursor: plaidConnecting || !isNative ? "not-allowed" : "pointer",
+                  opacity: plaidConnecting || !isNative ? 0.6 : 1,
                   transition: "transform 0.2s, opacity 0.2s, background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s",
                 }}
               >
-                {plaidConnecting ? "Connecting…" : plaidCount > 0 ? "+ Link Another Bank" : "Link via Plaid"}
+                {plaidConnecting ? "Connecting…" : !isNative ? "Available in the iPhone App" : plaidCount > 0 ? "+ Link Another Bank" : "Link via Plaid"}
               </button>
             </div>
             <p style={{ fontSize: 10, color: T.text.dim, marginTop: 8, textAlign: "center", margin: "8px 0 0 0" }}>
@@ -514,20 +404,14 @@ export function PagePass3({
         )}
         <WizField label="Auto-lock after" hint="How long before the app locks when backgrounded">
           <WizSelect
+            aria-label="Auto-lock timeout"
             value={security.lockTimeout}
             onChange={v => {
               if (!isNative) return;
               updateSecurity("lockTimeout", Number(v));
             }}
             disabled={!isNative}
-            options={[
-              { value: 0, label: "Immediately" },
-              { value: 30, label: "30 seconds" },
-              { value: 60, label: "1 minute" },
-              { value: 300, label: "5 minutes" },
-              { value: 900, label: "15 minutes" },
-              { value: -1, label: "Never" },
-            ]}
+            options={APP_LOCK_TIMEOUT_OPTIONS}
           />
         </WizField>
         </WizFieldStack>

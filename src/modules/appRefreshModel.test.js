@@ -69,4 +69,16 @@ describe("appRefreshModel", () => {
     expect(callOrder[0]).toBe("clearDb");
     expect(callOrder.at(-1)).toBe("refresh");
   });
+
+  it("reports secure deletion failures instead of claiming reset success", async () => {
+    const clearDb = vi.fn().mockResolvedValue(undefined);
+    const deleteFailure = new Error("secure deletion failed");
+    const deleteSecrets = [vi.fn().mockRejectedValue(deleteFailure)];
+    const refresh = vi.fn();
+
+    await expect(resetAppState({ clearDb, deleteSecrets, refresh })).rejects.toBe(deleteFailure);
+
+    expect(clearDb).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

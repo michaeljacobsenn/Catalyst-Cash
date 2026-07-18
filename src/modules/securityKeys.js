@@ -1,6 +1,8 @@
 // Security-sensitive keys that must never be exported/synced/imported.
 const EXACT_SECURITY_KEYS = new Set([
   "app-passcode",
+  "app-lock-policy-v1",
+  "app-lock-attempt-state-v1",
   "require-auth",
   "use-face-id",
   "lock-timeout",

@@ -33,7 +33,7 @@ import { db } from "../utils.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
 
 const loadRevenueCat = () => import("../revenuecat.js");
-import { trackFunnel, trackPaywallView, trackPlaidTelemetry } from "../funnelAnalytics.js";
+import { createTelemetryExposureId, trackFunnel, trackPaywallView, trackPlaidTelemetry } from "../funnelAnalytics.js";
 
 
 interface ProPaywallProps {
@@ -77,8 +77,8 @@ function resolveRequestedVariant(value: unknown): PaywallLayoutVariant {
   return value === "proof_led" ? "proof_led" : "feature_led";
 }
 
-export default function ProPaywall({ onClose, source = "default", initialPlan = "yearly" }: ProPaywallProps) {
-  const [plan, setPlan] = useState<PlanKey>(initialPlan);
+export default function ProPaywall({ onClose, source = "default", initialPlan }: ProPaywallProps) {
+  const [plan, setPlan] = useState<PlanKey | null>(initialPlan ?? null);
   const [pricingStatus, setPricingStatus] = useState<PricingStatus>("loading");
   const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const [purchasing, setPurchasing] = useState(false);
@@ -89,6 +89,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
   const dragOffset = useRef(0);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const paywallViewTrackedRef = useRef(false);
+  const exposureIdRef = useRef(createTelemetryExposureId());
   const pricingRequestRef = useRef(0);
   const appWindow = window as Window & { toast?: LocalToastApi };
   const baseContext = PAYWALL_CONTEXT[source as keyof typeof PAYWALL_CONTEXT] || PAYWALL_CONTEXT.default;
@@ -114,7 +115,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
   const orderedProUnlocks = useMemo(() => orderUnlocksForDisplay(paywallPersonalization.order), [paywallPersonalization.order]);
   const pricingPresentation = useMemo(() => buildProPricingPresentation(purchaseOptions), [purchaseOptions]);
   const availablePlans = useMemo(() => pricingPresentation.plans.map(item => item.plan), [pricingPresentation.plans]);
-  const selectedPlanCopy = pricingPresentation.byPlan[plan] || null;
+  const selectedPlanCopy = plan ? pricingPresentation.byPlan[plan] || null : null;
 
   const refreshPricing = useCallback(async () => {
     const requestId = ++pricingRequestRef.current;
@@ -162,7 +163,9 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
     if (!paywallViewReady || paywallViewTrackedRef.current) return;
     paywallViewTrackedRef.current = true;
     const experimentArm = paywallExperimentArm === "loading" ? "off" : paywallExperimentArm;
-    const personalizationContext = paywallPersonalization.applied ? { source, experimentArm, intentOrderApplied: true } : { source, experimentArm };
+    const personalizationContext = paywallPersonalization.applied
+      ? { source, experimentArm, exposureId: exposureIdRef.current, intentOrderApplied: true }
+      : { source, experimentArm, exposureId: exposureIdRef.current };
     void trackPaywallView(
       effectiveLayoutVariant,
       requestedVariant === effectiveLayoutVariant
@@ -179,8 +182,8 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
   }, [refreshPricing]);
 
   useEffect(() => {
-    if (availablePlans.length > 0 && !availablePlans.includes(plan)) {
-      setPlan(availablePlans.includes("yearly") ? "yearly" : availablePlans[0] as PlanKey);
+    if (plan && availablePlans.length > 0 && !availablePlans.includes(plan)) {
+      setPlan(null);
     }
   }, [availablePlans, plan]);
 
@@ -256,7 +259,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
   }, [finishDrag]);
 
   const handlePurchase = async () => {
-    if (!selectedPlanCopy) return;
+    if (!plan || !selectedPlanCopy) return;
     haptic.medium();
     setPurchasing(true);
     try {
@@ -273,8 +276,16 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
       });
       if (result === true) {
         appWindow.toast?.success?.("Welcome to Catalyst Cash Pro!");
-        void trackFunnel("converted", { source, plan });
-        void import("../subscription/trial.js").then((mod) => mod.trackTrialConversion(source));
+        let trackedAsTrialConversion = false;
+        try {
+          const trial = await import("../subscription/trial.js");
+          trackedAsTrialConversion = await trial.trackTrialConversion(source);
+        } catch {
+          // Purchase success must not depend on lifecycle attribution.
+        }
+        if (!trackedAsTrialConversion) {
+          void trackFunnel("converted", { source, plan, purchasePath: "direct", exposureId: exposureIdRef.current });
+        }
         if (source === "ledger") {
           void trackLedgerPreviewUpgrade(plan);
         }
@@ -536,6 +547,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
           <TrialOfferCard
             source={source}
             valueProof={valueProof.display}
+            exposureId={exposureIdRef.current}
             onStarted={() => {
               appWindow.toast?.success?.("Your 7-day Pro trial is active. No card, no auto-renew.");
               onClose();
@@ -543,7 +555,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
           />
         ) : null}
 
-        {pricingStatus !== "ready" || !selectedPlanCopy ? (
+        {pricingStatus !== "ready" ? (
           <Card
             data-paywall-pricing-state={pricingStatus}
             style={{
@@ -637,7 +649,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan = 
         <Card style={{ marginBottom: 12, padding: "16px 0 14px", overflow: "hidden", background: "transparent", border: "none", borderTop: `1px solid ${T.border.subtle}`, borderBottom: `1px solid ${T.border.subtle}`, borderRadius: 0 }}>
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 12, color: T.text.primary, fontWeight: 850 }}>
-              What Pro adds
+              What Pro Adds
             </div>
             <div style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.45, marginTop: 4 }}>
               Built for users who want Catalyst to stay useful after the first setup, not just impressive on day one.

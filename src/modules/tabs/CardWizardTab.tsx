@@ -1322,7 +1322,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
             data-rewards-empty-pro-banner={mode === "rewards" ? "compact" : undefined}
           >
             <Suspense fallback={null}>
-              <LazyProBanner compact onUpgrade={() => setShowPaywall(true)} label={emptyProLabel} sublabel={emptyProSublabel} />
+              <LazyProBanner compact paywallSource={mode === "rewards" ? "rewards" : "cardwizard"} onUpgrade={() => setShowPaywall(true)} label={emptyProLabel} sublabel={emptyProSublabel} />
             </Suspense>
           </EmptyStateProBannerFrame>
         ) : null}
@@ -1773,6 +1773,20 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
             rewardsTrackerTitleSize={rewardsTrackerTitleSize}
             summary={rewardsOperationalSummary}
           />
+        )}
+
+        {rewardsTrackerOnly && !proEnabled && (
+          <div data-rewards-populated-pro-banner="compact">
+            <Suspense fallback={null}>
+              <LazyProBanner
+                compact
+                paywallSource="rewards"
+                onUpgrade={() => setShowPaywall(true)}
+                label="Rewards Wallet Pro"
+                sublabel="Pro unlocks bonus tracking, offer strategy, and deeper rewards guidance"
+              />
+            </Suspense>
+          </div>
         )}
 
         {rewardsTrackerOnly && (
@@ -2595,6 +2609,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                 <Suspense fallback={null}>
                   <LazyProBanner
                     compact
+                    paywallSource="cardwizard"
                     onUpgrade={() => setShowPaywall(true)}
                     label="Other strong options"
                     sublabel="Pro shows every ranked card in your wallet for this exact purchase."

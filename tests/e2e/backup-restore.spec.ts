@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import {
   CORE_JOURNEY_SEED,
   buildStoredAudit,
-  enterFullSetup,
   factoryResetFromBackupSettings,
   mockBaseApi,
+  openImportFromWelcome,
   openSettingsMenu,
   readAppStorage,
   seedStorage,
@@ -78,7 +78,7 @@ test("round-trips encrypted backup data after factory reset", async ({ page }) =
   expect(await readAppStorage(page, "bank-accounts")).toEqual([]);
   expect(await readAppStorage(page, "renewals")).toEqual([]);
 
-  await enterFullSetup(page);
+  await openImportFromWelcome(page);
   await page.locator('input[type="file"]').first().setInputFiles(downloadPath as string);
   await expect(page.getByText("This backup is encrypted. Enter your passphrase to unlock it.")).toBeVisible();
   await page.getByPlaceholder("Enter backup passphrase").fill(BACKUP_PASSPHRASE);

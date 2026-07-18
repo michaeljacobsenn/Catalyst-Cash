@@ -12,6 +12,7 @@ const { consumeMock, hapticSuccessMock } = vi.hoisted(() => ({
 
 vi.mock("../subscription/trial.js", () => ({
   consumeTrialClaimCelebration: consumeMock,
+  TRIAL_CLAIM_CELEBRATION_EVENT: "catalyst-trial-claim-celebration",
   TRIAL_LENGTH_DAYS: 7,
 }));
 vi.mock("../haptics.js", () => ({
@@ -72,8 +73,8 @@ describe("TrialClaimedPopup", () => {
     await renderPopup();
 
     const status = document.querySelector('[role="status"]');
-    expect(status?.textContent).toContain("Trial activated");
-    expect(status?.textContent).toContain("7 days of full Pro — nothing renews");
+    expect(status?.textContent).toContain("Trial Activated");
+    expect(status?.textContent).toContain("7 days of full Pro. Nothing renews.");
     expect(status?.getAttribute("data-phase")).toBe("visible");
     expect(hapticSuccessMock).toHaveBeenCalledTimes(1);
   });
@@ -121,4 +122,30 @@ describe("TrialClaimedPopup", () => {
     expect(document.querySelector('[role="status"]')).toBeNull();
     expect(hapticSuccessMock).not.toHaveBeenCalled();
   });
+
+  it("reacts when onboarding creates the marker after the popup has mounted", async () => {
+    let resolveInitialCheck: ((value: null) => void) | undefined;
+    consumeMock
+      .mockImplementationOnce(() => new Promise<null>((resolve) => {
+        resolveInitialCheck = resolve;
+      }))
+      .mockResolvedValueOnce({ claimedAt: "2026-07-11T00:00:00.000Z" });
+
+    await renderPopup();
+    expect(document.querySelector('[role="status"]')).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent("catalyst-trial-claim-celebration"));
+    });
+    await act(async () => {
+      resolveInitialCheck?.(null);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(consumeMock).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[role="status"]')?.textContent).toContain("Trial Activated");
+    expect(hapticSuccessMock).toHaveBeenCalledTimes(1);
+  });
+
 });

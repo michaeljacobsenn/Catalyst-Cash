@@ -25,6 +25,10 @@ interface SearchableSelectProps {
   customOptionLabel?: (value: string) => string;
   forceSheet?: boolean;
   buttonStyle?: CSSProperties;
+  triggerClassName?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
 }
 
 const MENU_MARGIN = 12;
@@ -59,6 +63,10 @@ export default function SearchableSelect({
   customOptionLabel,
   forceSheet = false,
   buttonStyle,
+  triggerClassName,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -589,10 +597,10 @@ export default function SearchableSelect({
                   aria-label="Close options"
                   onClick={close}
                   style={{
-                    width: 42,
-                    minWidth: 42,
-                    height: 42,
-                    minHeight: 42,
+                    width: 44,
+                    minWidth: 44,
+                    height: 44,
+                    minHeight: 44,
                     borderRadius: 14,
                     border: `1px solid ${T.border.default}`,
                     background: T.bg.surface,
@@ -642,6 +650,10 @@ export default function SearchableSelect({
     <div ref={ref} style={{ position: "relative", width: "100%", minWidth: 0, maxWidth: "100%", ...style }}>
       <button
         type="button"
+        className={["searchable-select-trigger", triggerClassName].filter(Boolean).join(" ")}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={open ? dropdownId : undefined}
@@ -684,7 +696,6 @@ export default function SearchableSelect({
           justifyContent: "space-between",
           alignItems: "center",
           fontFamily: "inherit",
-          outline: "none",
           transition: "border-color .18s ease, box-shadow .18s ease, transform .18s ease, opacity .18s ease",
           boxSizing: "border-box",
           opacity: disabled ? 0.55 : 1,

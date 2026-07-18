@@ -35,12 +35,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-async function renderPaywall(onClose = vi.fn()) {
+async function renderPaywall(onClose = vi.fn(), source?: string) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<DashboardProPaywall onClose={onClose} />);
+    root?.render(<DashboardProPaywall onClose={onClose} source={source} />);
     await Promise.resolve();
   });
   return onClose;
@@ -65,6 +65,11 @@ describe("DashboardProPaywall", () => {
 
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Paywall dashboard");
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it("preserves the requesting surface for paywall copy and telemetry", async () => {
+    await renderPaywall(vi.fn(), "budget");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Paywall budget");
   });
 
   it("contains a paywall render failure and explains the browser fallback", async () => {

@@ -70,8 +70,8 @@ describe("winbackNotifications copy selection", () => {
 
     for (const count of [0, -2, null, undefined, "not-a-number"]) {
       const copy = mod.buildWinbackCopy(count);
-      expect(copy.day3.body).toBe("Your money audit is set up but never ran. It takes about two minutes.");
-      expect(copy.day7.body).toBe("One two-minute audit shows where your money leaks. Your setup is still saved.");
+      expect(copy.day3.body).toBe("Run your first audit when you are ready to turn setup details into a verified next move.");
+      expect(copy.day7.body).toBe("Your setup is still here. A first audit can verify the next detail worth acting on.");
     }
   });
 

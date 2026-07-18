@@ -2,12 +2,16 @@ import { T } from "../constants.js";
 import { buildPromoLine } from "../planCatalog.js";
 import { haptic } from "../haptics.js";
 import { Activity, ArrowRight, Database, MessageCircle, Sparkles } from "../icons.js";
+import { requestProPaywall, type ProPaywallSource } from "../paywallRequest.js";
+import useComplimentaryTrialOffer from "../subscription/useComplimentaryTrialOffer.js";
 
 interface ProBannerProps {
   onUpgrade?: () => void;
   label?: string;
   sublabel?: string;
   compact?: boolean;
+  offerVariant?: "auto" | "pro" | "trial";
+  paywallSource?: ProPaywallSource;
 }
 
 const PRO_BANNER_DISPLAY_BENEFITS = [
@@ -16,7 +20,7 @@ const PRO_BANNER_DISPLAY_BENEFITS = [
   { icon: Database, text: "Full archive" },
 ];
 
-function UpgradeCta({ className, compact = false }: { className?: string; compact?: boolean }) {
+function UpgradeCta({ className, compact = false, label = "Upgrade" }: { className?: string; compact?: boolean; label?: string }) {
   return (
     <span
       className={className}
@@ -39,23 +43,49 @@ function UpgradeCta({ className, compact = false }: { className?: string; compac
         flexShrink: 0,
       }}
     >
-      Upgrade
+      {label}
       <ArrowRight size={compact ? 13 : 12} strokeWidth={2.3} />
     </span>
   );
 }
 
-export default function ProBanner({ onUpgrade, label, sublabel, compact = false }: ProBannerProps) {
-  const handleClick = () => {
+function BannerLoadingPlaceholder({ compact }: { compact: boolean }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-upgrade-opportunity-loading="true"
+      style={{
+        width: "100%",
+        height: compact ? 72 : 210,
+        minHeight: compact ? 72 : 210,
+        marginBottom: compact ? 0 : 14,
+      }}
+    />
+  );
+}
+
+export default function ProBanner({ onUpgrade, label, sublabel, compact = false, offerVariant = "auto", paywallSource = "default" }: ProBannerProps) {
+  const autoTrialOffer = useComplimentaryTrialOffer(offerVariant === "auto");
+  const isTrialOffer = offerVariant === "trial" || (offerVariant === "auto" && autoTrialOffer === true);
+  const isResolvingOffer = offerVariant === "auto" && autoTrialOffer == null;
+  const displayLabel = isTrialOffer ? "Complimentary Pro Week" : label || "Unlock Catalyst Cash Pro";
+  const displaySublabel = isTrialOffer ? "7 days · No card required · No auto-renewal" : sublabel || buildPromoLine(["audits", "chats", "ledger"]);
+  const bannerAccent = isTrialOffer ? T.accent.primary : T.accent.emerald;
+  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
     haptic.medium();
-    onUpgrade?.();
+    if (!requestProPaywall(paywallSource)) onUpgrade?.();
   };
+
+  if (isResolvingOffer) return <BannerLoadingPlaceholder compact={compact} />;
 
   if (compact) {
     return (
       <button type="button"
         role="banner"
-        aria-label="Upgrade to Pro"
+        aria-label={isTrialOffer ? "Claim complimentary Pro trial" : "Upgrade to Pro"}
+        data-upgrade-opportunity={isTrialOffer ? "trial" : "pro"}
         data-no-swipe="true"
         onClick={handleClick}
         style={{
@@ -66,7 +96,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
           boxSizing: "border-box",
           borderRadius: 14,
           border: `1px solid ${T.border.subtle}`,
-          borderLeft: `3px solid ${T.accent.emerald}`,
+          borderLeft: `3px solid ${bannerAccent}`,
           background: T.bg.surface,
           boxShadow: "none",
           cursor: "pointer",
@@ -88,7 +118,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
               borderRadius: 10,
               border: `1px solid ${T.border.subtle}`,
               background: T.bg.elevated,
-              color: T.accent.emerald,
+              color: bannerAccent,
               display: "grid",
               placeItems: "center",
               flexShrink: 0,
@@ -98,7 +128,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 850, color: T.text.primary, letterSpacing: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.15 }}>
-              {label || "Unlock Catalyst Cash Pro"}
+              {displayLabel}
             </div>
             <div style={{
               marginTop: 4,
@@ -110,7 +140,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
               WebkitBoxOrient: "vertical",
               overflow: "hidden",
             }}>
-              {sublabel || buildPromoLine(["audits", "chats", "ledger"])}
+              {displaySublabel}
             </div>
           </div>
         </div>
@@ -123,10 +153,12 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            color: T.accent.emerald,
+            color: bannerAccent,
             flexShrink: 0,
+            gap: 4,
           }}
         >
+          {isTrialOffer ? <span style={{ fontSize: 10.5, fontWeight: 850 }}>View</span> : null}
           <ArrowRight size={15} strokeWidth={2.4} />
         </span>
       </button>
@@ -151,7 +183,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
         border: 1px solid rgba(244,198,96,0.38) !important;
         background: rgba(2,6,15,0.42) !important;
         box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 0 0 1px rgba(244,198,96,0.08);
-        color: ${T.status.amber} !important;
+        color: ${isTrialOffer ? T.accent.primary : T.status.amber} !important;
         font-size: 12px !important;
       }
 
@@ -188,7 +220,8 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
     `}</style>
     <button type="button"
       role="banner"
-      aria-label="Upgrade to Catalyst Cash Pro"
+      aria-label={isTrialOffer ? "Claim complimentary Pro trial" : "Upgrade to Catalyst Cash Pro"}
+      data-upgrade-opportunity={isTrialOffer ? "trial" : "pro"}
       data-no-swipe="true"
       onClick={handleClick}
       style={{
@@ -243,7 +276,7 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
             borderRadius: 18,
             border: `1px solid rgba(244,198,96,0.24)`,
             background: "rgba(244,198,96,0.115)",
-            color: T.status.amber,
+            color: isTrialOffer ? T.accent.primary : T.status.amber,
             display: "grid",
             placeItems: "center",
             flexShrink: 0,
@@ -253,11 +286,11 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
           <Sparkles size={17} strokeWidth={2.1} />
         </span>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 17, fontWeight: 900, color: T.status.amber, letterSpacing: 0, marginBottom: 4, lineHeight: 1.12 }}>
-            {label || "Unlock Catalyst Cash Pro"}
+          <div style={{ fontSize: 17, fontWeight: 900, color: isTrialOffer ? T.accent.primary : T.status.amber, letterSpacing: 0, marginBottom: 4, lineHeight: 1.12 }}>
+            {displayLabel}
           </div>
           <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.42, maxWidth: 420 }}>
-            {sublabel || buildPromoLine(["audits", "chats", "plaid"])}
+            {isTrialOffer ? displaySublabel : sublabel || buildPromoLine(["audits", "chats", "plaid"])}
           </div>
         </div>
       </div>
@@ -295,12 +328,14 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false 
       </div>
 
       <div style={{ position: "relative", zIndex: 1 }}>
-        <UpgradeCta className="pro-banner-full__cta" />
+        <UpgradeCta className="pro-banner-full__cta" label={isTrialOffer ? "View complimentary trial" : "Upgrade"} />
       </div>
 
       <div style={{ position: "relative", zIndex: 1 }}>
         <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.42, maxWidth: 390 }}>
-          Upgrade when the extra depth will save time, prevent rework, or make a money decision clearer.
+          {isTrialOffer
+            ? "Claim whenever you're ready. The trial ends automatically and never starts a paid plan."
+            : "Upgrade when the extra depth will save time, prevent rework, or make a money decision clearer."}
         </div>
       </div>
     </button>

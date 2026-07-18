@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getSystemPrompt, getSystemPromptCore } from "./promptBuilders.js";
+import { buildRothSection } from "./prompts/auditSections.js";
 import {
   CASH_PRIORITY_DOCTRINE,
   COACHING_VOICE,
@@ -18,6 +19,18 @@ import {
 } from "./prompts/financialDoctrine.js";
 
 describe("promptBuilders", () => {
+  it("uses the protected floor instead of a deprecated healthy-target input for Roth gating", () => {
+    const section = buildRothSection(
+      { trackRothContributions: true, rothAnnualLimit: 7000, greenStatusTarget: 9000 },
+      "$",
+      1600
+    );
+
+    expect(section).toContain("projected checking stays above the protected floor");
+    expect(section).toContain("$1600.00 floor");
+    expect(section).not.toContain("$9000.00");
+  });
+
   it("includes the executive quality standard in the audit prompt", () => {
     const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
 
@@ -113,15 +126,15 @@ describe("promptBuilders", () => {
     );
 
     expect(prompt).toContain("USER'S STATED GOALS (RANKED)");
-    expect(prompt).toContain("1. Get out of debt");
-    expect(prompt).toContain("2. Build savings");
+    expect(prompt).toContain("1. Get Out of Debt");
+    expect(prompt).toContain("2. Build Savings");
     expect(prompt).toContain("Money feeling: Stable");
     expect(prompt).toContain("## Money Feeling Voice Modulation");
     expect(prompt).toContain("Money Feeling Tone: Stable");
     expect(prompt).toContain("Voice modulation: Use a balanced default voice");
     expect(prompt).toContain("never changes calculations");
     expect(prompt).toContain("next-action target");
-    expect(prompt).not.toContain("Just looking around");
+    expect(prompt).not.toContain("Just Looking Around");
     expect(prompt).toContain("LADDER > GOALS > INCOME");
     expect(prompt).toContain("order weeklyMoves and nextAction toward the primary stated goal");
     expect(prompt).toContain("name that goal in healthScore.summary");
@@ -152,7 +165,7 @@ describe("promptBuilders", () => {
     );
 
     expect(prompt).toContain("USER'S STATED GOALS (RANKED)");
-    expect(prompt).toContain("Maximize card rewards");
+    expect(prompt).toContain("Maximize Card Rewards");
     expect(prompt).toContain("Money Feeling Tone: Optimizing");
     expect(prompt).toContain("efficiency-forward");
     expect(prompt).toContain("next lever");

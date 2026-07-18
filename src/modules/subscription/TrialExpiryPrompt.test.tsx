@@ -40,6 +40,7 @@ async function renderPrompt() {
     await Promise.resolve();
     await Promise.resolve();
   });
+  await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
 }
 
 beforeEach(() => {
@@ -57,6 +58,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   document.body.innerHTML = "";
+  document.body.style.overflow = "";
 });
 
 describe("TrialExpiryPrompt", () => {
@@ -76,11 +78,11 @@ describe("TrialExpiryPrompt", () => {
     const flatList = document.querySelector('[data-trial-expiry-plan-list="flat"]');
     expect(flatList).not.toBeNull();
     expect(flatList?.querySelectorAll("button")).toHaveLength(3);
-    expect(document.body.textContent).toContain("Selecting a plan opens the Pro screen — nothing is purchased here.");
+    expect(document.body.textContent).toContain("Selecting a plan opens the Pro screen. Nothing is purchased here.");
     expect(document.body.textContent).not.toContain("Trial complete");
     expect(document.body.textContent).not.toContain("Choose a plan to review");
     expect(markMock).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).toContain("ended without a charge");
+    expect(document.body.textContent).toContain("Ended Without a Charge");
   });
 
   it("honors the persisted one-time guard", async () => {
@@ -111,5 +113,45 @@ describe("TrialExpiryPrompt", () => {
 
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.querySelector('[data-testid="expiry-paywall"]')?.textContent).toContain("monthly");
+  });
+
+  it("focuses the prompt, contains Tab navigation, closes with Escape, and restores focus", async () => {
+    syncMock.mockResolvedValue({
+      state: { status: "expired" },
+      lifecycle: { expiredAt: "2026-07-11T00:00:00.000Z" },
+    });
+    const opener = document.createElement("button");
+    opener.textContent = "Open trial offer";
+    document.body.appendChild(opener);
+    opener.focus();
+
+    await renderPrompt();
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+    const close = document.querySelector<HTMLButtonElement>('[aria-label="Close trial expiry offer"]');
+    const lifetime = document.querySelector<HTMLButtonElement>('[aria-label^="Lifetime plan"]');
+    expect(dialog?.getAttribute("aria-describedby")).toBe("trial-expiry-description");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.activeElement).toBe(close);
+
+    lifetime?.focus();
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(close);
+
+    close?.focus();
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(lifetime);
+
+    opener.focus();
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(close);
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.activeElement).toBe(opener);
   });
 });

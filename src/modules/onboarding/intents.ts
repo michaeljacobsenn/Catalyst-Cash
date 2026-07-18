@@ -1,11 +1,10 @@
-import type { CatalystCashConfig, MoneyFeeling, OnboardingProfile, Renewal, UserIntentId } from "../../types/index.js";
+import type { MoneyFeeling, OnboardingProfile, Renewal, UserIntentId } from "../../types/index.js";
 import type { PlanPreviewInputs, PlanPreviewItem } from "../dashboard/yourPlanModel.js";
 import type { ProUnlockGroup } from "../tabs/proPaywall/copy.js";
 import {
   INTENT_LABELS as SHARED_INTENT_LABELS,
   MONEY_FEELING_LABELS as SHARED_MONEY_FEELING_LABELS,
 } from "../../../shared/onboardingIntentLabels.js";
-import { projectDebtPayoff } from "../engine.js";
 
 export type WizardModuleId = "debts" | "subscriptions" | "cards" | "safety" | "wealth";
 
@@ -65,44 +64,24 @@ function sumRenewalsMonthly(renewals: Renewal[] = []) {
   }, 0);
 }
 
-function firstPositive(values: unknown[]) {
-  for (const value of values) {
-    const numeric = Number(value);
-    if (Number.isFinite(numeric) && numeric > 0) return numeric;
+function money(value: number, currencyCode?: string | null) {
+  const amount = Number.isFinite(value) ? Math.round(value) : 0;
+  const currency = String(currencyCode || "USD").trim().toUpperCase() || "USD";
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(amount);
   }
-  return 0;
-}
-
-function estimateWeeklySurplus(financialConfig?: Partial<CatalystCashConfig> | null) {
-  const cycleNet = firstPositive([
-    financialConfig?.paycheckStandard,
-    financialConfig?.averagePaycheck,
-    financialConfig?.commissionBasePaycheck,
-  ]);
-  const payFrequency = financialConfig?.payFrequency || "bi-weekly";
-  const weeklyIncome =
-    payFrequency === "weekly" ? cycleNet
-    : payFrequency === "semi-monthly" ? (cycleNet * 24) / 52
-    : payFrequency === "monthly" ? (cycleNet * 12) / 52
-    : cycleNet / 2;
-  const allowance = Number(financialConfig?.weeklySpendAllowance) || 0;
-  return Math.max(0, weeklyIncome - allowance);
-}
-
-function money(value: number) {
-  if (!Number.isFinite(value)) return "$0";
-  return `$${Math.round(value).toLocaleString()}`;
-}
-
-function countDebts(financialConfig?: Partial<CatalystCashConfig> | null) {
-  return Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts.filter((debt) => Number(debt?.balance) > 0).length : 0;
-}
-
-function monthYear(isoDate?: string | null) {
-  if (!isoDate) return null;
-  const date = new Date(`${isoDate}T12:00:00Z`);
-  if (!Number.isFinite(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 export const INTENTS: Record<UserIntentId, IntentDefinition> = {
@@ -113,47 +92,26 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     glyph: "📉",
     modules: ["debts"],
     promptLine: "User's stated top goal includes getting out of debt.",
-    planPreview: ({ financialConfig, cards = [], today }) => {
+    planPreview: ({ financialConfig, cards = [] }) => {
       const nonCardDebts = Array.isArray(financialConfig?.nonCardDebts) ? financialConfig.nonCardDebts : [];
       const payoffDebts = [
         ...nonCardDebts.map((debt) => ({
-          name: debt?.name || "Debt",
           balance: Number(debt?.balance) || 0,
-          apr: Number(debt?.apr) || Number(financialConfig?.defaultAPR) || 0,
-          minPayment: Number(debt?.minPayment ?? debt?.minimum) || 0,
         })),
         ...cards.map((card) => ({
-          name: card?.name || "Card",
           balance: Number(card?._plaidBalance ?? card?.balance) || 0,
-          apr: Number(card?.apr) || Number(financialConfig?.defaultAPR) || 0,
-          minPayment: Number(card?.minPayment) || 0,
-          hasPromoApr: Boolean(card?.hasPromoApr),
-          promoAprExp: card?.promoAprExp,
         })),
       ].filter((debt) => debt.balance > 0);
       const total = payoffDebts.reduce((sum, debt) => sum + Math.max(0, Number(debt?.balance) || 0), 0);
       if (total <= 0) {
-        return { id: "escape_debt", title: "Debt plan", body: "Add balances when you are ready and Catalyst will rank payoff moves by cash safety and APR." };
-      }
-      const extraMonthly = estimateWeeklySurplus(financialConfig) * 4.348125;
-      const projection = projectDebtPayoff(payoffDebts, extraMonthly, today, Number(financialConfig?.defaultAPR) || 0);
-      const payoffMonth = monthYear(projection.debtFreeDate);
-      if (payoffMonth) {
-        return {
-          id: "escape_debt",
-          title: "Debt-free estimate",
-          metric: payoffMonth,
-          body: `${money(total)} across ${payoffDebts.length} balance${payoffDebts.length === 1 ? "" : "s"} at the current setup pace.`,
-          footnote: "Estimate - refined by your first audit.",
-          numeric: true,
-        };
+        return { id: "escape_debt", title: "Debt Plan", body: "Add balances when you are ready and Catalyst will rank payoff moves by cash safety and APR." };
       }
       return {
         id: "escape_debt",
-        title: "Debt plan",
-        metric: money(total),
-        body: `${countDebts(financialConfig)} debt${countDebts(financialConfig) === 1 ? "" : "s"} ready for payoff planning. Your first audit refines the order and surplus.`,
-        footnote: "Estimate - refined by your first audit.",
+        title: "Debt Balance Captured",
+        metric: money(total, financialConfig?.currencyCode),
+        body: `${payoffDebts.length} balance${payoffDebts.length === 1 ? "" : "s"} captured.`,
+        footnote: "Entered balances only. The audit checks bills, minimums, and interest before recommending a pace.",
         numeric: true,
       };
     },
@@ -172,23 +130,31 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   stop_paycheck_cycle: {
     id: "stop_paycheck_cycle",
     label: INTENT_LABELS.stop_paycheck_cycle,
-    sub: "See runway, bills, and buffer before payday pressure hits.",
+    sub: "See runway, bills, and your checking floor before payday pressure hits.",
     glyph: "⏳",
     modules: ["debts", "safety"],
     promptLine: "User wants to stop living paycheck to paycheck.",
     planPreview: ({ financialConfig }) => {
       const floor = Number(financialConfig?.emergencyFloor) || 0;
       const allowance = Number(financialConfig?.weeklySpendAllowance) || 0;
-      if (floor <= 0 && allowance <= 0) return { id: "stop_paycheck_cycle", title: "Runway plan", body: "Set a weekly spending limit and cash floor so Catalyst can spot pressure before payday." };
-      const protectedCash = floor + allowance;
-      return { id: "stop_paycheck_cycle", title: "Runway plan", metric: money(protectedCash), body: "Protected cash target set for the weeks between paydays.", footnote: "Estimate - refined by your first audit.", numeric: true };
+      if (floor <= 0 && allowance <= 0) return { id: "stop_paycheck_cycle", title: "Runway Plan", body: "Set a weekly spending limit and cash floor so Catalyst can spot pressure before payday." };
+      const floorText = floor > 0 ? `${money(floor, financialConfig?.currencyCode)} cash floor` : null;
+      const allowanceText = allowance > 0 ? `${money(allowance, financialConfig?.currencyCode)}/week spending cap` : null;
+      return {
+        id: "stop_paycheck_cycle",
+        title: "Runway Inputs Captured",
+        metric: floor > 0 ? money(floor, financialConfig?.currencyCode) : `${money(allowance, financialConfig?.currencyCode)}/wk`,
+        body: [floorText, allowanceText].filter(Boolean).join(" · "),
+        footnote: "Cash floor and weekly spending are shown separately because they use different units. Your first audit checks bill timing before estimating runway.",
+        numeric: true,
+      };
     },
-    checklistSteps: [{ id: "intent-safety", title: "Set a cash buffer", desc: "A floor and buffer make paycheck timing less brittle.", doneWhen: "safety", settingsHighlight: "finance-liquid-cash-floor" }],
+    checklistSteps: [{ id: "intent-safety", title: "Set a Checking Floor", desc: "One protected floor makes paycheck timing less brittle.", doneWhen: "safety", settingsHighlight: "finance-liquid-cash-floor" }],
     notificationCopy: {
       title: "Catch cash pressure early",
-      body: "Catalyst can remind you before bills and payday timing squeeze your buffer.",
+      body: "Catalyst can remind you before bills and payday timing squeeze your checking floor.",
       winback: { title: "Check your cash runway", body: "Your runway plan is ready for a quick timing check." },
-      payday: { title: "Payday runway check-in", body: "Open Catalyst to protect your buffer before the next bill cycle." },
+      payday: { title: "Payday runway check-in", body: "Open Catalyst to protect your checking floor before the next bill cycle." },
     },
     dashboardPriority: ["yourPlan", "safety", "dailyBrief", "setupChecklist", "overview"],
     personalRuleSeed: "Prioritize paycheck runway, bill timing, and preserving the cash floor before optimization.",
@@ -202,10 +168,10 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     glyph: "🔁",
     modules: ["subscriptions"],
     promptLine: "User wants to cut subscriptions and recurring bills.",
-    planPreview: ({ renewals }) => {
+    planPreview: ({ renewals, financialConfig }) => {
       const monthly = sumRenewalsMonthly(renewals);
-      if (monthly <= 0) return { id: "cut_subscriptions", title: "Recurring-cost plan", body: "Add a few subscriptions so Catalyst can flag price hikes, duplicates, and easy cancels." };
-      return { id: "cut_subscriptions", title: "Recurring-cost plan", metric: `${money(monthly)}/mo`, body: `You are tracking about ${money(monthly * 12)}/year of recurring costs.`, footnote: "Estimate - refined by your first audit.", numeric: true };
+      if (monthly <= 0) return { id: "cut_subscriptions", title: "Recurring-Cost Plan", body: "Add a few subscriptions so Catalyst can flag price hikes, duplicates, and easy cancels." };
+      return { id: "cut_subscriptions", title: "Recurring Costs Captured", metric: `${money(monthly, financialConfig?.currencyCode)}/mo`, body: `About ${money(monthly * 12, financialConfig?.currencyCode)}/year is currently tracked.`, footnote: "Known recurring costs only. The audit checks cancellations and timing.", numeric: true };
     },
     checklistSteps: [{ id: "intent-renewals", title: "Add your subscriptions", desc: "Streaming, apps, insurance, and bills reveal recurring-cost leaks.", doneWhen: "renewals" }],
     notificationCopy: {
@@ -228,8 +194,8 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     promptLine: "User wants to get more from credit cards and rewards.",
     planPreview: ({ cards }) => {
       const count = Array.isArray(cards) ? cards.length : 0;
-      if (count <= 0) return { id: "maximize_rewards", title: "Rewards plan", body: "Add your main cards or link Plaid so Catalyst can rank reward gaps." };
-      return { id: "maximize_rewards", title: "Rewards plan", metric: `${count} card${count === 1 ? "" : "s"}`, body: "Your first audit ranks reward gaps, card fit, and annual-fee risk.", numeric: true };
+      if (count <= 0) return { id: "maximize_rewards", title: "Rewards Plan", body: "Add your main cards or link Plaid so Catalyst can rank reward gaps." };
+      return { id: "maximize_rewards", title: "Rewards Plan", metric: `${count} card${count === 1 ? "" : "s"}`, body: "Your first audit ranks reward gaps, card fit, and annual-fee risk.", numeric: true };
     },
     checklistSteps: [{ id: "intent-cards", title: "Add your cards", desc: "Cards unlock rewards guidance and annual-fee tracking.", doneWhen: "cards" }],
     notificationCopy: {
@@ -251,11 +217,22 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     modules: ["safety"],
     promptLine: "User wants to build savings or an emergency fund.",
     planPreview: ({ financialConfig }) => {
-      const weeklySurplus = estimateWeeklySurplus(financialConfig);
-      const target = Number(financialConfig?.savingsGoals?.[0]?.targetAmount ?? financialConfig?.savingsGoals?.[0]?.target ?? financialConfig?.emergencyReserveTarget) || 0;
-      if (weeklySurplus <= 0 || target <= 0) return { id: "build_savings", title: "Savings plan", body: "Add a goal and weekly surplus so Catalyst can estimate the path." };
-      const weeks = Math.ceil(target / weeklySurplus);
-      return { id: "build_savings", title: "Savings plan", metric: `${weeks} week${weeks === 1 ? "" : "s"}`, body: `At the current setup pace, ${money(target)} is the first target.`, footnote: "Estimate - refined by your first audit.", numeric: true };
+      const goal = financialConfig?.savingsGoals?.[0];
+      const target = Number(goal?.targetAmount ?? goal?.target ?? financialConfig?.emergencyReserveTarget) || 0;
+      if (target <= 0) return { id: "build_savings", title: "Savings Plan", body: "Add a savings target so Catalyst can protect it alongside bills and other obligations." };
+      const saved = Math.max(0, Number(goal?.currentAmount ?? goal?.saved) || 0);
+      const remaining = Math.max(0, target - saved);
+      const savedContext = saved > 0
+        ? ` You entered ${money(saved, financialConfig?.currencyCode)} saved, leaving ${money(remaining, financialConfig?.currencyCode)} to go.`
+        : "";
+      return {
+        id: "build_savings",
+        title: "Savings Target Captured",
+        metric: money(target, financialConfig?.currencyCode),
+        body: `Your first target is ready.${savedContext}`,
+        footnote: "The audit checks bills and obligations before estimating timing.",
+        numeric: true,
+      };
     },
     checklistSteps: [{ id: "intent-savings-goal", title: "Add a savings goal", desc: "A target turns surplus into a visible plan.", doneWhen: "savingsGoal", settingsHighlight: "finance-liquid-cash-floor" }],
     notificationCopy: {
@@ -272,16 +249,17 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
   grow_wealth: {
     id: "grow_wealth",
     label: INTENT_LABELS.grow_wealth,
-    sub: "Track retirement, side income, and big future purchases.",
+    sub: "Build long-term wealth without compromising cash safety.",
     glyph: "📈",
-    modules: ["wealth"],
+    modules: ["safety"],
     promptLine: "User wants to grow long-term wealth or pursue financial independence.",
-    planPreview: ({ financialConfig }) => {
-      const tracked = [financialConfig?.track401k, financialConfig?.trackRothContributions, financialConfig?.trackHSA, financialConfig?.trackCrypto].filter(Boolean).length;
-      if (tracked <= 0) return { id: "grow_wealth", title: "Wealth plan", body: "Add retirement or investing targets so Catalyst can balance growth against safety." };
-      return { id: "grow_wealth", title: "Wealth plan", metric: `${tracked} track${tracked === 1 ? "" : "s"}`, body: "Contribution targets are ready for tax-aware and long-term planning.", numeric: true };
-    },
-    checklistSteps: [{ id: "intent-wealth", title: "Add wealth targets", desc: "Retirement and income sources improve long-term tradeoffs.", doneWhen: "wealth" }],
+    planPreview: () => ({
+      id: "grow_wealth",
+      title: "Wealth Focus Saved",
+      body: "Your first audit will protect cash safety before ranking investing capacity.",
+      footnote: "Add investment accounts and holdings from Vault after setup.",
+    }),
+    checklistSteps: [{ id: "intent-wealth", title: "Add Investments in Vault", desc: "Keep investment holdings in one accurate portfolio.", doneWhen: "wealth" }],
     notificationCopy: {
       title: "Do not miss compounding windows",
       body: "Catalyst can remind you when investing capacity appears after safety checks pass.",
@@ -300,7 +278,7 @@ export const INTENTS: Record<UserIntentId, IntentDefinition> = {
     glyph: "🧭",
     modules: [],
     promptLine: "User is exploring and may need lightweight, low-pressure guidance.",
-    planPreview: () => ({ id: "explore", title: "Starter plan", body: "Run a first audit, then Catalyst will show which setup detail is worth adding next." }),
+    planPreview: () => ({ id: "explore", title: "Starter Plan", body: "Run a first audit, then Catalyst will show which setup detail is worth adding next." }),
     checklistSteps: [],
     notificationCopy: {
       title: "Try one helpful check-in",

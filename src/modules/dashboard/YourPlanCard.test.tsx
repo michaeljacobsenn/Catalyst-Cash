@@ -127,7 +127,7 @@ describe("YourPlanCard goal affordances", () => {
 
     expect(dbMock.get).toHaveBeenCalledWith(PLAN_BASELINE_KEY);
     expect(container?.textContent).toContain("At setup: 1 card");
-    const cta = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Continue Your Plan"));
+    const cta = container?.querySelector<HTMLButtonElement>('[data-your-plan-primary-action="true"]');
     expect(cta).toBeTruthy();
 
     await act(async () => cta?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -140,11 +140,93 @@ describe("YourPlanCard goal affordances", () => {
     });
   });
 
+  it("uses the first move chosen during setup instead of silently reverting to the first listed goal", async () => {
+    settingsState.financialConfig = {
+      onboardingProfile: {
+        version: 1,
+        intents: ["cut_subscriptions", "maximize_rewards"],
+        moneyFeeling: null,
+        capturedAt: "2026-07-06T00:00:00.000Z",
+        completedModules: [],
+      },
+    };
+    portfolioState.renewals = [{ id: "renewal-1", name: "Streaming", amount: 20 }];
+    dbMock.get.mockResolvedValue({
+      capturedAt: "2026-07-06T00:00:00.000Z",
+      items: [
+        { id: "cut_subscriptions", title: "Subscription plan", metric: "$20", numeric: true },
+        { id: "maximize_rewards", title: "Rewards plan", metric: "1 card", numeric: true },
+      ],
+      nextActionId: "maximize_rewards",
+    });
+
+    await renderCard();
+
+    expect(container?.textContent).toContain("Focused on Maximize Card Rewards");
+    const prioritized = container?.querySelector('[data-your-plan-primary="true"]');
+    expect(prioritized?.textContent).toContain("Review Card Fit and Fees");
+    expect(prioritized?.textContent).toContain("Compare 1 card for reward gaps and annual-fee risk.");
+    expect(prioritized?.textContent).not.toContain("Recurring Costs Captured");
+    expect(container?.querySelector('[data-your-plan-supporting-goals="true"]')?.textContent).toContain("1 more goal saved");
+    const cta = container?.querySelector<HTMLButtonElement>('[data-your-plan-primary-action="true"]');
+    await act(async () => cta?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    expect(navigationMock.navTo).toHaveBeenCalledWith("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
+    expect(analyticsMock.trackInteraction).toHaveBeenCalledWith("plan_card_cta_tapped", {
+      primaryIntent: "maximize_rewards",
+      action: "cards",
+    });
+  });
+
+  it("ignores a stored first move after that goal is removed", async () => {
+    settingsState.financialConfig = {
+      onboardingProfile: {
+        version: 1,
+        intents: ["cut_subscriptions"],
+        moneyFeeling: null,
+        capturedAt: "2026-07-06T00:00:00.000Z",
+        completedModules: [],
+      },
+    };
+    portfolioState.renewals = [{ id: "renewal-1", name: "Streaming", amount: 20 }];
+    dbMock.get.mockResolvedValue({
+      capturedAt: "2026-07-06T00:00:00.000Z",
+      items: [
+        { id: "cut_subscriptions", title: "Subscription plan", metric: "$20", numeric: true },
+        { id: "maximize_rewards", title: "Rewards plan", metric: "1 card", numeric: true },
+      ],
+      nextActionId: "maximize_rewards",
+    });
+
+    await renderCard();
+
+    expect(container?.textContent).toContain("Focused on Cut Subscriptions and Bills");
+    expect(container?.textContent).toContain("Find the Best Cost to Cut");
+    expect(container?.textContent).not.toContain("Review Card Fit and Fees");
+    const cta = container?.querySelector<HTMLButtonElement>('[data-your-plan-primary-action="true"]');
+    await act(async () => cta?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    expect(navigationMock.navTo).toHaveBeenCalledWith("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewals" });
+    expect(analyticsMock.trackInteraction).toHaveBeenCalledWith("plan_card_cta_tapped", {
+      primaryIntent: "cut_subscriptions",
+      action: "renewals",
+    });
+  });
+
   it("routes Adjust focus to the finance goals deep link with dashboard source", async () => {
     await renderCard();
 
+    const continuePlan = container?.querySelector<HTMLButtonElement>('[data-your-plan-primary-action="true"]');
     const adjust = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.trim() === "Adjust Focus");
+    const header = container?.querySelector('[data-your-plan-header="true"]');
+    expect(Number.parseInt(continuePlan?.style.minHeight || "0", 10)).toBeGreaterThanOrEqual(44);
+    expect(Number.parseInt(adjust?.style.minHeight || "0", 10)).toBeGreaterThanOrEqual(44);
     expect(adjust).toBeTruthy();
+    expect(header?.contains(adjust || null)).toBe(true);
+    expect(adjust?.style.width).not.toBe("100%");
+    expect(adjust?.style.background).not.toBe("transparent");
+    expect(adjust?.style.border).not.toBe("none");
+    expect(adjust?.querySelector("svg")).toBeTruthy();
 
     await act(async () => adjust?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 
@@ -183,10 +265,10 @@ describe("YourPlanCard goal affordances", () => {
     expect(container?.querySelector('[data-your-plan-card="true"]')).toBeTruthy();
     expect(container?.textContent).toContain("2 cards");
     expect(container?.textContent).toContain("At setup: 1 card");
-    expect(container?.textContent).toContain("Continue Your Plan");
-    expect(container?.textContent).not.toContain("Run Your First Audit");
-    const cta = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent?.includes("Continue Your Plan"));
+    const cta = container?.querySelector<HTMLButtonElement>('[data-your-plan-primary-action="true"]');
     expect(cta).toBeTruthy();
+    expect(cta?.getAttribute("aria-label")).toContain("Continue Your Plan");
+    expect(Number.parseInt(cta?.style.minHeight || "0", 10)).toBeGreaterThanOrEqual(44);
 
     await act(async () => cta?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 

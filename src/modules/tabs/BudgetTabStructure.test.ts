@@ -369,7 +369,7 @@ describe("Budget tab structure", () => {
     expect(source.slice(driversStart, performanceStart)).not.toContain("<Card");
     expect(performanceSource).toContain("data-budget-performance-group={group.id}");
     expect(performanceSource).not.toContain("variant=\"glass\"");
-    expect(source.slice(builderStart, source.indexOf('data-budget-populated-pro-banner="compact"', builderStart))).not.toContain("<Card");
+    expect(source.slice(builderStart, driversStart)).not.toContain("<Card");
   });
 
   it("populated state renders compact toolbar with line count, Sync, and Add line", async () => {
@@ -563,12 +563,12 @@ describe("Budget tab structure", () => {
     const populatedSource = getPopulatedBranchSource(source);
     const commandStart = populatedSource.indexOf('data-budget-command-center="true"');
     const revealMountStart = populatedSource.indexOf("{addLineRevealPanel}");
-    const proBannerStart = populatedSource.indexOf('data-budget-populated-pro-banner="compact"', revealMountStart);
+    const proBannerStart = populatedSource.indexOf('data-budget-populated-pro-banner="compact"');
     const revealStart = source.indexOf("const addLineRevealPanel");
     const revealSource = source.slice(revealStart, source.indexOf('  return (\n    <div className="page-body"', revealStart));
 
     expect(revealMountStart).toBeGreaterThan(commandStart);
-    expect(proBannerStart).toBeGreaterThan(revealMountStart);
+    expect(proBannerStart).toBeLessThan(commandStart);
     expect(revealSource).toContain('data-budget-adjust-reveal-panel="true"');
     expect(revealSource).toContain("data-budget-adjust-bucket-chip={bucket}");
     expect(revealSource).toContain("<AddLineForm");
@@ -583,15 +583,16 @@ describe("Budget tab structure", () => {
     expect(populatedSource.slice(promptIndex)).toContain("Add tracked bills");
   });
 
-  it("populated state ProBanner uses compact treatment between monthly status and budget drivers", async () => {
+  it("populated state ProBanner uses compact treatment above monthly status and budget drivers", async () => {
     const populatedSource = getPopulatedBranchSource(await readBudgetSource());
     const statusIndex = populatedSource.indexOf("Monthly budget status");
     const noAuditIndex = populatedSource.indexOf('data-budget-no-audit-advisory="true"');
     const proIndex = populatedSource.indexOf('data-budget-populated-pro-banner="compact"');
     const driversIndex = populatedSource.indexOf('data-budget-drivers="open"');
 
-    expect(proIndex).toBeGreaterThan(statusIndex);
-    if (noAuditIndex >= 0) expect(proIndex).toBeGreaterThan(noAuditIndex);
+    expect(proIndex).toBeGreaterThanOrEqual(0);
+    expect(proIndex).toBeLessThan(statusIndex);
+    if (noAuditIndex >= 0) expect(proIndex).toBeLessThan(noAuditIndex);
     expect(driversIndex).toBeGreaterThan(proIndex);
     expect(populatedSource.slice(proIndex)).toContain("<ProBanner compact");
   });

@@ -77,6 +77,14 @@ export default defineConfig({
           if (id.includes("node_modules/lucide-react")) {
             return "vendor-icons";
           }
+          // Welcome is synchronous on first launch. Keep the shared controls in
+          // a small first-render chunk and defer form-heavy controls with later pages.
+          if (id.includes("/modules/tabs/setupWizard/basicPrimitives.")) {
+            return "welcome-primitives";
+          }
+          if (id.includes("/modules/tabs/setupWizard/primitives.")) {
+            return "wizard-primitives";
+          }
           // Negotiation scripts — large text blob, cold until user opens negotiation
           if (id.includes("/modules/negotiation.js")) {
             return "negotiation";

@@ -50,4 +50,31 @@ describe("system routes", () => {
     });
     expect(payload.rotatingCategories["Chase Freedom Flex"]).not.toContain("online_shopping");
   });
+
+  it("rate limits identity challenge creation before writing more challenges", async () => {
+    const createIdentityChallenge = vi.fn(async () => ({ challengeId: "challenge" }));
+    const request = new Request("https://api.catalystcash.app/auth/challenge", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": "203.0.113.9", "Content-Type": "application/json" },
+      body: JSON.stringify({ publicKeyJwk: { kty: "OKP", crv: "Ed25519", x: "key" } }),
+    });
+    const options = makeRouteOptions(request);
+    options.createIdentityChallenge = createIdentityChallenge;
+    options.env = {
+      ...options.env,
+      DB: {},
+      AUTH_RATE_LIMIT_PER_IP: 1,
+      RATE_LIMITER: {
+        idFromName: () => "limiter",
+        get: () => ({
+          fetch: async () => new Response(JSON.stringify({ count: 1, allowed: false, reserved: false })),
+        }),
+      },
+    };
+
+    const response = await handleSystemRoute(options);
+    expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toEqual({ error: "rate_limited" });
+    expect(createIdentityChallenge).not.toHaveBeenCalled();
+  });
 });

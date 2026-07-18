@@ -104,6 +104,9 @@ tmp/
 # ── Local Visual QA Artifacts ──
 qa-screenshots/
 screenshots/
+.playwright-cli/
+.playwright-mcp/
+app-store-screenshots/
 phase3*.png
 audit-results-*.png
 renewals-*.png

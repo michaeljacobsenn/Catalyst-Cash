@@ -1,4 +1,11 @@
 import {
+  CLIENT_FUNNEL_CONTEXT_KEY_NAMES,
+  CLIENT_INGEST_FUNNEL_EVENT_NAMES,
+  CLIENT_SUPPORT_EVENT_NAMES,
+  FUNNEL_PROGRESSION_PATHS,
+  normalizeTelemetryExposureId,
+} from "../../../shared/funnelEventContract.js";
+import {
   SUBSCRIPTION_SAVINGS_ASKAI_GUARDRAIL_EVENT_NAME,
   SUBSCRIPTION_SAVINGS_ALLOWED_ACTIONS,
   SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
@@ -8,92 +15,15 @@ import { reserveRateLimit } from "../lib/aiQuota.js";
 import { resolveAuthenticatedActor } from "../lib/identitySession.js";
 import { isUnlimitedActor } from "../lib/unlimitedActor.js";
 
-const FUNNEL_STAGE_ORDER = [
-  "setup_started",
-  "setup_completed",
-  "first_audit_completed",
-  "paywall_viewed",
-  "trial_offer_seen",
-  "trial_started",
-  "trial_value_notification",
-  "trial_expired",
-  "trial_converted",
-  "converted",
-];
 const MAX_CONTEXT_STRING_LENGTH = 200;
 const TELEMETRY_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const DEFAULT_TELEMETRY_DEVICE_LIMIT = 60;
 const DEFAULT_TELEMETRY_IP_LIMIT = 240;
 const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development"]);
+const CLIENT_FUNNEL_CONTEXT_KEYS = new Set(CLIENT_FUNNEL_CONTEXT_KEY_NAMES);
 
-const ALLOWED_FUNNEL_EVENTS = new Set([
-  "app_opened",
-  "setup_started",
-  "setup_intent_selected",
-  "goals_updated",
-  "setup_completed",
-  "first_audit_completed",
-  "backup_configured",
-  "trial_offer_seen",
-  "trial_started",
-  "trial_value_notification",
-  "trial_expired",
-  "trial_converted",
-  "converted",
-  "churned",
-  "bank_connected",
-  "first_export",
-  "apple_id_linked",
-  "pro_unlocked",
-  "first_reward_offer_created",
-  "first_qualifying_proof",
-  "winback_scheduled",
-  "plaid_link_started",
-  "plaid_link_succeeded",
-  "plaid_link_exited",
-  "plaid_exchange_failed",
-  "plaid_limit_blocked",
-  "plaid_refresh_requested",
-  "plaid_refresh_result",
-  "plaid_stale_snapshot_seen",
-  "plaid_reconnect_started",
-  "plaid_reconnect_succeeded",
-  "plaid_reconnect_failed",
-  "manual_fallback_used",
-  "ledger_preview_opened",
-  "ledger_preview_upgraded",
-  "plaid_cost_summary_joined_to_conversion",
-  "subscription_renewed",
-  "paywall_view",
-  "paywall_viewed",
-  "free_gate_hit",
-  "demo_loaded",
-  "demo_exited",
-  "first_best_card_lookup",
-  "value_proof_viewed",
-  "value_proof_breakdown_opened",
-  "freshness_badge_tapped",
-  "savings_outcome_recorded",
-  "potential_opportunities_viewed",
-  "potential_opportunity_cta_tapped",
-  "potential_opportunity_realized",
-  "notification_tapped",
-  "chat_sent",
-  "audit_run",
-  "utility_categorization_used",
-]);
-
-const ALLOWED_SUPPORT_EVENTS = new Set([
-  "restore_failed",
-  "sync_failed",
-  "plaid_reconnect_failed",
-  "export_used",
-  "vault_sync_failed",
-  "recovery_restore_failed",
-  "billing_issue",
-  "cancel_scheduled",
-  "subscription_uncancelled",
-]);
+const ALLOWED_FUNNEL_EVENTS = new Set(CLIENT_INGEST_FUNNEL_EVENT_NAMES);
+const ALLOWED_SUPPORT_EVENTS = new Set(CLIENT_SUPPORT_EVENT_NAMES);
 
 const IGNORED_CLIENT_TELEMETRY_EVENTS = new Set([
   SUBSCRIPTION_SAVINGS_SHADOW_EVENT_NAME,
@@ -204,6 +134,42 @@ function sanitizeTelemetryContext(value, depth = 0) {
   return sanitizeTelemetryString(value);
 }
 
+function sanitizeClientFunnelTelemetryValue(key, value) {
+  if (value == null) return value;
+  if (key === "exposureId") return normalizeTelemetryExposureId(value);
+  if (typeof value === "string") return sanitizeTelemetryString(value);
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "boolean") return value;
+  if (Array.isArray(value)) {
+    const sanitized = value
+      .slice(0, 20)
+      .map((item) => {
+        if (typeof item === "string") return sanitizeTelemetryString(item);
+        if (typeof item === "number") return Number.isFinite(item) ? item : undefined;
+        if (typeof item === "boolean") return item;
+        return undefined;
+      })
+      .filter((item) => item !== undefined);
+    return sanitized.length > 0 ? sanitized : undefined;
+  }
+  return undefined;
+}
+
+function sanitizeClientFunnelTelemetryContext(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+
+  const entries = [];
+  for (const [rawKey, rawValue] of Object.entries(value)) {
+    const key = String(rawKey || "").trim();
+    if (!CLIENT_FUNNEL_CONTEXT_KEYS.has(key)) continue;
+    const sanitizedValue = sanitizeClientFunnelTelemetryValue(key, rawValue);
+    if (sanitizedValue === undefined) continue;
+    entries.push([key, sanitizedValue]);
+    if (entries.length >= 20) break;
+  }
+  return Object.fromEntries(entries);
+}
+
 function normalizeTelemetryEnvironment(value) {
   const normalized = String(value || "").trim().toLowerCase();
   if (normalized === "prod" || normalized === "production" || normalized === "appstore" || normalized === "app_store") {
@@ -237,9 +203,12 @@ function hasClientBuildMetadata(telemetry) {
   return environment.length > 0 || appVersion.length > 0;
 }
 
-function buildClientTelemetryContext(payload) {
+function buildClientTelemetryContext(payload, type = "funnel") {
+  const rawContext = payload?.context && typeof payload.context === "object" ? payload.context : {};
   const context =
-    payload?.context && typeof payload.context === "object" ? sanitizeTelemetryContext(payload.context) : {};
+    type === "support"
+      ? sanitizeTelemetryContext(rawContext)
+      : sanitizeClientFunnelTelemetryContext(rawContext);
   return {
     ...(context && typeof context === "object" ? context : {}),
     ...normalizeClientTelemetryMetadata(payload?.telemetry),
@@ -247,8 +216,8 @@ function buildClientTelemetryContext(payload) {
 }
 
 async function persistTelemetryEvent(db, entry) {
-  if (!db) return;
-  await db.prepare(
+  if (!db) throw new Error("telemetry_db_unavailable");
+  const result = await db.prepare(
     `INSERT INTO telemetry_events (event_name, event_type, device_id, created_at, context_json)
      VALUES (?, ?, ?, ?, ?)`
   ).bind(
@@ -258,20 +227,118 @@ async function persistTelemetryEvent(db, entry) {
     entry.timestamp,
     entry.context ? JSON.stringify(entry.context) : null
   ).run();
+  if (result?.success === false) throw new Error("telemetry_insert_failed");
 }
 
 function countUniqueDevices(rows) {
   return new Set(rows.map((row) => row.device_id).filter(Boolean)).size;
 }
 
-function countSetIntersection(left, right) {
-  if (!left?.size || !right?.size) return 0;
-  const [smaller, larger] = left.size <= right.size ? [left, right] : [right, left];
-  let count = 0;
-  for (const value of smaller) {
-    if (larger.has(value)) count += 1;
+function progressionTimestamp(value) {
+  const parsed = Date.parse(String(value || ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function progressionSubjectKey(row, path) {
+  if (path.id === "value_before_trial") {
+    const exposureId = normalizeTelemetryExposureId(parseTelemetryContext(row).exposureId);
+    if (exposureId) return `exposure:${exposureId}`;
   }
-  return count;
+  const deviceId = String(row?.device_id || "").trim();
+  return deviceId ? `device:${deviceId}` : null;
+}
+
+function firstTimestampAtOrAfter(timestamps, minimum) {
+  if (!Array.isArray(timestamps) || timestamps.length === 0) return null;
+  for (const timestamp of timestamps) {
+    if (timestamp >= minimum) return timestamp;
+  }
+  return null;
+}
+
+function buildProgressionStageTimes(path, rows) {
+  const stageTimes = new Map(path.events.map((event) => [event, new Map()]));
+  const excludedEvents = new Set(path.excludeDevicesWithEvents || []);
+  const excludedDevices = new Set(
+    rows
+      .filter((row) => excludedEvents.has(row.event_name))
+      .map((row) => String(row.device_id || "").trim())
+      .filter(Boolean)
+  );
+
+  for (const row of rows) {
+    const eventTimes = stageTimes.get(row.event_name);
+    const deviceId = String(row.device_id || "").trim();
+    if (!eventTimes || (deviceId && excludedDevices.has(deviceId))) continue;
+    const subject = progressionSubjectKey(row, path);
+    const timestamp = progressionTimestamp(row.created_at);
+    if (!subject || timestamp == null) continue;
+    const timestamps = eventTimes.get(subject) || [];
+    timestamps.push(timestamp);
+    eventTimes.set(subject, timestamps);
+  }
+
+  for (const eventTimes of stageTimes.values()) {
+    for (const timestamps of eventTimes.values()) timestamps.sort((left, right) => left - right);
+  }
+  return stageTimes;
+}
+
+function buildProgressionPath(path, rows) {
+  const stageTimes = buildProgressionStageTimes(path, rows);
+  const firstStageSubjects = stageTimes.get(path.events[0]) || new Map();
+  let retainedFromStart = new Map(
+    [...firstStageSubjects.entries()].map(([subject, timestamps]) => [subject, timestamps[0]])
+  );
+
+  const stages = path.events.map((event, index) => {
+    const subjects = stageTimes.get(event) || new Map();
+    const previousEvent = index === 0 ? null : path.events[index - 1];
+    const previousSubjects = previousEvent ? stageTimes.get(previousEvent) || new Map() : null;
+    let retainedFromPrevious = subjects.size;
+
+    if (previousSubjects) {
+      retainedFromPrevious = 0;
+      for (const [subject, previousTimestamps] of previousSubjects.entries()) {
+        const currentTimestamps = subjects.get(subject);
+        if (firstTimestampAtOrAfter(currentTimestamps, previousTimestamps[0]) != null) {
+          retainedFromPrevious += 1;
+        }
+      }
+
+      const nextRetainedFromStart = new Map();
+      for (const [subject, previousTimestamp] of retainedFromStart.entries()) {
+        const currentTimestamp = firstTimestampAtOrAfter(subjects.get(subject), previousTimestamp);
+        if (currentTimestamp != null) nextRetainedFromStart.set(subject, currentTimestamp);
+      }
+      retainedFromStart = nextRetainedFromStart;
+    }
+
+    const rateFromPrevious =
+      previousSubjects && previousSubjects.size > 0
+        ? Number((retainedFromPrevious / previousSubjects.size).toFixed(3))
+        : null;
+    return {
+      event,
+      previousEvent,
+      uniqueDevices: subjects.size,
+      previousDevices: previousSubjects?.size || 0,
+      retainedFromPrevious,
+      droppedFromPrevious: previousSubjects ? Math.max(previousSubjects.size - retainedFromPrevious, 0) : 0,
+      rateFromPrevious,
+      rateFromStart:
+        firstStageSubjects.size > 0
+          ? Number((retainedFromStart.size / firstStageSubjects.size).toFixed(3))
+          : null,
+    };
+  });
+
+  return {
+    id: path.id,
+    label: path.label,
+    subjectBasis: path.id === "value_before_trial" ? "exposure_or_legacy_device" : "device",
+    stages,
+  };
 }
 
 function emptySubscriptionSavingsActionCounts() {
@@ -399,17 +466,22 @@ function summarizeSubscriptionSavingsAskAiGuardrails(rows) {
   };
 }
 
-function buildTelemetryInsights(progression, supportSummary) {
-  const dropCandidates = progression
-    .filter((row) => typeof row.rateFromPrevious === "number")
-    .map((row) => ({
-      from: row.previousEvent || null,
-      to: row.event,
-      keptRate: row.rateFromPrevious,
-      lostRate: Number((1 - row.rateFromPrevious).toFixed(3)),
-      retainedDevices: row.retainedFromPrevious ?? row.uniqueDevices,
-      previousDevices: row.previousDevices ?? 0,
-    }))
+function buildTelemetryInsights(progressionPaths, supportSummary) {
+  const dropCandidates = progressionPaths
+    .flatMap((path) =>
+      path.stages
+        .filter((row) => typeof row.rateFromPrevious === "number")
+        .map((row) => ({
+          pathId: path.id,
+          pathLabel: path.label,
+          from: row.previousEvent || null,
+          to: row.event,
+          keptRate: row.rateFromPrevious,
+          lostRate: Number((1 - row.rateFromPrevious).toFixed(3)),
+          retainedDevices: row.retainedFromPrevious ?? row.uniqueDevices,
+          previousDevices: row.previousDevices ?? 0,
+        }))
+    )
     .sort((left, right) => right.lostRate - left.lostRate);
 
   const biggestLeak = dropCandidates[0] || null;
@@ -418,7 +490,7 @@ function buildTelemetryInsights(progression, supportSummary) {
 
   if (biggestLeak?.from && biggestLeak?.to && biggestLeak.lostRate >= 0.2) {
     recommendations.push(
-      `Biggest funnel leak: ${biggestLeak.from} -> ${biggestLeak.to} is losing ${(biggestLeak.lostRate * 100).toFixed(1)}% of devices.`
+      `Biggest funnel leak on ${biggestLeak.pathLabel}: ${biggestLeak.from} -> ${biggestLeak.to} is losing ${(biggestLeak.lostRate * 100).toFixed(1)}% of devices.`
     );
   }
 
@@ -449,6 +521,7 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
       funnel: [],
       support: [],
       progression: [],
+      progressionPaths: [],
       subscriptionSavingsShadow: summarizeSubscriptionSavingsShadow([]),
       subscriptionSavingsAskAiGuardrails: summarizeSubscriptionSavingsAskAiGuardrails([]),
       insights: {
@@ -477,6 +550,7 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
         funnel: [],
         support: [],
         progression: [],
+        progressionPaths: [],
         subscriptionSavingsShadow: summarizeSubscriptionSavingsShadow([]),
         subscriptionSavingsAskAiGuardrails: summarizeSubscriptionSavingsAskAiGuardrails([]),
         insights: {
@@ -522,40 +596,12 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
   const funnelSummary = summarizeRows(funnelRows);
   const supportSummary = summarizeRows(supportRows);
 
-  const funnelDeviceMap = new Map();
-  for (const row of funnelRows) {
-    const event = row.event_name || "unknown";
-    if (!funnelDeviceMap.has(event)) funnelDeviceMap.set(event, new Set());
-    if (row.device_id) funnelDeviceMap.get(event).add(row.device_id);
-  }
-
-  const firstStageDevices = funnelDeviceMap.get(FUNNEL_STAGE_ORDER[0]) || new Set();
-
-  const progression = FUNNEL_STAGE_ORDER.map((event, index) => {
-    const devices = funnelDeviceMap.get(event) || new Set();
-    const previousEvent = index === 0 ? null : FUNNEL_STAGE_ORDER[index - 1];
-    const previousDevices = previousEvent ? funnelDeviceMap.get(previousEvent) || new Set() : null;
-    const retainedFromPrevious = previousDevices ? countSetIntersection(previousDevices, devices) : devices.size;
-    const rateFromPrevious =
-      previousDevices && previousDevices.size > 0
-        ? Number((retainedFromPrevious / previousDevices.size).toFixed(3))
-        : null;
-    return {
-      event,
-      previousEvent,
-      uniqueDevices: devices.size,
-      previousDevices: previousDevices?.size || 0,
-      retainedFromPrevious,
-      droppedFromPrevious: previousDevices ? Math.max(previousDevices.size - retainedFromPrevious, 0) : 0,
-      rateFromPrevious,
-      rateFromStart:
-        firstStageDevices.size > 0
-          ? Number((countSetIntersection(firstStageDevices, devices) / firstStageDevices.size).toFixed(3))
-          : null,
-    };
-  });
-
-  const insights = buildTelemetryInsights(progression, supportSummary);
+  const progressionPaths = FUNNEL_PROGRESSION_PATHS.map((path) =>
+    buildProgressionPath(path, funnelRows)
+  );
+  const progression =
+    progressionPaths.find((path) => path.id === "activation")?.stages || [];
+  const insights = buildTelemetryInsights(progressionPaths, supportSummary);
 
   return {
     status: "ok",
@@ -568,6 +614,7 @@ export async function loadTelemetrySummary(db, { days = 14 } = {}) {
     funnel: funnelSummary,
     support: supportSummary,
     progression,
+    progressionPaths,
     subscriptionSavingsShadow: summarizeSubscriptionSavingsShadow(rows),
     subscriptionSavingsAskAiGuardrails: summarizeSubscriptionSavingsAskAiGuardrails(rows),
     insights,
@@ -596,20 +643,31 @@ export async function handleTelemetryRoute({
         }),
       });
     }
+    let payload;
     try {
-      const payload = await request.json();
-      const entry = {
-        timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),
-        component: String(payload.component || "unknown").slice(0, 100),
-        action: String(payload.action || "").slice(0, 200),
-        message: String(payload.message || "").slice(0, 2000),
-        stack: String(payload.stack || "").slice(0, 4000),
-        userAgent: String(payload.userAgent || "").slice(0, 200),
-      };
-      workerLog(env, "error", "telemetry", "Client telemetry event", redactForWorkerLogs(entry));
+      payload = await request.json();
     } catch {
-      // discard malformed payloads silently
+      return new Response(JSON.stringify({ error: "invalid_json" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
     }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return new Response(JSON.stringify({ error: "invalid_telemetry_payload" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
+    }
+
+    const entry = {
+      timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),
+      component: String(payload.component || "unknown").slice(0, 100),
+      action: String(payload.action || "").slice(0, 200),
+      message: String(payload.message || "").slice(0, 2000),
+      stack: String(payload.stack || "").slice(0, 4000),
+      userAgent: String(payload.userAgent || "").slice(0, 200),
+    };
+    workerLog(env, "error", "telemetry", "Client telemetry event", redactForWorkerLogs(entry));
 
     return new Response(null, { status: 204, headers: buildHeaders(cors) });
   }
@@ -627,53 +685,83 @@ export async function handleTelemetryRoute({
       });
     }
 
+    let payload;
     try {
-      const payload = await request.json();
-      const deviceId = String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100);
-      const event = String(payload.event || "").slice(0, 60);
-      const type = payload?.type === "support" ? "support" : "funnel";
+      payload = await request.json();
+    } catch {
+      return new Response(JSON.stringify({ error: "invalid_json" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return new Response(JSON.stringify({ error: "invalid_telemetry_payload" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
+    }
 
-      if (IGNORED_CLIENT_TELEMETRY_EVENTS.has(event)) {
+    const deviceId = String(request.headers.get("X-Device-ID") || "unknown").slice(0, 100);
+    const event = typeof payload.event === "string" ? payload.event.slice(0, 60) : "";
+    const type = payload.type === "support" ? "support" : "funnel";
+
+    if (IGNORED_CLIENT_TELEMETRY_EVENTS.has(event)) {
+      return new Response(null, { status: 204, headers: buildHeaders(cors) });
+    }
+
+    if (!isAllowedTelemetryEvent(event, type)) {
+      return new Response(JSON.stringify({ error: "invalid_telemetry_event" }), {
+        status: 400,
+        headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
+    }
+
+    // Defense-in-depth against unlabeled test/synthetic traffic: every
+    // shipped client since the 2026-06-15 hardening (build 70+) sends build
+    // metadata on every request. Ingest without it is dropped before
+    // persistence — 204 (not 400) so a pre-hardening straggler marks its
+    // milestone delivered instead of retrying forever.
+    if (!hasClientBuildMetadata(payload.telemetry)) {
+      return new Response(null, { status: 204, headers: buildHeaders(cors) });
+    }
+
+    const context = buildClientTelemetryContext(payload, type);
+    if (event === "free_gate_hit" || event === "first_reward_offer_created" || context.gate) {
+      const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
+      if (requestActor?.actorId && isUnlimitedActor(env, requestActor.actorId)) {
         return new Response(null, { status: 204, headers: buildHeaders(cors) });
       }
-
-      if (!isAllowedTelemetryEvent(event, type)) {
-        return new Response(JSON.stringify({ error: "invalid_telemetry_event" }), {
-          status: 400,
-          headers: buildHeaders(cors, { "Content-Type": "application/json" }),
-        });
-      }
-
-      // Defense-in-depth against unlabeled test/synthetic traffic: every
-      // shipped client since the 2026-06-15 hardening (build 70+) sends build
-      // metadata on every request. Ingest without it is dropped before
-      // persistence — 204 (not 400) so a pre-hardening straggler marks its
-      // milestone delivered instead of retrying forever.
-      if (!hasClientBuildMetadata(payload?.telemetry)) {
-        return new Response(null, { status: 204, headers: buildHeaders(cors) });
-      }
-
-      const context = buildClientTelemetryContext(payload);
-      if (event === "free_gate_hit" || event === "first_reward_offer_created" || context.gate) {
-        const requestActor = await resolveAuthenticatedActor(request, env.DB, env).catch(() => null);
-        if (requestActor?.actorId && isUnlimitedActor(env, requestActor.actorId)) {
-          return new Response(null, { status: 204, headers: buildHeaders(cors) });
-        }
-      }
-      const entry = {
-        event,
-        timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),
-        type,
-        deviceId,
-        context,
-      };
+    }
+    const entry = {
+      event,
+      timestamp: typeof payload.timestamp === "string" ? payload.timestamp.slice(0, 30) : new Date().toISOString(),
+      type,
+      deviceId,
+      context,
+    };
+    try {
       await persistTelemetryEvent(env.DB, entry);
+    } catch (error) {
+      workerLog(env, "warn", "telemetry", "Telemetry persistence failed", {
+        event,
+        type,
+        error: String(error?.message || "unknown").slice(0, 200),
+      });
+      return new Response(JSON.stringify({ error: "telemetry_unavailable" }), {
+        status: 503,
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          "Retry-After": "60",
+        }),
+      });
+    }
+    try {
       workerLog(env, "info", "funnel", `${entry.event} (${entry.type}) from ${entry.deviceId}`, entry);
       // Fire-and-forget forward to Amplitude (no-op unless AMPLITUDE_API_KEY is set).
       // Never affects the response: forwardToAmplitude swallows its own errors.
       forwardToAmplitude(env, ctx, entry, workerLog);
     } catch {
-      // discard malformed payloads silently
+      // Persistence already succeeded; diagnostics and forwarding stay best-effort.
     }
 
     return new Response(null, { status: 204, headers: buildHeaders(cors) });
@@ -685,6 +773,8 @@ export async function handleTelemetryRoute({
 export const __telemetryRouteInternals = {
   ALLOWED_FUNNEL_EVENTS,
   ALLOWED_SUPPORT_EVENTS,
+  CLIENT_FUNNEL_CONTEXT_KEYS,
+  FUNNEL_PROGRESSION_PATHS,
   buildClientTelemetryContext,
   enforceTelemetryRateLimit,
   isAllowedTelemetryEvent,

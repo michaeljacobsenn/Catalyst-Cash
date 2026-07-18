@@ -247,8 +247,8 @@ describe("ResultsView high-stakes money rendering", () => {
       onboardingProfile: { intents: ["escape_debt", "build_savings"] },
     };
     await renderResults();
-    expect(text()).toContain("Focused on: Get out of debt +1 more");
-    const focusChip = container?.querySelector<HTMLButtonElement>('button[aria-label="Adjust focus. Focused on Get out of debt"]');
+    expect(text()).toContain("Focused on: Get Out of Debt +1 more");
+    const focusChip = container?.querySelector<HTMLButtonElement>('button[aria-label="Adjust focus. Focused on Get Out of Debt"]');
     await act(async () => focusChip?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(mocks.navTo).toHaveBeenCalledWith("settings", {
       settingsMenu: "finance",

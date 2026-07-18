@@ -105,6 +105,59 @@ export const getTracking = (fontSize: number, weight: FontWeight = "regular") =>
   return `${tracking}em`;
 };
 
+export const isKeyboardEditableTarget = (target: Element | null): boolean => {
+  if (!target) return false;
+
+  const tagName = target.tagName.toLowerCase();
+  const control = target as HTMLInputElement | HTMLTextAreaElement;
+  if (control.disabled || control.readOnly) return false;
+  if (tagName === "textarea") return true;
+  if (tagName === "input") {
+    const nonKeyboardTypes = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+    return !nonKeyboardTypes.has((control as HTMLInputElement).type.toLowerCase());
+  }
+
+  const contentEditable = target.getAttribute("contenteditable")?.toLowerCase();
+  return contentEditable === "" || contentEditable === "true" || contentEditable === "plaintext-only";
+};
+
+interface ViewportKeyboardStateInput {
+  stableHeight: number;
+  baselineWidth: number;
+  layoutWidth: number;
+  layoutHeight: number;
+  viewportHeight: number;
+  offsetTop: number;
+  editableFocused: boolean;
+  resetBaseline?: boolean;
+}
+
+export const resolveViewportKeyboardState = ({
+  stableHeight,
+  baselineWidth,
+  layoutWidth,
+  layoutHeight,
+  viewportHeight,
+  offsetTop,
+  editableFocused,
+  resetBaseline = false,
+}: ViewportKeyboardStateInput) => {
+  const widthChanged = baselineWidth > 0 && layoutWidth > 0 && Math.abs(layoutWidth - baselineWidth) > 1;
+  const baselineCandidate = Math.max(0, layoutHeight, viewportHeight + offsetTop);
+  const nextStableHeight = resetBaseline || widthChanged || stableHeight <= 0
+    ? baselineCandidate
+    : Math.max(stableHeight, baselineCandidate);
+  const measuredOverlap = Math.max(0, nextStableHeight - viewportHeight - offsetTop);
+  const keyboardOpen = editableFocused && measuredOverlap > 80;
+
+  return {
+    stableHeight: nextStableHeight,
+    baselineWidth: layoutWidth || baselineWidth,
+    keyboardOverlap: keyboardOpen ? measuredOverlap : 0,
+    keyboardOpen,
+  };
+};
+
 export const GlobalStyles = () => {
   const theme = useTheme();
   const isLightMode = theme._mode === "light";
@@ -123,17 +176,29 @@ export const GlobalStyles = () => {
 
     let frame = 0;
     let stableLayoutHeight = Math.round(window.innerHeight || window.visualViewport?.height || 0);
-    const updateViewportVars = () => {
+    let baselineLayoutWidth = Math.round(window.innerWidth || window.visualViewport?.width || 0);
+    const updateViewportVars = (resetBaseline = false) => {
       if (frame) window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
         const viewport = window.visualViewport;
         const layoutHeight = Math.round(window.innerHeight || 0);
         const viewportHeight = Math.round(viewport?.height || layoutHeight || stableLayoutHeight || 0);
-        const width = Math.round(viewport?.width || window.innerWidth || 0);
+        const layoutWidth = Math.round(window.innerWidth || viewport?.width || 0);
+        const width = Math.round(viewport?.width || layoutWidth || 0);
         const offsetTop = Math.round(viewport?.offsetTop || 0);
-        stableLayoutHeight = Math.max(stableLayoutHeight, layoutHeight, viewportHeight + offsetTop);
-        const keyboardOverlap = Math.max(0, stableLayoutHeight - viewportHeight - offsetTop);
-        const keyboardOpen = keyboardOverlap > 80;
+        const viewportState = resolveViewportKeyboardState({
+          stableHeight: stableLayoutHeight,
+          baselineWidth: baselineLayoutWidth,
+          layoutWidth,
+          layoutHeight,
+          viewportHeight,
+          offsetTop,
+          editableFocused: isKeyboardEditableTarget(document.activeElement),
+          resetBaseline,
+        });
+        stableLayoutHeight = viewportState.stableHeight;
+        baselineLayoutWidth = viewportState.baselineWidth;
+        const { keyboardOverlap, keyboardOpen } = viewportState;
         const height = stableLayoutHeight || layoutHeight || viewportHeight;
         if (height > 0) document.documentElement.style.setProperty("--cc-app-height", `${height}px`);
         if (width > 0) document.documentElement.style.setProperty("--cc-app-width", `${width}px`);
@@ -148,22 +213,30 @@ export const GlobalStyles = () => {
       window.setTimeout(updateViewportVars, 420);
     };
 
+    const updateAfterLayoutChange = () => {
+      updateViewportVars(true);
+      window.setTimeout(() => updateViewportVars(true), 120);
+      window.setTimeout(() => updateViewportVars(true), 420);
+    };
+
+    const updateForViewportEvent = () => updateViewportVars();
+
     updateViewportVars();
-    window.addEventListener("resize", updateViewportVars, { passive: true });
-    window.addEventListener("orientationchange", updateAfterForeground, { passive: true });
+    window.addEventListener("resize", updateForViewportEvent, { passive: true });
+    window.addEventListener("orientationchange", updateAfterLayoutChange, { passive: true });
     window.addEventListener("focus", updateAfterForeground, { passive: true });
     document.addEventListener("visibilitychange", updateAfterForeground);
-    window.visualViewport?.addEventListener("resize", updateViewportVars, { passive: true });
-    window.visualViewport?.addEventListener("scroll", updateViewportVars, { passive: true });
+    window.visualViewport?.addEventListener("resize", updateForViewportEvent, { passive: true });
+    window.visualViewport?.addEventListener("scroll", updateForViewportEvent, { passive: true });
 
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updateViewportVars);
-      window.removeEventListener("orientationchange", updateAfterForeground);
+      window.removeEventListener("resize", updateForViewportEvent);
+      window.removeEventListener("orientationchange", updateAfterLayoutChange);
       window.removeEventListener("focus", updateAfterForeground);
       document.removeEventListener("visibilitychange", updateAfterForeground);
-      window.visualViewport?.removeEventListener("resize", updateViewportVars);
-      window.visualViewport?.removeEventListener("scroll", updateViewportVars);
+      window.visualViewport?.removeEventListener("resize", updateForViewportEvent);
+      window.visualViewport?.removeEventListener("scroll", updateForViewportEvent);
     };
   }, []);
 
@@ -824,9 +897,9 @@ export const Skeleton = ({ width = "100%", height = 24, borderRadius = 8, style,
 
 export const InlineTooltip = ({ term, children }: InlineTooltipProps) => {
   const descriptions: Record<string, string> = {
-    Floor: "Your protected liquid cash floor across accessible checking and savings, excluding investments.",
-    Available: "Cash technically in your account, but potentially reserved by upcoming bills or your liquid cash floor.",
-    "Available Capital": "Your liquid checking and savings cash minus your protected floor and buffers.",
+    Floor: "The minimum amount Catalyst protects in checking. Weekly spending and upcoming checking-funded bills are accounted for separately.",
+    Available: "Cash Catalyst can consider after protecting your checking floor and accounting for weekly spending and upcoming bills.",
+    "Available Capital": "Cash available for a recommendation after the checking floor, weekly spending, and upcoming bills are accounted for.",
     "Promo sprint":
       "Accelerated payoff of a 0% APR card right before the promo period ends to avoid deferred interest.",
     "Sinking fund": "Money incrementally saved for a known future expense.",
