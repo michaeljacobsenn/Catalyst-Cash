@@ -87,10 +87,6 @@
 
 .detected-renewals-card__name-row {
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
 }
 
 .detected-renewals-card__name {
@@ -105,10 +101,6 @@
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.detected-renewals-card__name-row > :last-child {
-  flex: 0 0 auto;
 }
 
 .detected-renewals-card__amount {
@@ -156,7 +148,8 @@
   margin-top: -4px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .detected-renewals-card__action-group {

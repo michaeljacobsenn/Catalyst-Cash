@@ -88,6 +88,8 @@ describe("DetectedSubscriptionsCard", () => {
     expect(section?.getAttribute("aria-labelledby")).toBe("detected-renewals-title");
     expect(row).toBeTruthy();
     expect(actions).toBeTruthy();
+    expect(actions?.textContent).toContain("Strong match");
+    expect(document.body.querySelector(".detected-renewals-card__name-row")?.textContent).not.toContain("Strong match");
     expect(brandMark?.getAttribute("data-brand-glyphs")).toBe("false");
     expect(brandMark?.style.width).toBe("34px");
     expect(document.body.textContent).toContain("$12.99");

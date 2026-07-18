@@ -66,7 +66,6 @@ export default function DetectedSubscriptionsCard({
                     <div className="detected-renewals-card__copy">
                       <div className="detected-renewals-card__name-row">
                         <strong className="detected-renewals-card__name" title={suggestion.name}>{suggestion.name}</strong>
-                        <Badge variant={presentation.tierTone} size="sm">{presentation.tierLabel}</Badge>
                       </div>
                       <div
                         className="detected-renewals-card__evidence"
@@ -85,6 +84,7 @@ export default function DetectedSubscriptionsCard({
                     </div>
                   </div>
                   <div className="detected-renewals-card__actions" role="group" aria-label={`Actions for ${suggestion.name}`}>
+                    <Badge variant={presentation.tierTone} size="sm">{presentation.tierLabel}</Badge>
                     <div className="detected-renewals-card__action-group">
                       <Button
                         type="button"
