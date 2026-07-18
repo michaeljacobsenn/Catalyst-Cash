@@ -157,13 +157,30 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
+}
+
+.detected-renewals-card__action-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.detected-renewals-card__action-group::before {
+  position: absolute;
+  inset: 6px 0;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  content: "";
+  pointer-events: none;
 }
 
 .detected-renewals-card__action {
+  position: relative;
   min-width: 0;
   padding: 0 4px !important;
   border-radius: 6px !important;
+  border-color: transparent !important;
+  background: transparent !important;
   box-shadow: none !important;
   font-size: 11.25px !important;
 }
@@ -175,13 +192,25 @@
 .detected-renewals-card__action--review {
   min-width: 54px;
   padding-inline: 6px !important;
-  border-color: transparent !important;
-  background: transparent !important;
   color: #c4b5fd !important;
 }
 
+.detected-renewals-card__action--review::before {
+  position: absolute;
+  inset: 7px auto 7px 0;
+  width: 1px;
+  background: rgba(148, 163, 184, 0.18);
+  content: "";
+  pointer-events: none;
+}
+
+.detected-renewals-card__action--reject:hover {
+  color: #f8fafc !important;
+}
+
 .detected-renewals-card__action--review:hover {
-  background: rgba(139, 92, 246, 0.07) !important;
+  background: transparent !important;
+  color: #ddd6fe !important;
 }
 
 .detected-renewals-card__more {

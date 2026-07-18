@@ -85,32 +85,34 @@ export default function DetectedSubscriptionsCard({
                     </div>
                   </div>
                   <div className="detected-renewals-card__actions" role="group" aria-label={`Actions for ${suggestion.name}`}>
-                    <Button
-                      type="button"
-                      variant="tertiary"
-                      size="medium"
-                      className="detected-renewals-card__action detected-renewals-card__action--reject"
-                      aria-label={`Mark ${suggestion.name} as not recurring`}
-                      onClick={() => {
-                        onNotRecurring(suggestion);
-                        haptic.light();
-                      }}
-                    >
-                      Not recurring
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="tertiary"
-                      size="medium"
-                      className="detected-renewals-card__action detected-renewals-card__action--review"
-                      aria-label={`Review suggested recurring expense ${suggestion.name}`}
-                      onClick={() => {
-                        onReviewSuggestion(suggestion);
-                        haptic.selection();
-                      }}
-                    >
-                      Review
-                    </Button>
+                    <div className="detected-renewals-card__action-group">
+                      <Button
+                        type="button"
+                        variant="tertiary"
+                        size="medium"
+                        className="detected-renewals-card__action detected-renewals-card__action--reject"
+                        aria-label={`Mark ${suggestion.name} as not recurring`}
+                        onClick={() => {
+                          onNotRecurring(suggestion);
+                          haptic.light();
+                        }}
+                      >
+                        Not Recurring
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="tertiary"
+                        size="medium"
+                        className="detected-renewals-card__action detected-renewals-card__action--review"
+                        aria-label={`Review suggested recurring expense ${suggestion.name}`}
+                        onClick={() => {
+                          onReviewSuggestion(suggestion);
+                          haptic.selection();
+                        }}
+                      >
+                        Review
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </article>

@@ -113,6 +113,7 @@ describe("DetectedSubscriptionsCard", () => {
     expect(reject?.dataset.variant).toBe("tertiary");
     expect(review?.style.minHeight).toBe("44px");
     expect(reject?.style.minHeight).toBe("44px");
+    expect(reject?.textContent).toBe("Not Recurring");
     expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ id: "spotify" }));
     expect(onNotRecurring).toHaveBeenCalledWith(expect.objectContaining({ id: "spotify" }));
   });
