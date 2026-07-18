@@ -8,6 +8,19 @@ import {
 
 const VISUAL_DIR = "docs/visual-proof/ledger-recurring-intelligence";
 const SYNCED_AT = "2026-07-17T15:30:00.000Z";
+const MOBILE_VISUAL_PROOF = new Map<string, string>([
+  ["01-suggestions-390x844.png", "01-suggestions-390x844.png"],
+  ["03-manual-link-440x956.png", "02-review-transaction-440x956.png"],
+  ["04a-search-expense-440x956.png", "03-review-transaction-search-440x956.png"],
+  ["10-save-failure-retained-440x956.png", "04-review-transaction-retained-failure-440x956.png"],
+  ["07-confirmed-estimated-split-900x900.png", "05-expense-tracking-split-price-440x956.png"],
+  ["09a-no-ledger-data-440x956.png", "06-expense-tracking-reconnect-440x956.png"],
+  ["11-privacy-mode-900x900.png", "07-expense-tracking-privacy-440x956.png"],
+  ["33-ledger-tracking-loading-900x900.png", "08-expense-tracking-loading-440x956.png"],
+  ["14-not-recurring-choices-390x844.png", "09-suggestion-review-390x844.png"],
+  ["16-suggestion-decision-failure-390x844.png", "10-suggestion-review-retained-failure-390x844.png"],
+  ["03b-payment-method-440x956.png", "11-review-transaction-payment-440x956.png"],
+]);
 
 const card = {
   id: "renewal-ledger-card",
@@ -244,8 +257,10 @@ async function installLedgerLoadingProbe(page: Page) {
 }
 
 async function capture(page: Page, name: string) {
+  const proofName = MOBILE_VISUAL_PROOF.get(name);
+  if (!proofName) return;
   await page.waitForTimeout(250);
-  await page.screenshot({ path: `${VISUAL_DIR}/${name}`, fullPage: true });
+  await page.screenshot({ path: `${VISUAL_DIR}/${proofName}`, fullPage: false });
 }
 
 async function openBills(page: Page) {
@@ -291,6 +306,11 @@ test("links, reassigns, and unlinks a Ledger charge across reloads", async ({ pa
   await expect(page.getByRole("dialog", { name: "Review Transaction" })).toBeVisible();
   await expect(page.getByText("No confident match", { exact: true })).toBeVisible();
   await capture(page, "03-manual-link-440x956.png");
+
+  await page.getByRole("button", { name: /Payment method/ }).click();
+  await expect(page.getByPlaceholder("Search cards")).toBeVisible();
+  await capture(page, "03b-payment-method-440x956.png");
+  await page.getByRole("button", { name: /Recurring expense/ }).click();
 
   await page.getByRole("button", { name: "Choose an expense" }).click();
   await page.getByRole("textbox", { name: "Search active expenses" }).fill("Music");
@@ -346,7 +366,7 @@ test("links, reassigns, and unlinks a Ledger charge across reloads", async ({ pa
 });
 
 test("shows confirmed coverage, estimate split, price review, and privacy states", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 440, height: 956 });
   await prepare(page);
   await openBills(page);
 
@@ -364,14 +384,15 @@ test("shows confirmed coverage, estimate split, price review, and privacy states
   await capture(page, "07-confirmed-estimated-split-900x900.png");
 
   await netflixDetail.getByRole("button", { name: "Update tracked price" }).click();
-  const priceConfirmation = page.getByRole("alertdialog", { name: "Update the tracked price?" });
+  const priceConfirmation = page.getByRole("group", { name: "Update the tracked price?" });
   await expect(priceConfirmation).toBeVisible();
   await priceConfirmation.scrollIntoViewIfNeeded();
   await capture(page, "08-price-change-review-900x900.png");
-  await page.getByRole("alertdialog", { name: "Update the tracked price?" }).getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("group", { name: "Update the tracked price?" }).getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Enable Privacy Mode" }).click();
   await expect(netflixDetail).toContainText("••••");
+  await netflixDetail.scrollIntoViewIfNeeded();
   await capture(page, "11-privacy-mode-900x900.png");
 });
 
@@ -413,6 +434,8 @@ test("retains selections after a relationship save failure", async ({ page }) =>
   await page.getByRole("button", { name: "Choose an expense" }).click();
   await page.getByRole("textbox", { name: "Search active expenses" }).fill("Music");
   await page.getByRole("radio", { name: /Music plan/ }).click();
+  await page.getByRole("checkbox", { name: "Also link future matching charges" }).check();
+  await expect(page.getByText("This charge and future matches", { exact: true })).toBeVisible();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = function blockedRelationshipWrite(key: string, value: string) {
@@ -446,9 +469,6 @@ test("supports long names at a 200 percent visual scale", async ({ browser }) =>
       heading.scrollIntoView({ block: "start" });
     });
     await expect(page.getByRole("button", { name: "Review suggested recurring expense Spotify" })).toBeVisible();
-    await page.screenshot({
-      path: `${VISUAL_DIR}/12-long-text-200-percent-768x1024.png`,
-    });
 
     await openLedger(page);
     await page.getByRole("button", { name: "Edit category for Spotify" }).first().click();
@@ -462,9 +482,6 @@ test("supports long names at a 200 percent visual scale", async ({ browser }) =>
       if (resultList instanceof HTMLElement) resultList.scrollTop = 0;
       if (!(body instanceof HTMLElement)) return;
       body.scrollTop += result.getBoundingClientRect().top - body.getBoundingClientRect().top - 10;
-    });
-    await page.screenshot({
-      path: `${VISUAL_DIR}/12a-review-transaction-long-text-200-percent-768x1024.png`,
     });
     await longResult.click();
     const selectedLongExpense = page.locator(".txn-review-selected-expense").getByText(longName, { exact: true });
@@ -480,12 +497,13 @@ test("shows every not-recurring decision and retains an already-tracked choice o
   await openBills(page);
 
   await page.getByRole("button", { name: "Mark Spotify as not recurring" }).click();
-  const decisionDialog = page.getByRole("dialog", { name: "Choose what Catalyst should remember" });
+  const decisionDialog = page.getByRole("dialog", { name: "Review Spotify" });
   await expect(decisionDialog).toBeVisible();
   await expect(decisionDialog.getByRole("button", { name: /One-time charge/ })).toBeVisible();
   await expect(decisionDialog.getByRole("button", { name: /Dismiss for now/ })).toBeVisible();
   await capture(page, "14-not-recurring-choices-390x844.png");
 
+  await decisionDialog.getByRole("button", { name: /Already tracked/ }).click();
   await decisionDialog.getByLabel("Select an existing expense").selectOption(music.id);
   await expect(decisionDialog.getByRole("button", { name: "Link 3 charges" })).toBeEnabled();
   await capture(page, "15-already-tracked-selection-390x844.png");
@@ -692,7 +710,7 @@ test("shows the outcomes of keeping and accepting a linked price change", async 
   await page.getByRole("button", { name: "Expand Netflix details" }).click();
   const refreshedDetail = page.getByLabel("Spend history for Netflix");
   await refreshedDetail.getByRole("button", { name: "Update tracked price" }).click();
-  await page.getByRole("alertdialog", { name: "Update the tracked price?" }).getByRole("button", { name: "Confirm $22.99" }).click();
+  await page.getByRole("group", { name: "Update the tracked price?" }).getByRole("button", { name: "Confirm $22.99" }).click();
   await expect(page.getByRole("button", { name: "Expand Netflix details" })).toBeVisible();
   await page.getByRole("button", { name: "Expand Netflix details" }).click();
   const updatedDetail = page.getByLabel("Spend history for Netflix");
@@ -717,7 +735,7 @@ test("retains price-update review after a renewal save failure", async ({ page }
   });
 
   await detail.getByRole("button", { name: "Update tracked price" }).click();
-  const confirmation = page.getByRole("alertdialog", { name: "Update the tracked price?" });
+  const confirmation = page.getByRole("group", { name: "Update the tracked price?" });
   await confirmation.getByRole("button", { name: "Confirm $22.99" }).click();
   const error = detail.getByRole("alert").filter({ hasText: "Catalyst could not save the tracked price. Try again." });
   await expect(error).toBeVisible();
@@ -864,7 +882,7 @@ test("masks match-level amounts and retains drawer choices after a failed save",
 });
 
 test("shows a loading skeleton while refreshed Ledger data is pending", async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 440, height: 956 });
   await installLedgerLoadingProbe(page);
   await prepare(page);
   await openBills(page);

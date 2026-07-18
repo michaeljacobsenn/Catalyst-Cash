@@ -137,7 +137,9 @@ describe("RenewalLedgerTracking", () => {
     const onUpdateTrackedPrice = renderTracking();
 
     act(() => buttonNamed("Update tracked price").click());
-    expect(document.body.querySelector('[role="alertdialog"]')).toBeTruthy();
+    const confirmation = document.body.querySelector<HTMLElement>('.renewal-ledger-price-review__confirmation');
+    expect(confirmation?.getAttribute("role")).toBe("group");
+    expect(document.activeElement).toBe(confirmation);
     await act(async () => buttonNamed("Confirm $22.99").click());
 
     expect(onUpdateTrackedPrice).toHaveBeenCalledWith(22.99, "2026-07-15");

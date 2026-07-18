@@ -385,7 +385,7 @@
 .txn-date-field select {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  min-height: 44px;
   border-radius: 0;
   border: none;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
@@ -491,8 +491,8 @@
   -webkit-overflow-scrolling: touch;
   display: grid;
   align-content: start;
-  gap: 13px;
-  padding: 13px 16px 18px;
+  gap: 0;
+  padding: 4px 16px 18px;
   scrollbar-width: thin;
 }
 
@@ -503,14 +503,13 @@
 .txn-review-summary {
   min-width: 0;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px;
-  padding: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.11), rgba(2, 6, 23, 0.5));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  gap: 10px;
+  min-height: 58px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  background: transparent;
 }
 
 .txn-review-summary-copy {
@@ -549,25 +548,26 @@
 
 .txn-review-section {
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.15);
-  border-radius: 18px;
-  background: rgba(2, 6, 23, 0.34);
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 0;
+  background: transparent;
 }
 
 .txn-review-section[data-expanded="true"] {
-  border-color: rgba(139, 92, 246, 0.3);
-  background: rgba(8, 13, 26, 0.68);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.13);
+  border-color: rgba(139, 92, 246, 0.24);
+  background: transparent;
+  box-shadow: none;
 }
 
 .txn-review-section-trigger {
   width: 100%;
-  min-height: 62px;
+  min-height: 54px;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 20px;
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
+  padding: 7px 0;
   border: 0;
   background: transparent;
   color: #f8fafc;
@@ -576,13 +576,13 @@
 }
 
 .txn-review-section-icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: inline-grid;
   place-items: center;
-  border: 1px solid rgba(139, 92, 246, 0.24);
-  border-radius: 9px;
-  background: rgba(139, 92, 246, 0.1);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #c4b5fd;
 }
 
@@ -618,50 +618,51 @@
 }
 
 .txn-review-section-panel {
-  padding: 12px;
-  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  padding: 0 0 10px 34px;
+  border-top: 0;
 }
 
 .txn-review-category-panel,
 .txn-review-link {
   display: grid;
-  gap: 10px;
+  gap: 4px;
 }
 
 .txn-review-link-status,
 .txn-review-link-disabled {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.5);
+  gap: 8px;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 0;
+  background: transparent;
 }
 
 .txn-review-link[data-status-tone="linked"] .txn-review-link-status {
-  border-color: rgba(52, 211, 153, 0.28);
-  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(52, 211, 153, 0.2);
+  background: transparent;
 }
 
 .txn-review-link[data-status-tone="suggested"] .txn-review-link-status {
-  border-color: rgba(139, 92, 246, 0.32);
-  background: rgba(139, 92, 246, 0.09);
+  border-color: rgba(139, 92, 246, 0.22);
+  background: transparent;
 }
 
 .txn-review-link[data-status-tone="warning"] .txn-review-link-status {
-  border-color: rgba(245, 158, 11, 0.32);
-  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.22);
+  background: transparent;
 }
 
 .txn-review-link-status-icon {
-  width: 34px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
   display: inline-grid;
   place-items: center;
-  border-radius: 11px;
-  background: rgba(139, 92, 246, 0.13);
+  border-radius: 0;
+  background: transparent;
   color: #c4b5fd;
 }
 
@@ -700,7 +701,7 @@
 
 .txn-review-recommendation {
   display: grid;
-  gap: 5px;
+  gap: 2px;
 }
 
 .txn-review-recommendation-label {
@@ -712,8 +713,8 @@
 }
 
 .txn-review-recommendation .txn-review-expense-choice {
-  border-color: rgba(139, 92, 246, 0.38);
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(45, 212, 191, 0.05));
+  border-color: rgba(139, 92, 246, 0.22);
+  background: transparent;
 }
 
 .txn-review-expense-choice,
@@ -725,10 +726,11 @@
   grid-template-columns: 26px minmax(0, 1fr) 20px;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid rgba(148, 163, 184, 0.15);
-  border-radius: 13px;
-  background: rgba(2, 6, 23, 0.48);
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 0;
+  background: transparent;
   color: #c4b5fd;
   text-align: left;
 }
@@ -739,8 +741,8 @@ button.txn-review-expense-choice {
 
 .txn-review-expense-choice[data-selected="true"],
 .txn-review-selected-expense {
-  border-color: rgba(139, 92, 246, 0.48);
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(45, 212, 191, 0.06));
+  border-color: rgba(139, 92, 246, 0.24);
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.08), transparent 78%);
 }
 
 .txn-review-expense-choice > span:nth-child(2),
@@ -754,8 +756,8 @@ button.txn-review-expense-choice {
   height: 24px;
   display: inline-grid;
   place-items: center;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.1);
+  border-radius: 0;
+  background: transparent;
   color: rgba(203, 213, 225, 0.7);
 }
 
@@ -783,29 +785,29 @@ button.txn-review-expense-choice {
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.17);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.54);
-  color: #e2e8f0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #c4b5fd;
   font-size: 13px;
   font-weight: 850;
   cursor: pointer;
 }
 
 .txn-review-picker-trigger[aria-expanded="true"] {
-  border-color: rgba(139, 92, 246, 0.4);
   color: #c4b5fd;
 }
 
 .txn-review-expense-picker {
   display: grid;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid rgba(139, 92, 246, 0.22);
-  border-radius: 14px;
-  background: rgba(2, 6, 23, 0.54);
+  gap: 6px;
+  padding: 2px 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .txn-review-expense-search {
@@ -824,8 +826,8 @@ button.txn-review-expense-choice {
   gap: 8px;
   padding: 0 10px;
   border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.62);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.42);
   color: rgba(148, 163, 184, 0.82);
 }
 
@@ -850,7 +852,7 @@ button.txn-review-expense-choice {
 .txn-review-expense-results {
   max-height: 228px;
   display: grid;
-  gap: 6px;
+  gap: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -866,10 +868,11 @@ button.txn-review-expense-choice {
 .txn-review-no-expenses {
   display: grid;
   gap: 4px;
-  padding: 11px;
-  border: 1px dashed rgba(148, 163, 184, 0.2);
-  border-radius: 13px;
-  background: rgba(15, 23, 42, 0.34);
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 0;
+  background: transparent;
 }
 
 .txn-review-no-expenses span {
@@ -880,11 +883,13 @@ button.txn-review-expense-choice {
 
 .txn-review-scope {
   display: grid;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid rgba(52, 211, 153, 0.2);
-  border-radius: 13px;
-  background: rgba(16, 185, 129, 0.055);
+  gap: 4px;
+  padding: 5px 0;
+  border: 0;
+  border-top: 1px solid rgba(52, 211, 153, 0.16);
+  border-bottom: 1px solid rgba(52, 211, 153, 0.16);
+  border-radius: 0;
+  background: transparent;
 }
 
 .txn-review-scope > div {
@@ -927,7 +932,7 @@ input.txn-expense-link-checkbox {
 
 .txn-review-create-expense {
   justify-content: flex-start;
-  padding: 9px 10px;
+  padding: 5px 0;
   border-color: transparent;
   background: transparent;
   color: #c4b5fd;
@@ -935,8 +940,8 @@ input.txn-expense-link-checkbox {
 }
 
 .txn-review-link-loading .txn-empty-shimmer {
-  height: 88px;
-  border-radius: 14px;
+  height: 64px;
+  border-radius: 0;
 }
 
 @media (max-width: 520px) {
@@ -1126,7 +1131,7 @@ input.txn-expense-link-checkbox {
 .txn-payment-drawer-header h3 {
   margin: 4px 0 0;
   color: #f8fafc;
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1.08;
   font-weight: 900;
   letter-spacing: 0;
@@ -1142,9 +1147,9 @@ input.txn-expense-link-checkbox {
 .txn-payment-drawer-close {
   width: 48px;
   height: 48px;
-  border-radius: 18px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(15, 23, 42, 0.72);
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
   color: rgba(203, 213, 225, 0.78);
   display: inline-flex;
   align-items: center;
@@ -1287,6 +1292,75 @@ input.txn-expense-link-checkbox {
   padding-left: 0;
 }
 
+.txn-transaction-review-drawer .txn-review-payment-insight {
+  gap: 2px;
+  margin-bottom: 2px;
+  padding: 0 0 9px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 0;
+  background: transparent;
+}
+
+.txn-transaction-review-drawer .txn-payment-search {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 0;
+  background: transparent;
+}
+
+.txn-transaction-review-drawer .txn-payment-search button {
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.txn-transaction-review-drawer .txn-payment-primary-actions {
+  gap: 0;
+}
+
+.txn-transaction-review-drawer .txn-payment-option,
+.txn-transaction-review-drawer .txn-payment-card-choice {
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.txn-transaction-review-drawer .txn-payment-option {
+  min-height: 56px;
+  padding: 7px 8px 7px 0;
+}
+
+.txn-transaction-review-drawer .txn-payment-option + .txn-payment-option {
+  padding-left: 10px;
+  border-left: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.txn-transaction-review-drawer .txn-payment-option[data-active="true"],
+.txn-transaction-review-drawer .txn-payment-card-choice[data-active="true"] {
+  border-color: rgba(139, 92, 246, 0.52);
+  background: transparent;
+  box-shadow: none;
+}
+
+.txn-transaction-review-drawer .txn-payment-card-list,
+.txn-transaction-review-drawer .txn-payment-card-group {
+  gap: 0;
+}
+
+.txn-transaction-review-drawer .txn-payment-card-group-label {
+  padding: 10px 0 4px;
+}
+
+.txn-transaction-review-drawer .txn-payment-card-choice {
+  min-height: 52px;
+  padding: 7px 0;
+}
+
 .txn-payment-card-group {
   display: grid;
   gap: 8px;
@@ -1394,12 +1468,7 @@ input.txn-expense-link-checkbox {
   }
 
   .txn-review-summary {
-    grid-template-columns: 40px minmax(0, 1fr);
-  }
-
-  .txn-review-summary-amount {
-    grid-column: 2;
-    justify-self: start;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
   }
 }
 

@@ -292,7 +292,7 @@ export function TransactionReviewDrawer({
                   onClick={() => setSelectedLink({ linkedCardId: null, linkedBankAccountId: null })}
                 >
                   <BadgePercent size={18} />
-                  <span><strong>Auto Match</strong><small>Let Catalyst use the linked account</small></span>
+                  <span><strong>Auto Match</strong><small>Use Ledger source</small></span>
                   {!selectedLink.linkedCardId && !selectedLink.linkedBankAccountId && <Check size={17} />}
                 </button>
               </div>

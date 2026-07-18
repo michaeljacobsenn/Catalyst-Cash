@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { Renewal } from "../../../types/index.js";
 import BrandMark from "../../components/BrandMark.js";
 import { T } from "../../constants.js";
-import { Clock, EyeOff, Link2 } from "../../icons.js";
+import { ChevronDown, Clock, EyeOff, Link2 } from "../../icons.js";
 import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
 import ManualEntryDialog from "../../portfolio/ManualEntryDialog.js";
 import { getDetectedSuggestionPresentation } from "./detectedSuggestionPresentation.js";
@@ -32,6 +32,9 @@ export default function DetectedSuggestionDecisionDialog({
   onAlreadyTracked,
 }: Props) {
   const [selectedRenewalId, setSelectedRenewalId] = useState("");
+  const [alreadyTrackedOpen, setAlreadyTrackedOpen] = useState(false);
+  const decisionPromptId = useId();
+  const existingPanelId = useId();
   const activeRenewals = renewals.filter((renewal) => !renewal.isCancelled && !renewal.archivedAt && renewal.id);
   const presentation = getDetectedSuggestionPresentation(suggestion);
   const evidenceCount = suggestion.occurrenceCount || suggestion.transactionIds?.length || 0;
@@ -41,8 +44,8 @@ export default function DetectedSuggestionDecisionDialog({
       open
       onClose={onClose}
       eyebrow="Suggestion review"
-      title="Choose what Catalyst should remember"
-      description={`Review ${suggestion.name} without changing any expense until you choose.`}
+      title={`Review ${suggestion.name}`}
+      description="Nothing changes until you choose."
       accent={T.accent.primary}
     >
       <div className="detected-decision">
@@ -63,41 +66,57 @@ export default function DetectedSuggestionDecisionDialog({
           </div>
         </div>
 
-        <p className="detected-decision__prompt">What best describes these charges?</p>
+        <p id={decisionPromptId} className="detected-decision__prompt">What best describes these charges?</p>
 
-        <button type="button" disabled={saving} className="detected-decision__option" onClick={() => { void onOneTime(); }}>
-          <span className="detected-decision__icon" aria-hidden="true"><Clock size={18} /></span>
-          <span><strong>One-time charge</strong><small>Remember this billing lane is not recurring.</small></span>
-        </button>
-
-        <fieldset className="detected-decision__existing">
-          <legend><span className="detected-decision__icon" aria-hidden="true"><Link2 size={18} /></span><span>Already tracked</span></legend>
-          <p>Link the reviewed posted charges to an expense you already manage.</p>
-          <label>
-            Select an existing expense
-            <select
-              value={selectedRenewalId}
-              disabled={saving}
-              onChange={(event) => setSelectedRenewalId(event.target.value)}
-            >
-              <option value="">Choose an expense</option>
-              {activeRenewals.map((renewal) => <option key={renewal.id} value={renewal.id}>{renewal.name}</option>)}
-            </select>
-          </label>
-          <button
-            type="button"
-            disabled={saving || !selectedRenewalId}
-            onClick={() => { void onAlreadyTracked(selectedRenewalId); }}
-            className="detected-decision__link"
-          >
-            Link {evidenceCount || "reviewed"} charge{evidenceCount === 1 ? "" : "s"}
+        <div className="detected-decision__choices" role="group" aria-labelledby={decisionPromptId}>
+          <button type="button" disabled={saving} className="detected-decision__option" onClick={() => { void onOneTime(); }}>
+            <span className="detected-decision__icon" aria-hidden="true"><Clock size={18} /></span>
+            <span><strong>One-time charge</strong><small>Remember this billing lane is not recurring.</small></span>
           </button>
-        </fieldset>
 
-        <button type="button" disabled={saving} className="detected-decision__option detected-decision__option--quiet" onClick={() => { void onDismiss(); }}>
-          <span className="detected-decision__icon" aria-hidden="true"><EyeOff size={18} /></span>
-          <span><strong>Dismiss for now</strong><small>Show it again only when materially new evidence appears.</small></span>
-        </button>
+          <div className="detected-decision__existing">
+            <button
+              type="button"
+              disabled={saving}
+              className="detected-decision__option detected-decision__option--disclosure"
+              aria-expanded={alreadyTrackedOpen}
+              aria-controls={existingPanelId}
+              onClick={() => setAlreadyTrackedOpen((open) => !open)}
+            >
+              <span className="detected-decision__icon" aria-hidden="true"><Link2 size={18} /></span>
+              <span><strong>Already tracked</strong><small>Link these charges to an expense you manage.</small></span>
+              <ChevronDown className="detected-decision__chevron" size={17} aria-hidden="true" />
+            </button>
+            {alreadyTrackedOpen ? (
+              <div id={existingPanelId} className="detected-decision__existing-panel">
+                <label>
+                  Select an existing expense
+                  <select
+                    value={selectedRenewalId}
+                    disabled={saving}
+                    onChange={(event) => setSelectedRenewalId(event.target.value)}
+                  >
+                    <option value="">Choose an expense</option>
+                    {activeRenewals.map((renewal) => <option key={renewal.id} value={renewal.id}>{renewal.name}</option>)}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving || !selectedRenewalId}
+                  onClick={() => { void onAlreadyTracked(selectedRenewalId); }}
+                  className="detected-decision__link"
+                >
+                  Link {evidenceCount || "reviewed"} charge{evidenceCount === 1 ? "" : "s"}
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <button type="button" disabled={saving} className="detected-decision__option" onClick={() => { void onDismiss(); }}>
+            <span className="detected-decision__icon" aria-hidden="true"><EyeOff size={18} /></span>
+            <span><strong>Dismiss for now</strong><small>Show it again only when materially new evidence appears.</small></span>
+          </button>
+        </div>
         {error ? <div role="alert" aria-live="polite" className="detected-decision__error">{error} Your choice is still here.</div> : null}
       </div>
     </ManualEntryDialog>

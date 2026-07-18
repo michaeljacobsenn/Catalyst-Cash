@@ -36,12 +36,12 @@ export default function TransactionReviewSummary({ transaction }: TransactionRev
       <BrandMark
         identifier={visualIdentifier}
         kind="merchant"
-        size="md"
+        size="sm"
         fallback={merchantName}
         domain={transaction.merchantWebsite}
         genericFallbackMode="bill"
         allowBrandGlyphs={false}
-        style={{ width: 40, height: 40, minWidth: 40, minHeight: 40 }}
+        style={{ width: 34, height: 34, minWidth: 34, minHeight: 34 }}
       />
       <span className="txn-review-summary-copy">
         <strong>{merchantName}</strong>

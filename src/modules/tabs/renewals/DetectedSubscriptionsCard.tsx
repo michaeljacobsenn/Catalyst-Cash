@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-import { CreditCard, Sparkles, Zap } from "../../icons";
+import { CreditCard, Zap } from "../../icons";
 import BrandMark from "../../components/BrandMark.js";
 import { Button } from "../../components/Button.js";
-import { Badge, Card } from "../../ui.js";
+import { Badge } from "../../ui.js";
 import { haptic } from "../../haptics.js";
 import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
@@ -30,9 +30,9 @@ export default function DetectedSubscriptionsCard({
   if (!reviewable.length) return null;
 
   return (
-    <Card animate variant="glass" className="detected-renewals-card">
+    <section className="detected-renewals-card" aria-labelledby="detected-renewals-title">
       <div className="detected-renewals-card__header">
-        <div className="detected-renewals-card__title">
+        <div className="detected-renewals-card__title" id="detected-renewals-title">
           <Zap aria-hidden="true" size={15} />
           <span>Suggested recurring expenses</span>
         </div>
@@ -52,6 +52,7 @@ export default function DetectedSubscriptionsCard({
                       fallback={suggestion.name}
                       kind="merchant"
                       size="md"
+                      style={{ width: 34, height: 34, minWidth: 34, minHeight: 34 }}
                       allowBrandGlyphs={false}
                       genericFallbackMode="bill"
                       imageLoading="lazy"
@@ -79,8 +80,9 @@ export default function DetectedSubscriptionsCard({
                 <div className="detected-renewals-card__actions">
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="tertiary"
                     size="medium"
+                    className="detected-renewals-card__action detected-renewals-card__action--reject"
                     aria-label={`Mark ${suggestion.name} as not recurring`}
                     onClick={() => {
                       onNotRecurring(suggestion);
@@ -91,9 +93,9 @@ export default function DetectedSubscriptionsCard({
                   </Button>
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="tertiary"
                     size="medium"
-                    icon={<Sparkles aria-hidden="true" size={15} />}
+                    className="detected-renewals-card__action detected-renewals-card__action--review"
                     aria-label={`Review suggested recurring expense ${suggestion.name}`}
                     onClick={() => {
                       onReviewSuggestion(suggestion);
@@ -118,6 +120,6 @@ export default function DetectedSubscriptionsCard({
           {expanded ? "Show fewer suggestions" : `Show ${reviewable.length - 2} more suggestion${reviewable.length - 2 === 1 ? "" : "s"}`}
         </button>
       ) : null}
-    </Card>
+    </section>
   );
 }

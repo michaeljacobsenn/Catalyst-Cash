@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 
 import type { Renewal } from "../../../types/index.js";
-import { T } from "../../constants.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { selectConfirmedSpendCoverage, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
 import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
@@ -11,6 +10,7 @@ import {
   type RenewalLedgerTransaction,
 } from "./lifetimeSpend.js";
 import RenewalLedgerTracking from "./RenewalLedgerTracking.js";
+import "./RenewalLedgerTracking.css";
 
 interface RenewalSpendDetailProps {
   renewal: Renewal;
@@ -80,59 +80,48 @@ export default function RenewalSpendDetail({
     <section
       data-renewal-spend-detail="true"
       aria-label={`Spend history for ${renewal.name}`}
-      style={{
-        display: "grid",
-        gap: T.spacing.xs,
-        paddingTop: T.spacing.xs,
-        borderTop: `1px solid ${T.border.subtle}`,
-      }}
+      className="renewal-spend-detail"
     >
-      <div style={{ display: "grid", gap: 3 }}>
-        <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>Lifetime paid</div>
+      <div className="renewal-spend-detail__metrics">
         {tracking && coverage && tracking.confirmedCount > 0 ? (
           <>
-            <div style={{ color: T.text.primary, fontSize: T.type.base.fontSize, fontWeight: 900 }}>
-              {coverage.coverageComplete && ledgerCoverageComplete
-                ? `Lifetime paid ${displayAmount(tracking.confirmedTotalCents)} — confirmed from ${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"}`
-                : `Confirmed paid ${displayAmount(tracking.confirmedTotalCents)} since ${formatHistoryDate(coverage.earliestConfirmedDate)}`}
+            <div className="renewal-spend-metric">
+              <span>{coverage.coverageComplete && ledgerCoverageComplete ? "Lifetime paid " : "Confirmed paid "}</span>
+              <strong>{displayAmount(tracking.confirmedTotalCents)}</strong>
+              <small>
+                {coverage.coverageComplete && ledgerCoverageComplete
+                  ? ` — confirmed from ${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"}`
+                  : ` since ${formatHistoryDate(coverage.earliestConfirmedDate)}`}
+              </small>
             </div>
             {(!coverage.coverageComplete || !ledgerCoverageComplete) && estimate ? (
-              <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize }}>
-                Estimated lifetime {displayAmount(estimate.amountCents)} based on schedule
+              <div className="renewal-spend-metric renewal-spend-metric--secondary">
+                <span>Estimated lifetime </span>
+                <strong>{displayAmount(estimate.amountCents)}</strong>
+                <small> based on schedule</small>
               </div>
             ) : null}
           </>
         ) : estimate ? (
-          <>
-            <div style={{ color: T.text.primary, fontSize: T.type.base.fontSize, fontWeight: 900 }}>
-              Estimated lifetime {displayAmount(estimate.amountCents)}
-            </div>
+          <div className="renewal-spend-metric">
+            <span>Estimated lifetime </span>
+            <strong>{displayAmount(estimate.amountCents)}</strong>
             {!hasRelationship ? (
-              <button type="button" onClick={onReviewMatches} style={{ justifySelf: "start", minHeight: 44, padding: 0, border: 0, background: "transparent", color: T.accent.primary, fontWeight: 900 }}>
+              <button type="button" onClick={onReviewMatches} className="renewal-spend-action">
                 Link Ledger charges
               </button>
             ) : null}
-          </>
+          </div>
         ) : (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.xs, flexWrap: "wrap" }}>
-            <span style={{ color: T.text.secondary, fontSize: T.type.xs.fontSize }}>
+          <div className="renewal-spend-start">
+            <span>Lifetime paid</span>
+            <small>
               Since when? Set a start date to see lifetime spend
-            </span>
+            </small>
             <button
               type="button"
               onClick={onSetStartDate}
-              style={{
-                minHeight: 26,
-                padding: "0 4px",
-                border: "none",
-                borderRadius: 0,
-                background: "transparent",
-                color: T.accent.primary,
-                fontFamily: T.font.sans,
-                fontSize: 11,
-                fontWeight: 900,
-                cursor: "pointer",
-              }}
+              className="renewal-spend-action"
             >
               Set start date
             </button>
@@ -141,23 +130,17 @@ export default function RenewalSpendDetail({
       </div>
 
       {history.length > 0 ? (
-        <div style={{ display: "grid", gap: T.spacing.xs }}>
-          <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>Price history</div>
+        <div className="renewal-spend-history">
+          <div className="renewal-spend-history__label">Price history</div>
           {history.map((point) => (
             <div
               key={`${point.effectiveAt}-${point.amountCents}-${point.sourceLabel}`}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) auto",
-                gap: T.spacing.sm,
-                color: T.text.secondary,
-                fontSize: T.type.xs.fontSize,
-              }}
+              className="renewal-spend-history__row"
             >
               <span>{point.sourceLabel} - {formatHistoryDate(point.effectiveAt)}</span>
-              <span style={{ color: T.text.primary, fontFamily: T.font.mono, fontWeight: 850 }}>
+              <strong>
                 {displayAmount(point.amountCents)}
-              </span>
+              </strong>
             </div>
           ))}
         </div>

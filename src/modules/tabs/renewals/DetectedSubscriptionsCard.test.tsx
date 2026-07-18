@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
 
 vi.mock("../../components/BrandMark.js", () => ({
-  default: ({ identifier, allowBrandGlyphs }: { identifier: string; allowBrandGlyphs?: boolean }) => (
-    <span data-brand-mark={identifier} data-brand-glyphs={String(allowBrandGlyphs)} />
+  default: ({ identifier, allowBrandGlyphs, size, style }: { identifier: string; allowBrandGlyphs?: boolean; size: string; style?: React.CSSProperties }) => (
+    <span data-brand-mark={identifier} data-brand-glyphs={String(allowBrandGlyphs)} data-size={size} style={style} />
   ),
 }));
 vi.mock("../../haptics.js", () => ({ haptic: { light: vi.fn(), selection: vi.fn() } }));
@@ -81,7 +81,11 @@ describe("DetectedSubscriptionsCard", () => {
   it("uses a canonical local-safe brand mark and compact human evidence", () => {
     renderCard([suggestion("spotify")]);
 
-    expect(document.body.querySelector('[data-brand-mark="spotify"]')?.getAttribute("data-brand-glyphs")).toBe("false");
+    const section = document.body.querySelector("section.detected-renewals-card");
+    const brandMark = document.body.querySelector<HTMLElement>('[data-brand-mark="spotify"]');
+    expect(section?.getAttribute("aria-labelledby")).toBe("detected-renewals-title");
+    expect(brandMark?.getAttribute("data-brand-glyphs")).toBe("false");
+    expect(brandMark?.style.width).toBe("34px");
     expect(document.body.textContent).toContain("$12.99");
     expect(document.body.textContent).toContain("3 posted charges · last Jul 15");
     expect(document.body.textContent).toContain("Strong match");
@@ -98,6 +102,10 @@ describe("DetectedSubscriptionsCard", () => {
 
     expect(review?.dataset.size).toBe("medium");
     expect(reject?.dataset.size).toBe("medium");
+    expect(review?.dataset.variant).toBe("tertiary");
+    expect(reject?.dataset.variant).toBe("tertiary");
+    expect(review?.style.minHeight).toBe("44px");
+    expect(reject?.style.minHeight).toBe("44px");
     expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ id: "spotify" }));
     expect(onNotRecurring).toHaveBeenCalledWith(expect.objectContaining({ id: "spotify" }));
   });
