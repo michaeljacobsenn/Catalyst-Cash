@@ -73,13 +73,15 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
     expect(formatPublicWelcomeBonusTitle("amex platinum card offer")).toBe("Amex Platinum Card Offer");
     expect(formatPublicWelcomeBonusTitle("disney inspire egift on approval")).toBe("Disney Inspire eGift On Approval");
     expect(formatPublicWelcomeBonusTitle("at&t points plus statement credit")).toBe("AT&T Points Plus Statement Credit");
+    expect(formatPublicWelcomeBonusTitle("td cashrewards and aaa mileup offer")).toBe("TD cashRewards and AAA MileUp Offer");
+    expect(formatPublicWelcomeBonusTitle("penfed skymiles jetblue bonus")).toBe("PenFed SkyMiles JetBlue Bonus");
   });
 
   it("round-trips its bundled envelope through validation", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
     expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-18.1");
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-18T23:58:32.000Z");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-19.1");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-19T12:04:57.000Z");
   });
 
   it("includes current Chase Southwest personal-card public bonuses", () => {
@@ -209,7 +211,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       spendRequired: 0,
       spendWindowDays: 0,
       instantOffer: true,
-      verifiedAt: "2026-07-08",
+      verifiedAt: "2026-07-19",
     });
     expect(byId.get("bonus:chase-disney-inspire-300-instant")).toMatchObject({
       issuer: "Chase",

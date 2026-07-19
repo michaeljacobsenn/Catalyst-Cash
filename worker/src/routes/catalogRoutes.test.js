@@ -219,12 +219,12 @@ describe("Worker public catalog route", () => {
       ...SOURCE_CATALOG,
       ...OTA_DATA_SECTIONS,
     }, {
-      now: new Date("2026-06-07T12:00:00.000Z"),
+      now: new Date("2026-07-19T12:00:00.000Z"),
     });
     await expect(signPublicCatalogEnvelope(envelope, {
       CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
     }, {
-      now: new Date("2026-06-07T12:01:00.000Z"),
+      now: new Date("2026-07-19T12:01:00.000Z"),
     })).resolves.toMatchObject({
       signature: { algorithm: "HMAC-SHA256" },
     });
@@ -236,7 +236,7 @@ describe("Worker public catalog route", () => {
     await expect(signPublicCatalogEnvelope(truncated, {
       CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
     }, {
-      now: new Date("2026-06-07T12:01:00.000Z"),
+      now: new Date("2026-07-19T12:01:00.000Z"),
     })).rejects.toThrow("catalog_ota_data_sections_invalid");
   });
 

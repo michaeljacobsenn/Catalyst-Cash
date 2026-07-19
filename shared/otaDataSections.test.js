@@ -24,7 +24,7 @@ describe("OTA data-section validators", () => {
     const merchant = parseMerchantIdentityRulesPayload(merchantIdentityRules);
     const brand = parseBrandAssetRegistryPayload(brandAssetRegistry);
     const issuer = parseIssuerCardPickerPayload(issuerCardPicker, {
-      now: new Date("2026-07-13T12:00:00.000Z"),
+      now: new Date("2026-07-19T12:00:00.000Z"),
     });
 
     expect(merchant.ok).toBe(true);

@@ -50,19 +50,19 @@ it("bundles the source-verified 2026-07-18 refresh without retired rows", () => 
     expect(byId.get(id)).toMatchObject({ rewardAmount, rewardCurrency: "CASH", verifiedAt: "2026-07-18" });
   }
 
-  for (const id of [
-    "bonus:chase-ink-business-premier-1000-10000-90",
-    "bonus:capital-one-venture-x-business-150000-30000-90",
-    "bonus:amex-gold-100000-6000-180",
-    "bonus:amex-marriott-brilliant-150000-8000-180",
-    "bonus:bofa-unlimited-cash-200-1000-90",
-    "bonus:bofa-travel-rewards-25000-1000-90",
-    "bonus:bofa-premium-rewards-elite-75000-5000-90",
-    "bonus:wells-fargo-autograph-20000-1000-90",
-    "bonus:wells-fargo-signify-business-cash-500-5000-90",
-    "bonus:us-bank-triple-cash-business-750-6000-180",
+  for (const [id, verifiedAt] of [
+    ["bonus:chase-ink-business-premier-1000-10000-90", "2026-07-19"],
+    ["bonus:capital-one-venture-x-business-150000-30000-90", "2026-07-18"],
+    ["bonus:amex-gold-100000-6000-180", "2026-07-18"],
+    ["bonus:amex-marriott-brilliant-150000-8000-180", "2026-07-18"],
+    ["bonus:bofa-unlimited-cash-200-1000-90", "2026-07-19"],
+    ["bonus:bofa-travel-rewards-25000-1000-90", "2026-07-18"],
+    ["bonus:bofa-premium-rewards-elite-75000-5000-90", "2026-07-18"],
+    ["bonus:wells-fargo-autograph-20000-1000-90", "2026-07-18"],
+    ["bonus:wells-fargo-signify-business-cash-500-5000-90", "2026-07-18"],
+    ["bonus:us-bank-triple-cash-business-750-6000-180", "2026-07-18"],
   ]) {
-    expect(byId.get(id)?.verifiedAt).toBe("2026-07-18");
+    expect(byId.get(id)?.verifiedAt).toBe(verifiedAt);
   }
 });
 });

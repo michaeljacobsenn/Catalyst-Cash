@@ -120,13 +120,13 @@ describe("OTA data migration baselines", () => {
     }).toEqual({
       institutions: 31,
       issuers: 30,
-      personalCards: 221,
+      personalCards: 226,
       businessCards: 60,
       discontinuedTombstones: 2,
       popularIssuers: 5,
     });
     expect(sha256(issuerSnapshot)).toBe(
-      "0f908eb927a0f0a6f7f526f029498055ed101d6ef4b2799d878dd3906dde48b5",
+      "41797aaa31d5ea1d1c9c8194e034ebee9288a3d7ebd38db970dc1e170faaea31",
     );
   });
 
