@@ -46,14 +46,16 @@ function priceReviewResult(): RenewalLedgerMatchResult {
 function renderTracking(
   onUpdateTrackedPrice = vi.fn(async () => undefined),
   matchResult = priceReviewResult(),
-  renewalAmount = 19.99
+  renewalAmount = 19.99,
+  renewalName = "Stream Co",
+  onOpenNegotiation?: () => void
 ) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => root?.render(
     <RenewalLedgerTracking
-      renewal={{ id: "renewal-price", name: "Stream Co", amount: renewalAmount, interval: 1, intervalUnit: "months" }}
+      renewal={{ id: "renewal-price", name: renewalName, amount: renewalAmount, interval: 1, intervalUnit: "months" }}
       matchResult={matchResult}
       privacyMode={false}
       ledgerReady
@@ -62,6 +64,7 @@ function renderTracking(
       onReviewMatches={vi.fn()}
       onViewLedger={vi.fn()}
       onUpdateTrackedPrice={onUpdateTrackedPrice}
+      {...(onOpenNegotiation ? { onOpenNegotiation } : {})}
     />
   ));
   return onUpdateTrackedPrice;
@@ -125,6 +128,21 @@ describe("RenewalLedgerTracking", () => {
       transaction,
       expectedCycleCents: 1999,
     });
+  });
+
+  it("shows the Comcast negotiation affordance when its parent supplies the callback", () => {
+    const onOpenNegotiation = vi.fn();
+    renderTracking(vi.fn(async () => undefined), priceReviewResult(), 79.99, "Comcast", onOpenNegotiation);
+
+    act(() => buttonNamed("Negotiation playbook").click());
+
+    expect(onOpenNegotiation).toHaveBeenCalledOnce();
+  });
+
+  it("omits the negotiation affordance for City Electric when its parent has no match callback", () => {
+    renderTracking(vi.fn(async () => undefined), priceReviewResult(), 91.22, "City Electric");
+
+    expect(document.body.textContent).not.toContain("Negotiation playbook");
   });
 
   it("retains the warning and retry action when Keep persistence fails", async () => {

@@ -10,6 +10,7 @@ export interface SignalCardProps {
   severity?: SignalSeverity;
   title: ReactNode;
   description?: ReactNode;
+  footer?: ReactNode;
   actionLabel?: string;
   onAction?: () => void;
   onDismiss?: () => void;
@@ -31,6 +32,7 @@ export function SignalCard({
   severity = "info",
   title,
   description,
+  footer,
   actionLabel,
   onAction,
   onDismiss,
@@ -48,6 +50,7 @@ export function SignalCard({
   const iconBoxSize = dense ? 24 : compact ? T.spacing["2xl"] : T.spacing["2xl"] + T.spacing.sm;
   const renderedTitle = maskCurrencyNode(title, privacyMode);
   const renderedDescription = maskCurrencyNode(description, privacyMode);
+  const renderedFooter = maskCurrencyNode(footer, privacyMode);
 
   return (
     <div
@@ -111,6 +114,7 @@ export function SignalCard({
             {renderedDescription}
           </div>
         ) : null}
+        {renderedFooter ? <div>{renderedFooter}</div> : null}
       </div>
       <div style={{ display: "inline-flex", alignItems: "center", gap: dense ? 2 : T.spacing.sm, flexShrink: 0 }}>
         {actionLabel && onAction ? (
