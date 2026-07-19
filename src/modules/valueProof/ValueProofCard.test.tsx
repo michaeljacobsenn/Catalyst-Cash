@@ -54,8 +54,8 @@ function detail(index: number, overrides: Partial<ValueProofTransactionDetail> =
     actualRewardCents: 34,
     optimalRewardCents: 59,
     missedCents: 25,
-    earningMath: "3% effective rewards on food and drink with SavorOne -> $0.34 est.",
-    deltaMath: "earned $0.34 on SavorOne; Freedom Flex would have earned $0.59 -> missed $0.25 est.",
+    earningMath: "3% effective rewards on food and drink with SavorOne → $0.34 est.",
+    deltaMath: "earned $0.34 on SavorOne; Freedom Flex would have earned $0.59 → missed $0.25 est.",
     ...overrides,
   };
 }
@@ -220,7 +220,7 @@ describe("ValueProofCard breakdown", () => {
       buttonContaining("The Stone House").click();
     });
 
-    expect(document.body.textContent).toContain("earned $0.34 on SavorOne; Freedom Flex would have earned $0.59 -> missed $0.25 est.");
+    expect(document.body.textContent).toContain("earned $0.34 on SavorOne; Freedom Flex would have earned $0.59 → missed $0.25 est.");
 
     await act(async () => {
       buttonContaining("Don't count this merchant").click();

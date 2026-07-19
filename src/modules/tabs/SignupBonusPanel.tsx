@@ -55,6 +55,7 @@ import {
   rewardsCompactIconButtonStyle,
   rewardsCompactInlineActionStyle,
   rewardsCompactListStyle,
+  rewardsCompactFooterMetaStyle,
   rewardsCompactMetaStyle,
   rewardsCompactProgressTrackStyle,
   rewardsCompactRecordFooterStyle,
@@ -240,6 +241,7 @@ export default function SignupBonusPanel({
   bonuses,
   transactions,
   customValuations,
+  isNarrowPhone,
   proEnabled = false,
   referenceDate = new Date(),
   onChange,
@@ -763,6 +765,12 @@ export default function SignupBonusPanel({
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatPrivateMoney(item.totalSpend, privacyMode);
             const hasManualSpend = Number(item.bonus.manualSpent) > 0;
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
+            const footerDetail = [
+              item.daysLeft === null ? "No deadline" : item.daysLeft < 0 ? "Past deadline" : `${item.daysLeft} days left`,
+              `${formatPrivateMoney(item.requiredDailySpend, privacyMode)}/day`,
+              isNarrowPhone ? "" : `${privacyMode ? "••%" : `${item.bonusYield}%`} yield`,
+              item.dataStatus === "cached" ? "Last known" : "",
+            ].filter(Boolean).join(" · ");
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={rewardsCompactRecordStyle}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
@@ -793,9 +801,7 @@ export default function SignupBonusPanel({
                 </div>
 
                 <div data-rewards-record-footer="welcome-bonus" style={rewardsCompactRecordFooterStyle}>
-                  <div style={rewardsCompactMetaStyle}>
-                    {item.daysLeft === null ? "No deadline" : item.daysLeft < 0 ? "Past deadline" : `${item.daysLeft} days left`} · {formatPrivateMoney(item.requiredDailySpend, privacyMode)}/day · {privacyMode ? "••%" : `${item.bonusYield}%`} yield{item.dataStatus === "cached" ? " · Last known" : ""}
-                  </div>
+                  <div style={rewardsCompactFooterMetaStyle(isNarrowPhone)}>{footerDetail}</div>
                   <div style={rewardsCompactActionClusterStyle}>
                     {hasManualSpend ? (
                       <button type="button" onClick={() => { onChange(bonuses.map((bonus) => bonus.id === item.bonus.id ? { ...bonus, manualSpent: 0 } : bonus)); haptic.selection(); }} style={markUnusedInlineButtonStyle}>
