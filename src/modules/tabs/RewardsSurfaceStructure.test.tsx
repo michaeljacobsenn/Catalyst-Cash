@@ -395,6 +395,51 @@ describe("Rewards surface structure", () => {
     expect(offerRow?.style.boxShadow).toBe("none");
   });
 
+  it("wraps narrow-phone footer metadata without wrapping its action buttons", async () => {
+    await render(
+      <div>
+        <SignupBonusPanel
+          activeCreditCards={[sampleCard]}
+          bonuses={[sampleBonus]}
+          transactions={[]}
+          isNarrowPhone
+          proEnabled
+          onChange={vi.fn()}
+        />
+        <RewardOffersPanel
+          activeCreditCards={[sampleCard]}
+          activeOffers={[{
+            ...sampleOffer,
+            expiresAt: "2099-06-20",
+            startsAt: "2026-07-01",
+            usedValue: 2,
+            notes: "Secondary offer note",
+          }]}
+          isNarrowPhone
+          onChange={vi.fn()}
+        />
+      </div>,
+    );
+    await flushEffects();
+
+    const bonusFooter = container?.querySelector<HTMLElement>("[data-rewards-record-footer='welcome-bonus']");
+    const offerFooter = container?.querySelector<HTMLElement>("[data-rewards-record-footer='activated-offer']");
+
+    for (const footer of [bonusFooter, offerFooter]) {
+      const meta = footer?.firstElementChild as HTMLElement | null;
+      const actions = footer?.lastElementChild as HTMLElement | null;
+      expect(meta?.style.fontSize).toBe("10px");
+      expect(meta?.style.whiteSpace).toBe("normal");
+      expect(meta?.style.overflow).toBe("visible");
+      expect(meta?.style.textOverflow).toBe("clip");
+      expect(actions?.style.flexWrap).toBe("nowrap");
+    }
+    expect(bonusFooter?.textContent).toContain("days left");
+    expect(bonusFooter?.textContent).not.toContain("yield");
+    expect(offerFooter?.textContent).toContain("Used $2 of $20");
+    expect(offerFooter?.textContent).not.toContain("Secondary offer note");
+  });
+
   it("Welcome bonuses source no longer imports Card or StatCard", async () => {
     const source = await readText("src/modules/tabs/SignupBonusPanel.tsx");
 

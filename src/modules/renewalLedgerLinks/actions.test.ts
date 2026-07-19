@@ -124,6 +124,32 @@ describe("renewal Ledger relationship actions", () => {
     expect(store.byRenewalId["renewal-1"]?.anchors.map((item) => item.transactionId)).toEqual(["posted-1"]);
   });
 
+  it("keeps the pending decision persisted when a future-versioned store blocks migration", async () => {
+    const pendingRecord = relationship("renewal-1");
+    pendingRecord.anchors = [{
+      transactionId: "pending-1",
+      fingerprint: transactionFingerprint(transaction("pending-1", { pending: true })),
+      state: "confirmed",
+      origin: "manual",
+      updatedAt: "2026-07-17T00:00:00Z",
+    }];
+    const futureStore = {
+      schemaVersion: 2,
+      matcherVersion: 1,
+      updatedAt: "2026-07-17T00:00:00Z",
+      byRenewalId: { "renewal-1": pendingRecord },
+    };
+    storage.value = futureStore;
+
+    await expect(
+      migratePendingTransactionDecision("pending-1", transaction("posted-1", { pendingTransactionId: "pending-1" }))
+    ).rejects.toThrow("newer app version");
+
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(storage.value).toBe(futureStore);
+    expect(futureStore.byRenewalId["renewal-1"].anchors.map((item) => item.transactionId)).toEqual(["pending-1"]);
+  });
+
   it("replaces ownership with an explicit exclusion", async () => {
     const row = transaction("transaction-1");
     await linkTransactionToRenewal({ renewal: renewal("renewal-1"), transaction: row });

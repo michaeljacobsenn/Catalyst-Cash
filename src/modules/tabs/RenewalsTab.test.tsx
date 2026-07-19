@@ -658,6 +658,8 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     expect(container?.textContent).toContain("Netflix price increased");
+    expect(container?.textContent).toContain("$15.00 → $19.00");
+    expect(container?.textContent).not.toContain("$15.00 -> $19.00");
     expect(container?.textContent).toContain("Spotify converted");
     expect(container?.textContent).toContain("Netflix may be unused");
     expect(container?.textContent).toContain("Price up 26.7%");

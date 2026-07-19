@@ -1316,7 +1316,7 @@ export default memo(function RenewalsTab({
         {
           severity: "warning",
           title: `${signal.providerName || "Subscription"} price increased`,
-          description: `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} -> ${fmt(signal.currentAmount)}` : ""}`,
+          description: `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} → ${fmt(signal.currentAmount)}` : ""}`,
           actionLabel: "Review",
           onAction: () => reviewAuditSignal(signal),
           onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "price-hike")),
