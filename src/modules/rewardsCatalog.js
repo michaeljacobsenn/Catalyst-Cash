@@ -10,6 +10,7 @@
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
 import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
+import { REWARDS_CATALOG_JULY_2026_ENTRIES } from "./rewardsCatalogJuly2026Entries.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
@@ -621,12 +622,15 @@ export let REWARDS_CATALOG = {
   },
   "Chase Sapphire Preferred": {
     currency: "CHASE_UR",
-    dining: 3, travel: 2, streaming: 3, "catch-all": 1,
+    dining: 3, travel: 2, gas: 3, streaming: 3, "catch-all": 1,
     bonusRules: [
       { categories: ["travel"], portalOnly: true, portalPrograms: ["chase_travel"], multiplier: 5 },
       { categories: ["groceries"], merchantBrands: ["instacart"], multiplier: 3 },
+      travelBrandBonus(["airbnb", "vrbo"], 3),
     ],
-    notes: "5x on travel booked through Chase Travel. 3x dining, select streaming, and eligible online grocery purchases. 2x other travel."
+    source: "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
+    lastReviewed: "2026-07-18",
+    notes: "5x on travel booked through Chase Travel. 3x dining, gas and EV charging, top streaming services, eligible online grocery purchases, and vacation homes at supported brands including Airbnb and Vrbo. 2x other travel. 1x otherwise."
   },
   "Chase Freedom Unlimited": {
     currency: "CHASE_UR",
@@ -1118,30 +1122,11 @@ export let REWARDS_CATALOG = {
   "American Express Graphite Business Cash Unlimited Card": {
     currency: "CASH", "catch-all": 2,
     bonusRules: [travelPortalBonus(["airline", "hotel"], "amex_travel", 5)],
-    source: "https://www.americanexpress.com/en-us/business/credit-cards/graphite-business-cash-unlimited/",
-    lastReviewed: "2026-07-13",
+    source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/",
+    lastReviewed: "2026-07-18",
     notes: "Unlimited 5% cash back on eligible flights and prepaid hotels booked through American Express Travel Online. Unlimited 2% cash back on other eligible purchases."
   },
-  "Amazon Business Prime Card": {
-    currency: "CASH", dining: 2, gas: 2, utilities: 2, "catch-all": 1,
-    caps: { amazon_business: { amount: 120000, period: "year" } },
-    bonusRules: [
-      { merchantBrands: ["amazon", "aws", "wholefoods"], multiplier: 5, capKey: "amazon_business" },
-    ],
-    source: "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
-    lastReviewed: "2026-07-10",
-    notes: "5% at Amazon.com, Amazon Business, AWS, and Whole Foods Market with eligible Prime, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services. American Express rewards continue through August 13, 2026; the account is expected to transition to a U.S. Bank-issued replacement card on August 14, 2026."
-  },
-  "Amazon Business Card": {
-    currency: "CASH", dining: 2, gas: 2, utilities: 2, "catch-all": 1,
-    caps: { amazon_business: { amount: 120000, period: "year" } },
-    bonusRules: [
-      { merchantBrands: ["amazon", "aws", "wholefoods"], multiplier: 3, capKey: "amazon_business" },
-    ],
-    source: "https://www.americanexpress.com/us/customer-service/faq.amazon-program-update.html",
-    lastReviewed: "2026-07-10",
-    notes: "3% at Amazon.com, Amazon Business, AWS, and Whole Foods Market, up to the issuer cap. 2% U.S. restaurants, gas, and direct wireless services. American Express rewards continue through August 13, 2026; the account is expected to transition to a U.S. Bank-issued replacement card on August 14, 2026."
-  },
+  ...REWARDS_CATALOG_JULY_2026_ENTRIES,
   "Delta SkyMiles Reserve Business American Express Card": {
     currency: "DELTA_SKYMILES", "catch-all": 1,
     bonusRules: [
@@ -1281,16 +1266,29 @@ export let REWARDS_CATALOG = {
   },
   "Costco Anywhere Visa Card by Citi": {
     currency: "CASH",
-    gas: 4, dining: 3, travel: 3, wholesale_clubs: 2, "catch-all": 1,
+    gas: 4, dining: 3, travel: 3, "catch-all": 1,
     caps: { gas: 7000 },
     capPeriods: { gas: "year" },
-    notes: "4% gas (first $7k/yr). 3% dining/travel. 2% Costco/wholesale. 1% all else."
+    bonusRules: [
+      { categories: ["gas"], merchantBrands: ["costco"], multiplier: 5, capKey: "gas" },
+      { merchantBrands: ["costco"], multiplier: 2 },
+    ],
+    source: "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card",
+    lastReviewed: "2026-07-18",
+    notes: "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise."
   },
   "Costco Anywhere Visa Business Card by Citi": {
     currency: "CASH",
-    gas: 4, dining: 3, travel: 3, wholesale_clubs: 2, "catch-all": 1,
+    gas: 4, dining: 3, travel: 3, "catch-all": 1,
     caps: { gas: 7000 },
-    capPeriods: { gas: "year" }
+    capPeriods: { gas: "year" },
+    bonusRules: [
+      { categories: ["gas"], merchantBrands: ["costco"], multiplier: 5, capKey: "gas" },
+      { merchantBrands: ["costco"], multiplier: 2 },
+    ],
+    source: "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card",
+    lastReviewed: "2026-07-18",
+    notes: "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise."
   },
   "Citi / AAdvantage Platinum Select World Elite Mastercard": {
     currency: "AA_AADVANTAGE", dining: 2, gas: 2, "catch-all": 1,
@@ -1511,16 +1509,22 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   "Bank of America Customized Cash Rewards credit card": {
     currency: "CASH",
+    aliases: ["Customized Cash Rewards Visa Signature"],
     groceries: 2, wholesale_clubs: 2, "catch-all": 1,
     choiceBonuses: [
       { multiplier: 3, categories: BOFA_CUSTOMIZED_CASH_CATEGORIES, capKey: "choice" },
     ],
     caps: { choice: 2500 },
     capPeriods: { choice: "quarter" },
+    source: "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
+    lastReviewed: "2026-07-18",
     notes: "3% on one chosen category (gas, online, dining, travel, drug stores, home improvement). 2% groceries/wholesale. 1% all else. $2,500/quarter combined cap on 3%+2%."
   },
   "Bank of America Unlimited Cash Rewards credit card": {
-    currency: "CASH", "catch-all": 1.5
+    currency: "CASH", "catch-all": 1.5,
+    aliases: ["Unlimited Cash Rewards Visa Signature"],
+    source: "https://www.bankofamerica.com/credit-cards/products/unlimited-cash-back-credit-card/",
+    lastReviewed: "2026-07-18"
   },
   "Bank of America Travel Rewards credit card": {
     currency: "BOFA_POINTS", "catch-all": 1.5,
@@ -1688,12 +1692,14 @@ export let REWARDS_CATALOG = {
   },
   "Wells Fargo Autograph Journey Card": {
     currency: "CASH",
-    travel: 3, dining: 3, gas: 3, transit: 3, streaming: 3, "catch-all": 1,
+    travel: 3, dining: 3, "catch-all": 1,
     bonusRules: [
       travelTypeBonus("hotel", 5),
       travelTypeBonus("airline", 4),
     ],
-    notes: "5x hotels, 4x airlines and air carriers, and 3x other travel plus dining/gas/transit/streaming."
+    source: "https://creditcards.wellsfargo.com/autograph-journey-visa-credit-card/",
+    lastReviewed: "2026-07-18",
+    notes: "5x hotels, 4x airlines and air carriers, 3x other eligible travel, 3x dining, and 1x otherwise."
   },
   "Wells Fargo Attune Card": {
     currency: "CASH",
@@ -1878,8 +1884,10 @@ export let REWARDS_CATALOG = {
     capPeriods: { gas: "year" }
   },
   "PayPal Cashback Mastercard": {
-    currency: "CASH", "catch-all": 2,
-    notes: "3% on PayPal purchases. 2% everywhere else."
+    currency: "CASH", "catch-all": 1.5,
+    source: "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
+    lastReviewed: "2026-07-18",
+    notes: "1.5% on eligible purchases. PayPal checkout earns 3%, but Catalyst does not apply that rate automatically because transaction data cannot reliably distinguish eligible checkout purchases from excluded PayPal activity."
   },
   "Venmo Credit Card": {
     currency: "CASH", "catch-all": 1,
@@ -2093,16 +2101,16 @@ export let REWARDS_CATALOG = {
     currency: "AMEX_MR", groceries: 2, "catch-all": 1,
     caps: { groceries: 6000 }, capPeriods: { groceries: "year" },
     availability: "grandfathered",
-    source: "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2025.pdf",
-    lastReviewed: "2026-07-10",
+    source: "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2026-v2.pdf",
+    lastReviewed: "2026-07-18",
     notes: "Closed to new applicants; modeled for existing holders. 2x at U.S. supermarkets on up to $6,000 per year, then 1x. A 20% points bonus after 20 purchases in a billing period is not automatically modeled."
   },
   "Amex EveryDay Preferred Credit Card": {
     currency: "AMEX_MR", groceries: 3, gas: 2, "catch-all": 1,
     caps: { groceries: 6000 }, capPeriods: { groceries: "year" },
     availability: "grandfathered",
-    source: "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2025.pdf",
-    lastReviewed: "2026-07-10",
+    source: "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2026-v2.pdf",
+    lastReviewed: "2026-07-18",
     notes: "Closed to new applicants; modeled for existing holders. 3x at U.S. supermarkets on up to $6,000 per year, 2x at U.S. gas stations, and 1x otherwise. A 50% points bonus after 30 purchases in a billing period is not automatically modeled."
   },
   "Andrews FCU Titanium Rewards Visa Signature": {
@@ -2164,8 +2172,8 @@ export let REWARDS_CATALOG = {
     currency: "FLYING_BLUE", dining: 3, "catch-all": 1.5,
     aliases: ["Air France KLM World Elite Mastercard"],
     bonusRules: [airlineBonus(["airfrance", "klm"], 3)],
-    source: "https://www.bankofamerica.com/credit-cards/products/air-france-klm-credit-card/",
-    lastReviewed: "2026-07-10",
+    source: "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+    lastReviewed: "2026-07-18",
     notes: "3x Flying Blue miles on eligible Air France, KLM, and SkyTeam purchases and dining; 1.5x on other eligible purchases. The current issuer product is Visa Signature, not the roster's former Mastercard name."
   },
   "Atmos Rewards Summit Visa Infinite Credit Card": {
@@ -2394,8 +2402,8 @@ export let REWARDS_CATALOG = {
   "Santander Sphere": {
     currency: "CASH", "catch-all": 1,
     availability: "grandfathered",
-    source: "https://www.santanderbank.com/documents/330001/1432914/Sphere-Agreement-2-of-2.pdf",
-    lastReviewed: "2026-07-10",
+    source: "https://www.santanderbank.com/card-agreement-sphere",
+    lastReviewed: "2026-07-18",
     notes: "Not shown as open to new applicants; modeled for existing holders at 1 reward point per dollar. No welcome offer."
   },
   "Santander Ultimate Cash Back": {
@@ -2969,8 +2977,8 @@ export function getOptimalCard(cards, category, customValuations = {}, options =
 }
 
 export const REWARDS_CATALOG_METADATA = {
-  builtInVersion: "2026.07.15",
-  builtInReviewedAt: "2026-07-15T12:06:46.000Z",
+  builtInVersion: "2026.07.18",
+  builtInReviewedAt: "2026-07-18T23:58:32.000Z",
   freshnessWindowDays: 14,
   currentWindowDays: 45,
   staleWindowDays: 90,
