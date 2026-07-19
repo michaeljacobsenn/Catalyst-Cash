@@ -222,6 +222,41 @@ describe("rewardOffers", () => {
     });
   });
 
+  it("caps Citi Globe Turo usage at $30 per trip and $240 per calendar year", () => {
+    const [offer] = normalizeRewardOffers([
+      {
+        id: "globe-turo",
+        cardId: "globe",
+        merchantName: "Turo",
+        fixedValue: 30,
+        maxReward: 240,
+        period: "annual",
+        periodLimit: 240,
+        startsAt: "2026-01-01",
+      },
+    ]);
+    const transactions = Array.from({ length: 9 }, (_, index) => ({
+      id: `trip-${index + 1}`,
+      date: `2026-${String(index + 1).padStart(2, "0")}-10`,
+      amount: 100,
+      merchantName: "Turo",
+      linkedCardId: "globe",
+      category: "travel",
+    }));
+
+    expect(calculateRewardOfferTransactionUsage(offer, transactions.slice(0, 1), new Date("2026-09-30T12:00:00"))).toMatchObject({
+      usedValue: 30,
+      remainingValue: 210,
+      matchedTransactionCount: 1,
+    });
+    expect(calculateRewardOfferTransactionUsage(offer, transactions, new Date("2026-09-30T12:00:00"))).toMatchObject({
+      usedValue: 240,
+      remainingValue: 0,
+      targetValue: 240,
+      matchedTransactionCount: 8,
+    });
+  });
+
   it("hydrates offers with derived Plaid usage without persisting calculated fields", () => {
     const [hydrated] = hydrateRewardOffersWithTransactions([
       { id: "oura", cardId: "amex", merchantName: "Oura Ring", fixedValue: 200, period: "annual", periodLimit: 200, startsAt: "2026-05-01" },

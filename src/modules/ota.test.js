@@ -8,6 +8,7 @@ import {
   validateMerchantOtaEnvelope,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
+import { getBuiltInRewardsCatalogMetadata } from "./rewardsCatalog.js";
 import {
   extractCategoryByKeywords,
   getBundledMerchantPayloadEnvelope,
@@ -21,6 +22,11 @@ import { resetLoyaltyProgramCatalogToBundled } from "./loyaltyProgramCatalog.js"
 import { resetCardArtToBundled } from "./cardArt/index.js";
 
 const storage = new Map();
+
+function getTimestampAfterBuiltInRewardsCatalog() {
+  const { builtInReviewedAt } = getBuiltInRewardsCatalogMetadata();
+  return new Date(Date.parse(builtInReviewedAt) + 1_000).toISOString();
+}
 
 globalThis.localStorage = {
   getItem(key) {
@@ -453,10 +459,11 @@ describe("OTA rewards catalog sync", () => {
 
   it("keeps an existing newer cached catalog when the remote endpoint rolls back", async () => {
     const cachedCatalog = { "Newer Cached Card": { currency: "CASH", "catch-all": 3 } };
+    const cachedReviewedAt = getTimestampAfterBuiltInRewardsCatalog();
     localStorage.setItem("ota_catalog", JSON.stringify(cachedCatalog));
-    localStorage.setItem("ota_catalog_version", "2026-07-15.2");
-    localStorage.setItem("ota_catalog_reviewed_at", "2026-07-15T12:07:00.000Z");
-    localStorage.setItem("ota_catalog_synced_at", "2026-07-15T12:07:00.000Z");
+    localStorage.setItem("ota_catalog_version", "future-cache-test");
+    localStorage.setItem("ota_catalog_reviewed_at", cachedReviewedAt);
+    localStorage.setItem("ota_catalog_synced_at", cachedReviewedAt);
 
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -474,7 +481,7 @@ describe("OTA rewards catalog sync", () => {
     await syncOTAData();
 
     expect(JSON.parse(localStorage.getItem("ota_catalog"))).toEqual(cachedCatalog);
-    expect(localStorage.getItem("ota_catalog_version")).toBe("2026-07-15.2");
+    expect(localStorage.getItem("ota_catalog_version")).toBe("future-cache-test");
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
@@ -604,13 +611,14 @@ describe("OTA rewards catalog sync", () => {
   });
 
   it("rejects newer rewards catalog payloads with an unsupported schema version", async () => {
+    const newerReviewedAt = getTimestampAfterBuiltInRewardsCatalog();
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
       json: async () => String(url).includes("catalog")
         ? {
             schemaVersion: 99,
-            version: "2026-07-15.2",
-            reviewedAt: "2026-07-15T12:07:00.000Z",
+            version: "future-schema-test",
+            reviewedAt: newerReviewedAt,
             REWARDS_CATALOG: {
               "Unsupported Schema Card": { currency: "CASH", "catch-all": 2 },
             },
