@@ -58,6 +58,7 @@ import {
   rewardsCompactIconButtonStyle,
   rewardsCompactInlineActionStyle,
   rewardsCompactListStyle,
+  rewardsCompactFooterMetaStyle,
   rewardsCompactMetaStyle,
   rewardsCompactProgressTrackStyle,
   rewardsCompactRecordFooterStyle,
@@ -986,7 +987,10 @@ function SavedOfferCard({
   const usageDetail = utilizationTarget > 0 || usedValue > 0
     ? `Used ${formatPrivateMoney(usedValue, privacyMode)}${utilizationTarget > 0 ? ` of ${formatPrivateMoney(utilizationTarget, privacyMode)}` : ""}${autoTrackedValue > 0 ? ` · ${autoTrackedCount} synced` : ""}${manualUsedValue > 0 && autoTrackedValue > 0 ? ` · ${formatPrivateMoney(manualUsedValue, privacyMode)} manual` : ""}`
     : "";
-  const footerDetail = [usageDetail, stateDetail, showNotes ? offer.notes : ""].filter(Boolean).join(" · ");
+  const fullFooterDetail = [usageDetail, stateDetail, showNotes ? offer.notes : ""].filter(Boolean).join(" · ");
+  const footerDetail = isNarrowPhone
+    ? usageDetail || stateDetail || (showNotes ? offer.notes : "")
+    : fullFooterDetail;
 
   return (
     <div data-rewards-list-row="activated-offer" style={rewardsCompactRecordStyle}>
@@ -1015,7 +1019,7 @@ function SavedOfferCard({
         </div>
       ) : null}
       <div data-rewards-record-footer="activated-offer" style={rewardsCompactRecordFooterStyle}>
-        <div style={rewardsCompactMetaStyle} title={footerDetail || undefined}>{footerDetail || "Ready to track"}</div>
+        <div style={rewardsCompactFooterMetaStyle(isNarrowPhone)} title={fullFooterDetail || undefined}>{footerDetail || "Ready to track"}</div>
         <div style={rewardsCompactActionClusterStyle}>
           {onMarkUsed ? (
             <button type="button" onClick={onMarkUsed} style={markUsedInlineButtonStyle}>

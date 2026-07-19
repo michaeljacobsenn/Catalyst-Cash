@@ -22,6 +22,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   document.body.innerHTML = "";
+  delete (window as Window & { __privacyMode?: boolean }).__privacyMode;
 });
 
 function render(element: React.ReactNode) {
@@ -120,6 +121,24 @@ describe("SignalCard", () => {
     expect(review?.style.borderRadius).toBe("0px");
     expect(dismiss?.style.background).toBe("transparent");
     expect(dismiss?.style.borderRadius).toBe("0px");
+  });
+
+  it("keeps currency descriptions masked when a footer action is present", () => {
+    (window as Window & { __privacyMode?: boolean }).__privacyMode = true;
+
+    render(
+      <SignalCard
+        severity="warning"
+        title="Comcast price increased"
+        description="$79.99 -> $89.99"
+        footer={<button type="button">Negotiation playbook</button>}
+      />
+    );
+
+    expect(container?.textContent).toContain("$•••••• -> $••••••");
+    expect(container?.textContent).not.toContain("$79.99");
+    expect(container?.textContent).not.toContain("$89.99");
+    expect(container?.textContent).toContain("Negotiation playbook");
   });
 
   it("renders without optional description and action fields", () => {

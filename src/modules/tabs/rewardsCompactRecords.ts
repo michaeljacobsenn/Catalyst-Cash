@@ -196,6 +196,16 @@ export const rewardsCompactMetaStyle: CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+export function rewardsCompactFooterMetaStyle(isNarrowPhone: boolean): CSSProperties {
+  if (!isNarrowPhone) return rewardsCompactMetaStyle;
+  return {
+    ...rewardsCompactMetaStyle,
+    overflow: "visible",
+    textOverflow: "clip",
+    whiteSpace: "normal",
+  };
+}
+
 export const rewardsCompactRecordFooterStyle: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "minmax(0, 1fr) auto",
@@ -210,6 +220,7 @@ export const rewardsCompactActionClusterStyle: CSSProperties = {
   justifyContent: "flex-end",
   gap: 4,
   minWidth: 0,
+  flexWrap: "nowrap",
 };
 
 export function rewardsCompactInlineActionStyle(color: string): CSSProperties {

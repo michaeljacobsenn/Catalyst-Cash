@@ -31,6 +31,7 @@ const subscriptionHookMock = vi.hoisted(() => ({
   refreshSuggestions: vi.fn(),
   loading: false,
 }));
+const renewalLedgerLinksHookMock = vi.hoisted(() => vi.fn());
 
 const renewals = [
   {
@@ -178,6 +179,10 @@ vi.mock("../useSubscriptions.js", () => ({
   useSubscriptions: () => subscriptionHookMock,
 }));
 
+vi.mock("../renewalLedgerLinks/useRenewalLedgerLinks.js", () => ({
+  useRenewalLedgerLinks: renewalLedgerLinksHookMock,
+}));
+
 vi.mock("../subscription.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../subscription.js")>();
   return {
@@ -310,6 +315,24 @@ beforeEach(() => {
   subscriptionHookMock.dismissSuggestion.mockClear();
   subscriptionHookMock.refreshSuggestions.mockClear();
   subscriptionHookMock.loading = false;
+  renewalLedgerLinksHookMock.mockReset();
+  renewalLedgerLinksHookMock.mockReturnValue({
+    transactions: [],
+    matches: {
+      byTransactionId: new Map(),
+      byRenewalId: new Map(),
+      transactionsById: new Map(),
+      fingerprintCollisions: new Set(),
+    },
+    ledgerState: {
+      loading: false,
+      ready: false,
+      stale: false,
+      error: null,
+      lastSyncedAt: "",
+      coverageComplete: false,
+    },
+  });
   renewalTelemetryMock.restored.mockClear();
   renewalTelemetryMock.paused.mockClear();
   renewalTelemetryMock.trialFlag.mockClear();
@@ -658,10 +681,113 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     expect(container?.textContent).toContain("Netflix price increased");
+    expect(container?.textContent).toContain("$15.00 → $19.00");
+    expect(container?.textContent).not.toContain("$15.00 -> $19.00");
     expect(container?.textContent).toContain("Spotify converted");
     expect(container?.textContent).toContain("Netflix may be unused");
     expect(container?.textContent).toContain("Price up 26.7%");
     expect(container?.querySelector("[data-signal-layout='compact-grid']")).toBeTruthy();
+  });
+
+  it("offers the alert playbook for Comcast but not City Electric", async () => {
+    renewals.splice(0, renewals.length,
+      { id: "comcast", name: "Comcast", amount: 79.99, interval: 1, intervalUnit: "months", category: "subs", nextDue: "2026-08-18" },
+      { id: "city-electric", name: "City Electric", amount: 91.22, interval: 1, intervalUnit: "months", category: "housing", nextDue: "2026-08-10" },
+    );
+    auditSavingsSignals = {
+      priceHikes: [
+        { id: "price-comcast", providerName: "Comcast", merchant: "Comcast", currentAmount: 89.99, previousMedianAmount: 79.99, pctIncrease: 0.125, confidence: "high", detectedAt: "2026-07-18" },
+        { id: "price-city-electric", providerName: "City Electric", merchant: "City Electric", currentAmount: 91.22, previousMedianAmount: 84.17, pctIncrease: 0.0838, confidence: "high", detectedAt: "2026-07-10" },
+      ],
+      zombieCandidates: [],
+      trialConversions: [],
+    };
+    await renderRenewals();
+
+    const topSignals = container?.querySelector("aside");
+    const comcastAlert = Array.from(topSignals?.querySelectorAll<HTMLElement>("[data-severity]") || [])
+      .find((card) => card.textContent?.includes("Comcast price increased"));
+    const utilityAlert = Array.from(topSignals?.querySelectorAll<HTMLElement>("[data-severity]") || [])
+      .find((card) => card.textContent?.includes("City Electric price increased"));
+    const playbook = Array.from(comcastAlert?.querySelectorAll<HTMLButtonElement>("button") || [])
+      .find((button) => button.textContent === "Negotiation playbook");
+
+    expect(playbook).toBeTruthy();
+    expect(utilityAlert?.textContent).not.toContain("Negotiation playbook");
+
+    act(() => playbook?.click());
+    expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
+    expect(document.body.textContent).toContain("Proven Tactic");
+  });
+
+  it("offers the ledger price-review playbook for Comcast but not City Electric through parent wiring", async () => {
+    renewals.splice(0, renewals.length,
+      { id: "comcast", name: "Comcast", amount: 79.99, interval: 1, intervalUnit: "months", category: "subs", nextDue: "2026-08-18" },
+      { id: "city-electric", name: "City Electric", amount: 91.22, interval: 1, intervalUnit: "months", category: "housing", nextDue: "2026-08-10" },
+    );
+    auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
+    const comcastTransaction = { id: "txn-comcast-price-review", date: "2026-07-18", amount: 89.99, merchantName: "Comcast" };
+    const cityElectricTransaction = { id: "txn-city-electric-price-review", date: "2026-07-17", amount: 91.22, merchantName: "City Electric" };
+    const priceReviewMatch = (transactionId: string, renewalId: string) => ({
+      transactionId,
+      renewalId,
+      competingRenewalIds: [],
+      state: "linked" as const,
+      reasons: ["amount_changed" as const],
+      priceReview: true,
+    });
+    const comcastMatch = priceReviewMatch(comcastTransaction.id, "comcast");
+    const cityElectricMatch = priceReviewMatch(cityElectricTransaction.id, "city-electric");
+    renewalLedgerLinksHookMock.mockReturnValue({
+      transactions: [comcastTransaction, cityElectricTransaction],
+      matches: {
+        byTransactionId: new Map([
+          [comcastTransaction.id, comcastMatch],
+          [cityElectricTransaction.id, cityElectricMatch],
+        ]),
+        byRenewalId: new Map([
+          ["comcast", [comcastMatch]],
+          ["city-electric", [cityElectricMatch]],
+        ]),
+        transactionsById: new Map([
+          [comcastTransaction.id, comcastTransaction],
+          [cityElectricTransaction.id, cityElectricTransaction],
+        ]),
+        fingerprintCollisions: new Set(),
+      },
+      ledgerState: {
+        loading: false,
+        ready: true,
+        stale: false,
+        error: null,
+        lastSyncedAt: "2026-07-18T12:00:00Z",
+        coverageComplete: true,
+      },
+    });
+    await renderRenewals();
+
+    for (const merchant of ["Comcast", "City Electric"]) {
+      const expand = container?.querySelector('button[aria-label="Expand ' + merchant + ' details"]');
+      expect(expand).toBeTruthy();
+      act(() => {
+        expand?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    }
+
+    const rows = Array.from(container?.querySelectorAll<HTMLElement>("[data-renewal-row-shell='true']") || []);
+    const comcastRow = rows.find((row) => row.textContent?.includes("Comcast"));
+    const utilityRow = rows.find((row) => row.textContent?.includes("City Electric"));
+    const playbook = Array.from(comcastRow?.querySelectorAll<HTMLButtonElement>("button") || [])
+      .find((button) => button.textContent === "Negotiation playbook");
+
+    expect(comcastRow?.textContent).toContain("Price change to review");
+    expect(playbook).toBeTruthy();
+    expect(utilityRow?.textContent).toContain("Price change to review");
+    expect(utilityRow?.textContent).not.toContain("Negotiation playbook");
+
+    act(() => playbook?.click());
+    expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
+    expect(document.body.textContent).toContain("Proven Tactic");
   });
 
   it("opens, focuses, and scrolls to the first matching price-hike row", async () => {

@@ -4,13 +4,19 @@ const testState = vi.hoisted(() => ({
   connections: [],
   status: null,
   stored: null,
+  logWarn: vi.fn(),
+  migratePendingTransactionDecision: vi.fn(),
 }));
 
 vi.mock("../logger.js", () => ({
   log: {
     info: vi.fn(),
-    warn: vi.fn(),
+    warn: testState.logWarn,
   },
+}));
+
+vi.mock("../renewalLedgerLinks/actions.js", () => ({
+  migratePendingTransactionDecision: testState.migratePendingTransactionDecision,
 }));
 
 vi.mock("../merchantMap.js", () => ({
@@ -50,6 +56,8 @@ describe("Plaid transaction fetching", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-17T12:00:00.000Z"));
+    testState.logWarn.mockReset();
+    testState.migratePendingTransactionDecision.mockReset().mockResolvedValue(null);
     testState.connections = [{
       id: "item-a",
       institutionName: "Example Bank",
@@ -98,5 +106,68 @@ describe("Plaid transaction fetching", () => {
 
     expect(testState.stored.data.map((transaction) => transaction.id)).toEqual(["visible", "cached"]);
     expect(testState.stored.transactionSnapshot.lastSyncedAt).toBe("2026-07-17T11:00:00.000Z");
+  });
+
+  it("keeps refreshing and migrates remaining pending decisions when one migration fails", async () => {
+    testState.status = {
+      hasData: true,
+      transactions: {
+        transactions: [
+          {
+            transaction_id: "posted-fails",
+            pending_transaction_id: "pending-fails",
+            account_id: "account-a",
+            date: "2026-07-17",
+            amount: 19,
+            pending: false,
+            name: "First posted transaction",
+          },
+          {
+            transaction_id: "posted-succeeds",
+            pending_transaction_id: "pending-succeeds",
+            account_id: "account-a",
+            date: "2026-07-16",
+            amount: 29,
+            pending: false,
+            name: "Second posted transaction",
+          },
+        ],
+      },
+      transactionSnapshot: {
+        kind: "preview",
+        completeItemIds: [],
+        lastSyncedAt: "2026-07-17T11:30:00.000Z",
+      },
+    };
+    testState.stored = {
+      data: [
+        { id: "pending-fails", itemId: "item-a", date: "2026-07-16", amount: 19, pending: true },
+        { id: "pending-succeeds", itemId: "item-a", date: "2026-07-15", amount: 29, pending: true },
+      ],
+      fetchedAt: "2026-07-17T11:00:00.000Z",
+      transactionSnapshot: {
+        kind: "preview",
+        completeItemIds: [],
+        lastSyncedAt: "2026-07-17T11:00:00.000Z",
+      },
+    };
+    testState.migratePendingTransactionDecision.mockImplementation(async (pendingId) => {
+      if (pendingId === "pending-fails") throw new Error("future link store");
+      return null;
+    });
+
+    const refreshed = await fetchAllTransactions();
+
+    expect(refreshed.data.map((transaction) => transaction.id)).toEqual(["posted-fails", "posted-succeeds"]);
+    expect(testState.migratePendingTransactionDecision).toHaveBeenCalledTimes(2);
+    expect(testState.migratePendingTransactionDecision).toHaveBeenNthCalledWith(
+      2,
+      "pending-succeeds",
+      expect.objectContaining({ id: "posted-succeeds" })
+    );
+    expect(testState.logWarn).toHaveBeenCalledWith(
+      "plaid",
+      expect.stringContaining("Pending transaction decision migration skipped for pending-fails and posted-fails")
+    );
   });
 });
