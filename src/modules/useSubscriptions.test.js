@@ -118,6 +118,32 @@ describe("subscription auto-detection", () => {
     expect(candidates[0]?.nextDue).toBe("2026-03-05");
   });
 
+  it("downgrades a stable three-charge series to likely when its payment source changes", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("jan-card-1", "2026-01-05"),
+        chatGptTxn("feb-card-2", "2026-02-05", {
+          linkedCardId: "card_2",
+          accountId: "plaid_card_2",
+          accountName: "Blue Cash Preferred",
+        }),
+        chatGptTxn("mar-card-2", "2026-03-05", {
+          linkedCardId: "card_2",
+          accountId: "plaid_card_2",
+          accountName: "Blue Cash Preferred",
+        }),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      chargedToId: "card_2",
+      matchTier: "likely",
+      occurrenceCount: 3,
+    });
+  });
+
   it("does not suggest a duplicate when the tracked subscription changed cards", () => {
     const candidates = buildDetectedSubscriptionCandidates({
       txns: [

@@ -65,11 +65,11 @@ export const db = {
     try {
       const { value } = await withPrefsTimeout(Preferences.get({ key }), "read");
       return parseStoredValue(value);
-    } catch {
+    } catch (preferencesError) {
       try {
         return getLocalValue(key);
       } catch {
-        return null;
+        throw preferencesError;
       }
     }
   },

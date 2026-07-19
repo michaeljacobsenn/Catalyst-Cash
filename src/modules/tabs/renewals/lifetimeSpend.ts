@@ -1,4 +1,3 @@
-import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 import { localIsoDate } from "../../dateHelpers.js";
 import type { Renewal } from "../../../types/index.js";
 import {
@@ -10,6 +9,8 @@ import {
 } from "../../renewalSchedule.js";
 
 export interface RenewalLedgerTransaction {
+  id?: string | null;
+  transactionId?: string | null;
   amount?: number | string | null;
   date?: string | null;
   description?: string | null;
@@ -26,7 +27,7 @@ export interface RenewalLedgerTransaction {
 export interface RenewalLifetimeSpend {
   amountCents: number;
   sinceDate: string;
-  method: "linked_ledger" | "schedule_estimate";
+  method: "confirmed_ledger" | "schedule_estimate";
   transactionCount: number;
   cycleCount: number;
   estimated: boolean;
@@ -43,54 +44,20 @@ function amountToCents(value: unknown) {
   return Number.isFinite(amount) ? Math.max(0, Math.round(amount * 100)) : 0;
 }
 
-function merchantKey(value: unknown) {
-  const raw = String(value || "").trim();
-  if (!raw) return "";
-  return normalizeMerchantName(raw, { merchantName: raw })
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "");
-}
-
-function transactionMerchantKey(transaction: RenewalLedgerTransaction) {
-  return merchantKey(
-    transaction.merchantKey ||
-      transaction.merchantName ||
-      transaction.description ||
-      transaction.name
-  );
-}
-
-function isSameMerchant(left: string, right: string) {
-  if (!left || !right) return false;
-  return left === right || (Math.min(left.length, right.length) >= 5 && (left.includes(right) || right.includes(left)));
-}
-
-function matchesLinkedPaymentSource(renewal: Renewal, transaction: RenewalLedgerTransaction) {
-  const renewalSourceId = String(renewal.chargedToId || renewal.linkedCardId || "").trim();
-  if (!renewalSourceId) return true;
-  const transactionSourceIds = [
-    transaction.linkedCardId,
-    transaction.linkedBankAccountId,
-    transaction.accountId,
-  ]
-    .map((value) => String(value || "").trim())
-    .filter(Boolean);
-  return transactionSourceIds.length === 0 || transactionSourceIds.includes(renewalSourceId);
-}
-
 export function findLinkedRenewalTransactions(
   renewal: Renewal,
-  transactions: RenewalLedgerTransaction[] = []
+  transactions: RenewalLedgerTransaction[] = [],
+  confirmedTransactionIds: Iterable<string> = []
 ) {
-  const targetMerchant = merchantKey(renewal.name);
+  const confirmedIds = new Set(confirmedTransactionIds);
   const startedAt = normalizeIsoDate(renewal.startedAt);
   return (Array.isArray(transactions) ? transactions : [])
     .filter((transaction) => {
       const date = normalizeIsoDate(String(transaction?.date || ""));
       if (!date || (startedAt && date < startedAt)) return false;
       if (transaction?.isCredit || transaction?.pending || amountToCents(transaction?.amount) <= 0) return false;
-      if (!matchesLinkedPaymentSource(renewal, transaction)) return false;
-      return isSameMerchant(targetMerchant, transactionMerchantKey(transaction));
+      const id = String(transaction.id || transaction.transactionId || "");
+      return Boolean(id && confirmedIds.has(id));
     })
     .sort((left, right) => String(left.date || "").localeCompare(String(right.date || "")));
 }
@@ -114,19 +81,20 @@ function amountForCycle(renewal: Renewal, date: string, history: ReturnType<type
 export function calculateRenewalLifetimeSpend(
   renewal: Renewal,
   transactions: RenewalLedgerTransaction[] = [],
-  referenceDate: string = localIsoDate()
+  referenceDate: string = localIsoDate(),
+  confirmedTransactionIds: Iterable<string> = []
 ): RenewalLifetimeSpend | null {
   const referenceKey = normalizeIsoDate(referenceDate);
   if (!referenceKey) return null;
 
-  const linked = findLinkedRenewalTransactions(renewal, transactions).filter(
+  const linked = findLinkedRenewalTransactions(renewal, transactions, confirmedTransactionIds).filter(
     (transaction) => String(transaction.date || "").slice(0, 10) <= referenceKey
   );
   if (linked.length > 0) {
     return {
       amountCents: linked.reduce((sum, transaction) => sum + amountToCents(transaction.amount), 0),
-      sinceDate: normalizeIsoDate(renewal.startedAt) || String(linked[0]?.date || "").slice(0, 10),
-      method: "linked_ledger",
+      sinceDate: String(linked[0]?.date || "").slice(0, 10),
+      method: "confirmed_ledger",
       transactionCount: linked.length,
       cycleCount: 0,
       estimated: false,

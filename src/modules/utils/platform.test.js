@@ -67,6 +67,26 @@ describe("platform db demo persistence guard", () => {
     expect(Preferences.set).toHaveBeenCalledTimes(1);
     expect(Preferences.set).toHaveBeenCalledWith({ key: "ai-consent-accepted", value: "true" });
   });
+
+  it("falls back to localStorage after a web Preferences read failure", async () => {
+    preferencesMock.get.mockRejectedValue(new Error("Preferences unavailable"));
+    localStorage.setItem("renewals", JSON.stringify([{ id: "saved-copy" }]));
+
+    await expect(db.get("renewals")).resolves.toEqual([{ id: "saved-copy" }]);
+  });
+
+  it("surfaces a web read failure when Preferences and localStorage both fail", async () => {
+    const preferencesError = new Error("Preferences unavailable");
+    const originalGetItem = localStorage.getItem;
+    preferencesMock.get.mockRejectedValue(preferencesError);
+    localStorage.getItem = () => { throw new Error("localStorage unavailable"); };
+
+    try {
+      await expect(db.get("renewals")).rejects.toBe(preferencesError);
+    } finally {
+      localStorage.getItem = originalGetItem;
+    }
+  });
 });
 
 describe("platform native storage integrity", () => {

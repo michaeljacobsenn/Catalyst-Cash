@@ -2,6 +2,7 @@ import { parseStoredJson } from "../lib/json.js";
 import { resolveEffectiveTier } from "../lib/revenueCat.js";
 import { getStoredSyncRow } from "../lib/plaidSync.js";
 import { recordPlaidUsageDaily } from "../lib/plaidRoi.js";
+import { buildPlaidTransactionSnapshotStatus } from "../lib/plaidTransactionSnapshotStatus.js";
 import {
   PLAID_BALANCE_REFRESH_COOLDOWNS,
   PLAID_DEEP_SYNC_COOLDOWNS,
@@ -484,6 +485,7 @@ async function handlePlaidSyncStatusRoute(context) {
             balances: aggregatePayload(payloadRows, "balances_json"),
             liabilities: aggregatePayload(payloadRows, "liabilities_json"),
             transactions: tierId === "free" ? limitFreeTransactionPreview(transactionPayload) : transactionPayload,
+            transactionSnapshot: buildPlaidTransactionSnapshotStatus(payloadRows, freshnessRows, tierId === "free" ? "preview" : "full"),
             sync_freshness: Object.fromEntries(freshnessRows),
           }), { status: 200, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
         

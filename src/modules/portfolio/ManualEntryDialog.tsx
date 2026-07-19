@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
@@ -41,6 +41,8 @@ export default function ManualEntryDialog({
   scope = "manual",
 }: ManualEntryDialogProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -116,6 +118,8 @@ export default function ManualEntryDialog({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel || (typeof title === "string" ? title : "Entry editor")}
+        aria-labelledby={ariaLabel ? undefined : titleId}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         data-manual-entry-dialog="true"
         {...(rewardScope ? { "data-rewards-entry-sheet": "true" } : {})}
@@ -139,14 +143,14 @@ export default function ManualEntryDialog({
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ color: accent, fontFamily: T.font.mono, fontSize: 9, fontWeight: 900, letterSpacing: "0.11em", textTransform: "uppercase", marginBottom: 3 }}>{eyebrow}</div>
-            <div style={{ color: T.text.primary, fontSize: 17, fontWeight: 900, lineHeight: 1.16, letterSpacing: "-0.018em" }}>{title}</div>
-            {description ? <div style={{ color: T.text.secondary, fontSize: 11.5, fontWeight: 600, lineHeight: 1.42, marginTop: 4, maxWidth: 560 }}>{description}</div> : null}
+            <div id={titleId} style={{ color: T.text.primary, fontSize: 17, fontWeight: 900, lineHeight: 1.16, letterSpacing: "-0.018em" }}>{title}</div>
+            {description ? <div id={descriptionId} style={{ color: T.text.secondary, fontSize: 11.5, fontWeight: 600, lineHeight: 1.42, marginTop: 4, maxWidth: 560 }}>{description}</div> : null}
           </div>
           <button
             type="button"
             aria-label={closeLabel}
             onClick={onClose}
-            style={{ width: 34, height: 34, minWidth: 34, padding: 0, borderRadius: 8, border: "none", background: "transparent", color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}
+            style={{ width: 44, height: 44, minWidth: 44, padding: 0, margin: -5, borderRadius: 8, border: "none", background: "transparent", color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}
           >
             <X size={16} />
           </button>

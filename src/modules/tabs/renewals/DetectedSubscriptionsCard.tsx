@@ -1,166 +1,135 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState } from "react";
 
-import { Mono } from "../../components.js";
-import { Badge as UIBadge, Card as UICard } from "../../ui.js";
-import { Plus, X, Zap } from "../../icons";
-import { T } from "../../constants.js";
-import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
+import { CreditCard, Zap } from "../../icons";
+import BrandMark from "../../components/BrandMark.js";
+import { Button } from "../../components/Button.js";
+import { Badge } from "../../ui.js";
 import { haptic } from "../../haptics.js";
+import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
+import type { DetectedRenewalSuggestion } from "../../renewalLedgerLinks/types.js";
 import { fmt } from "../../utils.js";
+import { getDetectedSuggestionPresentation } from "./detectedSuggestionPresentation";
 
-interface SubscriptionSuggestion {
-  id: string;
-  name: string;
-  amount: number;
-  interval: number;
-  intervalUnit: string;
-  cadence: string;
-  category?: string;
-  source?: string;
-  chargedTo?: string;
-  chargedToId?: string;
-  chargedToType?: string;
-  nextDue?: string;
-  txDate: string;
-  confidence: number;
-  dismissalKey?: string;
-}
+import "./DetectedSubscriptionsCard.css";
 
 interface DetectedSubscriptionsCardProps {
-  detected: SubscriptionSuggestion[];
-  onReviewSuggestion: (suggestion: SubscriptionSuggestion) => void;
-  dismissSuggestion: (id: string) => void;
+  detected: DetectedRenewalSuggestion[];
+  onReviewSuggestion: (suggestion: DetectedRenewalSuggestion) => void;
+  onNotRecurring: (suggestion: DetectedRenewalSuggestion) => void;
 }
-
-interface CardProps {
-  children?: ReactNode;
-  animate?: boolean;
-  variant?: string;
-  style?: CSSProperties;
-}
-
-interface BadgeProps {
-  children?: ReactNode;
-  variant?: string;
-  size?: string;
-}
-
-const Card = UICard as unknown as (props: CardProps) => ReactNode;
-const Badge = UIBadge as unknown as (props: BadgeProps) => ReactNode;
 
 export default function DetectedSubscriptionsCard({
   detected,
   onReviewSuggestion,
-  dismissSuggestion,
+  onNotRecurring,
 }: DetectedSubscriptionsCardProps) {
-  if (!detected.length) return null;
+  const privacyMode = usePrivacyMode();
+  const [expanded, setExpanded] = useState(false);
+  const reviewable = detected.filter((suggestion) => suggestion.matchTier !== "possible");
+  const visible = expanded ? reviewable : reviewable.slice(0, 2);
+  if (!reviewable.length) return null;
 
   return (
-    <Card
-      animate
-      variant="glass"
-      style={{
-        marginBottom: 16,
-        padding: 0,
-        overflow: "hidden",
-        border: `1px solid ${T.border.default}`,
-        boxShadow: T.shadow.card
-      }}
-    >
-      <div
-        style={{
-          padding: "12px 14px",
-          background: T.bg.elevated,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          borderBottom: `1px solid ${T.accent.primary}20`
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <Zap size={14} color={T.accent.primary} />
-          <span style={{ fontSize: 13, fontWeight: 700, color: T.text.primary }}>
-            Detected Subscriptions
-          </span>
+    <section className="detected-renewals-card" aria-labelledby="detected-renewals-title">
+      <div className="detected-renewals-card__header">
+        <div className="detected-renewals-card__title" id="detected-renewals-title">
+          <Zap aria-hidden="true" size={15} />
+          <span>Suggested recurring expenses</span>
         </div>
-        <Badge variant="accent" size="sm">{detected.length} found</Badge>
+        <Badge variant="purple" size="sm">{reviewable.length}</Badge>
       </div>
-      <div style={{ padding: "8px 14px" }}>
-        {detected.map((sub, i) => (
-          <div
-            key={sub.id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "12px 0",
-              borderBottom: i === detected.length - 1 ? "none" : `1px solid ${T.border.subtle}`
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: T.text.primary }}>
-                {sub.name}
-              </div>
-              <div style={{ fontSize: 12, color: T.text.dim, marginTop: 2 }}>
-                Last seen {formatIsoDateMmDdYyyy(sub.txDate, sub.txDate)} · {sub.chargedTo}
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <Mono size={14} weight={700} color={T.text.primary}>
-                {fmt(sub.amount)}
-              </Mono>
-              <div style={{ display: "flex", gap: 4 }}>
-                <button type="button"
-                  aria-label={`Review detected subscription ${sub.name}`}
-                  onClick={() => {
-                    onReviewSuggestion(sub);
-                    haptic.selection();
-                  }}
-                  style={{
-                    background: T.accent.primary,
-                    color: T.bg.base,
-                    border: "none",
-                    width: 28,
-                    minWidth: 28,
-                    height: 28,
-                    minHeight: 28,
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer"
-                  }}
-                >
-                  <Plus size={16} />
-                </button>
-                <button type="button"
-                  aria-label={`Dismiss detected subscription ${sub.name}`}
-                  onClick={() => {
-                    dismissSuggestion(sub.id);
-                    haptic.light();
-                  }}
-                  style={{
-                    background: T.bg.elevated,
-                    color: T.text.dim,
-                    border: `1px solid ${T.border.subtle}`,
-                    width: 28,
-                    minWidth: 28,
-                    height: 28,
-                    minHeight: 28,
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer"
-                  }}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </Card>
+      <ul className="detected-renewals-card__list">
+        {visible.map((suggestion) => {
+          const presentation = getDetectedSuggestionPresentation(suggestion);
+          const amount = privacyMode ? maskCurrencyText(fmt(suggestion.amount)) : fmt(suggestion.amount);
+          const accessibleEvidenceLabel = [
+            presentation.evidenceLabel,
+            presentation.paymentSourceLabel ? `Payment source: ${presentation.paymentSourceLabel}` : "",
+          ].filter(Boolean).join(" · ");
+          return (
+            <li key={suggestion.id} className="detected-renewals-card__item">
+              <article className="detected-renewals-card__row">
+                <span className="detected-renewals-card__mark" aria-hidden="true">
+                  <BrandMark
+                    identifier={suggestion.merchantKey || suggestion.name}
+                    fallback={suggestion.name}
+                    kind="merchant"
+                    size="md"
+                    style={{ width: 34, height: 34, minWidth: 34, minHeight: 34 }}
+                    allowBrandGlyphs={false}
+                    genericFallbackMode="bill"
+                    imageLoading="lazy"
+                  />
+                </span>
+                <div className="detected-renewals-card__body">
+                  <div className="detected-renewals-card__summary">
+                    <div className="detected-renewals-card__copy">
+                      <div className="detected-renewals-card__name-row">
+                        <strong className="detected-renewals-card__name" title={suggestion.name}>{suggestion.name}</strong>
+                      </div>
+                      <div
+                        className="detected-renewals-card__evidence"
+                        title={accessibleEvidenceLabel}
+                        aria-label={accessibleEvidenceLabel}
+                      >
+                        {presentation.compactEvidenceLabel}
+                        {presentation.paymentSourceLabel ? (
+                          <><span aria-hidden="true"> · </span><CreditCard aria-hidden="true" size={11} />{presentation.paymentSourceLabel}</>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="detected-renewals-card__price">
+                      <span className="detected-renewals-card__amount">{amount}</span>
+                      <span className="detected-renewals-card__cadence">{presentation.cadenceLabel}</span>
+                    </div>
+                  </div>
+                  <div className="detected-renewals-card__actions" role="group" aria-label={`Actions for ${suggestion.name}`}>
+                    <Badge variant={presentation.tierTone} size="sm">{presentation.tierLabel}</Badge>
+                    <div className="detected-renewals-card__action-group">
+                      <Button
+                        type="button"
+                        variant="tertiary"
+                        size="medium"
+                        className="detected-renewals-card__action detected-renewals-card__action--reject"
+                        aria-label={`Mark ${suggestion.name} as not recurring`}
+                        onClick={() => {
+                          onNotRecurring(suggestion);
+                          haptic.light();
+                        }}
+                      >
+                        Not Recurring
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="tertiary"
+                        size="medium"
+                        className="detected-renewals-card__action detected-renewals-card__action--review"
+                        aria-label={`Review suggested recurring expense ${suggestion.name}`}
+                        onClick={() => {
+                          onReviewSuggestion(suggestion);
+                          haptic.selection();
+                        }}
+                      >
+                        Review
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+      {reviewable.length > 2 ? (
+        <button
+          type="button"
+          className="detected-renewals-card__more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "Show fewer suggestions" : `Show ${reviewable.length - 2} more suggestion${reviewable.length - 2 === 1 ? "" : "s"}`}
+        </button>
+      ) : null}
+    </section>
   );
 }

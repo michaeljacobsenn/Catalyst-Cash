@@ -1,0 +1,328 @@
+.renewal-spend-detail {
+  display: grid;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.renewal-spend-detail__metrics,
+.renewal-spend-history {
+  display: grid;
+}
+
+.renewal-spend-metric {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.renewal-spend-metric > span,
+.renewal-spend-history__label {
+  color: rgba(148, 163, 184, 0.78);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.renewal-spend-metric > strong {
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.renewal-spend-metric > small {
+  grid-column: 1 / -1;
+  margin-top: 1px;
+  color: rgba(203, 213, 225, 0.68);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.renewal-spend-metric--secondary {
+  min-height: 40px;
+  border-bottom-color: rgba(148, 163, 184, 0.08);
+}
+
+.renewal-spend-action,
+.renewal-ledger-tracking__action {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #a78bfa;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.renewal-spend-metric .renewal-spend-action {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.renewal-spend-start {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.renewal-spend-start > span {
+  color: rgba(148, 163, 184, 0.78);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.renewal-spend-start > small {
+  grid-column: 1;
+  color: rgba(203, 213, 225, 0.68);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.renewal-spend-start > .renewal-spend-action {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.renewal-spend-history {
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  gap: 5px;
+}
+
+.renewal-spend-history__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  color: rgba(203, 213, 225, 0.68);
+  font-size: 11px;
+}
+
+.renewal-spend-history__row strong {
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 850;
+}
+
+.renewal-ledger-tracking {
+  display: grid;
+  padding-top: 2px;
+}
+
+.renewal-ledger-tracking__summary {
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.renewal-ledger-tracking__copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.renewal-ledger-tracking__status {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.renewal-ledger-tracking__status > span {
+  color: rgba(148, 163, 184, 0.78);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.renewal-ledger-tracking__status > strong {
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.renewal-ledger-tracking__warning,
+.renewal-ledger-tracking__confirmed {
+  color: rgba(203, 213, 225, 0.68);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.renewal-ledger-tracking__warning {
+  color: #fbbf24;
+}
+
+.renewal-ledger-tracking__action {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.renewal-ledger-tracking--loading {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.renewal-ledger-tracking--loading .txn-empty-shimmer {
+  height: 54px;
+  border-radius: 0;
+  background:
+    linear-gradient(90deg, rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.2), rgba(148, 163, 184, 0.12)) 0 9px / 34% 8px no-repeat,
+    linear-gradient(90deg, rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.2), rgba(148, 163, 184, 0.12)) 100% 8px / 26% 10px no-repeat,
+    linear-gradient(90deg, rgba(148, 163, 184, 0.09), rgba(148, 163, 184, 0.15), rgba(148, 163, 184, 0.09)) 0 34px / 52% 7px no-repeat;
+  box-shadow: none;
+}
+
+.renewal-ledger-price-review {
+  --price-review-accent: #d4a15f;
+  display: grid;
+  gap: 6px;
+  padding: 9px 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--price-review-accent) 38%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--price-review-accent) 25%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: #f1f5f9;
+}
+
+.renewal-ledger-price-review__heading {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.renewal-ledger-price-review__icon {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 0;
+  background: transparent;
+  color: var(--price-review-accent);
+}
+
+.renewal-ledger-price-review__heading > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.renewal-ledger-price-review__heading strong {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.renewal-ledger-price-review__heading small,
+.renewal-ledger-price-review__explanation,
+.renewal-ledger-price-review__hint,
+.renewal-ledger-price-review__confirmation p {
+  color: rgba(203, 213, 225, 0.74);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.renewal-ledger-price-review__explanation,
+.renewal-ledger-price-review__hint,
+.renewal-ledger-price-review__confirmation p {
+  margin: 0;
+}
+
+.renewal-ledger-price-review__actions,
+.renewal-ledger-price-review__confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.renewal-ledger-price-review__action {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #aa7bff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.renewal-ledger-price-review__action--secondary {
+  border-color: transparent;
+  background: transparent;
+  color: #e2e8f0;
+}
+
+.renewal-ledger-price-review__action:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.renewal-ledger-price-review__error {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border: 0;
+  border-top: 1px solid rgba(239, 105, 118, 0.32);
+  border-radius: 0;
+  background: transparent;
+  color: #fda4af;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.renewal-ledger-price-review__confirmation {
+  display: grid;
+  gap: 9px;
+  padding: 9px 0 0;
+  border: 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 0;
+  background: transparent;
+}
+
+.renewal-ledger-price-review__confirmation strong {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+@media (max-width: 360px) {
+  .renewal-ledger-tracking__summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .renewal-ledger-tracking__action {
+    justify-self: start;
+  }
+
+  .renewal-ledger-price-review__actions > button {
+    flex: 1 1 150px;
+  }
+}

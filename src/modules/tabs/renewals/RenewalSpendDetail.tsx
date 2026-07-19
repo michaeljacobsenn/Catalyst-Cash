@@ -1,13 +1,16 @@
 import { useMemo } from "react";
 
 import type { Renewal } from "../../../types/index.js";
-import { T } from "../../constants.js";
+import { maskCurrencyText } from "../../privacyDisplay.js";
+import { selectConfirmedSpendCoverage, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
+import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
 import {
   buildRenewalPriceHistoryDisplay,
   calculateRenewalLifetimeSpend,
-  formatRenewalLifetimeSpend,
   type RenewalLedgerTransaction,
 } from "./lifetimeSpend.js";
+import RenewalLedgerTracking from "./RenewalLedgerTracking.js";
+import "./RenewalLedgerTracking.css";
 
 interface RenewalSpendDetailProps {
   renewal: Renewal;
@@ -15,6 +18,15 @@ interface RenewalSpendDetailProps {
   privacyMode?: boolean;
   onSetStartDate: () => void;
   referenceDate?: string;
+  matchResult?: RenewalLedgerMatchResult;
+  ledgerReady?: boolean;
+  ledgerStale?: boolean;
+  ledgerLoading?: boolean;
+  lastSyncedAt?: string;
+  ledgerCoverageComplete?: boolean;
+  onReviewMatches?: () => void;
+  onViewLedger?: () => void;
+  onUpdateTrackedPrice?: (amount: number, effectiveAt: string) => void | Promise<void>;
 }
 
 function formatHistoryAmount(cents: number) {
@@ -38,57 +50,77 @@ export default function RenewalSpendDetail({
   privacyMode = false,
   onSetStartDate,
   referenceDate,
+  matchResult,
+  ledgerReady = true,
+  ledgerStale = false,
+  ledgerLoading = false,
+  lastSyncedAt,
+  ledgerCoverageComplete = true,
+  onReviewMatches = () => undefined,
+  onViewLedger = () => undefined,
+  onUpdateTrackedPrice = () => undefined,
 }: RenewalSpendDetailProps) {
-  const lifetime = useMemo(
+  const estimate = useMemo(
     () => calculateRenewalLifetimeSpend(renewal, transactions, referenceDate),
     [referenceDate, renewal, transactions]
   );
+  const tracking = useMemo(
+    () => matchResult ? selectRenewalLedgerTracking(matchResult, String(renewal.id || "")) : null,
+    [matchResult, renewal.id]
+  );
+  const coverage = useMemo(
+    () => matchResult ? selectConfirmedSpendCoverage(renewal, matchResult, transactions) : null,
+    [matchResult, renewal, transactions]
+  );
   const history = useMemo(() => buildRenewalPriceHistoryDisplay(renewal), [renewal]);
+  const displayAmount = (cents: number) => privacyMode ? maskCurrencyText(formatHistoryAmount(cents)) : formatHistoryAmount(cents);
 
   return (
     <section
       data-renewal-spend-detail="true"
       aria-label={`Spend history for ${renewal.name}`}
-      style={{
-        display: "grid",
-        gap: T.spacing.xs,
-        paddingTop: T.spacing.xs,
-        borderTop: `1px solid ${T.border.subtle}`,
-      }}
+      className="renewal-spend-detail"
     >
-      <div style={{ display: "grid", gap: 3 }}>
-        <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>Lifetime paid</div>
-        {lifetime ? (
+      <div className="renewal-spend-detail__metrics">
+        {tracking && coverage && tracking.confirmedCount > 0 ? (
           <>
-            <div style={{ color: T.text.primary, fontSize: T.type.base.fontSize, fontWeight: 900 }}>
-              {privacyMode ? "Private" : formatRenewalLifetimeSpend(lifetime)}
+            <div className="renewal-spend-metric">
+              <span>{coverage.coverageComplete && ledgerCoverageComplete ? "Lifetime paid " : "Confirmed paid "}</span>
+              <strong>{displayAmount(tracking.confirmedTotalCents)}</strong>
+              <small>
+                {coverage.coverageComplete && ledgerCoverageComplete
+                  ? `Confirmed from ${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"}`
+                  : `${tracking.confirmedCount} posted charge${tracking.confirmedCount === 1 ? "" : "s"} · since ${formatHistoryDate(coverage.earliestConfirmedDate)}`}
+              </small>
             </div>
-            <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize }}>
-              {lifetime.method === "linked_ledger"
-                ? `From ${lifetime.transactionCount} linked ledger charge${lifetime.transactionCount === 1 ? "" : "s"}`
-                : `From ${lifetime.cycleCount} scheduled cycle${lifetime.cycleCount === 1 ? "" : "s"}`}
-            </div>
+            {(!coverage.coverageComplete || !ledgerCoverageComplete) && estimate ? (
+              <div className="renewal-spend-metric renewal-spend-metric--secondary">
+                <span>Estimated lifetime </span>
+                <strong>{displayAmount(estimate.amountCents)}</strong>
+                <small>Based on schedule</small>
+              </div>
+            ) : null}
           </>
+        ) : estimate ? (
+          <div className="renewal-spend-metric">
+            <span>Estimated lifetime </span>
+            <strong>{displayAmount(estimate.amountCents)}</strong>
+            {!matchResult ? (
+              <button type="button" onClick={onReviewMatches} className="renewal-spend-action">
+                Link Ledger charges
+              </button>
+            ) : null}
+          </div>
         ) : (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.spacing.xs, flexWrap: "wrap" }}>
-            <span style={{ color: T.text.secondary, fontSize: T.type.xs.fontSize }}>
+          <div className="renewal-spend-start">
+            <span>Lifetime paid</span>
+            <small>
               Since when? Set a start date to see lifetime spend
-            </span>
+            </small>
             <button
               type="button"
               onClick={onSetStartDate}
-              style={{
-                minHeight: 26,
-                padding: "0 4px",
-                border: "none",
-                borderRadius: 0,
-                background: "transparent",
-                color: T.accent.primary,
-                fontFamily: T.font.sans,
-                fontSize: 11,
-                fontWeight: 900,
-                cursor: "pointer",
-              }}
+              className="renewal-spend-action"
             >
               Set start date
             </button>
@@ -97,26 +129,34 @@ export default function RenewalSpendDetail({
       </div>
 
       {history.length > 0 ? (
-        <div style={{ display: "grid", gap: T.spacing.xs }}>
-          <div style={{ color: T.text.dim, fontSize: T.type.xs.fontSize, fontWeight: 850 }}>Price history</div>
+        <div className="renewal-spend-history">
+          <div className="renewal-spend-history__label">Price history</div>
           {history.map((point) => (
             <div
               key={`${point.effectiveAt}-${point.amountCents}-${point.sourceLabel}`}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) auto",
-                gap: T.spacing.sm,
-                color: T.text.secondary,
-                fontSize: T.type.xs.fontSize,
-              }}
+              className="renewal-spend-history__row"
             >
               <span>{point.sourceLabel} - {formatHistoryDate(point.effectiveAt)}</span>
-              <span style={{ color: T.text.primary, fontFamily: T.font.mono, fontWeight: 850 }}>
-                {privacyMode ? "Private" : formatHistoryAmount(point.amountCents)}
-              </span>
+              <strong>
+                {displayAmount(point.amountCents)}
+              </strong>
             </div>
           ))}
         </div>
+      ) : null}
+      {matchResult ? (
+        <RenewalLedgerTracking
+          renewal={renewal}
+          matchResult={matchResult}
+          privacyMode={privacyMode}
+          ledgerReady={ledgerReady}
+          ledgerStale={ledgerStale}
+          ledgerLoading={ledgerLoading}
+          lastSyncedAt={lastSyncedAt}
+          onReviewMatches={onReviewMatches}
+          onViewLedger={onViewLedger}
+          onUpdateTrackedPrice={onUpdateTrackedPrice}
+        />
       ) : null}
     </section>
   );
