@@ -1,6 +1,6 @@
 {
-  "version": "2026-07-18.1",
-  "generatedAt": "2026-07-18T23:58:32.000Z",
+  "version": "2026-07-19.1",
+  "generatedAt": "2026-07-19T12:04:57.000Z",
   "reviewedAt": "2026-07-18T23:58:32.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
@@ -3468,8 +3468,8 @@
       "spendWindowDays": 0,
       "instantOffer": true,
       "isVariableOffer": true,
-      "verifiedAt": "2026-07-08",
-      "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
+      "verifiedAt": "2026-07-19",
+      "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
       "cardMatchers": [
         {
           "issuer": "Chase",
@@ -3578,7 +3578,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 10000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-07-19",
       "source": "https://creditcards.chase.com/business-credit-cards/ink/premier",
       "cardMatchers": [
         {
@@ -4481,7 +4481,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-13",
+      "verifiedAt": "2026-07-19",
       "source": "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
       "cardMatchers": [
         {
@@ -4509,7 +4509,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 1000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-07-18",
+      "verifiedAt": "2026-07-19",
       "source": "https://www.bankofamerica.com/credit-cards/products/unlimited-cash-back-credit-card/",
       "cardMatchers": [
         {
@@ -5871,6 +5871,600 @@
         }
       ],
       "notes": "Andrews FCU showed 10,000 bonus points after $1,500 in 90 days. The $100 amount uses the rewards catalog's existing conservative 1-cent-per-point model."
+    },
+    {
+      "id": "bonus:td-cash-200-1000-90",
+      "issuer": "TD Bank",
+      "cardName": "TD Cash Credit Card",
+      "title": "TD Cash Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.td.com/us/en/personal-banking/credit-cards/cash-card",
+      "cardMatchers": [
+        {
+          "issuer": "TD Bank",
+          "names": [
+            "TD Cash Credit Card",
+            "TD Cash Card"
+          ]
+        }
+      ],
+      "notes": "TD showed a $200 cash-back bonus after $1,000 in purchases within the first 90 days after account opening."
+    },
+    {
+      "id": "bonus:td-double-up-200-1500-90",
+      "issuer": "TD Bank",
+      "cardName": "TD Double Up Credit Card",
+      "title": "TD Double Up Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.td.com/us/en/personal-banking/credit-cards/double-up",
+      "cardMatchers": [
+        {
+          "issuer": "TD Bank",
+          "names": [
+            "TD Double Up Credit Card",
+            "TD Double Up Card"
+          ]
+        }
+      ],
+      "notes": "TD showed a $200 cash-back bonus after $1,500 in purchases within the first 90 days after account opening."
+    },
+    {
+      "id": "bonus:td-business-solutions-400-3000-90",
+      "issuer": "TD Bank",
+      "cardName": "TD Business Solutions Credit Card",
+      "title": "TD Business Solutions Welcome Bonus",
+      "rewardAmount": 400,
+      "rewardCurrency": "CASH",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.td.com/us/en/personal-banking/credit-cards/business-solutions-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "TD Bank",
+          "names": [
+            "TD Business Solutions Credit Card",
+            "TD Business Solutions Card"
+          ]
+        }
+      ],
+      "notes": "TD showed a $400 cash-back bonus after $3,000 in purchases within the first 90 days after account opening."
+    },
+    {
+      "id": "bonus:navy-federal-cashrewards-250-2500-90",
+      "issuer": "Navy Federal",
+      "cardName": "cashRewards Credit Card",
+      "title": "cashRewards Welcome Bonus",
+      "rewardAmount": 250,
+      "rewardCurrency": "CASH",
+      "spendRequired": 2500,
+      "spendWindowDays": 90,
+      "limitedTime": true,
+      "startsAt": "2026-07-01",
+      "endsAt": "2027-01-03",
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards/offers/cash-rewards.html",
+      "cardMatchers": [
+        {
+          "issuer": "Navy Federal",
+          "names": [
+            "cashRewards Credit Card",
+            "Navy Federal cashRewards Credit Card",
+            "cashRewards"
+          ]
+        }
+      ],
+      "notes": "Navy Federal showed $250 cash back after $2,500 in purchases within 90 days. Public application window is July 1, 2026 through January 3, 2027."
+    },
+    {
+      "id": "bonus:navy-federal-more-rewards-20000-2000-90",
+      "issuer": "Navy Federal",
+      "cardName": "More Rewards American Express Card",
+      "title": "More Rewards Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 2000,
+      "spendWindowDays": 90,
+      "limitedTime": true,
+      "startsAt": "2026-07-01",
+      "endsAt": "2027-01-03",
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards/offers/more-rewards.html",
+      "cardMatchers": [
+        {
+          "issuer": "Navy Federal",
+          "names": [
+            "More Rewards American Express Card",
+            "Navy Federal More Rewards American Express Card",
+            "More Rewards"
+          ]
+        }
+      ],
+      "notes": "Navy Federal showed 20,000 points after $2,000 in purchases within 90 days and states a $200 value, represented here as cash-equivalent value. Public application window ends January 3, 2027."
+    },
+    {
+      "id": "bonus:navy-federal-flagship-35000-3500-90",
+      "issuer": "Navy Federal",
+      "cardName": "Visa Signature Flagship Rewards Credit Card",
+      "title": "Flagship Rewards Welcome Bonus",
+      "rewardAmount": 350,
+      "rewardCurrency": "CASH",
+      "spendRequired": 3500,
+      "spendWindowDays": 90,
+      "limitedTime": true,
+      "startsAt": "2026-07-01",
+      "endsAt": "2027-01-03",
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.navyfederal.org/loans-cards/credit-cards/offers/flagship-visa-signature.html",
+      "cardMatchers": [
+        {
+          "issuer": "Navy Federal",
+          "names": [
+            "Visa Signature Flagship Rewards Credit Card",
+            "Navy Federal Flagship Rewards Credit Card",
+            "Flagship Rewards"
+          ]
+        }
+      ],
+      "notes": "Navy Federal showed 35,000 points after $3,500 in purchases within 90 days and states a $350 value, represented here as cash-equivalent value. Public application window ends January 3, 2027."
+    },
+    {
+      "id": "bonus:wells-fargo-choice-60000-1000-90",
+      "issuer": "Wells Fargo",
+      "cardName": "Choice Privileges Mastercard",
+      "title": "Choice Privileges Welcome Bonus",
+      "rewardAmount": 60000,
+      "rewardCurrency": "CHOICE_POINTS",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://creditcards.wellsfargo.com/wells-fargo-choice-privileges-credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Choice Privileges Mastercard",
+            "Choice Privileges Mastercard Credit Card"
+          ]
+        }
+      ],
+      "notes": "Wells Fargo showed 60,000 Choice Privileges points after $1,000 in purchases in the first 3 months. The issuer publishes no public end date, and current terms can change."
+    },
+    {
+      "id": "bonus:wells-fargo-choice-select-60000-3000-90",
+      "issuer": "Wells Fargo",
+      "cardName": "Choice Privileges Select Mastercard",
+      "title": "Choice Privileges Select Welcome Bonus",
+      "rewardAmount": 60000,
+      "rewardCurrency": "CHOICE_POINTS",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://creditcards.wellsfargo.com/wells-fargo-choice-privileges-credit-cards/",
+      "cardMatchers": [
+        {
+          "issuer": "Wells Fargo",
+          "names": [
+            "Choice Privileges Select Mastercard",
+            "Choice Privileges Select Mastercard Credit Card"
+          ]
+        }
+      ],
+      "notes": "Wells Fargo showed 60,000 Choice Privileges points after $3,000 in purchases in the first 3 months. The issuer publishes no public end date, and current terms can change."
+    },
+    {
+      "id": "bonus:citi-aadvantage-mileup-15000-500-90",
+      "issuer": "Citi",
+      "cardName": "American Airlines AAdvantage MileUp Card",
+      "title": "AAdvantage MileUp Welcome Bonus",
+      "rewardAmount": 15000,
+      "rewardCurrency": "AA_AADVANTAGE",
+      "spendRequired": 500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://creditcards.aa.com/credit-cards/citi-mileup-card-american-airlines-direct/",
+      "cardMatchers": [
+        {
+          "issuer": "Citi",
+          "names": [
+            "American Airlines AAdvantage MileUp Card",
+            "Citi AAdvantage MileUp Card",
+            "AAdvantage MileUp"
+          ]
+        }
+      ],
+      "notes": "The official American Airlines and Citi application page showed 15,000 AAdvantage miles after $500 in purchases within 3 months of account opening."
+    },
+    {
+      "id": "bonus:amex-delta-blue-10000-1000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Blue American Express Card",
+      "title": "Delta SkyMiles Blue Welcome Offer",
+      "rewardAmount": 10000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 1000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-personal-cards",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Blue American Express Card",
+            "Delta SkyMiles Blue"
+          ]
+        }
+      ],
+      "notes": "Delta's official American Express comparison page showed 10,000 SkyMiles after $1,000 in purchases in the first 6 months."
+    },
+    {
+      "id": "bonus:amex-delta-gold-business-60000-4000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Gold Business American Express Card",
+      "title": "Delta SkyMiles Gold Business Welcome Offer",
+      "rewardAmount": 60000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 4000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-business-cards",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Gold Business American Express Card",
+            "Delta SkyMiles Gold Business"
+          ]
+        }
+      ],
+      "notes": "Delta's official American Express business-card page showed 60,000 SkyMiles after $4,000 in purchases in the first 6 months."
+    },
+    {
+      "id": "bonus:amex-delta-platinum-business-70000-6000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Platinum Business American Express Card",
+      "title": "Delta SkyMiles Platinum Business Welcome Offer",
+      "rewardAmount": 70000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 6000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-business-cards",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Platinum Business American Express Card",
+            "Delta SkyMiles Platinum Business"
+          ]
+        }
+      ],
+      "notes": "Delta's official American Express business-card page showed 70,000 SkyMiles after $6,000 in purchases in the first 6 months."
+    },
+    {
+      "id": "bonus:amex-delta-reserve-business-80000-10000-180",
+      "issuer": "American Express",
+      "cardName": "Delta SkyMiles Reserve Business American Express Card",
+      "title": "Delta SkyMiles Reserve Business Welcome Offer",
+      "rewardAmount": 80000,
+      "rewardCurrency": "DELTA_SKYMILES",
+      "spendRequired": 10000,
+      "spendWindowDays": 180,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.delta.com/us/en/skymiles/airline-credit-cards/american-express-business-cards",
+      "cardMatchers": [
+        {
+          "issuer": "American Express",
+          "names": [
+            "Delta SkyMiles Reserve Business American Express Card",
+            "Delta SkyMiles Reserve Business"
+          ]
+        }
+      ],
+      "notes": "Delta's official American Express business-card page showed 80,000 SkyMiles after $10,000 in purchases in the first 6 months."
+    },
+    {
+      "id": "bonus:barclays-wyndham-earner-30000-1000-90",
+      "issuer": "Barclays",
+      "cardName": "Wyndham Rewards Earner Card",
+      "title": "Wyndham Rewards Earner Welcome Bonus",
+      "rewardAmount": 30000,
+      "rewardCurrency": "WYNDHAM",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.wyndhamrewardscreditcard.com/",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Wyndham Rewards Earner Card",
+            "Wyndham Rewards Earner"
+          ]
+        }
+      ],
+      "notes": "Barclays showed 30,000 Wyndham points after $1,000 in purchases in the first 90 days. This record represents only the generic-purchase tier."
+    },
+    {
+      "id": "bonus:barclays-wyndham-earner-plus-45000-1000-90",
+      "issuer": "Barclays",
+      "cardName": "Wyndham Rewards Earner Plus Card",
+      "title": "Wyndham Rewards Earner Plus Welcome Bonus",
+      "rewardAmount": 45000,
+      "rewardCurrency": "WYNDHAM",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.wyndhamrewardscreditcard.com/",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Wyndham Rewards Earner Plus Card",
+            "Wyndham Rewards Earner Plus"
+          ]
+        }
+      ],
+      "notes": "Barclays showed 45,000 Wyndham points after $1,000 in purchases in the first 90 days. This record represents only the generic-purchase tier."
+    },
+    {
+      "id": "bonus:barclays-wyndham-earner-business-45000-3000-90",
+      "issuer": "Barclays",
+      "cardName": "Wyndham Rewards Earner Business Card",
+      "title": "Wyndham Rewards Earner Business Welcome Bonus",
+      "rewardAmount": 45000,
+      "rewardCurrency": "WYNDHAM",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.wyndhamrewardscreditcard.com/earner-business-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Wyndham Rewards Earner Business Card",
+            "Wyndham Rewards Earner Business"
+          ]
+        }
+      ],
+      "notes": "Barclays showed 45,000 Wyndham points after $3,000 in purchases in the first 90 days. This record represents only the generic-purchase tier."
+    },
+    {
+      "id": "bonus:bofa-atmos-business-70000-4000-90",
+      "issuer": "Bank of America",
+      "cardName": "Alaska Airlines Visa Business card",
+      "title": "Atmos Rewards Business Welcome Bonus",
+      "rewardAmount": 70000,
+      "rewardCurrency": "ALASKA_MILES",
+      "spendRequired": 4000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://business.bankofamerica.com/en/credit-cards/atmos-rewards",
+      "cardMatchers": [
+        {
+          "issuer": "Bank of America",
+          "names": [
+            "Alaska Airlines Visa Business card",
+            "Atmos Rewards Ascent Visa Business",
+            "Atmos Rewards Visa Business"
+          ]
+        },
+        {
+          "issuer": "Merrill",
+          "names": [
+            "Alaska Airlines Visa Business card",
+            "Atmos Rewards Ascent Visa Business",
+            "Atmos Rewards Visa Business"
+          ]
+        }
+      ],
+      "notes": "Bank of America's business acquisition page showed 70,000 Atmos points after $4,000 in 90 days. Channel terms can vary; the companion-fare component is not represented."
+    },
+    {
+      "id": "bonus:barclays-emirates-premium-70000-3000-90",
+      "issuer": "Barclays",
+      "cardName": "Emirates Skywards Premium World Elite Mastercard",
+      "title": "Emirates Skywards Premium Welcome Bonus",
+      "rewardAmount": 70000,
+      "rewardCurrency": "EMIRATES_SKYWARDS",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://cards.barclaycardus.com/banking/cards/emirates-skywards-premium-world-elite-mastercard/",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Emirates Skywards Premium World Elite Mastercard",
+            "Emirates Skywards Premium"
+          ]
+        }
+      ],
+      "notes": "Barclays showed 70,000 Emirates Skywards miles after $3,000 in purchases in the first 90 days."
+    },
+    {
+      "id": "bonus:barclays-emirates-rewards-40000-3000-90",
+      "issuer": "Barclays",
+      "cardName": "Emirates Skywards Rewards World Elite Mastercard",
+      "title": "Emirates Skywards Rewards Welcome Bonus",
+      "rewardAmount": 40000,
+      "rewardCurrency": "EMIRATES_SKYWARDS",
+      "spendRequired": 3000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://cards.barclaycardus.com/banking/cards/emirates-skywards-rewards-world-elite-mastercard/",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Emirates Skywards Rewards World Elite Mastercard",
+            "Emirates Skywards Rewards"
+          ]
+        }
+      ],
+      "notes": "Barclays showed 40,000 Emirates Skywards miles after $3,000 in purchases in the first 90 days."
+    },
+    {
+      "id": "bonus:barclays-princess-20000-1000-90",
+      "issuer": "Barclays",
+      "cardName": "Princess Cruises Rewards Visa Card",
+      "title": "Princess Cruises Rewards Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.princess.com/faq/additional-faq/princess-visa-card",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Princess Cruises Rewards Visa Card",
+            "Princess Cruises Visa Card"
+          ]
+        }
+      ],
+      "notes": "The official Princess page showed 20,000 points after $1,000 in purchases in the first 90 days and states a $200 onboard-credit value, represented here as cash-equivalent value."
+    },
+    {
+      "id": "bonus:barclays-holland-america-20000-1000-90",
+      "issuer": "Barclays",
+      "cardName": "Holland America Line Rewards Visa Card",
+      "title": "Holland America Line Rewards Welcome Bonus",
+      "rewardAmount": 200,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.hollandamerica.com/en/us/cruise-deals/deals-card-configuration/VISACC",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "Holland America Line Rewards Visa Card",
+            "Holland America Line Visa Card"
+          ]
+        }
+      ],
+      "notes": "Holland America's official page showed 20,000 points after $1,000 in purchases in the first 90 days and states a $200 value, represented here as cash-equivalent value."
+    },
+    {
+      "id": "bonus:barclays-jetblue-10000-1000-90",
+      "issuer": "Barclays",
+      "cardName": "JetBlue Card",
+      "title": "JetBlue Card Welcome Bonus",
+      "rewardAmount": 10000,
+      "rewardCurrency": "JETBLUE_POINTS",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://cards.barclaycardus.com/banking/cards/jetblue-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Barclays",
+          "names": [
+            "JetBlue Card",
+            "JetBlue Mastercard"
+          ]
+        }
+      ],
+      "notes": "Barclays showed 10,000 JetBlue TrueBlue points after $1,000 in purchases in the first 90 days."
+    },
+    {
+      "id": "bonus:aaa-daily-advantage-100-1000-90",
+      "issuer": "AAA",
+      "cardName": "AAA Daily Advantage Visa Signature Credit Card",
+      "title": "AAA Daily Advantage Welcome Bonus",
+      "rewardAmount": 100,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.ace.aaa.com/financial/aaa-credit-card/daily-advantage-card.html",
+      "cardMatchers": [
+        {
+          "issuer": "AAA",
+          "names": [
+            "AAA Daily Advantage Visa Signature Credit Card",
+            "AAA Daily Advantage Visa"
+          ]
+        }
+      ],
+      "notes": "AAA showed a $100 statement credit after $1,000 in purchases within the first 90 days after account opening."
+    },
+    {
+      "id": "bonus:aaa-travel-advantage-100-1000-90",
+      "issuer": "AAA",
+      "cardName": "AAA Travel Advantage Visa Signature Credit Card",
+      "title": "AAA Travel Advantage Welcome Bonus",
+      "rewardAmount": 100,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1000,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.hoosier.aaa.com/financial/visa-credit-card",
+      "cardMatchers": [
+        {
+          "issuer": "AAA",
+          "names": [
+            "AAA Travel Advantage Visa Signature Credit Card",
+            "AAA Travel Advantage Visa"
+          ]
+        }
+      ],
+      "notes": "AAA showed a $100 statement credit after $1,000 in purchases within the first 90 days after account opening."
+    },
+    {
+      "id": "bonus:penfed-power-cash-100-1500-90",
+      "issuer": "PenFed",
+      "cardName": "PenFed Power Cash Rewards Visa Signature",
+      "title": "PenFed Power Cash Welcome Bonus",
+      "rewardAmount": 100,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.penfed.org/credit-cards",
+      "cardMatchers": [
+        {
+          "issuer": "PenFed",
+          "names": [
+            "PenFed Power Cash Rewards Visa Signature",
+            "Power Cash Rewards Visa Signature"
+          ]
+        }
+      ],
+      "notes": "PenFed showed a $100 statement credit after $1,500 in purchases in the first 90 days."
+    },
+    {
+      "id": "bonus:verizon-visa-150-1500-90",
+      "issuer": "Synchrony",
+      "cardName": "Verizon Visa Card",
+      "title": "Verizon Visa Welcome Bonus",
+      "rewardAmount": 150,
+      "rewardCurrency": "CASH",
+      "spendRequired": 1500,
+      "spendWindowDays": 90,
+      "verifiedAt": "2026-07-19",
+      "source": "https://www.verizon.com/financial-services/verizon-visa-card/",
+      "cardMatchers": [
+        {
+          "issuer": "Synchrony",
+          "names": [
+            "Verizon Visa Card",
+            "Verizon Visa"
+          ]
+        }
+      ],
+      "notes": "Verizon showed $50 in Verizon Dollars after the first purchase plus $100 after $1,500 in purchases in the first 90 days. This record aggregates the two public cash-equivalent tiers."
     }
   ],
   "REWARDS_CATALOG": {
@@ -11037,6 +11631,17 @@
       "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
       "sourcedAt": "2026-07-09"
     },
+    "American Airlines AAdvantage MileUp Card": {
+      "slug": "american-airlines-aadvantage-mileup-card",
+      "path": "/img/card-art/american-airlines-aadvantage-mileup-card.5c243135dd8c.webp",
+      "retinaPath": "/img/card-art/american-airlines-aadvantage-mileup-card.05d32e100045@2x.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#1F7A85",
+      "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "sourcedAt": "2026-07-19"
+    },
     "American Express Blue Business Plus Card": {
       "slug": "american-express-blue-business-plus-card",
       "path": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3.webp",
@@ -11134,6 +11739,17 @@
       "accent": "#BEC0C2",
       "source": "https://www.schwab.com/credit-cards/platinum-card",
       "sourcedAt": "2026-07-10"
+    },
+    "Amtrak Guest Rewards Preferred Mastercard": {
+      "slug": "amtrak-guest-rewards-preferred-mastercard",
+      "path": "/img/card-art/amtrak-guest-rewards-preferred-mastercard.bfbfe9842e37.webp",
+      "retinaPath": "/img/card-art/amtrak-guest-rewards-preferred-mastercard.35b674b7bf1a@2x.webp",
+      "bundled": false,
+      "aspect": 0.631,
+      "orientation": "portrait",
+      "accent": "#185C7E",
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "sourcedAt": "2026-07-19"
     },
     "Apple Card": {
       "slug": "apple-card",
@@ -11431,6 +12047,17 @@
       "accent": "#1D2331",
       "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
       "sourcedAt": "2026-07-08"
+    },
+    "Chase Slate Edge": {
+      "slug": "chase-slate-edge",
+      "path": "/img/card-art/chase-slate-edge.7bbfd1ed1d8d.webp",
+      "retinaPath": "/img/card-art/chase-slate-edge.3a21a427241d@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#326B89",
+      "source": "https://www.chase.com/personal/credit-cards/slate/slate-edge",
+      "sourcedAt": "2026-07-19"
     },
     "Choice Privileges Mastercard": {
       "slug": "choice-privileges-mastercard",
@@ -11839,6 +12466,17 @@
       "source": "https://www.fidelity.com/spend-save/visa-signature-card",
       "sourcedAt": "2026-07-09"
     },
+    "Fifth Third Preferred Cash/Back Card": {
+      "slug": "fifth-third-preferred-cash-back-card",
+      "path": "/img/card-art/fifth-third-preferred-cash-back-card.f84913ebb6fc.webp",
+      "retinaPath": "/img/card-art/fifth-third-preferred-cash-back-card.335ff0520720@2x.webp",
+      "bundled": false,
+      "aspect": 1.579,
+      "orientation": "landscape",
+      "accent": "#6197A9",
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards/fifth-third-preferred-cash-back.html",
+      "sourcedAt": "2026-07-19"
+    },
     "FNBO Evergreen Rewards Visa Card": {
       "slug": "fnbo-evergreen-rewards-visa-card",
       "path": "/img/card-art/fnbo-evergreen-rewards-visa-card.689065ce0d17.webp",
@@ -11992,6 +12630,17 @@
       "accent": "#573360",
       "source": "https://www.us.hsbc.com/credit-cards/",
       "sourcedAt": "2026-07-09"
+    },
+    "Iberia Visa Signature": {
+      "slug": "iberia-visa-signature",
+      "path": "/img/card-art/iberia-visa-signature.d28f1e9d27ab.webp",
+      "retinaPath": "/img/card-art/iberia-visa-signature.c5b81166fb9b@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#B92531",
+      "source": "https://www.chase.com/personal/credit-cards/iberia",
+      "sourcedAt": "2026-07-19"
     },
     "IHG One Rewards Premier": {
       "slug": "ihg-one-rewards-premier",
@@ -12323,6 +12972,17 @@
       "source": "https://www.mastercard.com/us/en/personal/find-a-card/credit-card/categories/no-annual-fee.html",
       "sourcedAt": "2026-07-10"
     },
+    "PNC Spend Wise Visa Credit Card": {
+      "slug": "pnc-spend-wise-visa-credit-card",
+      "path": "/img/card-art/pnc-spend-wise-visa-credit-card.ffe344a993eb.webp",
+      "retinaPath": "/img/card-art/pnc-spend-wise-visa-credit-card.05834f0bf637@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#0B426B",
+      "source": "https://www.pnc.com/en/personal-banking/banking/credit-cards/benefits/pnc-visa.html",
+      "sourcedAt": "2026-07-19"
+    },
     "Prime Visa": {
       "slug": "prime-visa",
       "path": "/img/card-art/prime-visa.5ffaf478cd06.webp",
@@ -12565,6 +13225,17 @@
       "source": "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
       "sourcedAt": "2026-07-09"
     },
+    "T-Mobile Visa": {
+      "slug": "t-mobile-visa",
+      "path": "/img/card-art/t-mobile-visa.0185e347dd50.webp",
+      "retinaPath": "/img/card-art/t-mobile-visa.ffc6ec6272c7@2x.webp",
+      "bundled": false,
+      "aspect": 1.585,
+      "orientation": "landscape",
+      "accent": "#35192D",
+      "source": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "sourcedAt": "2026-07-19"
+    },
     "TD Business Solutions Credit Card": {
       "slug": "td-business-solutions-credit-card",
       "path": "/img/card-art/td-business-solutions-credit-card.d54ce226a206.webp",
@@ -12630,6 +13301,17 @@
       "accent": "#7A3247",
       "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/",
       "sourcedAt": "2026-07-10"
+    },
+    "The Ritz-Carlton Credit Card": {
+      "slug": "the-ritz-carlton-credit-card",
+      "path": "/img/card-art/the-ritz-carlton-credit-card.c6c905212d30.webp",
+      "retinaPath": "/img/card-art/the-ritz-carlton-credit-card.77416e800321@2x.webp",
+      "bundled": false,
+      "aspect": 1.587,
+      "orientation": "landscape",
+      "accent": "#0B0B0B",
+      "source": "https://www.chase.com/personal/credit-cards/ritz-carlton-routable-aau",
+      "sourcedAt": "2026-07-19"
     },
     "Travel Rewards+ Card": {
       "slug": "travel-rewards-plus-card",

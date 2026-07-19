@@ -10,8 +10,8 @@
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-18.1";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-18T23:58:32.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-19.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-19T12:04:57.000Z";
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -30,14 +30,21 @@ const ISSUER_ALIASES = {
 };
 
 const TITLE_CASE_OVERRIDES = new Map([
+  ["aaa", "AAA"],
   ["aadvantage", "AAdvantage"],
   ["amex", "Amex"],
   ["att", "AT&T"],
+  ["cashrewards", "cashRewards"],
   ["citi", "Citi"],
   ["egift", "eGift"],
   ["ihg", "IHG"],
-  ["tsa", "TSA"],
+  ["jetblue", "JetBlue"],
+  ["mileup", "MileUp"],
+  ["penfed", "PenFed"],
   ["precheck", "PreCheck"],
+  ["skymiles", "SkyMiles"],
+  ["td", "TD"],
+  ["tsa", "TSA"],
   ["tsa precheck", "TSA PreCheck"],
   ["us", "U.S."],
   ["u.s.", "U.S."],
@@ -147,8 +154,8 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     spendWindowDays: 0,
     instantOffer: true,
     isVariableOffer: true,
-    verifiedAt: "2026-07-08",
-    source: "https://creditcards.chase.com/cash-back-credit-cards/amazon-rewards",
+    verifiedAt: "2026-07-19",
+    source: "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
     cardMatchers: [{ issuer: "Chase", names: ["Prime Visa", "Amazon Prime Rewards Visa", "Amazon Prime Visa"] }],
     notes: "$150 Amazon gift card loaded on approval with an eligible Prime membership ($50 on the non-Prime Amazon Visa). No spend requirement; amount varies over the year, so check the page before applying.",
   },
@@ -218,7 +225,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 10000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-18",
+    verifiedAt: "2026-07-19",
     source: "https://creditcards.chase.com/business-credit-cards/ink/premier",
     cardMatchers: [{ issuer: "Chase", names: ["Ink Business Premier"] }],
     notes: "Public Chase page showed $1,000 cash back after $10,000 in 3 months. Business-card eligibility applies.",
@@ -793,7 +800,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 1000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-13",
+    verifiedAt: "2026-07-19",
     source: "https://www.bankofamerica.com/credit-cards/products/cash-back-credit-card/",
     cardMatchers: [
       { issuer: "Bank of America", names: ["Customized Cash Rewards"] },
@@ -810,7 +817,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 1000,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-18",
+    verifiedAt: "2026-07-19",
     source: "https://www.bankofamerica.com/credit-cards/products/unlimited-cash-back-credit-card/",
     cardMatchers: [
       { issuer: "Bank of America", names: ["Bank of America Unlimited Cash Rewards credit card", "Unlimited Cash Rewards"] },

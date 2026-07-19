@@ -25,12 +25,14 @@ async function main() {
   const cardArt = catalog.CARD_ART || {};
   const catalogKeys = getCatalogArtCoverageKeys(rewardsCatalog);
   const artKeys = Object.keys(cardArt).sort((a, b) => a.localeCompare(b));
+  const coveredCatalogKeys = catalogKeys.filter((key) => cardArt[key]);
   const missing = catalogKeys.filter((key) => !cardArt[key]);
   const dangling = artKeys.filter((key) => !rewardsCatalog[key]);
   const priorityTodo = sourceConfig.priorityTodo || [];
   const priorityMissing = priorityTodo.filter((key) => !cardArt[key]);
 
-  console.log(`Card art coverage: ${artKeys.length}/${catalogKeys.length} rewards catalog cards`);
+  console.log(`Card art assets: ${artKeys.length} total`);
+  console.log(`Eligible rewards-catalog coverage: ${coveredCatalogKeys.length}/${catalogKeys.length}`);
   printList("Priority batch still missing art", priorityMissing);
   printList("Catalog cards without art", missing);
   printList("Manifest keys not in REWARDS_CATALOG", dangling);

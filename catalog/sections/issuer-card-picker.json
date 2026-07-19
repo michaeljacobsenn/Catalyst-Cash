@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "2026-07-14.1",
-  "lastUpdated": "2026-02-22",
+  "dataVersion": "2026-07-19.1",
+  "lastUpdated": "2026-07-19",
   "institutions": [
     "Alliant Credit Union",
     "American Express",
@@ -162,7 +162,8 @@
         "Venture Rewards",
         "Venture X Rewards",
         "VentureOne Rewards",
-        "Platinum Mastercard"
+        "Platinum Mastercard",
+        "T-Mobile Visa"
       ],
       "business": [
         "Spark Cash Plus",
@@ -206,7 +207,8 @@
         "Prime Visa",
         "Amazon Visa",
         "DoorDash Rewards Mastercard",
-        "Instacart Mastercard"
+        "Instacart Mastercard",
+        "Chase Slate Edge"
       ],
       "business": [
         "Sapphire Reserve for Business",
@@ -297,7 +299,8 @@
         "1.67% Cash/Back Visa",
         "Truly Simple Visa",
         "Stand By Me Visa",
-        "Secured Card"
+        "Secured Card",
+        "Fifth Third Preferred Cash/Back Card"
       ],
       "business": [
         "Business Rewards Visa"
@@ -318,7 +321,8 @@
     "FNBO": {
       "personal": [
         "FNBO Evergreen Rewards Visa Card",
-        "FNBO Getaway Rewards Visa Card"
+        "FNBO Getaway Rewards Visa Card",
+        "Amtrak Guest Rewards Preferred Mastercard"
       ],
       "business": [
         "Evergreen by FNBO Business Credit Card"
@@ -400,7 +404,8 @@
       "personal": [
         "PNC Cash Rewards Visa",
         "PNC Core Visa",
-        "PNC points Visa"
+        "PNC points Visa",
+        "PNC Spend Wise Visa Credit Card"
       ],
       "business": [
         "PNC Cash Rewards Visa Signature Business",

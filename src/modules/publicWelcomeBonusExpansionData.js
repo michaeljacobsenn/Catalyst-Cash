@@ -6,6 +6,7 @@
  * publicWelcomeBonusCatalog envelope and release checks.
  */
 
+import { PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS } from "./publicWelcomeBonusJuly19Data.js";
 import { PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS } from "./publicWelcomeBonusJuly2026Data.js";
 
 export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
@@ -446,4 +447,5 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     notes: "Chase showed 45,000 points after $5,000 in 3 months. Up to 30,000 additional points from the first-6-month earning-rate boost are not represented.",
   },
   ...PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS,
+  ...PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS,
 ];
