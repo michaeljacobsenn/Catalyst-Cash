@@ -71,6 +71,8 @@ describe("AuditTab history visibility", () => {
     });
 
     const text = container.textContent || "";
+    const topReserve = container.querySelector<HTMLElement>('[data-audit-content-top-reserve="true"]');
+    expect(topReserve?.style.height).toBe("48px");
     expect(container.querySelector('[data-audit-empty-pro-banner="compact"]')).toBeTruthy();
     expect(text.indexOf("Weekly Briefing Pro")).toBeLessThan(text.indexOf("No Audits Yet"));
 
@@ -102,6 +104,7 @@ describe("AuditTab history visibility", () => {
       root.render(React.createElement(AuditTab, { proEnabled: false, toast: { error: vi.fn() } }));
     });
 
+    expect(container.querySelector<HTMLElement>('[data-audit-content-top-reserve="true"]')?.style.height).toBe("48px");
     expect(container.textContent).toContain("Primary audit archive");
     expect(container.textContent).not.toContain("Recent Audits");
 

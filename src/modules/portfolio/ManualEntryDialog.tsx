@@ -2,12 +2,14 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
-import { Sparkles, X } from "../icons";
+import { ArrowLeft, Sparkles, X } from "../icons";
 
 export interface ManualEntryDialogProps {
   children: ReactNode;
   open: boolean;
   onClose: () => void;
+  onBack?: () => void;
+  backLabel?: string;
   title: ReactNode;
   description?: ReactNode;
   eyebrow?: ReactNode;
@@ -31,6 +33,8 @@ export default function ManualEntryDialog({
   children,
   open,
   onClose,
+  onBack,
+  backLabel = "Back",
   title,
   description,
   eyebrow = "Entry workspace",
@@ -134,9 +138,21 @@ export default function ManualEntryDialog({
         }}
       >
         <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto", alignItems: "start", gap: 11, padding: "16px 16px 14px", borderBottom: `1px solid ${T.border.subtle}` }}>
-          <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 12, display: "grid", placeItems: "center", color: accent, border: `1px solid ${accent}32`, background: `${accent}12` }}>
-            <Sparkles size={15} strokeWidth={2.2} />
-          </span>
+          {onBack ? (
+            <button
+              type="button"
+              data-popup-back="true"
+              aria-label={backLabel}
+              onClick={onBack}
+              style={{ width: 34, height: 34, minWidth: 34, padding: 0, borderRadius: 10, border: `1px solid ${accent}2C`, background: `${accent}0E`, color: accent, display: "grid", placeItems: "center", cursor: "pointer" }}
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} />
+            </button>
+          ) : (
+            <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 12, display: "grid", placeItems: "center", color: accent, border: `1px solid ${accent}32`, background: `${accent}12` }}>
+              <Sparkles size={15} strokeWidth={2.2} />
+            </span>
+          )}
           <div style={{ minWidth: 0 }}>
             <div style={{ color: accent, fontFamily: T.font.mono, fontSize: 9, fontWeight: 900, letterSpacing: "0.11em", textTransform: "uppercase", marginBottom: 3 }}>{eyebrow}</div>
             <div style={{ color: T.text.primary, fontSize: 17, fontWeight: 900, lineHeight: 1.16, letterSpacing: "-0.018em" }}>{title}</div>

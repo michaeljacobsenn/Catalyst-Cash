@@ -17,8 +17,8 @@ import type { RewardOffer } from "../rewardOffers.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentiveBrowsePanel from "./CardIncentiveBrowsePanel.js";
 import CardIncentiveEditorSheet from "./CardIncentiveEditorSheet.js";
-import CardIncentiveHeaderActions from "./CardIncentiveHeaderActions.js";
 import ManualCardIncentiveSheet from "./ManualCardIncentiveSheet.js";
+import RewardsBrowseSheet from "./RewardsBrowseSheet.js";
 import { RewardsSectionDisclosureToggle } from "./RewardsSectionDisclosure.js";
 import {
   rewardsCatalogRowHeaderStyle,
@@ -35,7 +35,6 @@ import {
   rewardsCompactRecordStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
-  rewardsSectionHelperTextStyle,
   rewardsSectionIconStyle,
   rewardsSectionStatusPillStyle,
   rewardsSectionTitleClusterStyle,
@@ -62,7 +61,16 @@ interface CardIncentivesPanelViewProps {
   customValuations?: CustomValuations | undefined;
   activeOffers: RewardOffer[];
   sectionExpanded: boolean;
+  sectionDisabled: boolean;
   showBrowse: boolean;
+  browseAllowed: boolean;
+  onUpgrade?: () => void;
+  onCloseBrowse: () => void;
+  onBackToChooser?: () => void;
+  onBackToBrowse: () => void;
+  onAddManually: () => void;
+  selectedBrowseCardId: string;
+  onBrowseCardChange: (cardId: string) => void;
   browseable: BrowseableIncentive[];
   visibleTracked: TrackedCardIncentive[];
   editor: EditorState | null;
@@ -73,8 +81,6 @@ interface CardIncentivesPanelViewProps {
   setForm: Dispatch<SetStateAction<CardIncentiveForm>>;
   setManualForm: Dispatch<SetStateAction<ManualCardIncentiveForm>>;
   onToggleSection: () => void;
-  onToggleBrowse: () => void;
-  openManualAdd: () => void;
   openTrack: (definition: BrowseableIncentive) => void;
   openEdit: (incentive: TrackedCardIncentive, definition: BrowseableIncentive) => void;
   openManualEdit: (incentive: TrackedCardIncentive) => void;
@@ -105,7 +111,16 @@ export default function CardIncentivesPanelView({
   customValuations,
   activeOffers,
   sectionExpanded,
+  sectionDisabled,
   showBrowse,
+  browseAllowed,
+  onUpgrade,
+  onCloseBrowse,
+  onBackToChooser,
+  onBackToBrowse,
+  onAddManually,
+  selectedBrowseCardId,
+  onBrowseCardChange,
   browseable,
   visibleTracked,
   editor,
@@ -116,8 +131,6 @@ export default function CardIncentivesPanelView({
   setForm,
   setManualForm,
   onToggleSection,
-  onToggleBrowse,
-  openManualAdd,
   openTrack,
   openEdit,
   openManualEdit,
@@ -139,14 +152,16 @@ export default function CardIncentivesPanelView({
       className="fade-in"
       data-rewards-open-section="card-incentives"
       data-rewards-panel-card="card-incentives"
-      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
+      style={visibleTracked.length > 0 ? { ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle } : { display: "contents" }}
     >
+      {visibleTracked.length > 0 ? (
       <div data-rewards-tracker-section-header="card-incentives" style={rewardsSectionHeaderStyle}>
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="card-incentives"
             label="Card Incentives"
             expanded={sectionExpanded}
+            disabled={sectionDisabled}
             onToggle={onToggleSection}
           >
             <div style={rewardsSectionTitleClusterStyle}>
@@ -161,20 +176,9 @@ export default function CardIncentivesPanelView({
               </div>
             </div>
           </RewardsSectionDisclosureToggle>
-          <CardIncentiveHeaderActions
-            showBrowse={showBrowse}
-            onToggleBrowse={onToggleBrowse}
-            openManualAdd={openManualAdd}
-          />
         </div>
-        {sectionExpanded && visibleTracked.length === 0 ? (
-          <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-            <div style={rewardsSectionHelperTextStyle}>
-              Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts.
-            </div>
-          </div>
-        ) : null}
       </div>
+      ) : null}
 
       <div
         id="card-incentives-content"
@@ -182,14 +186,6 @@ export default function CardIncentivesPanelView({
         hidden={!sectionExpanded}
         style={{ display: sectionExpanded ? "contents" : "none" }}
       >
-        {showBrowse ? (
-          <CardIncentiveBrowsePanel
-            activeCreditCards={activeCreditCards}
-            browseable={browseable}
-            openTrack={openTrack}
-          />
-        ) : null}
-
         {visibleTracked.length > 0 ? (
           <div data-card-incentive-list data-rewards-list="card-incentives" style={rewardsCompactListStyle}>
             {visibleTracked.map((incentive) => {
@@ -419,6 +415,27 @@ export default function CardIncentivesPanelView({
         ) : null}
       </div>
 
+      <RewardsBrowseSheet
+        open={showBrowse}
+        onClose={onCloseBrowse}
+        {...(onBackToChooser ? { onBack: onBackToChooser } : {})}
+        title="Browse Incentives"
+        description="Filter verified issuer programs by card, or add one from your issuer account manually."
+        accent={T.status.green}
+        browseAllowed={browseAllowed}
+        {...(onUpgrade ? { onUpgrade } : {})}
+        onAddManually={onAddManually}
+        addManuallyDisabled={activeCreditCards.length === 0}
+      >
+        <CardIncentiveBrowsePanel
+          activeCreditCards={activeCreditCards}
+          browseable={browseable}
+          selectedCardId={selectedBrowseCardId}
+          onCardChange={onBrowseCardChange}
+          openTrack={openTrack}
+        />
+      </RewardsBrowseSheet>
+
       {manualEditor ? (
         <ManualCardIncentiveSheet
           activeCreditCards={activeCreditCards}
@@ -426,6 +443,7 @@ export default function CardIncentivesPanelView({
           form={manualForm}
           setForm={setManualForm}
           closeEditor={closeManualEditor}
+          {...(manualEditor.mode === "add" ? { onBack: onBackToBrowse } : {})}
           saveManual={saveManual}
           confirmManualPosting={confirmManualPosting}
         />
@@ -438,6 +456,7 @@ export default function CardIncentivesPanelView({
           editorTimeline={editorTimeline}
           setForm={setForm}
           closeEditor={closeEditor}
+          {...(editor.mode === "track" ? { onBack: onBackToBrowse } : {})}
           confirmPosting={confirmPosting}
           completeTask={completeTask}
           saveTracking={saveTracking}

@@ -106,6 +106,31 @@ export default function AddAccountSheet({
   if (!show) return null;
 
   const isCollectionDebtForm = isCollectionsDebtType(debtForm.type);
+  const headerBackLabel =
+    step === "card" && addCardStep > 0
+      ? "Back to previous card step"
+      : step === "bank" && addBankStep > 0
+        ? "Back to previous bank step"
+        : step === "debt" && addDebtStep > 0
+          ? "Back to previous debt step"
+          : "Back to add account choices";
+
+  const handleHeaderBack = () => {
+    haptic.selection();
+    if (step === "card" && addCardStep > 0) {
+      setAddCardStep((currentStep) => Math.max(0, currentStep - 1));
+      return;
+    }
+    if (step === "bank" && addBankStep > 0) {
+      setAddBankStep((currentStep) => Math.max(0, currentStep - 1));
+      return;
+    }
+    if (step === "debt" && addDebtStep > 0) {
+      setAddDebtStep((currentStep) => Math.max(0, currentStep - 1));
+      return;
+    }
+    onSetStep(null);
+  };
 
   const dismissSheet = () => {
     if (sheetDismissing) return;
@@ -207,8 +232,10 @@ export default function AddAccountSheet({
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", padding: "14px 20px 12px", gap: 8, background: "linear-gradient(180deg, rgba(255,255,255,0.02), transparent)" }}>
           {step && (
-            <button type="button"
-              onClick={() => onSetStep(null)}
+            <button
+              type="button"
+              aria-label={headerBackLabel}
+              onClick={handleHeaderBack}
               style={{
                 width: 32,
                 minWidth: 32,

@@ -260,6 +260,28 @@ describe("AddAccountSheet presentation system", () => {
     });
   });
 
+  it("moves header Back through the current form before returning to account choices", () => {
+    const props = renderSheet({ step: "bank" });
+
+    selectByLabel("Select Bank…", "Chase");
+    selectByLabel("Select Product…", "Chase Total Checking");
+    clickButton("Next");
+
+    const previousStepButton = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to previous bank step"]',
+    );
+    expect(previousStepButton).toBeTruthy();
+    act(() => previousStepButton?.click());
+
+    expect(props.onSetStep).not.toHaveBeenCalled();
+    const accountChoicesButton = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to add account choices"]',
+    );
+    expect(accountChoicesButton).toBeTruthy();
+    act(() => accountChoicesButton?.click());
+    expect(props.onSetStep).toHaveBeenCalledWith(null);
+  });
+
   it("uses the shared elevated primary action on each single-step sheet", () => {
     const expectedTitles = { invest: "Add Investment", goal: "Add Goal", asset: "Add Asset" } as const;
     (["invest", "goal", "asset"] as const).forEach((step) => {

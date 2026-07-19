@@ -721,6 +721,7 @@ export default memo(function RenewalsTab({
             setEditing(null);
             setEditStep(0);
           }}
+          {...(editStep > 0 ? { onBack: () => { haptic.selection(); setEditStep((step) => Math.max(0, step - 1)); }, backLabel: "Back to previous expense step" } : {})}
           eyebrow="Expense workspace"
           title={`Edit ${fallbackName || "expense"}`}
           description="Keep the amount, cadence, payment source, and timing current in one focused workspace."
@@ -1657,6 +1658,7 @@ export default memo(function RenewalsTab({
         setAddStep(0);
         setShowAdd(false);
       }}
+      {...(addStep > 0 ? { onBack: () => { haptic.selection(); setAddStep((step) => Math.max(0, step - 1)); }, backLabel: "Back to previous expense step" } : {})}
       eyebrow="Expense workspace"
       title={pendingDetectedSuggestionId ? "Review detected expense" : addToStackTarget ? `Add to ${addToStackTarget.parentName}` : "Add expense"}
       description="Add the payment details first, then set the schedule and any trial or price-change context."

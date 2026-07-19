@@ -63,7 +63,7 @@ export default function LoyaltyProgramRows({ programs, customValuations, privacy
         return (
           <div key={program.id} data-loyalty-program-row={program.id} style={rowStyle}>
             <div style={identityStyle}>
-              <LoyaltyProgramLogo logoUrl={program.logoUrl || null} name={program.name} />
+              <LoyaltyProgramLogo catalogId={program.catalogId || null} logoUrl={program.logoUrl || null} name={program.name} />
               <div style={{ minWidth: 0 }}>
                 <div style={{ color: T.text.primary, fontSize: 14, fontWeight: 900 }}>{program.name}</div>
                 <div style={{ color: T.text.secondary, fontSize: 11, marginTop: 1 }}>{programType(program.type)}{program.eliteTier ? ` · ${program.eliteTier}` : ""}</div>

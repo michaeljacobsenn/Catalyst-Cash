@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard } from "../../types/index.js";
@@ -7,11 +7,12 @@ import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
-import { trackFirstRewardOfferCreated, trackRewardOfferGateHit } from "../funnelAnalytics.js";
+import { trackFirstRewardOfferCreated } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
-import { Check, ChevronUp, Edit3, Gift, Plus, Target, Trash2 } from "../icons";
+import { Check, Edit3, Plus, Target, Trash2 } from "../icons";
 import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
 import { PRIVATE_CURRENCY_MASK, usePrivacyMode } from "../privacyDisplay.js";
+import { shouldShowGating } from "../subscription.js";
 import {
   getEffectiveRewardOfferUsedValue,
   getManualRewardOfferUsedValue,
@@ -24,11 +25,6 @@ import {
   normalizeRewardOffers,
 } from "../rewardOffers.js";
 import type { RewardOffer } from "../rewardOffers.js";
-import {
-  FREE_REWARD_OFFER_LIMIT,
-  countsTowardFreeOfferSlot,
-  getFreeRewardOfferGateDecision,
-} from "../rewardOfferGate.js";
 import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
 import SearchableSelect from "../SearchableSelect.js";
 import {
@@ -42,6 +38,9 @@ import {
   manualEntryPrimaryActionStyle,
   manualEntrySecondaryActionStyle,
 } from "../portfolio/manualEntry.js";
+import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
+import RewardsBrowseSheet from "./RewardsBrowseSheet.js";
+import RewardsCardFilter from "./RewardsCardFilter.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
@@ -64,11 +63,8 @@ import {
   rewardsCompactRecordFooterStyle,
   rewardsCompactRecordStyle,
   rewardsCompactTrackButtonStyle,
-  rewardsSectionActionClusterStyle,
-  rewardsSectionActionStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
-  rewardsSectionHelperTextStyle,
   rewardsSectionIconStyle,
   rewardsSectionStatusPillStyle,
   rewardsSectionTitleClusterStyle,
@@ -103,6 +99,7 @@ interface RewardOffersPanelProps {
   gateTelemetryContext?: Record<string, unknown>;
   onChange: (offers: RewardOffer[]) => boolean | void;
   onUpgrade?: () => void;
+  entryRequest?: RewardsEntryRequest | null;
 }
 
 const STAGE2_GATE_OFF: FreeRewardOfferStage2Resolution = {
@@ -111,9 +108,6 @@ const STAGE2_GATE_OFF: FreeRewardOfferStage2Resolution = {
   stageEnabled: false,
   enrollment: null,
 };
-const FREE_OFFER_BLOCK_COPY = "Free tracks one active offer. Pro unlocks the full offer wallet.";
-const GRANDFATHERED_OFFER_BLOCK_COPY = "Your existing offers stay available; add or reactivate more with Pro.";
-
 const EMPTY_OFFER_FORM = {
   cardId: "",
   merchantName: "",
@@ -201,16 +195,20 @@ export default function RewardOffersPanel({
   onChange,
   onUpgrade,
   referenceDate = new Date(),
+  entryRequest = null,
 }: RewardOffersPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("activated-offers");
   const [showOfferForm, setShowOfferForm] = useState(false);
   const [showBrowse, setShowBrowse] = useState(false);
+  const [selectedBrowseCardId, setSelectedBrowseCardId] = useState("all");
+  const consumedEntryRequestId = useRef(0);
   const [showAllOffers, setShowAllOffers] = useState(false);
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [offerStep, setOfferStep] = useState<0 | 1>(0);
   const [offerForm, setOfferForm] = useState(EMPTY_OFFER_FORM);
+  const browseAllowed = !shouldShowGating() || proEnabled;
   const activeOffersRef = useRef(activeOffers);
   activeOffersRef.current = activeOffers;
   const hydratedOffers = useMemo(
@@ -261,31 +259,7 @@ export default function RewardOffersPanel({
     ],
     []
   );
-  const slotOccupyingOfferCount = hydratedOffers.filter((offer) => countsTowardFreeOfferSlot(offer)).length;
-
-  const showFreeOfferGate = (grandfathered = slotOccupyingOfferCount > FREE_REWARD_OFFER_LIMIT) => {
-    const message = grandfathered
-      ? `${FREE_OFFER_BLOCK_COPY} ${GRANDFATHERED_OFFER_BLOCK_COPY}`
-      : FREE_OFFER_BLOCK_COPY;
-    haptic.warning();
-    toast.warning(message, onUpgrade ? {
-      action: {
-        label: "See Pro",
-        fn: () => onUpgrade(),
-      },
-    } : undefined);
-    void trackRewardOfferGateHit({
-      ...gateTelemetryContext,
-      tier: "free",
-      cohort: stage2Gate.cohort,
-      experimentArm: stage2Gate.arm,
-      surface: "rewards",
-    });
-  };
-
   const commitOfferMutation = ({
-    beforeOffer = null,
-    afterOffer = null,
     nextOffers,
     source = "manual",
     created = false,
@@ -296,31 +270,7 @@ export default function RewardOffersPanel({
     source?: "manual" | "catalog";
     created?: boolean;
   }) => {
-    const referenceDate = new Date();
-    const currentOffers = activeOffersRef.current;
-    const hydratedCurrentOffers = hydrateRewardOffersWithTransactions(currentOffers, transactions as never[], referenceDate);
-    const hydratedBeforeOffer = beforeOffer
-      ? hydratedCurrentOffers.find((offer) => offer.id === beforeOffer.id) || beforeOffer
-      : null;
-    const hydratedAfterOffer = afterOffer
-      ? hydrateRewardOffersWithTransactions([afterOffer], transactions as never[], referenceDate)[0] || afterOffer
-      : null;
-    const decision = getFreeRewardOfferGateDecision({
-      beforeOffer: hydratedBeforeOffer,
-      afterOffer: hydratedAfterOffer,
-      allOffers: hydratedCurrentOffers,
-      proEnabled,
-      stageEnabled: stage2Gate.stageEnabled,
-      referenceDate,
-    });
-    if (decision.blocked) {
-      showFreeOfferGate(decision.grandfathered);
-      return false;
-    }
-    if (onChange(nextOffers) === false) {
-      showFreeOfferGate(decision.grandfathered);
-      return false;
-    }
+    if (onChange(nextOffers) === false) return false;
     if (created) {
       void trackFirstRewardOfferCreated({
         ...gateTelemetryContext,
@@ -335,6 +285,30 @@ export default function RewardOffersPanel({
     setOfferForm(EMPTY_OFFER_FORM);
     setEditingOfferId(null);
     setOfferStep(0);
+  };
+
+  const backFromOfferForm = () => {
+    if (offerStep > 0) {
+      setOfferStep(0);
+    } else {
+      resetForm();
+      setShowOfferForm(false);
+      setShowBrowse(true);
+    }
+    haptic.selection();
+  };
+
+  const openManualAdd = () => {
+    if (activeOffersRef.current.length >= MAX_TRACKED_OFFERS) {
+      haptic.warning();
+      toast.warning(`You're tracking the max of ${MAX_TRACKED_OFFERS} offers. Remove one to add another.`);
+      return;
+    }
+    setShowBrowse(false);
+    setSectionExpanded(true);
+    resetForm();
+    setShowOfferForm(true);
+    haptic.selection();
   };
 
   const startEditOffer = (offer: RewardOffer) => {
@@ -460,10 +434,40 @@ export default function RewardOffersPanel({
   // these and one-taps "Track" instead of typing the form by hand. We keep the
   // catalog `pub:` id on the tracked offer so we can dedupe what's already added.
   const trackedOfferIds = useMemo(() => new Set(activeOffers.map((offer) => String(offer.id))), [activeOffers]);
+  const browseCards = useMemo(() => {
+    if (selectedBrowseCardId === "all") return activeCreditCards;
+    const selected = activeCreditCards.find((card) => String(card.id) === selectedBrowseCardId);
+    return selected ? [selected] : activeCreditCards;
+  }, [activeCreditCards, selectedBrowseCardId]);
   const browseableOffers = useMemo(() => {
-    const catalog = getBrowseablePublicOffersForCards(activeCreditCards);
+    const catalog = getBrowseablePublicOffersForCards(browseCards);
     return catalog.filter((offer) => !trackedOfferIds.has(String(offer.id)));
-  }, [activeCreditCards, trackedOfferIds]);
+  }, [browseCards, trackedOfferIds]);
+  const hasSectionContent = actionableOffers.length > 0;
+  const visibleSectionExpanded = sectionExpanded && hasSectionContent;
+
+  useEffect(() => {
+    if (selectedBrowseCardId === "all") return;
+    if (!activeCreditCards.some((card) => String(card.id) === selectedBrowseCardId)) {
+      setSelectedBrowseCardId("all");
+    }
+  }, [activeCreditCards, selectedBrowseCardId]);
+
+  useEffect(() => {
+    if (!entryRequest || entryRequest.id === consumedEntryRequestId.current) return;
+    consumedEntryRequestId.current = entryRequest.id;
+    if (entryRequest.target !== "offer") {
+      setShowBrowse(false);
+      setShowOfferForm(false);
+      return;
+    }
+    setOfferForm(EMPTY_OFFER_FORM);
+    setEditingOfferId(null);
+    setOfferStep(0);
+    setShowOfferForm(false);
+    setShowBrowse(true);
+    haptic.selection();
+  }, [entryRequest]);
 
   const trackCatalogOffer = (catalogOffer: BrowseablePublicOffer) => {
     const currentOffers = activeOffersRef.current;
@@ -518,14 +522,63 @@ export default function RewardOffersPanel({
       className="fade-in"
       data-rewards-open-section="activated-offers"
       data-rewards-panel-card="activated-offers"
-      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
+      style={hasSectionContent ? { ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle } : { display: "contents" }}
     >
+      <RewardsBrowseSheet
+        open={showBrowse}
+        onClose={() => setShowBrowse(false)}
+        {...(entryRequest?.target === "offer" && entryRequest.onBack ? { onBack: entryRequest.onBack } : {})}
+        title="Browse Offers"
+        description="Find verified card and merchant offers matched to cards in your Vault."
+        accent={T.status.purple}
+        browseAllowed={browseAllowed}
+        {...(onUpgrade ? { onUpgrade } : {})}
+        onAddManually={openManualAdd}
+        addManuallyDisabled={activeOffers.length >= MAX_TRACKED_OFFERS}
+        addManuallyDisabledReason={`You’re already tracking the maximum of ${MAX_TRACKED_OFFERS} offers.`}
+      >
+        <div data-rewards-offer-browse="catalog" style={rewardsCompactBrowseShellStyle}>
+          <RewardsCardFilter
+            cards={activeCreditCards}
+            selectedCardId={selectedBrowseCardId}
+            onChange={setSelectedBrowseCardId}
+            accent={T.status.purple}
+            ariaLabel="Filter public offers by card"
+          />
+          {browseableOffers.length > 0 ? (
+            <div style={rewardsCompactListStyle}>
+              {browseableOffers.map((catalogOffer) => (
+                <CatalogOfferRow
+                  key={catalogOffer.id}
+                  catalogOffer={catalogOffer}
+                  disabled={activeOffers.length >= MAX_TRACKED_OFFERS}
+                  onTrack={() => trackCatalogOffer(catalogOffer)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div data-rewards-offer-browse-empty="true" style={{ padding: "10px 0 4px", display: "grid", gap: 3 }}>
+              <strong style={{ color: T.text.primary, fontSize: 11.5 }}>
+                {selectedBrowseCardId === "all" ? "No verified offer matches yet" : "No verified offers for this card"}
+              </strong>
+              <span style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>
+                {selectedBrowseCardId === "all"
+                  ? "You can still add an offer you activated with your issuer."
+                  : "Try All cards, or add the activated offer manually."}
+              </span>
+            </div>
+          )}
+        </div>
+      </RewardsBrowseSheet>
+
+      {hasSectionContent ? (
       <div data-rewards-tracker-section-header="activated-offers" style={rewardsSectionHeaderStyle}>
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="activated-offers"
             label="Track Offers"
-            expanded={sectionExpanded}
+            expanded={visibleSectionExpanded}
+            disabled={!hasSectionContent}
             onToggle={() => {
               toggleSectionExpanded();
               haptic.selection();
@@ -545,83 +598,11 @@ export default function RewardOffersPanel({
               </div>
             </div>
           </RewardsSectionDisclosureToggle>
-          <div style={rewardsSectionActionClusterStyle}>
-            {browseableOffers.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSectionExpanded(true);
-                  const nextShowBrowse = !showBrowse;
-                  setShowBrowse(nextShowBrowse);
-                  if (nextShowBrowse) {
-                    if (showOfferForm) resetForm();
-                    setShowOfferForm(false);
-                  }
-                  haptic.selection();
-                }}
-                aria-expanded={showBrowse}
-                style={rewardsSectionActionStyle(T.status.purple)}
-              >
-                {showBrowse ? <ChevronUp size={12} /> : <Gift size={12} />}
-                {showBrowse ? "Close" : "Browse"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setSectionExpanded(true);
-                if (!showOfferForm && stage2Gate.stageEnabled && !proEnabled && slotOccupyingOfferCount >= FREE_REWARD_OFFER_LIMIT) {
-                  showFreeOfferGate();
-                  return;
-                }
-                if (showOfferForm) resetForm();
-                else {
-                  setOfferStep(0);
-                  setShowBrowse(false);
-                }
-                setShowOfferForm(!showOfferForm);
-                haptic.selection();
-              }}
-              style={rewardsSectionActionStyle(T.accent.primary)}
-            >
-              {!showOfferForm && <Plus size={12} />}
-              {showOfferForm ? "Close" : "Add"}
-            </button>
-          </div>
         </div>
-        {sectionExpanded && hydratedOffers.length === 0 && (
-          <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-          <div style={rewardsSectionHelperTextStyle}>
-            Track activated card offers, eligible purchases, savings, and expiration dates.
-          </div>
-          </div>
-        )}
       </div>
+      ) : null}
 
-      <div id="activated-offers-content" data-rewards-section-content="activated-offers" hidden={!sectionExpanded} style={{ display: sectionExpanded ? "contents" : "none" }}>
-      {showBrowse && browseableOffers.length > 0 && (
-        <div data-rewards-offer-browse="catalog" style={rewardsCompactBrowseShellStyle}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
-              <Gift size={14} /> Popular offers to track
-            </div>
-            <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
-              Activate with the issuer, then track it here.
-            </div>
-          </div>
-          <div style={rewardsCompactListStyle}>
-            {browseableOffers.map((catalogOffer) => (
-              <CatalogOfferRow
-                key={catalogOffer.id}
-                catalogOffer={catalogOffer}
-                disabled={activeOffers.length >= MAX_TRACKED_OFFERS}
-                onTrack={() => trackCatalogOffer(catalogOffer)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
+      <div id="activated-offers-content" data-rewards-section-content="activated-offers" hidden={!visibleSectionExpanded} style={{ display: visibleSectionExpanded ? "contents" : "none" }}>
       {activeOfferCount > 0 && (
         <RewardsMetricStrip
           name="activated-offers"
@@ -638,6 +619,7 @@ export default function RewardOffersPanel({
         <RewardsEntrySheet
           open
           onClose={() => { resetForm(); setShowOfferForm(false); }}
+          {...(offerStep > 0 || !editingOfferId ? { onBack: backFromOfferForm, backLabel: offerStep > 0 ? "Back to offer details" : "Back to browse offers" } : {})}
           eyebrow="Offer workspace"
           title={editingOfferId ? "Edit activated offer" : "Add activated offer"}
           description="Choose where it works, then add the value, timing, and limits."

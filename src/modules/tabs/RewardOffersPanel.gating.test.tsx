@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RewardOffer } from "../rewardOffers.js";
 import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
+import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
 
 const mocks = vi.hoisted(() => ({
   toastWarning: vi.fn(),
@@ -85,6 +86,8 @@ const activeOffer = (id: string, merchantName = id): RewardOffer => ({
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 let setOffersExternally: React.Dispatch<React.SetStateAction<RewardOffer[]>> | null = null;
+let setEntryRequestExternally: React.Dispatch<React.SetStateAction<RewardsEntryRequest | null>> | null = null;
+let entryRequestId = 0;
 
 afterEach(() => {
   if (root) act(() => root?.unmount());
@@ -92,10 +95,12 @@ afterEach(() => {
   container?.remove();
   container = null;
   setOffersExternally = null;
+  setEntryRequestExternally = null;
 });
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockClear());
+  entryRequestId = 0;
 });
 
 async function renderPanel({
@@ -113,7 +118,9 @@ async function renderPanel({
 } = {}) {
   function Harness() {
     const [offers, setOffers] = useState(initialOffers);
+    const [entryRequest, setEntryRequest] = useState<RewardsEntryRequest | null>(null);
     setOffersExternally = setOffers;
+    setEntryRequestExternally = setEntryRequest;
     return (
       <RewardOffersPanel
         activeCreditCards={[card]}
@@ -122,6 +129,7 @@ async function renderPanel({
         isNarrowPhone={false}
         proEnabled={proEnabled}
         stage2Gate={gate}
+        entryRequest={entryRequest}
         gateTelemetryContext={{ priorRealAuditCountBucket: "2-3", qualifyingValueProof: true, demo: false }}
         onUpgrade={onUpgrade}
         onChange={(nextOffers) => {
@@ -154,6 +162,19 @@ async function click(button: HTMLButtonElement | undefined) {
   await act(async () => button?.click());
 }
 
+async function requestOfferEntry() {
+  expect(setEntryRequestExternally).toBeTruthy();
+  entryRequestId += 1;
+  await act(async () => {
+    setEntryRequestExternally?.({ id: entryRequestId, target: "offer" });
+  });
+}
+
+async function openManualOffer() {
+  await requestOfferEntry();
+  await click(document.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]') || undefined);
+}
+
 async function setInput(input: HTMLInputElement | null | undefined, value: string) {
   expect(input).toBeTruthy();
   await act(async () => {
@@ -163,10 +184,10 @@ async function setInput(input: HTMLInputElement | null | undefined, value: strin
   });
 }
 
-describe("RewardOffersPanel Stage 2 gating", () => {
+describe("RewardOffersPanel browse and Stage 2 gating", () => {
   it("guides incomplete manual offers instead of silently discarding them", async () => {
     const { onChangeSpy } = await renderPanel({ gate: off });
-    await click(buttonWithText("Add"));
+    await openManualOffer();
     await click(buttonWithText("Continue"));
 
     expect(mocks.toastWarning).toHaveBeenLastCalledWith("Add a merchant or category so Catalyst knows where the offer applies.");
@@ -187,65 +208,79 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     expect(onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ merchantName: "Target", percentBack: 10 })]);
   });
 
-  it("keeps the default-off and Pro paths ungated", async () => {
-    await renderPanel({ initialOffers: [activeOffer("one")], gate: off });
-    await click(buttonWithText("Add"));
-    expect(document.body.textContent).toContain("Add activated offer");
-    expect(mocks.trackGate).not.toHaveBeenCalled();
+  it("shows Free users a locked standalone browser with Add Manually still available", async () => {
+    const { onUpgrade } = await renderPanel();
 
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    container = null;
-    await renderPanel({ initialOffers: [activeOffer("one")], proEnabled: true });
-    await click(buttonWithText("Add"));
-    expect(document.body.textContent).toContain("Add activated offer");
-    expect(mocks.trackGate).not.toHaveBeenCalled();
-  });
+    await requestOfferEntry();
 
-  it("blocks Add intent at one slot, attributes the gate safely, and offers the Rewards paywall CTA", async () => {
-    const { onChangeSpy, onUpgrade } = await renderPanel({ initialOffers: [activeOffer("one")] });
-    await click(buttonWithText("Add"));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Browse Offers"]');
+    const manualButton = document.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]');
+    expect(dialog).toBeTruthy();
+    expect(document.querySelector('[data-rewards-browse-pro-gate="true"]')).toBeTruthy();
+    expect(document.querySelector('[data-rewards-offer-browse="catalog"]')).toBeNull();
+    expect(manualButton?.disabled).toBe(false);
 
-    expect(onChangeSpy).not.toHaveBeenCalled();
-    expect(document.body.textContent).not.toContain("Add activated offer");
-    expect(mocks.toastWarning).toHaveBeenCalledWith(
-      "Free tracks one active offer. Pro unlocks the full offer wallet.",
-      expect.objectContaining({ action: expect.objectContaining({ label: "See Pro" }) }),
-    );
-    expect(mocks.trackGate).toHaveBeenCalledWith(expect.objectContaining({
-      tier: "free",
-      cohort: "stage2_treatment",
-      experimentArm: "treatment",
-      surface: "rewards",
-      priorRealAuditCountBucket: "2-3",
-      qualifyingValueProof: true,
-    }));
-    mocks.toastWarning.mock.calls[0][1].action.fn();
+    await click(buttonWithText("See Pro"));
     expect(onUpgrade).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="dialog"][aria-label="Browse Offers"]')).toBeNull();
   });
 
-  it("allows the first manual and catalog offers and records the one-time milestone source", async () => {
-    const manual = await renderPanel();
-    await click(buttonWithText("Add"));
+  it("shows the Pro catalog only in the standalone browser and preserves catalog tracking", async () => {
+    const catalog = await renderPanel({ proEnabled: true });
+
+    await requestOfferEntry();
+
+    expect(container?.querySelector('[data-rewards-offer-browse="catalog"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"][aria-label="Browse Offers"]')).toBeTruthy();
+    expect(document.querySelector('[data-rewards-offer-browse="catalog"]')).toBeTruthy();
+    expect(document.querySelector('[data-rewards-card-filter="true"]')).toBeTruthy();
+
+    await click(document.querySelector<HTMLButtonElement>('[data-rewards-offer-browse="catalog"] button[aria-label^="Track "]') || undefined);
+    expect(catalog.onChangeSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "pub:catalog-offer", merchantName: "Target" }),
+    ]);
+    expect(mocks.trackFirstOffer).toHaveBeenCalledWith(expect.objectContaining({
+      source: "catalog",
+      cohort: "stage2_treatment",
+    }));
+  });
+
+  it("keeps manual creates free when the Stage 2 offer slot is occupied", async () => {
+    const manual = await renderPanel({ initialOffers: [activeOffer("one")] });
+
+    await openManualOffer();
+    expect(document.body.textContent).toContain("Add activated offer");
+    expect(mocks.trackGate).not.toHaveBeenCalled();
+
     await setInput(document.querySelector("input[aria-label='Offer merchant']"), "Manual Merchant");
     await click(buttonWithText("Continue"));
     await setInput(document.querySelector("input[aria-label='Offer percent back']"), "10");
     await click(buttonWithText("Save offer"));
 
-    expect(manual.onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ merchantName: "Manual Merchant", percentBack: 10 })]);
-    expect(mocks.trackFirstOffer).toHaveBeenCalledWith(expect.objectContaining({ source: "manual", cohort: "stage2_treatment" }));
+    const saved = manual.onChangeSpy.mock.calls.at(-1)?.[0] as RewardOffer[];
+    expect(saved).toHaveLength(2);
+    expect(saved).toEqual(expect.arrayContaining([
+      expect.objectContaining({ merchantName: "Manual Merchant", percentBack: 10 }),
+      expect.objectContaining({ id: "one" }),
+    ]));
+    expect(mocks.trackGate).not.toHaveBeenCalled();
+    expect(mocks.trackFirstOffer).toHaveBeenCalledWith(expect.objectContaining({
+      source: "manual",
+      cohort: "stage2_treatment",
+    }));
+  });
 
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    container = null;
-    mocks.trackFirstOffer.mockClear();
-    const catalog = await renderPanel();
-    await click(buttonWithText("Browse"));
-    await click(container?.querySelector<HTMLButtonElement>('button[aria-label^="Track "]') || undefined);
-    expect(catalog.onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ id: "pub:catalog-offer", merchantName: "Target" })]);
-    expect(mocks.trackFirstOffer).toHaveBeenCalledWith(expect.objectContaining({ source: "catalog", cohort: "stage2_treatment" }));
+  it("preserves the universal offer cap for manual entry", async () => {
+    const maxedOffers = Array.from({ length: 20 }, (_, index) =>
+      activeOffer("offer-" + index, "Merchant " + index)
+    );
+    await renderPanel({ initialOffers: maxedOffers, proEnabled: true });
+
+    await requestOfferEntry();
+
+    const manualButton = document.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]');
+    expect(manualButton?.disabled).toBe(true);
+    expect(document.querySelector("input[aria-label='Offer merchant']")).toBeNull();
   });
 
   it("keeps grandfathered active offers editable", async () => {
@@ -261,7 +296,7 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     ]));
   });
 
-  it("blocks expire undo when another free slot is occupied", async () => {
+  it("keeps manual offer lifecycle changes available on Free", async () => {
     mocks.toastSuccess.mockClear();
     mocks.trackGate.mockClear();
     const expire = await renderPanel({ initialOffers: [activeOffer("expiring", "Expiring")] });
@@ -272,20 +307,24 @@ describe("RewardOffersPanel Stage 2 gating", () => {
     await act(async () => setOffersExternally?.([...expiredOffers, activeOffer("replacement", "Replacement")]));
     const changeCount = expire.onChangeSpy.mock.calls.length;
     await act(async () => undo());
-    expect(expire.onChangeSpy).toHaveBeenCalledTimes(changeCount);
-    expect(mocks.trackGate).toHaveBeenCalled();
+    expect(expire.onChangeSpy).toHaveBeenCalledTimes(changeCount + 1);
+    expect(expire.onChangeSpy).toHaveBeenLastCalledWith(expect.arrayContaining([
+      expect.objectContaining({ id: "expiring", expiresAt: "2099-12-31" }),
+      expect.objectContaining({ id: "replacement" }),
+    ]));
+    expect(mocks.trackGate).not.toHaveBeenCalled();
   });
 
-  it("keeps future offers visible as scheduled and counts them toward the free slot", async () => {
+  it("keeps scheduled offers visible while manual entry remains available", async () => {
     const future = activeOffer("future", "Future");
     future.startsAt = "2099-01-01";
-    const scheduled = await renderPanel({ initialOffers: [future] });
+    await renderPanel({ initialOffers: [future] });
 
     expect(rowFor("Future")?.textContent).toContain("Scheduled");
     expect(document.querySelector("[data-rewards-subgroup-toggle='retired-offers']")).toBeNull();
-    await click(buttonWithText("Add"));
-    expect(scheduled.onChangeSpy).not.toHaveBeenCalled();
-    expect(mocks.trackGate).toHaveBeenCalledTimes(1);
-    expect(mocks.toastWarning.mock.calls.at(-1)?.[0]).toContain("Free tracks one active offer");
+
+    await openManualOffer();
+    expect(document.querySelector("input[aria-label='Offer merchant']")).toBeTruthy();
+    expect(mocks.trackGate).not.toHaveBeenCalled();
   });
 });

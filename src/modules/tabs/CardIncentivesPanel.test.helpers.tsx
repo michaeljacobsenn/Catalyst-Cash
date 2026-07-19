@@ -8,6 +8,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 export let container: HTMLDivElement | null = null;
 
+interface RenderPanelOptions {
+  proEnabled?: boolean;
+  onUpgrade?: () => void;
+}
+
 export async function renderPanel(
   activeCreditCards: React.ComponentProps<typeof CardIncentivesPanel>["activeCreditCards"] = [
     {
@@ -22,7 +27,9 @@ export async function renderPanel(
       name: "Chase Freedom Rise",
       ownedSince: "2026-04-13",
     },
-  ]
+  ],
+  entryRequest: React.ComponentProps<typeof CardIncentivesPanel>["entryRequest"] = null,
+  { proEnabled = true, onUpgrade }: RenderPanelOptions = {}
 ) {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -39,6 +46,9 @@ export async function renderPanel(
           description: "Eligible purchase",
           linkedCardId: "discover",
         }]}
+        entryRequest={entryRequest}
+        proEnabled={proEnabled}
+        {...(onUpgrade ? { onUpgrade } : {})}
       />
     );
     await Promise.resolve();

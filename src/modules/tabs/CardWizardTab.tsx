@@ -16,7 +16,6 @@
   import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
-  import { getFreeRewardOfferCollectionGateDecision } from "../rewardOfferGate.js";
   import { FREE_REWARD_OFFER_STAGE2_OFF, loadFreeRewardOfferStage2Enrollment } from "../rewardOfferGateEnrollment.js";
   import type { FreeRewardOfferStage2Resolution } from "../rewardOfferGate.js";
   import {
@@ -38,7 +37,6 @@
     Clock,
     CreditCard,
     DollarSign,
-    Gift,
     Info,
     BadgePercent,
     RefreshCw,
@@ -60,6 +58,7 @@ import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import { RewardsTrackerHeader } from "./cardWizard/components.js";
+import type { RewardsEntryRequest, RewardsEntrySelection } from "./RewardsActionPanel.js";
 import { QUICK_CATEGORIES } from "./cardWizard/constants.js";
 import {
   buildDemoRewardArtifactsForConfig,
@@ -107,6 +106,7 @@ const LazyLoyaltyProgramsPanel = lazy(() => import("./LoyaltyProgramsPanel.js"))
 const LazySignupBonusPanel = lazy(() => import("./SignupBonusPanel.js"));
 const LazyCardIncentivesPanel = lazy(() => import("./CardIncentivesPanel.js"));
 const LazyRewardsHistory = lazy(() => import("./RewardsHistory.js"));
+const LazyRewardsWalletEmptyState = lazy(() => import("./cardWizard/RewardsWalletEmptyState.js"));
 const LazyGeoSuggestWidget = lazy(() => import("../dashboard/GeoSuggestWidget.js"));
 const LazyRecentMerchantChips = lazy(() => import("./cardWizard/RecentMerchantChips.js"));
 const BestCardResultSurface = lazy(() =>
@@ -280,6 +280,8 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const cardIncentives = useTrackedCardIncentives();
 
   const [showPaywall, setShowPaywall] = useState(false);
+  const [rewardsEntryRequest, setRewardsEntryRequest] = useState<RewardsEntryRequest | null>(null);
+  const rewardsEntryRequestId = useRef(0);
   const [rewardOfferStage2, setRewardOfferStage2] = useState<FreeRewardOfferStage2Resolution>(FREE_REWARD_OFFER_STAGE2_OFF);
 
   const [query, setQuery] = useState(cachedQuery);
@@ -319,6 +321,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     topMissedTransactions: [],
   });
   const rewardsTrackerOnly = mode === "rewards";
+  const [rewardsTrackerHasContent, setRewardsTrackerHasContent] = useState(false);
   const valueProof = useValueProof();
   const ytdRewardsCents = valueProof.ytd.components.find((component) => component.component === "realized_rewards")?.foundCents || 0;
   const ytdRewardsLabel = new Intl.NumberFormat("en-US", {
@@ -329,6 +332,25 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   }).format(ytdRewardsCents / 100);
   const displayYtdRewardsLabel = privacyMode ? maskCurrencyText(ytdRewardsLabel) : ytdRewardsLabel;
   const showYtdRewardsContext = !valueProof.loading && !valueProof.ytd.excludedDemo && ytdRewardsCents >= valueProof.minDisplayCents;
+
+  useEffect(() => {
+    if (!rewardsTrackerOnly || typeof MutationObserver === "undefined") {
+      setRewardsTrackerHasContent(false);
+      return undefined;
+    }
+    const root = scrollRef.current;
+    if (!root) return undefined;
+
+    const syncContentVisibility = () => {
+      const hasContent = Boolean(root.querySelector("[data-rewards-tracker-section-header]"));
+      setRewardsTrackerHasContent((current) => current === hasContent ? current : hasContent);
+    };
+    syncContentVisibility();
+
+    const observer = new MutationObserver(syncContentVisibility);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [rewardsTrackerOnly]);
 
   useEffect(() => {
     if (!rewardsTrackerOnly) return undefined;
@@ -473,17 +495,6 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
   const persistActiveOffers = (nextOffers: RewardOffer[]) => {
     const normalized = normalizeRewardOffers(nextOffers);
-    const referenceDate = new Date();
-    const beforeOffers = hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[], referenceDate);
-    const afterOffers = hydrateRewardOffersWithTransactions(normalized, rewardTransactions as never[], referenceDate);
-    const gateDecision = getFreeRewardOfferCollectionGateDecision({
-      beforeOffers,
-      afterOffers,
-      proEnabled: proEnabled || Boolean(demoRewardArtifacts),
-      stageEnabled: rewardOfferStage2.stageEnabled,
-      referenceDate,
-    });
-    if (gateDecision.blocked) return false;
     setActiveOffers(normalized);
     if (!demoRewardArtifacts) db.set(ACTIVE_OFFERS_KEY, normalized);
     return true;
@@ -1298,39 +1309,38 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       }, 0);
     }
   };
+  const requestRewardsEntry = (selection: RewardsEntrySelection) => {
+    rewardsEntryRequestId.current += 1;
+    setRewardsEntryRequest({ ...selection, id: rewardsEntryRequestId.current });
+  };
   const recentMerchantChips = useMemo(() => searchHistory.slice(0, 2), [searchHistoryRevision]);
 
-  if (activeCreditCards.length === 0) {
-    const emptyTitle = mode === "rewards" ? "No Rewards Wallet Yet" : "No Cards to Compare";
-    const emptyDescription = mode === "rewards"
-      ? "Add your cards in Vault to track offers, bonuses, and category rewards in one place."
-      : "Add your cards in Vault so Catalyst can rank the best card for each purchase.";
-    const emptyProLabel = mode === "rewards" ? "Rewards Wallet Pro" : "Best Card Pro";
-    const emptyProSublabel = mode === "rewards"
-      ? "Pro unlocks bonus tracking, offer strategy, and deeper rewards guidance"
-      : "Pro unlocks every ranked card, missed rewards, and smarter purchase guidance";
+  if (activeCreditCards.length === 0 && !rewardsTrackerOnly) {
+    const emptyTitle = "No Cards to Compare";
+    const emptyDescription = "Add your cards in Vault so Catalyst can rank the best card for each purchase.";
+    const emptyProLabel = "Best Card Pro";
+    const emptyProSublabel = "Pro unlocks every ranked card, missed rewards, and smarter purchase guidance";
     return (
       <div className="safe-scroll-body page-body" style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", maxWidth: EMPTY_STATE_STAGE_MAX_WIDTH, margin: "0 auto", flex: 1 }}>
         {showPaywall && (
           <Suspense fallback={null}>
-            <LazyProPaywall onClose={() => setShowPaywall(false)} source={mode === "rewards" ? "rewards" : "cardwizard"} />
+            <LazyProPaywall onClose={() => setShowPaywall(false)} source="cardwizard" />
           </Suspense>
         )}
         {!proEnabled ? (
           <EmptyStateProBannerFrame
-            data-best-card-empty-pro-banner={mode === "best-card" ? "compact" : undefined}
-            data-rewards-empty-pro-banner={mode === "rewards" ? "compact" : undefined}
+            data-best-card-empty-pro-banner="compact"
           >
             <Suspense fallback={null}>
-              <LazyProBanner compact paywallSource={mode === "rewards" ? "rewards" : "cardwizard"} onUpgrade={() => setShowPaywall(true)} label={emptyProLabel} sublabel={emptyProSublabel} />
+              <LazyProBanner compact paywallSource="cardwizard" onUpgrade={() => setShowPaywall(true)} label={emptyProLabel} sublabel={emptyProSublabel} />
             </Suspense>
           </EmptyStateProBannerFrame>
         ) : null}
         <EmptyStateTopAnchor>
             <EmptyState
-              icon={mode === "rewards" ? Gift : CreditCard}
+              icon={CreditCard}
               variant="firstUse"
-              glowTone={mode === "rewards" ? "green" : "purple"}
+              glowTone="purple"
               iconFrame={false}
               topPadding={EMPTY_STATE_FLUSH_TOP_PADDING}
               title={emptyTitle}
@@ -1547,7 +1557,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     setResolvedMerchant(null);
   };
   return (
-    <div ref={scrollRef} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1 }}>
+    <div ref={scrollRef} data-rewards-tracker-stage={rewardsTrackerOnly ? "true" : undefined} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1 }}>
       <div className="page-body" style={{ maxWidth: maxContentWidth, margin: "0 auto", width: "100%", display: "flex", flexDirection: "column", gap: activePageGap }}>
 
         {/* Pro Banner Removed - Teaser is now in the results section */}
@@ -1765,15 +1775,17 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
           </Suspense>
         )}
           </>
-        ) : (
+        ) : rewardsTrackerHasContent ? (
           <RewardsTrackerHeader
             cards={activeCreditCards}
             embedded={embedded}
             isNarrowPhone={isNarrowPhone}
             rewardsTrackerTitleSize={rewardsTrackerTitleSize}
             summary={rewardsOperationalSummary}
+            onAddCard={openVaultForAccounts}
+            onEntryRequest={requestRewardsEntry}
           />
-        )}
+        ) : null}
 
         {rewardsTrackerOnly && !proEnabled && (
           <div data-rewards-populated-pro-banner="compact">
@@ -1783,26 +1795,18 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                 paywallSource="rewards"
                 onUpgrade={() => setShowPaywall(true)}
                 label="Rewards Wallet Pro"
-                sublabel="Pro unlocks bonus tracking, offer strategy, and deeper rewards guidance"
+                sublabel="Pro unlocks verified rewards browsing, linked progress, and deeper guidance"
               />
             </Suspense>
           </div>
         )}
 
-        {rewardsTrackerOnly && (
+        {rewardsTrackerOnly && !rewardsTrackerHasContent && (
           <Suspense fallback={null}>
-            <LazyLoyaltyProgramsPanel
-              customValuations={customValuations}
-              proEnabled={proEnabled}
-              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
-              activeCreditCards={activeCreditCards}
-              transactions={rewardTransactions}
-              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
-              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
-                ...current,
-                includeLoyaltyPointsInNetWorth: enabled,
-              }))}
-              onUpgrade={() => setShowPaywall(true)}
+            <LazyRewardsWalletEmptyState
+              cards={activeCreditCards}
+              onAddCard={openVaultForAccounts}
+              onEntryRequest={requestRewardsEntry}
             />
           </Suspense>
         )}
@@ -1819,6 +1823,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               referenceDate={rewardReferenceDate}
               onChange={persistSignupBonuses}
               onUpgrade={() => setShowPaywall(true)}
+              entryRequest={rewardsEntryRequest}
             />
           </Suspense>
         )}
@@ -1836,6 +1841,26 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               gateTelemetryContext={rewardOfferGateTelemetry}
               onChange={persistActiveOffers}
               onUpgrade={() => setShowPaywall(true)}
+              entryRequest={rewardsEntryRequest}
+            />
+          </Suspense>
+        )}
+
+        {rewardsTrackerOnly && (
+          <Suspense fallback={null}>
+            <LazyLoyaltyProgramsPanel
+              customValuations={customValuations}
+              proEnabled={proEnabled}
+              demoPrograms={demoRewardArtifacts?.loyaltyPrograms || null}
+              activeCreditCards={activeCreditCards}
+              transactions={rewardTransactions}
+              includeInNetWorth={Boolean(financialConfig?.includeLoyaltyPointsInNetWorth)}
+              onIncludeInNetWorthChange={(enabled) => setFinancialConfig((current) => ({
+                ...current,
+                includeLoyaltyPointsInNetWorth: enabled,
+              }))}
+              onUpgrade={() => setShowPaywall(true)}
+              entryRequest={rewardsEntryRequest}
             />
           </Suspense>
         )}
@@ -1848,6 +1873,9 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               customValuations={customValuations}
               activeOffers={activeOffers}
               demoIncentives={demoRewardArtifacts?.cardIncentives || null}
+              proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
+              onUpgrade={() => setShowPaywall(true)}
+              entryRequest={rewardsEntryRequest}
             />
           </Suspense>
         )}

@@ -4,8 +4,10 @@ import { T } from "../constants.js";
 import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
 import { Gift } from "../icons";
 import { SECTION_TONES, sectionIconTileStyle } from "../sectionFrame.js";
+import { getBundledLoyaltyProgramLogo } from "../loyaltyProgramLogoAssets.js";
 
 interface LoyaltyProgramLogoProps {
+  catalogId?: string | null;
   logoUrl: string | null;
   name: string;
 }
@@ -56,11 +58,12 @@ function LoyaltyLogoFallback({ name }: { name: string }) {
   );
 }
 
-export default function LoyaltyProgramLogo({ logoUrl, name }: LoyaltyProgramLogoProps) {
-  const { src, fallBackToNetwork, markLoaded } = usePersistentImageSource(logoUrl);
+export default function LoyaltyProgramLogo({ catalogId = null, logoUrl, name }: LoyaltyProgramLogoProps) {
+  const resolvedLogoUrl = logoUrl || getBundledLoyaltyProgramLogo(catalogId, name);
+  const { src, fallBackToNetwork, markLoaded } = usePersistentImageSource(resolvedLogoUrl);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => setFailed(false), [logoUrl]);
+  useEffect(() => setFailed(false), [resolvedLogoUrl]);
 
   if (!src || failed) {
     return <LoyaltyLogoFallback name={name} />;

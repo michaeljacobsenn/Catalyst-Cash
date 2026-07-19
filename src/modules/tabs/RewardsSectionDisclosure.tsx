@@ -70,6 +70,7 @@ interface RewardsSectionDisclosureToggleProps {
   expanded: boolean;
   onToggle: () => void;
   children: ReactNode;
+  disabled?: boolean;
 }
 
 export function RewardsSectionDisclosureToggle({
@@ -78,18 +79,22 @@ export function RewardsSectionDisclosureToggle({
   expanded,
   onToggle,
   children,
+  disabled = false,
 }: RewardsSectionDisclosureToggleProps) {
   return (
     <button
       type="button"
-      aria-expanded={expanded}
-      aria-controls={`${sectionId}-content`}
-      aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`}
+      aria-expanded={disabled ? undefined : expanded}
+      aria-controls={disabled ? undefined : `${sectionId}-content`}
+      aria-label={disabled ? label : `${expanded ? "Collapse" : "Expand"} ${label}`}
+      aria-disabled={disabled || undefined}
+      disabled={disabled}
       data-rewards-section-disclosure={sectionId}
       onClick={onToggle}
-      style={disclosureButtonStyle}
+      style={{ ...disclosureButtonStyle, cursor: disabled ? "default" : "pointer" }}
     >
       {children}
+      {!disabled ? (
       <span
         aria-hidden="true"
         data-rewards-section-disclosure-indicator="true"
@@ -117,6 +122,7 @@ export function RewardsSectionDisclosureToggle({
           }}
         />
       </span>
+      ) : null}
     </button>
   );
 }

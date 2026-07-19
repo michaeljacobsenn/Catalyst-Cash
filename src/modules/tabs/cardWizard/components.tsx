@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { Card as PortfolioCard } from "../../../types/index.js";
 import { getRewardCardSurfaceTheme } from "../../RewardCardVisual.js";
 import { getCardArt } from "../../cardArt/index.js";
@@ -7,7 +7,10 @@ import CardArtImage from "../../components/CardArtImage.js";
 import { DynamicFitText } from "../../components/DynamicFitText.js";
 import { T } from "../../constants.js";
 import CatalogFreshnessPill from "../../rewards/CatalogFreshnessPill.js";
+import type { RewardsEntrySelection } from "../RewardsActionPanel.js";
 import type { RewardsOperationalSummaryMetric } from "./operationalSummary.js";
+
+const RewardsActionPanel = lazy(() => import("../RewardsActionPanel.js"));
 
 interface RewardsTrackerHeaderProps {
   cards?: PortfolioCard[];
@@ -15,6 +18,8 @@ interface RewardsTrackerHeaderProps {
   isNarrowPhone?: boolean;
   rewardsTrackerTitleSize?: number;
   summary: RewardsOperationalSummaryMetric[];
+  onAddCard?: () => void;
+  onEntryRequest?: (selection: RewardsEntrySelection) => void;
 }
 
 export function RewardsTrackerHeader({
@@ -23,16 +28,36 @@ export function RewardsTrackerHeader({
   isNarrowPhone = false,
   rewardsTrackerTitleSize = 28,
   summary,
+  onAddCard,
+  onEntryRequest,
 }: RewardsTrackerHeaderProps) {
   const hasSummaryActivity = summary.some((metric) => metric.value !== "0" && metric.value !== "None");
   return (
     <div className="fade-in" data-rewards-tracker-header="true" style={{ marginTop: embedded ? 0 : 8, display: "grid", gap: 8, paddingBottom: 4, borderBottom: `1px solid ${T.border.subtle}` }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <h1 style={{ fontSize: Math.min(rewardsTrackerTitleSize, 21), fontWeight: 900, color: T.text.primary, margin: 0, letterSpacing: 0, lineHeight: 1.1 }}>
-          Bonuses &amp; Offers
+          Rewards Wallet
         </h1>
         <CatalogFreshnessPill cards={cards} micro />
       </div>
+      {onEntryRequest ? (
+        <Suspense
+          fallback={(
+            <div
+              data-rewards-action-loading="true"
+              aria-hidden="true"
+              style={{
+                minHeight: 46,
+                borderRadius: 11,
+                border: `1px solid ${T.accent.primary}20`,
+                background: `${T.accent.primary}08`,
+              }}
+            />
+          )}
+        >
+          <RewardsActionPanel cards={cards} onSelect={onEntryRequest} {...(onAddCard ? { onAddCard } : {})} />
+        </Suspense>
+      ) : null}
       {hasSummaryActivity && (
         <div
           data-rewards-operational-summary="true"

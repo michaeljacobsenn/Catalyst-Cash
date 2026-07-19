@@ -20,6 +20,22 @@ import ProBanner from "./ProBanner.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
+const AUDIT_CONTENT_TOP_RESERVE_PX = 48;
+
+function AuditContentTopReserve() {
+  return (
+    <div
+      aria-hidden="true"
+      data-audit-content-top-reserve="true"
+      style={{
+        width: "100%",
+        height: AUDIT_CONTENT_TOP_RESERVE_PX,
+        flex: `0 0 ${AUDIT_CONTENT_TOP_RESERVE_PX}px`,
+      }}
+    />
+  );
+}
+
 interface ToastApi {
   success?: (message: string) => void;
   error?: (message: string) => void;
@@ -56,12 +72,17 @@ export default memo(function AuditTab({
 
   if (audits.length > 0) {
     return (
-      <HistoryTab
-        isAuditHome
-        proEnabled={proEnabled}
-        themeTick={themeTick}
-        toast={{ error: (message) => toast?.error?.(message) }}
-      />
+      <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", minHeight: 0 }}>
+        <AuditContentTopReserve />
+        <div style={{ display: "flex", width: "100%", flex: 1, minHeight: 0 }}>
+          <HistoryTab
+            isAuditHome
+            proEnabled={proEnabled}
+            themeTick={themeTick}
+            toast={{ error: (message) => toast?.error?.(message) }}
+          />
+        </div>
+      </div>
     );
   }
 
@@ -72,6 +93,7 @@ export default memo(function AuditTab({
 
   return (
     <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", flex: 1, minHeight: 0 }}>
+      <AuditContentTopReserve />
       <div style={{ width: "100%", maxWidth: EMPTY_STATE_STAGE_MAX_WIDTH, display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
         {showPaywall && (
           <Suspense fallback={null}>

@@ -171,6 +171,18 @@ async function click(target: HTMLButtonElement | undefined) {
 }
 
 describe("RewardsHistory", () => {
+  it("does not render its header until a history record exists", async () => {
+    await renderHistory({
+      signupBonuses: [],
+      signupBonusProgress: [],
+      activeOffers: [],
+      cardIncentives: [],
+    });
+
+    expect(container?.querySelector('[data-rewards-tracker-section-header="rewards-history"]')).toBeNull();
+    expect(container?.querySelector('[data-rewards-panel-card="rewards-history"]')).toBeNull();
+  });
+
   it("is collapsed by default and becomes the one filtered destination for terminal rewards", async () => {
     await renderHistory();
 

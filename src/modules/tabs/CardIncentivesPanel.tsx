@@ -20,10 +20,15 @@ import {
   type TrackedCardIncentive,
 } from "../cardIncentives.js";
 import { haptic } from "../haptics.js";
-import { getBrowseablePublicCardIncentivesForCards } from "../publicCardIncentiveCatalog.js";
+import { shouldShowGating } from "../subscription.js";
 import { useToast } from "../Toast.js";
+import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentivesPanelView from "./CardIncentivesPanelView.js";
+import {
+  useCardIncentiveBrowseState,
+  useCardIncentiveEntryRequest,
+} from "./useCardIncentiveBrowseEntry.js";
 import useManualCardIncentiveEditor from "./useManualCardIncentiveEditor.js";
 import { useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import {
@@ -35,19 +40,31 @@ import {
   type EditorState,
 } from "./cardIncentivesPanelModel.js";
 
+type CardIncentivesPanelComponentProps = CardIncentivesPanelProps & {
+  entryRequest?: RewardsEntryRequest | null;
+  proEnabled?: boolean;
+  onUpgrade?: () => void;
+};
+
 export default function CardIncentivesPanel({
   activeCreditCards,
   transactions,
   customValuations,
   activeOffers = [],
   demoIncentives = null,
-}: CardIncentivesPanelProps) {
+  entryRequest = null,
+  proEnabled = false,
+  onUpgrade,
+}: CardIncentivesPanelComponentProps) {
   const toast = useToast();
   const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("card-incentives");
   const [tracked, setTracked] = useState<TrackedCardIncentive[]>([]);
-  const [showBrowse, setShowBrowse] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const {
+    showBrowse, setShowBrowse, selectedBrowseCardId,
+    setSelectedBrowseCardId, browseable, openTrack,
+  } = useCardIncentiveBrowseState({ activeCreditCards, tracked, setEditor, setForm });
 
   useEffect(() => {
     if (demoIncentives) {
@@ -77,10 +94,6 @@ export default function CardIncentivesPanel({
     return () => window.removeEventListener(CARD_INCENTIVES_UPDATED_EVENT, refresh);
   }, [demoIncentives]);
 
-  const matchedDefinitions = useMemo(
-    () => getBrowseablePublicCardIncentivesForCards(activeCreditCards),
-    [activeCreditCards]
-  );
   const visibleTracked = useMemo(
     () => tracked.filter((incentive) =>
       !incentive.archivedAt &&
@@ -90,17 +103,6 @@ export default function CardIncentivesPanel({
     ),
     [tracked]
   );
-  const trackedKeys = useMemo(
-    () => new Set(tracked.filter((incentive) => !incentive.archivedAt).map((incentive) => `${incentive.definitionId}:${incentive.cardId}`)),
-    [tracked]
-  );
-  const browseable = useMemo(
-    () => matchedDefinitions.filter(
-      (definition) => !trackedKeys.has(`${definition.id}:${definition.matchedCardId}`)
-    ),
-    [matchedDefinitions, trackedKeys]
-  );
-
   const closeEditor = () => {
     setEditor(null);
     setForm(EMPTY_FORM);
@@ -125,18 +127,19 @@ export default function CardIncentivesPanel({
     toast,
   });
 
-  const openTrack = (definition: BrowseableIncentive) => {
-    const card = activeCreditCards.find(
-      (candidate) => String(candidate.id) === String(definition.matchedCardId || "")
-    );
-    const ownedSince =
-      card?.ownedSince && !card.ownedSinceEstimated ? String(card.ownedSince).slice(0, 10) : "";
-    setForm({
-      ...EMPTY_FORM,
-      accountOpenedAt: ownedSince,
-    });
-    setEditor({ mode: "track", definition });
+  const backToBrowse = () => {
+    closeEditor();
+    closeManualEditor();
+    setShowBrowse(true);
+    haptic.selection();
   };
+
+  useCardIncentiveEntryRequest({
+    entryRequest,
+    setShowBrowse,
+    closeCatalogEditor: closeEditor,
+    closeManualEditor,
+  });
 
   const openEdit = (
     incentive: TrackedCardIncentive,
@@ -432,6 +435,9 @@ export default function CardIncentivesPanel({
     toast.success("Incentive archived");
   };
 
+  const hasSectionContent = visibleTracked.length > 0;
+  const visibleSectionExpanded = sectionExpanded && hasSectionContent;
+
   const editorTimeline =
     editor?.definition.kind === "task_chain" && form.accountOpenedAt
       ? taskChainTimeline(editor.definition, {
@@ -440,21 +446,26 @@ export default function CardIncentivesPanel({
         })
       : null;
 
-  const toggleBrowse = () => {
-    setSectionExpanded(true);
-    closeManualEditor();
-    setShowBrowse((value) => !value);
-    haptic.selection();
-  };
-
   return (
     <CardIncentivesPanelView
       activeCreditCards={activeCreditCards}
       transactions={transactions}
       customValuations={customValuations}
       activeOffers={activeOffers}
-      sectionExpanded={sectionExpanded}
+      sectionExpanded={visibleSectionExpanded}
+      sectionDisabled={!hasSectionContent}
       showBrowse={showBrowse}
+      browseAllowed={!shouldShowGating() || proEnabled || Boolean(demoIncentives)}
+      {...(onUpgrade ? { onUpgrade } : {})}
+      onCloseBrowse={() => setShowBrowse(false)}
+      {...(entryRequest?.target === "incentive" && entryRequest.onBack ? { onBackToChooser: entryRequest.onBack } : {})}
+      onBackToBrowse={backToBrowse}
+      onAddManually={() => {
+        setShowBrowse(false);
+        openManualAdd();
+      }}
+      selectedBrowseCardId={selectedBrowseCardId}
+      onBrowseCardChange={setSelectedBrowseCardId}
       browseable={browseable}
       visibleTracked={visibleTracked}
       editor={editor}
@@ -468,8 +479,6 @@ export default function CardIncentivesPanel({
         toggleSectionExpanded();
         haptic.selection();
       }}
-      onToggleBrowse={toggleBrowse}
-      openManualAdd={openManualAdd}
       openTrack={openTrack}
       openEdit={openEdit}
       openManualEdit={openManualEdit}

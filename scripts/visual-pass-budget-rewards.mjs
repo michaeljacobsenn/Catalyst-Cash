@@ -818,10 +818,22 @@ async function captureRewardsState(page, outputDir) {
   const loyaltyListPath = path.join(outputDir, "loyalty-list.png");
   await loyaltyPanel.screenshot({ path: loyaltyListPath });
 
-  await loyaltyPanel.getByRole("button", { name: "Add", exact: true }).click();
+  await page.locator('[data-rewards-action-launcher="true"]').click();
+  const rewardsActionPath = path.join(outputDir, "rewards-universal-actions.png");
+  await page.screenshot({ path: rewardsActionPath });
+
+  await page.locator('[data-rewards-category-choice="offer"]').click();
+  const offerBrowser = page.getByRole("dialog", { name: "Browse Offers" });
+  await offerBrowser.locator('[data-rewards-offer-browse="catalog"]').waitFor({ state: "visible", timeout: 5000 });
+  const rewardsBrowsePath = path.join(outputDir, "rewards-offer-browser.png");
+  await page.screenshot({ path: rewardsBrowsePath });
+  await offerBrowser.getByRole("button", { name: "Close Browse Offers" }).click();
+
+  await page.locator('[data-rewards-action-launcher="true"]').click();
+  await page.locator('[data-rewards-category-choice="points"]').click();
   await page.locator('[data-loyalty-program-form="true"]').waitFor({ state: "visible", timeout: 5000 });
   const loyaltyAddPath = path.join(outputDir, "loyalty-add-flow.png");
-  await loyaltyPanel.screenshot({ path: loyaltyAddPath });
+  await page.screenshot({ path: loyaltyAddPath });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await page.evaluate(() => {
@@ -885,6 +897,8 @@ async function captureRewardsState(page, outputDir) {
     tracker,
     loyalty: {
       list: loyaltyListPath,
+      actionMenu: rewardsActionPath,
+      browseFlow: rewardsBrowsePath,
       addFlow: loyaltyAddPath,
       firedReminder: loyaltyReminderPath,
     },

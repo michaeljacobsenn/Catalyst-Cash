@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Card, CustomValuations } from "../../types/index.js";
-import { Button } from "../components/Button.js";
 import { T } from "../constants.js";
 import { trackLoyaltyBalanceUpdated, trackLoyaltyProgramAdded } from "../loyaltyAnalytics.js";
-import { Gift, Plus } from "../icons";
+import { Gift } from "../icons";
 import { haptic } from "../haptics.js";
 import {
   configureLoyaltyCardEstimate,
@@ -14,7 +13,6 @@ import {
 } from "../loyaltyEstimation.js";
 import { getActiveLoyaltyProgramCatalog } from "../loyaltyProgramCatalog.js";
 import {
-  FREE_LOYALTY_PROGRAM_LIMIT,
   LOYALTY_PROGRAMS_KEY,
   getLoyaltyProgramGateDecision,
   normalizeLoyaltyPrograms,
@@ -26,6 +24,7 @@ import { shouldShowGating } from "../subscription.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
 import { useToast } from "../Toast.js";
 import { db } from "../utils.js";
+import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
 import LoyaltyProgramEditor from "./loyalty/LoyaltyProgramEditor.js";
@@ -39,11 +38,8 @@ import {
 } from "./loyalty/panelSupport.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import {
-  rewardsSectionActionClusterStyle,
-  rewardsSectionActionStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
-  rewardsSectionHelperTextStyle,
   rewardsSectionIconStyle,
   rewardsSectionStatusPillStyle,
   rewardsSectionTitleClusterStyle,
@@ -61,6 +57,7 @@ interface LoyaltyProgramsPanelProps {
   includeInNetWorth?: boolean;
   onIncludeInNetWorthChange?: (enabled: boolean) => void;
   onUpgrade?: () => void;
+  entryRequest?: RewardsEntryRequest | null;
 }
 
 export default function LoyaltyProgramsPanel({
@@ -72,10 +69,11 @@ export default function LoyaltyProgramsPanel({
   includeInNetWorth = false,
   onIncludeInNetWorthChange,
   onUpgrade,
+  entryRequest = null,
 }: LoyaltyProgramsPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
-  const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("loyalty-balances");
+  const { expanded: sectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("loyalty-balances");
   const catalog = useMemo(
     () => (getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[])
       .slice()
@@ -91,6 +89,7 @@ export default function LoyaltyProgramsPanel({
   );
   const [programs, setPrograms] = useState<LoyaltyProgram[]>(() => normalizeLoyaltyPrograms(demoPrograms));
   const [showForm, setShowForm] = useState(false);
+  const consumedEntryRequestId = useRef(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_LOYALTY_PROGRAM_FORM);
   const [trackingTogglePreview, setTrackingTogglePreview] = useState(false);
@@ -101,6 +100,8 @@ export default function LoyaltyProgramsPanel({
   const [notificationPreview, setNotificationPreview] = useState<{ title: string; body: string; store: string } | null>(null);
   const isDemo = Array.isArray(demoPrograms);
   const gateProEnabled = !shouldShowGating() || proEnabled || isDemo;
+  const hasSectionContent = programs.length > 0;
+  const visibleSectionExpanded = sectionExpanded && hasSectionContent;
 
   useEffect(() => {
     if (isDemo) {
@@ -170,16 +171,28 @@ export default function LoyaltyProgramsPanel({
     onUpgrade?.();
   };
 
+  const backFromAdd = () => {
+    resetForm();
+    entryRequest?.onBack?.();
+    haptic.selection();
+  };
+
   const beginAdd = () => {
-    const gate = getLoyaltyProgramGateDecision({ currentCount: programs.length, proEnabled: gateProEnabled });
-    if (!gate.allowed) {
-      showUpgrade(`Free tracks up to ${FREE_LOYALTY_PROGRAM_LIMIT} loyalty programs. Pro removes the limit.`);
-      return;
-    }
     setEditingId(null);
     setForm(EMPTY_LOYALTY_PROGRAM_FORM);
     setShowForm(true);
   };
+
+  useEffect(() => {
+    if (!entryRequest || entryRequest.id === consumedEntryRequestId.current) return;
+    consumedEntryRequestId.current = entryRequest.id;
+    if (entryRequest.target !== "points") {
+      resetForm();
+      return;
+    }
+    beginAdd();
+    haptic.selection();
+  }, [beginAdd, entryRequest]);
 
   const beginEdit = (program: LoyaltyProgram) => {
     setEditingId(program.id);
@@ -316,15 +329,17 @@ export default function LoyaltyProgramsPanel({
       data-loyalty-programs-panel="true"
       data-rewards-open-section="loyalty-balances"
       data-rewards-panel-card="loyalty-balances"
-      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
+      style={hasSectionContent ? { ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle } : { display: "contents" }}
     >
       {notificationPreview && <LoyaltyNotificationPreview title={notificationPreview.title} body={notificationPreview.body} onClose={() => setNotificationPreview(null)} />}
+      {hasSectionContent ? (
       <div data-rewards-tracker-section-header="loyalty-balances" style={rewardsSectionHeaderStyle}>
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="loyalty-balances"
             label="Track Points"
-            expanded={sectionExpanded}
+            expanded={visibleSectionExpanded}
+            disabled={!hasSectionContent}
             onToggle={() => {
               toggleSectionExpanded();
               haptic.selection();
@@ -342,28 +357,17 @@ export default function LoyaltyProgramsPanel({
               </div>
             </div>
           </RewardsSectionDisclosureToggle>
-          <div style={rewardsSectionActionClusterStyle}>
-            <Button size="small" variant="tertiary" icon={showForm ? undefined : <Plus size={12} />} onClick={() => { setSectionExpanded(true); if (showForm) resetForm(); else beginAdd(); }} style={rewardsSectionActionStyle(T.accent.primary)}>
-              {showForm ? "Close" : "Add"}
-            </Button>
-          </div>
         </div>
-        {sectionExpanded && programs.length === 0 && (
-          <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-          <div style={rewardsSectionHelperTextStyle}>
-            Track loyalty balances, redemption values, and expiration risk in one place.
-          </div>
-          </div>
-        )}
       </div>
+      ) : null}
 
-      <div id="loyalty-balances-content" data-rewards-section-content="loyalty-balances" hidden={!sectionExpanded} style={{ display: sectionExpanded ? "contents" : "none" }}>
+      <div id="loyalty-balances-content" data-rewards-section-content="loyalty-balances" hidden={!visibleSectionExpanded} style={{ display: visibleSectionExpanded ? "contents" : "none" }}>
       {programs.length > 0 && (
         <RewardsMetricStrip
           name="loyalty-programs"
           compact
           metrics={[
-            { label: "Programs", value: String(summary.total), detail: gateProEnabled ? "Tracked locally" : `${FREE_LOYALTY_PROGRAM_LIMIT} free`, tone: T.accent.primary },
+            { label: "Programs", value: String(summary.total), detail: "Tracked locally", tone: T.accent.primary },
             { label: "Total points", value: formatPrivatePoints(summary.totalPoints, privacyMode), detail: programs.some((program) => program.cardEstimate) ? "Official + card estimates" : "Manual balances", tone: T.text.primary },
             { label: "Est. value", value: formatPrivateEstimate(summary.estimatedValue, privacyMode), detail: "Educational estimate", tone: T.status.green },
           ]}
@@ -374,6 +378,7 @@ export default function LoyaltyProgramsPanel({
         <RewardsEntrySheet
           open
           onClose={resetForm}
+          {...(!editingId && entryRequest?.target === "points" && entryRequest.onBack ? { onBack: backFromAdd, backLabel: "Back to reward categories" } : {})}
           eyebrow="Loyalty workspace"
           title={editingId ? "Edit loyalty balance" : "Add loyalty balance"}
           description="Keep the balance current and add only the expiration details you want Catalyst to monitor."

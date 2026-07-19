@@ -828,6 +828,7 @@ export default function CreditCardsSection({
                                     <ManualEntryDialog
                                         open
                                         onClose={() => setEditingCard(null)}
+                                        {...(editStep > 0 ? { onBack: () => { haptic.selection(); setEditStep((step) => Math.max(0, step - 1)); }, backLabel: "Back to previous card step" } : {})}
                                         eyebrow="Card workspace"
                                         title={`Edit ${getCardDisplayName(card)}`}
                                         description={card._plaidAccountId
