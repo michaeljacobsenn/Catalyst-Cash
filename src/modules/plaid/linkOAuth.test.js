@@ -15,6 +15,16 @@ describe("Plaid Link OAuth helpers", () => {
     expect(isPlaidOAuthRedirectUri("https://example.com/callback")).toBe(false);
   });
 
+  it.each([
+    "https://evil.example/plaid-oauth?oauth_state_id=abc",
+    "https://evil-plaid-oauth.example/callback?oauth_state_id=abc",
+    "catalystcash://settings?oauth_state_id=abc",
+    "https://catalystcash.app/plaid-oauth",
+    "not a url with oauth_state_id=abc",
+  ])("rejects untrusted or incomplete OAuth return URL %s", (url) => {
+    expect(isPlaidOAuthRedirectUri(url)).toBe(false);
+  });
+
   it("buckets link metadata for telemetry", () => {
     expect(bucketPlaidAccountCount(0)).toBe("0");
     expect(bucketPlaidAccountCount(4)).toBe("4-5");

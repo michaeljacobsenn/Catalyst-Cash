@@ -29,17 +29,24 @@ export function isPlaidOAuthRedirectUri(url) {
   if (!url || typeof url !== "string") return false;
   try {
     const parsed = new URL(url);
+    const protocol = parsed.protocol.toLowerCase();
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname.toLowerCase();
-    return (
-      parsed.searchParams.has("oauth_state_id") ||
-      parsed.href.includes("oauth_state_id=") ||
-      parsed.href.startsWith(`${PLAID_LEGACY_OAUTH_REDIRECT_URI}?`) ||
-      host.includes("plaid-oauth") ||
-      path.includes("plaid-oauth")
-    );
+    if (!parsed.searchParams.has("oauth_state_id")) return false;
+
+    const nativeCallback = new URL(PLAID_NATIVE_OAUTH_REDIRECT_URI);
+    const legacyCallback = new URL(PLAID_LEGACY_OAUTH_REDIRECT_URI);
+    const isHttpsCallback =
+      protocol === nativeCallback.protocol &&
+      parsed.origin === nativeCallback.origin &&
+      path.replace(/\/$/, "") === nativeCallback.pathname.replace(/\/$/, "");
+    const isLegacyCallback =
+      protocol === legacyCallback.protocol &&
+      host === legacyCallback.hostname &&
+      (path === "" || path === "/");
+    return isHttpsCallback || isLegacyCallback;
   } catch {
-    return url.includes("oauth_state_id=");
+    return false;
   }
 }
 
