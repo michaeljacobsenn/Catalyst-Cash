@@ -59,6 +59,7 @@ worker/              Cloudflare Worker backend
 site/                Static marketing and support website
 public/              App public assets and generated guide files
 ios/                 Capacitor iOS project
+catalog/             Product catalog source sections and asset registries
 scripts/             Build, sync, and generation helpers
 ```
 

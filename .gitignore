@@ -105,10 +105,13 @@ screenshots/
 .playwright-cli/
 .playwright-mcp/
 app-store-screenshots/
+/home-*-mobile.png
 phase3*.png
 audit-results-*.png
 renewals-*.png
 audit-state.json
+scripts/card-art/review/
+assets/Catalyst-Twitter-PFP.png
 
 # Private prompt modules
 src/modules/*Prompts*.js
@@ -148,6 +151,7 @@ DerivedData/
 
 # Internal docs, plans, strategy (keep local, not public)
 docs/
+site/data/*.md
 PLAID_ROI_PHASE*_STATE.md
 UPGRADE_BACKLOG.md
 .tmp-*
