@@ -80,6 +80,11 @@ describe("renewal identity and start-date editing", () => {
     expect(second.id).not.toBe(first.id);
   });
 
+  it("reuses a reserved id for a detected-save retry", () => {
+    const result = buildNewRenewal(renewalForm(), "Checking", "renewal-detected-retry");
+    expect(result.id).toBe("renewal-detected-retry");
+  });
+
   it("sets a start date without shifting the next due date", () => {
     const original = buildNewRenewal(renewalForm(), "Checking");
     const edited = buildRenewalDraft(original, renewalForm({ startedAt: "2024-03-01" }), original.name);

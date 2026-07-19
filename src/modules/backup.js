@@ -27,6 +27,8 @@ import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
 import { log } from "./logger.js";
 import { FULL_PROFILE_QA_ACTIVE_KEY, shouldRecoverFromFullProfileQaSeed } from "./qaSeed.js";
 import { relinkRenewalPaymentMethods } from "./renewalPaymentLinking.js";
+import { createEmptyRenewalLedgerLinkStore, normalizeRenewalLedgerLinkStore } from "./renewalLedgerLinks/normalize.js";
+import { RENEWAL_LEDGER_LINKS_STORAGE_KEY } from "./renewalLedgerLinks/types.js";
 import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from "./securityKeys.js";
 import { pruneSignupBonusReferencesForActiveCards } from "./signupBonusCleanup.js";
 import { db } from "./utils.js";
@@ -737,18 +739,36 @@ export async function restoreBackupPayload(backup) {
   if ("renewals" in backup.data) backup.data["renewals"] = sanitizedPortfolio.renewals;
   applyDisconnectedPlaidCleanup(backup.data, Array.isArray(backup.data["plaid-disconnected-item-ids"]) ? backup.data["plaid-disconnected-item-ids"] : []);
 
+  if (
+    "renewals" in backup.data &&
+    !(RENEWAL_LEDGER_LINKS_STORAGE_KEY in backup.data)
+  ) {
+    const cleared = await db.set(RENEWAL_LEDGER_LINKS_STORAGE_KEY, createEmptyRenewalLedgerLinkStore());
+    if (cleared === false) throw new Error("Could not clear stale renewal Ledger relationships during restore");
+  }
+
   let count = 0;
   for (const [key, val] of Object.entries(backup.data)) {
     if (!isSafeImportKey(key)) continue;
     if (DERIVED_BACKUP_KEYS.has(key)) continue;
     if (key === "auto-backup-interval" || key === LAST_CLOUD_BACKUP_TS_KEY) continue;
-    const normalizedValue =
+    let normalizedValue =
       key === "budget-lines-v2"
         ? normalizeBudgetLines(val).lines
         : key === "financial-config"
           ? sanitizeManualInvestmentHoldings(val)
         : val;
-    await db.set(key, normalizedValue);
+    if (
+      key === RENEWAL_LEDGER_LINKS_STORAGE_KEY &&
+      Number(val?.schemaVersion) === 1 &&
+      Number(val?.matcherVersion) === 1
+    ) {
+      normalizedValue = normalizeRenewalLedgerLinkStore(val).store;
+    }
+    const saved = await db.set(key, normalizedValue);
+    if (key === RENEWAL_LEDGER_LINKS_STORAGE_KEY && saved === false) {
+      throw new Error("Could not restore renewal Ledger relationships");
+    }
     count++;
   }
   await db.set(

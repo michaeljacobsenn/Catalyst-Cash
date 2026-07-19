@@ -1,11 +1,16 @@
 import { log } from "../logger.js";
 import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
 import { categorizeBatch } from "../merchantMap.js";
-import { db } from "../utils.js";
 import { getConnections } from "./connectionState.js";
 import { fetchCachedSyncStatus } from "./syncBackend.js";
+import { buildTransactionAccountItemMap, reconcileTransactionSnapshot } from "./transactionSnapshot.js";
+import {
+  loadStoredTransactionsState,
+  persistStoredTransactionSnapshot,
+  TRANSACTIONS_STORAGE_KEY,
+} from "../storedTransactions.js";
 
-export const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
+export { TRANSACTIONS_STORAGE_KEY };
 const TRANSACTION_HISTORY_RETENTION_DAYS = 395;
 let recurringCategoryInheritanceModulePromise;
 
@@ -14,45 +19,12 @@ function loadRecurringCategoryInheritanceModule() {
   return recurringCategoryInheritanceModulePromise;
 }
 
-function normalizeTransactionDateKey(value) {
-  const raw = String(value || "").trim();
-  if (!raw) return "";
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toISOString().slice(0, 10);
-}
-
-function getRetentionCutoffDateKey(days = TRANSACTION_HISTORY_RETENTION_DAYS) {
-  const date = new Date();
-  date.setDate(date.getDate() - Math.max(1, Number(days) || TRANSACTION_HISTORY_RETENTION_DAYS));
-  return date.toISOString().slice(0, 10);
-}
-
 export function mergeStoredTransactionHistory(previousData = [], nextData = [], options = {}) {
-  const retentionDays = Number.isFinite(options.retentionDays)
-    ? Math.max(1, Number(options.retentionDays))
-    : TRANSACTION_HISTORY_RETENTION_DAYS;
-  const cutoffDate = getRetentionCutoffDateKey(retentionDays);
-  const map = new Map();
-
-  for (const transaction of Array.isArray(previousData) ? previousData : []) {
-    if (!transaction?.id) continue;
-    map.set(String(transaction.id), transaction);
-  }
-
-  for (const transaction of Array.isArray(nextData) ? nextData : []) {
-    if (!transaction?.id) continue;
-    const id = String(transaction.id);
-    map.set(id, { ...(map.get(id) || {}), ...transaction });
-  }
-
-  return [...map.values()]
-    .filter(transaction => {
-      const dateKey = normalizeTransactionDateKey(transaction?.date);
-      return !dateKey || dateKey >= cutoffDate;
-    })
-    .sort((left, right) => normalizeTransactionDateKey(right?.date).localeCompare(normalizeTransactionDateKey(left?.date)));
+  return reconcileTransactionSnapshot(previousData, nextData, {
+    retentionDays: Number.isFinite(options.retentionDays)
+      ? Math.max(1, Number(options.retentionDays))
+      : TRANSACTION_HISTORY_RETENTION_DAYS,
+  }).data;
 }
 
 /**
@@ -92,6 +64,7 @@ export function mapTransactionsFromSyncStatus(connection, data) {
     });
     return {
       id: t.transaction_id,
+      pendingTransactionId: t.pending_transaction_id || null,
       date: t.date,
       amount: Math.abs(t.amount), // Plaid: positive = debit, negative = credit
       isCredit: t.amount < 0, // Refunds, deposits
@@ -108,6 +81,7 @@ export function mapTransactionsFromSyncStatus(connection, data) {
       subcategory: rawSub.replace(/_/g, " ").toLowerCase().trim(),
       institution: conn.institutionName,
       accountId: t.account_id,
+      itemId: conn.id || null,
       accountName: linkedAccount.name || "",
       accountType: linkedAccount.subtype || "",
       linkedCardId: linkedAccount.linkedCardId || null,
@@ -200,37 +174,47 @@ export async function fetchAllTransactions(days = 30, options = {}) {
   const { applyRecurringSeriesCategories } = await loadRecurringCategoryInheritanceModule();
   all = applyRecurringSeriesCategories(all);
 
-  const stored = { data: all, fetchedAt: new Date().toISOString() };
-  const previousStored = await db.get(TRANSACTIONS_STORAGE_KEY);
-  const previousData = Array.isArray(previousStored?.data) ? previousStored.data : [];
-  const mergedData = mergeStoredTransactionHistory(previousData, stored.data);
-  const shouldPreserveNonEmptyCache =
-    stored.data.length === 0 &&
-    previousData.length > 0 &&
-    conns.length > 0 &&
-    options.preserveNonEmptyCache !== false;
-  const nextStored = shouldPreserveNonEmptyCache
-    ? {
-        ...previousStored,
-        data: previousData,
-        fetchedAt: previousStored?.fetchedAt || stored.fetchedAt,
-        lastEmptyFetchAt: stored.fetchedAt,
+  const fetchedAt = new Date().toISOString();
+  const previousStored = await loadStoredTransactionsState();
+  if (!previousStored.ready) {
+    throw previousStored.error || new Error("Transaction storage is unavailable");
+  }
+  const transactionSnapshot = cachedStatusData?.transactionSnapshot || null;
+  const reconciliation = reconcileTransactionSnapshot(previousStored.data, all, {
+    retentionDays: TRANSACTION_HISTORY_RETENTION_DAYS,
+    snapshot: transactionSnapshot,
+    previousSnapshot: previousStored.transactionSnapshot,
+    accountItemMap: buildTransactionAccountItemMap(conns),
+  });
+  const nextStored = {
+    ...previousStored,
+    data: reconciliation.data,
+    fetchedAt,
+    lastFetchedCount: all.length,
+    historyRetainedDays: TRANSACTION_HISTORY_RETENTION_DAYS,
+    ...(transactionSnapshot && !reconciliation.stale ? { transactionSnapshot } : {}),
+    ...(all.length === 0 && previousStored.data.length > 0 && !reconciliation.authoritative
+      ? { lastEmptyFetchAt: fetchedAt }
+      : {}),
+  };
+  if (all.length === 0 && previousStored.data.length > 0 && !reconciliation.authoritative) {
+    void log.warn("plaid", "Preserved Plaid transaction cache because the snapshot scope was not proven complete.");
+  }
+  if (reconciliation.pendingReplacements.length > 0) {
+    const { migratePendingTransactionDecision } = await import("../renewalLedgerLinks/actions.js");
+    for (const replacement of reconciliation.pendingReplacements) {
+      const postedTransaction = reconciliation.data.find((transaction) => transaction.id === replacement.postedId);
+      if (postedTransaction) {
+        await migratePendingTransactionDecision(replacement.pendingId, postedTransaction);
       }
-    : {
-        ...previousStored,
-        data: mergedData,
-        fetchedAt: stored.fetchedAt,
-        lastFetchedCount: stored.data.length,
-        historyRetainedDays: TRANSACTION_HISTORY_RETENTION_DAYS,
-      };
-  if (shouldPreserveNonEmptyCache) {
-    void log.warn("plaid", "Preserved non-empty Plaid transaction cache after an empty sync result.");
+    }
   }
-  await db.set(TRANSACTIONS_STORAGE_KEY, nextStored);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("catalyst-stored-transactions-updated", { detail: { fetchedAt: nextStored.fetchedAt } }));
-  }
-  return nextStored;
+  return persistStoredTransactionSnapshot(nextStored, {
+    authoritative: reconciliation.authoritative,
+    stale: reconciliation.stale,
+    pendingReplacements: reconciliation.pendingReplacements,
+    removedIds: reconciliation.removedIds,
+  });
 }
 
 /**
@@ -238,5 +222,7 @@ export async function fetchAllTransactions(days = 30, options = {}) {
  * @returns {{ data: Array, fetchedAt: string } | null}
  */
 export async function getStoredTransactions() {
-  return await db.get(TRANSACTIONS_STORAGE_KEY);
+  const stored = await loadStoredTransactionsState();
+  if (!stored.ready) throw stored.error || new Error("Transaction storage is unavailable");
+  return stored;
 }

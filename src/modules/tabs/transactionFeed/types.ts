@@ -41,6 +41,11 @@ export interface TransactionRecord {
   accountId?: string | null;
   linkedCardId?: string | null;
   linkedBankAccountId?: string | null;
+  linkedInvestmentId?: string | null;
+  paymentSourceId?: string | null;
+  paymentSourceType?: string | null;
+  pendingTransactionId?: string | null;
+  linkedRenewalName?: string | null;
   merchantId?: string | null;
   merchantMcc?: number | string | null;
   merchantKey?: string | null;
@@ -59,7 +64,14 @@ export interface LegacyTransactionResult {
   fetchedAt: string;
 }
 
-export type TransactionLinkOverrideMap = Record<string, { linkedCardId?: string | null; linkedBankAccountId?: string | null; updatedAt?: string }>;
+export type TransactionLinkOverrideMap = Record<string, {
+  linkedCardId?: string | null;
+  linkedBankAccountId?: string | null;
+  linkedInvestmentId?: string | null;
+  paymentSourceId?: string | null;
+  paymentSourceType?: string | null;
+  updatedAt?: string;
+}>;
 
 export interface PlaidConnection {
   id: string;

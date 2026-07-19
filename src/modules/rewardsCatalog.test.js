@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { VALUATIONS, getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards, resolveCatalogCardKey } from "./rewardsCatalog.js";
+import { REWARDS_CATALOG, VALUATIONS, getCardMultiplier, getOptimalCard, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, injectOTACatalog, rankOptimalCards, resolveCatalogCardKey } from "./rewardsCatalog.js";
 import { setActiveIssuerBoosts } from "./issuerBoosts.js";
 
 afterEach(() => setActiveIssuerBoosts({}));
@@ -209,6 +209,8 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("U.S. Bank Cash+ Visa Signature Card", "streaming").multiplier).toBe(5);
     expect(getCardMultiplier("Max Cash Preferred Card", "utilities").multiplier).toBe(5);
     expect(getCardMultiplier("Merrill Customized Cash Rewards", "gas").multiplier).toBe(3);
+    expect(getCardMultiplier("Customized Cash Rewards Visa Signature", "gas").multiplier).toBe(3);
+    expect(getCardMultiplier("Unlimited Cash Rewards Visa Signature", "gas").multiplier).toBe(1.5);
   });
 
   it("applies Preferred Rewards to Merrill-linked Bank of America product names", () => {
@@ -354,17 +356,73 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Hilton Garden Inn" }).multiplier).toBe(5);
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Delta Air Lines" }).multiplier).toBe(4);
     expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "travel", {}, { merchantName: "Expedia" }).multiplier).toBe(3);
+    expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "dining").multiplier).toBe(3);
+    expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "gas").multiplier).toBe(1);
+    expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "transit").multiplier).toBe(1);
+    expect(getCardMultiplier("Wells Fargo Autograph Journey Card", "streaming").multiplier).toBe(1);
+  });
+
+  it("applies the June 2026 Sapphire Preferred gas and vacation-home rates", () => {
+    const cardName = "Chase Sapphire Preferred";
+
+    expect(getCardMultiplier(cardName, "gas").multiplier).toBe(3);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Airbnb" }).multiplier).toBe(3);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Vrbo" }).multiplier).toBe(3);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Expedia" }).multiplier).toBe(2);
+    expect(getCardMultiplier(cardName, "travel", {}, { merchantName: "Chase Travel Portal" }).multiplier).toBe(5);
+  });
+
+  it("keeps Costco bonuses scoped to Costco and shares the annual gas cap", () => {
+    for (const cardName of ["Costco Anywhere Visa Card by Citi", "Costco Anywhere Visa Business Card by Citi"]) {
+      expect(getCardMultiplier(cardName, "gas")).toMatchObject({ multiplier: 4, cap: 7000, capPeriod: "year" });
+      expect(getCardMultiplier(cardName, "gas", {}, { merchantName: "Costco Gas", merchantMcc: 5541 })).toMatchObject({
+        multiplier: 5,
+        cap: 7000,
+        capPeriod: "year",
+      });
+      expect(getCardMultiplier(cardName, "gas", {}, { merchantName: "Costco Gas" }).multiplier).toBe(2);
+      expect(getCardMultiplier(cardName, "wholesale_clubs", {}, { merchantName: "Costco" }).multiplier).toBe(2);
+      expect(getCardMultiplier(cardName, "wholesale_clubs", {}, { merchantName: "Sam's Club" }).multiplier).toBe(1);
+    }
+  });
+
+  it("uses PayPal's current safe catch-all rate without guessing checkout context", () => {
+    expect(getCardMultiplier("PayPal Cashback Mastercard", "online_shopping").multiplier).toBe(1.5);
+    expect(getCardMultiplier("PayPal Cashback Mastercard", "online_shopping", {}, { merchantName: "PayPal" }).multiplier).toBe(1.5);
+  });
+
+  it("uses the T-Mobile Visa safe base rate without guessing item-level eligibility", () => {
+    expect(resolveCatalogCardKey("T-Mobile Visa Signature")).toBe("T-Mobile Visa");
+    expect(getCardMultiplier("T Mobile Visa", "utilities", {}, { merchantName: "T-Mobile" }).multiplier).toBe(2);
+    expect(getCardMultiplier("T-Mobile Visa", "online_shopping", {}, { merchantName: "T-Mobile", merchantMcc: 4812 }).multiplier).toBe(2);
+    expect(getCardMultiplier("T-Mobile Visa", "utilities", {}, { merchantName: "T-Mobile", merchantMcc: 4814 }).multiplier).toBe(2);
   });
 
   it("keeps store-specific cards scoped to their actual merchants", () => {
     expect(getCardMultiplier("Prime Visa", "online_shopping").multiplier).toBe(1);
+    expect(getCardMultiplier("Prime Business Card", "online_shopping").multiplier).toBe(1);
     expect(getCardMultiplier("Amazon Business Prime Card", "online_shopping").multiplier).toBe(1);
     expect(getCardMultiplier("Amazon Store Card", "online_shopping").multiplier).toBe(0);
     expect(getCardMultiplier("My Best Buy Credit Cards", "online_shopping").multiplier).toBe(1);
 
     expect(getCardMultiplier("Prime Visa", "shopping", {}, { merchantName: "Amazon" }).multiplier).toBe(5);
-    expect(getCardMultiplier("Amazon Business Prime Card", "shopping", {}, { merchantName: "Amazon Web Services" }).multiplier).toBe(5);
+    expect(resolveCatalogCardKey("Amazon Business Card")).toBe("Amazon Business Card");
+    expect(resolveCatalogCardKey("Amazon Business American Express")).toBe("Amazon Business Card");
+    expect(resolveCatalogCardKey("Amazon Business World Elite Mastercard")).toBe("U.S. Bank Amazon Business Card");
+    expect(resolveCatalogCardKey("U.S. Bank Amazon Business Card")).toBe("U.S. Bank Amazon Business Card");
+    expect(getCardMultiplier("Prime Business Card", "shopping", {}, { merchantName: "Amazon Web Services" }).multiplier).toBe(5);
+    expect(getCardMultiplier("U.S. Bank Amazon Business Card", "shopping", {}, { merchantName: "AWS" }).multiplier).toBe(3);
     expect(getCardMultiplier("Amazon Business Card", "shopping", {}, { merchantName: "AWS" }).multiplier).toBe(3);
+    expect(getCardMultiplier("Amazon Business Prime Card", "shopping", {}, { merchantName: "Amazon Web Services" }).multiplier).toBe(5);
+    expect(getCardMultiplier("Amazon Business American Express", "shopping", {}, { merchantName: "AWS" }).multiplier).toBe(3);
+    expect(getCardMultiplier("Prime Business Card", "gas").multiplier).toBe(1);
+    expect(getCardMultiplier("Amazon Business World Elite Mastercard", "dining").multiplier).toBe(1);
+    expect(getCardMultiplier("U.S. Bank Amazon Business Card", "dining").multiplier).toBe(1);
+    expect(getCardMultiplier("Amazon Business Prime Amex", "gas").multiplier).toBe(2);
+    expect(getCardMultiplier("Amazon Business Amex", "dining").multiplier).toBe(2);
+    expect(getCardMultiplier("Amazon Business Card", "dining").multiplier).toBe(2);
+    expect(getCardMultiplier("Prime Business Card", "travel", {}, { merchantName: "U.S. Bank Travel Center" }).multiplier).toBe(1);
+    expect(getCardMultiplier("U.S. Bank Amazon Business Card", "travel", {}, { merchantName: "U.S. Bank Travel Center" }).multiplier).toBe(1);
     expect(getCardMultiplier("Amazon Store Card", "shopping", {}, { merchantName: "Amazon Marketplace" }).multiplier).toBe(5);
     expect(getCardMultiplier("My Best Buy Credit Cards", "shopping", {}, { merchantName: "Best Buy" }).multiplier).toBe(5);
   });
@@ -465,7 +523,7 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-05-01T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.07.15");
+    expect(metadata.version).toBe("2026.07.18");
     expect(metadata.status).toBe("fresh");
   });
 
@@ -477,9 +535,32 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-07-14T20:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.version).toBe("2026.07.15");
-    expect(metadata.reviewedAt).toBe("2026-07-15T12:06:46.000Z");
+    expect(metadata.version).toBe("2026.07.18");
+    expect(metadata.reviewedAt).toBe("2026-07-18T23:58:32.000Z");
     expect(metadata.status).toBe("fresh");
+  });
+
+  it("pins issuer sources refreshed with the built-in catalog", () => {
+    expect(REWARDS_CATALOG["Amex EveryDay Credit Card"]).toMatchObject({
+      source: "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2026-v2.pdf",
+      lastReviewed: "2026-07-18",
+    });
+    expect(REWARDS_CATALOG["Amex EveryDay Preferred Credit Card"]).toMatchObject({
+      source: "https://www.americanexpress.com/content/dam/amex/us/rewards/membership-rewards/mr-terms-conditions-june-2026-v2.pdf",
+      lastReviewed: "2026-07-18",
+    });
+    expect(REWARDS_CATALOG["American Express Graphite Business Cash Unlimited Card"]).toMatchObject({
+      source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/",
+      lastReviewed: "2026-07-18",
+    });
+    expect(REWARDS_CATALOG["Air France KLM Visa Signature Credit Card"]).toMatchObject({
+      source: "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
+      lastReviewed: "2026-07-18",
+    });
+    expect(REWARDS_CATALOG["Santander Sphere"]).toMatchObject({
+      source: "https://www.santanderbank.com/card-agreement-sphere",
+      lastReviewed: "2026-07-18",
+    });
   });
 
   it("reports stale live catalog metadata after the review window", () => {

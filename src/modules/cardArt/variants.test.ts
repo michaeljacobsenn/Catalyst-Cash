@@ -74,6 +74,22 @@ describe("variant card art", () => {
     }
   });
 
+  it("resolves Merrill Vault labels to matching Bank of America OTA art", async () => {
+    const envelope = JSON.parse(await readFile("public/data/catalog.json", "utf8"));
+    expect(injectOTACardArt(envelope.CARD_ART)).toBe(true);
+
+    expect(getCardArt({ institution: "Merrill", name: "Customized Cash Rewards Visa Signature" })).toMatchObject({
+      cardKey: "Bank of America Customized Cash Rewards credit card",
+      bundled: false,
+      src: expect.stringContaining("https://catalystcash.app/img/card-art/bank-of-america-customized-cash-rewards-credit-card"),
+    });
+    expect(getCardArt({ institution: "Merrill Lynch", name: "Unlimited Cash Rewards Visa Signature" })).toMatchObject({
+      cardKey: "Bank of America Unlimited Cash Rewards credit card",
+      bundled: false,
+      src: expect.stringContaining("https://catalystcash.app/img/card-art/bank-of-america-unlimited-cash-rewards-credit-card"),
+    });
+  });
+
   it("resolves the short Discover it name to the Cash Back card art", () => {
     expect(injectOTACardArt({
       "Discover it Cash Back": {

@@ -91,6 +91,40 @@ describe("Plaid OAuth redirects", () => {
 });
 
 describe("Plaid transaction history storage", () => {
+  it("preserves pending replacement identity and item scope in normalized rows", () => {
+    expect(
+      mapTransactionsFromSyncStatus(
+        {
+          id: "item-1",
+          institutionName: "Bank",
+          accounts: [{ plaidAccountId: "account-1", name: "Card", subtype: "credit card" }],
+        },
+        {
+          hasData: true,
+          transactions: {
+            transactions: [{
+              transaction_id: "posted-1",
+              pending_transaction_id: "pending-1",
+              account_id: "account-1",
+              date: "2026-07-16",
+              amount: 19.99,
+              pending: false,
+              name: "Example",
+            }],
+          },
+        }
+      )
+    ).toEqual([
+      expect.objectContaining({
+        id: "posted-1",
+        pendingTransactionId: "pending-1",
+        itemId: "item-1",
+        accountId: "account-1",
+        pending: false,
+      }),
+    ]);
+  });
+
   it("purges transactions for a deleted Plaid account from normalized and raw cached records", async () => {
     dbStore.set("plaid-transactions", {
       data: [

@@ -204,6 +204,33 @@ describe("mergeHouseholdState", () => {
     expect(dbStore.get("renewals")).toEqual([renewal]);
   });
 
+  it("does not let household pull overwrite personal renewal Ledger relationships", async () => {
+    const localRelationships = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      byRenewalId: { local: { renewalId: "local" } },
+      updatedAt: "2026-07-17T12:00:00Z",
+    };
+    dbStore.set("household-last-sync-ts", 100);
+    dbStore.set("household-sync-version", 1);
+    dbStore.set("renewal-ledger-links-v1", localRelationships);
+
+    const result = await mergeHouseholdState({
+      data: {
+        "renewal-ledger-links-v1": {
+          schemaVersion: 1,
+          matcherVersion: 1,
+          byRenewalId: { remote: { renewalId: "remote" } },
+          updatedAt: "2026-07-17T13:00:00Z",
+        },
+      },
+      timestamp: 200,
+    }, 2);
+
+    expect(result.overwrittenKeys).not.toContain("renewal-ledger-links-v1");
+    expect(dbStore.get("renewal-ledger-links-v1")).toEqual(localRelationships);
+  });
+
   it("does not restore tombstoned Plaid portfolio records from household sync", async () => {
     dbStore.set("household-last-sync-ts", 100);
     dbStore.set("household-sync-version", 1);

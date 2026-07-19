@@ -14,6 +14,7 @@ import { isPlaidOAuthRedirectUri } from "../plaid/oauthRedirect.js";
 import { getGatingMode, isPro, SUBSCRIPTION_STATE_CHANGED_EVENT, syncRemoteGatingMode } from "../subscription.js";
 import type { ToastApi } from "../Toast.js";
 type AppTab = "dashboard" | "cashflow" | "audit" | "portfolio" | "chat" | "settings" | "history" | "results" | "input";
+const RENEWAL_LEDGER_LINKS_UPDATED_EVENT = "catalyst-renewal-ledger-links-updated";
 
 interface NotificationRouteDetail {
   route?: unknown;
@@ -284,7 +285,10 @@ function buildAutoBackupFingerprint({
   cards,
   bankAccounts,
   financialConfig,
-}: Pick<AutoBackupParams, "history" | "renewals" | "cards" | "bankAccounts" | "financialConfig">) {
+  relationshipRevision,
+}: Pick<AutoBackupParams, "history" | "renewals" | "cards" | "bankAccounts" | "financialConfig"> & {
+  relationshipRevision: string;
+}) {
   const latestAudit = Array.isArray(history) && history.length > 0 ? history[0] : null;
   const compactRenewals = (Array.isArray(renewals) ? renewals : []).map(item => [
     item?.id,
@@ -315,6 +319,7 @@ function buildAutoBackupFingerprint({
     cards: compactCards,
     bankAccounts: compactBanks,
     financialConfig,
+    relationshipRevision,
   });
 }
 
@@ -334,6 +339,7 @@ export function useAutoICloudBackup({
   const importantBackupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastImportantBackupAt = useRef(0);
   const lastFingerprintRef = useRef<string | null>(null);
+  const [relationshipRevision, setRelationshipRevision] = useState("");
   const latestBackupInputRef = useRef({
     autoBackupInterval,
     demoActive,
@@ -349,6 +355,18 @@ export function useAutoICloudBackup({
       appPasscode,
     };
   }, [autoBackupInterval, demoActive, history, renewals, cards, bankAccounts, financialConfig, personalRules, appPasscode]);
+
+  useEffect(() => {
+    const refreshRevision = (event: Event) => {
+      const updatedAt = (event as CustomEvent<{ updatedAt?: unknown }>).detail?.updatedAt;
+      setRelationshipRevision(String(updatedAt || Date.now()));
+    };
+    if (typeof window === "undefined") return undefined;
+    window.addEventListener(RENEWAL_LEDGER_LINKS_UPDATED_EVENT, refreshRevision);
+    return () => {
+      window.removeEventListener(RENEWAL_LEDGER_LINKS_UPDATED_EVENT, refreshRevision);
+    };
+  }, []);
 
   const runImportantBackup = useCallback(async (reason: string) => {
     const latest = latestBackupInputRef.current;
@@ -380,7 +398,7 @@ export function useAutoICloudBackup({
 
   useEffect(() => {
     if (!ready) return;
-    const fingerprint = buildAutoBackupFingerprint({ history, renewals, cards, bankAccounts, financialConfig });
+    const fingerprint = buildAutoBackupFingerprint({ history, renewals, cards, bankAccounts, financialConfig, relationshipRevision });
     if (lastFingerprintRef.current == null) {
       lastFingerprintRef.current = fingerprint;
       return;
@@ -389,7 +407,7 @@ export function useAutoICloudBackup({
     lastFingerprintRef.current = fingerprint;
     if (demoActive) return;
     queueImportantBackup("local-data-changed");
-  }, [ready, demoActive, history, renewals, cards, bankAccounts, financialConfig, queueImportantBackup]);
+  }, [ready, demoActive, history, renewals, cards, bankAccounts, financialConfig, relationshipRevision, queueImportantBackup]);
 
   useEffect(() => {
     if (!ready || demoActive || typeof window === "undefined") return;

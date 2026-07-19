@@ -72,7 +72,8 @@ import { DismissibleMissedOpportunityBanner } from "./transactionFeed/Dismissibl
 import { TransactionStatsHeader } from "./transactionFeed/StatsHeader";
 import { TransactionResultsList } from "./transactionFeed/TransactionResultsList";
 import { TransactionReviewDrawer } from "./transactionFeed/TransactionReviewDrawer";
-import { LedgerReviewEmptyState, LedgerReviewGate, LedgerReviewSummaryBar } from "./transactionFeed/LedgerReviewModePanels";
+import { useTransactionExpenseLinks } from "./transactionFeed/useTransactionExpenseLinks";
+import { ExpenseLedgerEmptyState, LedgerReviewEmptyState, LedgerReviewGate, LedgerReviewSummaryBar } from "./transactionFeed/LedgerReviewModePanels";
 import { useLedgerRewardReviewMode } from "./transactionFeed/useLedgerRewardReviewMode";
 import type {
   LegacyTransactionResult,
@@ -198,8 +199,8 @@ interface TransactionFeedProps {
 
 export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit, ledgerFilter = null }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
-  const { cards, bankAccounts } = usePortfolio();
-  const { navState, clearNavState } = useNavigation();
+  const { cards, bankAccounts, renewals } = usePortfolio();
+  const { navState, clearNavState, navTo } = useNavigation();
   const { financialConfig } = useSettings();
   const appWindow = window as Window & { toast?: ToastApi };
   const navigationLedgerFilter = (navState as { portfolioView?: unknown; ledgerFilter?: unknown } | null | undefined)?.portfolioView === "ledger" ? (navState as { ledgerFilter?: unknown } | null | undefined)?.ledgerFilter ?? null : null;
@@ -256,12 +257,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         await pruneStoredTransactionsForPortfolio({ cards, bankAccounts, connections });
         const stored = await getHydratedStoredTransactions();
         if (cancelled) return;
-        if (stored?.data?.length) {
+        if (Array.isArray(stored?.data)) {
           setTransactions(stored.data as TransactionRecord[]);
-          setFetchedAt(stored.fetchedAt);
-        } else {
-          setTransactions([]);
-          setFetchedAt(stored?.fetchedAt || null);
+          setFetchedAt(stored.fetchedAt || null);
         }
         setTransactionLinkOverrides((stored?.overrides || {}) as TransactionLinkOverrideMap);
         setPlaidConnections((connections || []) as PlaidConnection[]);
@@ -481,10 +479,24 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     isDemoLedger,
     onExit: () => setReviewingTransactionId(null),
   });
-  const displayTransactions = reviewModeActive && !reviewModeGated ? reviewTransactions : rewardAnalysis.transactions;
+  const expenseLinks = useTransactionExpenseLinks({
+    navigationLedgerFilter,
+    transactions: rewardAnalysis.transactions,
+    renewals,
+    cards,
+    bankAccounts,
+    navTo,
+    toast: appWindow.toast,
+  });
+  const displayTransactions = expenseLinks.active
+    ? expenseLinks.transactions
+    : reviewModeActive && !reviewModeGated
+      ? reviewTransactions
+      : expenseLinks.transactions;
+  const ledgerScopedModeActive = reviewModeActive || expenseLinks.active;
   const grouped = useMemo(
-    () => groupTransactionsByDate(displayTransactions, { proEnabled: proEnabled || isDemoLedger || reviewModeActive, visibleCount }),
-    [displayTransactions, isDemoLedger, proEnabled, reviewModeActive, visibleCount]
+    () => groupTransactionsByDate(displayTransactions, { proEnabled: proEnabled || isDemoLedger || ledgerScopedModeActive, visibleCount }),
+    [displayTransactions, isDemoLedger, proEnabled, ledgerScopedModeActive, visibleCount]
   );
   const stats = useMemo(() => buildTransactionStats(displayTransactions), [displayTransactions]);
   const categoryBreakdown = useMemo(
@@ -500,6 +512,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     () => displayTransactions.find(transaction => transaction.id === reviewingTransactionId) || null,
     [displayTransactions, reviewingTransactionId]
   );
+  const reviewingExpenseMatch = expenseLinks.matchFor(reviewingTransaction?.id);
   const cardGroups = useMemo(() => {
     const query = paymentCardSearch.trim().toLowerCase();
     const sourceCards = query
@@ -525,10 +538,9 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     const nextOverrides = await saveTransactionLinkOverride(txn.id, override);
     setTransactionLinkOverrides(nextOverrides as TransactionLinkOverrideMap);
     setTransactions(prev => applyStoredTransactionOverrides(prev, nextOverrides as TransactionLinkOverrideMap));
-    setReviewingTransactionId(null);
-    setPaymentCardSearch("");
     appWindow.toast?.success?.("Transaction payment method updated");
   }, [appWindow]);
+
 
   const handleRemoveTransaction = useCallback(async (txn: TransactionRecord) => {
     if (!txn.id || isDemoLedger) return;
@@ -1224,21 +1236,28 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         }}
       >
         {/* ─── SUMMARY BAR ─── */}
-        {!loading && reviewModeActive && visibleTransactions.length > 0 && (
-          <LedgerReviewSummaryBar title={ledgerReviewMode.title} onExit={exitReviewMode} />
+        {!loading && ledgerScopedModeActive && visibleTransactions.length > 0 && (
+          <LedgerReviewSummaryBar
+            title={expenseLinks.active ? expenseLinks.title : ledgerReviewMode.title}
+            onExit={expenseLinks.active ? expenseLinks.exit : exitReviewMode}
+            {...(expenseLinks.active ? {
+              description: "Confirmed and reviewable charges for this expense. Only linked charges count toward tracked spending.",
+              exitLabel: "All transactions",
+            } : {})}
+          />
         )}
 
-        {!loading && !reviewModeActive && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
+        {!loading && !ledgerScopedModeActive && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <TransactionStatsHeader stats={stats} />
         )}
 
         {/* ─── MISSED OPPORTUNITY RADAR ─── */}
-        {!loading && !reviewModeActive && proEnabled && missedOpportunities.totalMissedValue > 0 && (
+        {!loading && !ledgerScopedModeActive && proEnabled && missedOpportunities.totalMissedValue > 0 && (
           <DismissibleMissedOpportunityBanner summary={missedOpportunities} />
         )}
 
         {/* ─── SPENDING BREAKDOWN ─── */}
-        {!loading && !reviewModeActive && (proEnabled || isDemoLedger) && visibleTransactions.length > 0 && categoryBreakdown.length > 0 && (
+        {!loading && !ledgerScopedModeActive && (proEnabled || isDemoLedger) && visibleTransactions.length > 0 && categoryBreakdown.length > 0 && (
           <CategoryBreakdownSheet
             breakdown={categoryBreakdown}
             expanded={showBreakdown}
@@ -1250,7 +1269,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         )}
 
         {/* ─── SEARCH BAR ─── */}
-        {!loading && !reviewModeActive && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
+        {!loading && !ledgerScopedModeActive && visibleTransactions.length > 0 && (proEnabled || isDemoLedger) && (
           <FilterControls
             filterState={filterState}
             dispatchFilterState={dispatchFilterState}
@@ -1351,9 +1370,11 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             onClosePaywall={() => setShowPaywall(false)}
             onExit={exitReviewMode}
           />
+        ) : expenseLinks.active && expenseLinks.count === 0 ? (
+          <ExpenseLedgerEmptyState onExit={expenseLinks.exit} />
         ) : reviewModeActive && reviewTransactions.length === 0 ? (
           <LedgerReviewEmptyState onExit={exitReviewMode} />
-        ) : !reviewModeActive && filtered.length === 0 ? (
+        ) : !ledgerScopedModeActive && filtered.length === 0 ? (
           /* No Results */
           <div
             style={{
@@ -1390,7 +1411,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
             grouped={grouped}
             stats={stats}
             fetchedAt={fetchedAt}
-            filteredCount={reviewModeActive ? reviewTransactions.length : filtered.length}
+            filteredCount={expenseLinks.active ? expenseLinks.count : reviewModeActive ? reviewTransactions.length : filtered.length}
             visibleCount={visibleCount}
             visibleTransactionCount={visibleTransactions.length}
             embedded={embedded}
@@ -1442,11 +1463,16 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
           categoryOptions={ruleCategoryOptions}
           cardGroups={cardGroups}
           activeCreditCards={activeCreditCards}
+          renewals={renewals}
+          expenseMatch={reviewingExpenseMatch}
+          expenseLinksLoading={expenseLinks.links.ledgerState.loading || !expenseLinks.links.links.ready}
           paymentCardSearch={paymentCardSearch}
           setPaymentCardSearch={setPaymentCardSearch}
           onClose={closePaymentDrawer}
           onSaveCategoryRule={handleSaveMerchantCategoryRule}
           onOverrideTransactionLink={handleOverrideTransactionLink}
+          onSaveExpenseLink={expenseLinks.saveLink}
+          onCreateExpense={expenseLinks.createExpense}
           gestureHandlers={drawerGestureHandlers}
         />
       )}

@@ -18,6 +18,8 @@
  *   read getActivePublicOffers() so OTA updates take effect without changes.
  */
 
+import { PUBLIC_OFFERS_JULY_2026_EXPANSION } from "./publicOffersJuly2026Data.js";
+
 /**
  * @typedef {Object} PublicOffer
  * @property {string} id Stable catalog id (e.g. "pub:amazon-prime-day-2026").
@@ -40,8 +42,8 @@
  */
 
 export const PUBLIC_OFFERS_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-07-01.1";
-export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-07-02T01:42:04.000Z";
+export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-07-18.1";
+export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-07-18T23:58:32.000Z";
 
 // Accept the same category ids the RewardOffersPanel form uses.
 const ALLOWED_CATEGORIES = new Set([
@@ -317,20 +319,6 @@ const BUNDLED_PUBLIC_OFFERS = [
     notes: "Sapphire Reserve for Business: monthly in-app Lyft credits through Sep 30, 2027. Verify current terms.",
   },
   {
-    id: "pub:chase-sapphire-reserve-business-doordash-nonrestaurant-credit",
-    title: "DoorDash Grocery and Retail Credits",
-    merchantName: "DoorDash",
-    category: "groceries",
-    cardName: "Chase Sapphire Reserve for Business",
-    fixedValue: 20,
-    maxReward: 240,
-    expiresAt: "2027-12-31",
-    period: "monthly",
-    periodLimit: 20,
-    cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve for Business", "Chase Sapphire Reserve Business"] }],
-    notes: "Sapphire Reserve for Business: two monthly $10 DoorDash promos for groceries, retail orders, and more after DashPass activation through Dec 31, 2027.",
-  },
-  {
     id: "pub:chase-sapphire-reserve-business-doordash-restaurant-credit",
     title: "DoorDash Restaurant Credit",
     merchantName: "DoorDash",
@@ -401,20 +389,6 @@ const BUNDLED_PUBLIC_OFFERS = [
     notes: "Sapphire Preferred: monthly DoorDash non-restaurant promo for groceries, retail orders, and more after DashPass activation through Dec 31, 2027.",
   },
   {
-    id: "pub:chase-sapphire-reserve-doordash-nonrestaurant-credit",
-    title: "DoorDash Grocery and Retail Credits",
-    merchantName: "DoorDash",
-    category: "groceries",
-    cardName: "Chase Sapphire Reserve",
-    fixedValue: 20,
-    maxReward: 240,
-    expiresAt: "2027-12-31",
-    period: "monthly",
-    periodLimit: 20,
-    cardMatchers: [{ issuer: "Chase", names: ["Sapphire Reserve", "Chase Sapphire Reserve"] }],
-    notes: "Sapphire Reserve: two monthly $10 DoorDash promos for groceries, retail orders, and more after DashPass activation through Dec 31, 2027.",
-  },
-  {
     id: "pub:chase-doordash-restaurant-credit",
     title: "DoorDash Restaurant Credit",
     merchantName: "DoorDash",
@@ -448,7 +422,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Gold Card",
     fixedValue: 10,
     maxReward: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold", "Gold Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold"] }],
     notes: "Gold Card: monthly Uber Cash for U.S. rides or Uber Eats after adding the card to Uber. Verify enrollment and current terms.",
   },
   {
@@ -469,7 +443,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Gold Card",
     fixedValue: 7,
     maxReward: 84,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold", "Gold Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold"] }],
     notes: "Gold Card: monthly Dunkin' statement credit after enrollment. Confirm current terms in your Amex account.",
   },
   {
@@ -480,8 +454,10 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Gold Card",
     fixedValue: 10,
     maxReward: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold", "Gold Card"] }],
-    notes: "Gold Card: monthly dining credit for eligible partners such as Grubhub, Five Guys, The Cheesecake Factory, Goldbelly, Wine.com, and Wonder. Enrollment required.",
+    period: "monthly",
+    periodLimit: 10,
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold"] }],
+    notes: "Gold Card: up to $10 monthly at Grubhub (including Seamless), Buffalo Wild Wings, Five Guys, The Cheesecake Factory, and Wonder after enrollment. Goldbelly and Wine.com ceased eligibility June 30, 2026. Verify current terms.",
   },
   {
     id: "pub:amex-gold-resy-credit",
@@ -491,7 +467,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Gold Card",
     fixedValue: 50,
     maxReward: 100,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold", "Gold Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold"] }],
     notes: "Gold Card: semiannual Resy credit after enrollment. Verify eligible U.S. Resy restaurants and current terms.",
   },
   {
@@ -501,9 +477,11 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "American Express Platinum Card",
     fixedValue: 15,
-    maxReward: 200,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
-    notes: "Platinum Card: monthly Uber Cash for U.S. rides or orders, with a higher December amount. Add the card to Uber and verify terms.",
+    maxReward: 180,
+    period: "monthly",
+    periodLimit: 15,
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
+    notes: "Platinum Card: $15 in Uber Cash each month for eligible U.S. rides or orders after adding the card to Uber. Verify current terms.",
   },
   {
     id: "pub:amex-platinum-uber-one-credit",
@@ -513,7 +491,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Platinum Card",
     fixedValue: 10,
     maxReward: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: monthly statement credit for an auto-renewing Uber One membership after paying with the card. Verify terms.",
   },
   {
@@ -523,7 +501,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "American Express Platinum Card",
     fixedValue: 200,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: annual statement credits for incidental fees charged by one selected qualifying airline. Enrollment required.",
   },
   {
@@ -534,7 +512,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Platinum Card",
     fixedValue: 300,
     maxReward: 600,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: semiannual prepaid hotel credits through Amex Travel for Fine Hotels + Resorts or The Hotel Collection. Verify terms.",
   },
   {
@@ -543,9 +521,9 @@ const BUNDLED_PUBLIC_OFFERS = [
     merchantName: "CLEAR Plus",
     category: "travel",
     cardName: "American Express Platinum Card",
-    fixedValue: 209,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
-    notes: "Platinum Card: annual CLEAR Plus statement credit after paying with the card. Enrollment and CLEAR terms apply.",
+    fixedValue: 219,
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
+    notes: "Platinum Card: up to $219 in annual CLEAR Plus statement credits after paying with the card. Enrollment and CLEAR terms apply.",
   },
   {
     id: "pub:amex-platinum-trusted-traveler-credit",
@@ -554,7 +532,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "American Express Platinum Card",
     fixedValue: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: Global Entry statement credit every 4 years or TSA PreCheck credit every 4.5 years. Verify provider terms.",
   },
   {
@@ -565,7 +543,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Platinum Card",
     fixedValue: 75,
     maxReward: 300,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: quarterly statement credits for eligible U.S. lululemon retail and lululemon.com purchases. Enrollment required.",
   },
   {
@@ -575,7 +553,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "catch-all",
     cardName: "American Express Platinum Card",
     fixedValue: 200,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: annual statement credit for eligible Oura Ring purchases at ouraring.com. Enrollment required.",
   },
   {
@@ -585,7 +563,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "catch-all",
     cardName: "American Express Platinum Card",
     fixedValue: 300,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: annual statement credits for eligible Equinox club or Equinox+ subscriptions. Enrollment required.",
   },
   {
@@ -596,7 +574,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Platinum Card",
     fixedValue: 25,
     maxReward: 300,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: monthly credit for eligible streaming/news partners such as Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium, YouTube TV, NYT, WSJ, and others. Enrollment required.",
   },
   {
@@ -607,7 +585,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Platinum Card",
     fixedValue: 13,
     maxReward: 155,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: monthly Walmart+ membership statement credit after using the card for the auto-renewing membership. Verify terms.",
   },
   {
@@ -618,7 +596,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "American Express Platinum Card",
     fixedValue: 100,
     maxReward: 400,
-    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum", "Platinum Card"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: quarterly Resy credit after enrollment. Confirm eligible purchases and current terms in Amex.",
   },
   {
@@ -702,9 +680,9 @@ const BUNDLED_PUBLIC_OFFERS = [
     merchantName: "CLEAR Plus",
     category: "travel",
     cardName: "American Express Business Platinum Card",
-    fixedValue: 209,
+    fixedValue: 219,
     cardMatchers: [{ issuer: "American Express", names: ["Business Platinum", "American Express Business Platinum"] }],
-    notes: "Business Platinum: annual CLEAR Plus statement credit after paying with the card. Enrollment and CLEAR terms apply.",
+    notes: "Business Platinum: up to $219 in annual CLEAR Plus statement credits after paying with the card. Enrollment and CLEAR terms apply.",
   },
   {
     id: "pub:amex-business-platinum-hilton-credit",
@@ -746,7 +724,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "Delta SkyMiles Platinum American Express Card",
     fixedValue: 10,
     maxReward: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Platinum", "Delta Platinum"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Platinum American Express Card", "Delta Platinum Card"] }],
     notes: "Delta SkyMiles Platinum: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex.",
   },
   {
@@ -757,7 +735,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "Delta SkyMiles Platinum American Express Card",
     fixedValue: 10,
     maxReward: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Platinum", "Delta Platinum"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Platinum American Express Card", "Delta Platinum Card"] }],
     notes: "Delta SkyMiles Platinum: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded.",
   },
   {
@@ -768,7 +746,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "Delta SkyMiles Reserve American Express Card",
     fixedValue: 20,
     maxReward: 240,
-    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Reserve", "Delta Reserve"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Reserve American Express Card", "Delta Reserve Card"] }],
     notes: "Delta SkyMiles Reserve: monthly Resy credit after enrollment. Confirm eligible U.S. Resy purchases in Amex.",
   },
   {
@@ -779,7 +757,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "Delta SkyMiles Reserve American Express Card",
     fixedValue: 10,
     maxReward: 120,
-    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Reserve", "Delta Reserve"] }],
+    cardMatchers: [{ issuer: "American Express", names: ["Delta SkyMiles Reserve American Express Card", "Delta Reserve Card"] }],
     notes: "Delta SkyMiles Reserve: monthly U.S. rideshare credit after enrollment. Delivery and non-rideshare services are excluded.",
   },
   {
@@ -789,7 +767,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "Capital One Venture X",
     fixedValue: 300,
-    cardMatchers: [{ issuer: "Capital One", names: ["Venture X", "Venture X Rewards"] }],
+    cardMatchers: [{ issuer: "Capital One", names: ["Capital One Venture X Rewards", "Venture X Rewards"] }],
     notes: "Venture X: annual travel credit for eligible Capital One Travel bookings. Confirm current terms before relying on it.",
   },
   {
@@ -829,7 +807,7 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "Capital One Venture X",
     fixedValue: 100,
-    cardMatchers: [{ issuer: "Capital One", names: ["Venture X", "Venture X Rewards"] }],
+    cardMatchers: [{ issuer: "Capital One", names: ["Capital One Venture X Rewards", "Venture X Rewards"] }],
     notes: "Venture X: 10,000 anniversary bonus miles each year after your first account anniversary. Value shown as travel statement value.",
   },
   {
@@ -922,8 +900,10 @@ const BUNDLED_PUBLIC_OFFERS = [
     cardName: "Citi / AAdvantage Globe Mastercard",
     fixedValue: 30,
     maxReward: 240,
+    period: "annual",
+    periodLimit: 240,
     cardMatchers: [{ issuer: "Citi", names: ["AAdvantage Globe", "Citi AAdvantage Globe"] }],
-    notes: "Citi AAdvantage Globe: monthly statement credits for eligible Turo purchases made through the card's Turo booking path. Verify current terms.",
+    notes: "Citi AAdvantage Globe: up to $30 per completed eligible Turo trip, up to $240 each calendar year, after linking the card through Turo.com/Globe. Verify current terms.",
   },
   {
     id: "pub:wells-fargo-autograph-journey-airline-credit",
@@ -963,18 +943,8 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "online_shopping",
     cardName: "U.S. Bank Triple Cash Rewards Visa Business Card",
     fixedValue: 100,
-    cardMatchers: [{ issuer: "US Bank", names: ["Triple Cash Rewards", "U.S. Bank Triple Cash"] }],
+    cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Triple Cash Rewards Visa Business Card", "Triple Cash Rewards Visa Business Card", "U.S. Bank Triple Cash Business"] }],
     notes: "Triple Cash Business: annual credit for eligible recurring software subscriptions such as FreshBooks or QuickBooks. Verify terms.",
-  },
-  {
-    id: "pub:us-bank-business-altitude-connect-rideshare-credit",
-    title: "Taxi and Rideshare Credit",
-    merchantName: "Rideshare",
-    category: "travel",
-    cardName: "U.S. Bank Business Altitude Connect Visa Signature Card",
-    fixedValue: 25,
-    cardMatchers: [{ issuer: "US Bank", names: ["Business Altitude Connect", "U.S. Bank Business Altitude Connect"] }],
-    notes: "Business Altitude Connect: $25 statement credit after three consecutive monthly taxi or rideshare transactions. Verify timing.",
   },
   {
     id: "pub:bofa-premium-rewards-airline-incidental-credit",
@@ -983,7 +953,10 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "Bank of America Premium Rewards",
     fixedValue: 100,
-    cardMatchers: [{ issuer: "Bank of America", names: ["Premium Rewards"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Bank of America Premium Rewards credit card", "Premium Rewards credit card", "Premium Rewards Visa Signature"] },
+      { issuer: "Merrill", names: ["Premium Rewards credit card", "Premium Rewards Visa Signature"] },
+    ],
     notes: "Premium Rewards: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees.",
   },
   {
@@ -993,7 +966,10 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "Bank of America Premium Rewards",
     fixedValue: 100,
-    cardMatchers: [{ issuer: "Bank of America", names: ["Premium Rewards"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Bank of America Premium Rewards credit card", "Premium Rewards credit card", "Premium Rewards Visa Signature"] },
+      { issuer: "Merrill", names: ["Premium Rewards credit card", "Premium Rewards Visa Signature"] },
+    ],
     notes: "Premium Rewards: airport security statement credit toward Global Entry or TSA PreCheck application fees every four years.",
   },
   {
@@ -1003,7 +979,10 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "streaming",
     cardName: "Bank of America Premium Rewards Elite",
     fixedValue: 150,
-    cardMatchers: [{ issuer: "Bank of America", names: ["Premium Rewards Elite"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Premium Rewards Elite"] },
+      { issuer: "Merrill", names: ["Premium Rewards Elite Visa Infinite", "Premium Rewards Elite"] },
+    ],
     notes: "Premium Rewards Elite: annual lifestyle statement credits for eligible streaming, food delivery, fitness, and rideshare purchases. Verify current terms.",
   },
   {
@@ -1013,7 +992,10 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "Bank of America Premium Rewards Elite",
     fixedValue: 300,
-    cardMatchers: [{ issuer: "Bank of America", names: ["Premium Rewards Elite"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Premium Rewards Elite"] },
+      { issuer: "Merrill", names: ["Premium Rewards Elite Visa Infinite", "Premium Rewards Elite"] },
+    ],
     notes: "Premium Rewards Elite: annual airline incidental statement credits for qualifying purchases such as baggage, seat upgrades, in-flight services, and lounge fees.",
   },
   {
@@ -1023,9 +1005,13 @@ const BUNDLED_PUBLIC_OFFERS = [
     category: "travel",
     cardName: "Bank of America Premium Rewards Elite",
     fixedValue: 120,
-    cardMatchers: [{ issuer: "Bank of America", names: ["Premium Rewards Elite"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Premium Rewards Elite"] },
+      { issuer: "Merrill", names: ["Premium Rewards Elite Visa Infinite", "Premium Rewards Elite"] },
+    ],
     notes: "Premium Rewards Elite: airport security statement credit toward Global Entry or TSA PreCheck application fees every four years.",
   },
+  ...PUBLIC_OFFERS_JULY_2026_EXPANSION,
 ];
 
 function isPlainObject(value) {

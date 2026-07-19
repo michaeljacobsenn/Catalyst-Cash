@@ -30,6 +30,21 @@ describe("storedTransactions", () => {
     ]);
   });
 
+  it("preserves non-card portfolio payment-source overrides", () => {
+    expect(applyStoredTransactionOverrides(
+      [{ id: "txn_investment", amount: 25 }],
+      { txn_investment: { linkedInvestmentId: "investment_1", paymentSourceId: "portfolio_source_1", paymentSourceType: "investment" } }
+    )).toEqual([{
+      id: "txn_investment",
+      amount: 25,
+      linkedCardId: null,
+      linkedBankAccountId: null,
+      linkedInvestmentId: "investment_1",
+      paymentSourceId: "portfolio_source_1",
+      paymentSourceType: "investment",
+    }]);
+  });
+
   it("removes cached rows for deleted linked accounts while keeping manual-tracked records", () => {
     const records = [
       { id: "card-kept", accountId: "acct_old_card", linkedCardId: "manual_card", amount: 24 },

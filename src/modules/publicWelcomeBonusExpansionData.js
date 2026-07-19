@@ -1,10 +1,13 @@
 /**
- * Welcome-bonus records added by the 2026-07-14 expansion.
+ * Welcome-bonus records kept outside the core catalog for prompt-scoped expansion work.
  *
  * Kept separate from the catalog runtime so data growth does not raise the
  * large-file scorecard threshold. Every record is still validated by the
  * publicWelcomeBonusCatalog envelope and release checks.
  */
+
+import { PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS } from "./publicWelcomeBonusJuly19Data.js";
+import { PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS } from "./publicWelcomeBonusJuly2026Data.js";
 
 export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
   {
@@ -258,7 +261,10 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     spendWindowDays: 90,
     verifiedAt: "2026-07-14",
     source: "https://business.bankofamerica.com/en/credit-cards",
-    cardMatchers: [{ issuer: "Bank of America", names: ["Business Advantage Unlimited Cash Rewards Mastercard", "Business Advantage Unlimited Cash Rewards"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Business Advantage Unlimited Cash Rewards Mastercard", "Business Advantage Unlimited Cash Rewards"] },
+      { issuer: "Merrill", names: ["Business Advantage Unlimited Cash Rewards Mastercard", "Business Advantage Unlimited Cash Rewards"] },
+    ],
     notes: "Bank of America's ordered online-offer terms showed a $500 cash rewards bonus after $5,000 in net purchases within 90 days of account opening.",
   },
   {
@@ -272,30 +278,44 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     spendWindowDays: 90,
     verifiedAt: "2026-07-14",
     source: "https://business.bankofamerica.com/en/credit-cards/business-advantage-customized-cash-rewards",
-    cardMatchers: [{ issuer: "Bank of America", names: ["Business Advantage Customized Cash Rewards Mastercard", "Business Advantage Customized Cash Rewards"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Business Advantage Customized Cash Rewards Mastercard", "Business Advantage Customized Cash Rewards"] },
+      { issuer: "Merrill", names: ["Business Advantage Customized Cash Rewards Mastercard", "Business Advantage Customized Cash Rewards"] },
+    ],
     notes: "Bank of America's card-specific online offer terms showed a $500 cash rewards bonus after $5,000 in purchases within 90 days of account opening.",
   },
   {
-    id: "bonus:bofa-atmos-ascent-50000-2000-90",
+    id: "bonus:bofa-atmos-ascent-70000-2500-90",
     issuer: "Bank of America",
     cardName: "Alaska Airlines Visa Signature credit card",
     title: "Atmos Rewards Ascent welcome bonus",
-    rewardAmount: 50000,
+    rewardAmount: 70000,
     rewardCurrency: "ALASKA_MILES",
-    spendRequired: 2000,
+    spendRequired: 2500,
     spendWindowDays: 90,
-    verifiedAt: "2026-07-14",
+    verifiedAt: "2026-07-18",
     source: "https://www.bankofamerica.com/credit-cards/products/alaska-airlines-credit-card/",
-    cardMatchers: [{
-      issuer: "Bank of America",
-      names: [
-        "Alaska Airlines Visa Signature credit card",
-        "Atmos Rewards Ascent",
-        "Atmos Rewards Ascent Visa Signature",
-        "Atmos Rewards Ascent Visa Signature credit card",
-      ],
-    }],
-    notes: "Bank of America showed 50,000 Atmos points after $2,000 in 90 days. The buy-one-get-one companion-ticket component is not represented in this points-only record.",
+    cardMatchers: [
+      {
+        issuer: "Bank of America",
+        names: [
+          "Alaska Airlines Visa Signature credit card",
+          "Atmos Rewards Ascent",
+          "Atmos Rewards Ascent Visa Signature",
+          "Atmos Rewards Ascent Visa Signature credit card",
+        ],
+      },
+      {
+        issuer: "Merrill",
+        names: [
+          "Alaska Airlines Visa Signature credit card",
+          "Atmos Rewards Ascent",
+          "Atmos Rewards Ascent Visa Signature",
+          "Atmos Rewards Ascent Visa Signature credit card",
+        ],
+      },
+    ],
+    notes: "Bank of America showed 70,000 Atmos points after $2,500 in 90 days. The $99 Companion Fare component is not represented in this points-only record.",
   },
   {
     id: "bonus:chase-united-explorer-50000-3000-90",
@@ -392,7 +412,10 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     spendWindowDays: 90,
     verifiedAt: "2026-07-14",
     source: "https://business.bankofamerica.com/en/credit-cards/business-advantage-travel-rewards",
-    cardMatchers: [{ issuer: "Bank of America", names: ["Business Advantage Travel Rewards World Mastercard", "Business Advantage Travel Rewards World Mastercard®", "Business Advantage Travel Rewards"] }],
+    cardMatchers: [
+      { issuer: "Bank of America", names: ["Business Advantage Travel Rewards World Mastercard", "Business Advantage Travel Rewards World Mastercard®", "Business Advantage Travel Rewards"] },
+      { issuer: "Merrill", names: ["Business Advantage Travel Rewards World Mastercard", "Business Advantage Travel Rewards World Mastercard®", "Business Advantage Travel Rewards"] },
+    ],
     notes: "Bank of America's online-only offer showed 50,000 points after $5,000 in 90 days, redeemable for a $500 statement credit toward travel or dining purchases.",
   },
   {
@@ -423,4 +446,6 @@ export const PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS = [
     cardMatchers: [{ issuer: "Chase", names: ["World of Hyatt", "World of Hyatt Credit Card", "World of Hyatt® Credit Card"] }],
     notes: "Chase showed 45,000 points after $5,000 in 3 months. Up to 30,000 additional points from the first-6-month earning-rate boost are not represented.",
   },
+  ...PUBLIC_WELCOME_BONUS_JULY_2026_RECORDS,
+  ...PUBLIC_WELCOME_BONUS_JULY_19_2026_RECORDS,
 ];

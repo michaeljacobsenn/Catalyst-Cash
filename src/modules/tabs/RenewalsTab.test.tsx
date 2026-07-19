@@ -428,13 +428,28 @@ describe("RenewalsTab redesign", () => {
         chargedToType: "card",
         nextDue: "2026-06-08",
         txDate: "2026-05-08",
-        confidence: 0.9,
+        lastSeenAt: "2026-05-08",
+        dismissalKey: "acura-evidence-v1",
+        merchantKey: "acura",
+        merchantEntityId: "merchant-acura",
+        transactionIds: ["acura-1", "acura-2", "acura-3"],
+        occurrenceCount: 3,
+        evidenceLevel: "confirmed_recurring",
+        amountStability: "stable",
+        cycleAmountCents: 68200,
+        monthlyAmountCents: 68200,
+        annualAmountCents: 818400,
+        paymentSource: { id: "prime", type: "card", label: "Prime Visa" },
+        seriesId: "acura-series",
+        laneId: "acura-lane",
+        matchTier: "strong",
+        frequency: "monthly",
       },
     ];
 
     await renderRenewals();
 
-    const addButton = container?.querySelector('button[aria-label="Review detected subscription Acura"]');
+    const addButton = container?.querySelector('button[aria-label="Review suggested recurring expense Acura"]');
     act(() => {
       addButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -452,9 +467,14 @@ describe("RenewalsTab redesign", () => {
       });
     };
     clickButtonContaining("Payment");
-    clickButtonContaining("Add Bill");
+    const saveButton = Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent?.includes("Add expense & link 3 charges"));
+    expect(saveButton).toBeTruthy();
+    await act(async () => {
+      saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
-    expect(subscriptionHookMock.dismissSuggestion).toHaveBeenCalledWith("detected-acura");
+    await vi.waitFor(() => expect(subscriptionHookMock.dismissSuggestion).toHaveBeenCalledWith("detected-acura"));
     expect(container?.textContent).toContain("Acura");
     expect(container?.textContent).toContain("Prime Visa");
   });

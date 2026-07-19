@@ -1,8 +1,9 @@
-import { getStoredTransactions, TRANSACTIONS_STORAGE_KEY } from "./plaid/transactions.js";
 import { loadTransactionLinkOverrides } from "./transactionLinkOverrides.js";
 import { db } from "./utils.js";
 
+export const TRANSACTIONS_STORAGE_KEY = "plaid-transactions";
 export const STORED_TRANSACTIONS_UPDATED_EVENT = "catalyst-stored-transactions-updated";
+let lastKnownStoredTransactions = null;
 
 function normalizeId(value) {
   return String(value || "").trim();
@@ -38,10 +39,62 @@ function dispatchStoredTransactionsUpdated(detail = {}) {
 }
 
 export function normalizeStoredTransactions(result) {
+  const { transactions: _legacyTransactions, ...stored } = result && typeof result === "object" ? result : {};
   return {
+    ...stored,
     data: result?.data || result?.transactions || [],
     fetchedAt: result?.fetchedAt || "",
   };
+}
+
+export async function loadStoredTransactionsState() {
+  try {
+    const stored = await db.get(TRANSACTIONS_STORAGE_KEY);
+    const normalized = normalizeStoredTransactions(stored);
+    lastKnownStoredTransactions = normalized;
+    return {
+      ...normalized,
+      loading: false,
+      ready: true,
+      stale: false,
+      error: null,
+    };
+  } catch (error) {
+    if (lastKnownStoredTransactions) {
+      return {
+        ...lastKnownStoredTransactions,
+        loading: false,
+        ready: true,
+        stale: true,
+        error,
+      };
+    }
+    return {
+      data: null,
+      fetchedAt: "",
+      loading: false,
+      ready: false,
+      stale: true,
+      error,
+    };
+  }
+}
+
+export async function persistStoredTransactionSnapshot(payload, detail = {}) {
+  const normalized = normalizeStoredTransactions(payload);
+  const saved = await db.set(TRANSACTIONS_STORAGE_KEY, normalized);
+  if (saved !== true) {
+    const error = new Error("Transaction storage write failed");
+    error.code = "TRANSACTION_STORAGE_WRITE_FAILED";
+    throw error;
+  }
+  lastKnownStoredTransactions = normalized;
+  dispatchStoredTransactionsUpdated({
+    fetchedAt: normalized.fetchedAt,
+    count: normalized.data.length,
+    ...detail,
+  });
+  return normalized;
 }
 
 export function applyStoredTransactionOverrides(records = [], overrides = {}) {
@@ -52,6 +105,9 @@ export function applyStoredTransactionOverrides(records = [], overrides = {}) {
       ...record,
       linkedCardId: override.linkedCardId ?? null,
       linkedBankAccountId: override.linkedBankAccountId ?? null,
+      ...(Object.hasOwn(override, "linkedInvestmentId") ? { linkedInvestmentId: override.linkedInvestmentId ?? null } : {}),
+      ...(Object.hasOwn(override, "paymentSourceId") ? { paymentSourceId: override.paymentSourceId ?? null } : {}),
+      ...(Object.hasOwn(override, "paymentSourceType") ? { paymentSourceType: override.paymentSourceType ?? null } : {}),
     };
   });
 }
@@ -84,13 +140,12 @@ export async function saveStoredTransactions(nextData = [], stored = {}) {
     data: Array.isArray(nextData) ? nextData : [],
     fetchedAt: stored?.fetchedAt || new Date().toISOString(),
   };
-  await db.set(TRANSACTIONS_STORAGE_KEY, payload);
-  dispatchStoredTransactionsUpdated({ fetchedAt: payload.fetchedAt, count: payload.data.length });
-  return payload;
+  return persistStoredTransactionSnapshot(payload);
 }
 
 export async function pruneStoredTransactionsForPortfolio(context = {}) {
-  const stored = normalizeStoredTransactions(await getStoredTransactions());
+  const stored = await loadStoredTransactionsState();
+  if (!stored.ready) throw stored.error || new Error("Transaction storage is unavailable");
   const pruned = pruneOrphanedStoredTransactions(stored.data, context);
   const removed = stored.data.length - pruned.length;
   if (removed > 0) {
@@ -102,7 +157,8 @@ export async function pruneStoredTransactionsForPortfolio(context = {}) {
 export async function removeStoredTransaction(transactionId) {
   const id = normalizeId(transactionId);
   if (!id) return { removed: 0, data: [] };
-  const stored = normalizeStoredTransactions(await getStoredTransactions());
+  const stored = await loadStoredTransactionsState();
+  if (!stored.ready) throw stored.error || new Error("Transaction storage is unavailable");
   const nextData = stored.data.filter(record => normalizeId(record?.id) !== id);
   const removed = stored.data.length - nextData.length;
   if (removed > 0) {
@@ -112,7 +168,8 @@ export async function removeStoredTransaction(transactionId) {
 }
 
 export async function clearStoredTransactions() {
-  const stored = normalizeStoredTransactions(await getStoredTransactions());
+  const stored = await loadStoredTransactionsState();
+  if (!stored.ready) throw stored.error || new Error("Transaction storage is unavailable");
   const removed = stored.data.length;
   if (removed > 0) {
     await saveStoredTransactions([], stored);
@@ -122,13 +179,17 @@ export async function clearStoredTransactions() {
 
 export async function getHydratedStoredTransactions() {
   const [stored, overrides] = await Promise.all([
-    getStoredTransactions(),
+    loadStoredTransactionsState(),
     loadTransactionLinkOverrides(),
   ]);
-  const normalized = normalizeStoredTransactions(stored);
+  if (!stored.ready) throw stored.error || new Error("Transaction storage is unavailable");
   return {
-    ...normalized,
+    ...stored,
     overrides,
-    data: applyStoredTransactionOverrides(normalized.data, overrides),
+    data: applyStoredTransactionOverrides(stored.data, overrides),
   };
+}
+
+export function resetStoredTransactionMemoryForTests() {
+  lastKnownStoredTransactions = null;
 }

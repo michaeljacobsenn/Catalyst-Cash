@@ -7722,6 +7722,11 @@ describe("Plaid transaction sync migration", () => {
         ]),
         total_transactions: 2,
       },
+      transactionSnapshot: {
+        kind: "preview",
+        completeItemIds: ["item-a", "item-b"],
+        lastSyncedAt: "2026-03-14 12:00:00",
+      },
     });
   });
 

@@ -92,6 +92,15 @@
       "sourceImage": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/amazon_visa.png",
       "sourcedAt": "2026-07-09"
     },
+    "American Airlines AAdvantage MileUp Card": {
+      "slug": "american-airlines-aadvantage-mileup-card",
+      "raw": "assets/card-art-raw/american-airlines-aadvantage-mileup-card.webp",
+      "bundled": false,
+      "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
+      "sourceImage": "https://aemapi.citi.com/content/dam/cfs/uspb/usmkt/cards/en/static/images/aadvantage-mile-up-credit-card/aadvantage-mile-up-credit-card_306x192.webp",
+      "sourceNote": "Official Citi product-page asset served at 760x480 despite the legacy dimensions in its file name.",
+      "sourcedAt": "2026-07-19"
+    },
     "American Express Blue Business Plus Card": {
       "slug": "american-express-blue-business-plus-card",
       "raw": "assets/card-art-raw/american-express-blue-business-plus-card.png",
@@ -171,6 +180,15 @@
       "sourceNote": "Offeroptimist mirror of the clean current 480x304 face, verified against Schwab's current issuer-partner product page.",
       "sourcedAt": "2026-07-10"
     },
+    "Amtrak Guest Rewards Preferred Mastercard": {
+      "slug": "amtrak-guest-rewards-preferred-mastercard",
+      "raw": "assets/card-art-raw/amtrak-guest-rewards-preferred-mastercard.png",
+      "bundled": false,
+      "source": "https://www.card.fnbo.com/amtrakguestrewards/apply",
+      "sourceImage": "https://s7d1.scene7.com/is/image/fnnistage/amtrak-front-facing-cardart?fmt=png-alpha&wid=1000&rect=100,0,800,1268",
+      "sourceNote": "Official FNBO Scene7 crop of the full current portrait face; the rect parameter removes only transparent side gutters.",
+      "sourcedAt": "2026-07-19"
+    },
     "Apple Card": {
       "slug": "apple-card",
       "raw": "assets/card-art-raw/apple-card.png",
@@ -198,20 +216,39 @@
     },
     "Bank of America Customized Cash Rewards credit card": {
       "slug": "bank-of-america-customized-cash-rewards-credit-card",
-      "raw": "assets/card-art-raw/bank-of-america-customized-cash-rewards-credit-card.jpg",
+      "raw": "assets/card-art-raw/bank-of-america-customized-cash-rewards-credit-card.png",
       "bundled": false,
-      "source": "https://www.bankofamerica.com/credit-cards/products/customized-cash-rewards-credit-card/",
-      "sourceImage": "https://offeroptimist.com/images/bankofamerica/customized-cash-rewards.jpg",
-      "sourceNote": "Offeroptimist mirror of the clean current red issuer face at 500x315. Bank of America's current application art still adds a promotional NEW OFFER ribbon; the issuer's clean base asset remains below the 480px floor.",
-      "sourcedAt": "2026-07-10"
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourceImage": "https://www.privatebank.bankofamerica.com/content/dam/ML/solutions/redesign/credit-cards/bofa_cshsigcm_v.png",
+      "sourceNote": "Official Bank of America product-page asset for the current flat red Customized Cash Rewards Visa Signature face, replacing the prior third-party mirror.",
+      "sourcedAt": "2026-07-18"
     },
     "Bank of America Premium Rewards credit card": {
       "slug": "bank-of-america-premium-rewards-credit-card",
       "raw": "assets/card-art-raw/bank-of-america-premium-rewards-credit-card.png",
       "bundled": false,
-      "source": "https://www.bankofamerica.com/credit-cards/products/premium-rewards-credit-card/",
-      "sourceImage": "https://www.bankofamerica.com/content/images/ContextualSiteGraphics/CreditCardArt/en_US/Approved_PCM/8CAL_prmsigcm_v_250_158.png",
-      "sourcedAt": "2026-07-08"
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourceImage": "https://www.privatebank.bankofamerica.com/content/dam/ML/solutions/redesign/credit-cards/bofa_prmsigcm_v_metal.png",
+      "sourceNote": "Official Bank of America product-page asset for the current flat Premium Rewards Visa Signature face, upgrading the prior 250px issuer asset to 500px.",
+      "sourcedAt": "2026-07-18"
+    },
+    "Bank of America Premium Rewards Elite credit card": {
+      "slug": "bank-of-america-premium-rewards-elite-credit-card",
+      "raw": "assets/card-art-raw/bank-of-america-premium-rewards-elite-credit-card.png",
+      "bundled": false,
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourceImage": "https://www.privatebank.bankofamerica.com/content/dam/ML/solutions/redesign/credit-cards/bofa_prmeltcm_v_infinite.png",
+      "sourceNote": "Official Bank of America product-page asset for the current flat Premium Rewards Elite Visa Infinite face.",
+      "sourcedAt": "2026-07-18"
+    },
+    "Bank of America Travel Rewards credit card": {
+      "slug": "bank-of-america-travel-rewards-credit-card",
+      "raw": "assets/card-art-raw/bank-of-america-travel-rewards-credit-card.png",
+      "bundled": false,
+      "source": "https://www.privatebank.bankofamerica.com/solutions/credit-cards.html",
+      "sourceImage": "https://www.privatebank.bankofamerica.com/content/dam/ML/solutions/redesign/credit-cards/bofa_trvsigcm_v.png",
+      "sourceNote": "Official Bank of America product-page asset for the current flat Travel Rewards Visa Signature face.",
+      "sourcedAt": "2026-07-18"
     },
     "Bank of America Unlimited Cash Rewards credit card": {
       "slug": "bank-of-america-unlimited-cash-rewards-credit-card",
@@ -379,6 +416,15 @@
       "source": "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
       "sourceImage": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/sapphire_reserve_card_Halo.png",
       "sourcedAt": "2026-07-08"
+    },
+    "Chase Slate Edge": {
+      "slug": "chase-slate-edge",
+      "raw": "assets/card-art-raw/chase-slate-edge.png",
+      "bundled": false,
+      "source": "https://www.chase.com/personal/credit-cards/slate/slate-edge",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/chase-slate/slate-edge/card_slate_edge_V.png",
+      "sourceNote": "Official Chase current flat face. Transparent top and bottom padding is removed by the card-art build.",
+      "sourcedAt": "2026-07-19"
     },
     "Choice Privileges Mastercard": {
       "slug": "choice-privileges-mastercard",
@@ -675,6 +721,14 @@
       "sourceImage": "https://www.associatedbank.com/images/ab_visa_green_everydayrewardsplus.png",
       "sourcedAt": "2026-07-10"
     },
+    "Fifth Third Preferred Cash/Back Card": {
+      "slug": "fifth-third-preferred-cash-back-card",
+      "raw": "assets/card-art-raw/fifth-third-preferred-cash-back-card.png",
+      "bundled": false,
+      "source": "https://www.53.com/content/fifth-third/en/personal-banking/bank/credit-cards/fifth-third-preferred-cash-back.html",
+      "sourceImage": "https://www.53.com/content/dam/fifth-third/brand/card/fifth-third-preferred-cash-back-card.png",
+      "sourcedAt": "2026-07-19"
+    },
     "Fidelity Rewards Visa Signature Card": {
       "slug": "fidelity-rewards-visa-signature-card",
       "raw": "assets/card-art-raw/fidelity-rewards-visa-signature-card.png",
@@ -794,6 +848,15 @@
       "source": "https://www.us.hsbc.com/credit-cards/",
       "sourceImage": "https://www.us.hsbc.com/content/dam/hsbc/us/images/tile-16-9/14388-hsbc-premier-mastercard-pearl-bg-1600x900.jpg",
       "sourcedAt": "2026-07-09"
+    },
+    "Iberia Visa Signature": {
+      "slug": "iberia-visa-signature",
+      "raw": "assets/card-art-raw/iberia-visa-signature.png",
+      "bundled": false,
+      "source": "https://www.chase.com/personal/credit-cards/iberia",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/iberia/card_iberia_VS.png",
+      "sourceNote": "Official Chase managed-product asset for the current isolated Iberia Plus Visa Signature face.",
+      "sourcedAt": "2026-07-19"
     },
     "IHG One Rewards Premier": {
       "slug": "ihg-one-rewards-premier",
@@ -1033,6 +1096,15 @@
       "sourceImage": "https://dm-assets.navyfederal.org/is/image/nfcu/platinum?scl=0.2&fmt=png-alpha",
       "sourcedAt": "2026-07-09"
     },
+    "PNC Spend Wise Visa Credit Card": {
+      "slug": "pnc-spend-wise-visa-credit-card",
+      "raw": "assets/card-art-raw/pnc-spend-wise-visa-credit-card.png",
+      "bundled": false,
+      "source": "https://www.pnc.com/en/personal-banking/banking/credit-cards/benefits/pnc-visa.html",
+      "sourceImage": "https://www.pnc.com/en/personal-banking/banking/credit-cards/benefits/pnc-visa/_jcr_content/main/pageBody/containergrid_copy_c_223414617/embeddedGrid/containergrid_1579878263/embeddedGrid/containergrid_1660167840/embeddedGrid/containergrid_1331292624/embeddedGrid/containergrid_copy_1_1782654209/embeddedGrid/image.coreimg.png/1768226310522/pnc-spend-wise.png",
+      "sourceNote": "Official PNC benefits-page asset for the current isolated Spend Wise Visa face.",
+      "sourcedAt": "2026-07-19"
+    },
     "Platinum Mastercard": {
       "slug": "platinum-mastercard",
       "raw": "assets/card-art-raw/platinum-mastercard.jpg",
@@ -1220,6 +1292,14 @@
       "sourceImage": "https://ecm.capitalone.com/WCM/card/products/image-optimization/compressed-vb-card-art.png",
       "sourcedAt": "2026-07-09"
     },
+    "T-Mobile Visa": {
+      "slug": "t-mobile-visa",
+      "raw": "assets/card-art-raw/t-mobile-visa.png",
+      "bundled": false,
+      "source": "https://www.capitalone.com/credit-cards/t-mobile/",
+      "sourceImage": "https://ecm.capitalone.com/WCM/card/pages/t-mobile-set/t-mobile-card-art.png",
+      "sourcedAt": "2026-07-19"
+    },
     "TD Business Solutions Credit Card": {
       "slug": "td-business-solutions-credit-card",
       "raw": "assets/card-art-raw/td-business-solutions-credit-card.jpeg",
@@ -1243,6 +1323,15 @@
       "source": "https://www.td.com/us/en/personal-banking/credit-cards/double-up",
       "sourceImage": "https://www.td.com/content/dam/tdb/images/personal-banking/td-doubleup-548x344-40-en.png",
       "sourcedAt": "2026-07-09"
+    },
+    "The Ritz-Carlton Credit Card": {
+      "slug": "the-ritz-carlton-credit-card",
+      "raw": "assets/card-art-raw/the-ritz-carlton-credit-card.png",
+      "bundled": false,
+      "source": "https://www.chase.com/personal/credit-cards/ritz-carlton-routable-aau",
+      "sourceImage": "https://www.chase.com/content/dam/unified-assets/card-art/ritz-carlton/card_ritzcarlton_VI.png",
+      "sourceNote": "Official Chase servicing-page asset for the current isolated face. The product remains supported for existing cardmembers but is closed to new applications.",
+      "sourcedAt": "2026-07-19"
     },
     "The Business Platinum Card from American Express": {
       "slug": "the-business-platinum-card-from-american-express",

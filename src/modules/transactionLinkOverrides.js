@@ -10,10 +10,16 @@ export async function loadTransactionLinkOverrides() {
 export async function saveTransactionLinkOverride(transactionId, override) {
   if (!transactionId) return {};
   const existing = await loadTransactionLinkOverrides();
-  if (!override || (!override.linkedCardId && !override.linkedBankAccountId)) {
+  const hasExplicitSource = Boolean(
+    override?.linkedCardId ||
+    override?.linkedBankAccountId ||
+    override?.linkedInvestmentId ||
+    override?.paymentSourceId
+  );
+  if (!override || !hasExplicitSource) {
     const next = { ...existing };
     delete next[transactionId];
-    await db.set(TXN_LINK_OVERRIDE_KEY, next);
+    if (await db.set(TXN_LINK_OVERRIDE_KEY, next) !== true) throw new Error("Transaction payment-source override write failed");
     return next;
   }
   const next = {
@@ -21,9 +27,12 @@ export async function saveTransactionLinkOverride(transactionId, override) {
     [transactionId]: {
       linkedCardId: override?.linkedCardId || null,
       linkedBankAccountId: override?.linkedBankAccountId || null,
+      linkedInvestmentId: override?.linkedInvestmentId || null,
+      paymentSourceId: override?.paymentSourceId || null,
+      paymentSourceType: override?.paymentSourceType || null,
       updatedAt: new Date().toISOString(),
     },
   };
-  await db.set(TXN_LINK_OVERRIDE_KEY, next);
+  if (await db.set(TXN_LINK_OVERRIDE_KEY, next) !== true) throw new Error("Transaction payment-source override write failed");
   return next;
 }

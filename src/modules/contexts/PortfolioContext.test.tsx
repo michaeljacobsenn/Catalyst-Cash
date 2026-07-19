@@ -1,11 +1,11 @@
 /* @vitest-environment jsdom */
-import React, { act, useEffect } from "react";
+import React, { act, useEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const { dbStore, dbGet, dbSet, dbDel, getDisconnectedPlaidItemIds, pruneStoredCardIncentiveReferencesForActiveCards } = vi.hoisted(() => {
+const { dbStore, dbGet, dbSet, dbDel, getDisconnectedPlaidItemIds, pruneStoredCardIncentiveReferencesForActiveCards, reconcileOrphanRenewalLedgerLinks } = vi.hoisted(() => {
   const dbStore = new Map<string, unknown>();
   return {
     dbStore,
@@ -18,6 +18,7 @@ const { dbStore, dbGet, dbSet, dbDel, getDisconnectedPlaidItemIds, pruneStoredCa
     }),
     getDisconnectedPlaidItemIds: vi.fn(),
     pruneStoredCardIncentiveReferencesForActiveCards: vi.fn(async () => ({ changed: false })),
+    reconcileOrphanRenewalLedgerLinks: vi.fn(async () => ({ changed: false })),
   };
 });
 
@@ -81,6 +82,10 @@ vi.mock("../marketData.js", () => ({
 
 vi.mock("../renewalPaymentLinking.js", () => ({
   relinkRenewalPaymentMethods: vi.fn((renewals) => ({ renewals, changed: false })),
+}));
+
+vi.mock("../renewalLedgerLinks/storage.js", () => ({
+  reconcileOrphanRenewalLedgerLinks,
 }));
 
 vi.mock("../plaid/portfolioFlow.js", () => ({
@@ -213,6 +218,32 @@ function RemoveCardsProbe() {
   return null;
 }
 
+function PersistRenewalsProbe({ onResult }: { onResult: (result: string) => void }) {
+  const portfolio = usePortfolio();
+  useEffect(() => {
+    if (!portfolio.isPortfolioReady) return;
+    void portfolio.persistRenewals([{ id: "acknowledged", name: "Acknowledged", amount: 10, interval: 1, intervalUnit: "months" }])
+      .then(() => onResult("saved"))
+      .catch((error) => onResult(error instanceof Error ? error.message : "failed"));
+  }, [onResult, portfolio.isPortfolioReady, portfolio.persistRenewals]);
+  return null;
+}
+
+function RehydrateAfterReadyProbe({ onResult }: { onResult: () => void }) {
+  const portfolio = usePortfolio();
+  const requestedRef = useRef(false);
+
+  useEffect(() => {
+    if (!portfolio.isPortfolioReady || requestedRef.current) return;
+    requestedRef.current = true;
+    void portfolio.rehydratePortfolio()
+      .then(() => portfolio.rehydratePortfolio())
+      .then(onResult);
+  }, [onResult, portfolio.isPortfolioReady, portfolio.rehydratePortfolio]);
+
+  return null;
+}
+
 describe("PortfolioProvider launch hydration", () => {
   beforeEach(() => {
     dbStore.clear();
@@ -222,6 +253,7 @@ describe("PortfolioProvider launch hydration", () => {
     dbDel.mockClear();
     getDisconnectedPlaidItemIds.mockReset();
     pruneStoredCardIncentiveReferencesForActiveCards.mockClear();
+    reconcileOrphanRenewalLedgerLinks.mockClear();
   });
 
   afterEach(() => {
@@ -257,6 +289,70 @@ describe("PortfolioProvider launch hydration", () => {
     await waitForAssertion(() => {
       const stored = dbStore.get("renewals") as Array<{ id?: string }>;
       expect(stored[0]?.id).toMatch(/^renewal-test-/);
+    });
+  });
+
+  it("does not treat a false native renewal write as acknowledged persistence", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbSet.mockImplementation(async (key: string, value: unknown) => {
+      if (key === "renewals" && Array.isArray(value) && value.some((item) => item?.id === "acknowledged")) return false;
+      dbStore.set(key, value);
+      return true;
+    });
+    const results: string[] = [];
+    renderInDom(<PortfolioProvider><PersistRenewalsProbe onResult={(result) => results.push(result)} /></PortfolioProvider>);
+    await waitForAssertion(() => expect(results).toContain("Renewal persistence failed."));
+    expect(dbStore.get("renewals")).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "acknowledged" })]));
+  });
+
+  it("reconciles orphan relationships once during hydration, not after renewal mutations", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbStore.set("renewals", [{ id: "existing-renewal", name: "Existing", amount: 8 }]);
+    dbSet.mockImplementation(async (key: string, value: unknown) => {
+      dbStore.set(key, value);
+      return true;
+    });
+    const results: string[] = [];
+
+    renderInDom(<PortfolioProvider><PersistRenewalsProbe onResult={(result) => results.push(result)} /></PortfolioProvider>);
+
+    await waitForAssertion(() => expect(results).toContain("saved"));
+    expect(reconcileOrphanRenewalLedgerLinks).toHaveBeenCalledTimes(1);
+    expect(reconcileOrphanRenewalLedgerLinks).toHaveBeenCalledWith(
+      ["existing-renewal"],
+      { hydrationStartedAt: expect.any(String) }
+    );
+  });
+
+  it("does not rerun orphan reconciliation during foreground portfolio rehydration", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbStore.set("renewals", [{ id: "existing-renewal", name: "Existing", amount: 8 }]);
+    let foregroundRehydrated = false;
+
+    renderInDom(
+      <PortfolioProvider>
+        <RehydrateAfterReadyProbe onResult={() => { foregroundRehydrated = true; }} />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => expect(foregroundRehydrated).toBe(true));
+    expect(reconcileOrphanRenewalLedgerLinks).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps cached portfolio state ready when orphan reconciliation fails", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    reconcileOrphanRenewalLedgerLinks.mockRejectedValueOnce(new Error("relationship storage unavailable"));
+    dbStore.set("renewals", [{ id: "existing-renewal", name: "Existing", amount: 8 }]);
+    const snapshots: Array<{ ready: boolean; cards: number; banks: number; renewals: number }> = [];
+
+    renderInDom(
+      <PortfolioProvider>
+        <Probe onSnapshot={(snapshot) => snapshots.push(snapshot)} />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => {
+      expect(snapshots).toContainEqual({ ready: true, cards: 0, banks: 0, renewals: 1 });
     });
   });
 

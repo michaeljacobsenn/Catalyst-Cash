@@ -143,7 +143,7 @@ function toAmountBucketLabel(monthlyAmountCents) {
 }
 
 function normalizeTransaction(transaction, options) {
-  if (!transaction || isCreditLike(transaction)) return null;
+  if (!transaction || transaction.pending === true || isCreditLike(transaction)) return null;
   const date = parseDate(transaction.date || transaction.authorized_date || transaction.datetime || transaction.postedAt);
   if (!date) return null;
   const amountCents = normalizeAmountCents(transaction);
@@ -159,13 +159,14 @@ function normalizeTransaction(transaction, options) {
     id: String(transaction.id || transaction.transaction_id || `${label}-${dateKey(date)}-${amountCents}`),
     label,
     merchantKey: merchantKey || label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+    merchantEntityId: transaction.merchantEntityId || transaction.merchant_entity_id || transaction.merchantId || null,
     date,
     dateKey: dateKey(date),
     amountCents,
     category,
     broadCategory: broadCategory(category),
     accountName: transaction.accountName || transaction.account_name || transaction.cardName || transaction.institutionName || null,
-    accountId: transaction.accountId || transaction.account_id || transaction.cardId || transaction.linkedAccountId || null,
+    accountId: transaction.linkedCardId || transaction.linkedBankAccountId || transaction.paymentSourceId || transaction.accountId || transaction.account_id || transaction.cardId || transaction.linkedAccountId || null,
     paymentInstrumentType: transaction.paymentInstrumentType || transaction.accountType || null,
     raw: transaction,
   };
@@ -272,7 +273,10 @@ function buildCandidate({ entries, cadence, merchantKey, laneKey, evidenceLevel 
   const idSeed = `${merchantKey}:${laneKey}:${canonicalCadence}:${Math.round(stability.center)}`;
   return {
     id: `rec_${hashString(idSeed)}`,
+    seriesId: `rec_${hashString(idSeed)}`,
+    laneId: laneKey,
     merchantKey,
+    merchantEntityId: latest.merchantEntityId,
     displayName: latest.label,
     providerName: latest.label,
     cadence: canonicalCadence,
@@ -315,7 +319,10 @@ function bnplInstallmentCandidate(entries, merchantKey, laneKey) {
   const idSeed = `${merchantKey}:${laneKey}:probable_bnpl:${Math.round(stability.center)}:${sorted[0].dateKey}`;
   return {
     id: `rec_${hashString(idSeed)}`,
+    seriesId: `rec_${hashString(idSeed)}`,
+    laneId: laneKey,
     merchantKey,
+    merchantEntityId: latest.merchantEntityId,
     displayName: latest.label,
     providerName: latest.label,
     cadence: "biweekly",
@@ -355,7 +362,10 @@ function possibleAnnualCandidate(entries, merchantKey) {
   const idSeed = `${merchantKey}:possible_annual:${latest.amountCents}:${latest.dateKey}`;
   return {
     id: `rec_${hashString(idSeed)}`,
+    seriesId: `rec_${hashString(idSeed)}`,
+    laneId: "possible-annual",
     merchantKey,
+    merchantEntityId: latest.merchantEntityId,
     displayName: latest.label,
     providerName: latest.label,
     cadence: "annual",
@@ -380,6 +390,66 @@ function possibleAnnualCandidate(entries, merchantKey) {
   };
 }
 
+function splitPaymentSourceSeries(entries) {
+  const bySource = new Map();
+  for (const entry of entries) {
+    const source = String(entry.accountId || entry.accountName || "unknown-source");
+    const list = bySource.get(source) || [];
+    list.push(entry);
+    bySource.set(source, list);
+  }
+  const viable = [...bySource.entries()].filter(([, sourceEntries]) => sourceEntries.length >= 2 && cadenceFor(sourceEntries));
+  const concurrent = viable.length >= 2 && viable.some(([, leftEntries], leftIndex) =>
+    viable.slice(leftIndex + 1).some(([, rightEntries]) => {
+      const leftMonths = new Set(leftEntries.map((entry) => entry.dateKey.slice(0, 7)));
+      return rightEntries.filter((entry) => leftMonths.has(entry.dateKey.slice(0, 7))).length >= 2;
+    })
+  );
+  if (!concurrent) return [{ key: "source-mixed", entries }];
+  return viable.map(([source, sourceEntries]) => ({ key: `source-${hashString(source)}`, entries: sourceEntries }));
+}
+
+function appendSeriesCandidates(candidates, entries, merchantKey, sourceLaneKey) {
+  if (entries.length < 2) return;
+  const directCadence = cadenceFor(entries);
+  const bnplBranded = entries.some((entry) => BNPL_PATTERN.test(entry.label));
+  if (directCadence && (directCadence.cadence === "weekly" || directCadence.cadence === "biweekly") && (bnplBranded || !shouldPreferRenewalDayLanes(entries))) {
+    if (bnplBranded) {
+      const bnplCandidate = bnplInstallmentCandidate(entries, merchantKey, `${sourceLaneKey}-installments`);
+      if (bnplCandidate) candidates.push(bnplCandidate);
+      return;
+    }
+    const stability = amountStability(entries);
+    if (stability.stable) {
+      candidates.push(buildCandidate({ entries, cadence: directCadence, merchantKey, laneKey: `${sourceLaneKey}-cadence` }));
+      return;
+    }
+  }
+  for (const lane of splitRenewalDayLanes(entries)) {
+    if (lane.entries.length < 2) continue;
+    if (lane.entries.some((entry) => BNPL_PATTERN.test(entry.label))) {
+      const bnplCandidate = bnplInstallmentCandidate(lane.entries, merchantKey, `${sourceLaneKey}-${lane.key}`);
+      if (bnplCandidate) candidates.push(bnplCandidate);
+      continue;
+    }
+    const cadence = cadenceFor(lane.entries);
+    if (!cadence) continue;
+    const stability = amountStability(lane.entries);
+    if (stability.stable) {
+      candidates.push(buildCandidate({ entries: lane.entries, cadence, merchantKey, laneKey: `${sourceLaneKey}-${lane.key}` }));
+    } else if (VARIABLE_CATEGORIES.has(lane.entries[lane.entries.length - 1].category) && stability.variableAllowed && cadence.cadence === "monthly") {
+      candidates.push(buildCandidate({
+        entries: lane.entries,
+        cadence,
+        merchantKey,
+        laneKey: `${sourceLaneKey}-${lane.key}`,
+        evidenceLevel: "probable_variable",
+        amountStabilityLabel: "variable",
+      }));
+    }
+  }
+}
+
 export function detectRecurringCharges(transactions = [], options = {}) {
   const normalizedOptions = {
     minAmountCents: Math.max(0, Math.round(options.minAmountCents ?? 100)),
@@ -397,47 +467,8 @@ export function detectRecurringCharges(transactions = [], options = {}) {
 
   const candidates = [];
   for (const [merchantKey, entries] of groups.entries()) {
-    if (entries.length >= 2) {
-      const directCadence = cadenceFor(entries);
-      const bnplBranded = entries.some((entry) => BNPL_PATTERN.test(entry.label));
-      if (directCadence && (directCadence.cadence === "weekly" || directCadence.cadence === "biweekly") && (bnplBranded || !shouldPreferRenewalDayLanes(entries))) {
-        if (bnplBranded) {
-          const bnplCandidate = bnplInstallmentCandidate(entries, merchantKey, "installments");
-          if (bnplCandidate) candidates.push(bnplCandidate);
-          continue;
-        }
-        const stability = amountStability(entries);
-        if (stability.stable) {
-          candidates.push(buildCandidate({ entries, cadence: directCadence, merchantKey, laneKey: "cadence" }));
-          continue;
-        }
-      }
-      const lanes = splitRenewalDayLanes(entries);
-      for (const lane of lanes) {
-        if (lane.entries.length < 2) continue;
-        if (lane.entries.some((entry) => BNPL_PATTERN.test(entry.label))) {
-          const bnplCandidate = bnplInstallmentCandidate(lane.entries, merchantKey, lane.key);
-          if (bnplCandidate) candidates.push(bnplCandidate);
-          continue;
-        }
-        const cadence = cadenceFor(lane.entries);
-        if (!cadence) continue;
-        const stability = amountStability(lane.entries);
-        if (stability.stable) {
-          candidates.push(buildCandidate({ entries: lane.entries, cadence, merchantKey, laneKey: lane.key }));
-        } else if (VARIABLE_CATEGORIES.has(lane.entries[lane.entries.length - 1].category) && stability.variableAllowed && cadence.cadence === "monthly") {
-          candidates.push(
-            buildCandidate({
-              entries: lane.entries,
-              cadence,
-              merchantKey,
-              laneKey: lane.key,
-              evidenceLevel: "probable_variable",
-              amountStabilityLabel: "variable",
-            }),
-          );
-        }
-      }
+    for (const series of splitPaymentSourceSeries(entries)) {
+      appendSeriesCandidates(candidates, series.entries, merchantKey, series.key);
     }
     if (normalizedOptions.includePossibleAnnual) {
       const alreadyDetected = candidates.some((candidate) => candidate.merchantKey === merchantKey);
