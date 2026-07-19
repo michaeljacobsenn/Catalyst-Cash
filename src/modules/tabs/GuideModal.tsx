@@ -1,10 +1,8 @@
-import { animate,motion,useMotionValue,useTransform,type PanInfo } from "framer-motion";
-import { Suspense,lazy,useCallback,useEffect,useMemo,useRef,useState } from "react";
-import { APP_VERSION,T } from "../constants.js";
-import { PLAN_FACTS } from "../guides/guideData.js";
+import { animate, motion, useMotionValue, useReducedMotion, useTransform, type PanInfo } from "framer-motion";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { T } from "../constants.js";
+import type { AppTab, NavViewState } from "../contexts/NavigationContext.js";
 import { X } from "../icons";
-import { CATALYST_METHOD_LOOP_GLYPH, getEducationCopy } from "../methodFraming.js";
-import UiGlyph from "../UiGlyph.js";
 import { clamp } from "../mathHelpers.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
@@ -12,26 +10,63 @@ const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 interface GuideModalProps {
   onClose?: () => void;
   onDismissStart?: () => void;
+  onNavigate?: (newTab: AppTab, viewState?: NavViewState | null) => void;
   proEnabled?: boolean;
 }
 
-export default function GuideModal({ onClose: onExplicitClose, onDismissStart, proEnabled = false }: GuideModalProps) {
-  const educationCopy = getEducationCopy();
+interface GuideDestination {
+  tab: AppTab;
+  viewState?: NavViewState;
+}
+
+interface GuideMessage {
+  type?: unknown;
+  action?: unknown;
+}
+
+const GUIDE_DESTINATIONS: Record<string, GuideDestination> = {
+  open_home: { tab: "dashboard" },
+  open_audit: { tab: "audit" },
+  open_input: { tab: "input" },
+  open_cashflow: { tab: "cashflow" },
+  open_bills: { tab: "cashflow", viewState: { cashflowView: "renewals" } },
+  open_budget: { tab: "cashflow", viewState: { cashflowView: "budget" } },
+  open_calendar: { tab: "cashflow", viewState: { cashflowView: "calendar" } },
+  open_portfolio: { tab: "portfolio" },
+  open_chat: { tab: "chat" },
+  open_settings: { tab: "settings" },
+  open_security: { tab: "settings", viewState: { settingsMenu: "security" } },
+  open_backup: { tab: "settings", viewState: { settingsMenu: "backup" } },
+  open_trust: { tab: "settings", viewState: { settingsMenu: "trust" } },
+};
+
+export default function GuideModal({
+  onClose: onExplicitClose,
+  onDismissStart,
+  onNavigate,
+  proEnabled = false,
+}: GuideModalProps) {
   const [isDismissing, setIsDismissing] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [iframeReady, setIframeReady] = useState(false);
-  const [viewportSize, setViewportSize] = useState(() => ({
-    height: typeof window === "undefined" ? 900 : window.innerHeight || 900,
-    width: typeof window === "undefined" ? 390 : window.innerWidth || 390,
-  }));
-  const viewportHeight = viewportSize.height;
-  const compactGuideHeader = viewportSize.width <= 640;
+  const [viewportHeight, setViewportHeight] = useState(() =>
+    typeof window === "undefined" ? 900 : window.innerHeight || 900
+  );
+  const reduceMotion = useReducedMotion();
   const paneY = useMotionValue(0);
+  const backdropOpacity = useTransform(
+    paneY,
+    (latest) => clamp(1 - latest / Math.max(viewportHeight * 0.92, 1), 0.08, 1)
+  );
+  const dismissTarget = useMemo(
+    () => viewportHeight + Math.min(88, viewportHeight * 0.16),
+    [viewportHeight]
+  );
   const panStartOffsetRef = useRef(0);
   const animationRef = useRef<ReturnType<typeof animate> | null>(null);
-
-  const backdropOpacity = useTransform(paneY, (latest) => clamp(1 - latest / Math.max(viewportHeight * 0.92, 1), 0.08, 1));
-  const dismissTarget = useMemo(() => viewportHeight + Math.min(88, viewportHeight * 0.16), [viewportHeight]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const stopSheetAnimation = useCallback(() => {
     animationRef.current?.stop();
@@ -44,19 +79,28 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
 
   const animateToRest = useCallback(() => {
     stopSheetAnimation();
+    if (reduceMotion) {
+      paneY.set(0);
+      return;
+    }
     animationRef.current = animate(paneY, 0, {
       type: "spring",
       stiffness: 520,
       damping: 42,
       mass: 0.94,
     });
-  }, [paneY, stopSheetAnimation]);
+  }, [paneY, reduceMotion, stopSheetAnimation]);
 
   const animateClose = useCallback((velocity = 0) => {
     if (isDismissing) return;
     setIsDismissing(true);
     onDismissStart?.();
     stopSheetAnimation();
+    if (reduceMotion) {
+      paneY.set(dismissTarget);
+      finalizeClose();
+      return;
+    }
     animationRef.current = animate(paneY, dismissTarget, {
       type: "spring",
       stiffness: 420,
@@ -65,7 +109,15 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
       velocity,
       onComplete: finalizeClose,
     });
-  }, [dismissTarget, finalizeClose, isDismissing, onDismissStart, paneY, stopSheetAnimation]);
+  }, [
+    dismissTarget,
+    finalizeClose,
+    isDismissing,
+    onDismissStart,
+    paneY,
+    reduceMotion,
+    stopSheetAnimation,
+  ]);
 
   const handleHeaderPanStart = useCallback(() => {
     if (isDismissing) return;
@@ -73,51 +125,109 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
     panStartOffsetRef.current = paneY.get();
   }, [isDismissing, paneY, stopSheetAnimation]);
 
-  const handleHeaderPan = useCallback((_event: PointerEvent | TouchEvent | MouseEvent, info: PanInfo) => {
+  const handleHeaderPan = useCallback((
+    _event: PointerEvent | TouchEvent | MouseEvent,
+    info: PanInfo
+  ) => {
     if (isDismissing) return;
-    const next = Math.max(0, panStartOffsetRef.current + info.offset.y);
-    paneY.set(next);
+    paneY.set(Math.max(0, panStartOffsetRef.current + info.offset.y));
   }, [isDismissing, paneY]);
 
-  const handleHeaderPanEnd = useCallback((_event: PointerEvent | TouchEvent | MouseEvent, info: PanInfo) => {
+  const handleHeaderPanEnd = useCallback((
+    _event: PointerEvent | TouchEvent | MouseEvent,
+    info: PanInfo
+  ) => {
     if (isDismissing) return;
     const finalOffset = Math.max(0, panStartOffsetRef.current + info.offset.y);
-    const shouldDismiss = finalOffset >= viewportHeight * 0.28 || info.velocity.y >= 900;
-    if (shouldDismiss) {
+    if (finalOffset >= viewportHeight * 0.28 || info.velocity.y >= 900) {
       animateClose(info.velocity.y);
       return;
     }
     animateToRest();
   }, [animateClose, animateToRest, isDismissing, viewportHeight]);
 
-  // Listen for swipe-down message from iframe content
   useEffect(() => {
-    const handleMessage = (e: MessageEvent<{ type?: string }>) => {
-      if (e.data?.type === "DISMISS_GUIDE") {
-        animateClose();
-      } else if (e.data?.type === "OPEN_UPGRADE" && !proEnabled) {
-        setShowUpgrade(true);
+    const handleMessage = (event: MessageEvent<GuideMessage>) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== "CATALYST_GUIDE_ACTION") return;
+      const action = typeof event.data.action === "string" ? event.data.action : "";
+
+      if (action === "open_upgrade") {
+        if (!proEnabled) setShowUpgrade(true);
+        return;
       }
+
+      const destination = GUIDE_DESTINATIONS[action];
+      if (!destination) return;
+      onNavigate?.(destination.tab, destination.viewState ?? null);
+      animateClose();
     };
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [animateClose, proEnabled]);
+  }, [animateClose, onNavigate, proEnabled]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    if (typeof document === "undefined") return undefined;
+    const previousFocus = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const previousOverflow = document.body.style.overflow;
+    const backgroundChanges: Array<{
+      element: HTMLElement;
+      ariaHidden: string | null;
+      inert: boolean;
+    }> = [];
+    let activeBranch: HTMLElement | null = dialogRef.current;
+
+    while (activeBranch?.parentElement) {
+      const parent = activeBranch.parentElement;
+      Array.from(parent.children).forEach((sibling) => {
+        if (
+          !(sibling instanceof HTMLElement) ||
+          sibling === activeBranch ||
+          sibling.dataset.guideBackdrop === "true"
+        ) {
+          return;
+        }
+        backgroundChanges.push({
+          element: sibling,
+          ariaHidden: sibling.getAttribute("aria-hidden"),
+          inert: Boolean(sibling.inert),
+        });
+        sibling.setAttribute("aria-hidden", "true");
+        sibling.inert = true;
+      });
+      if (parent === document.body) break;
+      activeBranch = parent;
+    }
+
+    document.body.style.overflow = "hidden";
+    const focusTimer = window.setTimeout(() => closeButtonRef.current?.focus(), 0);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         animateClose();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      backgroundChanges.reverse().forEach(({ element, ariaHidden, inert }) => {
+        if (ariaHidden === null) element.removeAttribute("aria-hidden");
+        else element.setAttribute("aria-hidden", ariaHidden);
+        element.inert = inert;
+      });
+      previousFocus?.focus();
+    };
   }, [animateClose]);
 
   useEffect(() => {
-    const handleResize = () => setViewportSize({
-      height: window.innerHeight || 900,
-      width: window.innerWidth || 390,
-    });
+    const handleResize = () => setViewportHeight(window.innerHeight || 900);
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -126,30 +236,8 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
 
   const guideTheme = T._mode === "light" ? "light" : "dark";
   const guideUrl = `${proEnabled ? "/CatalystCash-Guide-Pro.html" : "/CatalystCash-Guide-Free.html"}?theme=${guideTheme}`;
-  const plan = proEnabled ? PLAN_FACTS.pro : PLAN_FACTS.free;
-  const sheetBackground = guideTheme === "light" ? "#F5F8FC" : "#06080F";
-  const loadingBackground = guideTheme === "light" ? "#F8FBFF" : "#06080F";
-  const headerPalette = proEnabled
-    ? {
-        surface: guideTheme === "light" ? "#FBFAF6" : "#080A12",
-        line: guideTheme === "light" ? "rgba(168,122,42,0.18)" : "rgba(248,231,161,0.16)",
-        textPrimary: guideTheme === "light" ? "#17202C" : "#F9FAFB",
-        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(236,239,245,0.72)",
-        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(236,239,245,0.48)",
-        badgeColor: guideTheme === "light" ? "#8B651B" : "#EAC36A",
-        badgeBg: "transparent",
-        badgeBorder: guideTheme === "light" ? "rgba(168,122,42,0.24)" : "rgba(234,195,106,0.28)",
-      }
-    : {
-        surface: guideTheme === "light" ? "#F8FBFA" : "#080A12",
-        line: guideTheme === "light" ? "rgba(35,137,99,0.16)" : "rgba(134,234,212,0.14)",
-        textPrimary: guideTheme === "light" ? "#17202C" : "#F9FAFB",
-        textSecondary: guideTheme === "light" ? "rgba(60,69,82,0.74)" : "rgba(236,239,245,0.72)",
-        textTertiary: guideTheme === "light" ? "rgba(92,103,119,0.66)" : "rgba(236,239,245,0.48)",
-        badgeColor: guideTheme === "light" ? "#237A5A" : "#58DDAA",
-        badgeBg: "transparent",
-        badgeBorder: guideTheme === "light" ? "rgba(35,137,99,0.24)" : "rgba(88,221,170,0.28)",
-      };
+  const sheetBackground = T.bg.base;
+  const headerBackground = T.bg.navGlass;
 
   useEffect(() => {
     setIframeReady(false);
@@ -158,22 +246,31 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
   return (
     <>
       <motion.div
-        initial={{ opacity: 0 }}
+        aria-hidden="true"
+        data-guide-backdrop="true"
+        initial={reduceMotion ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: reduceMotion ? 0 : 0.18 }}
         style={{
           position: "fixed",
           inset: 0,
           zIndex: 200,
-          background: "rgba(0,0,0,0.85)",
-          backdropFilter: "blur(24px) saturate(1.8)",
-          WebkitBackdropFilter: "blur(24px) saturate(1.8)",
+          background: "rgba(0,0,0,0.82)",
+          backdropFilter: "blur(18px) saturate(1.5)",
+          WebkitBackdropFilter: "blur(18px) saturate(1.5)",
           opacity: backdropOpacity,
           pointerEvents: "auto",
         }}
         onClick={() => animateClose()}
       />
+
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="guide-dialog-title"
+        tabIndex={-1}
+        data-guide-dialog="true"
         className="swipe-down-pane"
         style={{
           position: "fixed",
@@ -188,305 +285,185 @@ export default function GuideModal({ onClose: onExplicitClose, onDismissStart, p
           touchAction: "none",
           willChange: "transform",
           pointerEvents: isDismissing ? "none" : "auto",
+          outline: "none",
           y: paneY,
         }}
       >
-        <motion.div
-          initial={{ y: 64, scale: 0.988, opacity: 0.96 }}
-          animate={{ y: 0, scale: 1, opacity: 1 }}
-          transition={{
-            type: "spring",
-            stiffness: 420,
-            damping: 34,
-            mass: 0.95,
+        <span
+          tabIndex={0}
+          data-guide-focus-start="true"
+          onFocus={() => iframeRef.current?.focus()}
+          style={{ position: "fixed", width: 1, height: 1, overflow: "hidden", opacity: 0 }}
+        />
+
+        <motion.header
+          data-guide-pinned-header="true"
+          onPanStart={handleHeaderPanStart}
+          onPan={handleHeaderPan}
+          onPanEnd={handleHeaderPanEnd}
+          style={{
+            position: "relative",
+            zIndex: 2,
+            flexShrink: 0,
+            display: "grid",
+            gridTemplateColumns: "44px minmax(0, 1fr) 44px",
+            alignItems: "center",
+            minHeight: 70,
+            padding: "calc(env(safe-area-inset-top, 0px) + 6px) 10px 7px",
+            borderBottom: `1px solid ${T.border.subtle}`,
+            background: headerBackground,
+            backdropFilter: "blur(20px) saturate(145%)",
+            WebkitBackdropFilter: "blur(20px) saturate(145%)",
+            userSelect: "none",
+            touchAction: "none",
           }}
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          flex: 1,
-          minHeight: 0,
-          transformOrigin: "center top",
-          willChange: "transform, opacity",
-        }}>
-          <motion.div
-            data-guide-pinned-header="true"
-            onPanStart={handleHeaderPanStart}
-            onPan={handleHeaderPan}
-            onPanEnd={handleHeaderPanEnd}
-            style={{
-              padding: compactGuideHeader
-                ? `calc(env(safe-area-inset-top, 20px) + 3px) 10px 6px`
-                : `calc(env(safe-area-inset-top, 20px) + 6px) 14px 9px`,
-              background: headerPalette.surface,
-              borderBottom: `1px solid ${headerPalette.line}`,
-              flexShrink: 0,
-              display: "grid",
-              gridTemplateColumns: compactGuideHeader ? "36px minmax(0, 1fr) 36px" : "40px minmax(0, 1fr) 40px",
-              alignItems: "center",
-              gap: compactGuideHeader ? 4 : 8,
-              userSelect: "none",
-              touchAction: "none",
-              position: "relative",
-            }}
-          >
-            <div
+        >
+          <span aria-hidden="true" />
+          <div style={{ minWidth: 0, display: "grid", justifyItems: "center", gap: 5 }}>
+            <span
+              aria-hidden="true"
               style={{
-                flex: 1,
-                minWidth: 0,
-                display: "flex",
-                flexDirection: "column",
-                gap: compactGuideHeader ? 4 : 7,
-                cursor: "grab",
-                touchAction: "none",
-                gridColumn: "2",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "center" }}>
-                <div
-                  style={{
-                    width: compactGuideHeader ? 32 : 38,
-                    height: compactGuideHeader ? 4 : 5,
-                    borderRadius: 999,
-                    background: guideTheme === "light" ? "rgba(23,32,44,0.16)" : "rgba(255,255,255,0.16)",
-                  }}
-                />
-              </div>
-              <div style={{ minWidth: 0, textAlign: "center" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 9, flexWrap: "wrap" }}>
-                  <h1 style={{ fontSize: compactGuideHeader ? 17 : 18, fontWeight: 820, color: headerPalette.textPrimary, margin: 0, letterSpacing: 0, lineHeight: 1.05 }}>
-                    Catalyst Cash Guide
-                  </h1>
-                  <span
-                    style={{
-                      fontSize: 9,
-                      color: headerPalette.badgeColor,
-                      fontFamily: T.font.mono,
-                      fontWeight: 800,
-                      letterSpacing: "0.09em",
-                      textTransform: "uppercase",
-                      border: `1px solid ${headerPalette.badgeBorder}`,
-                      background: headerPalette.badgeBg,
-                      padding: "2px 7px",
-                      borderRadius: 999,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {plan.label}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <button type="button"
-              onClick={() => animateClose()}
-              onPointerDown={(event) => event.stopPropagation()}
-              onTouchStart={(event) => event.stopPropagation()}
-              onMouseDown={(event) => event.stopPropagation()}
-              style={{
-                width: compactGuideHeader ? 36 : 40,
-                minWidth: compactGuideHeader ? 36 : 40,
-                height: compactGuideHeader ? 36 : 40,
-                minHeight: compactGuideHeader ? 36 : 40,
+                width: 36,
+                height: 4,
                 borderRadius: 999,
-                border: "none",
-                background: "transparent",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                color: headerPalette.textSecondary,
-                transition: "opacity 0.18s, color 0.18s, background 0.18s",
-                flexShrink: 0,
-                position: "relative",
-                zIndex: 1,
-                gridColumn: "3",
-                justifySelf: "end",
+                background: T.border.default,
               }}
-            >
-              <X size={16} />
-            </button>
-          </motion.div>
-
-          <div data-guide-scroll-shell="true" style={{ flex: 1, minHeight: 0, position: "relative", background: sheetBackground, overflow: "hidden", touchAction: "pan-y" }}>
-            <div data-guide-scroll-body="true" style={{ height: "100%", minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", background: sheetBackground }}>
-              <section
-                data-guide-method-section="true"
-                aria-labelledby="guide-method-title"
+            />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0 }}>
+              <h1
+                id="guide-dialog-title"
                 style={{
-                  padding: compactGuideHeader ? "10px 12px 9px" : "15px 20px 14px",
-                  borderBottom: `1px solid ${headerPalette.line}`,
-                  background: headerPalette.surface,
+                  margin: 0,
+                  color: T.text.primary,
+                  fontFamily: T.font.display,
+                  fontSize: 17,
+                  fontWeight: 900,
+                  letterSpacing: "-0.015em",
+                  lineHeight: 1.15,
                 }}
               >
-                <div style={{ maxWidth: 920, margin: "0 auto" }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: compactGuideHeader ? 8 : 12, marginBottom: compactGuideHeader ? 7 : 10 }}>
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        width: compactGuideHeader ? 28 : 34,
-                        height: compactGuideHeader ? 28 : 34,
-                        borderRadius: compactGuideHeader ? 10 : 12,
-                        display: "grid",
-                        placeItems: "center",
-                        color: headerPalette.badgeColor,
-                        border: `1px solid ${headerPalette.badgeBorder}`,
-                        background: "transparent",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <UiGlyph glyph={CATALYST_METHOD_LOOP_GLYPH} size={compactGuideHeader ? 14 : 16} />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <h2 id="guide-method-title" style={{ margin: 0, fontSize: compactGuideHeader ? 13 : 15, lineHeight: 1.25, fontWeight: 850, color: headerPalette.textPrimary }}>
-                        {educationCopy.methodTitle}
-                      </h2>
-                      <p style={{ margin: compactGuideHeader ? "3px 0 0" : "4px 0 0", fontSize: compactGuideHeader ? 10.75 : 12, lineHeight: compactGuideHeader ? 1.35 : 1.45, color: headerPalette.textSecondary }}>{educationCopy.guideIntro}</p>
-                      <span
-                        style={{
-                          display: "block",
-                          marginTop: compactGuideHeader ? 4 : 6,
-                          fontSize: compactGuideHeader ? 8 : 9.5,
-                          color: headerPalette.textTertiary,
-                          fontFamily: T.font.mono,
-                          fontWeight: 700,
-                          letterSpacing: "0.06em",
-                        }}
-                      >
-                        CATALYST CASH v{APP_VERSION} | {plan.audits} | {plan.chats}
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    data-guide-method-steps="true"
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: compactGuideHeader ? "repeat(3, minmax(0, 1fr))" : "repeat(auto-fit, minmax(180px, 1fr))",
-                      gap: compactGuideHeader ? 6 : 10,
-                    }}
-                  >
-                    {educationCopy.methodSteps.map((step, index) => (
-                      <div
-                        key={step.id}
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: compactGuideHeader ? "1fr" : "28px minmax(0, 1fr)",
-                          gap: compactGuideHeader ? 4 : 8,
-                          alignItems: "start",
-                          justifyItems: compactGuideHeader ? "center" : undefined,
-                          textAlign: compactGuideHeader ? "center" : "left",
-                        }}
-                      >
-                        <div
-                          aria-hidden="true"
-                          style={{
-                            width: compactGuideHeader ? 22 : 24,
-                            height: compactGuideHeader ? 22 : 24,
-                            borderRadius: 8,
-                            display: "grid",
-                            placeItems: "center",
-                            color: headerPalette.badgeColor,
-                            border: `1px solid ${headerPalette.badgeBorder}`,
-                          }}
-                        >
-                          <UiGlyph glyph={step.glyph} size={compactGuideHeader ? 12 : 13} />
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ display: "flex", gap: compactGuideHeader ? 3 : 6, alignItems: "baseline", justifyContent: compactGuideHeader ? "center" : "flex-start", flexWrap: "wrap" }}>
-                            <span style={{ fontSize: compactGuideHeader ? 8 : 9, fontFamily: T.font.mono, fontWeight: 800, color: headerPalette.textTertiary }}>0{index + 1}</span>
-                            <strong style={{ fontSize: compactGuideHeader ? 10.5 : 12, lineHeight: 1.25, color: headerPalette.textPrimary }}>{step.title}</strong>
-                          </div>
-                          <p
-                            data-guide-method-step-body="true"
-                            style={{
-                              display: compactGuideHeader ? "none" : "block",
-                              margin: "3px 0 0",
-                              fontSize: 11,
-                              lineHeight: 1.35,
-                              color: headerPalette.textSecondary,
-                            }}
-                          >
-                            {step.body}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
-
-            <div style={{ height: "100%", minHeight: 0, position: "relative", background: sheetBackground }}>
-              {!iframeReady && (
-              <div
+                Help & Guide
+              </h1>
+              <span
                 style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "grid",
-                  placeItems: "center",
-                  gap: 10,
-                  padding: 24,
-                  background: loadingBackground,
-                  zIndex: 1,
-                  pointerEvents: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  minHeight: 22,
+                  padding: "3px 7px",
+                  border: `1px solid ${T.accent.primary}42`,
+                  borderRadius: 999,
+                  background: T.accent.primaryDim,
+                  color: T.accent.primary,
+                  fontFamily: T.font.mono,
+                  fontSize: 8.5,
+                  fontWeight: 900,
+                  letterSpacing: "0.07em",
+                  textTransform: "uppercase",
                 }}
               >
-                <div
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 14,
-                    border: `1px solid ${T.border.default}`,
-                    background: guideTheme === "light" ? "rgba(255,255,255,0.76)" : "rgba(255,255,255,0.04)",
-                    display: "grid",
-                    placeItems: "center",
-                  }}
-                >
-                  <div
-                    className="spin"
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 999,
-                      border: "2px solid rgba(255,255,255,0.16)",
-                      borderTopColor: proEnabled ? "#F8E7A1" : T.accent.emerald,
-                    }}
-                  />
-                </div>
-                <div style={{ textAlign: "center" }}>
-                  <div style={{ color: T.text.primary, fontWeight: 700, fontSize: 14 }}>
-                    Loading guide
-                  </div>
-                  <div style={{ color: T.text.dim, fontSize: 12, marginTop: 4 }}>
-                    Setting up the simplest walkthrough for this plan.
-                  </div>
-                </div>
-              </div>
-              )}
-              <iframe
-                key={guideUrl}
-                src={guideUrl}
-                onLoad={(event) => {
-                  event.currentTarget.contentWindow?.scrollTo(0, 0);
-                  setIframeReady(true);
-                }}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  border: "none",
-                  display: "block",
-                  backgroundColor: sheetBackground,
-                  opacity: iframeReady ? 1 : 0,
-                  transition: "opacity 0.22s ease",
-                }}
-                title="Catalyst Cash Guide"
-                scrolling="yes"
-              />
-            </div>
+                {proEnabled ? "Pro" : "Free"}
+              </span>
             </div>
           </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            aria-label="Close Help and Guide"
+            onClick={() => animateClose()}
+            onPointerDown={(event) => event.stopPropagation()}
+            style={{
+              justifySelf: "end",
+              display: "grid",
+              placeItems: "center",
+              width: 44,
+              minWidth: 44,
+              height: 44,
+              minHeight: 44,
+              padding: 0,
+              border: "none",
+              borderRadius: 14,
+              background: "transparent",
+              color: T.text.secondary,
+              cursor: "pointer",
+            }}
+          >
+            <X size={17} />
+          </button>
+        </motion.header>
 
-          <div style={{ height: "env(safe-area-inset-bottom, 0px)", background: sheetBackground }} />
-        </motion.div>
+        <div
+          data-guide-frame-shell="true"
+          style={{
+            position: "relative",
+            flex: 1,
+            minHeight: 0,
+            overflow: "hidden",
+            background: sheetBackground,
+            touchAction: "pan-y",
+          }}
+        >
+          {!iframeReady && (
+            <div
+              data-guide-loading="true"
+              style={{
+                position: "absolute",
+                inset: 0,
+                zIndex: 1,
+                display: "grid",
+                placeItems: "center",
+                padding: 24,
+                background: sheetBackground,
+                pointerEvents: "none",
+              }}
+            >
+              <div style={{ display: "grid", justifyItems: "center", gap: 12, textAlign: "center" }}>
+                <span
+                  className="spin"
+                  aria-hidden="true"
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 999,
+                    border: `2px solid ${T.border.default}`,
+                    borderTopColor: T.accent.primary,
+                  }}
+                />
+                <div>
+                  <div style={{ color: T.text.primary, fontSize: 14, fontWeight: 850 }}>Loading Help & Guide</div>
+                  <div style={{ marginTop: 3, color: T.text.dim, fontSize: 11.5 }}>Finding the shortest path for your plan.</div>
+                </div>
+              </div>
+            </div>
+          )}
+          <iframe
+            ref={iframeRef}
+            key={guideUrl}
+            src={guideUrl}
+            title="Catalyst Cash Help and Guide"
+            onLoad={(event) => {
+              event.currentTarget.contentWindow?.scrollTo(0, 0);
+              setIframeReady(true);
+            }}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              border: "none",
+              display: "block",
+              background: sheetBackground,
+              opacity: iframeReady ? 1 : 0,
+              transition: reduceMotion ? "none" : "opacity 0.18s ease",
+            }}
+          />
+        </div>
+
+        <span
+          tabIndex={0}
+          data-guide-focus-end="true"
+          onFocus={() => closeButtonRef.current?.focus()}
+          style={{ position: "fixed", width: 1, height: 1, overflow: "hidden", opacity: 0 }}
+        />
       </motion.div>
 
       {showUpgrade && !proEnabled && (

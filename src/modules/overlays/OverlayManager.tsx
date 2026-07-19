@@ -260,6 +260,7 @@ export default function OverlayManager({
               setShowGuide(false);
             }}
             proEnabled={proEnabled}
+            onNavigate={navTo}
           />
         </Suspense>
       )}

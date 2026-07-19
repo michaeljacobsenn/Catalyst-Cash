@@ -1,64 +1,83 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 import { DARK_TOKENS, LIGHT_TOKENS, SHARED_TOKENS } from "../constants.js";
-import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
+import {
+  AUDIT_HISTORY_RETENTION_LIMIT,
+  FREE_HISTORY_LIMIT,
+  INSTITUTION_LIMITS,
+  PLAN_DISPLAY,
+} from "../planCatalog.js";
 import { renderGuideHtml } from "./renderGuideHtml.js";
 
 describe("renderGuideHtml", () => {
-  it("renders the free guide with current limits and upgrade CTA", () => {
+  it("renders a goal-led Free guide with current product language and limits", () => {
     const html = renderGuideHtml("free");
 
-    expect(html).toContain("2 audits per week");
-    expect(html).toContain("5 AskAI per day");
-    expect(html).toContain("1 Plaid institution");
-    expect(html).toContain("See what Pro unlocks");
-    expect(html).toContain("Catalyst AI");
-    expect(html).toContain("Set up your basics");
-    expect(html).toContain(`See last ${FREE_HISTORY_LIMIT}; full archive retained`);
-    expect(html).toContain("Free supports manually tracking bonuses, offers, incentives, and points.");
-    expect(html).toContain("Pro unlocks verified, card-filtered browsing plus linked progress and deeper rewards guidance.");
-    expect(html).toContain('content="light dark"');
-    expect(html).toContain('dataset.theme');
+    expect(html).toContain("What do you want to do?");
+    expect(html).toContain("Five places, each with one job");
+    expect(html).toContain("The weekly loop");
+    expect(html).toContain(PLAN_DISPLAY.free.audits);
+    expect(html).toContain(PLAN_DISPLAY.free.chats);
+    expect(html).toContain(PLAN_DISPLAY.free.plaid);
+    expect(html).toContain("Latest " + FREE_HISTORY_LIMIT + " audits visible");
+    expect(html).toContain("Recommended Steps can suggest a completion from matching ledger activity; you decide whether to confirm it.");
+    expect(html).toContain("Free supports manual tracking; Pro adds verified browsing and deeper guidance.");
+    expect(html).toContain("Verified browsing and deeper guidance");
+    expect(html).toContain("Eligible fresh users can try Pro for 7 days with no card and no auto-renewal.");
+    expect(html).toContain('data-guide-action="open_upgrade"');
+    expect(html).toContain('data-guide-search="true"');
+    expect(html).toContain('data-guide-path="first-win"');
   });
 
-  it("renders the pro guide with price-neutral App Store guidance", () => {
+  it("renders Pro capacity and keeps purchase guidance price-neutral", () => {
     const html = renderGuideHtml("pro");
 
-    expect(html).toContain("30 audits per month");
-    expect(html).toContain("20 AskAI per day");
-    expect(html).toContain("Up to 8 Plaid institutions");
-    expect(html).toContain("Eligible fresh users can try Pro for 7 days with no card and no auto-renewal.");
+    expect(html).toContain(PLAN_DISPLAY.pro.audits);
+    expect(html).toContain(PLAN_DISPLAY.pro.chats);
+    expect(html).toContain(PLAN_DISPLAY.pro.plaid);
+    expect(html).toContain("Full archive, up to " + AUDIT_HISTORY_RETENTION_LIMIT);
+    expect(html).toContain("Your deeper workspace is unlocked");
+    expect(html).toContain("Up to " + INSTITUTION_LIMITS.pro);
+    expect(html).not.toContain('data-guide-action="open_upgrade"');
     expect(html).not.toContain("$12.99");
     expect(html).not.toContain("$119.99");
     expect(html).not.toContain("$249.99");
-    expect(html).toContain("Catalyst AI advanced planning");
-    expect(html).toContain("500-entry audit archive");
-    expect(html).toContain("Tools by job, not by tab");
   });
 
-  it("emits guide CSS from app design tokens", () => {
+  it("emits responsive, accessible CSS from app design tokens", () => {
     const html = renderGuideHtml("free");
 
     expect(html).toContain(`--bg: ${DARK_TOKENS.bg.base};`);
     expect(html).toContain(`--bg: ${LIGHT_TOKENS.bg.base};`);
-    expect(html).toContain(`--accent: ${DARK_TOKENS.accent.primary};`);
-    expect(html).toContain(`--shadow: ${DARK_TOKENS.shadow.elevated};`);
+    expect(html).toContain(`--purple: ${DARK_TOKENS.accent.primary};`);
+    expect(html).toContain(`--shadow-elevated: ${DARK_TOKENS.shadow.elevated};`);
     expect(html).toContain(`--radius-xl: ${SHARED_TOKENS.radius.xl}px;`);
     expect(html).toContain(`--font-sans: ${SHARED_TOKENS.font.sans};`);
+    expect(html).toContain("min-height: 44px");
+    expect(html).toContain(":focus-visible");
+    expect(html).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(html).toContain('class="skip-link"');
+    expect(html).toContain('aria-label="Search the Catalyst Cash guide"');
     expect(html).not.toContain("--emerald");
     expect(html).not.toContain("--cyan");
     expect(html).not.toContain("--gold");
   });
 
-  it("preserves iframe integration hooks and section anchors", () => {
+  it("preserves same-origin action hooks and current section anchors", () => {
     const html = renderGuideHtml("free");
-    const anchors = ["overview", "start", "routine", "dashboard", "tools", "plans", "logic", "privacy", "faq"];
-    const removedAnchors = ["workflow", "tabs", "matrix"];
+    const anchors = ["start", "app", "routine", "plans", "privacy", "questions"];
+    const removedAnchors = ["overview", "dashboard", "tools", "logic", "faq", "workflow", "tabs", "matrix"];
 
     expect(html).toContain('new URLSearchParams(window.location.search).get("theme")');
     expect(html).toContain("document.documentElement.dataset.theme");
-    expect(html).toContain('data-upgrade="true"');
-    expect(html).toContain('window.parent.postMessage({ type: "OPEN_UPGRADE" }, "*")');
+    expect(html).toContain('"CATALYST_GUIDE_ACTION"');
+    expect(html).toContain("window.location.origin");
+    expect(html).not.toContain('"OPEN_UPGRADE"');
+    expect(html).not.toContain('}, "*")');
+    ["open_home", "open_audit", "open_budget", "open_portfolio", "open_chat", "open_backup"].forEach((action) => {
+      expect(html).toContain(`data-guide-action="${action}"`);
+    });
     anchors.forEach((anchor) => {
       expect(html).toContain(`id="${anchor}"`);
       expect(html).toContain(`href="#${anchor}"`);
@@ -67,5 +86,15 @@ describe("renderGuideHtml", () => {
       expect(html).not.toContain(`id="${anchor}"`);
       expect(html).not.toContain(`href="#${anchor}"`);
     });
+  });
+
+  it("keeps generated Free and Pro artifacts byte-for-byte aligned", async () => {
+    const [freeGuide, proGuide] = await Promise.all([
+      readFile("public/CatalystCash-Guide-Free.html", "utf8"),
+      readFile("public/CatalystCash-Guide-Pro.html", "utf8"),
+    ]);
+
+    expect(freeGuide).toBe(renderGuideHtml("free"));
+    expect(proGuide).toBe(renderGuideHtml("pro"));
   });
 });
