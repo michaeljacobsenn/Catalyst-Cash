@@ -27,6 +27,7 @@ interface RenewalSpendDetailProps {
   onReviewMatches?: () => void;
   onViewLedger?: () => void;
   onUpdateTrackedPrice?: (amount: number, effectiveAt: string) => void | Promise<void>;
+  onOpenNegotiation?: () => void;
 }
 
 function formatHistoryAmount(cents: number) {
@@ -59,6 +60,7 @@ export default function RenewalSpendDetail({
   onReviewMatches = () => undefined,
   onViewLedger = () => undefined,
   onUpdateTrackedPrice = () => undefined,
+  onOpenNegotiation,
 }: RenewalSpendDetailProps) {
   const estimate = useMemo(
     () => calculateRenewalLifetimeSpend(renewal, transactions, referenceDate),
@@ -156,6 +158,7 @@ export default function RenewalSpendDetail({
           onReviewMatches={onReviewMatches}
           onViewLedger={onViewLedger}
           onUpdateTrackedPrice={onUpdateTrackedPrice}
+          {...(onOpenNegotiation ? { onOpenNegotiation } : {})}
         />
       ) : null}
     </section>

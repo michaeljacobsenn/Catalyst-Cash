@@ -7,6 +7,7 @@ import { keepRenewalTrackedPrice } from "../../renewalLedgerLinks/actions.js";
 import { transactionAmountCents, transactionDate } from "../../renewalLedgerLinks/normalize.js";
 import { selectRenewalLedgerMatches, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
 import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
+import NegotiationPlaybookAction from "./NegotiationPlaybookAction.js";
 import "./RenewalLedgerTracking.css";
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
   onReviewMatches: () => void;
   onViewLedger: () => void;
   onUpdateTrackedPrice: (amount: number, effectiveAt: string) => void | Promise<void>;
+  onOpenNegotiation?: () => void;
 }
 
 function money(cents: number, privacyMode: boolean) {
@@ -45,6 +47,7 @@ export default function RenewalLedgerTracking({
   onReviewMatches,
   onViewLedger,
   onUpdateTrackedPrice,
+  onOpenNegotiation,
 }: Props) {
   const [priceSaving, setPriceSaving] = useState(false);
   const [priceError, setPriceError] = useState<string | null>(null);
@@ -164,6 +167,7 @@ export default function RenewalLedgerTracking({
             <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action" onClick={() => setConfirmPriceUpdate(true)}>Update tracked price</button>
             <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action renewal-ledger-price-review__action--secondary" onClick={() => { void keepPrice(); }}>Keep {money(Math.round(Number(renewal.amount) * 100), privacyMode)}</button>
           </div>
+          {onOpenNegotiation ? <NegotiationPlaybookAction onClick={onOpenNegotiation} /> : null}
           <p className="renewal-ledger-price-review__hint">
             Keep dismisses this charge only; a later change may prompt again.
           </p>
