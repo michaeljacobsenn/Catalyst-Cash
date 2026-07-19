@@ -14,6 +14,8 @@ describe("secure data deletion registry", () => {
       "api-key-openai",
       "cc-device-id",
       "cc-audit-state",
+      "household-id",
+      "household-passcode",
     ]));
   });
 

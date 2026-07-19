@@ -13,6 +13,8 @@ export const SECURE_ITEM_KEYS_FOR_DELETION = Object.freeze([
   "api-key-google",
   "api-key-gemini",
   "plaid-connections",
+  "household-id",
+  "household-passcode",
   "identity-session",
   "identity-device-keypair-v1",
   "device-encryption-key",

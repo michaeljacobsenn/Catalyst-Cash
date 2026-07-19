@@ -140,6 +140,26 @@ describe("brand asset domain registry", () => {
   });
 
   it.each([
+    // "bank" is integral in these names — the filler-word strip must not
+    // orphan them from their aliases/domains (regression: BofA logo missing).
+    ["Bank of America", "bankofamerica.com"],
+    ["Bank Of America", "bankofamerica.com"],
+    ["US Bank", "usbank.com"],
+    ["U.S. Bank", "usbank.com"],
+    ["M&T Bank", "mtb.com"],
+    ["TD Bank", "td.com"],
+    ["Chase Bank", "chase.com"],
+    ["Chase", "chase.com"],
+    ["Wells Fargo", "wellsfargo.com"],
+    ["Citibank", "citi.com"],
+    ["Synchrony Bank", "synchrony.com"],
+    ["Navy Federal", "navyfederal.org"],
+  ])("resolves bank institution domain for %s", (institution, expectedDomain) => {
+    expect(getCanonicalDomain(institution, "institution")).toBe(expectedDomain);
+    expect(getCanonicalDomain(institution, "issuer")).toBe(expectedDomain);
+  });
+
+  it.each([
     "99 Cents Only",
     "Cedar Fair",
     "Disney Parks",

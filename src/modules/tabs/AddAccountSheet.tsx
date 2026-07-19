@@ -515,7 +515,7 @@ export default function AddAccountSheet({
                           </FormRow>
                         </>
                       )}
-                      <FormRow label="Fee Waived">
+                      <FormRow label="First Year Waived">
                         <div data-form-value-rail="toggle" style={formValueRailStyle}>
                           <button
                             type="button"

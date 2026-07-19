@@ -36,8 +36,13 @@ function isCodeFile(filePath) {
   return CODE_EXTENSIONS.has(path.extname(filePath));
 }
 
+// iCloud/Finder conflict copies ("foo 2.js") are git-ignored but can linger on
+// disk; counting them would double-charge every duplicated file.
+const FINDER_DUPLICATE_PATTERN = / [2-9]\.[^/]+$/;
+
 function shouldIgnorePath(filePath) {
   const normalized = filePath.split(path.sep).join("/");
+  if (FINDER_DUPLICATE_PATTERN.test(normalized)) return true;
   return IGNORED_PATH_PARTS.some((segment) => normalized.includes(segment));
 }
 

@@ -22,7 +22,7 @@ const budgets = {
   workbookWorker: 75000,
   auditExports: 15000,
   auditHtmlFallback: 7200, // +polished audit fallback export template (2026-06-01)
-  shellBootJs: 520300, // +card-art gallery on setup Cards page shifted shared chunks, confirmed at 519936 B (2026-07-17)
+  shellBootJs: 521500, // union of onboarding unify + renewal-ledger merge shifted shared chunks, confirmed at 521053 B merged (2026-07-19)
   negotiation: 45000,
   decisionRules: 30000,
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)

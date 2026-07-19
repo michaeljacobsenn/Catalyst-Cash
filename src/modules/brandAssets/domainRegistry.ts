@@ -58,10 +58,23 @@ export function normalizeBrandIdentifier(identifier: string | null | undefined, 
       .replace(/[^a-z0-9]+/g, "");
   }
 
-  const lowered = raw.toLowerCase().replace(/\b(bank|na|n\.a\.|card|credit card|rewards)\b/g, " ").replace(/\s+/g, " ").trim();
-  const alias = getBrandAssetRegistry().institutionAliases[lowered];
-  if (alias) return alias;
-  return lowered.replace(/[^a-z0-9]+/g, "");
+  // Alias keys are authored against the raw name ("bank of america", "m&t bank"),
+  // so look up before stripping filler words — "bank" is integral in many names.
+  const registry = getBrandAssetRegistry();
+  const plain = raw.toLowerCase().replace(/\s+/g, " ").trim();
+  const plainAlias = registry.institutionAliases[plain];
+  if (plainAlias) return plainAlias;
+  const stripped = plain.replace(/\b(bank|na|n\.a\.|card|credit card|rewards)\b/g, " ").replace(/\s+/g, " ").trim();
+  const strippedAlias = registry.institutionAliases[stripped];
+  if (strippedAlias) return strippedAlias;
+  const compactPlain = plain.replace(/[^a-z0-9]+/g, "");
+  const compactStripped = stripped.replace(/[^a-z0-9]+/g, "");
+  if (compactPlain !== compactStripped) {
+    const knownDomain = (key: string) =>
+      Boolean(registry.domains.institution[key] || registry.domains.issuer[key]);
+    if (knownDomain(compactPlain) && !knownDomain(compactStripped)) return compactPlain;
+  }
+  return compactStripped || compactPlain;
 }
 
 function getMerchantDomainLookupKeys(identifier: string | null | undefined, normalizedKey: string) {
