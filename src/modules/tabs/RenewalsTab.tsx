@@ -1326,7 +1326,7 @@ export default memo(function RenewalsTab({
       const pct = formatPercentIncrease(signal.pctIncrease);
       const renewal = findRenewalForSignal(signal, allItems);
       const negotiableMerchant = renewal ? getNegotiableMerchant(renewal.name) : null;
-      const description = `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} -> ${fmt(signal.currentAmount)}` : ""}`;
+      const description = `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} → ${fmt(signal.currentAmount)}` : ""}`;
       addCard(
         signal,
         {

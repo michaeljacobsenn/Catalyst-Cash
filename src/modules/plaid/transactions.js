@@ -205,7 +205,15 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     for (const replacement of reconciliation.pendingReplacements) {
       const postedTransaction = reconciliation.data.find((transaction) => transaction.id === replacement.postedId);
       if (postedTransaction) {
-        await migratePendingTransactionDecision(replacement.pendingId, postedTransaction);
+        try {
+          await migratePendingTransactionDecision(replacement.pendingId, postedTransaction);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          void log.warn(
+            "plaid",
+            `Pending transaction decision migration skipped for ${replacement.pendingId} and ${replacement.postedId}: ${message}`
+          );
+        }
       }
     }
   }

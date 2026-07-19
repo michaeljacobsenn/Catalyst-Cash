@@ -238,6 +238,11 @@ describe("value proof model", () => {
         ],
       }),
     ]);
+    const transactionDetail = result.missedLines[0]?.transactionDetails?.[0];
+    expect(transactionDetail?.earningMath).toContain(" → ");
+    expect(transactionDetail?.deltaMath).toContain(" → missed ");
+    expect(transactionDetail?.earningMath).not.toContain(" -> ");
+    expect(transactionDetail?.deltaMath).not.toContain(" -> ");
   });
 
   it("applies merchant exclusions to missed potential without touching realized earned rewards", () => {
