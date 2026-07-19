@@ -14,6 +14,7 @@ const EXACT_SECURITY_KEYS = new Set([
   "cc-audit-state",
   "plaid-connections", // Handled via sanitizePlaidForBackup() — never raw-exported
   "plaid-transactions", // Financial PII (merchant names, amounts) — re-fetch from Plaid
+  "audit-move-autodetect-v1", // Local-only transaction evidence for current audit suggestions
   "market-data-cache", // Transient cache
   "market-data-ts",    // Transient cache
   "ota_rotating_categories", // Transient cache

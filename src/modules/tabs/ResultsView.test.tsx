@@ -58,6 +58,14 @@ vi.mock("../valueProof/useValueProof.js", () => ({
   }),
 }));
 
+vi.mock("./resultsView/useMoveCompletionSuggestions.js", () => ({
+  useMoveCompletionSuggestions: () => ({
+    byMoveIndex: {},
+    recordEvidence: vi.fn(),
+    dismissSuggestion: vi.fn(),
+  }),
+}));
+
 vi.mock("../components.js", () => ({
   Mono: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
   Md: ({ text }: { text: string }) => <div>{text}</div>,

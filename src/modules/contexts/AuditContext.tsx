@@ -18,6 +18,7 @@ import type {
   ParsedAudit,
   TrendContextEntry,
 } from "../../types/index.js";
+import { AUDIT_MOVE_AUTODETECT_STORAGE_KEY } from "../auditMoveDetectionStorageKey.js";
 import { applyAuditHistoryRetention, normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
 import { evaluateBadges } from "../badges.js";
 import { getActualSpendForLine } from "../budgetEngine.js";
@@ -109,6 +110,7 @@ const AUDIT_STORAGE_KEYS_TO_CLEAR = [
   "audit-history",
   "current-audit",
   "move-states",
+  AUDIT_MOVE_AUTODETECT_STORAGE_KEY,
   "trend-context",
   "audit-draft",
   "instruction-hash",

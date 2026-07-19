@@ -24,6 +24,7 @@ import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import { fmtLongDate, fmtMoney, stripPaycheckParens } from "../utils.js";
 import { useValueProof } from "../valueProof/useValueProof.js";
 import AuditExportSheet from "./AuditExportSheet.js";
+import MoveCompletionSuggestionChip from "./resultsView/MoveCompletionSuggestionChip";
 import {
   buildActionPreviewRows,
   buildAuditHandlingNotes,
@@ -39,6 +40,7 @@ import {
   describeTacticalPlaybookFallback,
   getMoveChecked,
 } from "./resultsView/model";
+import { useMoveCompletionSuggestions } from "./resultsView/useMoveCompletionSuggestions";
 
 import type { AuditRecord, MoveCheckState, ParsedMoveItem } from "../../types/index.js";
 import { useAudit } from "../contexts/AuditContext.js";
@@ -672,6 +674,12 @@ export default memo(function ResultsView({
   const degradedInfo = parsed.degraded;
   const isDegraded = degradedInfo?.isDegraded;
   const isLiveCurrentAudit = Boolean(current?.ts && current.ts === audit.ts && !audit.isTest);
+  const isMoveAutodetectEligible = Boolean(
+    isLiveCurrentAudit &&
+      !audit.isDemoHistory &&
+      !audit.demoScenarioId &&
+      !isDemoFinancialConfig(financialConfig)
+  );
   const movePlan = useMemo(
     () => (isLiveCurrentAudit ? buildAuditMovePlan({ audit: current, cards, bankAccounts, financialConfig }) : { activeCount: 0, highlights: [], reconciledCount: 0 }),
     [isLiveCurrentAudit, current, cards, bankAccounts, financialConfig]
@@ -691,6 +699,17 @@ export default memo(function ResultsView({
       ),
     [displayMoveItems, cards, bankAccounts, financialConfig, liveMoveAssignments]
   );
+  const moveCompletionSuggestions = useMoveCompletionSuggestions({
+    enabled: isMoveAutodetectEligible,
+    auditId: isMoveAutodetectEligible ? String(current?.ts || "") : "",
+    auditCreatedAt: isMoveAutodetectEligible ? current?.ts || current?.date || null : null,
+    moveItems: displayMoveItems,
+    moveChecks,
+    appliedMoveEffects: current?.appliedMoveEffects || {},
+    cards,
+    bankAccounts,
+    financialConfig,
+  });
   const auditHandlingNotes = useMemo(
     () =>
       buildAuditHandlingNotes({
@@ -1384,14 +1403,37 @@ export default memo(function ResultsView({
                       const moveKey = String(index);
                       const assignment = liveMoveAssignments[moveKey] || {};
                       const alreadyApplied = Boolean(isLiveCurrentAudit && current?.appliedMoveEffects?.[moveKey]);
+                      const completionSuggestion = moveCompletionSuggestions.byMoveIndex[moveKey] || null;
+                      const completionChip = completionSuggestion ? (
+                        <MoveCompletionSuggestionChip
+                          suggestion={completionSuggestion}
+                          privacyMode={privacyMode}
+                          onMarkComplete={async () => {
+                            try {
+                              await moveCompletionSuggestions.recordEvidence(completionSuggestion);
+                              onToggleMove(index, moveItem);
+                            } catch {
+                              window.toast?.error?.("Could not save the detected transaction evidence. Try again.");
+                            }
+                          }}
+                          onDismiss={async () => {
+                            try {
+                              await moveCompletionSuggestions.dismissSuggestion(completionSuggestion);
+                            } catch {
+                              window.toast?.error?.("Could not dismiss this suggestion. Try again.");
+                            }
+                          }}
+                        />
+                      ) : null;
                       const hasTargetChoice = assignmentUi.targetOptions.length > 1;
                       const hasSourceChoice = assignmentUi.sourceOptions.length > 1;
                       if (!isLiveCurrentAudit || !onUpdateMoveAssignment || (!hasTargetChoice && !hasSourceChoice && !alreadyApplied)) {
-                        return alreadyApplied ? (
+                        if (!completionChip) return alreadyApplied ? (
                           <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono }}>
                             Manual balances already applied using the saved account routing.
                           </div>
                         ) : null;
+                        return completionChip;
                       }
                       const selectStyle: React.CSSProperties = {
                         minWidth: 0,
@@ -1414,6 +1456,7 @@ export default memo(function ResultsView({
                             gap: 8,
                           }}
                         >
+                          {completionChip}
                           {hasSourceChoice ? (
                             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                               <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 800, letterSpacing: 0, textTransform: "none" }}>

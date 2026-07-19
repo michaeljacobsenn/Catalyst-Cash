@@ -24,6 +24,11 @@ describe("security key guards", () => {
     expect(isSecuritySensitiveKey("household-last-conflict")).toBe(true);
   });
 
+  it("keeps audit move transaction evidence local-only", () => {
+    expect(isSecuritySensitiveKey("audit-move-autodetect-v1")).toBe(true);
+    expect(isSafeImportKey("audit-move-autodetect-v1")).toBe(false);
+  });
+
   it("only allows safe non-sensitive import keys", () => {
     expect(isSafeImportKey("financial-config")).toBe(true);
     expect(isSafeImportKey("secure:app-passcode")).toBe(false);
