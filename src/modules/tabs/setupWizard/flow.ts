@@ -34,6 +34,62 @@ export interface WizardPageMeta {
   moduleId?: WizardModuleId;
 }
 
+export interface WizardDisplayProgress {
+  /** Zero-based milestone index consumed by WizardProgress. */
+  currentStep: number;
+  totalSteps: number;
+}
+
+export interface WizardStagePosition {
+  /** One-based position within the pages that make up the current stage. */
+  current: number;
+  total: number;
+}
+
+export const WIZARD_PROGRESS_TOTAL = 5;
+
+const WIZARD_PROGRESS_STEP_BY_PAGE: Record<WizardPageId, number> = {
+  welcome: 0,
+  intent: 1,
+  import: 2,
+  profile: 2,
+  pass1: 2,
+  pass2: 2,
+  debts: 2,
+  subscriptions: 2,
+  cards: 2,
+  safety: 2,
+  wealth: 2,
+  planPreview: 3,
+  pass3: 3,
+  trialOffer: 3,
+  done: 4,
+};
+
+export function getWizardDisplayProgress(pageId: WizardPageId): WizardDisplayProgress {
+  return {
+    currentStep: WIZARD_PROGRESS_STEP_BY_PAGE[pageId],
+    totalSteps: WIZARD_PROGRESS_TOTAL,
+  };
+}
+
+/**
+ * Add honest micro-progress without letting optional scope rewrite the five
+ * milestone bar. The trial is a choice after value delivery, not setup work,
+ * so it never inflates the within-stage denominator.
+ */
+export function getWizardStagePosition(flow: WizardPageMeta[], pageId: WizardPageId): WizardStagePosition | null {
+  if (pageId === "trialOffer" || pageId === "import") return null;
+  const stage = WIZARD_PROGRESS_STEP_BY_PAGE[pageId];
+  const pages = flow.filter(
+    (page) => page.id !== "trialOffer" && page.id !== "import" && WIZARD_PROGRESS_STEP_BY_PAGE[page.id] === stage
+  );
+  if (pages.length <= 1) return null;
+  const index = pages.findIndex((page) => page.id === pageId);
+  if (index < 0) return null;
+  return { current: index + 1, total: pages.length };
+}
+
 const MODULE_PAGES: Record<WizardModuleId, WizardPageMeta> = {
   debts: {
     id: "debts",
@@ -62,8 +118,8 @@ const MODULE_PAGES: Record<WizardModuleId, WizardPageMeta> = {
   safety: {
     id: "safety",
     moduleId: "safety",
-    title: "Safety Targets",
-    subtitle: "Set floors, buffers, and savings goals that keep the plan honest.",
+    title: "Cash Safety",
+    subtitle: "Protect a checking floor and add a savings goal if it helps.",
     effort: "Optional",
     optional: true,
   },
@@ -92,33 +148,25 @@ const BASE_QUICK_FLOW: WizardPageMeta[] = [
 
 const PLAN_PREVIEW_PAGE: WizardPageMeta = {
   id: "planPreview",
-  title: "Plan Preview",
-  subtitle: "See what your setup unlocked before the first audit.",
+  title: "Your Starting Point",
+  subtitle: "Review what Catalyst will use in your first audit.",
   effort: "Aha",
 };
 
 const TRIAL_OFFER_PAGE: WizardPageMeta = {
   id: "trialOffer",
-  title: "Start with Pro",
+  title: "Start With Pro",
   subtitle: "Seven days of full Pro to power your first audits. No card, no auto-renewal.",
   effort: "Optional",
   optional: true,
 };
 
-const CONNECTIONS_PAGE: WizardPageMeta = {
-  id: "pass3",
-  title: "Connections & Security",
-  subtitle: "Link accounts, choose your setup, and lock the app down.",
-  effort: "Optional",
-  optional: true,
-};
-
-const DONE_PAGE: WizardPageMeta = { id: "done", title: "All Set!", subtitle: "" };
+const DONE_PAGE: WizardPageMeta = { id: "done", title: "Setup Complete", subtitle: "" };
 
 const BASE_QUICK_TAIL: WizardPageMeta[] = [DONE_PAGE];
 
-// Canonical module order used when "Complete setup" coverage is on.
-const ALL_MODULE_IDS = Object.keys(MODULE_PAGES) as WizardModuleId[];
+// Canonical module order used when "Complete Setup" coverage is on.
+const ALL_MODULE_IDS: WizardModuleId[] = ["debts", "subscriptions", "cards", "safety"];
 
 export function getWizardModules(profile: OnboardingProfile | null | undefined): WizardModuleId[] {
   const modules: WizardModuleId[] = [];
@@ -149,14 +197,14 @@ export function buildWizardFlow(
   if (entryMode === "quick") {
     // Quick Start stays minimal on data entry, but users who stated real
     // goals still get the plan-preview aha moment before the dashboard.
-    // Explore-only users asked for the lightest path; no extra screen —
+    // Explore-only users asked for the lightest path, so there is no extra screen.
     // they finish from pass1 and never reach the tail, so the trial offer
     // rides with the preview instead of padding their progress bar.
     const wantsPreview = Boolean(profile?.allModules || profile?.intents?.some((intent) => intent !== "explore"));
     return [...BASE_QUICK_FLOW, ...(wantsPreview ? [PLAN_PREVIEW_PAGE, ...trialPages] : []), ...BASE_QUICK_TAIL];
   }
   const modulePages = getWizardModules(profile).map((moduleId) => MODULE_PAGES[moduleId]);
-  return [...BASE_FULL_FLOW, ...modulePages, PLAN_PREVIEW_PAGE, CONNECTIONS_PAGE, ...trialPages, DONE_PAGE];
+  return [...BASE_FULL_FLOW, ...modulePages, PLAN_PREVIEW_PAGE, ...trialPages, DONE_PAGE];
 }
 
 export function findWizardPageIndex(flow: WizardPageMeta[], pageId: WizardPageId): number {

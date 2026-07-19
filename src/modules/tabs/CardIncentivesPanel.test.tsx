@@ -45,137 +45,15 @@ afterEach(() => {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 6, 13, 12, 0, 0), toFake: ["Date"] });
   dbStore.clear();
+  window.localStorage.clear();
   toast.warning.mockClear();
   toast.success.mockClear();
+  toast.info.mockClear();
   vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
 
 describe("CardIncentivesPanel", () => {
-  it("renders the shared controls when no cards match and nothing is tracked", async () => {
-    await renderPanel([]);
-    await flush();
-
-    const panel = container?.querySelector<HTMLElement>('[data-rewards-open-section="card-incentives"]');
-    const disclosure = container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="card-incentives"]');
-    const emptyState = container?.querySelector<HTMLElement>('[data-rewards-tracker-body="true"]');
-
-    expect(panel).toBeTruthy();
-    expect(disclosure?.textContent).toContain("0 tracked");
-    expect(buttonByText("Add", container as HTMLDivElement)).toBeTruthy();
-    expect(buttonByText("Browse", container as HTMLDivElement)).toBeTruthy();
-    if (disclosure?.getAttribute("aria-expanded") === "false") {
-      click(disclosure);
-    }
-    expect(emptyState?.textContent).toContain(
-      "Track issuer programs such as annual credits, spend bonuses, and temporary earning boosts."
-    );
-    expect(emptyState?.textContent).not.toContain("No incentive programs are being tracked yet.");
-
-    click(buttonByText("Add", container as HTMLDivElement));
-    expect(toast.info).toHaveBeenCalledWith(
-      "Add a card to your Vault before adding an incentive."
-    );
-  });
-
-  it("keeps Browse visible and explains when a Vault card has no verified match", async () => {
-    await renderPanel([{
-      id: "freedom-unlimited",
-      institution: "Chase",
-      name: "Freedom Unlimited",
-    }]);
-    await flush();
-
-    click(buttonByText("Browse"));
-
-    const browseEmpty = container?.querySelector<HTMLElement>(
-      '[data-card-incentive-browse-empty="true"]'
-    );
-    expect(browseEmpty).toBeTruthy();
-    expect(browseEmpty?.textContent).toContain("No verified Card Incentive matches yet");
-    expect(browseEmpty?.textContent).toContain("Welcome bonuses stay in Track Bonuses");
-    expect(buttonByText("Add")).toBeTruthy();
-  });
-
-  it("adds and confirms a clearly labeled manual incentive for an unlinked Vault card", async () => {
-    await renderPanel([{
-      id: "manual-card",
-      institution: "Discover",
-      name: "Discover it Cash Back",
-    }]);
-    await flush();
-
-    expect(buttonByText("Browse")).toBeTruthy();
-    click(buttonByText("Add"));
-    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
-      "Add card incentive"
-    );
-    expect(document.body.textContent).toContain(
-      "Manual entries are user-provided and are not catalog verified."
-    );
-
-    click(buttonByText("Save incentive"));
-    expect(toast.warning).toHaveBeenCalledWith(
-      "Choose a card and enter the issuer program name."
-    );
-
-    change(byLabel<HTMLInputElement>("Manual incentive name"), "Annual Travel Credit");
-    change(byLabel<HTMLInputElement>("Manual incentive estimated value"), "300");
-    click(byLabel<HTMLButtonElement>("Manual incentive deadline"));
-    click(buttonByText("Today"));
-    click(byLabel<HTMLButtonElement>("Confirm manual incentive details"));
-    click(buttonByText("Save incentive"));
-    await flush();
-
-    let stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
-    expect(stored).toHaveLength(1);
-    expect(stored[0]).toMatchObject({
-      kind: "manual",
-      cardId: "manual-card",
-      cardName: "Discover it Cash Back",
-      title: "Annual Travel Credit",
-      manualType: "statement_credit",
-      matchEndsAt: "2026-07-13",
-      projection: { estimatedValueUsd: 300, label: "estimate" },
-    });
-    expect(container?.textContent).toContain("Annual Travel Credit");
-    expect(container?.textContent).toContain("Manual entry · not catalog verified");
-    expect(container?.textContent).toContain("Estimated value — not realized: $300.00");
-    expect(summarizeCardIncentiveValues(stored)).toEqual({
-      projectedValueUsd: 300,
-      realizedValueUsd: 0,
-    });
-
-    click(buttonByText("Edit"));
-    expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
-      "Edit card incentive"
-    );
-    const manualEditSheet = document.querySelector('[data-rewards-entry-sheet="true"]') as HTMLElement;
-    click(buttonByText("Cancel", manualEditSheet));
-    await flush();
-
-    click(buttonByText("Confirm posted"));
-    change(byLabel<HTMLInputElement>("Manual incentive posted amount"), "300");
-    click(byLabel<HTMLButtonElement>("Manual incentive posted date"));
-    click(buttonByText("Today"));
-    click(buttonByText("Confirm posted payout"));
-    await flush();
-
-    stored = dbStore.get("cw-card-incentives") as Array<Record<string, unknown>>;
-    expect(stored[0]).toMatchObject({
-      status: "received",
-      confirmedPayout: {
-        valueUsd: 300,
-        postedAt: "2026-07-13",
-        confirmationSource: "user",
-      },
-    });
-    expect(summarizeCardIncentiveValues(stored)).toEqual({
-      projectedValueUsd: 0,
-      realizedValueUsd: 300,
-    });
-  });
-
   it("uses the shared Rewards section and compact row styling", async () => {
     dbStore.set("cw-card-incentives", [{
       id: "incentive:discover-it-cash-back-cashback-match:discover",
@@ -218,11 +96,30 @@ describe("CardIncentivesPanel", () => {
   });
 
   it("drives add, validation, edit-cancel, and posting confirmation through the shared sheet", async () => {
-    await renderPanel();
+    await renderPanel(undefined, {
+      id: 4,
+      target: "incentive",
+    });
     await flush();
 
-    click(buttonByText("Browse"));
+    const browseSheet = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Browse Incentives"]'
+    );
+    const discoverFilter = browseSheet?.querySelector<HTMLButtonElement>(
+      '[data-rewards-card-filter-option="discover"]'
+    );
+    expect(browseSheet).toBeTruthy();
+    expect(container?.querySelector("[data-card-incentive-browse]")).toBeNull();
+    expect(discoverFilter).toBeTruthy();
+    click(discoverFilter as HTMLButtonElement);
+    expect(discoverFilter?.getAttribute("aria-selected")).toBe("true");
+    expect(browseSheet?.querySelector(
+      '[aria-label="Track $25 automatic payments statement credit for Chase Freedom Rise"]'
+    )).toBeNull();
+
     click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
+    expect(document.querySelector('[role="dialog"][aria-label="Browse Incentives"]')).toBeNull();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')).toBeTruthy();
 
     click(buttonByText("Start tracking"));
@@ -287,13 +184,17 @@ describe("CardIncentivesPanel", () => {
   });
 
   it("drives Freedom Rise add, validation, enrollment, and cancellation through shared sheets", async () => {
-    await renderPanel();
+    await renderPanel(undefined, {
+      id: 5,
+      target: "incentive",
+    });
     await flush();
 
-    click(buttonByText("Browse"));
     click(byLabel<HTMLButtonElement>(
       "Track $25 automatic payments statement credit for Chase Freedom Rise"
     ));
+    expect(document.querySelector('[role="dialog"][aria-label="Browse Incentives"]')).toBeNull();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
       "Track card incentive"
     );

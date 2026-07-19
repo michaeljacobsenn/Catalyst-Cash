@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
@@ -8,7 +8,7 @@ import { T } from "../constants.js";
 import { formatIsoDateMmDdYyyy } from "../dateDisplay.js";
 import DatePickerField from "../DatePickerField.js";
 import { haptic } from "../haptics.js";
-import { Check, ChevronUp, CreditCard, Edit3, Gift, Landmark, Plus, Trash2 } from "../icons";
+import { Check, CreditCard, Edit3, Landmark, Plus, Trash2 } from "../icons";
 import {
   ManagedValueNotice,
   ManualAffixField,
@@ -25,6 +25,9 @@ import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCard
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import SearchableSelect from "../SearchableSelect.js";
+import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
+import RewardsBrowseSheet from "./RewardsBrowseSheet.js";
+import RewardsCardFilter from "./RewardsCardFilter.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
@@ -42,7 +45,6 @@ import { db } from "../utils.js";
 import {
   rewardsCatalogRowHeaderStyle,
   rewardsCatalogRowIdentityStyle,
-  rewardsHorizontalRailStyle,
   rewardsResponsiveHeaderStyle,
   rewardsResponsivePanelStyle,
 } from "./rewardsResponsiveStyles.js";
@@ -53,16 +55,14 @@ import {
   rewardsCompactIconButtonStyle,
   rewardsCompactInlineActionStyle,
   rewardsCompactListStyle,
+  rewardsCompactFooterMetaStyle,
   rewardsCompactMetaStyle,
   rewardsCompactProgressTrackStyle,
   rewardsCompactRecordFooterStyle,
   rewardsCompactRecordStyle,
   rewardsCompactTrackButtonStyle,
-  rewardsSectionActionClusterStyle,
-  rewardsSectionActionStyle,
   rewardsSectionBoundaryStyle,
   rewardsSectionHeaderStyle,
-  rewardsSectionHelperTextStyle,
   rewardsSectionIconStyle,
   rewardsSectionStatusPillStyle,
   rewardsSectionTitleClusterStyle,
@@ -80,6 +80,7 @@ interface SignupBonusPanelProps {
   referenceDate?: Date;
   onChange: (bonuses: SignupBonus[]) => void;
   onUpgrade?: () => void;
+  entryRequest?: RewardsEntryRequest | null;
 }
 
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
@@ -235,13 +236,25 @@ function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | nu
   return getShortCardLabel(cards, card) || card.name || fallback;
 }
 
-export default function SignupBonusPanel({ activeCreditCards, bonuses, transactions, customValuations, proEnabled = false, referenceDate = new Date(), onChange, onUpgrade }: SignupBonusPanelProps) {
+export default function SignupBonusPanel({
+  activeCreditCards,
+  bonuses,
+  transactions,
+  customValuations,
+  isNarrowPhone,
+  proEnabled = false,
+  referenceDate = new Date(),
+  onChange,
+  onUpgrade,
+  entryRequest = null,
+}: SignupBonusPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
-  const { expanded: sectionExpanded, setExpanded: setSectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
+  const { expanded: sectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
   const [showForm, setShowForm] = useState(false);
   const [showBrowseBonuses, setShowBrowseBonuses] = useState(false);
-  const [selectedInstitution, setSelectedInstitution] = useState("all");
+  const [selectedBrowseCardId, setSelectedBrowseCardId] = useState("all");
+  const consumedEntryRequestId = useRef(0);
   const [editingBonusId, setEditingBonusId] = useState<string | null>(null);
   const [formStep, setFormStep] = useState<0 | 1>(0);
   const [form, setForm] = useState(EMPTY_BONUS_FORM);
@@ -286,28 +299,43 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     [activeCreditCards, cardGroups]
   );
   const trackedBonusIds = useMemo(() => new Set(bonuses.map((bonus) => String(bonus.id))), [bonuses]);
+  const browseCards = useMemo(() => {
+    if (selectedBrowseCardId === "all") return activeCreditCards;
+    const selected = activeCreditCards.find((card) => String(card.id) === selectedBrowseCardId);
+    return selected ? [selected] : activeCreditCards;
+  }, [activeCreditCards, selectedBrowseCardId]);
   const browseableBonuses = useMemo(() => {
-    const catalog = getBrowseablePublicWelcomeBonusesForCards(activeCreditCards);
+    const catalog = getBrowseablePublicWelcomeBonusesForCards(browseCards);
     return catalog.filter((bonus) => !trackedBonusIds.has(String(bonus.id)));
-  }, [activeCreditCards, trackedBonusIds]);
-  const browseInstitutions = useMemo(
-    () => Array.from(new Set(browseableBonuses.map((bonus) => String(bonus.issuer || "").trim()).filter(Boolean))).sort((left, right) => left.localeCompare(right)),
-    [browseableBonuses]
-  );
-  const filteredBrowseBonuses = useMemo(
-    () => selectedInstitution === "all"
-      ? browseableBonuses
-      : browseableBonuses.filter((bonus) => String(bonus.issuer || "") === selectedInstitution),
-    [browseableBonuses, selectedInstitution]
-  );
+  }, [browseCards, trackedBonusIds]);
   const inferredCurrency = inferRewardCurrency(selectedCard);
   const inferredCurrencyLabel = formatCurrencyLabel(inferredCurrency);
   const detectedCentsPerPoint = Number((VALUATIONS as Record<string, number>)[inferredCurrency] || 1);
+  const hasSectionContent = activeProgressList.length > 0;
+  const visibleSectionExpanded = sectionExpanded && hasSectionContent;
 
   useEffect(() => {
-    if (selectedInstitution === "all") return;
-    if (!browseInstitutions.includes(selectedInstitution)) setSelectedInstitution("all");
-  }, [browseInstitutions, selectedInstitution]);
+    if (selectedBrowseCardId === "all") return;
+    if (!activeCreditCards.some((card) => String(card.id) === selectedBrowseCardId)) {
+      setSelectedBrowseCardId("all");
+    }
+  }, [activeCreditCards, selectedBrowseCardId]);
+
+  useEffect(() => {
+    if (!entryRequest || entryRequest.id === consumedEntryRequestId.current) return;
+    consumedEntryRequestId.current = entryRequest.id;
+    if (entryRequest.target !== "bonus") {
+      setShowBrowseBonuses(false);
+      setShowForm(false);
+      return;
+    }
+    setForm(EMPTY_BONUS_FORM);
+    setEditingBonusId(null);
+    setFormStep(0);
+    setShowForm(false);
+    setShowBrowseBonuses(true);
+    haptic.selection();
+  }, [entryRequest]);
 
   useEffect(() => {
     let cancelled = false;
@@ -388,6 +416,17 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     setFormStep(0);
   };
 
+  const backFromBonusForm = () => {
+    if (formStep > 0) {
+      setFormStep(0);
+    } else {
+      resetForm();
+      setShowForm(false);
+      setShowBrowseBonuses(true);
+    }
+    haptic.selection();
+  };
+
   const startEditBonus = (bonus: SignupBonus) => {
     setForm({
       cardId: String(bonus.cardId || ""),
@@ -400,6 +439,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
     });
     setEditingBonusId(bonus.id);
     setFormStep(0);
+    setShowBrowseBonuses(false);
     setShowForm(true);
     haptic.selection();
   };
@@ -533,14 +573,16 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
       data-rewards-panel-card="welcome-bonuses"
-      style={{ ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle }}
+      style={hasSectionContent ? { ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle } : { display: "contents" }}
     >
+      {hasSectionContent ? (
       <div data-rewards-tracker-section-header="welcome-bonuses" style={rewardsSectionHeaderStyle}>
         <div style={rewardsResponsiveHeaderStyle}>
           <RewardsSectionDisclosureToggle
             sectionId="welcome-bonuses"
             label="Track Bonuses"
-            expanded={sectionExpanded}
+            expanded={visibleSectionExpanded}
+            disabled={!hasSectionContent}
             onToggle={() => {
               toggleSectionExpanded();
               haptic.selection();
@@ -560,59 +602,9 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
               </div>
             </div>
           </RewardsSectionDisclosureToggle>
-          <div style={rewardsSectionActionClusterStyle}>
-            {browseableBonuses.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSectionExpanded(true);
-                  if (linkedTrackingLocked) {
-                    haptic.selection();
-                    toast.info("Pro unlocks known bonus browsing and linked-card progress.");
-                    onUpgrade?.();
-                    return;
-                  }
-                  const nextShowBrowse = !showBrowseBonuses;
-                  setShowBrowseBonuses(nextShowBrowse);
-                  if (nextShowBrowse) {
-                    if (showForm) resetForm();
-                    setShowForm(false);
-                  }
-                  haptic.selection();
-                }}
-                aria-expanded={!linkedTrackingLocked && showBrowseBonuses}
-                style={rewardsSectionActionStyle(T.status.green)}
-              >
-                {!linkedTrackingLocked && showBrowseBonuses ? <ChevronUp size={12} /> : <Gift size={12} />}
-                {linkedTrackingLocked ? "Browse Pro" : showBrowseBonuses ? "Close" : "Browse"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setSectionExpanded(true);
-                if (showForm) resetForm();
-                else {
-                  setFormStep(0);
-                  setShowBrowseBonuses(false);
-                }
-                setShowForm(!showForm);
-                haptic.selection();
-              }}
-              style={rewardsSectionActionStyle(T.status.green)}
-            >
-              {!showForm && <Plus size={12} />}
-              {showForm ? "Close" : "Add"}
-            </button>
-          </div>
         </div>
-        {sectionExpanded && (
+        {visibleSectionExpanded && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-          {progressList.length === 0 && (
-            <div style={rewardsSectionHelperTextStyle}>
-              Track welcome-bonus spending progress and deadlines after opening a card.
-            </div>
-          )}
           {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               {linkedTrackingLocked ? (
@@ -635,58 +627,9 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
           </div>
         )}
       </div>
+      ) : null}
 
-      <div id="welcome-bonuses-content" data-rewards-section-content="welcome-bonuses" hidden={!sectionExpanded} style={{ display: sectionExpanded ? "contents" : "none" }}>
-      {!linkedTrackingLocked && showBrowseBonuses && browseableBonuses.length > 0 && (
-        <div data-rewards-bonus-browse="catalog" style={rewardsCompactBrowseShellStyle}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
-              <Landmark size={14} /> Known welcome bonuses
-            </div>
-            <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
-              Matched to cards already in your vault.
-            </div>
-          </div>
-          {browseInstitutions.length > 1 ? (
-            <div role="tablist" aria-label="Filter known welcome bonuses by institution" style={institutionFilterStyle}>
-              {[{ value: "all", label: "All" }, ...browseInstitutions.map((institution) => ({ value: institution, label: institution }))].map((option) => {
-                const active = selectedInstitution === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setSelectedInstitution(option.value);
-                      haptic.selection();
-                    }}
-                    style={{
-                      ...institutionFilterButtonStyle,
-                      borderColor: active ? `${T.status.purple}42` : T.border.subtle,
-                      color: active ? T.status.purple : T.text.secondary,
-                      background: active ? `${T.status.purple}12` : "transparent",
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-          <div style={rewardsCompactListStyle}>
-            {filteredBrowseBonuses.map((catalogBonus) => (
-              <CatalogBonusRow
-                key={catalogBonus.id}
-                catalogBonus={catalogBonus}
-                disabled={bonuses.length >= MAX_TRACKED_SIGNUP_BONUSES}
-                onTrack={() => trackCatalogBonus(catalogBonus)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
+      <div id="welcome-bonuses-content" data-rewards-section-content="welcome-bonuses" hidden={!visibleSectionExpanded} style={{ display: visibleSectionExpanded ? "contents" : "none" }}>
       {activeCount > 0 && (
         <RewardsMetricStrip
           name="welcome-bonuses"
@@ -708,6 +651,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
         <RewardsEntrySheet
           open
           onClose={() => { resetForm(); setShowForm(false); }}
+          {...(formStep > 0 || !editingBonusId ? { onBack: backFromBonusForm, backLabel: formStep > 0 ? "Back to bonus details" : "Back to browse bonuses" } : {})}
           eyebrow="Bonus workspace"
           title={editingBonusId ? "Edit welcome bonus" : "Add welcome bonus"}
           description="Choose the card and reward, then set the spend target and timing."
@@ -821,6 +765,12 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatPrivateMoney(item.totalSpend, privacyMode);
             const hasManualSpend = Number(item.bonus.manualSpent) > 0;
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
+            const footerDetail = [
+              item.daysLeft === null ? "No deadline" : item.daysLeft < 0 ? "Past deadline" : `${item.daysLeft} days left`,
+              `${formatPrivateMoney(item.requiredDailySpend, privacyMode)}/day`,
+              isNarrowPhone ? "" : `${privacyMode ? "••%" : `${item.bonusYield}%`} yield`,
+              item.dataStatus === "cached" ? "Last known" : "",
+            ].filter(Boolean).join(" · ");
             return (
               <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={rewardsCompactRecordStyle}>
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
@@ -851,9 +801,7 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
                 </div>
 
                 <div data-rewards-record-footer="welcome-bonus" style={rewardsCompactRecordFooterStyle}>
-                  <div style={rewardsCompactMetaStyle}>
-                    {item.daysLeft === null ? "No deadline" : item.daysLeft < 0 ? "Past deadline" : `${item.daysLeft} days left`} · {formatPrivateMoney(item.requiredDailySpend, privacyMode)}/day · {privacyMode ? "••%" : `${item.bonusYield}%`} yield{item.dataStatus === "cached" ? " · Last known" : ""}
-                  </div>
+                  <div style={rewardsCompactFooterMetaStyle(isNarrowPhone)}>{footerDetail}</div>
                   <div style={rewardsCompactActionClusterStyle}>
                     {hasManualSpend ? (
                       <button type="button" onClick={() => { onChange(bonuses.map((bonus) => bonus.id === item.bonus.id ? { ...bonus, manualSpent: 0 } : bonus)); haptic.selection(); }} style={markUnusedInlineButtonStyle}>
@@ -898,6 +846,63 @@ export default function SignupBonusPanel({ activeCreditCards, bonuses, transacti
         </div>
       )}
       </div>
+
+      <RewardsBrowseSheet
+        open={showBrowseBonuses}
+        onClose={() => setShowBrowseBonuses(false)}
+        {...(entryRequest?.target === "bonus" && entryRequest.onBack ? { onBack: entryRequest.onBack } : {})}
+        title="Browse Bonuses"
+        description="Choose a verified welcome bonus matched to a card in your Vault."
+        accent={T.status.purple}
+        browseAllowed={!linkedTrackingLocked}
+        {...(onUpgrade ? { onUpgrade } : {})}
+        onAddManually={() => {
+          resetForm();
+          setShowForm(true);
+        }}
+        addManuallyDisabled={activeCreditCards.length === 0}
+      >
+        <div data-rewards-bonus-browse="catalog" style={rewardsCompactBrowseShellStyle}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
+              <Landmark size={14} /> Known welcome bonuses
+            </div>
+            <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
+              Matched to cards already in your Vault.
+            </div>
+          </div>
+          <RewardsCardFilter
+            cards={activeCreditCards}
+            selectedCardId={selectedBrowseCardId}
+            onChange={setSelectedBrowseCardId}
+            accent={T.status.purple}
+            ariaLabel="Filter known welcome bonuses by card"
+          />
+          {browseableBonuses.length > 0 ? (
+            <div style={rewardsCompactListStyle}>
+              {browseableBonuses.map((catalogBonus) => (
+                <CatalogBonusRow
+                  key={catalogBonus.id}
+                  catalogBonus={catalogBonus}
+                  disabled={bonuses.length >= MAX_TRACKED_SIGNUP_BONUSES}
+                  onTrack={() => trackCatalogBonus(catalogBonus)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div data-rewards-bonus-browse-empty="true" style={{ padding: "10px 0 4px", display: "grid", gap: 3 }}>
+              <strong style={{ color: T.text.primary, fontSize: 11.5 }}>
+                {selectedBrowseCardId === "all" ? "No verified bonus matches yet" : "No verified bonus for this card"}
+              </strong>
+              <span style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>
+                {selectedBrowseCardId === "all"
+                  ? "You can still add the welcome bonus shown in your issuer account."
+                  : "Try All cards, or add the issuer bonus manually."}
+              </span>
+            </div>
+          )}
+        </div>
+      </RewardsBrowseSheet>
     </section>
   );
 }
@@ -986,26 +991,6 @@ const bonusActionFooterStyle = {
   margin: "0 -3px -3px",
   padding: "18px 3px 3px",
   background: `linear-gradient(180deg, transparent, ${T.bg.card} 38%)`,
-} as const;
-
-const institutionFilterStyle = {
-  ...rewardsHorizontalRailStyle,
-  display: "flex",
-  alignItems: "center",
-  gap: 6,
-  paddingBottom: 2,
-} as const;
-
-const institutionFilterButtonStyle = {
-  minHeight: 30,
-  padding: "0 10px",
-  borderRadius: 999,
-  border: `1px solid ${T.border.subtle}`,
-  background: "transparent",
-  fontSize: 11,
-  fontWeight: 900,
-  cursor: "pointer",
-  whiteSpace: "nowrap",
 } as const;
 
 const markUnusedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.red);

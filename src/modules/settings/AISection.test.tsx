@@ -30,7 +30,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function renderAiSection() {
+function renderAiSection({ aiConsent = false, setAiConsent = vi.fn() }: { aiConsent?: boolean; setAiConsent?: ReturnType<typeof vi.fn> } = {}) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -38,6 +38,8 @@ function renderAiSection() {
     root?.render(
       <AISection
         activeMenu="ai"
+        aiConsent={aiConsent}
+        setAiConsent={setAiConsent}
         aiModel="gpt-5.4-nano"
         setAiModel={vi.fn()}
         setAiProvider={vi.fn()}
@@ -67,5 +69,19 @@ describe("AISection", () => {
     expect(container?.textContent).not.toContain("Output");
     expect(container?.textContent).not.toContain("JSON");
     expect(container?.textContent).not.toContain("Streaming");
+  });
+
+  it("lets a user withdraw AI data permission without granting it from settings", () => {
+    const setAiConsent = vi.fn();
+    renderAiSection({ aiConsent: true, setAiConsent });
+
+    const withdrawButton = Array.from(container?.querySelectorAll("button") || [])
+      .find((button) => button.textContent === "Withdraw AI Permission");
+    expect(withdrawButton).toBeTruthy();
+
+    act(() => {
+      withdrawButton?.click();
+    });
+    expect(setAiConsent).toHaveBeenCalledWith(false);
   });
 });

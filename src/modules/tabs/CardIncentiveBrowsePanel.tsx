@@ -14,16 +14,21 @@ import {
   rewardsCompactTrackButtonStyle,
 } from "./rewardsCompactRecords.js";
 import type { BrowseableIncentive } from "./cardIncentivesPanelModel.js";
+import RewardsCardFilter from "./RewardsCardFilter.js";
 
 interface CardIncentiveBrowsePanelProps {
   activeCreditCards: PortfolioCard[];
   browseable: BrowseableIncentive[];
+  selectedCardId: string;
+  onCardChange: (cardId: string) => void;
   openTrack: (definition: BrowseableIncentive) => void;
 }
 
 export default function CardIncentiveBrowsePanel({
   activeCreditCards,
   browseable,
+  selectedCardId,
+  onCardChange,
   openTrack,
 }: CardIncentiveBrowsePanelProps) {
   const hasCards = activeCreditCards.length > 0;
@@ -54,6 +59,13 @@ export default function CardIncentiveBrowsePanel({
           Verified public programs matched to credit cards in your Vault.
         </div>
       </div>
+      <RewardsCardFilter
+        cards={activeCreditCards}
+        selectedCardId={selectedCardId}
+        onChange={onCardChange}
+        accent={T.status.green}
+        ariaLabel="Filter available card incentives by card"
+      />
       {browseable.length > 0 ? (
         <div style={rewardsCompactListStyle}>
           {browseable.map((definition) => {

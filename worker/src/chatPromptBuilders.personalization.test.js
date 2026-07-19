@@ -36,15 +36,15 @@ describe("chatPromptBuilders personalization", () => {
     });
 
     expect(prompt).toContain("## Stated Goals & Money Feeling");
-    expect(prompt).toContain("1. Maximize card rewards (primary)");
-    expect(prompt).toContain("2. Cut subscriptions and bills");
+    expect(prompt).toContain("1. Maximize Card Rewards (primary)");
+    expect(prompt).toContain("2. Cut Subscriptions and Bills");
     expect(prompt).toContain("Money Feeling: Optimizing");
     expect(prompt).toContain("Money Feeling Tone: Optimizing");
     expect(prompt).toContain("efficiency-forward");
     expect(prompt).toContain("never changes calculations");
     expect(prompt).toContain("next-action target");
     expect(prompt).toContain("weight the primary stated goal when it changes emphasis");
-    expect(prompt).not.toContain("Just looking around");
+    expect(prompt).not.toContain("Just Looking Around");
   });
 
   it("omits the stated-goals chat brief section when no goals are present", () => {
@@ -58,7 +58,7 @@ describe("chatPromptBuilders personalization", () => {
     expect(prompt).toContain("gentler, reassuring language");
     expect(prompt).not.toContain("## Stated Goals & Money Feeling");
     expect(prompt).not.toContain("Stated Goals");
-    expect(prompt).not.toContain("Get out of debt");
-    expect(prompt).not.toContain("Build savings");
+    expect(prompt).not.toContain("Get Out of Debt");
+    expect(prompt).not.toContain("Build Savings");
   });
 });

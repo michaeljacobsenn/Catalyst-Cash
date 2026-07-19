@@ -33,7 +33,7 @@ describe("TrustSummarySheet", () => {
   it("opens the reusable trust summary from the paywall row", async () => {
     await render(<TrustSummarySheet surface="paywall" />);
 
-    expect(container?.textContent).toContain("Why trust Catalyst?");
+    expect(container?.textContent).toContain("Why Trust Catalyst?");
     const button = container?.querySelector("[data-trust-summary-entry='paywall']") as HTMLButtonElement | null;
     expect(button).toBeTruthy();
 

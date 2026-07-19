@@ -45,12 +45,13 @@ export default function CreditUtilizationWidget() {
     [cards]
   );
   const {
-    totalCreditLimit,
     creditUtilization,
     gaugeUtilization,
+    hasKnownLimit,
   } = useMemo(() => computeCreditUtilizationSummary(creditCards), [creditCards]);
-  const hasLimit = totalCreditLimit > 0;
-  const utilizationStatus = getUtilizationStatus(creditUtilization, hasLimit);
+  const displayUtilization = creditUtilization ?? 0;
+  const hasLimit = hasKnownLimit;
+  const utilizationStatus = getUtilizationStatus(displayUtilization, hasLimit);
 
   useEffect(() => {
     setScoreDraft(creditScore ? String(creditScore) : "");
@@ -111,7 +112,7 @@ export default function CreditUtilizationWidget() {
               </InlineTooltip>
             </h3>
             <Mono size={13.5} weight={950} color={hasLimit ? utilizationStatus.color : T.text.dim}>
-              {hasLimit ? `${creditUtilization.toFixed(1)}%` : "—"}
+              {hasLimit ? `${displayUtilization.toFixed(1)}%` : "—"}
             </Mono>
             <span style={{ color: utilizationStatus.color, fontSize: 10, fontWeight: 850, whiteSpace: "nowrap" }}>
               {utilizationStatus.label}
@@ -170,11 +171,11 @@ export default function CreditUtilizationWidget() {
           <div
             role="meter"
             data-credit-utilization-tone={utilizationStatus.label.toLowerCase().replace(/\s+/g, "-")}
-            aria-label={`Credit utilization ${creditUtilization.toFixed(1)} percent`}
+            aria-label={`Credit utilization ${displayUtilization.toFixed(1)} percent`}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={Math.round(creditUtilization * 10) / 10}
-            aria-valuetext={`${creditUtilization.toFixed(1)} percent, ${utilizationStatus.label}`}
+            aria-valuenow={Math.round(displayUtilization * 10) / 10}
+            aria-valuetext={`${displayUtilization.toFixed(1)} percent, ${utilizationStatus.label}`}
             style={{
               height: 5,
               borderRadius: 999,

@@ -14,6 +14,17 @@ function sliceBetween(source: string, startNeedle: string, endNeedle: string) {
 }
 
 describe("Dashboard visual treatment", () => {
+  it("places the complimentary trial banner before Home chrome in empty and populated states", async () => {
+    const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
+    const trialIndices = Array.from(dashboardSource.matchAll(/<DeferredTrialCallout/g), (match) => match.index ?? -1);
+    const chromeIndices = Array.from(dashboardSource.matchAll(/<DashboardTopChrome/g), (match) => match.index ?? -1);
+
+    expect(trialIndices).toHaveLength(2);
+    expect(chromeIndices).toHaveLength(2);
+    expect(trialIndices[0]).toBeLessThan(chromeIndices[0]);
+    expect(trialIndices[1]).toBeLessThan(chromeIndices[1]);
+  });
+
   it("capital sign leads capital color while safety color leads next-action reads", async () => {
     const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
     const capitalSource = sliceBetween(dashboardSource, 'aria-labelledby="money-snapshot-capital-position"', "</section>");
@@ -83,7 +94,8 @@ describe("Dashboard visual treatment", () => {
     expect(freedomSource).toContain("getFreedomScorePresentation(data.score)");
     expect(freedomSource).not.toContain("[T.status.blue, T.accent.primary]");
     expect(overviewSource).toContain("function savingsRatePresentation");
-    expect(setupSource).toContain("background: T.status.green");
+    expect(setupSource).toContain("color: T.accent.emerald");
+    expect(setupSource).toContain("Improve Audit Accuracy");
     expect(safetySource).toContain("color={privacyMode ? T.text.dim : safetyColor}");
   });
 

@@ -644,7 +644,7 @@ export function RootSettingsSection({
   const steps: SetupStep[] = [
     { label: "Connect your income", done: !!(fc.paycheckStandard || fc.hourlyRateNet || fc.averagePaycheck), menu: "finance", highlight: "finance-income" },
     { label: "Set weekly spending limit", done: !!fc.weeklySpendAllowance, menu: "finance", highlight: "finance-weekly-spending" },
-    { label: "Set liquid cash floor", done: !!fc.emergencyFloor, menu: "finance", highlight: "finance-liquid-cash-floor" },
+    { label: "Set checking floor", done: !!fc.emergencyFloor, menu: "finance", highlight: "finance-liquid-cash-floor" },
     { label: "Track your credit cards", done: (cards || []).length > 0, nav: "portfolio" },
     { label: "Add recurring bills", done: (renewals || []).length > 0, nav: "cashflow" },
   ];
@@ -904,7 +904,7 @@ export function RootSettingsSection({
                 compact
                 style={{ marginTop: 12 }}
                 title="Finish The Foundation"
-                message="Income, weekly spending, a liquid cash floor, bills, and cards make Catalyst materially sharper. The floor is checking and savings only; investments stay out of protected cash."
+                message="Income, weekly spending, a checking floor, bills, and cards make Catalyst materially sharper. The floor is the minimum to protect in checking; weekly spending and upcoming checking-funded bills are accounted for separately."
               />
             )}
           </div>

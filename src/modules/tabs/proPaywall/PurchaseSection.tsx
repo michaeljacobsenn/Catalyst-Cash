@@ -5,8 +5,8 @@ import type { ProPlanKey, ProPlanPresentation } from "./pricing.js";
 
 interface PurchaseSectionProps {
   plans: ProPlanPresentation[];
-  selectedPlan: ProPlanKey;
-  selectedPlanCopy: ProPlanPresentation;
+  selectedPlan: ProPlanKey | null;
+  selectedPlanCopy: ProPlanPresentation | null;
   purchasing: boolean;
   onSelect: (plan: ProPlanKey) => void;
   onPurchase: () => void;
@@ -35,10 +35,10 @@ export default function PurchaseSection({
           lineHeight: 1.5,
         }}
       >
-        {selectedPlanCopy.note}
+        {selectedPlanCopy?.note || "Choose a plan to review its exact price, billing cadence, and purchase terms. Nothing is preselected."}
       </p>
 
-      <div
+      {selectedPlanCopy ? <div
         data-selected-plan-summary="true"
         style={{
           padding: "16px 0 0",
@@ -70,14 +70,15 @@ export default function PurchaseSection({
           {selectedPlanCopy.purchaseSummary}
         </p>
 
-        <TrustSummarySheet surface="paywall" compact />
-      </div>
+      </div> : null}
+
+      <TrustSummarySheet surface="paywall" compact />
 
       <button
         type="button"
         data-paywall-primary-cta="true"
         onClick={onPurchase}
-        disabled={purchasing}
+        disabled={!selectedPlanCopy || purchasing}
         style={{
           width: "100%",
           minHeight: 50,
@@ -92,13 +93,15 @@ export default function PurchaseSection({
           fontSize: 14.5,
           fontWeight: 850,
           letterSpacing: "-0.01em",
-          cursor: purchasing ? "wait" : "pointer",
-          opacity: purchasing ? 0.65 : 1,
+          cursor: !selectedPlanCopy ? "not-allowed" : purchasing ? "wait" : "pointer",
+          opacity: !selectedPlanCopy || purchasing ? 0.65 : 1,
         }}
       >
-        {purchasing
-          ? `Starting ${selectedPlanCopy.shortName.toLowerCase()} plan...`
-          : selectedPlanCopy.cta}
+        {!selectedPlanCopy
+          ? "Choose a plan to continue"
+          : purchasing
+            ? `Starting ${selectedPlanCopy.shortName.toLowerCase()} plan...`
+            : selectedPlanCopy.cta}
       </button>
 
       <div style={{ textAlign: "center" }}>
@@ -130,7 +133,7 @@ export default function PurchaseSection({
           textAlign: "center",
         }}
       >
-        {selectedPlanCopy.legal}
+        {selectedPlanCopy?.legal || "No plan is selected. Choosing a plan only reveals its terms; it does not start a purchase."}
       </p>
     </section>
   );

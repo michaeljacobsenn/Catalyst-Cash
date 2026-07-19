@@ -266,8 +266,8 @@ describe("notification rule evaluators", () => {
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-14T12:00:00.000Z") })).toMatchObject({
       ruleId: "trialValueSummary",
       notificationId: 6109,
-      title: "Your trial has a result to review",
-      body: "Catalyst tracked a positive result during your trial. Open your 7-day summary to see what contributed.",
+      title: "Your trial has tracked activity to review",
+      body: "Tracked value changed during your trial. Open the summary to separate confirmed savings, estimates, and potential opportunities.",
     });
     expect(evaluateTrialValueSummaryRule({ trial, config, now: new Date("2026-07-14T12:00:00.000Z") })?.body).not.toContain("$24.75");
 

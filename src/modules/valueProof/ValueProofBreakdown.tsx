@@ -22,13 +22,13 @@ export function displayMoney(cents: number, privacyMode: boolean) {
 export function componentTitle(component: string) {
   switch (component) {
     case "realized_rewards":
-      return "Known-card rewards";
+      return "Estimated card rewards";
     case "signup_bonus":
       return "Bonuses and incentives";
     case "renewal_savings":
       return "Renewal savings";
     case "missed_rewards":
-      return "Missed rewards potential";
+      return "Potential rewards missed";
     case "move_savings":
       return "Move savings";
     default:
@@ -43,6 +43,18 @@ export function lineAmount(line: ValueProofLineItem, privacyMode: boolean) {
 export function merchantRowLabel(line: ValueProofLineItem) {
   if (line.isRemainder || !line.transactionCount || line.transactionCount <= 1) return line.label;
   return `${line.label} (${line.transactionCount})`;
+}
+
+export function lineSupportingText(line: ValueProofLineItem) {
+  if (!["realized_rewards", "missed_rewards"].includes(line.component) || !line.transactionCount) {
+    return line.detail;
+  }
+  const purchases = `${line.transactionCount} purchase${line.transactionCount === 1 ? "" : "s"}`;
+  const estimate = line.component === "missed_rewards" ? "incremental estimate" : "matched-card estimate";
+  const uncertainty = /used card not confirmed/i.test(line.detail)
+    ? " · used card not confirmed; conservative baseline"
+    : "";
+  return `${purchases} · ${estimate}${uncertainty}`;
 }
 
 export function formatDetailDate(value?: string) {
@@ -65,7 +77,7 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
   const amountColor = uncounted ? T.text.dim : line.kind === "missed" ? T.status.amber : T.text.primary;
   const expandable = !uncounted && (line.transactionDetails?.length ?? 0) > 0;
   return (
-    <div style={{ width: "100%", justifySelf: "stretch", display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", columnGap: 10, alignItems: "start" }}>
+    <div style={{ width: "100%", minHeight: 44, justifySelf: "stretch", display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(62px, auto) 76px", columnGap: 12, alignItems: "center" }}>
       <button
         type="button"
         aria-expanded={expandable ? expanded : undefined}
@@ -80,13 +92,15 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
           cursor: expandable ? "pointer" : "default",
           display: "grid",
           gap: 2,
+          justifyContent: "start",
+          alignContent: "center",
           justifyItems: "start",
         }}
       >
-        <div style={{ fontSize: 12, color: uncounted ? T.text.secondary : T.text.primary, fontWeight: 750, overflowWrap: "anywhere" }}>
+        <div style={{ fontSize: 12, color: uncounted ? T.text.secondary : T.text.primary, fontWeight: 750, lineHeight: 1.35, overflowWrap: "anywhere" }}>
           {merchantRowLabel(line)}
         </div>
-        <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{line.detail}</div>
+        <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.45 }}>{lineSupportingText(line)}</div>
       </button>
       <div
         style={{
@@ -96,8 +110,9 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
           fontFamily: T.font.mono,
           whiteSpace: "nowrap",
           textAlign: "right",
-          alignSelf: "start",
-          paddingTop: 1,
+          alignSelf: "center",
+          lineHeight: 1,
+          fontVariantNumeric: "tabular-nums",
         }}
       >
         {lineAmount(line, privacyMode)}
@@ -108,14 +123,19 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
           aria-label={`${expanded ? "Collapse" : "Expand"} ${line.label}`}
           onClick={onToggle}
           style={{
-            border: `1px solid ${T.border.subtle}`,
-            borderRadius: 6,
+            border: "none",
+            width: 76,
+            height: 44,
+            minWidth: 76,
+            minHeight: 44,
+            borderRadius: 0,
             background: "transparent",
             color: T.text.secondary,
             fontSize: 10,
             fontWeight: 850,
             fontFamily: T.font.mono,
-            padding: "4px 8px",
+            lineHeight: 1,
+            padding: "0 10px",
             cursor: "pointer",
             whiteSpace: "nowrap",
           }}
@@ -123,7 +143,7 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
           {expanded ? "Hide" : "Details"}
         </button>
       ) : (
-        <div aria-hidden="true" />
+        <div aria-hidden="true" style={{ width: 76, height: 44 }} />
       )}
       {expanded && details ? details : null}
     </div>
@@ -132,8 +152,11 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
 
 export function sectionSourceNote(component: ValueProofComponentSummary) {
   const sources = [...new Set(component.lines.map((line) => line.source).filter(Boolean))];
+  if (component.component === "realized_rewards" && sources.includes("Stored ledger")) {
+    return "Estimated from stored purchases and matched-card reward rates. Counted in tracked value.";
+  }
   if (component.component === "missed_rewards" && sources.includes("Stored ledger")) {
-    return "Source: Stored ledger estimates. Potential only; not counted.";
+    return "Estimated incremental upside versus the card used. Potential only; not counted.";
   }
   if (sources.length === 1) return `Source: ${sources[0]}`;
   return "";

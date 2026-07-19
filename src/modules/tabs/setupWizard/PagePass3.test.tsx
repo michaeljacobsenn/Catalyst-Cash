@@ -17,6 +17,7 @@ const mock = vi.hoisted(() => ({
   fetchBalancesAndLiabilities: vi.fn(),
   applyBalanceSync: vi.fn(),
   saveConnectionLinks: vi.fn(),
+  describePlaidLinkFailure: vi.fn((error: Error) => `Couldn't link this bank. ${error.message}`),
   reviewPlaidDuplicateCandidates: vi.fn(),
   dbGet: vi.fn(),
   dbSet: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock("../../plaid/portfolioFlow.js", () => ({
   fetchBalancesAndLiabilities: mock.fetchBalancesAndLiabilities,
   getConnections: mock.getConnections,
   saveConnectionLinks: mock.saveConnectionLinks,
+  describePlaidLinkFailure: mock.describePlaidLinkFailure,
 }));
 
 vi.mock("../../utils.js", () => ({
@@ -275,6 +277,12 @@ function inputByPlaceholder(placeholder: string): HTMLInputElement {
   return input;
 }
 
+function selectFor(label: string): HTMLSelectElement {
+  const found = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  if (!found) throw new Error(`Select not found: ${label}`);
+  return found;
+}
+
 function click(element: Element) {
   act(() => {
     element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -290,7 +298,40 @@ function changeInput(input: HTMLInputElement, value: string) {
   });
 }
 
+function changeSelect(select: HTMLSelectElement, value: string) {
+  act(() => {
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    valueSetter?.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 describe("PagePass3 behavior wiring", () => {
+  it("offers only supported app-lock timeouts and round-trips every value exactly", () => {
+    const updateSecurity = vi.fn();
+    renderHarness(<Harness updateSecuritySpy={updateSecurity} />);
+
+    const expectedOptions = [
+      ["0", "Immediately"],
+      ["60", "1 minute"],
+      ["300", "5 minutes"],
+      ["900", "15 minutes"],
+      ["1800", "30 minutes"],
+      ["3600", "1 hour"],
+    ];
+    expect(Array.from(selectFor("Auto-lock timeout").options).map((option) => [option.value, option.textContent])).toEqual(
+      expectedOptions
+    );
+
+    expectedOptions.forEach(([value]) => {
+      changeSelect(selectFor("Auto-lock timeout"), value);
+    });
+
+    expect(updateSecurity.mock.calls.filter(([key]) => key === "lockTimeout")).toEqual(
+      expectedOptions.map(([value]) => ["lockTimeout", Number(value)])
+    );
+  });
+
   it("enforces PIN validity, mismatch, canProceed gating, and numeric sanitization", async () => {
     const onNext = vi.fn();
     const updateSecurity = vi.fn();
@@ -386,6 +427,7 @@ describe("PagePass3 behavior wiring", () => {
     });
     mock.connectBank.mockImplementation(async (onSuccess: (connection: typeof connection) => Promise<void>) => {
       await onSuccess(connection);
+      return connection;
     });
     mock.getConnections.mockResolvedValueOnce([]).mockResolvedValueOnce([connection]);
 
@@ -402,6 +444,62 @@ describe("PagePass3 behavior wiring", () => {
     expect(mock.saveConnectionLinks).toHaveBeenCalledWith(connection);
     expect(mock.fetchBalancesAndLiabilities).toHaveBeenCalledWith("conn-1", { maxRetries: 0 });
     await waitForExpect(() => expect(mock.toastSuccess).toHaveBeenCalledWith("Bank connected successfully!"));
+  });
+
+  it("does not report success when Plaid invokes its failure callback", async () => {
+    mock.connectBank.mockImplementation(async (_onSuccess: unknown, onError: (error: Error) => void) => {
+      onError(new Error("Connection failed"));
+      return undefined;
+    });
+
+    renderHarness(<Harness />);
+    click(buttonByText(/Link via Plaid/));
+
+    await waitForExpect(() => expect(mock.toastError).toHaveBeenCalledWith("Couldn't link this bank. Connection failed"));
+    expect(mock.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("does not report success when linked account persistence fails", async () => {
+    const connection = { id: "conn-storage-failure", accounts: [] };
+    mock.autoMatchAccounts.mockReturnValue({
+      newCards: [],
+      newBankAccounts: [],
+      newPlaidInvestments: [],
+      newNonCardDebts: [],
+      duplicateCandidates: [],
+    });
+    mock.dbSet.mockRejectedValueOnce(new Error("Storage failed"));
+    mock.connectBank.mockImplementation(async (
+      onSuccess: (value: typeof connection) => Promise<void>,
+      onError: (error: Error) => void
+    ) => {
+      try {
+        await onSuccess(connection);
+        return connection;
+      } catch (error) {
+        onError(error as Error);
+        return undefined;
+      }
+    });
+
+    renderHarness(<Harness />);
+    click(buttonByText(/Link via Plaid/));
+
+    await waitForExpect(() => expect(mock.toastError).toHaveBeenCalledWith("Couldn't link this bank. Storage failed"));
+    expect(mock.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("keeps browser Plaid unavailable without starting a connection", () => {
+    mock.platform = "web";
+    renderHarness(<Harness />);
+
+    const button = buttonByText(/Available in the iPhone App/);
+    expect(button.disabled).toBe(true);
+    click(button);
+
+    expect(mock.connectBank).not.toHaveBeenCalled();
+    expect(mock.toastSuccess).not.toHaveBeenCalled();
+    expect(mock.toastError).not.toHaveBeenCalled();
   });
 
   it("hides Pro model choices for non-Pro users", () => {

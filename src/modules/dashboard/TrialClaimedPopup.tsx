@@ -3,7 +3,11 @@ import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
 import { haptic } from "../haptics.js";
-import { consumeTrialClaimCelebration, TRIAL_LENGTH_DAYS } from "../subscription/trial.js";
+import {
+  consumeTrialClaimCelebration,
+  TRIAL_CLAIM_CELEBRATION_EVENT,
+  TRIAL_LENGTH_DAYS,
+} from "../subscription/trial.js";
 
 const VISIBLE_MS = 1800;
 const EXIT_MS = 200;
@@ -22,18 +26,46 @@ export default function TrialClaimedPopup() {
 
   useEffect(() => {
     let cancelled = false;
-    void consumeTrialClaimCelebration()
-      .then((record) => {
-        if (cancelled || !record) return;
-        setPhase("visible");
-        void haptic.success();
-        timers.current.push(window.setTimeout(() => setPhase("exiting"), VISIBLE_MS));
-        timers.current.push(window.setTimeout(() => setPhase("hidden"), VISIBLE_MS + EXIT_MS));
-      })
-      .catch(() => null);
+    let consuming = false;
+    let consumeQueued = false;
+    let shown = false;
+
+    const reveal = () => {
+      if (cancelled || shown) return;
+      shown = true;
+      setPhase("visible");
+      void haptic.success();
+      timers.current.push(window.setTimeout(() => setPhase("exiting"), VISIBLE_MS));
+      timers.current.push(window.setTimeout(() => setPhase("hidden"), VISIBLE_MS + EXIT_MS));
+    };
+
+    function checkForPendingClaim() {
+      if (consuming) {
+        consumeQueued = true;
+        return;
+      }
+      consuming = true;
+      void consumeTrialClaimCelebration()
+        .then((record) => {
+          if (record) reveal();
+        })
+        .catch(() => null)
+        .finally(() => {
+          consuming = false;
+          if (!cancelled && consumeQueued) {
+            consumeQueued = false;
+            checkForPendingClaim();
+          }
+        });
+    }
+
+    const handleClaimPending = () => checkForPendingClaim();
+    window.addEventListener(TRIAL_CLAIM_CELEBRATION_EVENT, handleClaimPending);
+    checkForPendingClaim();
 
     return () => {
       cancelled = true;
+      window.removeEventListener(TRIAL_CLAIM_CELEBRATION_EVENT, handleClaimPending);
       for (const timer of timers.current) window.clearTimeout(timer);
       timers.current = [];
     };
@@ -150,10 +182,10 @@ export default function TrialClaimedPopup() {
           </div>
 
           <div style={{ marginTop: 24, fontSize: 25, fontWeight: 900, letterSpacing: "-0.025em", lineHeight: 1.08 }}>
-            Trial activated
+            Trial Activated
           </div>
           <div style={{ marginTop: 9, color: T.text.secondary, fontSize: 13.5, fontWeight: 650, lineHeight: 1.5 }}>
-            {TRIAL_LENGTH_DAYS} days of full Pro — nothing renews
+            {TRIAL_LENGTH_DAYS} days of full Pro. Nothing renews.
           </div>
         </div>
       </div>

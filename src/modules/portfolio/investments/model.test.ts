@@ -6,6 +6,7 @@ describe("investment valuation helpers", () => {
   it("uses refreshed prices unless the manual holding is price locked", () => {
     expect(getManualHoldingValue({ symbol: "AAPL", shares: 3, manualValue: 100 }, { AAPL: { price: 20 } })).toBe(60);
     expect(getManualHoldingValue({ symbol: "AAPL", shares: 3, manualValue: 100, priceLocked: true }, { AAPL: { price: 20 } })).toBe(100);
+    expect(getManualHoldingValue({ symbol: "AAPL", shares: 3, lastKnownPrice: 20 }, {})).toBe(60);
   });
 
   it("falls back from Plaid balances to reported holding values", () => {

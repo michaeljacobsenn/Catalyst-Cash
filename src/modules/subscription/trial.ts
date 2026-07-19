@@ -37,11 +37,13 @@ export interface TrialLifecycleRecord {
   valueNotificationAt?: string | null;
   winbackScheduledAt?: string | null;
   expiryPromptShownAt?: string | null;
+  exposureId?: string;
 }
 
 export interface TrialOfferDeferredRecord {
   deferredAt: string;
   source: string;
+  exposureId?: string;
 }
 
 type CustomerInfo = Record<string, unknown> | null | undefined;
@@ -160,24 +162,26 @@ export async function readTrialOfferDeferral(): Promise<TrialOfferDeferredRecord
   return asRecord(value) as unknown as TrialOfferDeferredRecord | null;
 }
 
-export async function deferTrialOffer(source: string) {
-  const record = { deferredAt: new Date().toISOString(), source };
+export async function deferTrialOffer(source: string, exposureId?: string) {
+  const record = { deferredAt: new Date().toISOString(), source, ...(exposureId ? { exposureId } : {}) };
   await db.set(TRIAL_DEFERRED_KEY, record);
-  await trackRepeatableFunnel("trial_offer_deferred", { source });
+  await trackRepeatableFunnel("trial_offer_deferred", { source, ...(exposureId ? { exposureId } : {}) });
   return record;
 }
 
 export async function getDeferredTrialOfferState() {
-  const [deferred, dismissed, customerInfo] = await Promise.all([
+  const [deferred, dismissed, customerInfo, lifecycle] = await Promise.all([
     readTrialOfferDeferral(),
     db.get(TRIAL_DEFERRED_DISMISSED_KEY).catch(() => null),
     refreshRevenueCatCustomerInfo().catch(() => null),
+    readTrialLifecycle(),
   ]);
   const state = getTrialStateFromCustomerInfo(customerInfo);
   return {
-    visible: Boolean(deferred) && !dismissed && state.status === "never",
+    visible: Boolean(deferred) && !lifecycle && state.status === "never",
     deferred,
     dismissed: Boolean(dismissed),
+    lifecycle,
     state,
   };
 }
@@ -194,9 +198,15 @@ export async function markTrialExpiryPromptShown() {
 }
 
 export const TRIAL_CLAIM_CELEBRATION_KEY = "trial-claim-celebration-v1";
+export const TRIAL_CLAIM_CELEBRATION_EVENT = "catalyst-trial-claim-celebration";
 
 export async function markTrialClaimCelebrationPending() {
-  await db.set(TRIAL_CLAIM_CELEBRATION_KEY, { claimedAt: new Date().toISOString() });
+  const record = { claimedAt: new Date().toISOString() };
+  await db.set(TRIAL_CLAIM_CELEBRATION_KEY, record);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(TRIAL_CLAIM_CELEBRATION_EVENT));
+  }
+  return record;
 }
 
 export async function consumeTrialClaimCelebration(): Promise<{ claimedAt?: string } | null> {
@@ -223,11 +233,11 @@ export async function getTrialEligibility() {
   return { eligible: response?.eligible === true, reason: response?.reason || null, state };
 }
 
-export async function trackTrialOfferSeen(source: string) {
-  return trackRepeatableFunnel("trial_offer_seen", { source });
+export async function trackTrialOfferSeen(source: string, exposureId?: string) {
+  return trackRepeatableFunnel("trial_offer_seen", { source, ...(exposureId ? { exposureId } : {}) });
 }
 
-export async function startTrial({ source, valueProof }: { source: string; valueProof?: ValueProofResult | null }) {
+export async function startTrial({ source, valueProof, exposureId }: { source: string; valueProof?: ValueProofResult | null; exposureId?: string }) {
   if (!(await canUseProtectedTrialService())) {
     return { started: false, reason: "protected_identity_unavailable" };
   }
@@ -246,8 +256,9 @@ export async function startTrial({ source, valueProof }: { source: string; value
     startedAt: new Date().toISOString(),
     expiresAt,
     startProof,
+    ...(exposureId ? { exposureId } : {}),
   });
-  await trackFunnel("trial_started", { source });
+  await trackFunnel("trial_started", { source, purchasePath: "trial", ...(exposureId ? { exposureId } : {}) });
   return { started: true, state: state.status === "active" ? state : { ...state, expiresAt } };
 }
 
@@ -269,7 +280,7 @@ async function syncTrialLifecycleOnce(customerInfo: CustomerInfo, valueProof?: V
   if (state.status === "expired" && lifecycle && !lifecycle.expiredAt) {
     const expiredAt = new Date().toISOString();
     lifecycle = await writeTrialLifecycle({ ...lifecycle, expiredAt });
-    await trackFunnel("trial_expired", { source: "revenuecat_refresh" });
+    await trackFunnel("trial_expired", { source: "revenuecat_refresh", purchasePath: "trial", ...(lifecycle.exposureId ? { exposureId: lifecycle.exposureId } : {}) });
     const { scheduleTrialExpiryWinback } = await import("../winbackNotifications.js");
     const scheduled = await scheduleTrialExpiryWinback({ expiredAt }).catch(() => false);
     if (scheduled) lifecycle = await writeTrialLifecycle({ ...lifecycle, winbackScheduledAt: expiredAt });
@@ -277,7 +288,7 @@ async function syncTrialLifecycleOnce(customerInfo: CustomerInfo, valueProof?: V
   if (state.status === "paid_pro" && lifecycle && !lifecycle.convertedAt) {
     const convertedAt = new Date().toISOString();
     lifecycle = await writeTrialLifecycle({ ...lifecycle, convertedAt });
-    await trackFunnel("trial_converted", { source: lifecycle.expiredAt ? "post_trial" : "during_trial" });
+    await trackFunnel("trial_converted", { source: lifecycle.expiredAt ? "post_trial" : "during_trial", purchasePath: "trial", ...(lifecycle.exposureId ? { exposureId: lifecycle.exposureId } : {}) });
   }
   return { state, lifecycle };
 }
@@ -295,7 +306,7 @@ export async function markTrialValueNotificationSent() {
   if (!lifecycle || lifecycle.valueNotificationAt) return false;
   const valueNotificationAt = new Date().toISOString();
   await writeTrialLifecycle({ ...lifecycle, valueNotificationAt });
-  await trackFunnel("trial_value_notification", { source: "local_notification" });
+  await trackFunnel("trial_value_notification", { source: "local_notification", purchasePath: "trial", ...(lifecycle.exposureId ? { exposureId: lifecycle.exposureId } : {}) });
   return true;
 }
 
@@ -305,7 +316,7 @@ export async function trackTrialConversion(source: string) {
   if (!lifecycle.convertedAt) {
     await writeTrialLifecycle({ ...lifecycle, convertedAt: new Date().toISOString() });
   }
-  return trackFunnel("trial_converted", { source });
+  return trackFunnel("trial_converted", { source, purchasePath: "trial", ...(lifecycle.exposureId ? { exposureId: lifecycle.exposureId } : {}) });
 }
 
 export async function getTrialPeriodProof(valueProof: ValueProofResult | null | undefined) {

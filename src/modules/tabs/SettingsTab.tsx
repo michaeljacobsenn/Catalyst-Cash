@@ -131,6 +131,8 @@ export default function SettingsTab({
     setAiProvider,
     aiModel,
     setAiModel,
+    aiConsent,
+    setAiConsent,
     financialConfig,
     setFinancialConfig,
     personalRules,
@@ -142,13 +144,11 @@ export default function SettingsTab({
   } = useSettings();
   const {
     requireAuth,
-    setRequireAuth,
     appPasscode,
     setAppPasscode,
     useFaceId,
-    setUseFaceId,
     lockTimeout,
-    setLockTimeout,
+    updateAppLockPolicy,
     appleLinkedId,
     setAppleLinkedId,
     secretStorageStatus,
@@ -878,42 +878,38 @@ export default function SettingsTab({
       window.toast?.error?.("Secure storage is unavailable on this device. App Passcode is disabled until it is restored.");
       return;
     }
+    if (requireAuth) {
+      window.toast?.error?.("Turn off App Lock before changing its passcode.");
+      return;
+    }
     const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 8);
     setAppPasscode(val);
-    if (val.length < 4 && requireAuth) {
-      setRequireAuth(false);
-      db.set("require-auth", false);
-      setUseFaceId(false);
-      db.set("use-face-id", false);
-      setLockTimeout(0);
-      db.set("lock-timeout", 0);
-    }
   };
+
+  const applyAppLockPolicy = (nextRequireAuth: boolean, nextUseFaceId: boolean, nextLockTimeout: number) =>
+    updateAppLockPolicy({
+      requireAuth: nextRequireAuth,
+      useFaceId: nextUseFaceId,
+      lockTimeout: nextLockTimeout,
+    });
+  const showAppLockError = (error: unknown, fallback: string) =>
+    window.toast?.error?.(error instanceof Error ? error.message : fallback);
 
   const handleRequireAuthToggle = async (enable: boolean) => {
     if (secretStorageStatus?.mode === "native-unavailable") {
       window.toast?.error?.("App Lock requires native secure storage, which is currently unavailable.");
       return;
     }
-    if (enable) {
-      try {
+    try {
+      if (enable) {
         await persistAppPasscodeOrThrow(appPasscode);
-      } catch (error) {
-        window.toast?.error?.(error instanceof Error ? error.message : "Set a 4-8 digit App Passcode first");
-        return;
+        await applyAppLockPolicy(true, false, 300);
+        window.toast?.success?.("App Lock enabled with Passcode");
+      } else {
+        await applyAppLockPolicy(false, false, 0);
       }
-    }
-    setRequireAuth(enable);
-    db.set("require-auth", enable);
-    if (enable) {
-      setLockTimeout(300);
-      db.set("lock-timeout", 300);
-      window.toast?.success?.("App Lock enabled with Passcode");
-    } else {
-      setUseFaceId(false);
-      db.set("use-face-id", false);
-      setLockTimeout(0);
-      db.set("lock-timeout", 0);
+    } catch (error) {
+      showAppLockError(error, "App Lock could not be updated.");
     }
   };
 
@@ -924,8 +920,11 @@ export default function SettingsTab({
       return;
     }
     if (!enable) {
-      setUseFaceId(false);
-      db.set("use-face-id", false);
+      try {
+        await applyAppLockPolicy(true, false, lockTimeout);
+      } catch (error) {
+        showAppLockError(error, "Biometric unlock could not be updated.");
+      }
       return;
     }
 
@@ -953,8 +952,7 @@ export default function SettingsTab({
       );
 
       haptic.success();
-      setUseFaceId(true);
-      db.set("use-face-id", true);
+      await applyAppLockPolicy(true, true, lockTimeout);
       window.toast?.success?.("Biometric Unlock Enabled");
     } catch (e) {
       const failure = normalizeAppError(e, { context: "security" });
@@ -964,6 +962,14 @@ export default function SettingsTab({
     } finally {
       endBiometricInteraction();
       setIsUpdatingBiometricPreference(false);
+    }
+  };
+
+  const handleLockTimeoutChange = async (nextLockTimeout: number) => {
+    try {
+      await applyAppLockPolicy(true, useFaceId, nextLockTimeout);
+    } catch (error) {
+      showAppLockError(error, "Relock time could not be updated.");
     }
   };
   const [statusMsg, setStatusMsg] = useState("");
@@ -1324,6 +1330,8 @@ export default function SettingsTab({
         <Suspense fallback={sectionFallback}>
           <LazyAISection
              activeMenu={activeMenu}
+             aiConsent={aiConsent}
+             setAiConsent={setAiConsent}
              aiModel={aiModel}
              setAiModel={setAiModel}
              setAiProvider={setAiProvider}
@@ -1456,7 +1464,7 @@ export default function SettingsTab({
             biometricToggleBusy={isUpdatingBiometricPreference}
             secretStorageStatus={secretStorageStatus}
             lockTimeout={lockTimeout}
-            setLockTimeout={setLockTimeout}
+            handleLockTimeoutChange={handleLockTimeoutChange}
              confirmDataDeletion={confirmDataDeletion}
              setConfirmDataDeletion={setConfirmDataDeletion}
              deletionInProgress={deletionInProgress}

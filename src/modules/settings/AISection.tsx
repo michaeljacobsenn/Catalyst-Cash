@@ -25,6 +25,8 @@ type ProviderConfig = {
 
 interface AISectionProps {
   activeMenu: string | null;
+  aiConsent: boolean;
+  setAiConsent: Dispatch<SetStateAction<boolean>>;
   aiModel: string;
   setAiModel: Dispatch<SetStateAction<string>>;
   setAiProvider: Dispatch<SetStateAction<string>>;
@@ -50,6 +52,8 @@ const PRIVACY_URL = "https://catalystcash.app/privacy";
 
 export default function AISection({
   activeMenu,
+  aiConsent,
+  setAiConsent,
   aiModel,
   setAiModel,
   setAiProvider,
@@ -343,6 +347,69 @@ export default function AISection({
       )}
       
 
+
+      <div style={{ paddingTop: 10 }}>
+        <Label>AI Data Permission</Label>
+        <div
+          style={{
+            padding: "14px 16px",
+            borderTop: `1px solid ${T.accent.primary}32`,
+            borderBottom: `1px solid ${T.border.subtle}`,
+            background: "transparent",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary }}>
+                OpenAI Permission
+              </div>
+              <div style={{ marginTop: 5, fontSize: 11.5, color: T.text.secondary, lineHeight: 1.5 }}>
+                Controls future AI requests. When permission is off, Catalyst asks again before sending financial context.
+              </div>
+            </div>
+            <span
+              style={{
+                flexShrink: 0,
+                borderRadius: 999,
+                padding: "4px 8px",
+                border: `1px solid ${aiConsent ? T.accent.emeraldSoft : T.border.default}`,
+                background: aiConsent ? T.accent.emeraldDim : T.bg.elevated,
+                color: aiConsent ? T.accent.emerald : T.text.dim,
+                fontFamily: T.font.mono,
+                fontSize: 9,
+                fontWeight: 800,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+              }}
+            >
+              {aiConsent ? "Granted" : "Not Granted"}
+            </span>
+          </div>
+          {aiConsent ? (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.light();
+                setAiConsent(false);
+              }}
+              style={{
+                width: "100%",
+                minHeight: 42,
+                marginTop: 14,
+                borderRadius: T.radius.md,
+                border: `1px solid ${T.border.default}`,
+                background: "transparent",
+                color: T.text.secondary,
+                fontSize: 11.5,
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
+            >
+              Withdraw AI Permission
+            </button>
+          ) : null}
+        </div>
+      </div>
 
       <div style={{ paddingTop: 10 }}>
         <Label>System Info</Label>

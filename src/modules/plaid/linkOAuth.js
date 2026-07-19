@@ -1,10 +1,12 @@
 import { Capacitor } from "@capacitor/core";
 import { trackPlaidTelemetry } from "../funnelAnalytics.js";
 import { getSubscriptionState } from "../subscription.js";
+import { isPlaidOAuthRedirectUri } from "./oauthRedirect.js";
+
+export { isPlaidOAuthRedirectUri } from "./oauthRedirect.js";
 
 export const PLAID_OAUTH_REDIRECT_EVENT = "catalyst-plaid-oauth-redirect";
 const PLAID_NATIVE_OAUTH_REDIRECT_URI = "https://catalystcash.app/plaid-oauth";
-const PLAID_LEGACY_OAUTH_REDIRECT_URI = "catalystcash://plaid-oauth";
 const DISCOVER_INSTITUTION_ID = "ins_33";
 const DISCOVER_KNOWN_ISSUE_ID = "KI756737";
 const DISCOVER_KNOWN_ISSUE_MESSAGE =
@@ -22,31 +24,6 @@ export function getPlaidOAuthRedirectUri() {
     return Capacitor.isNativePlatform() ? PLAID_NATIVE_OAUTH_REDIRECT_URI : null;
   } catch {
     return null;
-  }
-}
-
-export function isPlaidOAuthRedirectUri(url) {
-  if (!url || typeof url !== "string") return false;
-  try {
-    const parsed = new URL(url);
-    const protocol = parsed.protocol.toLowerCase();
-    const host = parsed.hostname.toLowerCase();
-    const path = parsed.pathname.toLowerCase();
-    if (!parsed.searchParams.has("oauth_state_id")) return false;
-
-    const nativeCallback = new URL(PLAID_NATIVE_OAUTH_REDIRECT_URI);
-    const legacyCallback = new URL(PLAID_LEGACY_OAUTH_REDIRECT_URI);
-    const isHttpsCallback =
-      protocol === nativeCallback.protocol &&
-      parsed.origin === nativeCallback.origin &&
-      path.replace(/\/$/, "") === nativeCallback.pathname.replace(/\/$/, "");
-    const isLegacyCallback =
-      protocol === legacyCallback.protocol &&
-      host === legacyCallback.hostname &&
-      (path === "" || path === "/");
-    return isHttpsCallback || isLegacyCallback;
-  } catch {
-    return false;
   }
 }
 

@@ -3,7 +3,6 @@
   import { Suspense,lazy,useCallback,useEffect,useMemo,useRef,useState } from "react";
   import AppShellHeader, { SkipToContentLink } from "./modules/appShell/AppShellHeader.js";
   import {
-    AiConsentModal,
     AppFrame,
     FactoryResetMask,
     LoadingScreen,
@@ -57,7 +56,7 @@
   import ScrollSnapContainer from "./modules/navigation/ScrollSnapContainer.js";
   import TabRenderer from "./modules/navigation/TabRenderer.js";
   import { useOnlineStatus } from "./modules/onlineStatus.js";
-  import { deleteSecureItem } from "./modules/secureStore.js";
+  import { SETUP_SAMPLE_PREVIEW_KEY } from "./modules/onboarding/samplePreview.js";
   import "./modules/tabs/DashboardTab.css"; // Global animations, skeleton loaders, utility classes
   import { useToast } from "./modules/Toast.js";
   import { GlobalStyles } from "./modules/ui.js";
@@ -66,6 +65,8 @@
 // Payday reminder scheduling is handled in SettingsContext
 installGlobalHandlers();
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
+const AiConsentModal = lazy(() => import("./modules/appShell/AiConsentModal.js"));
+const ProPaywallRequestHost = lazy(() => import("./modules/appShell/ProPaywallRequestHost.js"));
 const BankConnectedPopup = lazy(() => import("./modules/dashboard/BankConnectedPopup.js"));
 const AchievementUnlockedPopup = lazy(() => import("./modules/dashboard/AchievementUnlockedPopup.js"));
 const loadNotificationPrePrompt = () => import("./modules/tabs/NotificationPrePrompt.js");
@@ -783,6 +784,7 @@ function CatalystCashShell() {
   const restorePreDemoState = useCallback(
     async ({ preserveRealAudit = true, suppressToast = false, suppressTelemetry = false }: { preserveRealAudit?: boolean; suppressToast?: boolean; suppressTelemetry?: boolean } = {}) => {
       const demoScenarioId = current?.demoScenarioId || extendedFinancialConfig._demoStage || null;
+      const shouldResumeSetup = Boolean(await db.get(SETUP_SAMPLE_PREVIEW_KEY));
       await withDemoPersistenceBypass(async () => {
         const cleanedHistory = normalizeAuditHistoryNextAction(history.filter(a => !a.isTest && !a.isDemoHistory)) as AuditRecord[];
         setHistory(cleanedHistory);
@@ -862,6 +864,10 @@ function CatalystCashShell() {
           await db.set("renewals", realRenewals);
         }
       });
+      if (shouldResumeSetup) {
+        await Promise.all([db.del(SETUP_SAMPLE_PREVIEW_KEY), db.del("onboarding-complete")]);
+        await rehydrateNavigation();
+      }
       if (!suppressTelemetry) void trackDemoExited(demoScenarioId);
     },
     [
@@ -870,6 +876,7 @@ function CatalystCashShell() {
       current?.demoScenarioId,
       extendedFinancialConfig,
       history,
+      rehydrateNavigation,
       renewals,
       setBankAccounts,
       setCards,
@@ -914,48 +921,36 @@ function CatalystCashShell() {
   const demoFeatureOutline = useMemo(() => getDemoFeatureOutline(), []);
 
   const [isResetting, setIsResetting] = useState(false);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const factoryReset = async () => {
     haptic.destructiveConfirmation();
-    toast.success("App securely erased. Resetting...");
     setIsResetting(true); // Unmounts SettingsTab immediately
 
     // Wait for trailing debounces to flush from React to the DB before wiping.
-    resetTimerRef.current = setTimeout(async () => {
-      try {
-        const { clearHouseholdCredentials } = await import("./modules/householdSecrets.js");
-        await resetAppState({
-          clearDb: async () => {
-            await db.clear();
-            await db.del("onboarding-complete");
-          },
-          deleteSecrets: [
-            () => deleteSecureItem("app-passcode"),
-            () => deleteSecureItem("apple-linked-id"),
-            () => deleteSecureItem("api-key"),
-            () => deleteSecureItem("api-key-openai"),
-            () => clearHouseholdCredentials(),
-          ],
-          refresh: async () => {
-            await refreshAppState("dashboard", { resetNavigation: true });
-            setIsResetting(false);
-          },
-        });
-      } catch (resetError) {
-        const failure = normalizeAppError(resetError, { context: "security" });
-        log.error("security", "Factory reset failed", { error: failure.rawMessage, kind: failure.kind });
-        setIsResetting(false);
-        toast.error("Catalyst couldn't complete the reset. Please try again.");
-      }
-    }, 800);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 800));
+    try {
+      const [{ clearHouseholdCredentials }, { deleteRegisteredSecureItems }] = await Promise.all([
+        import("./modules/householdSecrets.js"),
+        import("./modules/secureDataDeletion.js"),
+      ]);
+      await resetAppState({
+        clearDb: async () => {
+          await db.clear();
+          await db.del("onboarding-complete");
+        },
+        deleteSecrets: [deleteRegisteredSecureItems, clearHouseholdCredentials],
+        refresh: async () => {
+          await refreshAppState("dashboard", { resetNavigation: true });
+          setIsResetting(false);
+        },
+      });
+      toast.success("All on-device data was erased and connected bank access was revoked.");
+    } catch (resetError) {
+      const failure = normalizeAppError(resetError, { context: "security" });
+      log.error("security", "Factory reset failed", { error: failure.rawMessage, kind: failure.kind });
+      setIsResetting(false);
+      toast.error("Catalyst couldn't complete every deletion step. Your remaining data was not reported as erased; please try again.");
+    }
   };
-  // Cleanup factory reset timer on unmount
-  useEffect(
-    () => () => {
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    },
-    []
-  );
 
 
   const inputFormDb = useMemo(
@@ -1011,23 +1006,30 @@ function CatalystCashShell() {
 
   return (
     <AppFrame>
-      <AiConsentModal
-        open={showAiConsent}
-        onCancel={() => {
-          cancelPendingAuditAfterConsent();
-          setShowAiConsent(false);
-        }}
-        onConfirm={async () => {
-          setAiConsent(true);
-          setShowAiConsent(false);
-          await db.set("ai-consent-accepted", true);
-          toast.success("Consent saved");
-          await resumePendingAuditAfterConsent();
-        }}
-      />
+      {showAiConsent ? (
+        <Suspense fallback={null}>
+          <AiConsentModal
+            open
+            onCancel={() => {
+              cancelPendingAuditAfterConsent();
+              setShowAiConsent(false);
+            }}
+            onConfirm={async () => {
+              setAiConsent(true);
+              setShowAiConsent(false);
+              await db.set("ai-consent-accepted", true);
+              toast.success("Consent saved");
+              await resumePendingAuditAfterConsent();
+            }}
+          />
+        </Suspense>
+      ) : null}
       <Suspense fallback={null}>
         <AppStoreRatingPrompt />
         <TrialExpiryPrompt />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ProPaywallRequestHost />
       </Suspense>
       {showNotifPrePrompt && (
         <Suspense fallback={null}>

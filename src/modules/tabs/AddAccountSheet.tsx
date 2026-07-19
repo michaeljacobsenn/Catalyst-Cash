@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import SearchableSelect from "../SearchableSelect.js";
 import { getBankNames, getBankProducts } from "../bankCatalog.js";
+import { getCardProductDisplayName } from "../cards.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
 import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } from "../debtTypes.js";
@@ -105,6 +106,31 @@ export default function AddAccountSheet({
   if (!show) return null;
 
   const isCollectionDebtForm = isCollectionsDebtType(debtForm.type);
+  const headerBackLabel =
+    step === "card" && addCardStep > 0
+      ? "Back to previous card step"
+      : step === "bank" && addBankStep > 0
+        ? "Back to previous bank step"
+        : step === "debt" && addDebtStep > 0
+          ? "Back to previous debt step"
+          : "Back to add account choices";
+
+  const handleHeaderBack = () => {
+    haptic.selection();
+    if (step === "card" && addCardStep > 0) {
+      setAddCardStep((currentStep) => Math.max(0, currentStep - 1));
+      return;
+    }
+    if (step === "bank" && addBankStep > 0) {
+      setAddBankStep((currentStep) => Math.max(0, currentStep - 1));
+      return;
+    }
+    if (step === "debt" && addDebtStep > 0) {
+      setAddDebtStep((currentStep) => Math.max(0, currentStep - 1));
+      return;
+    }
+    onSetStep(null);
+  };
 
   const dismissSheet = () => {
     if (sheetDismissing) return;
@@ -206,8 +232,10 @@ export default function AddAccountSheet({
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", padding: "14px 20px 12px", gap: 8, background: "linear-gradient(180deg, rgba(255,255,255,0.02), transparent)" }}>
           {step && (
-            <button type="button"
-              onClick={() => onSetStep(null)}
+            <button
+              type="button"
+              aria-label={headerBackLabel}
+              onClick={handleHeaderBack}
               style={{
                 width: 32,
                 minWidth: 32,
@@ -254,23 +282,19 @@ export default function AddAccountSheet({
           {/* ── CARD FORM ── */}
           {step === "card" &&
             (() => {
+              const cardProductLabel = (name: string) => getCardProductDisplayName(name, addForm.institution);
               const cardList = (() => {
                 const list = getIssuerCards(addForm.institution, cardCatalog);
                 const pinned = getPinnedForIssuer(addForm.institution, cardCatalog);
                 const pinnedSet = new Set(pinned.map(p => p.toLowerCase()));
-                const stripLabel = (n: string) => n
-                  .replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "")
-                  .replace(/\s*credit card$/i, "")
-                  .replace(/\s*card$/i, "")
-                  .trim() || n;
                 return [
                   ...list
                     .filter(c => pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued")
-                    .map(c => ({ value: c.name, label: stripLabel(c.name), group: "Popular" })),
+                    .map(c => ({ value: c.name, label: cardProductLabel(c.name), group: "Popular" })),
                   ...list
                     .filter(c => !pinnedSet.has(c.name.toLowerCase()) && c.status !== "discontinued")
                     .sort((a, b) => a.name.localeCompare(b.name))
-                    .map(c => ({ value: c.name, label: stripLabel(c.name), group: "All" })),
+                    .map(c => ({ value: c.name, label: cardProductLabel(c.name), group: "All" })),
                   { value: "__other__", label: "Other / Custom…" },
                 ];
               })();
@@ -333,7 +357,7 @@ export default function AddAccountSheet({
                                 activeHighestSpendCategories: [],
                               }))}
                               placeholder="Select Card…"
-                              displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? addForm.cardChoice.replace(new RegExp(`^${addForm.institution}\\s*`, "i"), "").replace(/\s*credit card$/i, "").replace(/\s*card$/i, "").trim() || addForm.cardChoice : ""}
+                              displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? cardProductLabel(addForm.cardChoice) : ""}
                               options={cardList}
                               allowCustom
                               customOptionLabel={(v) => `Use card "${v}"`}
@@ -491,7 +515,7 @@ export default function AddAccountSheet({
                           </FormRow>
                         </>
                       )}
-                      <FormRow label="Fee Waived">
+                      <FormRow label="First Year Waived">
                         <div data-form-value-rail="toggle" style={formValueRailStyle}>
                           <button
                             type="button"

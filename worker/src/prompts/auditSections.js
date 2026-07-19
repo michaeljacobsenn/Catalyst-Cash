@@ -127,7 +127,7 @@ export function buildRothSection(config, cSym = "$", totalCheckingFloor = 0) {
 - Roth YTD Contributions: ${cSym}${Number.isFinite(config?.rothContributedYTD) ? config.rothContributedYTD.toFixed(2) : "0.00"}
 - Roth Annual Limit: ${cSym}${Number.isFinite(config?.rothAnnualLimit) ? config.rothAnnualLimit.toFixed(2) : "0.00"}
 - Debt-first default: while revolving debt remains, Roth weekly contribution defaults to ${cSym}0.00 unless explicitly overridden.
-- Activate Roth only when hard-deadline items are on pace and projected checking stays ≥ ${cSym}${(config?.greenStatusTarget || 0).toFixed(2)}.
+- Activate Roth only when hard-deadline items are on pace and projected checking stays above the protected floor.
 - WeeklyRothTarget = (AnnualRothLimit - RothYTD) / PaychecksRemainingInYear.
 - Never fund Roth if it breaks the ${cSym}${totalCheckingFloor.toFixed(2)} floor or creates a hard-deadline shortfall.
 `;

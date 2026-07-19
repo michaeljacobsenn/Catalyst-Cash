@@ -9,6 +9,8 @@ import { buildRotatingCategoriesConfig } from "../lib/rotatingCategoriesConfig.j
 const VAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const VAULT_MAX_REQUESTS_PER_IP = 10;
 const VAULT_MAX_FAILED_AUTH_PER_ID = 5;
+const AUTH_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const AUTH_RATE_LIMIT_PER_IP = 60;
 const vaultIpCounts = new Map(); // ip → { count, resetAt }
 const vaultFailedAuthCounts = new Map(); // recoveryId → { count, resetAt }
 const trustedVaultEncoder = new TextEncoder();
@@ -120,6 +122,35 @@ function isVaultAuthBlocked(recoveryId) {
   const entry = vaultFailedAuthCounts.get(recoveryId);
   if (!entry || now > entry.resetAt) return false;
   return entry.count >= VAULT_MAX_FAILED_AUTH_PER_ID;
+}
+
+function sanitizeRateLimitKeyPart(value, fallback = "unknown") {
+  const normalized = String(value || "").trim();
+  return (normalized || fallback).replace(/[^a-zA-Z0-9_.:@-]/g, "_").slice(0, 160);
+}
+
+function readClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return cfIp.trim();
+  const forwarded = request.headers.get("X-Forwarded-For");
+  return forwarded ? forwarded.split(",")[0].trim() : "";
+}
+
+async function enforceAuthRateLimit(request, env, action) {
+  if (!env?.RATE_LIMITER) return { allowed: true };
+  const windowMs = Math.max(60_000, Number(env.AUTH_RATE_LIMIT_WINDOW_MS) || AUTH_RATE_LIMIT_WINDOW_MS);
+  const window = Math.floor(Date.now() / windowMs);
+  const periodKey = `auth-${action}:${window}`;
+  const retryAfter = Math.max(1, Math.ceil((((window + 1) * windowMs) - Date.now()) / 1000));
+  const limit = Math.max(1, Number(env.AUTH_RATE_LIMIT_PER_IP) || AUTH_RATE_LIMIT_PER_IP);
+  const key = `auth-${action}-ip-${sanitizeRateLimitKeyPart(readClientIp(request), "unknown-ip")}`;
+  const id = env.RATE_LIMITER.idFromName(key);
+  const stub = env.RATE_LIMITER.get(id);
+  const response = await stub.fetch(
+    `http://internal/?periodKey=${encodeURIComponent(periodKey)}&reserve=true&limit=${encodeURIComponent(limit)}`
+  );
+  const result = await response.json();
+  return { allowed: result?.allowed !== false, retryAfter, limit };
 }
 
 // Periodic GC for stale entries (runs at most once per 60s)
@@ -725,6 +756,18 @@ export async function handleSystemRoute({
       });
     }
 
+    const rateLimit = await enforceAuthRateLimit(request, env, "challenge");
+    if (!rateLimit.allowed) {
+      return new Response(JSON.stringify({ error: "rate_limited" }), {
+        status: 429,
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          "Retry-After": String(rateLimit.retryAfter),
+          "X-RateLimit-Limit": String(rateLimit.limit),
+        }),
+      });
+    }
+
     try {
       const body = await request.json().catch(() => ({}));
       const verifiedRevenueCatAppUserId = await resolveVerifiedRevenueCatAppUserId(request, env);
@@ -776,6 +819,18 @@ export async function handleSystemRoute({
       return new Response(JSON.stringify({ error: "DB not configured" }), {
         status: 500,
         headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+      });
+    }
+
+    const rateLimit = await enforceAuthRateLimit(request, env, "session");
+    if (!rateLimit.allowed) {
+      return new Response(JSON.stringify({ error: "rate_limited" }), {
+        status: 429,
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          "Retry-After": String(rateLimit.retryAfter),
+          "X-RateLimit-Limit": String(rateLimit.limit),
+        }),
       });
     }
 

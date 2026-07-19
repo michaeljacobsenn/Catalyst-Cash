@@ -1,0 +1,189 @@
+.wizard-shell .wiz-btn:focus-visible,
+.wizard-shell .wiz-switch:focus-visible,
+.wizard-shell .wiz-checkbox-input:focus-visible,
+.wizard-shell .wiz-tap:focus-visible,
+.wizard-action-dock .wiz-btn:focus-visible {
+  outline: 3px solid var(--wizard-focus-color, #9b6cff) !important;
+  outline-offset: 2px !important;
+}
+
+.wizard-shell .wiz-input:focus-visible {
+  outline: 2px solid var(--wizard-focus-color, #9b6cff) !important;
+  outline-offset: 1px !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.wizard-content :where(
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [tabindex]:not([tabindex="-1"])
+) {
+  scroll-margin-top: 14px;
+  scroll-margin-bottom: var(--wizard-action-dock-clearance, 24px);
+}
+
+@media (max-width: 480px) {
+  .wizard-page-header,
+  .wizard-page-header-row {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .wizard-page-header-row > :first-child {
+    flex: 1 1 0 !important;
+    width: auto !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible;
+  }
+
+  .wizard-header-title,
+  .wizard-header-subtitle {
+    max-width: 100% !important;
+    overflow-wrap: anywhere;
+  }
+
+  .wizard-header-meta {
+    flex: 0 0 auto !important;
+    width: max-content;
+    max-width: 104px;
+    min-width: 0;
+  }
+
+  .wizard-header-eyebrow,
+  .wizard-header-step,
+  .wizard-header-badge {
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  .wizard-top-bar {
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px !important;
+  }
+
+  .wizard-page-header {
+    gap: 8px !important;
+  }
+
+  .wizard-page-header-row {
+    gap: 10px !important;
+  }
+
+  .wizard-header-eyebrow {
+    font-size: 9.5px !important;
+    margin-bottom: 3px !important;
+  }
+
+  .wizard-header-title {
+    font-size: 24px !important;
+    line-height: 1.04 !important;
+  }
+
+  .wizard-header-subtitle {
+    margin-top: 4px !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+  }
+
+  .wizard-header-meta {
+    gap: 4px !important;
+  }
+
+  .wizard-header-step,
+  .wizard-header-status-row > span {
+    font-size: 9.5px !important;
+  }
+
+  .wizard-header-badge {
+    padding: 4px 8px !important;
+    font-size: 9px !important;
+  }
+
+  .wizard-header-status-row {
+    min-height: 14px !important;
+  }
+
+  .wizard-content {
+    padding-top: 14px !important;
+    padding-right: 14px !important;
+    padding-left: 14px !important;
+  }
+
+  .wizard-action-dock {
+    padding-right: max(12px, env(safe-area-inset-right, 0px)) !important;
+    padding-left: max(12px, env(safe-area-inset-left, 0px)) !important;
+  }
+
+  .wizard-action-dock-inner,
+  .wizard-action-leading,
+  .wizard-action-trailing {
+    gap: 6px !important;
+  }
+
+  .wizard-action-trailing .wiz-btn {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: 210px;
+    padding-right: 10px !important;
+    padding-left: 10px !important;
+  }
+
+  .wizard-action-leading .wiz-btn:first-child {
+    min-width: 64px !important;
+    padding-right: 8px !important;
+    padding-left: 8px !important;
+  }
+
+  .wizard-action-dock-inner > .wiz-btn {
+    flex: 1 1 auto !important;
+    min-width: 112px !important;
+    max-width: 240px;
+    padding-right: 12px !important;
+    padding-left: 12px !important;
+  }
+}
+
+@media (max-width: 340px) {
+  .wizard-page-header-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start !important;
+  }
+
+  .wizard-header-meta {
+    width: auto;
+    max-width: 92px;
+  }
+
+  .wizard-header-eyebrow {
+    font-size: 8.5px !important;
+    letter-spacing: 0.075em !important;
+  }
+
+  .wizard-header-step {
+    font-size: 9px !important;
+    letter-spacing: 0.045em !important;
+  }
+
+  .wizard-header-badge {
+    padding: 4px 7px !important;
+    font-size: 8.5px !important;
+    letter-spacing: 0.055em !important;
+  }
+}
+
+@media (max-width: 480px) and (max-height: 650px) {
+  .wizard-header-eyebrow {
+    display: none;
+  }
+
+  .wizard-header-subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

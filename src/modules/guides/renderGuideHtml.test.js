@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DARK_TOKENS, LIGHT_TOKENS, SHARED_TOKENS } from "../constants.js";
-import { FREE_HISTORY_LIMIT, FREE_REWARD_OFFER_LIMIT } from "../planCatalog.js";
+import { FREE_HISTORY_LIMIT } from "../planCatalog.js";
 import { renderGuideHtml } from "./renderGuideHtml.js";
 
 describe("renderGuideHtml", () => {
@@ -15,8 +15,8 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("Catalyst AI");
     expect(html).toContain("Set up your basics");
     expect(html).toContain(`See last ${FREE_HISTORY_LIMIT}; full archive retained`);
-    expect(html).toContain(`Eligible Free cohorts can track ${FREE_REWARD_OFFER_LIMIT} current or scheduled reward offer`);
-    expect(html).toContain("Existing saved offers remain available and editable; Pro unlocks the full offer wallet.");
+    expect(html).toContain("Free supports manually tracking bonuses, offers, incentives, and points.");
+    expect(html).toContain("Pro unlocks verified, card-filtered browsing plus linked progress and deeper rewards guidance.");
     expect(html).toContain('content="light dark"');
     expect(html).toContain('dataset.theme');
   });

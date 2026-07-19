@@ -20,4 +20,11 @@ describe("AuditContext audit history retention wiring", () => {
     expect(clearAllBody).not.toContain("db.clear()");
     expect(factoryResetBody).toContain("db.clear()");
   });
+
+  it("clears local audit move-detection evidence with audit data", () => {
+    const source = readFileSync(new URL("./AuditContext.tsx", import.meta.url), "utf8");
+    const storageKeys = source.match(/const AUDIT_STORAGE_KEYS_TO_CLEAR = \[([\s\S]*?)\];/)?.[1] || "";
+
+    expect(storageKeys).toContain("AUDIT_MOVE_AUTODETECT_STORAGE_KEY");
+  });
 });

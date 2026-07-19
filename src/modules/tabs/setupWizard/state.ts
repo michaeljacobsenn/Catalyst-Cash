@@ -9,9 +9,11 @@ import type {
   PaycheckDepositAccount,
   PayFrequency,
   SavingsGoal,
+  UserIntentId,
 } from "../../../types/index.js";
+import { suggestCurrencyCodeForLocale } from "../../currency.js";
 import { getIntentDefinitions, MONEY_FEELING_RULE_SEEDS } from "../../onboarding/intents.js";
-import { buildWizardFlow, clampWizardStep, type WizardPageMeta } from "./flow.js";
+import { buildWizardFlow, clampWizardStep, findWizardPageIndex, type WizardPageId, type WizardPageMeta } from "./flow.js";
 
 export interface ToastApi {
   success?: (message: string) => void;
@@ -24,14 +26,15 @@ export interface SecurityContextValue {
   setUseFaceId?: ((value: boolean) => void) | undefined;
   setIsLocked?: ((value: boolean) => void) | undefined;
   setLockTimeout?: ((value: number) => void) | undefined;
+  updateAppLockPolicy?: ((policy: { requireAuth: boolean; useFaceId: boolean; lockTimeout: number }) => Promise<void>) | undefined;
   secretStorageStatus?: {
-    mode: "native-secure" | "native-unavailable" | "web-limited";
+    mode: "native-secure" | "native-checking" | "native-unavailable" | "web-limited";
   };
 }
 
 export interface NavigationContextValue {
   setOnboardingComplete: (value: boolean) => void;
-  navTo?: ((tab: "dashboard") => void) | undefined;
+  navTo?: ((tab: "dashboard" | "audit") => void) | undefined;
 }
 
 export interface SetupWizardIncomeState {
@@ -53,7 +56,7 @@ export interface SetupWizardIncomeState {
   stateCode: string;
   birthYear: string;
   dependents: string;
-  filingStatus: "single" | "married_filing_jointly";
+  filingStatus: "" | "single" | "married_filing_jointly";
   housingType: HousingType;
   monthlyRent: string;
   mortgagePayment: string;
@@ -109,11 +112,11 @@ export function createInitialIncomeState(): SetupWizardIncomeState {
     isContractor: false,
     taxBracketPercent: "",
     paycheckDepositAccount: "checking",
-    currencyCode: "USD",
+    currencyCode: suggestCurrencyCodeForLocale(),
     stateCode: "",
     birthYear: "",
-    dependents: "0",
-    filingStatus: "single",
+    dependents: "",
+    filingStatus: "",
     housingType: "",
     monthlyRent: "",
     mortgagePayment: "",
@@ -183,6 +186,7 @@ export function normalizeDraftStep(value: unknown, flow: WizardPageMeta[]): numb
 
 interface SetupWizardDraftCandidate {
   step?: unknown;
+  pageId?: unknown;
   fastTrack?: unknown;
   profile?: unknown;
   income?: unknown;
@@ -195,7 +199,10 @@ interface SetupWizardDraftCandidate {
   incomeSources?: unknown;
   bigTicketItems?: unknown;
   creditScore?: unknown;
-  creditUtilization?: unknown;
+  selectedPlanActionId?: unknown;
+  exposureId?: unknown;
+  trialDeferred?: unknown;
+  valueOrigins?: unknown;
 }
 
 interface ParsedSetupWizardDraft {
@@ -203,25 +210,51 @@ interface ParsedSetupWizardDraft {
   draftProfile: OnboardingProfile | null;
   draftFastTrack: boolean;
   draftStep: number;
+  draftPageId: WizardPageId;
   draftIncome: Partial<SetupWizardIncomeState>;
   draftSpending: Partial<SetupWizardSpendingState>;
+  selectedPlanActionId: UserIntentId | null;
+  exposureId: string | null;
+  trialDeferred: boolean;
 }
 
-export function parseSetupWizardDraft(draft: unknown): ParsedSetupWizardDraft | null {
+export function parseSetupWizardDraft(
+  draft: unknown,
+  options: { trialEligible?: boolean } = {}
+): ParsedSetupWizardDraft | null {
   if (!draft || typeof draft !== "object" || Array.isArray(draft)) return null;
   const candidate = draft as SetupWizardDraftCandidate;
   const draftProfile = isDraftProfile(candidate.profile) ? candidate.profile : null;
   const draftFastTrack = Boolean(candidate.fastTrack);
-  const draftFlow = buildWizardFlow(draftProfile, draftFastTrack ? "quick" : "full");
-  const draftStep = normalizeDraftStep(candidate.step, draftFlow);
+  const draftFlow = buildWizardFlow(draftProfile, draftFastTrack ? "quick" : "full", options);
+  const storedPageId = typeof candidate.pageId === "string" ? candidate.pageId as WizardPageId : null;
+  const restoredPageId = storedPageId === "wealth"
+    ? (["safety", "planPreview", "done"] as const).find((pageId) => findWizardPageIndex(draftFlow, pageId) >= 0) || null
+    : storedPageId;
+  const storedPageIndex = restoredPageId ? findWizardPageIndex(draftFlow, restoredPageId) : -1;
+  const draftStep = storedPageIndex >= 0 ? storedPageIndex : normalizeDraftStep(candidate.step, draftFlow);
+  const selectedPlanActionId = typeof candidate.selectedPlanActionId === "string" &&
+    candidate.selectedPlanActionId !== "explore" &&
+    Boolean(draftProfile?.intents.includes(candidate.selectedPlanActionId as UserIntentId))
+    ? candidate.selectedPlanActionId as UserIntentId
+    : null;
   if (draftStep == null || !isDraftIncome(candidate.income) || !isDraftSpending(candidate.spending)) return null;
+  const draftPageId = draftFlow[draftStep]?.id;
+  if (!draftPageId) return null;
+  const exposureId = typeof candidate.exposureId === "string" && /^exp_[a-z0-9]{8,48}$/i.test(candidate.exposureId)
+    ? candidate.exposureId
+    : null;
   return {
     candidate,
     draftProfile,
     draftFastTrack,
     draftStep,
+    draftPageId,
     draftIncome: candidate.income,
     draftSpending: candidate.spending,
+    selectedPlanActionId,
+    exposureId,
+    trialDeferred: candidate.trialDeferred === true,
   };
 }
 
@@ -230,7 +263,14 @@ export function parseMoneyInput(value: string, fallback: unknown = 0): number {
   return Number.isFinite(parsed) ? parsed : Number(fallback) || 0;
 }
 
-interface PreviewFinancialConfigInput {
+export function parseCreditScoreInput(value: string): number | null {
+  const normalized = String(value || "").trim();
+  if (!/^\d{3}$/.test(normalized)) return null;
+  const score = Number(normalized);
+  return Number.isInteger(score) && score >= 300 && score <= 850 ? score : null;
+}
+
+export interface PreviewFinancialConfigInput {
   income: SetupWizardIncomeState;
   spending: SetupWizardSpendingState;
   nonCardDebts: NonCardDebt[];
@@ -238,7 +278,6 @@ interface PreviewFinancialConfigInput {
   incomeSources: IncomeSource[];
   bigTicketItems: BigTicketItem[];
   creditScore: string;
-  creditUtilization: string;
   profile: OnboardingProfile | null;
 }
 
@@ -249,79 +288,32 @@ export function buildPreviewFinancialConfig(input: PreviewFinancialConfigInput):
     payFrequency: income.payFrequency,
     payday: income.payday,
     incomeType: income.incomeType,
+    hourlyRateNet: parseMoneyInput(income.hourlyRateNet),
+    typicalHours: parseMoneyInput(income.typicalHours),
     paycheckStandard: parseMoneyInput(income.paycheckStandard),
     averagePaycheck: parseMoneyInput(income.averagePaycheck),
     commissionBasePaycheck: parseMoneyInput(income.commissionBasePaycheck),
+    paycheckFirstOfMonth: parseMoneyInput(income.paycheckFirstOfMonth),
+    differentPaycheckOrdinal: parseInt(income.differentPaycheckOrdinal, 10) || 1,
+    paycheckDepositAccount: income.paycheckDepositAccount,
+    currencyCode: income.currencyCode || "USD",
     weeklySpendAllowance: parseMoneyInput(spending.weeklySpendAllowance),
     emergencyFloor: parseMoneyInput(spending.emergencyFloor),
-    checkingBuffer: parseMoneyInput(spending.checkingBuffer),
-    emergencyReserveTarget: parseMoneyInput(spending.emergencyReserveTarget),
-    greenStatusTarget: parseMoneyInput(spending.greenStatusTarget),
     defaultAPR: parseMoneyInput(spending.defaultAPR, 24.99),
+    trackRothContributions: spending.trackRothContributions,
+    rothAnnualLimit: parseMoneyInput(spending.rothAnnualLimit),
+    track401k: spending.track401k,
+    k401AnnualLimit: parseMoneyInput(spending.k401AnnualLimit),
+    k401EmployerMatchPct: parseMoneyInput(spending.k401EmployerMatchPct),
+    k401EmployerMatchLimit: parseMoneyInput(spending.k401EmployerMatchLimit),
+    trackHSA: spending.trackHSA,
+    trackCrypto: spending.trackCrypto,
     nonCardDebts: input.nonCardDebts,
     savingsGoals: input.savingsGoal ? [input.savingsGoal] : [],
     incomeSources: input.incomeSources,
     bigTicketItems: input.bigTicketItems,
-    creditScore: input.creditScore ? parseInt(input.creditScore, 10) || null : null,
-    creditUtilization: input.creditUtilization ? parseMoneyInput(input.creditUtilization) : null,
+    creditScore: parseCreditScoreInput(input.creditScore),
     ...(input.profile ? { onboardingProfile: input.profile } : {}),
-  };
-}
-
-export function buildWizardSavePayload(
-  input: PreviewFinancialConfigInput,
-  existing: Partial<CatalystCashConfig> & Record<string, unknown>
-): Partial<CatalystCashConfig> {
-  const { income, spending, profile } = input;
-  return {
-    preferredName: String(income.preferredName || existing.preferredName || "").trim(),
-    payFrequency: income.payFrequency,
-    payday: income.payday,
-    incomeType: income.incomeType || "salary",
-    hourlyRateNet: parseMoneyInput(income.hourlyRateNet, existing.hourlyRateNet),
-    typicalHours: parseMoneyInput(income.typicalHours, existing.typicalHours),
-    averagePaycheck: parseMoneyInput(income.averagePaycheck, existing.averagePaycheck),
-    commissionBasePaycheck: parseMoneyInput(income.commissionBasePaycheck, existing.commissionBasePaycheck),
-    paycheckStandard: parseMoneyInput(income.paycheckStandard, existing.paycheckStandard),
-    paycheckFirstOfMonth: parseMoneyInput(income.paycheckFirstOfMonth, existing.paycheckFirstOfMonth),
-    differentPaycheckOrdinal: parseInt(income.differentPaycheckOrdinal, 10) || Number(existing.differentPaycheckOrdinal) || 1,
-    paycheckDepositAccount: income.paycheckDepositAccount || existing.paycheckDepositAccount || "checking",
-    isContractor: income.isContractor,
-    taxBracketPercent: parseMoneyInput(income.taxBracketPercent, existing.taxBracketPercent),
-    currencyCode: income.currencyCode || existing.currencyCode || "USD",
-    stateCode: income.stateCode || existing.stateCode || "",
-    birthYear: income.birthYear ? Number(income.birthYear) : (existing.birthYear ?? null),
-    dependents: parseInt(income.dependents || "", 10) || 0,
-    filingStatus: income.filingStatus || existing.filingStatus || "single",
-    housingType: income.housingType || existing.housingType || "",
-    monthlyRent: parseMoneyInput(income.monthlyRent, existing.monthlyRent),
-    mortgagePayment: parseMoneyInput(income.mortgagePayment, existing.mortgagePayment),
-    ...((profile ?? existing.onboardingProfile) ? { onboardingProfile: profile ?? existing.onboardingProfile } : {}),
-    nonCardDebts: input.nonCardDebts,
-    savingsGoals: input.savingsGoal
-      ? [input.savingsGoal, ...((existing.savingsGoals as SavingsGoal[] | undefined) || []).slice(1)]
-      : ((existing.savingsGoals as SavingsGoal[] | undefined) || []),
-    incomeSources: input.incomeSources,
-    bigTicketItems: input.bigTicketItems,
-    creditScore: input.creditScore ? parseInt(input.creditScore, 10) || null : (existing.creditScore as number | null | undefined) ?? null,
-    creditScoreDate: input.creditScore ? new Date().toISOString().slice(0, 10) : String(existing.creditScoreDate || ""),
-    creditUtilization: input.creditUtilization
-      ? parseMoneyInput(input.creditUtilization, existing.creditUtilization)
-      : (existing.creditUtilization as number | null | undefined) ?? null,
-    weeklySpendAllowance: parseMoneyInput(spending.weeklySpendAllowance, existing.weeklySpendAllowance),
-    emergencyFloor: parseMoneyInput(spending.emergencyFloor, existing.emergencyFloor),
-    checkingBuffer: parseMoneyInput(spending.checkingBuffer, existing.checkingBuffer),
-    greenStatusTarget: parseMoneyInput(spending.greenStatusTarget, existing.greenStatusTarget),
-    emergencyReserveTarget: parseMoneyInput(spending.emergencyReserveTarget, existing.emergencyReserveTarget),
-    defaultAPR: parseMoneyInput(spending.defaultAPR, existing.defaultAPR || 24.99),
-    trackRothContributions: spending.trackRothContributions,
-    rothAnnualLimit: parseMoneyInput(spending.rothAnnualLimit, existing.rothAnnualLimit),
-    track401k: spending.track401k,
-    k401AnnualLimit: parseMoneyInput(spending.k401AnnualLimit, existing.k401AnnualLimit),
-    k401EmployerMatchPct: parseMoneyInput(spending.k401EmployerMatchPct, existing.k401EmployerMatchPct),
-    k401EmployerMatchLimit: parseMoneyInput(spending.k401EmployerMatchLimit, existing.k401EmployerMatchLimit),
-    trackHSA: spending.trackHSA,
-    trackCrypto: spending.trackCrypto !== false,
   };
 }
 

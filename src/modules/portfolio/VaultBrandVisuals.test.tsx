@@ -176,6 +176,28 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-card-brand-visual='true']")).toBeNull();
   });
 
+  it("shows a product-only card name under the separate issuer while preserving card art", () => {
+    mockState.portfolio.cards = [
+      {
+        id: "chase-preferred",
+        institution: "Chase",
+        issuer: "Chase",
+        name: "Chase Sapphire Preferred",
+        balance: 0,
+        limit: 20000,
+      },
+    ];
+
+    renderCreditCards();
+
+    const titleCopy = container?.querySelector("[data-card-title-copy='true']");
+    expect(titleCopy?.textContent).toBe("Sapphire Preferred");
+    expect(titleCopy?.textContent).not.toContain("Chase");
+    expect(container?.querySelector("[data-brand-kind='issuer'][data-brand-identifier='chase']")).toBeTruthy();
+    expect(container?.querySelector("[data-card-art-image='true']")).toBeTruthy();
+    expect(container?.querySelector("button[aria-label='Edit Sapphire Preferred']")).toBeTruthy();
+  });
+
   it("coordinates Vault group rails with supported institution colors", () => {
     mockState.portfolio.cards = [
       { id: "card-1", institution: "Fidelity Investments", issuer: "Fidelity Investments", name: "Fidelity Rewards Visa", balance: 0, limit: 9000 },

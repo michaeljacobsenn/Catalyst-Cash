@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { MoneyFeeling, UserIntentId } from "../../types/index.js";
 import { T } from "../constants.js";
 import UiGlyph from "../UiGlyph.js";
@@ -9,7 +9,7 @@ interface IntentSelectorProps {
   moneyFeeling: MoneyFeeling | null;
   onIntentsChange: (intents: UserIntentId[]) => void;
   onMoneyFeelingChange: (feeling: MoneyFeeling) => void;
-  /** "Complete setup" coverage flag: show every data module without changing goals. */
+  /** "Complete Setup" coverage flag: show every data module without changing goals. */
   allModules?: boolean;
   onAllModulesChange?: (value: boolean) => void;
   compact?: boolean;
@@ -19,7 +19,10 @@ interface IntentSelectorProps {
 const tileBase: CSSProperties = {
   width: "100%",
   minHeight: 68,
-  padding: "10px 12px",
+  paddingTop: 10,
+  paddingRight: 12,
+  paddingBottom: 10,
+  paddingLeft: 12,
   borderRadius: 10,
   background: "transparent",
   textAlign: "left",
@@ -49,7 +52,6 @@ export function updateIntentSelection(current: UserIntentId[], intent: UserInten
   if (withoutExplore.includes(intent)) {
     return withoutExplore.filter((item) => item !== intent);
   }
-  if (withoutExplore.length >= 4) return withoutExplore;
   return [...withoutExplore, intent];
 }
 
@@ -70,8 +72,8 @@ export function IntentSelector({
 }: IntentSelectorProps) {
   const selected = new Set(intents);
   const feelingOrder: MoneyFeeling[] = ["stressed", "treading_water", "stable", "optimizing"];
-  const atLimit = intents.filter((intent) => intent !== "explore").length >= 4;
   const tileMinHeight = compact ? 62 : 68;
+  const [showFeelingOptions, setShowFeelingOptions] = useState(Boolean(moneyFeeling));
   const tileKeyToggle = (event: KeyboardEvent, toggle: () => void) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -81,6 +83,9 @@ export function IntentSelector({
 
   return (
     <div style={{ display: "grid", gap: compact ? 10 : 12 }}>
+      {/* The chip is visually compact; the ::after overlay restores a 44px+ touch target. */}
+      <style>{`.intent-set-primary::after { content: ""; position: absolute; inset: -12px -10px; }`}</style>
+
       {showFullSetupAction && onAllModulesChange ? (
         <button
           type="button"
@@ -105,44 +110,46 @@ export function IntentSelector({
             <UiGlyph glyph="✓" size={16} color={allModules ? T.accent.emerald : T.text.secondary} />
           </span>
           <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
-            <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>Complete setup</span>
+            <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>Include All Setup Sections</span>
             <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>
-              Adds the debts, bills, cards, safety, and wealth steps without changing your goals.
+              Adds every optional setup section without changing your goals.
             </span>
           </span>
         </button>
       ) : null}
+
+      <div style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.4 }}>
+        Select every goal that matters. Your first selection is primary, and you can change it anytime.
+      </div>
 
       <div style={{ display: "grid", gridTemplateColumns: compact ? "1fr" : "repeat(auto-fit, minmax(240px, 1fr))", gap: 8 }}>
         {INTENT_ORDER.map((intent) => {
           const definition = INTENTS[intent];
           const isSelected = selected.has(intent);
           const primary = intents[0] === intent;
-          const lockedByLimit = atLimit && !isSelected && intent !== "explore";
+          const showSetPrimary = isSelected && !primary && intent !== "explore";
           const toggle = () => {
-            if (lockedByLimit) return;
             onIntentsChange(updateIntentSelection(intents, intent));
           };
           return (
-            <div
-              key={intent}
-              role="checkbox"
-              aria-checked={isSelected}
-              aria-disabled={lockedByLimit || undefined}
-              aria-label={definition.label}
-              tabIndex={lockedByLimit ? -1 : 0}
-              className="wiz-tap"
-              onClick={toggle}
-              onKeyDown={(event) => tileKeyToggle(event, toggle)}
-              style={{
-                ...tileBase,
-                border: `1px solid ${isSelected ? T.accent.primary : T.border.subtle}`,
-                background: isSelected ? T.accent.primaryDim : "transparent",
-                minHeight: tileMinHeight,
-                opacity: lockedByLimit ? 0.48 : 1,
-                cursor: lockedByLimit ? "not-allowed" : "pointer",
-              }}
-            >
+            <div key={intent} style={{ position: "relative" }}>
+              <div
+                role="checkbox"
+                aria-checked={isSelected}
+                aria-label={definition.label}
+                tabIndex={0}
+                className="wiz-tap"
+                onClick={toggle}
+                onKeyDown={(event) => tileKeyToggle(event, toggle)}
+                style={{
+                  ...tileBase,
+                  border: `1px solid ${isSelected ? T.accent.primary : T.border.subtle}`,
+                  background: isSelected ? T.accent.primaryDim : "transparent",
+                  minHeight: tileMinHeight,
+                  cursor: "pointer",
+                  ...(showSetPrimary ? { paddingRight: 104 } : {}),
+                }}
+              >
               <span
                 aria-hidden="true"
                 style={{
@@ -174,77 +181,118 @@ export function IntentSelector({
                       PRIMARY
                     </span>
                   ) : null}
-                  {isSelected && !primary && intent !== "explore" ? (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onIntentsChange(promoteIntent(intents, intent));
-                      }}
-                      style={{
-                        marginLeft: "auto",
-                        minHeight: 26,
-                        height: 26,
-                        padding: "0 9px",
-                        lineHeight: 1,
-                        borderRadius: 6,
-                        border: `1px solid ${T.border.subtle}`,
-                        background: "transparent",
-                        color: T.text.dim,
-                        fontSize: 9,
-                        fontWeight: 800,
-                        letterSpacing: "0.04em",
-                        fontFamily: T.font.mono,
-                        cursor: "pointer",
-                      }}
-                    >
-                      SET PRIMARY
-                    </button>
-                  ) : null}
                 </span>
                 <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>{definition.sub}</span>
               </span>
+              </div>
+              {showSetPrimary ? (
+                <button
+                  type="button"
+                  className="wiz-tap intent-set-primary"
+                  aria-label={`Set ${definition.label} as primary goal`}
+                  onClick={() => onIntentsChange(promoteIntent(intents, intent))}
+                  style={{
+                    position: "absolute",
+                    top: 10,
+                    right: 12,
+                    minHeight: 0,
+                    minWidth: 0,
+                    padding: "4px 9px",
+                    lineHeight: 1.2,
+                    borderRadius: 6,
+                    border: `1px solid ${T.border.subtle}`,
+                    background: T.bg.card,
+                    color: T.text.secondary,
+                    fontSize: 9,
+                    fontWeight: 800,
+                    letterSpacing: "0.04em",
+                    fontFamily: T.font.mono,
+                    cursor: "pointer",
+                  }}
+                >
+                  Set Primary
+                </button>
+              ) : null}
             </div>
           );
         })}
       </div>
 
-      <div style={{ display: "grid", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12, fontWeight: 850, color: T.text.secondary }}>How are you feeling about money right now?</span>
-          <span style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.06em", fontFamily: T.font.mono }}>
-            Optional
+      <div
+        data-personalize-guidance={showFeelingOptions ? "expanded" : "collapsed"}
+        style={{
+          display: "grid",
+          gap: 10,
+          marginTop: 4,
+          paddingTop: 16,
+          borderTop: `1px solid ${T.border.subtle}`,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ color: T.accent.primary, fontFamily: T.font.mono, fontSize: 9.5, fontWeight: 850, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+            Optional Personalization
           </span>
+          <span style={{ color: T.text.dim, fontSize: 10.5, fontWeight: 700 }}>Shapes Tone and Pace</span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
-          {feelingOrder.map((feeling) => {
-            const active = moneyFeeling === feeling;
-            return (
-              <button
-                type="button"
-                key={feeling}
-                aria-pressed={active}
-                onClick={() => onMoneyFeelingChange(feeling)}
-                style={{
-                  minHeight: 38,
-                  padding: "8px 10px",
-                  borderRadius: 10,
-                  border: `1px solid ${active ? T.accent.emerald : T.border.subtle}`,
-                  background: active ? T.accent.emeraldDim : "transparent",
-                  color: active ? T.accent.emerald : T.text.secondary,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                  fontFamily: T.font.sans,
-                  textAlign: "center",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {MONEY_FEELING_LABELS[feeling]}
-              </button>
-            );
-          })}
-        </div>
+
+        {showFeelingOptions ? (
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ color: T.text.primary, fontSize: 12.5, fontWeight: 850 }}>How Are You Feeling About Money Right Now?</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
+              {feelingOrder.map((feeling) => {
+                const active = moneyFeeling === feeling;
+                return (
+                  <button
+                    type="button"
+                    key={feeling}
+                    aria-pressed={active}
+                    onClick={() => onMoneyFeelingChange(feeling)}
+                    style={{
+                      minHeight: 44,
+                      padding: "8px 10px",
+                      borderRadius: 10,
+                      border: `1px solid ${active ? T.accent.emerald : T.border.subtle}`,
+                      background: active ? T.accent.emeraldDim : "transparent",
+                      color: active ? T.accent.emerald : T.text.secondary,
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: "pointer",
+                      fontFamily: T.font.sans,
+                      textAlign: "center",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {MONEY_FEELING_LABELS[feeling]}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ color: T.text.dim, fontSize: 10.5, lineHeight: 1.4 }}>This changes how guidance is framed, not your financial calculations.</div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-expanded="false"
+            onClick={() => setShowFeelingOptions(true)}
+            style={{
+              ...tileBase,
+              minHeight: compact ? 64 : 70,
+              gridTemplateColumns: "34px minmax(0, 1fr) auto",
+              border: `1px solid ${T.accent.primary}55`,
+              background: `linear-gradient(135deg, ${T.accent.primaryDim}, ${T.accent.emeraldDim})`,
+              boxShadow: `0 8px 24px ${T.accent.primary}0C`,
+            }}
+          >
+            <span aria-hidden="true" style={{ ...iconBase, color: T.accent.primary, background: T.bg.card, border: `1px solid ${T.accent.primary}44` }}>
+              <UiGlyph glyph="✨" size={16} color={T.accent.primary} />
+            </span>
+            <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+              <span style={{ fontSize: 13, fontWeight: 850, color: T.text.primary, lineHeight: 1.2 }}>Personalize Guidance</span>
+              <span style={{ fontSize: 11, color: T.text.secondary, lineHeight: 1.35 }}>Share how money feels so your first audit uses a tone and pace that fits.</span>
+            </span>
+            <span aria-hidden="true" style={{ color: T.accent.primary, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>›</span>
+          </button>
+        )}
       </div>
     </div>
   );

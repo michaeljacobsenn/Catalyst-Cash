@@ -2,7 +2,7 @@
 
 import React, { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   RewardsSectionDisclosureToggle,
@@ -15,7 +15,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-function Harness() {
+interface HarnessProps {
+  disabled?: boolean;
+  onToggle?: () => void;
+}
+
+function Harness({ disabled = false, onToggle }: HarnessProps) {
   const disclosure = useRewardsSectionDisclosure("welcome-bonuses");
   const [, forceRender] = useState(0);
   return (
@@ -24,7 +29,11 @@ function Harness() {
         sectionId="welcome-bonuses"
         label="Welcome bonuses"
         expanded={disclosure.expanded}
-        onToggle={disclosure.toggleExpanded}
+        disabled={disabled}
+        onToggle={() => {
+          onToggle?.();
+          disclosure.toggleExpanded();
+        }}
       >
         <span>Welcome bonuses</span>
       </RewardsSectionDisclosureToggle>
@@ -36,12 +45,12 @@ function Harness() {
   );
 }
 
-async function renderHarness() {
+async function renderHarness(props: HarnessProps = {}) {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root?.render(<Harness />);
+    root?.render(<Harness {...props} />);
   });
 }
 
@@ -85,5 +94,23 @@ describe("RewardsSectionDisclosure", () => {
     act(() => directExpand?.click());
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     expect(window.localStorage.getItem(getRewardsSectionDisclosureStorageKey("welcome-bonuses"))).toBe("true");
+  });
+
+  it("makes a blank section disclosure inert and removes expansion affordances", async () => {
+    const onToggle = vi.fn();
+    await renderHarness({ disabled: true, onToggle });
+
+    const toggle = host?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="welcome-bonuses"]');
+    expect(toggle?.disabled).toBe(true);
+    expect(toggle?.getAttribute("aria-disabled")).toBe("true");
+    expect(toggle?.getAttribute("aria-expanded")).toBeNull();
+    expect(toggle?.getAttribute("aria-controls")).toBeNull();
+    expect(toggle?.getAttribute("aria-label")).toBe("Welcome bonuses");
+    expect(host?.querySelector('[data-rewards-section-disclosure-indicator="true"]')).toBeNull();
+
+    act(() => toggle?.click());
+
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(getRewardsSectionDisclosureStorageKey("welcome-bonuses"))).toBeNull();
   });
 });

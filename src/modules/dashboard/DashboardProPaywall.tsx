@@ -8,6 +8,7 @@ const LazyProPaywall = lazy(() => import("../tabs/ProPaywall.js"));
 
 interface DashboardProPaywallProps {
   onClose: () => void;
+  source?: string;
 }
 
 function PaywallStatusOverlay({
@@ -78,11 +79,11 @@ function PaywallStatusOverlay({
   );
 }
 
-export default function DashboardProPaywall({ onClose }: DashboardProPaywallProps) {
+export default function DashboardProPaywall({ onClose, source = "dashboard" }: DashboardProPaywallProps) {
   return (
     <ErrorBoundary name="Pro Upgrade" fallback={<PaywallStatusOverlay mode="error" onClose={onClose} />}>
       <Suspense fallback={<PaywallStatusOverlay mode="loading" onClose={onClose} />}>
-        <LazyProPaywall onClose={onClose} source="dashboard" />
+        <LazyProPaywall onClose={onClose} source={source} />
       </Suspense>
     </ErrorBoundary>
   );

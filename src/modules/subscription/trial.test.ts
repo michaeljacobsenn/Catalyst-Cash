@@ -26,13 +26,18 @@ vi.mock("../utils.js", () => ({
 
 import {
   TRIAL_DEFERRED_KEY,
+  TRIAL_DEFERRED_DISMISSED_KEY,
+  TRIAL_CLAIM_CELEBRATION_EVENT,
+  TRIAL_CLAIM_CELEBRATION_KEY,
   TRIAL_LIFECYCLE_KEY,
   deferTrialOffer,
+  getDeferredTrialOfferState,
   getOptimisticTrialOfferEligibility,
   getTrialEligibility,
   getTrialPeriodProof,
   getTrialStateFromCustomerInfo,
   isDefinitiveTrialIneligibility,
+  markTrialClaimCelebrationPending,
   markTrialExpiryPromptShown,
   startTrial,
   syncTrialLifecycle,
@@ -40,6 +45,7 @@ import {
 } from "./trial.js";
 
 const NOW = new Date("2026-07-09T12:00:00.000Z");
+const EXPOSURE_ID = "exp_trialflow123";
 
 function customerInfo(entitlement: Record<string, unknown> | null, active = true) {
   return {
@@ -144,9 +150,33 @@ describe("RevenueCat promotional trial state", () => {
   });
 
   it("persists and tracks a deferred onboarding offer", async () => {
-    await deferTrialOffer("onboarding");
-    expect(store.get(TRIAL_DEFERRED_KEY)).toMatchObject({ source: "onboarding", deferredAt: expect.any(String) });
-    expect(trackRepeatableMock).toHaveBeenCalledWith("trial_offer_deferred", { source: "onboarding" });
+    await deferTrialOffer("onboarding", EXPOSURE_ID);
+    expect(store.get(TRIAL_DEFERRED_KEY)).toMatchObject({ source: "onboarding", exposureId: EXPOSURE_ID, deferredAt: expect.any(String) });
+    expect(trackRepeatableMock).toHaveBeenCalledWith("trial_offer_deferred", { source: "onboarding", exposureId: EXPOSURE_ID });
+  });
+
+  it("keeps the deferred offer visible until a trial lifecycle exists", async () => {
+    refreshCustomerInfoMock.mockResolvedValue(customerInfo(null));
+    store.set(TRIAL_DEFERRED_KEY, { deferredAt: NOW.toISOString(), source: "onboarding" });
+    store.set(TRIAL_DEFERRED_DISMISSED_KEY, { dismissedAt: NOW.toISOString() });
+
+    await expect(getDeferredTrialOfferState()).resolves.toMatchObject({
+      visible: true,
+      dismissed: true,
+      lifecycle: null,
+      state: { status: "never" },
+    });
+
+    store.set(TRIAL_LIFECYCLE_KEY, {
+      startedAt: "2026-07-01T00:00:00.000Z",
+      expiresAt: "2026-07-08T00:00:00.000Z",
+      expiredAt: "2026-07-08T00:01:00.000Z",
+      startProof: { totalFoundCents: 0, missedRewardsCents: 0, renewalSavingsCents: 0, auditCount: 0 },
+    });
+    await expect(getDeferredTrialOfferState()).resolves.toMatchObject({
+      visible: false,
+      state: { status: "never" },
+    });
   });
 
   it("marks the expiry prompt once and never claims it again", async () => {
@@ -162,6 +192,22 @@ describe("RevenueCat promotional trial state", () => {
     await expect(markTrialExpiryPromptShown()).resolves.toBe(false);
   });
 
+  it("notifies an already-mounted dashboard after the celebration marker is stored", async () => {
+    const browserEvents = new EventTarget();
+    const eventListener = vi.fn();
+    browserEvents.addEventListener(TRIAL_CLAIM_CELEBRATION_EVENT, eventListener);
+    vi.stubGlobal("window", browserEvents);
+
+    try {
+      const record = await markTrialClaimCelebrationPending();
+
+      expect(store.get(TRIAL_CLAIM_CELEBRATION_KEY)).toEqual(record);
+      expect(eventListener).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("starts through the worker, refreshes RevenueCat, and records proof without a purchase API", async () => {
     store.set("audit-history", [{ id: 1 }, { id: 2 }]);
     fetchJsonMock.mockResolvedValue({ started: true, trialEndsAt: "2026-07-16T12:00:00.000Z" });
@@ -170,7 +216,7 @@ describe("RevenueCat promotional trial state", () => {
       expirationDate: "2026-07-16T12:00:00.000Z",
     }));
 
-    const result = await startTrial({ source: "settings", valueProof: proof(1200, 400, 300) });
+    const result = await startTrial({ source: "settings", valueProof: proof(1200, 400, 300), exposureId: EXPOSURE_ID });
 
     expect(result.started).toBe(true);
     expect(fetchJsonMock).toHaveBeenCalledWith("/api/trial/start", expect.objectContaining({
@@ -180,8 +226,9 @@ describe("RevenueCat promotional trial state", () => {
     expect(store.get(TRIAL_LIFECYCLE_KEY)).toMatchObject({
       expiresAt: "2026-07-16T12:00:00.000Z",
       startProof: { totalFoundCents: 1200, missedRewardsCents: 400, renewalSavingsCents: 300, auditCount: 2 },
+      exposureId: EXPOSURE_ID,
     });
-    expect(trackFunnelMock).toHaveBeenCalledWith("trial_started", { source: "settings" });
+    expect(trackFunnelMock).toHaveBeenCalledWith("trial_started", { source: "settings", purchasePath: "trial", exposureId: EXPOSURE_ID });
   });
 
   it("serializes overlapping expiry syncs so milestones fire once", async () => {
@@ -189,6 +236,7 @@ describe("RevenueCat promotional trial state", () => {
       startedAt: "2026-07-01T00:00:00.000Z",
       expiresAt: "2026-07-08T00:00:00.000Z",
       startProof: { totalFoundCents: 0, missedRewardsCents: 0, renewalSavingsCents: 0, auditCount: 0 },
+      exposureId: EXPOSURE_ID,
     });
     const expired = customerInfo({
       store: "PROMOTIONAL",
@@ -201,7 +249,7 @@ describe("RevenueCat promotional trial state", () => {
     ]);
 
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
-    expect(trackFunnelMock).toHaveBeenCalledWith("trial_expired", { source: "revenuecat_refresh" });
+    expect(trackFunnelMock).toHaveBeenCalledWith("trial_expired", { source: "revenuecat_refresh", purchasePath: "trial", exposureId: EXPOSURE_ID });
     expect(store.get(TRIAL_LIFECYCLE_KEY)).toMatchObject({
       expiredAt: expect.any(String),
       winbackScheduledAt: expect.any(String),
@@ -226,8 +274,8 @@ describe("RevenueCat promotional trial state", () => {
   });
 
   it("treats offer impressions as repeatable while grant milestones stay one-shot", async () => {
-    await trackTrialOfferSeen("onboarding");
-    expect(trackRepeatableMock).toHaveBeenCalledWith("trial_offer_seen", { source: "onboarding" });
+    await trackTrialOfferSeen("onboarding", EXPOSURE_ID);
+    expect(trackRepeatableMock).toHaveBeenCalledWith("trial_offer_seen", { source: "onboarding", exposureId: EXPOSURE_ID });
     expect(trackFunnelMock).not.toHaveBeenCalled();
   });
 });

@@ -19,8 +19,15 @@ export interface PlanPreviewItem {
   numeric?: boolean;
 }
 
+export interface PlanPreviewQuality {
+  numericCount: number;
+  personalValueCount: number;
+  personalValueReady: boolean;
+}
+
 export interface YourPlanInputs extends PlanPreviewInputs {
   profile?: OnboardingProfile | null | undefined;
+  selectedActionId?: UserIntentId | null | undefined;
 }
 
 export interface PlanBaselineItem {
@@ -33,6 +40,7 @@ export interface PlanBaselineItem {
 export interface PlanBaseline {
   capturedAt: string;
   items: PlanBaselineItem[];
+  nextActionId?: UserIntentId;
 }
 
 export interface YourPlanCardItem extends PlanPreviewItem {
@@ -53,15 +61,37 @@ export function buildPreviewItems({
     .filter((item): item is PlanPreviewItem => Boolean(item));
 }
 
+const PERSONAL_VALUE_INTENT_IDS = new Set<UserIntentId>([
+  "escape_debt",
+  "stop_paycheck_cycle",
+  "cut_subscriptions",
+  "build_savings",
+]);
+
+export function assessPlanPreviewQuality(items: PlanPreviewItem[]): PlanPreviewQuality {
+  const numericItems = items.filter((item) => item.numeric === true && Boolean(item.metric));
+  const personalValueItems = numericItems.filter((item) => PERSONAL_VALUE_INTENT_IDS.has(item.id));
+  return {
+    numericCount: numericItems.length,
+    personalValueCount: personalValueItems.length,
+    personalValueReady: personalValueItems.length > 0,
+  };
+}
+
 export function createPlanBaseline(inputs: YourPlanInputs, capturedAt = new Date().toISOString()): PlanBaseline {
+  const previewItems = buildPreviewItems(inputs);
+  const selectedActionId = inputs.selectedActionId && previewItems.some((item) => item.id === inputs.selectedActionId)
+    ? inputs.selectedActionId
+    : previewItems.find((item) => item.id !== "explore")?.id;
   return {
     capturedAt,
-    items: buildPreviewItems(inputs).map((item) => ({
+    items: previewItems.map((item) => ({
       id: item.id,
       title: item.title,
       ...(item.metric ? { metric: item.metric } : {}),
       numeric: item.numeric === true,
     })),
+    ...(selectedActionId ? { nextActionId: selectedActionId } : {}),
   };
 }
 
@@ -77,7 +107,12 @@ export function parsePlanBaseline(value: unknown): PlanBaseline | null {
     typeof item.numeric === "boolean" &&
     (item.metric == null || typeof item.metric === "string")
   ));
-  return { capturedAt: candidate.capturedAt, items };
+  const nextActionId = typeof candidate.nextActionId === "string" &&
+    Boolean(INTENTS[candidate.nextActionId as UserIntentId]) &&
+    items.some((item) => item.id === candidate.nextActionId)
+    ? candidate.nextActionId as UserIntentId
+    : undefined;
+  return { capturedAt: candidate.capturedAt, items, ...(nextActionId ? { nextActionId } : {}) };
 }
 
 export function buildYourPlanCardItems(inputs: YourPlanInputs, baseline: PlanBaseline | null): YourPlanCardItem[] {

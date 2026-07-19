@@ -13,6 +13,10 @@ describe("Plaid Link OAuth helpers", () => {
     expect(isPlaidOAuthRedirectUri("https://catalystcash.app/plaid-oauth?oauth_state_id=abc")).toBe(true);
     expect(isPlaidOAuthRedirectUri("catalystcash://plaid-oauth?oauth_state_id=abc")).toBe(true);
     expect(isPlaidOAuthRedirectUri("https://example.com/callback")).toBe(false);
+    expect(isPlaidOAuthRedirectUri("https://evil.example/plaid-oauth?oauth_state_id=abc")).toBe(false);
+    expect(isPlaidOAuthRedirectUri("https://catalystcash.app/other?oauth_state_id=abc")).toBe(false);
+    expect(isPlaidOAuthRedirectUri("https://catalystcash.app/plaid-oauth")).toBe(false);
+    expect(isPlaidOAuthRedirectUri("catalystcash://evil/plaid-oauth?oauth_state_id=abc")).toBe(false);
   });
 
   it.each([

@@ -458,6 +458,44 @@ export async function getNativeSecureItem(key) {
   return readNativeSecureItemOnce(key);
 }
 
+/**
+ * Read security-critical native values without converting bridge failures into
+ * missing values. Callers may treat an explicit missing-key response as null,
+ * but every other plugin or transport failure rejects so authentication can
+ * fail closed instead of silently resetting itself.
+ */
+export async function readNativeSecureItemsStrict(keys = []) {
+  if (!Array.isArray(keys)) {
+    throw new TypeError("Secure item keys must be an array");
+  }
+
+  const wrapper = await getPlugin();
+  const plugin = wrapper?.instance;
+  if (!plugin) {
+    throw new Error("Native secure storage is unavailable");
+  }
+
+  const entries = await Promise.all(keys.map(async rawKey => {
+    const key = String(rawKey || "");
+    if (!key) throw new Error("Secure item key is required");
+    try {
+      const result = await callNativePlugin(plugin, "get", { key });
+      clearMissingKey(key);
+      patchNativeKeysCache(key, true);
+      return [key, deserialize(result?.value)];
+    } catch (error) {
+      if (isMissingKeyError(error)) {
+        rememberMissingKey(key);
+        patchNativeKeysCache(key, false);
+        return [key, null];
+      }
+      throw error;
+    }
+  }));
+
+  return Object.fromEntries(entries);
+}
+
 export async function setSecureItem(key, value) {
   if (!hasSecureStorageRuntime()) {
     await removeFallback(key);
@@ -558,6 +596,18 @@ export function secureStoreUsesNativeKeychain() {
 export async function hasNativeSecureStore() {
   const wrapper = await getPlugin();
   return Boolean(wrapper?.instance);
+}
+
+export function resetSecretStorageProbeCache() {
+  cachedSecretStatus = null;
+  cachedSecretStatusAt = 0;
+  secretStatusPromise = null;
+  securePluginPromise = null;
+  nativeProbePromise = null;
+  nativePluginUnavailableUntil = 0;
+  nativeKeysCache = null;
+  nativeKeysCacheAt = 0;
+  nativeKeysPromise = null;
 }
 
 export async function getSecretStorageStatus() {

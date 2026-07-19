@@ -203,6 +203,39 @@ describe("secureStore", () => {
     await expect(mod.getSecureItem("app-passcode")).resolves.toBe("2468");
   });
 
+  it("strictly distinguishes missing security values from native read failures", async () => {
+    const nativeStore = new Map([
+      ["app-passcode", JSON.stringify("2468")],
+      ["app-lock-policy-v1", JSON.stringify({ version: 1, requireAuth: true, useFaceId: true, lockTimeout: 0 })],
+    ]);
+    const plugin = {
+      keys: vi.fn(async () => ({ value: [...nativeStore.keys()] })),
+      get: vi.fn(async ({ key }) => {
+        if (!nativeStore.has(key)) throw new Error("Item with given key does not exist");
+        return { value: nativeStore.get(key) };
+      }),
+      set: vi.fn(async () => ({ value: true })),
+      remove: vi.fn(async () => ({ value: true })),
+    };
+    const { mod } = await loadSecureStore({ native: true, plugin });
+
+    await expect(
+      mod.readNativeSecureItemsStrict(["app-passcode", "app-lock-policy-v1", "apple-linked-id"]),
+    ).resolves.toEqual({
+      "app-passcode": "2468",
+      "app-lock-policy-v1": { version: 1, requireAuth: true, useFaceId: true, lockTimeout: 0 },
+      "apple-linked-id": null,
+    });
+
+    plugin.get.mockImplementation(async ({ key }) => {
+      if (key === "app-lock-policy-v1") throw new Error("Keychain read failed");
+      if (!nativeStore.has(key)) throw new Error("Item with given key does not exist");
+      return { value: nativeStore.get(key) };
+    });
+
+    await expect(mod.readNativeSecureItemsStrict(["app-lock-policy-v1"])).rejects.toThrow("Keychain read failed");
+  });
+
   it("retries native writes once after a transient bridge timeout", async () => {
     globalThis.__E2E_SECURE_STORE_TIMEOUT_MS__ = 5;
     const nativeStore = new Map();

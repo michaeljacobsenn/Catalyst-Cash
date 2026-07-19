@@ -3,7 +3,6 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { T } from "../constants.js";
 
 const { dbStore, toast, trackAdded, trackUpdated } = vi.hoisted(() => ({
   dbStore: new Map<string, unknown>(),
@@ -36,15 +35,40 @@ import LoyaltyProgramsPanel from "./LoyaltyProgramsPanel.js";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+let panelProps: React.ComponentProps<typeof LoyaltyProgramsPanel> = {};
+let nextEntryRequestId = 0;
+
+function renderCurrentPanel() {
+  root?.render(<LoyaltyProgramsPanel proEnabled {...panelProps} />);
+}
 
 async function renderPanel(props: React.ComponentProps<typeof LoyaltyProgramsPanel> = {}) {
+  panelProps = props;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<LoyaltyProgramsPanel proEnabled {...props} />);
+    renderCurrentPanel();
     await Promise.resolve();
   });
+}
+
+async function rerenderPanel(props: Partial<React.ComponentProps<typeof LoyaltyProgramsPanel>>) {
+  panelProps = { ...panelProps, ...props };
+  await act(async () => {
+    renderCurrentPanel();
+    await Promise.resolve();
+  });
+}
+
+async function requestAddPoints() {
+  const entryRequest = {
+    id: ++nextEntryRequestId,
+    target: "points" as const,
+  };
+  await rerenderPanel({ entryRequest });
+  await flush();
+  return entryRequest;
 }
 
 async function flush() {
@@ -66,18 +90,6 @@ function buttonByText(text: string) {
   return button as HTMLButtonElement;
 }
 
-function elementByText(text: string) {
-  const element = Array.from(container?.querySelectorAll("*") || []).find((candidate) => candidate.textContent?.trim() === text);
-  expect(element).toBeTruthy();
-  return element as HTMLElement;
-}
-
-function normalizedColor(color: string) {
-  const element = document.createElement("div");
-  element.style.color = color;
-  return element.style.color;
-}
-
 function click(element: Element) {
   act(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 }
@@ -95,6 +107,8 @@ afterEach(() => {
   root = null;
   container?.remove();
   container = null;
+  panelProps = {};
+  nextEntryRequestId = 0;
   (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
   vi.restoreAllMocks();
 });
@@ -110,16 +124,46 @@ beforeEach(() => {
 });
 
 describe("LoyaltyProgramsPanel", () => {
-  it("hides zero-value loyalty details until a balance is tracked", async () => {
-    await renderPanel();
+  it("hides the blank points header while the universal request opens its editor", async () => {
+    await renderPanel({ activeCreditCards: [] });
     await flush();
 
+    const header = container?.querySelector<HTMLElement>('[data-rewards-tracker-section-header="loyalty-balances"]');
+    const disclosure = container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="loyalty-balances"]');
+    const content = container?.querySelector<HTMLElement>('[data-rewards-section-content="loyalty-balances"]');
     expect(document.querySelector('[data-rewards-metric-grid="loyalty-programs"]')).toBeNull();
     expect(document.querySelector('[data-loyalty-net-worth-toggle="true"]')).toBeNull();
-    expect(container?.textContent).not.toContain("Add your first airline");
-    expect(container?.querySelector('[data-rewards-tracker-body="true"]')?.textContent).toContain(
-      "Track loyalty balances, redemption values, and expiration risk in one place."
-    );
+    expect(header).toBeNull();
+    expect(disclosure).toBeNull();
+    expect(content?.hidden).toBe(true);
+    expect(container?.textContent).not.toContain("Track loyalty balances, redemption values, and expiration risk in one place.");
+    expect(Array.from(container?.querySelectorAll("button") || []).some((button) => button.textContent?.trim() === "Add")).toBe(false);
+
+    await requestAddPoints();
+
+    expect(container?.querySelector('[data-rewards-tracker-section-header="loyalty-balances"]')).toBeNull();
+    expect(container?.querySelector('[data-rewards-section-disclosure="loyalty-balances"]')).toBeNull();
+    expect(content?.hidden).toBe(true);
+    expect(document.body.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe("Add loyalty balance");
+    expect(document.body.querySelector('[data-loyalty-program-form="true"]')).toBeTruthy();
+  });
+
+  it("keeps manual Points entry free beyond the former program-count gate", async () => {
+    dbStore.set("loyalty-programs", [
+      { id: "one", name: "Program One", type: "other", balance: 100, expirationMode: "none", status: "active" },
+      { id: "two", name: "Program Two", type: "other", balance: 200, expirationMode: "none", status: "active" },
+      { id: "three", name: "Program Three", type: "other", balance: 300, expirationMode: "none", status: "active" },
+    ]);
+    const onUpgrade = vi.fn();
+    await renderPanel({ proEnabled: false, onUpgrade });
+    await flush();
+
+    await requestAddPoints();
+
+    expect(document.body.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe("Add loyalty balance");
+    expect(document.body.querySelector('[data-loyalty-program-form="true"]')).toBeTruthy();
+    expect(onUpgrade).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalledWith(expect.stringContaining("Free tracks up to"));
   });
 
   it("sets an official balance from the list with one open action and one save action", async () => {
@@ -140,7 +184,8 @@ describe("LoyaltyProgramsPanel", () => {
     expect(container?.querySelector('[data-rewards-tracker-body="true"]')).toBeNull();
     expect(row?.textContent).toContain("Hotel");
     expect(row?.textContent).not.toContain("hotel");
-    expect(row?.querySelector('[data-loyalty-program-logo-fallback="World of Hyatt"]')).toBeTruthy();
+    expect(row?.querySelector('[data-loyalty-program-logo="World of Hyatt"]')).toBeTruthy();
+    expect(row?.querySelector('[data-loyalty-program-logo-fallback="World of Hyatt"]')).toBeNull();
     const risk = row?.querySelector('[data-loyalty-row-risk="true"]');
     const actions = row?.querySelector('[data-loyalty-row-actions="true"]');
     expect(risk?.nextElementSibling).toBe(actions);
@@ -180,69 +225,6 @@ describe("LoyaltyProgramsPanel", () => {
     expect(container?.textContent).not.toContain("$312.00");
   });
 
-  it("keeps routine loyalty information calm while preserving real expiration risk", async () => {
-    const nearRiskDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    await renderPanel({
-      demoPrograms: [
-        {
-          id: "delta",
-          name: "Delta SkyMiles",
-          type: "airline",
-          balance: 34000,
-          expirationMode: "none",
-          status: "active",
-        },
-        {
-          id: "hyatt",
-          name: "World of Hyatt",
-          type: "hotel",
-          balance: 19500,
-          eliteTier: "Discoverist",
-          expirationMode: "fixed",
-          expiresAt: nearRiskDate,
-          status: "active",
-        },
-      ],
-    });
-
-    expect(container?.textContent).toContain("Airline");
-    expect(container?.textContent).toContain("Discoverist");
-    const deltaRow = container?.querySelector<HTMLElement>('[data-loyalty-program-row="delta"]');
-    expect(deltaRow?.textContent).toContain("Airline");
-    expect(deltaRow?.textContent).toContain("Estimate unavailable");
-    expect(deltaRow?.textContent).toContain("No expiration risk set");
-    expect(elementByText("No expiration risk set").style.color).toBe(normalizedColor(T.text.secondary));
-
-    const riskLine = Array.from(container?.querySelectorAll("span") || []).find((candidate) => (
-      !candidate.querySelector("span") && /days until expiration$/.test(candidate.textContent?.trim() || "")
-    ));
-    expect(riskLine).toBeTruthy();
-    expect(riskLine?.parentElement?.style.color).toBe(normalizedColor(T.status.amber));
-
-    const estimateLabel = elementByText("Est. value");
-    expect((estimateLabel.parentElement?.children.item(1) as HTMLElement | null)?.style.color).toBe(normalizedColor(T.status.green));
-    expect(container?.querySelectorAll("[data-loyalty-program-logo-fallback]")).toHaveLength(2);
-  });
-
-  it("falls back to the Gift glyph when a program logo fails", async () => {
-    await renderPanel({
-      demoPrograms: [{
-        id: "hyatt",
-        name: "World of Hyatt",
-        type: "hotel",
-        balance: 19500,
-        logoUrl: "https://images.example.com/hyatt.png",
-        expirationMode: "none",
-        status: "active",
-      }],
-    });
-
-    const logo = container?.querySelector('[data-loyalty-program-logo="World of Hyatt"]');
-    expect(logo).toBeTruthy();
-    act(() => logo?.dispatchEvent(new Event("error")));
-    expect(container?.querySelector('[data-loyalty-program-logo-fallback="World of Hyatt"] svg')).toBeTruthy();
-  });
-
   it("keeps the net-worth switch compact and aligned with its value", async () => {
     await renderPanel({ includeInNetWorth: true, demoPrograms: [{ id: "hyatt", name: "World of Hyatt", type: "hotel", balance: 1000 }] });
 
@@ -259,9 +241,7 @@ describe("LoyaltyProgramsPanel", () => {
     const onIncludeInNetWorthChange = vi.fn();
     await renderPanel({ onIncludeInNetWorthChange });
 
-    const addProgramButton = buttonByText("Add");
-    expect(addProgramButton.dataset.variant).toBe("tertiary");
-    click(addProgramButton);
+    await requestAddPoints();
     const addSheet = document.body.querySelector<HTMLElement>("[data-rewards-entry-sheet=\"true\"]");
     expect(addSheet?.getAttribute("aria-label")).toBe("Add loyalty balance");
     expect(container?.querySelector("[data-loyalty-program-form=\"true\"]")).toBeNull();
@@ -298,7 +278,7 @@ describe("LoyaltyProgramsPanel", () => {
   it("keeps cancellation and required validation inside the top-layer sheet", async () => {
     await renderPanel();
 
-    click(buttonByText("Add"));
+    const entryRequest = await requestAddPoints();
     const form = document.body.querySelector<HTMLFormElement>("[data-loyalty-program-form=\"true\"]");
     expect(form?.closest("[data-rewards-entry-sheet=\"true\"]")).toBeTruthy();
     expect(form?.checkValidity()).toBe(false);
@@ -316,13 +296,16 @@ describe("LoyaltyProgramsPanel", () => {
 
     click(buttonByText("Cancel"));
     expect(document.body.querySelector("[data-rewards-entry-sheet=\"true\"]")).toBeNull();
+
+    await rerenderPanel({ entryRequest });
+    expect(document.body.querySelector("[data-rewards-entry-sheet=\"true\"]")).toBeNull();
     expect(dbStore.has("loyalty-programs")).toBe(false);
   });
 
   it("sorts program choices and only shows custom fields for Other", async () => {
     await renderPanel();
 
-    click(buttonByText("Add"));
+    await requestAddPoints();
     const programSelect = byLabel<HTMLSelectElement>("Select Program");
     const optionLabels = Array.from(programSelect.options, (option) => option.text);
     expect(optionLabels).toEqual([...optionLabels].sort((left, right) => left.localeCompare(right)));
@@ -350,7 +333,7 @@ describe("LoyaltyProgramsPanel", () => {
       }],
     });
 
-    click(buttonByText("Add"));
+    await requestAddPoints();
     change(byLabel<HTMLSelectElement>("Select Program"), "chase-ultimate-rewards");
     change(byLabel<HTMLInputElement>("Point balance"), "10000");
     const toggle = byLabel<HTMLButtonElement>("Estimate points from card activity");
@@ -368,7 +351,7 @@ describe("LoyaltyProgramsPanel", () => {
   it("bounces the estimate switch off when no eligible card exists", async () => {
     await renderPanel({ activeCreditCards: [] });
 
-    click(buttonByText("Add"));
+    await requestAddPoints();
     change(byLabel<HTMLSelectElement>("Select Program"), "world-of-hyatt");
     const toggle = byLabel<HTMLButtonElement>("Estimate points from card activity");
     click(toggle);
@@ -401,7 +384,7 @@ describe("LoyaltyProgramsPanel", () => {
       }],
     });
 
-    click(buttonByText("Add"));
+    await requestAddPoints();
     change(byLabel<HTMLSelectElement>("Select Program"), "chase-ultimate-rewards");
     change(byLabel<HTMLInputElement>("Point balance"), "10000");
     click(byLabel<HTMLButtonElement>("Estimate points from card activity"));

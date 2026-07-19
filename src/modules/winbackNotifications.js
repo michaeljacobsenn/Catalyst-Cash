@@ -74,12 +74,12 @@ export function buildWinbackCopy(flaggedRecurringCount = 0, primaryIntent = null
   }
   return {
     day3: {
-      title: "Your first audit is ready",
-      body: "Your money audit is set up but never ran. It takes about two minutes.",
+      title: "Your setup is saved",
+      body: "Run your first audit when you are ready to turn setup details into a verified next move.",
     },
     day7: {
-      title: "Two minutes, one audit",
-      body: "One two-minute audit shows where your money leaks. Your setup is still saved.",
+      title: "Continue from your saved setup",
+      body: "Your setup is still here. A first audit can verify the next detail worth acting on.",
     },
   };
 }
@@ -145,7 +145,7 @@ export async function scheduleTrialExpiryWinback({ expiredAt = new Date().toISOS
       notifications: [{
         id: WINBACK_NOTIFICATION_IDS.trialExpiry,
         title: "Your free plan is still here",
-        body: "Your 7-day Pro trial ended without a charge. Review what Catalyst found whenever you're ready.",
+        body: "Your 7-day Pro trial ended without a charge. Review your trial summary whenever you're ready.",
         schedule: { at: atLocalEvening(baseTime, 2), allowWhileIdle: true },
         sound: "default",
         smallIcon: "ic_stat_icon_config_sample",

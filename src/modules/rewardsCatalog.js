@@ -8,6 +8,7 @@
  */
 
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
+import { resolveKnownCardProductIdentity } from "./cardProductIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
 import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 import { REWARDS_CATALOG_JULY_2026_ENTRIES } from "./rewardsCatalogJuly2026Entries.js";
@@ -29,9 +30,6 @@ const CARD_CATALOG_ALIASES = {
   "amazon business american express": "Amazon Business Card",
   "amazon business amex": "Amazon Business Card",
   "chase apple card": "Apple Card",
-  "merrill customized cash rewards": "Bank of America Customized Cash Rewards credit card",
-  "merrill lynch customized cash rewards": "Bank of America Customized Cash Rewards credit card",
-  "merrill cash rewards": "Bank of America Customized Cash Rewards credit card",
 };
 const AMBIGUOUS_PARTIAL_CATALOG_NAMES = new Set(["cash rewards", "platinum rewards", "rewards mastercard", "rewards visa", "travel rewards", "travel rewards plus"]);
 const CARD_FAMILY_VARIANT_TOKENS = new Set(["business", "elite", "flex", "infinite", "plus", "preferred", "premium", "reserve", "secured", "student", "unlimited"]);
@@ -2574,11 +2572,17 @@ function normalizeCatalogCardName(value) {
     .trim();
 }
 
-export function resolveCatalogCardKey(name) {
+export function resolveCatalogCardKey(name, options = {}) {
   if (REWARDS_CATALOG[name] && !REWARDS_CATALOG[name]?.abstract) return name;
 
   const normalizedName = normalizeCatalogCardName(name);
   if (!normalizedName) return null;
+
+  const knownIdentity = resolveKnownCardProductIdentity({
+    name,
+    institution: options?.institution || options?.issuer,
+  });
+  if (knownIdentity?.catalogKey && REWARDS_CATALOG[knownIdentity.catalogKey]) return knownIdentity.catalogKey;
 
   const alias = CARD_CATALOG_ALIASES[normalizedName];
   if (alias && REWARDS_CATALOG[alias]) return alias;
@@ -2832,7 +2836,7 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
     }, normalizedCategory);
   };
 
-  const match = resolveCatalogCardKey(name);
+  const match = resolveCatalogCardKey(name, options?.card || options);
   if (match) {
     return resolveMultiplier(resolveCatalogRulesByKey(match), resolvedCategory, match);
   }

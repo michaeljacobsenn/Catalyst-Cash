@@ -40,7 +40,7 @@ export const TRUST_SUMMARY_CLAIMS = [
 
 const SURFACE_COPY: Record<TrustSurface, { label: string; body: string }> = {
   paywall: {
-    label: "Why trust Catalyst?",
+    label: "Why Trust Catalyst?",
     body: "Local-first records, scrubbed AI, encrypted backups, optional bank linking.",
   },
   "ai-consent": {

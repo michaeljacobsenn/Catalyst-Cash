@@ -25,7 +25,7 @@ function numericInput(value: string) {
 
 /** Mirrors PageDebts' APR field: a controlled decimal input whose parent stores
  * the parsed number and feeds it back as `value`. This is the round-trip that
- * regressed — each keystroke re-renders the parent before the next arrives. */
+ * regressed because each keystroke re-renders the parent before the next arrives. */
 function DecimalHarness({ onCommit }: { onCommit: (n: number) => void }) {
   const [apr, setApr] = useState(0);
   return (

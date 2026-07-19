@@ -10,6 +10,7 @@ import { haptic } from "../haptics.js";
 import { getReferralCodeFromUrl } from "../deepLinks/referralLink.js";
 import { log } from "../logger.js";
 import { registerNotificationDeepLinks, triggerStoreArrivalNotification } from "../notifications.js";
+import { isPlaidOAuthRedirectUri } from "../plaid/oauthRedirect.js";
 import { getGatingMode, isPro, SUBSCRIPTION_STATE_CHANGED_EVENT, syncRemoteGatingMode } from "../subscription.js";
 import type { ToastApi } from "../Toast.js";
 type AppTab = "dashboard" | "cashflow" | "audit" | "portfolio" | "chat" | "settings" | "history" | "results" | "input";
@@ -884,10 +885,7 @@ export function useDeepLinkRouting(navTo: (tab: AppTab) => void) {
           path = host;
         }
 
-        const isPlaidOAuthReturn =
-          url.searchParams.has("oauth_state_id") ||
-          host.includes("plaid-oauth") ||
-          path.includes("plaid-oauth");
+        const isPlaidOAuthReturn = isPlaidOAuthRedirectUri(rawUrl);
         if (isPlaidOAuthReturn) {
           void import("../plaid/linkOAuth.js")
             .then((mod) => mod.capturePlaidOAuthRedirect?.(rawUrl))

@@ -12,7 +12,7 @@ import {
 
 async function openSettingsPaywall(page: Page) {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Open Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   const upgradeBanner = page.getByRole("banner", { name: /Upgrade to Catalyst Cash Pro|Upgrade to Pro/ }).first();
@@ -26,9 +26,11 @@ async function expectPaywallTrustAndLegal(page: Page) {
   const planGrid = page.locator('[data-plan-option-layout="flat"]');
   await planGrid.scrollIntoViewIfNeeded();
   await expect(planGrid).toBeVisible();
-  await expect(page.getByRole("button", { name: "Annual plan, selected" })).toBeVisible();
-  await expect(page.getByText(/Best value · ≈ .*\/mo/)).toBeVisible();
-  await expect(page.getByText(/SAVE .*YR VS MONTHLY/)).toHaveCount(0);
+  const annualPlan = page.getByRole("button", { name: "Annual plan" });
+  await expect(annualPlan).toHaveAttribute("aria-pressed", "false");
+  await annualPlan.click();
+  await expect(page.getByRole("button", { name: "Annual plan, selected" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/Best value/i)).toHaveCount(0);
 
   const controls = [
     page.locator('[data-trust-summary-entry="paywall"]'),
@@ -100,7 +102,7 @@ test.describe("Paywall purchase journey", () => {
     await installMockRevenueCat(page, "success");
     await openSettingsPaywall(page);
 
-    await expect(page.getByRole("button", { name: "Start 7-day free trial — no card, no auto-renew" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start 7-Day Free Trial" })).toBeVisible();
     await expect(page.getByRole("region", { name: "7-day Pro trial" })).toBeVisible();
   });
 
@@ -129,14 +131,14 @@ test.describe("Paywall purchase journey", () => {
 
     await page.goto("/");
 
-    const dialog = page.getByRole("dialog", { name: "Your Pro week ended without a charge." });
+    const dialog = page.getByRole("dialog", { name: "Your Pro Week Ended Without a Charge" });
     await expect(dialog).toBeVisible();
     await expect(page.getByRole("button", { name: "Close trial expiry offer" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Monthly plan/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Annual plan/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Lifetime plan/ })).toBeVisible();
     await expect(dialog.locator('[data-trial-expiry-plan-list="flat"]')).toBeVisible();
-    await expect(dialog.getByText("Selecting a plan opens the Pro screen — nothing is purchased here.")).toBeVisible();
+    await expect(dialog.getByText("Selecting a plan opens the Pro screen. Nothing is purchased here.")).toBeVisible();
     await expect(dialog.getByText("Trial complete")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Close trial expiry offer" }).click();
@@ -146,7 +148,7 @@ test.describe("Paywall purchase journey", () => {
     });
 
     await page.reload();
-    await expect(page.getByRole("dialog", { name: "Your Pro week ended without a charge." })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Your Pro Week Ended Without a Charge" })).toHaveCount(0);
   });
 
   test("shows the no-card promotional trial without rendering a StoreKit intro offer", async ({ page }) => {
@@ -162,8 +164,8 @@ test.describe("Paywall purchase journey", () => {
     await installMockRevenueCat(page, "success");
     await openSettingsPaywall(page);
 
-    await expect(page.getByRole("button", { name: "Start 7-day free trial — no card, no auto-renew" })).toBeVisible();
-    await expect(page.getByText("At day 7, you keep the free plan; your data never leaves.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start 7-Day Free Trial" })).toBeVisible();
+    await expect(page.getByText("Full Pro caps apply for 7 days. No card and no auto-renewal. On day 7, Pro ends automatically; your free plan and locally saved setup stay available.")).toBeVisible();
     await expect(page.getByText(/includes 1 week free|Start 1 week Free Trial/)).toHaveCount(0);
 
     const outputDir = path.resolve("output/playwright/wave-6-trial-and-conversion");

@@ -2,7 +2,6 @@ import {
   FREE_AUDIT_LIMIT,
   FREE_CHAT_LIMIT,
   FREE_HISTORY_LIMIT,
-  FREE_REWARD_OFFER_LIMIT,
   INSTITUTION_LIMITS,
   PLAN_DISPLAY,
   PRO_DAILY_CHAT_CAP,
@@ -49,7 +48,7 @@ export const PAYWALL_FEATURES = [
   { label: "Plaid", free: `${INSTITUTION_LIMITS.free} institution`, pro: `${INSTITUTION_LIMITS.pro} institutions`, icon: "🏦" },
   { label: "History", free: `Latest ${FREE_HISTORY_LIMIT} visible`, pro: "Full archive, up to 500", icon: "📜" },
   { label: "Transactions", free: "Preview", pro: "Search + export", icon: "📒" },
-  { label: "Rewards", free: "Best card + offer tracker", pro: "Rankings + full offer wallet", icon: "💳" },
+  { label: "Rewards", free: "Manual rewards tracking", pro: "Verified browsing + deeper guidance", icon: "💳" },
   { label: "Bills", free: "Track bills", pro: "Cancel + negotiation help", icon: "🔁" },
   { label: "Pricing", free: "$0", pro: "Current localized price shown in the iOS paywall", icon: "💵" },
 ];
@@ -265,9 +264,9 @@ export const FREE_UPGRADE_CARDS = [
       `Free users see the latest ${FREE_HISTORY_LIMIT} audits, but the retained archive is kept for upgrade continuity. Upgrade to Pro to access the full retained history.`,
   },
   {
-    title: "Reward-offer access",
+    title: "Rewards access",
     body:
-      `Eligible Free cohorts can track ${FREE_REWARD_OFFER_LIMIT} current or scheduled reward offer. Existing saved offers remain available and editable; Pro unlocks the full offer wallet. The Rewards tracker shows the allowance that applies to you.`,
+      "Free supports manually tracking bonuses, offers, incentives, and points. Pro unlocks verified, card-filtered browsing plus linked progress and deeper rewards guidance.",
   },
   {
     title: "Pro expands the workspace",
@@ -308,7 +307,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What changes when I upgrade?",
     answer:
-      "Pro raises audits to 30 per month, Ask AI to 20 per day, Plaid to 8 institutions, unlocks transaction search/export, and shows the full retained audit archive up to 500 entries.",
+      "Pro raises audits to 30 per month, Ask AI to 20 per day, Plaid to 8 institutions, unlocks transaction search/export and verified card-filtered rewards browsing, and shows the full retained audit archive up to 500 entries.",
   },
   {
     question: "What happens to Free history?",

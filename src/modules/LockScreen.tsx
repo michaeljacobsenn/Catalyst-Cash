@@ -1,11 +1,19 @@
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  APP_LOCK_ATTEMPT_STATE_KEY,
+  APP_LOCK_MAX_FREE_ATTEMPTS,
+  EMPTY_APP_LOCK_ATTEMPT_STATE,
+  parseAppLockAttemptState,
+  recordFailedAppLockAttempt,
+} from "./appLockAttempts.js";
 import { beginBiometricInteraction, canAttemptDeviceAuthentication, endBiometricInteraction, withBiometricPromptTimeout } from "./biometricSession.js";
 import { T } from "./constants.js";
 import { useSecurity } from "./contexts/SecurityContext.js";
 import { haptic } from "./haptics.js";
 import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from "./icons";
 import { log } from "./logger.js";
+import { readNativeSecureItemsStrict, setSecureItem } from "./secureStore.js";
 import { FaceId } from "./utils.js";
 
 export async function isBiometricAvailable() {
@@ -28,8 +36,6 @@ export async function authenticateBiometric() {
   }
 }
 
-const PIN_MAX_ATTEMPTS = 5;
-const PIN_LOCKOUT_SECS = 30;
 const LOCK_SCREEN_BIOMETRIC_TIMEOUT_MS = 30000;
 const MIN_PIN_LENGTH = 4;
 const MAX_PIN_LENGTH = 8;
@@ -75,6 +81,8 @@ export default function LockScreen() {
   const [pinAttempts, setPinAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState(0);
   const [lockoutRemaining, setLockoutRemaining] = useState(0);
+  const [attemptStateReady, setAttemptStateReady] = useState(Capacitor.getPlatform() === "web");
+  const [attemptStateUnavailable, setAttemptStateUnavailable] = useState(false);
   const expectedPinLength = Math.min(MAX_PIN_LENGTH, Math.max(MIN_PIN_LENGTH, String(appPasscode || "").length || MIN_PIN_LENGTH));
 
   useEffect(() => {
@@ -107,6 +115,28 @@ export default function LockScreen() {
     }, 1500);
   };
 
+  useEffect(() => {
+    if (Capacitor.getPlatform() === "web") return;
+    let cancelled = false;
+    void readNativeSecureItemsStrict([APP_LOCK_ATTEMPT_STATE_KEY])
+      .then((items) => {
+        if (cancelled) return;
+        const persisted = parseAppLockAttemptState(items[APP_LOCK_ATTEMPT_STATE_KEY]);
+        setPinAttempts(persisted.failedAttempts);
+        setLockoutUntil(persisted.lockoutUntil);
+        setLockoutRemaining(Math.max(0, Math.ceil((persisted.lockoutUntil - Date.now()) / 1000)));
+        setAttemptStateReady(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        void log.error("security", "App Lock attempt state could not be verified", error);
+        setAttemptStateUnavailable(true);
+        setErrorMsg("Secure lockout state unavailable. Restart the app.");
+        setFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   const tryDeviceAuth = async () => {
     if (isLockedOut || status === "authenticating" || status === "unlocked") return;
     if (Capacitor.getPlatform() === "web") {
@@ -136,6 +166,7 @@ export default function LockScreen() {
           timeoutMessage: "Face ID did not finish",
         }
       );
+      void setSecureItem(APP_LOCK_ATTEMPT_STATE_KEY, EMPTY_APP_LOCK_ATTEMPT_STATE);
       setStatus("unlocked");
       haptic.authSuccess();
       setTimeout(onUnlock, 300);
@@ -149,30 +180,47 @@ export default function LockScreen() {
     }
   };
 
-  const handleNumPress = (num: number | "delete") => {
-    if (isLockedOut || status === "authenticating" || status === "unlocked") return;
+  const handleNumPress = async (num: number | "delete") => {
+    if (!attemptStateReady || attemptStateUnavailable || isLockedOut || status === "authenticating" || status === "unlocked") return;
     if (num === "delete") {
       setPinEntry(p => p.slice(0, -1));
     } else if (typeof num === "number" && pinEntry.length < expectedPinLength) {
       const nextPin = pinEntry + num;
       setPinEntry(nextPin);
       if (nextPin.length === expectedPinLength) {
+        setStatus("authenticating");
+        const recordedAttempt = recordFailedAppLockAttempt({
+          version: 1,
+          failedAttempts: pinAttempts,
+          lockoutUntil,
+        });
+        const recorded = await setSecureItem(APP_LOCK_ATTEMPT_STATE_KEY, recordedAttempt);
+        if (!recorded) {
+          setAttemptStateUnavailable(true);
+          showError("Secure lockout state unavailable. Restart the app.");
+          return;
+        }
         if (nextPin === appPasscode) {
+          const cleared = await setSecureItem(APP_LOCK_ATTEMPT_STATE_KEY, EMPTY_APP_LOCK_ATTEMPT_STATE);
+          if (!cleared) {
+            setAttemptStateUnavailable(true);
+            showError("Secure lockout state unavailable. Restart the app.");
+            return;
+          }
           setPinAttempts(0);
           setStatus("unlocked");
           haptic.authSuccess();
           setTimeout(onUnlock, 400);
         } else {
-          const nextAttempts = pinAttempts + 1;
-          setPinAttempts(nextAttempts);
-          if (nextAttempts >= PIN_MAX_ATTEMPTS) {
-            const until = Date.now() + PIN_LOCKOUT_SECS * 1000;
-            setLockoutUntil(until);
-            setLockoutRemaining(PIN_LOCKOUT_SECS);
-            setPinAttempts(0);
-            showError(`Too many attempts. Locked ${PIN_LOCKOUT_SECS}s.`);
+          setPinAttempts(recordedAttempt.failedAttempts);
+          setLockoutUntil(recordedAttempt.lockoutUntil);
+          if (recordedAttempt.lockoutUntil > Date.now()) {
+            const seconds = Math.max(1, Math.ceil((recordedAttempt.lockoutUntil - Date.now()) / 1000));
+            setLockoutRemaining(seconds);
+            showError(`Too many attempts. Locked ${seconds}s.`);
           } else {
-            showError(`Incorrect PIN (${PIN_MAX_ATTEMPTS - nextAttempts} left)`);
+            setStatus("locked");
+            showError(`Incorrect PIN (${APP_LOCK_MAX_FREE_ATTEMPTS - recordedAttempt.failedAttempts} left)`);
           }
           setTimeout(() => setPinEntry(""), 400);
         }
@@ -206,9 +254,9 @@ export default function LockScreen() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!showPinPad || isLockedOut || busy) return;
       if (e.key >= "0" && e.key <= "9") {
-        handleNumPress(parseInt(e.key, 10));
+        void handleNumPress(parseInt(e.key, 10));
       } else if (e.key === "Backspace" || e.key === "Delete") {
-        handleNumPress("delete");
+        void handleNumPress("delete");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -259,7 +307,11 @@ export default function LockScreen() {
           ? T.accent.primary
           : T.accent.emerald;
   const statusTitle =
-    isLockedOut
+    !attemptStateReady
+      ? "Verifying secure lockout"
+      : attemptStateUnavailable
+        ? "Secure check required"
+        : isLockedOut
       ? `Locked for ${lockoutRemaining}s`
       : status === "unlocked"
           ? "Workspace unlocked"
@@ -267,7 +319,11 @@ export default function LockScreen() {
             ? errorMsg || "Try again"
             : "Enter your passcode";
   const statusSubtitle =
-    isLockedOut
+    !attemptStateReady
+      ? "Checking the protected attempt counter before accepting a passcode."
+      : attemptStateUnavailable
+        ? "Catalyst will not accept passcodes while secure storage is unavailable."
+        : isLockedOut
       ? "Too many attempts. Your local workspace is paused briefly."
       : status === "unlocked"
           ? "Opening your private finance workspace."
@@ -515,7 +571,7 @@ export default function LockScreen() {
               }}
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-                <button type="button" key={num} onClick={() => handleNumPress(num)} style={digitButtonStyle}>
+                <button type="button" key={num} onClick={() => { void handleNumPress(num); }} style={digitButtonStyle}>
                   {num}
                 </button>
               ))}
@@ -529,12 +585,12 @@ export default function LockScreen() {
               >
                 <FaceIdGlyph size={27} color={statusTone} />
               </button>
-              <button type="button" onClick={() => handleNumPress(0)} style={digitButtonStyle}>
+              <button type="button" onClick={() => { void handleNumPress(0); }} style={digitButtonStyle}>
                 0
               </button>
               <button
                 type="button"
-                onClick={() => handleNumPress("delete")}
+                onClick={() => { void handleNumPress("delete"); }}
                 aria-label="Delete last digit"
                 style={{ ...quietButtonStyle, fontSize: 11, fontWeight: 850, fontFamily: T.font.mono, letterSpacing: "0.08em", color: palette.secondary }}
               >

@@ -58,6 +58,7 @@ export interface StatusPanelProps {
   actionAlignment?: "start" | "center";
   signalLayout?: "auto" | "compact-grid";
   presentation?: "default" | "flat";
+  summaryAfterStats?: ReactNode;
   style?: CSSProperties;
 }
 
@@ -168,6 +169,7 @@ export function StatusPanel({
   actionAlignment = "start",
   signalLayout = "auto",
   presentation = "default",
+  summaryAfterStats,
   style,
 }: StatusPanelProps) {
   const privacyMode = usePrivacyMode();
@@ -276,6 +278,8 @@ export function StatusPanel({
               ))}
             </div>
           ) : null}
+
+          {summaryAfterStats}
 
           {summary.nextDue ? (
             <button

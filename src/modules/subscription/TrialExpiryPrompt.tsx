@@ -10,6 +10,15 @@ import { buildProPricingPresentation, type ProPlanKey, type ResolvedProPurchaseO
 const LazyProPaywall = lazy(() => import("../tabs/ProPaywall.js"));
 const loadRevenueCat = () => import("../revenuecat.js");
 
+const FOCUSABLE_SELECTOR = [
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[href]",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
 const PLAN_COPY: Record<ProPlanKey, { name: string; cadence: string }> = {
   monthly: { name: "Monthly", cadence: "Billed monthly" },
   yearly: { name: "Annual", cadence: "Billed annually" },
@@ -29,6 +38,7 @@ function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (
       {plans.map((pricing, index) => {
         const copy = PLAN_COPY[pricing.plan];
         const isYearly = pricing.plan === "yearly";
+        const annualSavingsLabel = isYearly ? pricing.savingsLabel : null;
         return (
           <button
             type="button"
@@ -45,7 +55,7 @@ function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (
               padding: "14px 4px",
               border: "none",
               borderTop: index > 0 ? `1px solid ${T.border.subtle}` : "none",
-              background: isYearly ? `${T.status.green}0A` : "transparent",
+              background: annualSavingsLabel ? `${T.status.green}0A` : "transparent",
               color: T.text.primary,
               cursor: "pointer",
               textAlign: "left",
@@ -54,7 +64,7 @@ function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (
             <span style={{ minWidth: 0 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 14, fontWeight: 850, letterSpacing: "-0.01em" }}>{copy.name}</span>
-                {isYearly ? (
+                {annualSavingsLabel ? (
                   <span
                     style={{
                       padding: "3px 7px",
@@ -66,7 +76,7 @@ function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (
                       lineHeight: 1.2,
                     }}
                   >
-                    Best value
+                    {annualSavingsLabel}
                   </span>
                 ) : null}
               </span>
@@ -78,7 +88,7 @@ function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (
               <span
                 style={{
                   display: "block",
-                  color: isYearly ? T.status.green : T.text.primary,
+                  color: annualSavingsLabel ? T.status.green : T.text.primary,
                   fontSize: 16,
                   fontWeight: 850,
                   fontVariantNumeric: "tabular-nums",
@@ -106,6 +116,8 @@ export default function TrialExpiryPrompt() {
   const [paywallPlan, setPaywallPlan] = useState<ProPlanKey | null>(null);
   const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const promptMarked = useRef(false);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,6 +160,50 @@ export default function TrialExpiryPrompt() {
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return undefined;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusHandle = window.setTimeout(() => {
+      (closeButtonRef.current || dialogRef.current)?.focus();
+    }, 0);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      if (!dialogRef.current.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      } else if (event.shiftKey && activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusHandle);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [open]);
+
   const planChoices = useMemo(() => {
     const live = buildProPricingPresentation(purchaseOptions).byPlan;
     return FALLBACK_PRO_PLAN_CHOICES.map((fallback) => live[fallback.plan] || fallback);
@@ -179,9 +235,12 @@ export default function TrialExpiryPrompt() {
       }}
     >
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="trial-expiry-title"
+        aria-describedby="trial-expiry-description"
+        tabIndex={-1}
         style={{
           width: "100%",
           maxWidth: 420,
@@ -193,9 +252,11 @@ export default function TrialExpiryPrompt() {
           borderRadius: 20,
           background: T.bg.card,
           boxShadow: "0 26px 80px rgba(0,0,0,0.5)",
+          outline: "none",
         }}
       >
         <button
+          ref={closeButtonRef}
           type="button"
           aria-label="Close trial expiry offer"
           onClick={() => setOpen(false)}
@@ -229,10 +290,10 @@ export default function TrialExpiryPrompt() {
               lineHeight: 1.1,
             }}
           >
-            Your Pro week ended without a charge.
+            Your Pro Week Ended Without a Charge
           </h2>
         </div>
-        <p style={{ margin: "11px 0 0", maxWidth: 360, color: T.text.secondary, fontSize: 12.5, lineHeight: 1.55 }}>
+        <p id="trial-expiry-description" style={{ margin: "11px 0 0", maxWidth: 360, color: T.text.secondary, fontSize: 12.5, lineHeight: 1.55 }}>
           You are back on Free with all your local data intact; choose Pro only if the extra depth was useful.
         </p>
 
@@ -245,7 +306,7 @@ export default function TrialExpiryPrompt() {
         />
 
         <p style={{ margin: 0, color: T.text.muted, fontSize: 10.5, lineHeight: 1.45, textAlign: "center" }}>
-          Selecting a plan opens the Pro screen — nothing is purchased here.
+          Selecting a plan opens the Pro screen. Nothing is purchased here.
         </p>
       </section>
     </div>,

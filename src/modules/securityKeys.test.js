@@ -4,6 +4,8 @@ import { isSafeImportKey, isSecuritySensitiveKey, sanitizePlaidForBackup } from 
 describe("security key guards", () => {
   it("treats secure-storage aliases and entitlement metadata as sensitive", () => {
     expect(isSecuritySensitiveKey("app-passcode")).toBe(true);
+    expect(isSecuritySensitiveKey("app-lock-policy-v1")).toBe(true);
+    expect(isSecuritySensitiveKey("app-lock-attempt-state-v1")).toBe(true);
     expect(isSecuritySensitiveKey("secure:app-passcode")).toBe(true);
     expect(isSecuritySensitiveKey("subscription-state")).toBe(true);
     expect(isSecuritySensitiveKey("trial-lifecycle-local-v1")).toBe(true);
@@ -20,6 +22,11 @@ describe("security key guards", () => {
     expect(isSecuritySensitiveKey("household-last-sync-ts")).toBe(true);
     expect(isSecuritySensitiveKey("household-last-merge-report")).toBe(true);
     expect(isSecuritySensitiveKey("household-last-conflict")).toBe(true);
+  });
+
+  it("keeps audit move transaction evidence local-only", () => {
+    expect(isSecuritySensitiveKey("audit-move-autodetect-v1")).toBe(true);
+    expect(isSafeImportKey("audit-move-autodetect-v1")).toBe(false);
   });
 
   it("only allows safe non-sensitive import keys", () => {

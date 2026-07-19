@@ -4,7 +4,6 @@
   import { getConnections } from "../plaid/connectionState.js";
   import { removeConnection } from "../plaid/accountLifecycle.js";
   import { runSecurityDataDeletion } from "../recoveryFlows.js";
-  import { deleteSecureItem } from "../secureStore.js";
   import { Label,ListRow,NoticeBanner } from "../ui.js";
   import { db } from "../utils.js";
 
@@ -62,7 +61,7 @@ export default function SecuritySection({
   biometricToggleBusy,
   secretStorageStatus,
   lockTimeout,
-  setLockTimeout,
+  handleLockTimeoutChange,
   confirmDataDeletion,
   setConfirmDataDeletion,
   deletionInProgress,
@@ -70,8 +69,9 @@ export default function SecuritySection({
   onConfirmDataDeletion,
 }) {
   const nativeUnavailable = secretStorageStatus?.mode === "native-unavailable";
+  const nativeChecking = secretStorageStatus?.mode === "native-checking";
   const webLimited = secretStorageStatus?.mode === "web-limited";
-  const secureControlsDisabled = nativeUnavailable || webLimited;
+  const secureControlsDisabled = nativeUnavailable || nativeChecking || webLimited;
 
   return (
     <section
@@ -104,7 +104,7 @@ export default function SecuritySection({
       }}>
         <ListRow
           title="App Passcode (4-8 Digits)"
-          description="Required failsafe before enabling App Lock"
+          description={requireAuth ? "Protected while App Lock is on; turn off App Lock to change it" : "Required failsafe before enabling App Lock"}
           action={
             <>
               <form onSubmit={e => e.preventDefault()}>
@@ -119,7 +119,7 @@ export default function SecuritySection({
                   placeholder="••••"
                   aria-label="App passcode"
                   autoComplete="new-password"
-                  disabled={secureControlsDisabled}
+                  disabled={secureControlsDisabled || requireAuth}
                   style={{
                     width: 96,
                     padding: "10px 8px",
@@ -131,8 +131,8 @@ export default function SecuritySection({
                     textAlign: "center",
                     letterSpacing: 4,
                     fontFamily: T.font.mono,
-                    opacity: secureControlsDisabled ? 0.45 : 1,
-                    cursor: secureControlsDisabled ? "not-allowed" : "text",
+                    opacity: secureControlsDisabled || requireAuth ? 0.45 : 1,
+                    cursor: secureControlsDisabled || requireAuth ? "not-allowed" : "text",
                   }}
                 />
               </form>
@@ -206,8 +206,7 @@ export default function SecuritySection({
                 value={lockTimeout}
                 onChange={e => {
                   const v = parseInt(e.target.value);
-                  setLockTimeout(v);
-                  db.set("lock-timeout", v);
+                  void handleLockTimeoutChange(v);
                 }}
                 aria-label="Relock timeout"
                 style={{
@@ -227,7 +226,6 @@ export default function SecuritySection({
                 <option value={900}>15 minutes</option>
                 <option value={1800}>30 minutes</option>
                 <option value={3600}>1 hour</option>
-                <option value={-1}>Never</option>
               </select>
             }
           />
@@ -400,14 +398,15 @@ export default function SecuritySection({
                       haptic.destructiveConfirmation();
                       try {
                         await runSecurityDataDeletion(onConfirmDataDeletion, async () => {
-                          const conns = await getConnections().catch(() => []) as Array<{ id?: string }>;
+                          const { deleteRegisteredSecureItems } = await import("../secureDataDeletion.js");
+                          await deleteRegisteredSecureItems();
+                          await db.clear();
+                        }, async () => {
+                          const conns = await getConnections() as Array<{ id?: string }>;
                           for (const conn of conns) {
                             if (!conn?.id) continue;
-                            await removeConnection(conn.id).catch(() => {});
+                            await removeConnection(conn.id);
                           }
-                          await db.clear();
-                          await deleteSecureItem("app-passcode").catch(() => false);
-                          await deleteSecureItem("plaid-connections").catch(() => false);
                         });
                       } catch {
                         setDeletionInProgress(false);

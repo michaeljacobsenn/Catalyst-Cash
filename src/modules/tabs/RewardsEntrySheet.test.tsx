@@ -21,11 +21,12 @@ describe("RewardsEntrySheet", () => {
     document.body.append(opener, host);
     opener.focus();
     const onClose = vi.fn();
+    const onBack = vi.fn();
     const root = createRoot(host);
 
     await act(async () => {
       root.render(
-        <RewardsEntrySheet open onClose={onClose} title="Edit reward">
+        <RewardsEntrySheet open onClose={onClose} onBack={onBack} backLabel="Back to rewards" title="Edit reward">
           <button type="button">First action</button>
           <button type="button">Last action</button>
         </RewardsEntrySheet>,
@@ -42,6 +43,12 @@ describe("RewardsEntrySheet", () => {
     const scrollRegion = dialog?.querySelector<HTMLElement>('[data-rewards-entry-sheet-scroll="true"]');
     expect(scrollRegion?.style.display).toBe("grid");
     expect(scrollRegion?.style.gap).toBe("14px");
+    const backButton = dialog?.querySelector<HTMLButtonElement>('[data-popup-back="true"]');
+    expect(backButton?.getAttribute("aria-label")).toBe("Back to rewards");
+    act(() => backButton?.click());
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
     const closeButton = dialog?.querySelector<HTMLButtonElement>('[aria-label="Close rewards editor"]');
     expect(closeButton?.style.borderStyle).toBe("none");
     expect(closeButton?.style.background).toBe("transparent");

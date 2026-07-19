@@ -492,9 +492,9 @@ export function evaluateTrialValueSummaryRule({
     `trial-value:${safeKey(trial.startedAt, "started")}`,
     50,
     {
-      title: valueCents > 0 ? "Your trial has a result to review" : "Your 7-day trial summary is ready",
+      title: valueCents > 0 ? "Your trial has tracked activity to review" : "Your 7-day trial summary is ready",
       body: valueCents > 0
-        ? "Catalyst tracked a positive result during your trial. Open your 7-day summary to see what contributed."
+        ? "Tracked value changed during your trial. Open the summary to separate confirmed savings, estimates, and potential opportunities."
         : "Open your 7-day summary to review what Catalyst checked and what to do next.",
     }
   );

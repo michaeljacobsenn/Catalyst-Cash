@@ -1,6 +1,8 @@
 // Security-sensitive keys that must never be exported/synced/imported.
 const EXACT_SECURITY_KEYS = new Set([
   "app-passcode",
+  "app-lock-policy-v1",
+  "app-lock-attempt-state-v1",
   "require-auth",
   "use-face-id",
   "lock-timeout",
@@ -12,6 +14,7 @@ const EXACT_SECURITY_KEYS = new Set([
   "cc-audit-state",
   "plaid-connections", // Handled via sanitizePlaidForBackup() — never raw-exported
   "plaid-transactions", // Financial PII (merchant names, amounts) — re-fetch from Plaid
+  "audit-move-autodetect-v1", // Local-only transaction evidence for current audit suggestions
   "market-data-cache", // Transient cache
   "market-data-ts",    // Transient cache
   "ota_rotating_categories", // Transient cache

@@ -27,6 +27,15 @@ vi.mock("../contexts/NavigationContext.js", () => ({
   useNavigation: () => ({ navTo: mocks.navTo }),
 }));
 
+vi.mock("../subscription.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../subscription.js")>()),
+  shouldShowGating: () => true,
+}));
+
+vi.mock("../subscription/useComplimentaryTrialOffer.js", () => ({
+  default: () => false,
+}));
+
 vi.mock("./HistoryTab.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./HistoryTab.js")>();
   return {
@@ -51,6 +60,26 @@ function audit(index: number): AuditRecord {
 }
 
 describe("AuditTab history visibility", () => {
+  it("shows the compact Pro banner above the blank first-audit state", () => {
+    mocks.history = [];
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root: Root = createRoot(container);
+
+    act(() => {
+      root.render(React.createElement(AuditTab, { proEnabled: false, toast: { error: vi.fn() } }));
+    });
+
+    const text = container.textContent || "";
+    const topReserve = container.querySelector<HTMLElement>('[data-audit-content-top-reserve="true"]');
+    expect(topReserve?.style.height).toBe("48px");
+    expect(container.querySelector('[data-audit-empty-pro-banner="compact"]')).toBeTruthy();
+    expect(text.indexOf("Weekly Briefing Pro")).toBeLessThan(text.indexOf("No Audits Yet"));
+
+    act(() => root.unmount());
+    container.remove();
+  });
+
   it("uses the centralized four-record Free limit without deleting stored records", () => {
     const stored = Array.from({ length: 7 }, (_, index) => audit(index));
 
@@ -75,6 +104,7 @@ describe("AuditTab history visibility", () => {
       root.render(React.createElement(AuditTab, { proEnabled: false, toast: { error: vi.fn() } }));
     });
 
+    expect(container.querySelector<HTMLElement>('[data-audit-content-top-reserve="true"]')?.style.height).toBe("48px");
     expect(container.textContent).toContain("Primary audit archive");
     expect(container.textContent).not.toContain("Recent Audits");
 

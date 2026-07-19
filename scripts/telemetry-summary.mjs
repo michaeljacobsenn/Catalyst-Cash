@@ -19,6 +19,16 @@ function formatRate(value) {
   return value == null ? "n/a" : `${(Number(value) * 100).toFixed(1)}%`;
 }
 
+function getProgressionPaths(payload = {}) {
+  if (Array.isArray(payload.progressionPaths) && payload.progressionPaths.length > 0) {
+    return payload.progressionPaths;
+  }
+  if (Array.isArray(payload.progression) && payload.progression.length > 0) {
+    return [{ id: "activation", label: "Activation", stages: payload.progression }];
+  }
+  return [];
+}
+
 function toMarkdown(payload = {}) {
   const lines = [
     `# Telemetry Summary`,
@@ -49,15 +59,15 @@ function toMarkdown(payload = {}) {
     `- Total: ${categorization.total}`,
   ];
 
-  if (Array.isArray(payload.progression) && payload.progression.length > 0) {
+  for (const pathSummary of getProgressionPaths(payload)) {
     lines.push(
       "",
-      "## Funnel Progression",
+      `## ${pathSummary.label || pathSummary.id || "Funnel"} Progression`,
       "",
       "| Stage | Unique Devices | Retained From Previous | Rate From Previous | Rate From Start |",
       "| --- | ---: | ---: | ---: | ---: |"
     );
-    for (const row of payload.progression) {
+    for (const row of pathSummary.stages || []) {
       lines.push(
         `| ${row.event} | ${row.uniqueDevices} | ${row.retainedFromPrevious ?? "n/a"} | ${formatRate(row.rateFromPrevious)} | ${formatRate(row.rateFromStart)} |`
       );
@@ -130,10 +140,10 @@ try {
     }
   }
 
-  if (Array.isArray(payload.progression) && payload.progression.length > 0) {
-    console.log("\nProgression");
+  for (const pathSummary of getProgressionPaths(payload)) {
+    console.log(`\n${pathSummary.label || pathSummary.id || "Funnel"} progression`);
     console.table(
-      payload.progression.map((row) => ({
+      (pathSummary.stages || []).map((row) => ({
         stage: row.event,
         uniqueDevices: row.uniqueDevices,
         retainedFromPrevious: row.retainedFromPrevious ?? "n/a",

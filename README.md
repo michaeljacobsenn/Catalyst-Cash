@@ -63,6 +63,8 @@ catalog/             Product catalog source sections and asset registries
 scripts/             Build, sync, and generation helpers
 ```
 
+Private plans, operating records, marketing source files, and generated QA evidence are maintained locally in the sibling `CatalystCash Docs/` folder. They are not required to build, test, or deploy the app.
+
 ## Development
 
 Install dependencies:

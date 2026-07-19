@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { setFinancialConfigMock, selectionMock, settingsState } = vi.hoisted(() => ({
   setFinancialConfigMock: vi.fn(),
@@ -21,6 +21,8 @@ vi.mock("../haptics.js", () => ({ haptic: { selection: selectionMock } }));
 import IssuerBoostTierPicker from "./IssuerBoostTierPicker";
 
 describe("IssuerBoostTierPicker", () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     settingsState.financialConfig = { issuerBoosts: {} };
     setFinancialConfigMock.mockReset();
@@ -41,6 +43,18 @@ describe("IssuerBoostTierPicker", () => {
         bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" },
       },
     });
+  });
+
+  it("shows Preferred Rewards for a Merrill-linked Bank of America card", () => {
+    render(
+      <IssuerBoostTierPicker
+        cardName="Customized Cash Rewards Visa Signature"
+        institution="Merrill"
+        compact
+      />
+    );
+    expect(screen.getByText("Bank of America Preferred Rewards")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Platinum Honors, +75%" })).toBeTruthy();
   });
 
   it("shows current Smartly balance tiers and cap copy", () => {

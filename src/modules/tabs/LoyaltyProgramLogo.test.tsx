@@ -50,6 +50,17 @@ function render(logoUrl: string | null = "https://example.test/marriott.png") {
 }
 
 describe("LoyaltyProgramLogo", () => {
+  it("resolves a bundled logo when a known program has no saved URL", () => {
+    act(() => {
+      root?.render(<LoyaltyProgramLogo catalogId="world-of-hyatt" logoUrl={null} name="World of Hyatt" />);
+    });
+
+    const logo = container?.querySelector('[data-loyalty-program-logo="World of Hyatt"]');
+    expect(logo).toBeTruthy();
+    expect(logo?.getAttribute("src")).toContain("world-of-hyatt.811ee4a87874.webp");
+    expect(container?.querySelector("[data-loyalty-program-logo-fallback]")).toBeNull();
+  });
+
   it("uses a polished program-specific fallback when recovery is exhausted", () => {
     render();
     act(() => {

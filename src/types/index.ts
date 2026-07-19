@@ -612,7 +612,7 @@ export interface OnboardingProfile {
   capturedAt: string;
   completedModules: string[];
   /**
-   * "Complete setup" coverage: show every data module during setup without
+   * "Complete Setup" coverage: show every data module during setup without
    * treating the extra modules as stated goals. Personalization surfaces
    * (AI prompts, dashboard ordering, notifications) must read `intents` only.
    */

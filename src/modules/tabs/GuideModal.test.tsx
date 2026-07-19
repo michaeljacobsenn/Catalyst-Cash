@@ -101,12 +101,12 @@ describe("GuideModal", () => {
     expect(guideHtml).not.toContain("$249.99");
   });
 
-  it("keeps the generated Free guide aligned with the default-off Stage 2 offer boundary", async () => {
+  it("keeps the generated Free guide aligned with manual-Free and browse-Pro rewards access", async () => {
     await render(<GuideModal proEnabled={false} onClose={vi.fn()} />);
 
     const guideHtml = await readFile("public/CatalystCash-Guide-Free.html", "utf8");
-    expect(guideHtml).toContain("Eligible Free cohorts can track 1 current or scheduled reward offer");
-    expect(guideHtml).toContain("Existing saved offers remain available and editable; Pro unlocks the full offer wallet.");
-    expect(guideHtml).toContain("The Rewards tracker shows the allowance that applies to you.");
+    expect(guideHtml).toContain("Free supports manually tracking bonuses, offers, incentives, and points.");
+    expect(guideHtml).toContain("Pro unlocks verified, card-filtered browsing plus linked progress and deeper rewards guidance.");
+    expect(guideHtml).not.toContain("Free tracks one active offer");
   });
 });

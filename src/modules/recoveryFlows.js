@@ -5,7 +5,8 @@ export function buildSettingsRefreshActions({ onRestoreComplete, onHouseholdSync
   };
 }
 
-export async function runSecurityDataDeletion(onConfirmDataDeletion, fallbackDelete) {
+export async function runSecurityDataDeletion(onConfirmDataDeletion, fallbackDelete, beforeDelete) {
+  await beforeDelete?.();
   if (onConfirmDataDeletion) {
     await onConfirmDataDeletion();
     return "delegated";

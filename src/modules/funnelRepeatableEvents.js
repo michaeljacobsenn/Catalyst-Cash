@@ -1,8 +1,7 @@
+import { REPEATABLE_FUNNEL_EVENT_NAMES } from "../../shared/funnelEventContract.js";
 import { normalizeGoalUpdateSource } from "./goalsUpdatedSource.js";
 
-export const REPEATABLE_FUNNEL_EVENTS = new Set([
-  "goals_updated",
-]);
+export const REPEATABLE_FUNNEL_EVENTS = new Set(REPEATABLE_FUNNEL_EVENT_NAMES);
 
 function normalizeGoalsUpdatedContext(context = {}) {
   return {

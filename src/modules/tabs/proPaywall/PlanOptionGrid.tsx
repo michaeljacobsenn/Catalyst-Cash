@@ -14,7 +14,7 @@ export const FALLBACK_PRO_PLAN_CHOICES: ProPlanChoice[] = [
 
 interface PlanOptionGridProps {
   plans: ProPlanChoice[];
-  selectedPlan: ProPlanKey;
+  selectedPlan: ProPlanKey | null;
   onSelect: (plan: ProPlanKey) => void;
   compact?: boolean;
 }
@@ -27,13 +27,15 @@ function planName(plan: ProPlanKey) {
 
 function planCadence(pricing: ProPlanChoice) {
   if (pricing.plan === "monthly") return "Billed monthly · cancel anytime";
-  if (pricing.plan === "yearly") return "Billed annually";
+  if (pricing.plan === "yearly") {
+    const monthlyEquivalent = pricing.monthlyEquivalent?.replace("/month", "/mo");
+    return monthlyEquivalent ? `Billed annually · ${monthlyEquivalent}` : "Billed annually";
+  }
   return pricing.comparisonLabel ? `Pay once · ${pricing.comparisonLabel}` : "One-time purchase";
 }
 
 function annualValueChip(pricing: ProPlanChoice) {
-  const monthlyEquivalent = pricing.monthlyEquivalent?.replace("/month", "/mo");
-  return monthlyEquivalent ? `Best value · ${monthlyEquivalent}` : "Best value";
+  return pricing.savingsLabel || null;
 }
 
 export default function PlanOptionGrid({ plans, selectedPlan, onSelect, compact = false }: PlanOptionGridProps) {
@@ -58,6 +60,7 @@ export default function PlanOptionGrid({ plans, selectedPlan, onSelect, compact 
         const active = selectedPlan === pricing.plan;
         const isYearly = pricing.plan === "yearly";
         const name = planName(pricing.plan);
+        const annualChip = isYearly ? annualValueChip(pricing) : null;
 
         return (
           <button
@@ -91,7 +94,7 @@ export default function PlanOptionGrid({ plans, selectedPlan, onSelect, compact 
                 <span style={{ color: active ? T.accent.primary : T.text.primary, fontSize: compact ? 13 : 14, fontWeight: 850, letterSpacing: "-0.01em" }}>
                   {name}
                 </span>
-                {isYearly ? (
+                {annualChip ? (
                   <span
                     style={{
                       padding: "3px 7px",
@@ -103,7 +106,7 @@ export default function PlanOptionGrid({ plans, selectedPlan, onSelect, compact 
                       lineHeight: 1.2,
                     }}
                   >
-                    {annualValueChip(pricing)}
+                    {annualChip}
                   </span>
                 ) : null}
               </span>

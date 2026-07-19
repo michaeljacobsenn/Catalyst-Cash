@@ -114,7 +114,7 @@ function byLabel<T extends HTMLElement>(label: string): T {
 
 function buttonByName(name: string): HTMLButtonElement {
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("button"));
-  const button = buttons.find((candidate) => candidate.textContent === name || candidate.getAttribute("aria-label") === name);
+  const button = buttons.find((candidate) => candidate.textContent?.includes(name) || candidate.getAttribute("aria-label") === name);
   if (!button) throw new Error(`Missing button "${name}"`);
   return button;
 }
@@ -132,6 +132,11 @@ function clickButton(button: HTMLButtonElement) {
   act(() => {
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
+}
+
+function openRecoveryVaultControls() {
+  clickButton(buttonByName("Returning User? Restore or Import Data"));
+  clickButton(buttonByName("Restore With a Recovery Kit"));
 }
 
 async function clickButtonAsync(button: HTMLButtonElement) {
@@ -177,8 +182,19 @@ afterEach(() => {
 });
 
 describe("PageImport Recovery Vault masking", () => {
+  it("keeps recovery credentials collapsed for a new user", () => {
+    renderPageImport();
+
+    expect(document.querySelector('[aria-label="Recovery Vault ID"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Recovery Key"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("Restore from Backup");
+    expect(document.body.textContent).not.toContain("Download a blank template");
+    expect(buttonByName("Returning User? Restore or Import Data")).toBeTruthy();
+  });
+
   it("masks the Recovery Kit textarea and Recovery Key input by default", () => {
     renderPageImport();
+    openRecoveryVaultControls();
 
     const kit = byLabel<HTMLTextAreaElement>("Recovery Kit");
     changeField(kit, FAKE_RECOVERY_KIT);
@@ -192,6 +208,7 @@ describe("PageImport Recovery Vault masking", () => {
 
   it("reveals and re-masks each recovery secret independently", () => {
     renderPageImport();
+    openRecoveryVaultControls();
 
     const kit = byLabel<HTMLTextAreaElement>("Recovery Kit");
     changeField(kit, FAKE_RECOVERY_KIT);
@@ -213,6 +230,7 @@ describe("PageImport Recovery Vault masking", () => {
 
   it("keeps the masked Recovery Kit plaintext value available for copy and parsing", () => {
     renderPageImport();
+    openRecoveryVaultControls();
 
     const kit = byLabel<HTMLTextAreaElement>("Recovery Kit");
     changeField(kit, FAKE_RECOVERY_KIT);
@@ -226,6 +244,7 @@ describe("PageImport Recovery Vault masking", () => {
 
   it("restores from the vault while the Recovery Key input remains masked", async () => {
     renderPageImport();
+    openRecoveryVaultControls();
 
     changeField(byLabel<HTMLInputElement>("Recovery Vault ID"), FAKE_RECOVERY_ID);
     changeField(byLabel<HTMLInputElement>("Recovery Key"), FAKE_RECOVERY_KEY);
@@ -244,6 +263,7 @@ describe("PageImport Recovery Vault masking", () => {
 
   it("restores from the vault while the Recovery Key input is revealed", async () => {
     renderPageImport();
+    openRecoveryVaultControls();
 
     changeField(byLabel<HTMLInputElement>("Recovery Vault ID"), FAKE_RECOVERY_ID);
     changeField(byLabel<HTMLInputElement>("Recovery Key"), FAKE_RECOVERY_KEY);

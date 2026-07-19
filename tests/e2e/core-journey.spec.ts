@@ -9,7 +9,7 @@ test("bypasses onboarding, loads dashboard, and opens the new audit form", async
 
   await expect(page.getByRole("button", { name: "Open Settings" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Home", selected: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Run one audit. Find the next money move worth reviewing." }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Run One Audit. Find the Next Money Move Worth Reviewing." }).first()).toBeVisible();
 
   await openAuditComposer(page);
   await page.getByRole("button", { name: "Add week notes" }).click();

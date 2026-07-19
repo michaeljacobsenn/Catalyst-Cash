@@ -213,6 +213,55 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("Unlimited Cash Rewards Visa Signature", "gas").multiplier).toBe(1.5);
   });
 
+  it("applies Preferred Rewards to Merrill-linked Bank of America product names", () => {
+    setActiveIssuerBoosts({
+      bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" },
+    });
+
+    const unlimited = getCardMultiplier("Unlimited Cash Rewards Visa Signature", "catch-all");
+    expect(resolveCatalogCardKey("Unlimited Cash Rewards Visa Signature")).toBe("Bank of America Unlimited Cash Rewards credit card");
+    expect(unlimited).toMatchObject({
+      multiplier: 2.625,
+      effectiveYield: 2.63,
+      issuerBoostApplied: true,
+      issuerBoostTier: "Platinum Honors",
+      rateAttribution: "2.63% with Platinum Honors",
+    });
+
+    const customizedName = "Customized Cash Rewards Visa Signature";
+    const customized = getCardMultiplier(customizedName, "gas", {}, {
+      card: {
+        id: "merrill-customized",
+        institution: "Merrill",
+        name: customizedName,
+        selectedBonusCategories: ["gas"],
+      },
+    });
+    expect(resolveCatalogCardKey(customizedName)).toBe("Bank of America Customized Cash Rewards credit card");
+    expect(customized).toMatchObject({
+      multiplier: 5.25,
+      effectiveYield: 5.25,
+      issuerBoostApplied: true,
+      rateAttribution: "5.25% with Platinum Honors",
+    });
+
+    const ranked = rankOptimalCards([
+      { id: "merrill-unlimited", institution: "Merrill", name: "Unlimited Cash Rewards Visa Signature" },
+      { id: "amex-gold", institution: "American Express", name: "American Express Gold Card" },
+    ], "catch-all");
+    expect(ranked?.[0]).toMatchObject({
+      id: "merrill-unlimited",
+      effectiveYield: 2.63,
+      issuerBoostApplied: true,
+    });
+
+    const preferenceConfig = getRewardCategoryPreferenceConfig(customizedName);
+    expect(preferenceConfig).toMatchObject({
+      cardName: "Bank of America Customized Cash Rewards credit card",
+      groups: [expect.objectContaining({ key: "selectedBonusCategories", maxSelections: 1 })],
+    });
+  });
+
   it("describes selectable reward categories only for applicable cards", () => {
     expect(getRewardCategoryPreferenceConfig("Venture Rewards")).toBeNull();
 

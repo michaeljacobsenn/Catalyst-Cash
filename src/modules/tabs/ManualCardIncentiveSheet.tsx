@@ -44,6 +44,7 @@ interface ManualCardIncentiveSheetProps {
   form: ManualCardIncentiveForm;
   setForm: Dispatch<SetStateAction<ManualCardIncentiveForm>>;
   closeEditor: () => void;
+  onBack?: () => void;
   saveManual: () => Promise<void>;
   confirmManualPosting: () => Promise<void>;
 }
@@ -54,6 +55,7 @@ export default function ManualCardIncentiveSheet({
   form,
   setForm,
   closeEditor,
+  onBack,
   saveManual,
   confirmManualPosting,
 }: ManualCardIncentiveSheetProps) {
@@ -71,6 +73,7 @@ export default function ManualCardIncentiveSheet({
     <RewardsEntrySheet
       open
       onClose={closeEditor}
+      {...(onBack ? { onBack, backLabel: "Back to browse incentives" } : {})}
       eyebrow="Card incentive"
       title={
         editor.mode === "confirm"

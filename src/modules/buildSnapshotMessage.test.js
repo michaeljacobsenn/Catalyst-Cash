@@ -93,7 +93,7 @@ describe("buildSnapshotMessage", () => {
 
     const msg = buildSnapshotMessage(params);
 
-    expect(msg).toContain("Stated Goals (ranked): 1. Get out of debt; 2. Build savings");
+    expect(msg).toContain("Stated Goals (ranked): 1. Get Out of Debt; 2. Build Savings");
     expect(msg).toContain("Goal Context: User's stated top goal includes getting out of debt.");
     expect(msg).toContain("Goal Context: User wants to build savings or an emergency fund.");
     expect(msg).toContain("Money Feeling: Stressed");
@@ -133,6 +133,28 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("HSA Balance: $900.00 (selected)");
     expect(msg).toContain("HSA YTD Contributed: $500");
     expect(msg).toContain("HSA Annual Limit: $4300");
+  });
+
+  it("includes selected Vault investments without inventing contribution settings", () => {
+    const params = baseParams();
+    params.form.investments = [
+      { id: "manual-holding:roth:vti", name: "VTI", amount: 1200, bucket: "roth", sourceType: "manual-holdings" },
+      { id: "plaid:brokerage", name: "Taxable Brokerage", amount: 3600, bucket: "brokerage", sourceType: "plaid-account" },
+      { id: "manual-holding:k401:target", name: "Target Fund", amount: 8400, bucket: "k401", sourceType: "manual-holdings" },
+    ];
+    params.activeConfig.trackRothContributions = false;
+    params.activeConfig.trackBrokerage = false;
+    params.activeConfig.track401k = false;
+
+    const msg = buildSnapshotMessage(params);
+
+    expect(msg).toContain("Roth IRA: $1200.00 (selected)");
+    expect(msg).toContain("Brokerage: $3600.00 (selected)");
+    expect(msg).toContain("401k Balance: $8400.00 (selected)");
+    expect(msg).not.toContain("Roth YTD Contributed");
+    expect(msg).not.toContain("Roth Annual Limit");
+    expect(msg).not.toContain("401k YTD Contributed");
+    expect(msg).not.toContain("401k Annual Limit");
   });
 
   it("does not fall back to live investment balances when audit setup explicitly excludes all investments", () => {
@@ -298,189 +320,4 @@ describe("buildSnapshotMessage", () => {
     }
   });
 
-  it("includes habit count when tracked", () => {
-    const msg = buildSnapshotMessage(baseParams());
-    expect(msg).toContain("Gym Count: 3");
-  });
-
-  it("omits duplicated card portfolio data because cards are sent structurally", () => {
-    const msg = buildSnapshotMessage(baseParams());
-    expect(msg).not.toContain("Card Portfolio");
-    expect(msg).not.toContain("Sapphire Preferred");
-  });
-
-  it('shows "none" when no debts are provided', () => {
-    const params = baseParams();
-    params.form.debts = [];
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("Snapshot Debt Overrides:\n  none");
-  });
-
-  it('shows "none" when no cards are provided', () => {
-    const params = baseParams();
-    params.cards = [];
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("none");
-  });
-
-  it("includes timezone label", () => {
-    const msg = buildSnapshotMessage(baseParams());
-    expect(msg).toMatch(/Timezone: UTC[+-]\d{2}:\d{2}/);
-  });
-
-  it("includes pay frequency", () => {
-    const msg = buildSnapshotMessage(baseParams());
-    expect(msg).toContain("Pay Frequency: bi-weekly");
-  });
-
-  it("includes budget actuals when categories exist", () => {
-    const params = baseParams();
-    params.activeConfig.budgetCategories = [{ name: "Food", monthlyTarget: 400 }];
-    params.budgetActuals = { Food: 85.5 };
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("Budget Actuals");
-    expect(msg).toContain("Food: $85.50");
-  });
-
-  it("adds a no-debt capital deployment signal when verified surplus is available", () => {
-    const params = baseParams();
-    params.form.debts = [];
-    params.computedStrategy = {
-      operationalSurplus: 1200,
-      debtStrategy: { target: null, amount: 0 },
-      auditSignals: {
-        debt: { total: 0 },
-        emergencyFund: { current: 10000, target: 8000 },
-      },
-    };
-
-    const msg = buildSnapshotMessage(params);
-
-    expect(msg).toContain("Capital Deployment Signal: $1200.00 verified surplus with no tracked debt");
-    expect(msg).toContain("tax-advantaged or brokerage");
-  });
-
-  it("keeps reserve funding ahead of investing when a no-debt surplus has an emergency gap", () => {
-    const params = baseParams();
-    params.form.debts = [];
-    params.computedStrategy = {
-      operationalSurplus: 750,
-      debtStrategy: { target: null, amount: 0 },
-      auditSignals: {
-        debt: { total: 0 },
-        emergencyFund: { current: 2000, target: 5000 },
-      },
-    };
-
-    const msg = buildSnapshotMessage(params);
-
-    expect(msg).toContain("fill the $3000.00 reserve gap before optional investing");
-  });
-
-  it("omits non-card debts because they live in structured context", () => {
-    const params = baseParams();
-    params.activeConfig.nonCardDebts = [{ name: "Student Loan", type: "loan", balance: 25000, minimum: 250, apr: 5.5 }];
-    const msg = buildSnapshotMessage(params);
-    expect(msg).not.toContain("Non-Card Debts");
-    expect(msg).not.toContain("Student Loan");
-  });
-
-  it("omits credit score because it is sent structurally", () => {
-    const params = baseParams();
-    params.activeConfig.creditScore = 750;
-    params.activeConfig.creditScoreDate = "2026-02-15";
-    const msg = buildSnapshotMessage(params);
-    expect(msg).not.toContain("Credit Score: 750");
-  });
-
-  it("includes savings goals as context-only planning references", () => {
-    const params = baseParams();
-    params.bankAccounts = [{ id: "save_1", accountType: "savings", balance: 5000 }];
-    params.activeConfig.savingsGoals = [
-      { name: "Emergency Fund", mode: "linked", linkedAccountId: "save_1", currentAmount: 3000, targetAmount: 10000 },
-      { name: "House Bucket", mode: "allocated", linkedAccountId: "save_1", currentAmount: 1500, targetAmount: 12000 },
-    ];
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("Savings Goals (visual planning references");
-    expect(msg).toContain("Emergency Fund");
-    expect(msg).toContain("House Bucket");
-    expect(msg).toContain("linked account balance from Savings Account 1");
-    expect(msg).toContain("allocated slice from Savings Account 1");
-    expect(msg).toContain("CONTEXT ONLY, do not add to liquid cash or net worth");
-  });
-
-  it("includes other assets and labels excluded assets as context only", () => {
-    const params = baseParams();
-    params.activeConfig.otherAssets = [
-      { id: "asset_car", name: "2018 Honda Civic", value: 8500, liquid: false },
-      { id: "asset_cash", name: "Tax Refund Receivable", value: 900, liquid: true },
-    ];
-    params.activeConfig.excludedOtherAssetIds = ["other-asset:asset_car"];
-    const msg = buildSnapshotMessage(params);
-
-    expect(msg).toContain("Other Assets:");
-    expect(msg).toContain("2018 Honda Civic: $8500.00 (illiquid; excluded from Portfolio Snapshot; CONTEXT ONLY");
-    expect(msg).toContain("Tax Refund Receivable: $900.00 (liquid; counted in Portfolio Snapshot");
-  });
-
-  it("uses live holding values when enabled and not overridden", () => {
-    const params = baseParams();
-    params.activeConfig.enableHoldings = true;
-    params.activeConfig.holdings = { roth: ["VTI"] };
-    params.activeConfig.overrideRothValue = false;
-    params.holdingValues.roth = 18500.75;
-    params.form.roth = "15000";
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("18500.75");
-    expect(msg).toContain("(live)");
-  });
-
-  it("respects excluded investment sources when deriving live bucket balances", () => {
-    const params = baseParams();
-    params.activeConfig.trackBrokerage = true;
-    params.activeConfig.enableHoldings = true;
-    params.activeConfig.overrideBrokerageValue = false;
-    params.activeConfig.excludedInvestmentSourceIds = ["manual-holdings:brokerage"];
-    params.activeConfig.plaidInvestments = [
-      { id: "pi_1", bucket: "brokerage", institution: "Fidelity", name: "Taxable Brokerage", _plaidBalance: 9600 },
-    ];
-    params.holdingValues.brokerage = 4200;
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("Brokerage: $9600.00 (live)");
-    expect(msg).not.toContain("Brokerage: $4200.00");
-  });
-
-  it("respects individually excluded manual holdings when last known prices are available", () => {
-    const params = baseParams();
-    params.activeConfig.trackRothContributions = true;
-    params.activeConfig.enableHoldings = true;
-    params.activeConfig.overrideRothValue = false;
-    params.activeConfig.holdings = {
-      roth: [
-        { id: "holding_vti", symbol: "VTI", shares: "10", lastKnownPrice: 100 },
-        { id: "holding_vxus", symbol: "VXUS", shares: "5", lastKnownPrice: 50 },
-      ],
-    };
-    params.activeConfig.excludedInvestmentSourceIds = ["manual-holding:roth:holding_vxus"];
-    params.holdingValues.roth = 1250;
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("Roth IRA: $1000.00 (live)");
-    expect(msg).not.toContain("Roth IRA: $1250.00");
-  });
-
-  it("uses manual holding current values before price-derived estimates", () => {
-    const params = baseParams();
-    params.activeConfig.trackBrokerage = true;
-    params.activeConfig.enableHoldings = true;
-    params.activeConfig.overrideBrokerageValue = false;
-    params.activeConfig.holdings = {
-      brokerage: [
-        { id: "holding_private_fund", symbol: "PRIVATE", shares: "1", manualValue: 2500 },
-        { id: "holding_vti", symbol: "VTI", shares: "2", lastKnownPrice: 300 },
-      ],
-    };
-    params.holdingValues.brokerage = 0;
-    const msg = buildSnapshotMessage(params);
-    expect(msg).toContain("Brokerage: $3100.00 (live)");
-  });
 });

@@ -1,0 +1,21 @@
+.setup-debt-actions {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+}
+
+.setup-debt-actions > * {
+  min-width: 0;
+}
+
+@media (max-width: 340px) {
+  .setup-debt-edit-target {
+    grid-template-columns: 36px minmax(0, 1fr) !important;
+    gap: 8px !important;
+    padding-inline: 10px !important;
+  }
+
+  .setup-debt-edit-affordance {
+    display: none !important;
+  }
+}

@@ -16,6 +16,9 @@ const portfolioMock = vi.hoisted(() => ({
   bankAccounts: [] as unknown[],
   renewals: [] as unknown[],
 }));
+const accuracyPreferencesMock = vi.hoisted(() => ({
+  get: vi.fn(async () => "visible" as const),
+}));
 
 vi.mock("../appConfig.js", () => ({
   getPaywallConfig: () => ({ proofThresholds: { minRewardsCents: 1000, minSavingsCents: 2500 } }),
@@ -33,7 +36,14 @@ vi.mock("../privacyDisplay.js", () => ({
   usePrivacyMode: () => false,
   maskCurrencyText: (value: string) => value,
 }));
-vi.mock("./YourPlanCard.js", () => ({ default: () => null }));
+vi.mock("./YourPlanCard.js", () => ({
+  default: () => <section aria-label="Your Plan">Your Plan</section>,
+}));
+vi.mock("./auditAccuracyPreferences.js", () => ({
+  getAuditAccuracyVisibility: accuracyPreferencesMock.get,
+  remindAboutAuditAccuracyLater: vi.fn(async () => undefined),
+  neverShowAuditAccuracyAgain: vi.fn(async () => undefined),
+}));
 
 import EmptyDashboard from "./EmptyDashboard";
 
@@ -53,6 +63,8 @@ afterEach(() => {
 beforeEach(() => {
   navigationMock.navTo.mockClear();
   navigationMock.setSetupReturnTab.mockClear();
+  accuracyPreferencesMock.get.mockReset();
+  accuracyPreferencesMock.get.mockResolvedValue("visible");
   portfolioMock.cards = [];
   portfolioMock.bankAccounts = [{ id: "checking", name: "Checking", balance: 1200, bank: "Demo Bank" }];
   portfolioMock.renewals = [{
@@ -82,11 +94,11 @@ function makeValueProof(component: ValueProofComponent, cents: number, excludedD
   };
 }
 
-function render(valueProof: ReturnType<typeof makeValueProof>, overrides: Partial<React.ComponentProps<typeof EmptyDashboard>> = {}) {
+async function render(valueProof: ReturnType<typeof makeValueProof>, overrides: Partial<React.ComponentProps<typeof EmptyDashboard>> = {}) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  act(() => {
+  await act(async () => {
     root?.render(
       <EmptyDashboard
         onDemoAudit={vi.fn()}
@@ -94,12 +106,39 @@ function render(valueProof: ReturnType<typeof makeValueProof>, overrides: Partia
         {...overrides}
       />
     );
+    await Promise.resolve();
+    await Promise.resolve();
   });
 }
 
 describe("EmptyDashboard value proof", () => {
-  it("shows finances before qualifying value proof and keeps the audit CTA explicit", () => {
-    render(makeValueProof("realized_rewards", 1500));
+  it("orders the pre-audit surfaces by urgency while keeping one dominant audit action", async () => {
+    await render(makeValueProof("realized_rewards", 700), {
+      backupReminder: <section aria-label="Backup Reminder">Backup Reminder</section>,
+    });
+
+    const hero = container?.querySelector('[data-empty-dashboard-hero="flat"]');
+    const auditButton = hero?.querySelector('[data-dashboard-primary-cta="true"]');
+    const backup = container?.querySelector('[aria-label="Backup Reminder"]');
+    const finances = container?.querySelector('[data-empty-dashboard-finance-glance="true"]');
+    const plan = container?.querySelector('[aria-label="Your Plan"]');
+    const enrichment = container?.querySelector('[data-audit-accuracy-card="true"]');
+
+    expect(hero?.textContent).toContain("Your plan is ready");
+    expect(hero?.textContent).toContain("Setup Complete");
+    expect(hero?.textContent).not.toContain("Optional accuracy boost");
+    expect(auditButton).toBeTruthy();
+    expect(container?.querySelectorAll('[data-dashboard-primary-cta="true"]')).toHaveLength(1);
+    expect(plan).toBeTruthy();
+    expect(enrichment).toBeTruthy();
+    expect(Boolean(hero?.compareDocumentPosition(backup as Node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(backup?.compareDocumentPosition(finances as Node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(finances?.compareDocumentPosition(enrichment as Node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(Boolean(enrichment?.compareDocumentPosition(plan as Node) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it("shows finances before qualifying value proof and keeps the audit CTA explicit", async () => {
+    await render(makeValueProof("realized_rewards", 1500));
 
     const proof = container?.querySelector('[data-empty-dashboard-value-proof="qualified"]');
     expect(proof).toBeTruthy();
@@ -109,9 +148,22 @@ describe("EmptyDashboard value proof", () => {
     expect(text.indexOf("Your Finances at a Glance")).toBeLessThan(text.indexOf("Tracked value identified"));
   });
 
-  it("opens proof without routing and keeps fully dismissed opportunities reviewable", () => {
+  it("labels manually saved accounts as tracked profile details, not connected accounts", async () => {
+    portfolioMock.cards = [{ id: "manual-card", name: "Manual Card", balance: 250 }];
+    portfolioMock.bankAccounts = [{ id: "manual-bank", name: "Manual Checking", balance: 1200 }];
+    portfolioMock.renewals = [];
+
+    await render(makeValueProof("realized_rewards", 700));
+
+    const finances = container?.querySelector('[data-empty-dashboard-finance-glance="true"]');
+    expect(finances?.textContent).toContain("Saved profile details");
+    expect(finances?.textContent).toContain("2 tracked accounts");
+    expect(finances?.textContent).not.toContain("Connected profile signals");
+  });
+
+  it("opens proof without routing and keeps fully dismissed opportunities reviewable", async () => {
     const restoreDismissedOpportunity = vi.fn();
-    render(makeValueProof("realized_rewards", 1500), {
+    await render(makeValueProof("realized_rewards", 1500), {
       potentialOpportunities: {
         items: [],
         dismissedItems: [{
@@ -164,8 +216,8 @@ describe("EmptyDashboard value proof", () => {
     ["demo", makeValueProof("realized_rewards", 1500, true)],
     ["weak", makeValueProof("realized_rewards", 700)],
     ["missed rewards", makeValueProof("missed_rewards", 5000)],
-  ])("hides %s proof", (_label, valueProof) => {
-    render(valueProof);
+  ])("hides %s proof", async (_label, valueProof) => {
+    await render(valueProof);
     expect(container?.querySelector('[data-empty-dashboard-value-proof="qualified"]')).toBeNull();
   });
 });

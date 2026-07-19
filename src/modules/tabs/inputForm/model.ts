@@ -171,19 +171,18 @@ function allowsManualInvestmentBalance(
 function isInvestmentAuditBucketEnabled({
   trackingConfig,
   bucket,
-  bucketHoldings,
-  bucketPlaidAccounts,
+  hasConcreteSources,
 }: {
   trackingConfig: InvestmentTrackingConfig;
   bucket: InvestmentAuditBucket;
-  bucketHoldings: InvestmentHoldings[InvestmentAuditBucket];
-  bucketPlaidAccounts: PlaidInvestmentAccount[];
+  hasConcreteSources: boolean;
 }) {
+  if (hasConcreteSources) return true;
   if (bucket === "roth") return Boolean(trackingConfig.trackRoth || trackingConfig.trackRothContributions);
   if (bucket === "brokerage") return Boolean(trackingConfig.trackBrokerage);
   if (bucket === "k401") return Boolean(trackingConfig.track401k);
-  if (bucket === "hsa") return Boolean(trackingConfig.trackHSA || bucketHoldings?.length || bucketPlaidAccounts.length);
-  return Boolean(trackingConfig.trackCrypto !== false || bucketHoldings?.length || bucketPlaidAccounts.length);
+  if (bucket === "hsa") return Boolean(trackingConfig.trackHSA);
+  return Boolean(trackingConfig.trackCrypto !== false);
 }
 
 function resolveManualHoldingAuditAmount({
@@ -408,14 +407,6 @@ export function buildInvestmentAuditSources({
     const bucketPlaidAccounts = plaidInvestments.filter(
       (account) => normalizeInvestmentBucket(account?.bucket) === bucket && getPlaidInvestmentAmount(account) > 0.004
     );
-    const enabled = isInvestmentAuditBucketEnabled({
-      trackingConfig,
-      bucket,
-      bucketHoldings,
-      bucketPlaidAccounts,
-    });
-    if (!enabled) return;
-
     const manualInputValue = hasEditableInvestmentFormKey(meta) ? toNumber(form[meta.formKey]) : 0;
     const shouldUseManualHoldings = Boolean(trackingConfig.enableHoldings || bucketHoldings.length > 0);
     const concreteHoldingTotal = shouldUseManualHoldings
@@ -428,6 +419,13 @@ export function buildInvestmentAuditSources({
       0
     );
     const concreteBucketTotal = concreteHoldingTotal + concretePlaidTotal;
+    const enabled = isInvestmentAuditBucketEnabled({
+      trackingConfig,
+      bucket,
+      hasConcreteSources: concreteBucketTotal > 0.004,
+    });
+    if (!enabled) return;
+
     const manualDuplicatesConcrete = isLikelySameInvestmentTotal(manualInputValue, concreteBucketTotal);
     const hasConcreteBucketSources = concreteBucketTotal > 0.004;
     const shouldIncludeManualBalance =

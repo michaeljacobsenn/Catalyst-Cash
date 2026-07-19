@@ -108,7 +108,7 @@ function buildRewardTransactionDetail(
   const usedCard = sourceLabel(comparison.usedDisplayName, "Used payment method");
   const bestCardName = sourceLabel(transaction.optimalCard?.name, "Best known card");
   const categoryLabel = getCategoryLabel(transaction.category, transaction.description).toLowerCase();
-  const earningMath = `${formatEffectiveYield(comparison.actualYield)} on ${categoryLabel} with ${usedCard} -> ${compactCurrency(actualRewardCents)} est.`;
+  const earningMath = `${formatEffectiveYield(comparison.actualYield)} on ${categoryLabel} with ${usedCard} → ${compactCurrency(actualRewardCents)} est.`;
   const detail: ValueProofTransactionDetail = {
     id: String(transaction.id || `${transaction.date}:${transaction.amount}:${usedCard}`),
     date: transaction.date,
@@ -121,7 +121,7 @@ function buildRewardTransactionDetail(
   };
   if (kind === "missed") {
     detail.missedCents = missedCents;
-    detail.deltaMath = `earned ${compactCurrency(actualRewardCents)} on ${usedCard}; ${bestCardName} would have earned ${compactCurrency(optimalRewardCents)} -> missed ${compactCurrency(missedCents)} est.`;
+    detail.deltaMath = `earned ${compactCurrency(actualRewardCents)} on ${usedCard}; ${bestCardName} would have earned ${compactCurrency(optimalRewardCents)} → missed ${compactCurrency(missedCents)} est.`;
   }
   return detail;
 }

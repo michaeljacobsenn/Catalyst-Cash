@@ -253,7 +253,7 @@ export function transactionPaymentSourceId(transaction: RenewalLedgerTransaction
   );
 }
 
-function isNonSpendMovement(transaction: RenewalLedgerTransaction) {
+export function isLedgerPaymentOrTransfer(transaction: RenewalLedgerTransaction) {
   if (transaction.isTransfer === true || transaction.isAccountPayment === true) return true;
   const classification = `${text(transaction.category)} ${text(transaction.subcategory)}`.toLowerCase();
   return /\b(transfer|credit card payment|card payment|loan payment|account payment)\b/.test(classification);
@@ -267,7 +267,7 @@ export function isConfirmedSpendEligible(transaction: RenewalLedgerTransaction) 
     transaction.pending !== true &&
     transaction.isCredit !== true &&
     transaction.credit !== true
-    && !isNonSpendMovement(transaction)
+    && !isLedgerPaymentOrTransfer(transaction)
   );
 }
 
@@ -315,7 +315,7 @@ export function describeRenewalLedgerTransaction(transaction: RenewalLedgerTrans
       transaction.pending !== true &&
       transaction.isCredit !== true &&
       transaction.credit !== true
-      && !isNonSpendMovement(transaction)
+      && !isLedgerPaymentOrTransfer(transaction)
     ),
   };
 }

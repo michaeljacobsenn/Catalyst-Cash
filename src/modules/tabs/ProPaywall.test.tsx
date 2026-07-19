@@ -5,6 +5,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const EXPOSURE_ID = "exp_paywalltest123";
+
 const {
   getPaywallConfigMock,
   getExperimentArmMock,
@@ -12,6 +14,7 @@ const {
   trackFunnelMock,
   trackPaywallViewMock,
   trackPlaidTelemetryMock,
+  trackTrialConversionMock,
   getProPurchaseOptionsMock,
   purchaseProPlanMock,
   restorePurchasesMock,
@@ -22,6 +25,7 @@ const {
   trackFunnelMock: vi.fn(async () => true),
   trackPaywallViewMock: vi.fn(async () => true),
   trackPlaidTelemetryMock: vi.fn(async () => true),
+  trackTrialConversionMock: vi.fn(async () => false),
   getProPurchaseOptionsMock: vi.fn(),
   purchaseProPlanMock: vi.fn(async () => null),
   restorePurchasesMock: vi.fn(async () => false),
@@ -46,9 +50,14 @@ vi.mock("./proPaywall/TrialExperience.js", () => ({
 }));
 
 vi.mock("../funnelAnalytics.js", () => ({
+  createTelemetryExposureId: () => EXPOSURE_ID,
   trackFunnel: trackFunnelMock,
   trackPaywallView: trackPaywallViewMock,
   trackPlaidTelemetry: trackPlaidTelemetryMock,
+}));
+
+vi.mock("../subscription/trial.js", () => ({
+  trackTrialConversion: trackTrialConversionMock,
 }));
 
 vi.mock("../revenuecat.js", () => ({
@@ -58,7 +67,7 @@ vi.mock("../revenuecat.js", () => ({
 }));
 
 vi.mock("../trust/TrustSummarySheet.js", () => ({
-  default: () => "Why trust Catalyst?",
+  default: () => "Why Trust Catalyst?",
 }));
 
 vi.mock("../haptics.js", () => ({
@@ -110,7 +119,7 @@ function proofResult(overrides: Record<string, unknown> = {}) {
       { component: "move_savings", foundCents: 0, missedCents: 0, lines: [] },
       { component: "missed_rewards", foundCents: 0, missedCents: 0, lines: [] },
     ],
-    foundLines: [],
+    foundLines: Array.isArray(overrides.foundLines) ? overrides.foundLines : [],
     missedLines: [],
   };
 }
@@ -201,6 +210,8 @@ async function clickButtonContaining(text: string) {
   expect(button).toBeTruthy();
   await act(async () => {
     button?.click();
+    await Promise.resolve();
+    await Promise.resolve();
   });
 }
 
@@ -228,6 +239,8 @@ beforeEach(() => {
   trackFunnelMock.mockClear();
   trackPaywallViewMock.mockClear();
   trackPlaidTelemetryMock.mockClear();
+  trackTrialConversionMock.mockReset();
+  trackTrialConversionMock.mockResolvedValue(false);
   getProPurchaseOptionsMock.mockReset();
   getProPurchaseOptionsMock.mockResolvedValue({ status: "ready", options: defaultPurchaseOptions() });
   purchaseProPlanMock.mockClear();
@@ -244,29 +257,40 @@ describe("ProPaywall proof-led variant", () => {
     await renderPaywall();
 
     expect(bodyText()).toContain("Keep more of the value Catalyst identifies");
-    expect(bodyText()).toContain("Stay current when money changes");
-    expect(bodyText()).toContain("Why trust Catalyst?");
+    expect(bodyText()).toContain("Stay Current When Money Changes");
+    expect(bodyText()).toContain("What Pro Adds");
+    expect(bodyText()).toContain("Why Trust Catalyst?");
     expect(bodyText()).toContain("Restore Purchases");
+    expect(bodyText()).toContain("Nothing is preselected");
+    expect(bodyText()).not.toContain("Catalyst Cash Pro Annual is $119.99 per year");
+    await clickButtonContaining("Annual");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 per year");
     expect(bodyText()).not.toContain("1 week free");
     expect(bodyText()).toContain("Terms of Service");
     expect(bodyText()).toContain("Privacy Policy");
     expect(bodyText()).not.toContain("Proof from your tracked activity");
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", experimentArm: "off" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", { source: "default", experimentArm: "off", exposureId: EXPOSURE_ID });
   });
 
   it("uses a flat violet plan selector and one primary purchase action", async () => {
     await renderPaywall();
 
     const grid = document.body.querySelector('[data-plan-option-layout="flat"]');
-    const annual = document.body.querySelector('[aria-label="Annual plan, selected"]');
+    const annual = document.body.querySelector('[aria-label="Annual plan"]');
     const primaryCta = document.body.querySelector('[data-paywall-primary-cta="true"]');
 
     expect(grid).not.toBeNull();
     expect(grid?.querySelectorAll("button")).toHaveLength(3);
-    expect(annual?.getAttribute("aria-pressed")).toBe("true");
+    expect(annual?.getAttribute("aria-pressed")).toBe("false");
+    expect((primaryCta as HTMLButtonElement | null)?.disabled).toBe(true);
+    expect(primaryCta?.textContent).toContain("Choose a plan to continue");
+    expect(bodyText()).toContain("Save $35.89/yr vs monthly");
+    expect(bodyText()).not.toContain("Selected plan");
+
+    await clickButtonContaining("Annual");
+    expect(document.body.querySelector('[aria-label="Annual plan, selected"]')).not.toBeNull();
+    expect((primaryCta as HTMLButtonElement | null)?.disabled).toBe(false);
     expect(primaryCta?.textContent).toContain("Subscribe for $119.99");
-    expect(bodyText()).toContain("Best value · ≈ $10.00/mo");
     expect(bodyText()).toContain("Selected plan");
     expect(bodyText()).not.toContain("SELECTED PLAN");
     expect(bodyText()).not.toContain("SAVE $35.89/YR VS MONTHLY");
@@ -348,12 +372,13 @@ describe("ProPaywall proof-led variant", () => {
     });
 
     await renderPaywall();
+    await clickButtonContaining("Annual");
 
     expect(bodyText()).toContain("99,99 €");
     expect(bodyText()).toContain("Subscribe for 99,99 € per year");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is 99,99 € per year");
     expect(bodyText()).not.toContain("Free Trial");
-    expect(bodyText()).toContain("Built from activity recorded in Catalyst");
+    expect(bodyText()).toContain("Estimated and recorded value shown separately");
     expect(bodyText()).not.toContain("annual Pro price");
   });
 
@@ -365,13 +390,42 @@ describe("ProPaywall proof-led variant", () => {
 
     expect(bodyText()).toContain("Proof from your tracked activity");
     expect(bodyText()).toContain("Your tracked value: $250.");
-    expect(bodyText()).toContain("Tracked value is 2× the annual Pro price");
-    expect(bodyText()).toContain("Why trust Catalyst?");
+    expect(bodyText()).toContain("Estimated and recorded value shown separately");
+    expect(bodyText()).not.toContain("annual Pro price");
+    expect(bodyText()).toContain("Why Trust Catalyst?");
+    await clickButtonContaining("Annual");
     expect(bodyText()).toContain("Catalyst Cash Pro Annual is $119.99 per year");
     expect(bodyText()).not.toContain("Keep more of the value Catalyst identifies");
     expect(bodyText()).not.toContain("Potential Opportunities");
     expect(bodyText()).not.toContain("not counted yet");
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "off" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "off", exposureId: EXPOSURE_ID });
+  });
+
+  it("uses non-estimated recorded savings, not estimated rewards, for payback", async () => {
+    getPaywallConfigMock.mockReturnValue(paywallConfig({ layoutVariant: "proof_led" }));
+    useValueProofMock.mockReturnValue(valueProofState({
+      totalFoundCents: 25_000,
+      rewardsCents: 0,
+      savingsCents: 25_000,
+      foundLines: [
+        {
+          id: "recorded-renewal-savings",
+          component: "renewal_savings",
+          kind: "found",
+          cents: 25_000,
+          label: "Renewal savings",
+          detail: "Recorded from tracked activity",
+          source: "Test",
+          estimated: false,
+        },
+      ],
+    }));
+
+    await renderPaywall();
+
+    expect(bodyText()).toContain("Non-estimated recorded savings are 2× the annual Pro price");
+    expect(bodyText()).toContain("$250");
+    expect(bodyText()).toContain("Tracked renewal savings");
   });
 
   it("uses experiment treatment to request proof-led and control to stay feature-led", async () => {
@@ -381,7 +435,7 @@ describe("ProPaywall proof-led variant", () => {
 
     await renderPaywall();
 
-    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "treatment" });
+    expect(trackPaywallViewMock).toHaveBeenCalledWith("proof_led", { source: "default", experimentArm: "treatment", exposureId: EXPOSURE_ID });
 
     if (root) act(() => root?.unmount());
     root = null;
@@ -397,6 +451,7 @@ describe("ProPaywall proof-led variant", () => {
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
       experimentArm: "control",
+      exposureId: EXPOSURE_ID,
     });
   });
 
@@ -411,6 +466,7 @@ describe("ProPaywall proof-led variant", () => {
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
       experimentArm: "off",
+      exposureId: EXPOSURE_ID,
       requestedVariant: "proof_led",
     });
   });
@@ -426,6 +482,7 @@ describe("ProPaywall proof-led variant", () => {
     expect(trackPaywallViewMock).toHaveBeenCalledWith("feature_led", {
       source: "default",
       experimentArm: "off",
+      exposureId: EXPOSURE_ID,
       requestedVariant: "proof_led",
     });
   });
@@ -442,11 +499,11 @@ describe("ProPaywall proof-led variant", () => {
     await renderPaywall();
 
     const text = bodyText();
-    expect(text.indexOf("Negotiate without giving up a cut")).toBeGreaterThan(-1);
-    expect(text.indexOf("Get the full card strategy")).toBeGreaterThan(-1);
-    expect(text.indexOf("Audit when the numbers change")).toBeGreaterThan(-1);
-    expect(text.indexOf("Negotiate without giving up a cut")).toBeLessThan(text.indexOf("Get the full card strategy"));
-    expect(text.indexOf("Get the full card strategy")).toBeLessThan(text.indexOf("Audit when the numbers change"));
+    expect(text.indexOf("Negotiate Without Giving Up a Cut")).toBeGreaterThan(-1);
+    expect(text.indexOf("Get the Full Card Strategy")).toBeGreaterThan(-1);
+    expect(text.indexOf("Audit When the Numbers Change")).toBeGreaterThan(-1);
+    expect(text.indexOf("Negotiate Without Giving Up a Cut")).toBeLessThan(text.indexOf("Get the Full Card Strategy"));
+    expect(text.indexOf("Get the Full Card Strategy")).toBeLessThan(text.indexOf("Audit When the Numbers Change"));
   });
 
   it("opens with an expiry-prompt plan preselected without purchasing", async () => {
@@ -472,6 +529,7 @@ describe("ProPaywall proof-led variant", () => {
   it("keeps purchase and restore calls on the existing RevenueCat functions", async () => {
     await renderPaywall("settings");
 
+    await clickButtonContaining("Annual");
     await clickButtonContaining("Subscribe for $119.99");
     expect(purchaseProPlanMock).toHaveBeenCalledWith({
       plan: "yearly",
@@ -487,6 +545,7 @@ describe("ProPaywall proof-led variant", () => {
     purchaseProPlanMock.mockResolvedValueOnce(true);
     const { onClose } = await renderPaywall("settings");
 
+    await clickButtonContaining("Annual");
     await clickButtonContaining("Subscribe for $119.99");
 
     expect(purchaseProPlanMock).toHaveBeenCalledWith({
@@ -495,7 +554,7 @@ describe("ProPaywall proof-led variant", () => {
       productId: "com.catalystcash.pro.yearly",
     });
     expect((window as Window & { toast?: { success?: ReturnType<typeof vi.fn> } }).toast?.success).toHaveBeenCalledWith("Welcome to Catalyst Cash Pro!");
-    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "yearly" });
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "yearly", purchasePath: "direct", exposureId: EXPOSURE_ID });
     expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
     expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
@@ -514,7 +573,7 @@ describe("ProPaywall proof-led variant", () => {
       purchaseToken: "token-monthly",
       productId: "com.catalystcash.pro.monthly",
     });
-    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "monthly" });
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "monthly", purchasePath: "direct", exposureId: EXPOSURE_ID });
     expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
     expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
@@ -533,7 +592,7 @@ describe("ProPaywall proof-led variant", () => {
       purchaseToken: "token-lifetime",
       productId: "com.catalystcash.pro.lifetime",
     });
-    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "lifetime" });
+    expect(trackFunnelMock).toHaveBeenCalledWith("converted", { source: "settings", plan: "lifetime", purchasePath: "direct", exposureId: EXPOSURE_ID });
     expect(trackFunnelMock).not.toHaveBeenCalledWith("trial_started");
     expect(trackFunnelMock).not.toHaveBeenCalledWith("pro_unlocked");
     expect(trackFunnelMock).toHaveBeenCalledTimes(1);
@@ -544,6 +603,7 @@ describe("ProPaywall proof-led variant", () => {
     purchaseProPlanMock.mockResolvedValueOnce(false);
     const { onClose } = await renderPaywall("settings");
 
+    await clickButtonContaining("Annual");
     await clickButtonContaining("Subscribe for $119.99");
 
     expect(purchaseProPlanMock).toHaveBeenCalledWith({
@@ -559,6 +619,7 @@ describe("ProPaywall proof-led variant", () => {
     purchaseProPlanMock.mockResolvedValueOnce({ status: "pricing_changed" });
     const { onClose } = await renderPaywall("settings");
 
+    await clickButtonContaining("Annual");
     await clickButtonContaining("Subscribe for $119.99");
     await flushPricing();
 

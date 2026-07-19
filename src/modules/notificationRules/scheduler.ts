@@ -196,11 +196,11 @@ async function defaultLoadTrialValue(): Promise<TrialValueNotificationInput | nu
     snapshot.readValueProofNotificationSnapshot(),
   ]);
   if (!lifecycle || !current) return null;
-  const baseline = lifecycle.startProof.totalFoundCents + lifecycle.startProof.missedRewardsCents;
+  const baseline = lifecycle.startProof.totalFoundCents;
   return {
     startedAt: lifecycle.startedAt,
     expiresAt: lifecycle.expiresAt,
-    valueCents: Math.max(0, current.totalFoundCents + current.totalMissedCents - baseline),
+    valueCents: Math.max(0, current.totalFoundCents - baseline),
     alreadySent: Boolean(lifecycle.valueNotificationAt),
   };
 }

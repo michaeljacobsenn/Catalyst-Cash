@@ -71,14 +71,16 @@ export function formatAllocationPercent(value: number) {
 }
 
 export function getManualHoldingValue(holding: InvestmentHolding, investPrices: MarketPriceMap = {}) {
-  const shares = Number(holding?.shares) || 0;
+  const rawShares = Number(holding?.shares);
+  const shares = Number.isFinite(rawShares) && rawShares > 0 ? rawShares : 0;
   const refreshedPrice = Number(investPrices[holding?.symbol]?.price);
   if (!holding?.priceLocked && Number.isFinite(refreshedPrice) && refreshedPrice > 0 && shares > 0) {
     return refreshedPrice * shares;
   }
   const manualValue = Number(holding?.manualValue ?? (holding as { value?: unknown })?.value);
   if (Number.isFinite(manualValue) && manualValue >= 0) return manualValue;
-  return 0;
+  const fallbackPrice = Number(holding?.lastKnownPrice);
+  return Number.isFinite(fallbackPrice) && fallbackPrice > 0 ? shares * fallbackPrice : 0;
 }
 
 export function getManualHoldingGainSummary(holding: InvestmentHolding, investPrices: MarketPriceMap = {}) {

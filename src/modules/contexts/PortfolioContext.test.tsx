@@ -409,6 +409,43 @@ describe("PortfolioProvider launch hydration", () => {
     });
   });
 
+  it("self-heals stored Merrill credit-card identities and persists the repair", async () => {
+    getDisconnectedPlaidItemIds.mockResolvedValue(new Set());
+    dbStore.set("card-portfolio", [{
+      id: "plaid_merrill_card",
+      institution: "Merrill",
+      name: "Customized Cash Rewards Visa Signature",
+      notes: "Auto-imported from Plaid (···3092). Review card name and rewards before relying on Best Card rankings.",
+      last4: "3092",
+      _plaidAccountId: "acct_merrill_card",
+      _plaidConnectionId: "item_merrill",
+      _plaidReviewRequired: true,
+      _plaidReviewReason: "issuer-catalog-miss",
+    }]);
+
+    const snapshots: Array<{ ready: boolean; cards: number; banks: number; renewals: number }> = [];
+    renderInDom(
+      <PortfolioProvider>
+        <Probe onSnapshot={snapshot => snapshots.push(snapshot)} />
+      </PortfolioProvider>
+    );
+
+    await waitForAssertion(() => {
+      const stored = dbStore.get("card-portfolio") as Array<Record<string, unknown>>;
+      expect(stored[0]).toMatchObject({
+        id: "plaid_merrill_card",
+        institution: "Bank of America",
+        name: "Bank of America Customized Cash Rewards credit card",
+        last4: "3092",
+        _plaidAccountId: "acct_merrill_card",
+        _plaidConnectionId: "item_merrill",
+      });
+      expect(stored[0]).not.toHaveProperty("_plaidReviewRequired");
+      expect(stored[0]).not.toHaveProperty("_plaidReviewReason");
+      expect(snapshots).toContainEqual({ ready: true, cards: 1, banks: 0, renewals: 0 });
+    });
+  });
+
   it("publishes cached portfolio rows before Plaid maintenance completes", async () => {
     getDisconnectedPlaidItemIds.mockReturnValue(new Promise(() => {}));
     dbStore.set("card-portfolio", [

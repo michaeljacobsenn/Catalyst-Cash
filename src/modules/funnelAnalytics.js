@@ -13,6 +13,14 @@
  */
 
 import { Capacitor } from "@capacitor/core";
+import {
+  CLIENT_SUPPORT_EVENT_NAMES,
+  INTERACTION_CONTEXT_KEY_NAMES,
+  INTERACTION_EVENT_NAMES,
+  PLAID_TELEMETRY_CONTEXT_KEY_NAMES,
+  PLAID_TELEMETRY_EVENT_NAMES,
+  normalizeTelemetryExposureId,
+} from "../../shared/funnelEventContract.js";
 import { getBackendUrl } from "./backendUrl.js";
 import { VALID_FUNNEL_EVENTS } from "./funnelEventNames.js";
 import { log } from "./logger.js";
@@ -32,7 +40,7 @@ const MAX_STRING_LENGTH = 200;
 const MILESTONE_RETRY_BACKOFF_MS = 6 * 60 * 60 * 1000;
 const GATE_ATTRIBUTION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const FREE_GATE_TYPES = new Set(["history", "chat", "reward_offer"]);
-const GATE_ATTRIBUTED_FUNNEL_EVENTS = new Set(["trial_started", "converted", "pro_unlocked"]);
+const GATE_ATTRIBUTED_FUNNEL_EVENTS = new Set(["trial_started", "trial_converted", "converted", "pro_unlocked"]);
 const SAFE_PLAID_DATASETS = new Set(["balances", "transactions", "liabilities", "investments"]);
 const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development"]);
 const MAX_BUILD_FIELD_LENGTH = 80;
@@ -109,138 +117,19 @@ export function getTelemetryBuildContext() {
   };
 }
 
-export const VALID_PLAID_TELEMETRY_EVENTS = new Set([
-  "plaid_link_started",
-  "plaid_link_succeeded",
-  "plaid_link_exited",
-  "plaid_exchange_failed",
-  "plaid_limit_blocked",
-  "plaid_refresh_requested",
-  "plaid_refresh_result",
-  "plaid_stale_snapshot_seen",
-  "plaid_reconnect_started",
-  "plaid_reconnect_succeeded",
-  "plaid_reconnect_failed",
-  "manual_fallback_used",
-  "ledger_preview_opened",
-  "ledger_preview_upgraded",
-  "plaid_cost_summary_joined_to_conversion",
-]);
+export function createTelemetryExposureId() {
+  const randomPart = globalThis.crypto?.randomUUID?.().replace(/-/g, "") ||
+    `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  return `exp_${randomPart.slice(0, 48).padEnd(8, "0")}`;
+}
 
-export const PLAID_TELEMETRY_CONTEXT_KEYS = new Set([
-  "tier",
-  "surface",
-  "source",
-  "reason",
-  "reconnect",
-  "manual",
-  "background",
-  "cooldownState",
-  "result",
-  "datasets",
-  "limit",
-  "existingConnectionCount",
-  "existingItemCount",
-  "connectionCount",
-  "refreshedItemCount",
-  "cachedItemCount",
-  "failedItemCount",
-  "retryAfterMs",
-  "accountCountBucket",
-  "transactionCountBucket",
-  "cachedAgeBucket",
-  "ageBucket",
-  "durationBucket",
-  "errorCode",
-  "errorType",
-  "status",
-  "knownIssue",
-  "retryable",
-  "institutionId",
-  "institutionIdKnown",
-  "recordType",
-  "count",
-  "hasPlaid",
-  "priorEventSeen",
-  "daysSincePreview",
-  "tierBefore",
-  "plan",
-  "linkedItemCount",
-  "cost30d",
-  "converted",
-  "retained",
-  "activeDays",
-]);
+export const VALID_PLAID_TELEMETRY_EVENTS = new Set(PLAID_TELEMETRY_EVENT_NAMES);
 
-export const VALID_INTERACTION_EVENTS = new Set([
-  "paywall_viewed",
-  "free_gate_hit",
-  "demo_loaded",
-  "demo_exited",
-  "first_best_card_lookup",
-  "value_proof_viewed",
-  "value_proof_breakdown_opened",
-  "freshness_badge_tapped",
-  "savings_outcome_recorded",
-  "renewal_restored_with_date",
-  "renewal_paused",
-  "renewal_trial_flag_used",
-  "potential_opportunities_viewed",
-  "potential_opportunity_cta_tapped",
-  "potential_opportunity_realized",
-  "notification_tapped",
-  "loyalty_program_added",
-  "loyalty_balance_updated",
-  "loyalty_expiry_notification_opened",
-  "missed_rewards_audit_section_generated",
-  "reward_rate_override_report_queued",
-  "setup_module_completed",
-  "category_correction_saved",
-  "setup_plan_preview_shown", "plan_card_viewed", "plan_card_cta_tapped",
-]);
+export const PLAID_TELEMETRY_CONTEXT_KEYS = new Set(PLAID_TELEMETRY_CONTEXT_KEY_NAMES);
 
-export const INTERACTION_CONTEXT_KEYS = new Set([
-  "layoutVariant",
-  "requestedVariant",
-  "experimentArm",
-  "cohort",
-  "surface",
-  "source",
-  "mode",
-  "category",
-  "matchSource",
-  "matchMode",
-  "hasAmount",
-  "healthy",
-  "demo",
-  "scenarioId",
-  "ruleId",
-  "outcome",
-  "status",
-  "badge",
-  "variant",
-  "reason",
-  "gate",
-  "tier",
-  "priorRealAuditCountBucket",
-  "qualifyingValueProof",
-  "sourceCountBucket",
-  "sourceTypes",
-  "hasRealizedProof",
-  "sourceType",
-  "action",
-  "realizedKind",
-  "daysToRealizeBucket",
-  "daysSinceFirstOpenBucket",
-  "permissionGranted",
-  "intents",
-  "moneyFeeling",
-  "coverage",
-  "detailCount",
-  "module",
-  "intentCount",
-  "numericCards", "primaryIntent", "intentOrderApplied",
-]);
+export const VALID_INTERACTION_EVENTS = new Set(INTERACTION_EVENT_NAMES);
+
+export const INTERACTION_CONTEXT_KEYS = new Set(INTERACTION_CONTEXT_KEY_NAMES);
 
 const FORBIDDEN_PLAID_CONTEXT_KEY_PATTERN =
   /(?:access|public|processor)_?token|item_?id|account_?id|transaction_?id|account_?(?:name|mask|number)|official_?name|routing_?number|balance|amount|merchant|metadata|raw|plaid.*(?:account|transaction|institution|metadata)|error_?object/i;
@@ -322,6 +211,7 @@ function sanitizePlaidTelemetryValue(key, value) {
 
 function sanitizeInteractionTelemetryValue(key, value) {
   if (value == null) return value;
+  if (key === "exposureId") return normalizeTelemetryExposureId(value);
   if (key === "intents" && Array.isArray(value)) {
     const intents = value
       .slice(0, MAX_CONTEXT_ITEMS)
@@ -573,14 +463,7 @@ export async function getFunnelDeliveryState() {
 
 // Support-risk events — non-idempotent (each occurrence matters)
 
-const VALID_SUPPORT_EVENTS = new Set([
-  "restore_failed",
-  "sync_failed",
-  "plaid_reconnect_failed",
-  "export_used",
-  "vault_sync_failed",
-  "recovery_restore_failed",
-]);
+const VALID_SUPPORT_EVENTS = new Set(CLIENT_SUPPORT_EVENT_NAMES);
 
 /**
  * Record a support-risk event. Non-idempotent — every occurrence is logged.

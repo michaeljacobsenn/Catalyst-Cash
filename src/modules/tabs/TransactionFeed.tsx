@@ -1207,6 +1207,7 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
         >
           <ProBanner
             compact
+            paywallSource="ledger"
             onUpgrade={() => setShowPaywall(true)}
             label="Full Ledger"
             sublabel="Pro unlocks all synced transactions, exports, and deeper filters"

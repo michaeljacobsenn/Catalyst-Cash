@@ -42,6 +42,36 @@ export const CURRENCIES = RAW_CURRENCIES.map(currency => ({
 const _currencyMap = {};
 for (const c of CURRENCIES) _currencyMap[c.code] = c;
 
+const CURRENCY_BY_REGION = {
+  US: "USD", GB: "GBP", CA: "CAD", AU: "AUD", JP: "JPY", CH: "CHF", CN: "CNY", IN: "INR",
+  MX: "MXN", BR: "BRL", KR: "KRW", SG: "SGD", HK: "HKD", SE: "SEK", NO: "NOK", DK: "DKK",
+  NZ: "NZD", ZA: "ZAR", PL: "PLN", TH: "THB", TR: "TRY", IL: "ILS", AE: "AED", PH: "PHP",
+  TW: "TWD", CO: "COP", NG: "NGN",
+  AT: "EUR", BE: "EUR", CY: "EUR", DE: "EUR", EE: "EUR", ES: "EUR", FI: "EUR", FR: "EUR",
+  GR: "EUR", HR: "EUR", IE: "EUR", IT: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR",
+  NL: "EUR", PT: "EUR", SI: "EUR", SK: "EUR",
+};
+
+/**
+ * Suggest a supported display currency from a device locale.
+ * USD remains the explicit fallback when the locale has no region or Catalyst
+ * does not yet support that region's currency.
+ */
+export function suggestCurrencyCodeForLocale(locale) {
+  const candidate = String(
+    locale || (typeof navigator !== "undefined" ? navigator.language : "") || ""
+  ).trim();
+  if (!candidate) return "USD";
+
+  let region = "";
+  try {
+    region = new Intl.Locale(candidate).region || "";
+  } catch {
+    region = candidate.match(/[-_]([A-Za-z]{2})(?:\b|$)/)?.[1]?.toUpperCase() || "";
+  }
+  return CURRENCY_BY_REGION[region] || "USD";
+}
+
 /**
  * Get the current currency code from the global config.
  * Falls back to "USD" if not set.

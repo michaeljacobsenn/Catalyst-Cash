@@ -281,9 +281,9 @@ describe("Best Card surface structure", () => {
     expect(footerSource).toContain("setSpendAmount(\"\")");
   });
 
-  it("keeps all Best Card hooks before the empty-wallet return", async () => {
+  it("keeps all hooks before the Best Card-only empty-wallet return", async () => {
     const source = await readBestCardSource();
-    const emptyWalletReturn = source.indexOf("if (activeCreditCards.length === 0)");
+    const emptyWalletReturn = source.indexOf("if (activeCreditCards.length === 0 && !rewardsTrackerOnly)");
     const rewardsSummaryHook = source.indexOf("const rewardsOperationalSummary = useMemo");
 
     expect(rewardsSummaryHook).toBeGreaterThanOrEqual(0);
@@ -298,15 +298,18 @@ describe("Best Card surface structure", () => {
     expect(source).not.toContain("searchHistory.slice(0, 4)");
   });
 
-  it("uses the shared compact Pro banner and plain icon treatment for empty Rewards and Best Card states", async () => {
+  it("keeps the compact Pro banner for empty Best Card while Rewards bypasses the empty return", async () => {
     const source = await readBestCardSource();
-    const emptyWalletStart = source.indexOf("if (activeCreditCards.length === 0)");
-    const emptyWalletSource = source.slice(emptyWalletStart, source.indexOf("const runnersToShow", emptyWalletStart));
+    const emptyWalletStart = source.indexOf("if (activeCreditCards.length === 0 && !rewardsTrackerOnly)");
+    const emptyWalletEnd = source.indexOf("const runnersToShow", emptyWalletStart);
+    const emptyWalletSource = source.slice(emptyWalletStart, emptyWalletEnd);
 
-    expect(emptyWalletSource).toContain('data-best-card-empty-pro-banner={mode === "best-card" ? "compact" : undefined}');
-    expect(emptyWalletSource).toContain('data-rewards-empty-pro-banner={mode === "rewards" ? "compact" : undefined}');
+    expect(emptyWalletStart).toBeGreaterThanOrEqual(0);
+    expect(emptyWalletSource).toContain('data-best-card-empty-pro-banner="compact"');
+    expect(emptyWalletSource).not.toContain("data-rewards-empty-pro-banner");
     expect(emptyWalletSource).toContain("<LazyProBanner compact");
-    expect(emptyWalletSource).toContain('glowTone={mode === "rewards" ? "green" : "purple"}');
+    expect(emptyWalletSource).toContain('glowTone="purple"');
     expect(emptyWalletSource).toContain("iconFrame={false}");
+    expect(source.indexOf("<RewardsTrackerHeader", emptyWalletEnd)).toBeGreaterThan(emptyWalletEnd);
   });
 });

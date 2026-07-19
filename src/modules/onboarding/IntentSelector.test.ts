@@ -16,10 +16,17 @@ describe("intent selection behavior", () => {
     expect(intents).toEqual([]);
   });
 
-  it("caps selection at four goals and ignores taps past the cap", () => {
-    let intents: UserIntentId[] = ["escape_debt", "stop_paycheck_cycle", "cut_subscriptions", "maximize_rewards"];
-    intents = updateIntentSelection(intents, "build_savings");
-    expect(intents).toEqual(["escape_debt", "stop_paycheck_cycle", "cut_subscriptions", "maximize_rewards"]);
+  it("allows every real goal while preserving selection order", () => {
+    const goals: UserIntentId[] = [
+      "escape_debt",
+      "stop_paycheck_cycle",
+      "cut_subscriptions",
+      "maximize_rewards",
+      "build_savings",
+      "grow_wealth",
+    ];
+    const intents = goals.reduce<UserIntentId[]>((current, goal) => updateIntentSelection(current, goal), []);
+    expect(intents).toEqual(goals);
   });
 
   it("keeps explore exclusive with real goals", () => {

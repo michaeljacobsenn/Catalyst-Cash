@@ -86,6 +86,23 @@ describe("StatusPanel", () => {
     expect(nextDue?.style.padding).toBe("6px 12px");
   });
 
+  it("renders summary follow-up content after stats and before next due", () => {
+    render(
+      <StatusPanel
+        summary={{
+          primaryMetric: "$247/mo",
+          stats: [{ label: "Weekly", value: "$57.04" }],
+          nextDue: { merchantName: "Netflix", date: "06-14-2026", amount: "$19.00" },
+        }}
+        summaryAfterStats={<div data-summary-follow-up="true">Upgrade context</div>}
+      />
+    );
+
+    const text = container?.textContent || "";
+    expect(text.indexOf("Weekly")).toBeLessThan(text.indexOf("Upgrade context"));
+    expect(text.indexOf("Upgrade context")).toBeLessThan(text.indexOf("Next due"));
+  });
+
   it("uses a one-column stat stack on narrow mobile", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
     render(

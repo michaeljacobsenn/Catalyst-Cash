@@ -296,6 +296,8 @@ export default function RewardsHistory({
     );
   };
 
+  if (items.length === 0) return null;
+
   return (
     <section
       data-rewards-open-section="rewards-history"

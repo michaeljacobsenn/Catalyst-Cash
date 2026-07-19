@@ -31,6 +31,7 @@
   import { useAudit } from "../contexts/AuditContext.js";
   import { useNavigation,type AppTab,type NavViewState } from "../contexts/NavigationContext.js";
   import { getMonthKey, relativeTime } from "./history/dateLabels.js";
+  import ProBanner from "./ProBanner.js";
 
 const LazyProPaywall = lazy(() => import("./ProPaywall.js"));
 
@@ -161,6 +162,7 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
   const visibleAudits = getTierVisibleAuditHistory(audits, proEnabled, demoOrTestActivity);
   const realAuditCount = audits.filter((audit) => !audit.isTest && !audit.isDemoHistory && !audit.demoScenarioId).length;
   const historyGateActive = !proEnabled && audits.length > visibleAudits.length;
+  const showProUpsell = shouldShowGating() && !proEnabled;
   const realHistoryGateActive = !proEnabled && !demoOrTestActivity && realAuditCount > FREE_HISTORY_LIMIT;
   const valueProof = useValueProof();
   const qualifyingValueProof = qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds);
@@ -249,24 +251,6 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
           flexDirection: "column",
         }}
       >
-        {shouldShowGating() && historyGateActive && (
-          <button type="button"
-            onClick={() => setShowPaywall(true)}
-            style={{
-              alignSelf: "flex-start",
-              marginBottom: 10,
-              padding: 0,
-              border: "none",
-              background: "transparent",
-              color: T.accent.primary,
-              fontSize: 11,
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            Showing {visibleAudits.length} of {audits.length}. Unlock full history with Pro →
-          </button>
-        )}
         {showPaywall && (
           <Suspense fallback={null}>
             <TypedLazyProPaywall onClose={() => setShowPaywall(false)} source="history" />
@@ -336,6 +320,20 @@ export default memo(function HistoryTab({ toast, proEnabled = false, themeTick: 
             </div>
           ) : null}
         </div>
+
+        {showProUpsell ? (
+          <div data-audit-history-pro-banner="compact" style={{ marginBottom: 16 }}>
+            <ProBanner
+              compact
+              paywallSource="history"
+              onUpgrade={() => setShowPaywall(true)}
+              label="Weekly Briefing Pro"
+              sublabel={historyGateActive
+                ? `Free shows your latest ${visibleAudits.length}; Pro unlocks all ${audits.length} stored briefings and deeper audit coverage.`
+                : "30 audits/month, broader coverage, and a deeper retained archive"}
+            />
+          </div>
+        ) : null}
 
         <div style={{ marginBottom: 16, ...sectionOpenStyle(SECTION_TONES.primary, { gap: 0, padding: "0" }), borderBottom: `1px solid ${T.border.subtle}` }}>
           <div

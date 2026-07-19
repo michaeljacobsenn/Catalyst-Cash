@@ -90,6 +90,10 @@ vi.mock("../subscription.js", async (importOriginal) => ({
   shouldShowGating: () => true,
 }));
 
+vi.mock("../subscription/useComplimentaryTrialOffer.js", () => ({
+  default: () => false,
+}));
+
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
@@ -187,7 +191,8 @@ describe("HistoryTab tier visibility limits", () => {
 
     expect(buttonsNamed("Delete")).toHaveLength(4);
     expect(container?.textContent).toContain("4 shown · 15 stored");
-    expect(container?.textContent).toContain("Showing 4 of 15. Unlock full history with Pro");
+    expect(container?.textContent).toContain("Free shows your latest 4; Pro unlocks all 15 stored briefings");
+    expect(container?.querySelector('[data-audit-history-pro-banner="compact"]')).toBeTruthy();
   });
 
   it("fires one privacy-safe history gate event for retained real audits", () => {
@@ -210,7 +215,7 @@ describe("HistoryTab tier visibility limits", () => {
     mocks.history = [...realAudits, demoAudit, testAudit];
     renderHistoryTab(false);
 
-    expect(container?.textContent).toContain("Showing 4 of 6. Unlock full history with Pro");
+    expect(container?.textContent).toContain("Free shows your latest 4; Pro unlocks all 6 stored briefings");
     expect(mocks.trackHistoryGateHit).not.toHaveBeenCalled();
   });
 
@@ -254,12 +259,11 @@ describe("HistoryTab tier visibility limits", () => {
     expect(headerMeta?.textContent).toContain("7 stored");
   });
 
-  it("opens the Pro paywall from the Free full-history entry", async () => {
+  it("opens the Pro paywall from the Free post-audit banner", async () => {
     mocks.history = fakeAudits(15);
     renderHistoryTab(false);
 
-    await clickElement(Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || [])
-      .find((button) => button.textContent?.includes("Showing 4 of 15. Unlock full history with Pro")));
+    await clickElement(container?.querySelector<HTMLButtonElement>('[data-audit-history-pro-banner="compact"] [role="banner"]') || undefined);
 
     expect(container?.textContent).toContain("Paywall history");
   });

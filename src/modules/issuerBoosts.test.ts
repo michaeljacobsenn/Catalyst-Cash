@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   formatIssuerBoostAttribution,
+  getIssuerBoostKeyForCard,
   resolveIssuerBoost,
   sanitizeIssuerBoosts,
   setActiveIssuerBoosts,
@@ -26,6 +27,16 @@ describe("issuer relationship boosts", () => {
     expect(resolveIssuerBoost({ cardName: "Bank of America Premium Rewards credit card", category: "travel", settings })?.factor).toBe(1.5);
     expect(resolveIssuerBoost({ cardName: "Alaska Airlines Visa Signature credit card", category: "travel", settings })).toBeNull();
     expect(resolveIssuerBoost({ cardName: "Business Advantage Unlimited Cash Rewards Mastercard", category: "travel", settings })).toBeNull();
+  });
+
+  it("recognizes Merrill-linked Bank of America product names without treating every Merrill card as eligible", () => {
+    const settings = sanitizeIssuerBoosts({
+      bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" },
+    });
+    expect(getIssuerBoostKeyForCard("Customized Cash Rewards Visa Signature", "Merrill")).toBe("bank_of_america");
+    expect(getIssuerBoostKeyForCard("Unlimited Cash Rewards Visa Signature", "Merrill Lynch")).toBe("bank_of_america");
+    expect(getIssuerBoostKeyForCard("Merrill+ Visa Signature", "Merrill")).toBeNull();
+    expect(resolveIssuerBoost({ cardName: "Unlimited Cash Rewards Visa Signature", category: "catch-all", settings })?.factor).toBe(1.75);
   });
 
   it("models Smartly tiers, exclusions, and its shared statement-cycle cap", () => {

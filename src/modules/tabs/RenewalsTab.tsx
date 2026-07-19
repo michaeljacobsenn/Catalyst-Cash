@@ -130,6 +130,7 @@ import DetectedSubscriptionEvidence from "./renewals/DetectedSubscriptionEvidenc
 import DetectedRenewalSaveError from "./renewals/DetectedRenewalSaveError";
 import DetectedSuggestionDecisionDialog from "./renewals/DetectedSuggestionDecisionDialog";
 import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
+import NegotiationPlaybookAction from "./renewals/NegotiationPlaybookAction";
 import NegotiationSheet, { type NegotiationSheetState } from "./renewals/NegotiationSheet";
 import RenewalDateActionSheet from "./renewals/RenewalDateActionSheet";
 import RenewalFormWizard from "./renewals/RenewalFormWizard";
@@ -729,6 +730,7 @@ export default memo(function RenewalsTab({
             setEditing(null);
             setEditStep(0);
           }}
+          {...(editStep > 0 ? { onBack: () => { haptic.selection(); setEditStep((step) => Math.max(0, step - 1)); }, backLabel: "Back to previous expense step" } : {})}
           eyebrow="Expense workspace"
           title={`Edit ${fallbackName || "expense"}`}
           description="Keep the amount, cadence, payment source, and timing current in one focused workspace."
@@ -1225,6 +1227,18 @@ export default memo(function RenewalsTab({
     dismissSuggestion,
     refreshSuggestions,
   });
+  const openRenewalNegotiation = useCallback((renewal: Renewal) => {
+    const negotiableMerchant = getNegotiableMerchant(renewal.name);
+    if (!negotiableMerchant) return false;
+    setNegotiateSheet({
+      merchant: negotiableMerchant.merchant,
+      type: negotiableMerchant.type,
+      tactic: negotiableMerchant.tactic,
+      amount: Number(renewal.amount) || 0,
+      name: renewal.name,
+    });
+    return true;
+  }, []);
   const reviewAuditSignal = useCallback((signal: AuditSavingsSignal) => {
     const matchedRenewal = findRenewalForSignal(signal, allItems);
     if (matchedRenewal) {
@@ -1310,12 +1324,18 @@ export default memo(function RenewalsTab({
     }
     for (const signal of subscriptionSignals.priceHikes) {
       const pct = formatPercentIncrease(signal.pctIncrease);
+      const renewal = findRenewalForSignal(signal, allItems);
+      const negotiableMerchant = renewal ? getNegotiableMerchant(renewal.name) : null;
+      const description = `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} → ${fmt(signal.currentAmount)}` : ""}`;
       addCard(
         signal,
         {
           severity: "warning",
           title: `${signal.providerName || "Subscription"} price increased`,
-          description: `${pct ? `${pct} higher` : "Higher charge"}${signal.previousMedianAmount != null && signal.currentAmount != null ? ` · ${fmt(signal.previousMedianAmount)} -> ${fmt(signal.currentAmount)}` : ""}`,
+          description,
+          footer: renewal && negotiableMerchant
+            ? <NegotiationPlaybookAction onClick={() => { openRenewalNegotiation(renewal); }} />
+            : undefined,
           actionLabel: "Review",
           onAction: () => reviewAuditSignal(signal),
           onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "price-hike")),
@@ -1377,7 +1397,7 @@ export default memo(function RenewalsTab({
     return cards
       .sort((left, right) => left.sort - right.sort || right.date.localeCompare(left.date))
       .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
-  }, [dismissAuditSignal, dismissedSignalIds, missedRewardsMonthlyTotal, privacyMode, reviewAuditSignal, reviewBundleOpportunities, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
+  }, [allItems, dismissAuditSignal, dismissedSignalIds, missedRewardsMonthlyTotal, openRenewalNegotiation, privacyMode, reviewAuditSignal, reviewBundleOpportunities, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
   const savingsOpportunities = useMemo(
     () =>
       detectRenewalSavingsOpportunities({
@@ -1411,20 +1431,11 @@ export default memo(function RenewalsTab({
     (opportunity: RenewalSavingsOpportunity) => {
       const renewal = getRenewalForSavingsOpportunity(opportunity);
       if (!renewal) return;
-      const negotiableMerchant = getNegotiableMerchant(renewal.name);
-      if (!negotiableMerchant) {
+      if (!openRenewalNegotiation(renewal)) {
         window.alert("No provider-specific playbook is available for this subscription yet.");
-        return;
       }
-      setNegotiateSheet({
-        merchant: negotiableMerchant.merchant,
-        type: negotiableMerchant.type,
-        tactic: negotiableMerchant.tactic,
-        amount: Number(renewal.amount) || 0,
-        name: renewal.name,
-      });
     },
-    [getRenewalForSavingsOpportunity]
+    [getRenewalForSavingsOpportunity, openRenewalNegotiation]
   );
   const recordNegotiatedSavings = useCallback(
     (opportunity: RenewalSavingsOpportunity) => {
@@ -1465,6 +1476,7 @@ export default memo(function RenewalsTab({
     <EmptyStateProBannerFrame data-renewals-pro-banner={hasRenewalContent ? "populated" : "empty"}>
       <ProBanner
         compact
+        paywallSource="renewals"
         onUpgrade={() => setShowPaywall(true)}
         label={hasRenewalContent ? "Find bills you forgot to track" : "Find bills automatically"}
         sublabel={hasRenewalContent ? "Auto-detect subscriptions, export clean records, and keep the cash-flow audit complete." : "Pro scans your accounts for recurring expenses so you just confirm them"}
@@ -1708,6 +1720,7 @@ export default memo(function RenewalsTab({
         setAddStep(0);
         setShowAdd(false);
       }}
+      {...(addStep > 0 ? { onBack: () => { haptic.selection(); setAddStep((step) => Math.max(0, step - 1)); }, backLabel: "Back to previous expense step" } : {})}
       eyebrow="Expense workspace"
       title={pendingDetectedSuggestion ? "Review suggested expense" : addToStackTarget ? `Add to ${addToStackTarget.parentName}` : "Add expense"}
       description="Add the payment details first, then set the schedule and any trial or price-change context."
@@ -1909,6 +1922,7 @@ export default memo(function RenewalsTab({
                   actions={useToolbarActions ? [] : statusActions}
                   actionAlignment="center"
                   presentation="flat"
+                  summaryAfterStats={proUpsell}
                   style={{ borderTop: sectionOpenStyle(SECTION_TONES.bills).borderTop }}
                 />
               ) : null}
@@ -2004,7 +2018,6 @@ export default memo(function RenewalsTab({
           </EmptyStateTopAnchor>
         ) : null}
 
-        {hasRenewalContent ? proUpsell : null}
         {hasRenewalContent ? auditSnapshotNote : null}
 
         {hasRenewalContent && (
@@ -2127,6 +2140,7 @@ export default memo(function RenewalsTab({
                           const childPaymentValue = getRenewalPaymentOptionValue(childPaymentState);
                           const childPaymentOption = paymentOptions.find((option) => option.value === childPaymentValue) || null;
                           const childPaymentLabel = cleanRenewalPaymentLabel(childPaymentOption?.label || childPaymentState.chargedTo || "");
+                          const childNegotiableMerchant = child.isCancelled || child.isExpired || child.isCardAF ? null : getNegotiableMerchant(child.name);
                           const childBillRewardRecommendation = !child.isCardAF && !child.isCancelled && !child.isExpired && (cards || []).length > 0
                             ? buildBillRewardRecommendation({
                                 bill: {
@@ -2216,6 +2230,7 @@ export default memo(function RenewalsTab({
                                 onReviewMatches={() => setReviewingRenewalLedgerId(String(child.id || ""))}
                                 onViewLedger={() => navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId: child.id } })}
                                 onUpdateTrackedPrice={(amount, effectiveAt) => updateTrackedPrice(String(child.id || ""), amount, effectiveAt)}
+                                {...(childNegotiableMerchant ? { onOpenNegotiation: () => { openRenewalNegotiation(child); } } : {})}
                               />
                             ) : null}
                           </SubscriptionRow>
@@ -2455,6 +2470,7 @@ export default memo(function RenewalsTab({
                           onReviewMatches={() => setReviewingRenewalLedgerId(String(item.id || ""))}
                           onViewLedger={() => navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId: item.id } })}
                           onUpdateTrackedPrice={(amount, effectiveAt) => updateTrackedPrice(String(item.id || ""), amount, effectiveAt)}
+                          {...(negotiableMerchant ? { onOpenNegotiation: () => { openRenewalNegotiation(item); } } : {})}
                         />
                       ) : null}
                     </div>

@@ -27,6 +27,7 @@ interface CardIncentiveEditorSheetProps {
   editorTimeline: TaskChainTimeline | null;
   setForm: Dispatch<SetStateAction<CardIncentiveForm>>;
   closeEditor: () => void;
+  onBack?: () => void;
   confirmPosting: () => Promise<void>;
   completeTask: () => Promise<void>;
   saveTracking: () => Promise<void>;
@@ -38,6 +39,7 @@ export default function CardIncentiveEditorSheet({
   editorTimeline,
   setForm,
   closeEditor,
+  onBack,
   confirmPosting,
   completeTask,
   saveTracking,
@@ -46,6 +48,7 @@ export default function CardIncentiveEditorSheet({
         <RewardsEntrySheet
           open
           onClose={closeEditor}
+          {...(onBack ? { onBack, backLabel: "Back to browse incentives" } : {})}
           eyebrow="Card incentive"
           title={
             editor.mode === "confirm"

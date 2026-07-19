@@ -64,6 +64,7 @@
     "src/**/*.test.js",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
+    "src/**/* 2.*",
     "shared/**/*.test.js",
     "ios/App/App/public/assets",
     "ios/App/App/public/assets*"

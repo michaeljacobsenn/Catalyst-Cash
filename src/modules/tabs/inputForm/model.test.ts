@@ -711,6 +711,39 @@ describe("input form model helpers", () => {
     expect(sources.map((source) => source.bucket)).toEqual(["roth", "brokerage", "k401", "hsa", "crypto"]);
   });
 
+  it("treats concrete Vault holdings as audit sources without legacy tracking toggles", () => {
+    const sources = buildInvestmentAuditSources({
+      trackingConfig: {
+        trackRoth: false,
+        trackRothContributions: false,
+        trackBrokerage: false,
+        track401k: false,
+        trackCrypto: false,
+        enableHoldings: true,
+      },
+      form: createForm(),
+      holdings: {
+        roth: [{ id: "holding_roth", symbol: "VTI", shares: "1", manualValue: "1200" }],
+        k401: [{ id: "holding_401", symbol: "Target Fund", shares: "1", manualValue: "8400" }],
+      },
+      plaidInvestments: [
+        {
+          id: "linked_brokerage",
+          bucket: "brokerage",
+          institution: "Fidelity",
+          name: "Taxable Brokerage",
+          _plaidBalance: 3600,
+        },
+      ],
+    });
+
+    expect(sources).toEqual([
+      expect.objectContaining({ bucket: "roth", amount: 1200, sourceType: "manual-holdings" }),
+      expect.objectContaining({ bucket: "brokerage", amount: 3600, sourceType: "plaid-account" }),
+      expect.objectContaining({ bucket: "k401", amount: 8400, sourceType: "manual-holdings" }),
+    ]);
+  });
+
   it("buildAuditSubmitFormState carries crypto and HSA investment sources into the audit payload", () => {
     const emptyCheckingMeta = buildCashAccountMeta([], "checking", "Checking");
     const emptySavingsMeta = buildCashAccountMeta([], "savings", "Savings");
