@@ -1329,6 +1329,7 @@ export default memo(function RenewalsTab({
           footer: renewal && negotiableMerchant
             ? <NegotiationPlaybookAction onClick={() => { openRenewalNegotiation(renewal); }} />
             : undefined,
+          actionsBelow: Boolean(renewal && negotiableMerchant),
           actionLabel: "Review",
           onAction: () => reviewAuditSignal(signal),
           onDismiss: () => dismissAuditSignal(getRenewalSignalDismissalId(signal, "price-hike")),

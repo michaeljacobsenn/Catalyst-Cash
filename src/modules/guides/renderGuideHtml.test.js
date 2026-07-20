@@ -28,6 +28,10 @@ describe("renderGuideHtml", () => {
     expect(html).toContain('data-guide-action="open_upgrade"');
     expect(html).toContain('data-guide-search="true"');
     expect(html).toContain('data-guide-path="first-win"');
+    expect(html).toContain('class="guide-flow"');
+    expect(html).toContain("Pick one goal");
+    expect(html).toContain("App shortcuts close the guide and open the selected tool.");
+    expect(html).toContain('data-goal-state="true">Selected</span>');
   });
 
   it("renders Pro capacity and keeps purchase guidance price-neutral", () => {
@@ -59,6 +63,9 @@ describe("renderGuideHtml", () => {
     expect(html).toContain("@media (prefers-reduced-motion: reduce)");
     expect(html).toContain('class="skip-link"');
     expect(html).toContain('aria-label="Search the Catalyst Cash guide"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).not.toContain("backdrop-filter");
+    expect(html).not.toContain("radial-gradient(circle at");
     expect(html).not.toContain("--emerald");
     expect(html).not.toContain("--cyan");
     expect(html).not.toContain("--gold");

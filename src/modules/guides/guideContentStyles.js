@@ -1,36 +1,33 @@
 export const GUIDE_CONTENT_CSS = `    .goal-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 0;
     }
     .goal-card {
       position: relative;
       display: grid;
-      grid-template-columns: 46px minmax(0, 1fr) 20px;
+      grid-template-columns: 46px minmax(0, 1fr) auto;
       gap: 12px;
       align-items: center;
-      min-height: 104px;
-      padding: 14px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      background: var(--bg-elevated);
+      min-height: 100px;
+      padding: 14px 4px;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
       color: var(--text);
       cursor: pointer;
       text-align: left;
       transition:
-        transform var(--motion-base) var(--ease-out),
-        border-color var(--motion-base) var(--ease-out),
-        background var(--motion-base) var(--ease-out);
+        background var(--motion-base) var(--ease-out),
+        box-shadow var(--motion-base) var(--ease-out);
     }
     .goal-card:hover {
-      transform: translateY(-1px);
-      border-color: var(--focus);
       background: var(--hover);
     }
     .goal-card[aria-pressed="true"] {
-      border-color: color-mix(in srgb, var(--goal-accent, var(--purple)) 52%, transparent);
-      background: color-mix(in srgb, var(--goal-accent, var(--purple)) 10%, var(--card));
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--goal-accent, var(--purple)) 18%, transparent);
+      background: color-mix(in srgb, var(--goal-accent, var(--purple)) 8%, transparent);
+      box-shadow: inset 3px 0 0 var(--goal-accent, var(--purple));
     }
     .goal-icon,
     .area-icon,
@@ -79,24 +76,33 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       font-size: 12px;
       line-height: 1.42;
     }
-    .goal-card > .icon {
-      width: 17px;
-      height: 17px;
+    .goal-state {
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 850;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .goal-card[aria-pressed="true"] .goal-state {
       color: var(--goal-accent, var(--purple));
     }
     .path-panel {
       scroll-margin-top: 132px;
-      margin-top: 12px;
+      margin-top: 14px;
       overflow: hidden;
-      border: 1px solid color-mix(in srgb, var(--path-accent, var(--purple)) 34%, var(--border-subtle));
-      border-radius: var(--radius-lg);
-      background:
-        linear-gradient(145deg, color-mix(in srgb, var(--path-accent, var(--purple)) 8%, var(--card)), var(--card));
+      border: 0;
+      border-top: 1px solid color-mix(in srgb, var(--path-accent, var(--purple)) 38%, transparent);
+      border-bottom: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--path-accent, var(--purple));
+      border-radius: 0;
+      background: transparent;
     }
     .path-header {
       display: grid;
       gap: 7px;
-      padding: 17px;
+      padding: 16px 14px;
       border-bottom: 1px solid var(--border-subtle);
     }
     .path-header .area-eyebrow {
@@ -111,6 +117,15 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       margin: 0;
       color: var(--text-secondary);
     }
+    .path-header .path-note {
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
     .step-list {
       display: grid;
     }
@@ -119,7 +134,7 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       grid-template-columns: 34px minmax(0, 1fr) auto;
       gap: 12px;
       align-items: start;
-      padding: 15px 17px;
+      padding: 15px 14px;
       border-top: 1px solid var(--border-subtle);
     }
     .step:first-child {
@@ -161,7 +176,7 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       gap: 7px;
       min-height: 44px;
       padding: 10px 14px;
-      border-radius: 14px;
+      border-radius: var(--radius-md);
       font-size: 12px;
       font-weight: 880;
       line-height: 1.2;
@@ -177,7 +192,7 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       border: 1px solid color-mix(in srgb, var(--purple) 36%, transparent);
       background: var(--purple-deep);
       color: white;
-      box-shadow: var(--shadow-sm);
+      box-shadow: none;
     }
     .action-button:hover,
     .upgrade-button:hover {
@@ -192,7 +207,7 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
     }
     .secondary-button {
       border: 1px solid var(--border);
-      background: var(--bg-elevated);
+      background: transparent;
       color: var(--text);
     }
     .secondary-button:hover {
@@ -203,19 +218,20 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
     .privacy-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 0;
     }
     .area-card,
     .faq-item {
       overflow: hidden;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      background: var(--bg-elevated);
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
     }
     .area-card[open],
     .faq-item[open] {
-      border-color: color-mix(in srgb, var(--item-accent, var(--purple)) 32%, var(--border));
-      background: color-mix(in srgb, var(--item-accent, var(--purple)) 6%, var(--card));
+      border-bottom-color: color-mix(in srgb, var(--item-accent, var(--purple)) 40%, var(--border));
+      background: color-mix(in srgb, var(--item-accent, var(--purple)) 4%, transparent);
     }
     .area-card summary,
     .faq-item summary {
@@ -232,7 +248,7 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       gap: 11px;
       align-items: center;
       min-height: 92px;
-      padding: 13px;
+      padding: 13px 4px;
     }
     .area-icon {
       width: 42px;
@@ -274,7 +290,7 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
       transform: rotate(90deg);
     }
     .area-body {
-      padding: 0 14px 14px;
+      padding: 0 4px 14px;
       border-top: 1px solid var(--border-subtle);
     }
     .area-body ul {
@@ -342,12 +358,12 @@ export const GUIDE_CONTENT_CSS = `    .goal-grid {
     .plan-card {
       display: grid;
       gap: 14px;
-      padding: 17px;
-      border: 1px solid color-mix(in srgb, var(--purple) 30%, var(--border));
-      border-radius: var(--radius-lg);
-      background:
-        linear-gradient(145deg, var(--purple-soft), transparent 52%),
-        var(--bg-elevated);
+      padding: 16px 4px;
+      border: 0;
+      border-top: 1px solid color-mix(in srgb, var(--purple) 34%, transparent);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
     }
     .plan-card h3 {
       font-size: 20px;

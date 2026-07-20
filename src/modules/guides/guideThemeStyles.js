@@ -72,10 +72,7 @@ export function renderGuideThemeCss() {
       margin: 0;
       min-width: 0;
       overflow-x: hidden;
-      background:
-        radial-gradient(circle at 8% -4%, var(--purple-glow), transparent 30%),
-        radial-gradient(circle at 96% 4%, var(--green-soft), transparent 24%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
       font-family: var(--font-sans);
       font-size: 14px;
@@ -127,36 +124,13 @@ export function renderGuideThemeCss() {
     }
     .hero {
       position: relative;
-      overflow: hidden;
-      padding: clamp(20px, 4vw, 34px);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background:
-        linear-gradient(145deg, color-mix(in srgb, var(--card) 92%, var(--purple-soft)), var(--card) 68%),
-        var(--card);
-      box-shadow: var(--shadow-elevated);
-    }
-    .hero::before,
-    .hero::after {
-      content: "";
-      position: absolute;
-      pointer-events: none;
-      border-radius: 999px;
-      filter: blur(6px);
-    }
-    .hero::before {
-      width: 240px;
-      height: 240px;
-      right: -100px;
-      top: -130px;
-      background: radial-gradient(circle, var(--purple-glow), transparent 68%);
-    }
-    .hero::after {
-      width: 190px;
-      height: 190px;
-      left: -92px;
-      bottom: -130px;
-      background: radial-gradient(circle, var(--green-soft), transparent 70%);
+      padding: clamp(20px, 4vw, 28px) 2px;
+      border: 0;
+      border-top: 1px solid color-mix(in srgb, var(--purple) 34%, transparent);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
     }
     .hero-content {
       position: relative;
@@ -205,10 +179,11 @@ export function renderGuideThemeCss() {
       font-weight: 850;
     }
     .plan-badge {
-      min-height: 30px;
-      padding: 6px 10px;
-      border: 1px solid color-mix(in srgb, var(--purple) 34%, transparent);
-      background: var(--purple-soft);
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
       color: var(--purple);
       font-size: 10px;
       letter-spacing: .05em;
@@ -235,36 +210,72 @@ export function renderGuideThemeCss() {
       font-size: clamp(14px, 2.5vw, 16px);
       line-height: 1.55;
     }
-    .hero-facts {
-      gap: 8px;
+    .guide-flow {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0;
+      margin: 2px 0 0;
+      padding: 0;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      list-style: none;
     }
-    .fact-chip {
-      display: inline-flex;
-      align-items: center;
-      min-height: 34px;
-      padding: 7px 10px;
-      border: 1px solid var(--border-subtle);
+    .guide-flow li {
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
+      min-width: 0;
+      padding: 11px 10px;
+      border-left: 1px solid var(--border-subtle);
+    }
+    .guide-flow li:first-child {
+      border-left: 0;
+      padding-left: 0;
+    }
+    .guide-flow li:last-child {
+      padding-right: 0;
+    }
+    .flow-number {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 1px solid color-mix(in srgb, var(--purple) 38%, transparent);
       border-radius: 999px;
-      background: color-mix(in srgb, var(--surface) 54%, transparent);
-      color: var(--text-secondary);
+      color: var(--purple);
       font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 900;
+    }
+    .guide-flow strong,
+    .guide-flow small {
+      display: block;
+    }
+    .guide-flow strong {
+      color: var(--text);
+      font-size: 11.5px;
+      line-height: 1.3;
+    }
+    .guide-flow small {
+      margin-top: 2px;
+      color: var(--text-dim);
       font-size: 10px;
-      font-weight: 750;
+      line-height: 1.35;
     }
     .guide-tools {
       position: sticky;
       top: 0;
       z-index: 30;
       display: grid;
-      gap: 10px;
-      margin: 12px 0 0;
-      padding: 10px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      background: color-mix(in srgb, var(--glass) 94%, transparent);
-      box-shadow: var(--shadow-card);
-      backdrop-filter: blur(20px) saturate(145%);
-      -webkit-backdrop-filter: blur(20px) saturate(145%);
+      gap: 8px;
+      margin: 0;
+      padding: 10px 0;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: var(--bg);
+      box-shadow: none;
     }
     .search-box {
       position: relative;
@@ -274,7 +285,7 @@ export function renderGuideThemeCss() {
       min-height: 48px;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-md);
-      background: var(--card);
+      background: transparent;
       color: var(--text-dim);
     }
     .search-box:focus-within {
@@ -333,8 +344,9 @@ export function renderGuideThemeCss() {
       justify-content: center;
       min-height: 40px;
       padding: 8px 12px;
-      border: 1px solid transparent;
-      border-radius: 999px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
       color: var(--text-dim);
       font-size: 12px;
       font-weight: 800;
@@ -346,18 +358,20 @@ export function renderGuideThemeCss() {
         border-color var(--motion-base) var(--ease-out);
     }
     .section-nav a[aria-current="true"] {
-      border-color: color-mix(in srgb, var(--purple) 28%, transparent);
-      background: var(--purple-soft);
+      border-bottom-color: var(--purple);
+      background: transparent;
       color: var(--purple);
     }
     .search-results {
       position: relative;
-      margin-top: 8px;
-      padding: 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      background: var(--card);
-      box-shadow: var(--shadow-elevated);
+      margin-top: 4px;
+      padding: 8px 0;
+      border: 0;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: var(--bg);
+      box-shadow: none;
     }
     .search-summary {
       margin: 0 0 8px;
@@ -378,10 +392,11 @@ export function renderGuideThemeCss() {
       gap: 10px;
       width: 100%;
       min-height: 56px;
-      padding: 10px 12px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      background: var(--bg-elevated);
+      padding: 10px 2px;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
       color: var(--text);
       cursor: pointer;
       text-align: left;
@@ -418,16 +433,17 @@ export function renderGuideThemeCss() {
     }
     main {
       display: grid;
-      gap: 14px;
-      margin-top: 14px;
+      gap: 0;
+      margin-top: 0;
     }
     .section {
       scroll-margin-top: 132px;
-      padding: clamp(18px, 3.4vw, 28px);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-xl);
-      background: color-mix(in srgb, var(--card) 94%, transparent);
-      box-shadow: var(--shadow-card);
+      padding: clamp(22px, 3.4vw, 30px) 2px;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
     }
     .section-heading {
       display: grid;

@@ -70,19 +70,24 @@ describe("GuideModal", () => {
     await render(<GuideModal proEnabled={false} onClose={vi.fn()} />);
 
     const dialog = container?.querySelector('[role="dialog"][aria-modal="true"]');
-    const header = container?.querySelector('[data-guide-pinned-header="true"]');
+    const header = container?.querySelector('[data-guide-pinned-header="true"]') as HTMLElement | null;
+    const backdrop = container?.querySelector('[data-guide-backdrop="true"]') as HTMLElement | null;
     const frameShell = container?.querySelector('[data-guide-frame-shell="true"]');
     const close = container?.querySelector('button[aria-label="Close Help and Guide"]') as HTMLButtonElement | null;
 
     expect(dialog?.getAttribute("aria-labelledby")).toBe("guide-dialog-title");
     expect(header?.textContent).toContain("Help & Guide");
-    expect(header?.textContent).toContain("Free");
+    expect(header?.textContent).toContain("Free guide");
+    expect(header?.textContent).toContain("Choose a goal, then open the matching tool");
+    expect(header?.getAttribute("style")).not.toContain("backdrop-filter");
+    expect(backdrop?.getAttribute("style")).not.toContain("backdrop-filter");
     expect(frameShell).toBeTruthy();
     expect(guideIframe()).toBeTruthy();
     expect(container?.querySelector('[data-guide-scroll-body="true"]')).toBeNull();
     expect(container?.querySelector('[data-guide-method-section="true"]')).toBeNull();
     expect(close?.style.width).toBe("44px");
     expect(close?.style.minHeight).toBe("44px");
+    expect(close?.style.borderRadius).toBe("0px");
     expect(document.body.style.overflow).toBe("hidden");
   });
 

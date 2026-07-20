@@ -155,7 +155,7 @@ describe("RenewalLedgerTracking", () => {
     const onOpenNegotiation = vi.fn();
     renderTracking(vi.fn(async () => undefined), priceReviewResult(), 79.99, "Comcast", onOpenNegotiation);
 
-    act(() => buttonNamed("Negotiation playbook").click());
+    act(() => buttonNamed("Negotiate Bill").click());
 
     expect(onOpenNegotiation).toHaveBeenCalledOnce();
   });
@@ -163,7 +163,7 @@ describe("RenewalLedgerTracking", () => {
   it("omits the negotiation affordance for City Electric when its parent has no match callback", () => {
     renderTracking(vi.fn(async () => undefined), priceReviewResult(), 91.22, "City Electric");
 
-    expect(document.body.textContent).not.toContain("Negotiation playbook");
+    expect(document.body.textContent).not.toContain("Negotiate Bill");
   });
 
   it("retains the warning and retry action when Keep persistence fails", async () => {

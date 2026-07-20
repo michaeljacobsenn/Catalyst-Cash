@@ -17,6 +17,7 @@ export interface SignalCardProps {
   compact?: boolean;
   dense?: boolean;
   flatActions?: boolean;
+  actionsBelow?: boolean;
   icon?: ReactNode;
   style?: CSSProperties;
 }
@@ -39,6 +40,7 @@ export function SignalCard({
   compact = false,
   dense = false,
   flatActions = false,
+  actionsBelow = false,
   icon,
   style,
 }: SignalCardProps) {
@@ -52,6 +54,73 @@ export function SignalCard({
   const renderedDescription = maskCurrencyNode(description, privacyMode);
   const renderedFooter = maskCurrencyNode(footer, privacyMode);
   const renderFooterWithActions = Boolean(renderedFooter && flatActions);
+  const renderActionsBelow = Boolean(
+    actionsBelow && flatActions && (renderFooterWithActions || (actionLabel && onAction))
+  );
+  const actionControl = actionLabel && onAction ? (
+    flatActions ? (
+      <button
+        type="button"
+        onClick={onAction}
+        style={{
+          minHeight: 28,
+          padding: "0 6px",
+          border: "none",
+          borderRadius: 0,
+          background: "transparent",
+          color: meta.color,
+          fontFamily: T.font.sans,
+          fontSize: 11,
+          fontWeight: 900,
+          cursor: "pointer",
+        }}
+      >
+        {actionLabel}
+      </button>
+    ) : (
+      <Button size={compact ? "small" : "medium"} variant={severity === "critical" ? "primary" : "secondary"} onClick={onAction}>
+        {actionLabel}
+      </Button>
+    )
+  ) : null;
+  const dismissControl = onDismiss ? (
+    flatActions ? (
+      <button
+        type="button"
+        aria-label="Dismiss signal"
+        title="Dismiss"
+        onClick={(event) => {
+          event.stopPropagation();
+          onDismiss();
+        }}
+        style={{
+          width: 28,
+          height: 28,
+          padding: 0,
+          border: "none",
+          borderRadius: 0,
+          background: "transparent",
+          color: T.text.secondary,
+          display: "inline-grid",
+          placeItems: "center",
+          cursor: "pointer",
+        }}
+      >
+        <X size={dense ? 15 : compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />
+      </button>
+    ) : (
+      <Button
+        aria-label="Dismiss signal"
+        size={compact ? "small" : "medium"}
+        variant="icon"
+        icon={<X size={compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDismiss();
+        }}
+      />
+    )
+  ) : null;
 
   return (
     <div
@@ -118,75 +187,32 @@ export function SignalCard({
         {renderedFooter && !renderFooterWithActions ? <div>{renderedFooter}</div> : null}
       </div>
       <div
-        data-signal-inline-actions={renderFooterWithActions ? "true" : undefined}
+        data-signal-inline-actions={!renderActionsBelow && renderFooterWithActions ? "true" : undefined}
         style={{ display: "inline-flex", alignItems: "center", gap: dense ? 2 : T.spacing.sm, flexShrink: 0, whiteSpace: "nowrap" }}
       >
-        {renderFooterWithActions ? renderedFooter : null}
-        {actionLabel && onAction ? (
-          flatActions ? (
-            <button
-              type="button"
-              onClick={onAction}
-              style={{
-                minHeight: 28,
-                padding: "0 6px",
-                border: "none",
-                borderRadius: 0,
-                background: "transparent",
-                color: meta.color,
-                fontFamily: T.font.sans,
-                fontSize: 11,
-                fontWeight: 900,
-                cursor: "pointer",
-              }}
-            >
-              {actionLabel}
-            </button>
-          ) : (
-            <Button size={compact ? "small" : "medium"} variant={severity === "critical" ? "primary" : "secondary"} onClick={onAction}>
-              {actionLabel}
-            </Button>
-          )
-        ) : null}
-        {onDismiss ? (
-          flatActions ? (
-            <button
-              type="button"
-              aria-label="Dismiss signal"
-              title="Dismiss"
-              onClick={(event) => {
-                event.stopPropagation();
-                onDismiss();
-              }}
-              style={{
-                width: 28,
-                height: 28,
-                padding: 0,
-                border: "none",
-                borderRadius: 0,
-                background: "transparent",
-                color: T.text.secondary,
-                display: "inline-grid",
-                placeItems: "center",
-                cursor: "pointer",
-              }}
-            >
-              <X size={dense ? 15 : compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />
-            </button>
-          ) : (
-            <Button
-              aria-label="Dismiss signal"
-              size={compact ? "small" : "medium"}
-              variant="icon"
-              icon={<X size={compact ? T.spacing.lg : T.spacing.lg + T.spacing.xs / 2} />}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDismiss();
-              }}
-            />
-          )
-        ) : null}
+        {!renderActionsBelow && renderFooterWithActions ? renderedFooter : null}
+        {!renderActionsBelow ? actionControl : null}
+        {dismissControl}
       </div>
+      {renderActionsBelow ? (
+        <div
+          data-signal-actions-below="true"
+          style={{
+            gridColumn: "2 / -1",
+            minWidth: 0,
+            paddingTop: dense ? 2 : T.spacing.xs,
+            borderTop: `1px solid ${T.border.subtle}`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: dense ? T.spacing.xs : T.spacing.sm,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {renderedFooter}
+          {actionControl}
+        </div>
+      ) : null}
     </div>
   );
 }

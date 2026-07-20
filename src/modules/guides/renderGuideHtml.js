@@ -82,6 +82,8 @@ function renderGoalCard(path, selected) {
       type="button"
       data-guide-path="${escapeHtml(path.id)}"
       aria-pressed="${selected ? "true" : "false"}"
+      aria-expanded="${selected ? "true" : "false"}"
+      aria-controls="path-${escapeHtml(path.id)}"
       style="--goal-accent:var(--${escapeHtml(path.accent)});--item-accent:var(--${escapeHtml(path.accent)})"
     >
       <span class="goal-icon">${renderIcon(pathIcon(path.id))}</span>
@@ -93,7 +95,7 @@ function renderGoalCard(path, selected) {
         <h3>${escapeHtml(path.title)}</h3>
         <p>${escapeHtml(path.description)}</p>
       </span>
-      ${renderIcon("chevron")}
+      <span class="goal-state" data-goal-state="true">${selected ? "Selected" : "View steps"}</span>
     </button>
   `;
 }
@@ -111,6 +113,7 @@ function renderPathPanel(path, selected) {
         <span class="area-eyebrow">${escapeHtml(path.label)} · ${escapeHtml(path.time)}</span>
         <h3 tabindex="-1">${escapeHtml(path.title)}</h3>
         <p>${escapeHtml(path.description)}</p>
+        <p class="path-note">App shortcuts close the guide and open the selected tool.</p>
       </div>
       <div class="step-list">
         ${path.steps.map((step, index) => `
@@ -287,6 +290,9 @@ function renderClientScript() {
         pathButtons.forEach(function (button) {
           var selected = button.dataset.guidePath === pathId;
           button.setAttribute("aria-pressed", selected ? "true" : "false");
+          button.setAttribute("aria-expanded", selected ? "true" : "false");
+          var state = button.querySelector("[data-goal-state]");
+          if (state) state.textContent = selected ? "Selected" : "View steps";
         });
         pathPanels.forEach(function (panel) {
           var selected = panel.dataset.pathPanel === pathId;
@@ -458,11 +464,11 @@ ${renderGuideCss().trimEnd()}
         </div>
         <h1>${escapeHtml(plan.heroTitle)}</h1>
         <p class="hero-copy">${escapeHtml(plan.heroBody)} ${escapeHtml(page.planNote)}</p>
-        <div class="hero-facts" aria-label="${escapeHtml(plan.label)} plan summary">
-          <span class="fact-chip">${escapeHtml(plan.audits)}</span>
-          <span class="fact-chip">${escapeHtml(plan.chats)}</span>
-          <span class="fact-chip">${escapeHtml(plan.history)}</span>
-        </div>
+        <ol class="guide-flow" aria-label="How to use this guide">
+          <li><span class="flow-number">1</span><span><strong>Pick one goal</strong><small>Choose what matters today.</small></span></li>
+          <li><span class="flow-number">2</span><span><strong>Follow the steps</strong><small>Use the short path below.</small></span></li>
+          <li><span class="flow-number">3</span><span><strong>Open the tool</strong><small>The guide closes and takes you there.</small></span></li>
+        </ol>
       </div>
     </header>
 
@@ -473,7 +479,7 @@ ${renderGuideCss().trimEnd()}
           type="search"
           data-guide-search="true"
           aria-label="Search the Catalyst Cash guide"
-          placeholder="Search tools, goals, or questions"
+          placeholder="Search the guide"
           autocomplete="off"
           enterkeyhint="search"
         />
@@ -482,8 +488,8 @@ ${renderGuideCss().trimEnd()}
         </button>
       </label>
       <nav class="section-nav" aria-label="Guide sections">
-        <a href="#start" data-section-link="true" aria-current="true">Start</a>
-        <a href="#app" data-section-link="true" aria-current="false">The app</a>
+        <a href="#start" data-section-link="true" aria-current="true">Goals</a>
+        <a href="#app" data-section-link="true" aria-current="false">App map</a>
         <a href="#routine" data-section-link="true" aria-current="false">Routine</a>
         <a href="#plans" data-section-link="true" aria-current="false">Plans</a>
         <a href="#privacy" data-section-link="true" aria-current="false">Privacy</a>
@@ -501,7 +507,7 @@ ${renderGuideCss().trimEnd()}
         <div class="section-heading">
           <span class="section-meta">${renderIcon("target")}Choose an outcome</span>
           <h2 id="start-title">What do you want to do?</h2>
-          <p>Pick the path that matches today. Each one is short, practical, and linked to the real tool.</p>
+          <p>Pick one path. Its steps appear below; opening a tool closes the guide and takes you there.</p>
         </div>
         <div class="goal-grid">
           ${GUIDE_PATHS.map((path) => renderGoalCard(path, path.id === firstPathId)).join("")}

@@ -27,7 +27,7 @@ export default function NegotiationPlaybookAction({ onClick }: NegotiationPlaybo
         whiteSpace: "nowrap",
       }}
     >
-      Negotiation playbook
+      Negotiate Bill
     </button>
   );
 }

@@ -711,13 +711,14 @@ describe("RenewalsTab redesign", () => {
     const utilityAlert = Array.from(topSignals?.querySelectorAll<HTMLElement>("[data-severity]") || [])
       .find((card) => card.textContent?.includes("City Electric price increased"));
     const playbook = Array.from(comcastAlert?.querySelectorAll<HTMLButtonElement>("button") || [])
-      .find((button) => button.textContent === "Negotiation playbook");
+      .find((button) => button.textContent === "Negotiate Bill");
 
     expect(playbook).toBeTruthy();
-    const inlineActions = comcastAlert?.querySelector<HTMLElement>("[data-signal-inline-actions='true']");
-    expect(inlineActions?.textContent).toContain("Negotiation playbook");
-    expect(inlineActions?.textContent).toContain("Review");
-    expect(utilityAlert?.textContent).not.toContain("Negotiation playbook");
+    const actionRow = comcastAlert?.querySelector<HTMLElement>("[data-signal-actions-below='true']");
+    expect(comcastAlert?.querySelector("[data-signal-inline-actions='true']")).toBeNull();
+    expect(actionRow?.textContent).toContain("Negotiate Bill");
+    expect(actionRow?.textContent).toContain("Review");
+    expect(utilityAlert?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
     expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
@@ -782,12 +783,12 @@ describe("RenewalsTab redesign", () => {
     const comcastRow = rows.find((row) => row.textContent?.includes("Comcast"));
     const utilityRow = rows.find((row) => row.textContent?.includes("City Electric"));
     const playbook = Array.from(comcastRow?.querySelectorAll<HTMLButtonElement>("button") || [])
-      .find((button) => button.textContent === "Negotiation playbook");
+      .find((button) => button.textContent === "Negotiate Bill");
 
     expect(comcastRow?.textContent).toContain("Price change to review");
     expect(playbook).toBeTruthy();
     expect(utilityRow?.textContent).toContain("Price change to review");
-    expect(utilityRow?.textContent).not.toContain("Negotiation playbook");
+    expect(utilityRow?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
     expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");

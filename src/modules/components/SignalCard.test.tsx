@@ -107,7 +107,7 @@ describe("SignalCard", () => {
         flatActions
         severity="warning"
         title="Price up 16%"
-        footer={<button type="button">Negotiation playbook</button>}
+        footer={<button type="button">Negotiate Bill</button>}
         actionLabel="Review"
         onAction={() => {}}
         onDismiss={() => {}}
@@ -123,8 +123,34 @@ describe("SignalCard", () => {
     expect(review?.style.borderRadius).toBe("0px");
     expect(dismiss?.style.background).toBe("transparent");
     expect(dismiss?.style.borderRadius).toBe("0px");
-    expect(inlineActions?.textContent).toContain("Negotiation playbook");
+    expect(inlineActions?.textContent).toContain("Negotiate Bill");
     expect(inlineActions?.textContent).toContain("Review");
+  });
+
+  it("moves requested actions below the content while keeping dismiss separate", () => {
+    render(
+      <SignalCard
+        compact
+        dense
+        flatActions
+        actionsBelow
+        severity="warning"
+        title="Netflix Standard price increased"
+        description="16.1% higher · $15.49 → $17.99"
+        footer={<button type="button">Negotiate Bill</button>}
+        actionLabel="Review"
+        onAction={() => {}}
+        onDismiss={() => {}}
+      />
+    );
+
+    const actionRow = container?.querySelector("[data-signal-actions-below='true']") as HTMLElement | null;
+    const dismiss = container?.querySelector("button[aria-label='Dismiss signal']") as HTMLButtonElement | null;
+    expect(container?.querySelector("[data-signal-inline-actions='true']")).toBeNull();
+    expect(actionRow?.textContent).toContain("Negotiate Bill");
+    expect(actionRow?.textContent).toContain("Review");
+    expect(actionRow?.querySelector("button[aria-label='Dismiss signal']")).toBeNull();
+    expect(dismiss).toBeTruthy();
   });
 
   it("keeps currency descriptions masked when a footer action is present", () => {
@@ -135,14 +161,14 @@ describe("SignalCard", () => {
         severity="warning"
         title="Comcast price increased"
         description="$79.99 -> $89.99"
-        footer={<button type="button">Negotiation playbook</button>}
+        footer={<button type="button">Negotiate Bill</button>}
       />
     );
 
     expect(container?.textContent).toContain("$•••••• -> $••••••");
     expect(container?.textContent).not.toContain("$79.99");
     expect(container?.textContent).not.toContain("$89.99");
-    expect(container?.textContent).toContain("Negotiation playbook");
+    expect(container?.textContent).toContain("Negotiate Bill");
   });
 
   it("renders without optional description and action fields", () => {

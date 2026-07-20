@@ -1,14 +1,18 @@
 export const GUIDE_DETAIL_CSS = `    .plan-facts {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
+      gap: 0;
     }
     .plan-fact {
       min-width: 0;
-      padding: 11px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      background: var(--card);
+      padding: 11px 10px;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
+    }
+    .plan-fact + .plan-fact {
+      border-left: 1px solid var(--border-subtle);
     }
     .plan-fact span,
     .plan-fact strong {
@@ -31,16 +35,18 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
     }
     .comparison {
       margin-top: 10px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      background: var(--bg-elevated);
+      border: 0;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
     }
     .comparison > summary {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 24px;
       align-items: center;
       min-height: 54px;
-      padding: 12px 14px;
+      padding: 12px 4px;
       color: var(--text);
       font-weight: 880;
       list-style: none;
@@ -101,10 +107,13 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
       gap: 13px;
       align-items: center;
       margin-top: 12px;
-      padding: 14px;
-      border: 1px solid color-mix(in srgb, var(--purple) 32%, transparent);
-      border-radius: var(--radius-lg);
-      background: color-mix(in srgb, var(--purple) 8%, var(--card));
+      padding: 14px 4px;
+      border: 0;
+      border-top: 1px solid color-mix(in srgb, var(--purple) 32%, transparent);
+      border-bottom: 1px solid var(--border-subtle);
+      border-left: 3px solid var(--purple);
+      border-radius: 0;
+      background: transparent;
     }
     .callout-icon {
       width: 44px;
@@ -134,11 +143,12 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
       display: grid;
       align-content: start;
       gap: 8px;
-      min-height: 176px;
-      padding: 15px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      background: var(--bg-elevated);
+      min-height: 0;
+      padding: 15px 4px;
+      border: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      border-radius: 0;
+      background: transparent;
     }
     .privacy-card h3 {
       font-size: 15px;
@@ -157,7 +167,7 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
     }
     .faq-list {
       display: grid;
-      gap: 8px;
+      gap: 0;
     }
     .faq-item summary {
       display: grid;
@@ -165,12 +175,12 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
       gap: 10px;
       align-items: center;
       min-height: 56px;
-      padding: 12px 14px;
+      padding: 12px 4px;
       color: var(--text);
       font-weight: 850;
     }
     .faq-answer {
-      padding: 0 14px 14px;
+      padding: 0 4px 14px;
       border-top: 1px solid var(--border-subtle);
       color: var(--text-secondary);
       font-size: 13px;
@@ -181,8 +191,9 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
     }
     .support-callout {
       margin-top: 14px;
-      border-color: color-mix(in srgb, var(--green) 30%, transparent);
-      background: color-mix(in srgb, var(--green) 7%, var(--card));
+      border-top-color: color-mix(in srgb, var(--green) 30%, transparent);
+      border-left-color: var(--green);
+      background: transparent;
     }
     .support-callout .callout-icon {
       --item-accent: var(--green);
@@ -241,17 +252,17 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
         padding: 10px 10px 52px;
       }
       .hero {
-        padding: 20px 18px;
-        border-radius: var(--radius-lg);
+        padding: 20px 2px;
+        border-radius: 0;
       }
       .guide-tools {
-        margin-top: 8px;
-        border-radius: var(--radius-md);
+        margin-top: 0;
+        border-radius: 0;
       }
       .section {
         scroll-margin-top: 150px;
-        padding: 18px 14px;
-        border-radius: var(--radius-lg);
+        padding: 22px 2px;
+        border-radius: 0;
       }
       .goal-grid,
       .area-grid,
@@ -270,6 +281,9 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
       .plan-facts {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+      .plan-fact:nth-child(odd) {
+        border-left: 0;
+      }
       .upgrade-callout,
       .support-callout {
         grid-template-columns: 44px minmax(0, 1fr);
@@ -285,9 +299,17 @@ export const GUIDE_DETAIL_CSS = `    .plan-facts {
     }
     @media (max-width: 430px) {
       .goal-card {
-        grid-template-columns: 42px minmax(0, 1fr) 18px;
+        grid-template-columns: 42px minmax(0, 1fr) auto;
         min-height: 96px;
-        padding: 12px;
+        padding: 12px 4px;
+      }
+      .guide-flow li {
+        grid-template-columns: 22px minmax(0, 1fr);
+        gap: 6px;
+        padding: 10px 6px;
+      }
+      .guide-flow small {
+        display: none;
       }
       .goal-icon {
         width: 42px;

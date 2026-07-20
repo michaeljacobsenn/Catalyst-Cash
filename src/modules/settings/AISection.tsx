@@ -1,8 +1,8 @@
   import type { Dispatch,SetStateAction } from "react";
   import { Mono } from "../components.js";
-  import { T } from "../constants.js";
+  import { APP_BUILD,APP_VERSION,T } from "../constants.js";
   import { haptic } from "../haptics.js";
-  import { Bot } from "../icons";
+  import { ArrowUpRight,Bot,ExternalLink,ShieldCheck } from "../icons";
   import UiGlyph from "../UiGlyph.js";
   import { Label } from "../ui.js";
 
@@ -92,45 +92,72 @@ export default function AISection({
         <Label style={{ marginBottom: 0 }}>Catalyst AI</Label>
       </div>
 
-      {/* Backend info card */}
       <div
+        data-ai-engine-overview="true"
         style={{
-          padding: "14px 16px",
-          background: "transparent",
-          borderTop: `1px solid ${T.accent.emerald}32`,
+          padding: "15px 16px",
+          background: `linear-gradient(90deg, ${T.accent.emerald}0D, transparent 76%)`,
+          borderTop: `1px solid ${T.accent.emerald}42`,
           borderBottom: `1px solid ${T.border.subtle}`,
-          marginBottom: 14,
+          marginBottom: 16,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 800, color: T.accent.emerald }}>
-            <UiGlyph glyph="✨" size={14} color={T.accent.emerald} />
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, fontWeight: 850, color: T.accent.emerald }}>
+            <UiGlyph glyph="✨" size={15} color={T.accent.emerald} />
             Catalyst AI
           </span>
           <span
             style={{
-              fontSize: 10,
-              fontWeight: 700,
-              color: T.accent.primary,
+              flexShrink: 0,
+              fontSize: 9,
+              fontWeight: 850,
+              color: T.accent.emerald,
               fontFamily: T.font.mono,
-              background: T.accent.primaryDim,
-              padding: "2px 8px",
-              borderRadius: 99,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
             }}
           >
-            ACTIVE
+            Active
           </span>
         </div>
-        <p style={{ margin: 0, fontSize: 12, color: T.text.secondary, lineHeight: 1.5 }}>
-          Your scrubbed prompt is routed through our secure backend proxy and is not stored as a raw financial
-          payload on our servers.
+        <p style={{ margin: "7px 0 0", fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
+          Your scrubbed prompt uses Catalyst&apos;s secure backend proxy. Raw financial payloads are not stored on
+          our servers.
         </p>
-        <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Secure routing</span>
-          <span style={{ width: 3, height: 3, borderRadius: "50%", background: T.text.muted }} />
-          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Private by default</span>
-          <span style={{ width: 3, height: 3, borderRadius: "50%", background: T.text.muted }} />
-          <span style={{ fontSize: 10, fontFamily: T.font.mono, color: T.text.dim }}>Prompt scrubbed</span>
+        <div
+          aria-label="Catalyst AI privacy protections"
+          style={{
+            marginTop: 12,
+            paddingTop: 10,
+            borderTop: `1px solid ${T.border.subtle}`,
+            display: "grid",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gap: 8,
+          }}
+        >
+          {["Secure routing", "Private by default", "Prompt scrubbed"].map(item => (
+            <span
+              key={item}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                minWidth: 0,
+                color: T.text.dim,
+                fontFamily: T.font.mono,
+                fontSize: 9.5,
+                fontWeight: 700,
+                lineHeight: 1.35,
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{ width: 5, height: 5, borderRadius: 999, background: T.accent.emerald, flexShrink: 0 }}
+              />
+              {item}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -148,8 +175,8 @@ export default function AISection({
           >
             AI MODEL
           </span>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
-            {currentProvider.models.map(m => {
+          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 0, borderBottom: `1px solid ${T.border.subtle}` }}>
+            {currentProvider.models.map((m, index) => {
               const active = aiModel === m.id;
               const isPro = m.tier === "pro";
               const locked = (isPro && !showModelSelector) || m.disabled || m.comingSoon;
@@ -191,10 +218,12 @@ export default function AISection({
                     }
                   }}
                   style={{
-                    padding: "10px 14px",
-                    borderRadius: T.radius.md,
-                    border: `1.5px solid ${active ? T.accent.primary : T.border.default}`,
-                    background: active ? T.accent.primaryDim : T.bg.elevated,
+                    padding: "12px 14px",
+                    borderRadius: 0,
+                    border: "none",
+                    borderTop: `1px solid ${active ? `${T.accent.primary}42` : T.border.subtle}`,
+                    borderBottom: index === currentProvider.models.length - 1 ? "none" : undefined,
+                    background: active ? T.accent.primaryDim : "transparent",
                     textAlign: "left",
                     cursor: "pointer",
                     display: "flex",
@@ -248,105 +277,85 @@ export default function AISection({
         </>
       ) : (
         <div
+          data-ai-current-engine="true"
           style={{
-            padding: "16px",
+            padding: "15px 16px 0",
             background: "transparent",
             borderTop: `1px solid ${T.accent.primary}32`,
             borderBottom: `1px solid ${T.border.subtle}`,
             marginBottom: 14,
           }}
         >
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  color: T.text.dim,
-                  fontFamily: T.font.mono,
-                  textTransform: "uppercase",
-                  marginBottom: 7,
-                }}
-              >
-                CURRENT ENGINE
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: T.text.primary }}>{selectedModel.name}</div>
-                <span
-                  style={{
-                    fontSize: 8,
-                    fontWeight: 800,
-                    padding: "1px 6px",
-                    borderRadius: 99,
-                    letterSpacing: "0.06em",
-                    ...selectedModelTierStyle,
-                  }}
-                >
-                  {selectedModelTierLabel}
-                </span>
-              </div>
-              <div style={{ fontSize: 11, color: T.text.dim, marginTop: 6, lineHeight: 1.45 }}>
-                {showUpgradeCta
-                  ? "Free includes Catalyst AI automatically. Upgrade to unlock Catalyst AI CFO."
-                  : "Pro includes one upgraded Catalyst AI CFO model for planning, audits, and follow-up questions."}
-              </div>
-            </div>
-            {showUpgradeCta ? (
-              <button type="button"
-                onClick={() => {
-                  haptic.light();
-                  setShowPaywall(true);
-                }}
-                style={{
-                  border: `1px solid ${T.accent.primary}30`,
-                  background: `${T.accent.primary}12`,
-                  color: T.accent.primary,
-                  borderRadius: 999,
-                  padding: "8px 13px",
-                  fontSize: 11,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                }}
-              >
-                Upgrade
-              </button>
-            ) : null}
-          </div>
           <div
             style={{
-              marginTop: 12,
-              paddingTop: 10,
-              borderTop: `1px solid ${T.border.subtle}`,
-              display: "flex",
-              flexWrap: "wrap",
-              gap: 8,
+              fontSize: 10,
+              fontWeight: 800,
+              letterSpacing: "0.08em",
+              color: T.text.dim,
+              fontFamily: T.font.mono,
+              textTransform: "uppercase",
+              marginBottom: 7,
             }}
           >
-            {["Catalyst AI", "Private by default", "Pro routing available"].map(item => (
-              <span
-                key={item}
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  fontFamily: T.font.mono,
-                  color: T.text.dim,
-                  padding: "4px 8px",
-                  borderRadius: 999,
-                  border: `1px solid ${T.border.subtle}`,
-                  background: `${T.bg.base}55`,
-                }}
-              >
-                {item}
-              </span>
-            ))}
+            Current engine
           </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 14, fontWeight: 850, color: T.text.primary }}>{selectedModel.name}</div>
+            <span
+              style={{
+                fontSize: 8,
+                fontWeight: 850,
+                padding: "2px 6px",
+                borderRadius: 999,
+                letterSpacing: "0.06em",
+                ...selectedModelTierStyle,
+              }}
+            >
+              {selectedModelTierLabel}
+            </span>
+          </div>
+          <div style={{ fontSize: 11.5, color: T.text.secondary, marginTop: 6, lineHeight: 1.5 }}>
+            {showUpgradeCta
+              ? "Catalyst AI is included on Free. Catalyst AI CFO adds deeper planning, audit, and follow-up support."
+              : "Catalyst AI CFO is active for planning, audits, and follow-up questions."}
+          </div>
+          {showUpgradeCta ? (
+            <button
+              type="button"
+              data-ai-upgrade-cta="true"
+              onClick={() => {
+                haptic.light();
+                setShowPaywall(true);
+              }}
+              style={{
+                width: "100%",
+                minHeight: 48,
+                marginTop: 13,
+                padding: "10px 0",
+                border: "none",
+                borderTop: `1px solid ${T.border.subtle}`,
+                borderRadius: 0,
+                background: "transparent",
+                color: T.accent.primary,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                textAlign: "left",
+              }}
+            >
+              <span>
+                <span style={{ display: "block", fontSize: 12, fontWeight: 850 }}>Upgrade to Catalyst AI CFO</span>
+                <span style={{ display: "block", marginTop: 2, color: T.text.dim, fontSize: 10.5, lineHeight: 1.35 }}>
+                  See Pro access and current purchase options
+                </span>
+              </span>
+              <ArrowUpRight size={16} color={T.accent.primary} strokeWidth={2.2} />
+            </button>
+          ) : null}
         </div>
       )}
-      
-
 
       <div style={{ paddingTop: 10 }}>
         <Label>AI Data Permission</Label>
@@ -396,8 +405,9 @@ export default function AISection({
                 width: "100%",
                 minHeight: 42,
                 marginTop: 14,
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.default}`,
+                borderRadius: 0,
+                border: "none",
+                borderTop: `1px solid ${T.border.subtle}`,
                 background: "transparent",
                 color: T.text.secondary,
                 fontSize: 11.5,
@@ -411,18 +421,20 @@ export default function AISection({
         </div>
       </div>
 
-      <div style={{ paddingTop: 10 }}>
+      <div style={{ paddingTop: 12 }}>
         <Label>System Info</Label>
         <div
+          data-ai-system-info="true"
           style={{
-            padding: "10px 14px 14px",
+            padding: "0 16px",
             borderTop: `1px solid ${T.accent.primary}32`,
             borderBottom: `1px solid ${T.border.subtle}`,
             background: "transparent",
           }}
         >
           {[
-            ["Version", "v1"],
+            ["Version", APP_VERSION],
+            ["Build", APP_BUILD],
           ].map(([label, value]) => (
             <div
               key={label}
@@ -430,38 +442,43 @@ export default function AISection({
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                minHeight: 42,
                 padding: "8px 0",
                 borderBottom: `1px solid ${T.border.subtle}`,
               }}
             >
-              <span style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
+              <span style={{ fontSize: 12, fontWeight: 650, color: T.text.primary }}>{label}</span>
               <Mono size={11} color={T.text.dim}>
                 {value}
               </Mono>
             </div>
           ))}
-          <div style={{ paddingTop: 14 }}>
           <a
+            data-ai-privacy-link="true"
             href={PRIVACY_URL}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             style={{
-              width: "100%",
-              padding: "10px 14px",
-              borderRadius: T.radius.md,
-              border: `1px solid ${T.border.default}`,
-              background: "transparent",
-              color: T.text.secondary,
-              fontSize: 11,
-              fontWeight: 700,
+              minHeight: 58,
+              padding: "10px 0",
+              color: T.text.primary,
               cursor: "pointer",
               textDecoration: "none",
-              display: "block",
+              display: "grid",
+              gridTemplateColumns: "24px minmax(0, 1fr) 20px",
+              alignItems: "center",
+              gap: 10,
             }}
           >
-            Privacy Policy
+            <ShieldCheck size={18} color={T.accent.emerald} strokeWidth={2} />
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 12, fontWeight: 800 }}>Privacy Policy</span>
+              <span style={{ display: "block", marginTop: 2, fontSize: 10.5, lineHeight: 1.35, color: T.text.dim }}>
+                How Catalyst handles and protects your data
+              </span>
+            </span>
+            <ExternalLink size={15} color={T.text.dim} strokeWidth={2} />
           </a>
-          </div>
         </div>
       </div>
     </section>

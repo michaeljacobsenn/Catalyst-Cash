@@ -237,7 +237,7 @@ export default function GuideModal({
   const guideTheme = T._mode === "light" ? "light" : "dark";
   const guideUrl = `${proEnabled ? "/CatalystCash-Guide-Pro.html" : "/CatalystCash-Guide-Free.html"}?theme=${guideTheme}`;
   const sheetBackground = T.bg.base;
-  const headerBackground = T.bg.navGlass;
+  const headerBackground = T.bg.base;
 
   useEffect(() => {
     setIframeReady(false);
@@ -255,9 +255,7 @@ export default function GuideModal({
           position: "fixed",
           inset: 0,
           zIndex: 200,
-          background: "rgba(0,0,0,0.82)",
-          backdropFilter: "blur(18px) saturate(1.5)",
-          WebkitBackdropFilter: "blur(18px) saturate(1.5)",
+          background: "rgba(0,0,0,0.72)",
           opacity: backdropOpacity,
           pointerEvents: "auto",
         }}
@@ -308,23 +306,22 @@ export default function GuideModal({
             display: "grid",
             gridTemplateColumns: "44px minmax(0, 1fr) 44px",
             alignItems: "center",
-            minHeight: 70,
+            minHeight: 78,
             padding: "calc(env(safe-area-inset-top, 0px) + 6px) 10px 7px",
             borderBottom: `1px solid ${T.border.subtle}`,
             background: headerBackground,
-            backdropFilter: "blur(20px) saturate(145%)",
-            WebkitBackdropFilter: "blur(20px) saturate(145%)",
             userSelect: "none",
             touchAction: "none",
           }}
         >
           <span aria-hidden="true" />
-          <div style={{ minWidth: 0, display: "grid", justifyItems: "center", gap: 5 }}>
+          <div style={{ minWidth: 0, display: "grid", justifyItems: "center", gap: 3 }}>
             <span
               aria-hidden="true"
               style={{
-                width: 36,
-                height: 4,
+                width: 32,
+                height: 3,
+                marginBottom: 2,
                 borderRadius: 999,
                 background: T.border.default,
               }}
@@ -346,13 +343,6 @@ export default function GuideModal({
               </h1>
               <span
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  minHeight: 22,
-                  padding: "3px 7px",
-                  border: `1px solid ${T.accent.primary}42`,
-                  borderRadius: 999,
-                  background: T.accent.primaryDim,
                   color: T.accent.primary,
                   fontFamily: T.font.mono,
                   fontSize: 8.5,
@@ -361,9 +351,12 @@ export default function GuideModal({
                   textTransform: "uppercase",
                 }}
               >
-                {proEnabled ? "Pro" : "Free"}
+                {proEnabled ? "Pro guide" : "Free guide"}
               </span>
             </div>
+            <p style={{ margin: 0, color: T.text.dim, fontSize: 10.5, lineHeight: 1.25 }}>
+              Choose a goal, then open the matching tool
+            </p>
           </div>
           <button
             ref={closeButtonRef}
@@ -381,7 +374,7 @@ export default function GuideModal({
               minHeight: 44,
               padding: 0,
               border: "none",
-              borderRadius: 14,
+              borderRadius: 0,
               background: "transparent",
               color: T.text.secondary,
               cursor: "pointer",
