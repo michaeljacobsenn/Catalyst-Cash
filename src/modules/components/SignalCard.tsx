@@ -51,6 +51,7 @@ export function SignalCard({
   const renderedTitle = maskCurrencyNode(title, privacyMode);
   const renderedDescription = maskCurrencyNode(description, privacyMode);
   const renderedFooter = maskCurrencyNode(footer, privacyMode);
+  const renderFooterWithActions = Boolean(renderedFooter && flatActions);
 
   return (
     <div
@@ -114,9 +115,13 @@ export function SignalCard({
             {renderedDescription}
           </div>
         ) : null}
-        {renderedFooter ? <div>{renderedFooter}</div> : null}
+        {renderedFooter && !renderFooterWithActions ? <div>{renderedFooter}</div> : null}
       </div>
-      <div style={{ display: "inline-flex", alignItems: "center", gap: dense ? 2 : T.spacing.sm, flexShrink: 0 }}>
+      <div
+        data-signal-inline-actions={renderFooterWithActions ? "true" : undefined}
+        style={{ display: "inline-flex", alignItems: "center", gap: dense ? 2 : T.spacing.sm, flexShrink: 0, whiteSpace: "nowrap" }}
+      >
+        {renderFooterWithActions ? renderedFooter : null}
         {actionLabel && onAction ? (
           flatActions ? (
             <button

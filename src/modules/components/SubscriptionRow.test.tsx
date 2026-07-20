@@ -118,7 +118,9 @@ describe("SubscriptionRow", () => {
   it("opens overflow menu and fires menu callbacks", () => {
     const onSkip = vi.fn();
     const onManage = vi.fn();
+    const onPause = vi.fn();
     const onChangeStack = vi.fn();
+    const onLinkLedger = vi.fn();
     const onCancel = vi.fn();
     const onDelete = vi.fn();
     render(
@@ -130,7 +132,9 @@ describe("SubscriptionRow", () => {
         onEdit={vi.fn()}
         onSkip={onSkip}
         onManage={onManage}
+        onPause={onPause}
         onChangeStack={onChangeStack}
+        onLinkLedger={onLinkLedger}
         onCancel={onCancel}
         onDelete={onDelete}
       />
@@ -145,13 +149,24 @@ describe("SubscriptionRow", () => {
     expect(container?.querySelector('[role="menu"]')).toBeTruthy();
     expect(Array.from(container?.querySelectorAll('[role="menuitem"]') || []).map((item) => item.textContent)).toEqual([
       "Edit",
-      "Cancel",
       "Change Stack",
-      "Delete",
-      "Manage",
+      "Link to Ledger",
+      "Pause",
       "Skip Renewal",
+      "Manage",
+      "Cancel",
+      "Delete",
     ]);
 
+    const linkLedger = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((item) => item.textContent === "Link to Ledger");
+    act(() => {
+      linkLedger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onLinkLedger).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
     const skip = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((item) => item.textContent === "Skip Renewal");
     act(() => {
       skip?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

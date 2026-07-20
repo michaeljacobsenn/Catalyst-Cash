@@ -340,15 +340,23 @@ describe("renewal Ledger matcher", () => {
     expect(result.byTransactionId.get("pending")).toMatchObject({ state: "unlinked", reasons: ["pending"] });
   });
 
-  it("never counts credits, transfers, account payments, zero rows, or ID-less rows as spending", () => {
+  it("matches outgoing transfers while rejecting credits, account payments, zero rows, and ID-less rows", () => {
+    const transferResult = run(
+      [record("renewal-1")],
+      [transaction("transfer", { category: "transfer out" })]
+    );
+    expect(transferResult.byTransactionId.get("transfer")).toMatchObject({
+      state: "linked",
+      renewalId: "renewal-1",
+    });
+
     const result = run([record("renewal-1")], [
       transaction("credit", { isCredit: true }),
-      transaction("transfer", { category: "transfer out" }),
       transaction("payment", { subcategory: "credit card payment" }),
       transaction("zero", { amount: 0 }),
       transaction("", {}),
     ]);
-    for (const id of ["credit", "transfer", "payment", "zero"]) {
+    for (const id of ["credit", "payment", "zero"]) {
       expect(result.byTransactionId.get(id)).toMatchObject({ state: "unlinked" });
     }
     expect(result.byTransactionId.has("")).toBe(false);

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "2026-07-14.2",
+  "dataVersion": "2026-07-19.1",
   "domains": {
     "merchant": {
       "netflix": "netflix.com",
@@ -1143,6 +1143,9 @@
     "binance us": "binanceus"
   },
   "domainMetadata": {
+    "apple.com": {
+      "needsLightPlate": true
+    },
     "chain.link": {
       "needsLightPlate": true
     },

@@ -37,7 +37,7 @@ describe("demo scenario meta", () => {
     );
     expect(outline.find((section) => section.surface === "History and exports")?.panels).toContain("28-week journey");
     expect(outline.find((section) => section.surface === "Bills")?.panels).toEqual(
-      expect.arrayContaining(["Collapsible subscription savings", "Lifetime paid and price history", "Dismissible evidence signals", "Review deep links"])
+      expect.arrayContaining(["Collapsible subscription savings", "Lifetime cost and price history", "Dismissible evidence signals", "Review deep links"])
     );
     expect(outline.find((section) => section.surface === "Bills")?.panels).not.toContain("Zombie subscription signal");
   });

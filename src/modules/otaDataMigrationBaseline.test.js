@@ -99,12 +99,12 @@ describe("OTA data migration baselines", () => {
       institutionDomains: 87,
       issuerDomains: 88,
       assetDomains: 11,
-      metadata: 3,
+      metadata: 4,
       aliases: 61,
       icons: 23,
     });
     expect(sha256(brandSnapshot)).toBe(
-      "396ddc7e0791818a3124affdb6abb7f4c9d1aaf59b0fac5cc84985955b71ffc9",
+      "79cf648b94ac706d66a11dc460174870912a0e1987084a1488fd179e6db9c8a6",
     );
   });
 

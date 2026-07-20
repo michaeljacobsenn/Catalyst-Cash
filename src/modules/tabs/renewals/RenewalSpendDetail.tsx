@@ -87,7 +87,7 @@ export default function RenewalSpendDetail({
         {tracking && coverage && tracking.confirmedCount > 0 ? (
           <>
             <div className="renewal-spend-metric">
-              <span>{coverage.coverageComplete && ledgerCoverageComplete ? "Lifetime paid " : "Confirmed paid "}</span>
+              <span>{coverage.coverageComplete && ledgerCoverageComplete ? "Lifetime cost " : "Confirmed cost "}</span>
               <strong>{displayAmount(tracking.confirmedTotalCents)}</strong>
               <small>
                 {coverage.coverageComplete && ledgerCoverageComplete
@@ -97,7 +97,7 @@ export default function RenewalSpendDetail({
             </div>
             {(!coverage.coverageComplete || !ledgerCoverageComplete) && estimate ? (
               <div className="renewal-spend-metric renewal-spend-metric--secondary">
-                <span>Estimated lifetime </span>
+                <span>Estimated lifetime cost </span>
                 <strong>{displayAmount(estimate.amountCents)}</strong>
                 <small>Based on schedule</small>
               </div>
@@ -105,7 +105,7 @@ export default function RenewalSpendDetail({
           </>
         ) : estimate ? (
           <div className="renewal-spend-metric">
-            <span>Estimated lifetime </span>
+            <span>Estimated lifetime cost </span>
             <strong>{displayAmount(estimate.amountCents)}</strong>
             {!matchResult ? (
               <button type="button" onClick={onReviewMatches} className="renewal-spend-action">
@@ -115,10 +115,7 @@ export default function RenewalSpendDetail({
           </div>
         ) : (
           <div className="renewal-spend-start">
-            <span>Lifetime paid</span>
-            <small>
-              Since when? Set a start date to see lifetime spend
-            </small>
+            <span>Lifetime cost</span>
             <button
               type="button"
               onClick={onSetStartDate}

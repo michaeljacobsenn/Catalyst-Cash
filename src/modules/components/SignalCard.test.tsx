@@ -107,6 +107,7 @@ describe("SignalCard", () => {
         flatActions
         severity="warning"
         title="Price up 16%"
+        footer={<button type="button">Negotiation playbook</button>}
         actionLabel="Review"
         onAction={() => {}}
         onDismiss={() => {}}
@@ -116,11 +117,14 @@ describe("SignalCard", () => {
     const card = container?.querySelector("[data-severity='warning']") as HTMLElement | null;
     const review = Array.from(container?.querySelectorAll("button") || []).find((button) => button.textContent === "Review");
     const dismiss = container?.querySelector("button[aria-label='Dismiss signal']") as HTMLButtonElement | null;
+    const inlineActions = container?.querySelector("[data-signal-inline-actions='true']") as HTMLElement | null;
     expect(card?.style.padding).toBe("6px 8px");
     expect(review?.style.background).toBe("transparent");
     expect(review?.style.borderRadius).toBe("0px");
     expect(dismiss?.style.background).toBe("transparent");
     expect(dismiss?.style.borderRadius).toBe("0px");
+    expect(inlineActions?.textContent).toContain("Negotiation playbook");
+    expect(inlineActions?.textContent).toContain("Review");
   });
 
   it("keeps currency descriptions masked when a footer action is present", () => {

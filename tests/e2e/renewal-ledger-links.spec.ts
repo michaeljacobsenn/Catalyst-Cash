@@ -372,7 +372,7 @@ test("shows confirmed coverage, estimate split, price review, and privacy states
 
   await page.getByRole("button", { name: "Expand Cloud Vault details" }).click();
   const cloudDetail = page.getByLabel("Spend history for Cloud Vault");
-  await expect(cloudDetail.getByText("Lifetime paid", { exact: true })).toBeVisible();
+  await expect(cloudDetail.getByText("Lifetime cost", { exact: true })).toBeVisible();
   await expect(cloudDetail.getByText("$29.97", { exact: true })).toBeVisible();
   await expect(cloudDetail.getByText("Confirmed from 3 posted charges", { exact: true })).toBeVisible();
   await cloudDetail.scrollIntoViewIfNeeded();
@@ -380,8 +380,8 @@ test("shows confirmed coverage, estimate split, price review, and privacy states
 
   await page.getByRole("button", { name: "Expand Netflix details" }).click();
   const netflixDetail = page.getByLabel("Spend history for Netflix");
-  await expect(netflixDetail.getByText(/Confirmed paid/)).toBeVisible();
-  await expect(netflixDetail.getByText(/Estimated lifetime/)).toBeVisible();
+  await expect(netflixDetail.getByText(/Confirmed cost/)).toBeVisible();
+  await expect(netflixDetail.getByText(/Estimated lifetime cost/)).toBeVisible();
   await netflixDetail.scrollIntoViewIfNeeded();
   await capture(page, "07-confirmed-estimated-split-900x900.png");
 
@@ -641,7 +641,7 @@ test("blocks pending linking and carries a reviewed charge into expense creation
   });
   await openLedger(page);
   await page.getByRole("button", { name: "Edit category for Pending Gym" }).first().click();
-  await expect(page.getByText("Pending charges can be linked after they post.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pending activity can be linked after it posts.", { exact: true })).toBeVisible();
   await capture(page, "20-pending-link-unavailable-440x956.png");
 
   await page.getByRole("button", { name: "Cancel transaction review" }).click();
@@ -801,11 +801,11 @@ test("reviews linked, suggested, excluded, removed, and reassigned Ledger charge
   await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "Review matches" }).click();
   const drawer = page.getByRole("dialog", { name: "Review matches for Cloud Vault" });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByLabel("Match summary")).toContainText("3Tracked1To review1Excluded");
+  await expect(drawer.getByLabel("Match summary")).toContainText("3Linked1Suggested1Excluded");
   await capture(page, "25-review-matches-overview-900x900.png");
 
-  await drawer.getByText(/Excluded charges/).click();
-  await expect(drawer.getByText("You excluded this charge from this expense.", { exact: true })).toBeVisible();
+  await drawer.getByText(/Excluded activity/).click();
+  await expect(drawer.getByText("You excluded this activity from this expense.", { exact: true })).toBeVisible();
   await drawer.locator(".renewal-ledger-drawer__scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
@@ -828,7 +828,7 @@ test("reviews linked, suggested, excluded, removed, and reassigned Ledger charge
   await capture(page, "25b-search-another-ledger-charge-900x900.png");
   await netflixSearchResult.check();
   await drawer.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Move this charge to Cloud Vault?" })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Move this entry to Cloud Vault?" })).toBeVisible();
   await capture(page, "27-review-matches-reassignment-900x900.png");
 });
 

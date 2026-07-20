@@ -575,21 +575,35 @@ export function BrandMark({
       }}
     >
       {officialIcon ? (
-        <svg
-          aria-hidden="true"
-          viewBox={officialIcon.viewBox}
-          focusable="false"
-          style={{
-            width: `${Math.round(officialIcon.scale * 100)}%`,
-            height: `${Math.round(officialIcon.scale * 100)}%`,
-            display: "block",
-            color: officialIcon.fill,
-            overflow: "visible",
-            transform: "translateZ(0)",
-          }}
-        >
-          <path d={officialIcon.path} fill={officialIcon.fill || "currentColor"} />
-        </svg>
+        <>
+          <span
+            aria-hidden="true"
+            data-brand-official-plate="true"
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: officialIcon.background,
+              pointerEvents: "none",
+            }}
+          />
+          <svg
+            aria-hidden="true"
+            viewBox={officialIcon.viewBox}
+            focusable="false"
+            style={{
+              width: `${Math.round(officialIcon.scale * 100)}%`,
+              height: `${Math.round(officialIcon.scale * 100)}%`,
+              display: "block",
+              color: officialIcon.fill,
+              overflow: "visible",
+              position: "relative",
+              zIndex: 1,
+              transform: "translateZ(0)",
+            }}
+          >
+            <path d={officialIcon.path} fill={officialIcon.fill || "currentColor"} />
+          </svg>
+        </>
       ) : src ? (
         <>
           {shouldRenderLightPlate ? (

@@ -19,6 +19,12 @@ import {
   WEEK_OPTIONS,
   YEAR_OPTIONS,
 } from "./helpers";
+import {
+  editorControlStyle,
+  editorDateControlStyle,
+  editorGroupStyle,
+  editorRowStyle,
+} from "./editorLayout";
 import type { RenewalDraftState } from "./model";
 
 interface SearchableOption {
@@ -35,6 +41,7 @@ interface SearchableSelectProps {
   style?: CSSProperties;
   maxHeight?: number;
   displayValue?: string;
+  buttonStyle?: CSSProperties;
 }
 
 interface SharedRenewalEditorProps {
@@ -54,18 +61,6 @@ interface IntervalDropdownProps {
 
 const SearchableSelect = SearchableSelectBase as unknown as (props: SearchableSelectProps) => ReactNode;
 
-const editorGroupStyle: CSSProperties = {
-  width: "100%",
-  minWidth: 0,
-  marginBottom: 0,
-};
-
-const editorRowStyle: CSSProperties = {
-  minHeight: 60,
-  gap: 12,
-  padding: "12px 8px",
-};
-
 function formatDropdownLabel(value: string) {
   return String(value || "")
     .trim()
@@ -76,7 +71,7 @@ function formatDropdownLabel(value: string) {
 
 export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownProps) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 8, width: "100%", minWidth: 0 }}>
+    <div style={{ ...editorControlStyle, display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)", gap: 8 }}>
       <select
         value={interval}
         onChange={(event: ChangeEvent<HTMLSelectElement>) =>
@@ -93,6 +88,8 @@ export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownP
           background: "transparent",
           color: T.text.primary,
           fontSize: 13,
+          textAlign: "right",
+          textAlignLast: "right",
           textOverflow: "ellipsis",
           whiteSpace: "nowrap",
           overflow: "hidden",
@@ -127,6 +124,8 @@ export function IntervalDropdown({ interval, unit, onChange }: IntervalDropdownP
           background: "transparent",
           color: T.text.primary,
           fontSize: 13,
+          textAlign: "right",
+          textAlignLast: "right",
           textOverflow: "ellipsis",
           whiteSpace: "nowrap",
           overflow: "hidden",
@@ -197,6 +196,7 @@ export function PaymentMethodSelect({
       placeholder="Payment method…"
       options={options}
       displayValue={displayValue}
+      buttonStyle={{ textAlign: "right" }}
     />
   );
 }
@@ -211,7 +211,7 @@ export function RenewalDetailsFields({
     ? categorySelectOptions.find((option) => option.value === value.category)?.label || formatDropdownLabel(value.category)
     : "";
   const fieldShellStyle: CSSProperties = {
-    flex: 1,
+    ...editorControlStyle,
     display: "flex",
     alignItems: "center",
     gap: 8,
@@ -227,6 +227,7 @@ export function RenewalDetailsFields({
   const embeddedInputStyle: CSSProperties = {
     ...formInputStyle,
     padding: 0,
+    textAlign: "right",
     minHeight: 0,
     borderRadius: 0,
     boxShadow: "none",
@@ -276,13 +277,14 @@ export function RenewalDetailsFields({
         </div>
       </FormRow>
       <FormRow label="Category" isLast style={editorRowStyle}>
-        <div style={{ width: "100%", minWidth: 0, maxWidth: 220 }}>
+        <div style={editorControlStyle}>
           <SearchableSelect
             value={value.category || ""}
             onChange={(nextValue) => onChange({ category: nextValue })}
             placeholder="Auto from name"
             options={categorySelectOptions}
             displayValue={categoryLabel}
+            buttonStyle={{ textAlign: "right" }}
           />
         </div>
       </FormRow>
@@ -299,7 +301,7 @@ export function RenewalScheduleFields({
   return (
     <FormGroup style={editorGroupStyle}>
       <FormRow label="Cycle" style={editorRowStyle}>
-        <div style={{ display: "flex", justifyContent: "flex-end", flex: 1, minWidth: 0 }}>
+        <div style={{ ...editorControlStyle, display: "flex", justifyContent: "flex-end" }}>
           <IntervalDropdown
             interval={value.interval}
             unit={value.intervalUnit}
@@ -316,6 +318,7 @@ export function RenewalScheduleFields({
           title={isOneTime ? "Select expense date" : "Select next due date"}
           style={{
             ...formInputStyle,
+            ...editorDateControlStyle,
             fontFamily: T.font.sans,
             color: value.nextDue ? T.text.primary : T.text.muted,
           }}
@@ -332,6 +335,7 @@ export function RenewalScheduleFields({
               title="Select subscription start date"
               style={{
                 ...formInputStyle,
+                ...editorDateControlStyle,
                 fontFamily: T.font.sans,
                 color: value.startedAt ? T.text.primary : T.text.muted,
               }}
@@ -348,8 +352,7 @@ export function RenewalScheduleFields({
                 ...(!value.freeTrial ? { introPrice: "0" } : {}),
               })}
               style={{
-                width: "100%",
-                minWidth: 0,
+                ...editorControlStyle,
                 minHeight: 36,
                 display: "flex",
                 alignItems: "center",
@@ -383,7 +386,7 @@ export function RenewalScheduleFields({
             </button>
           </FormRow>
           <FormRow label="Intro price" style={editorRowStyle}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, width: "100%" }}>
+            <div style={{ ...editorControlStyle, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
               <span aria-hidden="true" style={{ color: T.text.muted, fontSize: 13, fontWeight: 800 }}>$</span>
               <input
                 data-unstyled="true"
@@ -396,6 +399,7 @@ export function RenewalScheduleFields({
                 aria-label="Intro price"
                 style={{
                   ...formInputStyle,
+                  flex: "0 1 120px",
                   maxWidth: 120,
                   textAlign: "right",
                   color: value.introPrice ? T.text.primary : T.text.muted,
@@ -412,6 +416,7 @@ export function RenewalScheduleFields({
               title="Select intro end date"
               style={{
                 ...formInputStyle,
+                ...editorDateControlStyle,
                 fontFamily: T.font.sans,
                 color: value.introEndsAt ? T.text.primary : T.text.muted,
               }}
@@ -429,7 +434,7 @@ export function RenewalScheduleFields({
               aria-label="Intro cycles"
               style={{
                 ...formInputStyle,
-                maxWidth: 120,
+                ...editorControlStyle,
                 textAlign: "right",
                 color: value.introCycles ? T.text.primary : T.text.muted,
               }}
@@ -446,6 +451,7 @@ export function RenewalScheduleFields({
             title="Select first charged date"
             style={{
               ...formInputStyle,
+              ...editorDateControlStyle,
               fontFamily: T.font.sans,
               color: value.startedAt ? T.text.primary : T.text.muted,
             }}
@@ -466,7 +472,7 @@ export function RenewalPaymentFields({
   return (
     <FormGroup style={editorGroupStyle}>
       <FormRow label="Payment Method" style={editorRowStyle}>
-        <div style={{ width: "100%", minWidth: 0, maxWidth: "100%" }}>
+        <div style={editorControlStyle}>
           <PaymentMethodSelect
             value={value}
             onChange={onChange}
@@ -481,7 +487,7 @@ export function RenewalPaymentFields({
           onChange={(event) => onChange({ source: event.target.value })}
           placeholder="Optional"
           aria-label="Notes"
-          style={{ ...formInputStyle, paddingLeft: 12 }}
+          style={{ ...formInputStyle, ...editorControlStyle, textAlign: "right" }}
         />
       </FormRow>
     </FormGroup>

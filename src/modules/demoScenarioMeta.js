@@ -117,7 +117,7 @@ export const DEMO_FEATURE_OUTLINE = [
       "Add/edit/skip flows",
       "Inactive recovery",
       "Collapsible subscription savings",
-      "Lifetime paid and price history",
+      "Lifetime cost and price history",
       "Dismissible evidence signals",
       "Review deep links",
       "Price-hike signal",

@@ -104,7 +104,7 @@ describe("AuditTab history visibility", () => {
       root.render(React.createElement(AuditTab, { proEnabled: false, toast: { error: vi.fn() } }));
     });
 
-    expect(container.querySelector<HTMLElement>('[data-audit-content-top-reserve="true"]')?.style.height).toBe("48px");
+    expect(container.querySelector<HTMLElement>('[data-audit-content-top-reserve="true"]')).toBeNull();
     expect(container.textContent).toContain("Primary audit archive");
     expect(container.textContent).not.toContain("Recent Audits");
 

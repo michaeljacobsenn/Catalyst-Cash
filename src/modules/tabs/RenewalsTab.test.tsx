@@ -430,7 +430,8 @@ describe("RenewalsTab redesign", () => {
       expand?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Since when? Set a start date to see lifetime spend");
+    expect(container?.textContent).toContain("Lifetime cost");
+    expect(container?.textContent).not.toContain("Since when?");
     clickButtonContaining("Set start date");
     expect(document.body.querySelector('button[aria-label="Subscribed since"]')).toBeTruthy();
   });
@@ -547,7 +548,7 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals();
 
     clickSubscriptionOptions("Netflix");
-    clickMenuItem("Pause Until");
+    clickMenuItem("Pause Until...");
     expect(document.body.querySelector('[aria-label="Pause expense"]')).toBeTruthy();
     clickButtonContaining("Pause");
     expect(renewalTelemetryMock.paused).toHaveBeenCalledWith({
@@ -713,6 +714,9 @@ describe("RenewalsTab redesign", () => {
       .find((button) => button.textContent === "Negotiation playbook");
 
     expect(playbook).toBeTruthy();
+    const inlineActions = comcastAlert?.querySelector<HTMLElement>("[data-signal-inline-actions='true']");
+    expect(inlineActions?.textContent).toContain("Negotiation playbook");
+    expect(inlineActions?.textContent).toContain("Review");
     expect(utilityAlert?.textContent).not.toContain("Negotiation playbook");
 
     act(() => playbook?.click());
@@ -800,7 +804,7 @@ describe("RenewalsTab redesign", () => {
 
     const netflixRow = Array.from(container?.querySelectorAll<HTMLElement>("[data-renewal-review-key]") || [])
       .find((row) => row.textContent?.includes("Netflix"));
-    expect(netflixRow?.textContent).toContain("Lifetime paid");
+    expect(netflixRow?.textContent).toContain("Lifetime cost");
 
     await act(async () => {
       await new Promise((resolve) => window.setTimeout(resolve, 30));
@@ -1011,16 +1015,43 @@ describe("RenewalsTab redesign", () => {
       more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("Skip This Renewal");
-    expect(container?.textContent).toContain("Change Stack");
-    expect(container?.textContent).toContain("Cancel Subscription");
-    expect(container?.textContent).toContain("Delete Subscription");
-    expect(container?.querySelector('[role="menu"]')).toBeTruthy();
+    const menu = container?.querySelector('[role="menu"]');
+    expect(menu).toBeTruthy();
+    expect(Array.from(menu?.querySelectorAll('[role="menuitem"]') || []).map((item) => item.textContent)).toEqual([
+      "Edit",
+      "Choose Stack",
+      "Link to Ledger",
+      "Pause Until...",
+      "Skip Next Renewal",
+      "Cancel Subscription",
+      "Delete Subscription",
+    ]);
 
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(container?.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("opens Ledger tracking and confirms cancel and delete requests", async () => {
+    await renderRenewals();
+
+    clickSubscriptionOptions("Netflix");
+    clickMenuItem("Link to Ledger");
+    const drawer = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Review matches for NETFLIX.COM"]');
+    expect(drawer).toBeTruthy();
+    const closeDrawer = Array.from(drawer?.querySelectorAll<HTMLButtonElement>("button") || [])
+      .find((button) => button.textContent === "Cancel");
+    act(() => closeDrawer?.click());
+
+    vi.mocked(window.confirm).mockReturnValue(false);
+    clickSubscriptionOptions("Netflix");
+    clickMenuItem("Cancel Subscription");
+    expect(window.confirm).toHaveBeenLastCalledWith('Mark "NETFLIX.COM" cancelled?');
+
+    clickSubscriptionOptions("Netflix");
+    clickMenuItem("Delete Subscription");
+    expect(window.confirm).toHaveBeenLastCalledWith('Delete "NETFLIX.COM"? This cannot be undone.');
   });
 
   it("opens staged stack assignment and custom stack creation flows", async () => {
@@ -1030,7 +1061,7 @@ describe("RenewalsTab redesign", () => {
     act(() => {
       more?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const changeStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) => button.textContent?.includes("Change Stack"));
+    const changeStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) => button.textContent?.includes("Choose Stack"));
     act(() => {
       changeStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -1098,7 +1129,7 @@ describe("RenewalsTab redesign", () => {
     }
   });
 
-  it("removes a single stacked child directly without changing sibling membership", async () => {
+  it("moves a stacked child to standalone through Choose Stack without changing its sibling", async () => {
     await renderRenewals();
 
     act(() => {
@@ -1109,12 +1140,24 @@ describe("RenewalsTab redesign", () => {
     act(() => {
       container?.querySelector('button[aria-label="Subscription options for Apple Music"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const removeFromStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) =>
-      button.textContent?.includes("Remove From Stack")
+    const chooseStack = Array.from(container?.querySelectorAll('[role="menuitem"]') || []).find((button) =>
+      button.textContent?.includes("Choose Stack")
     );
     act(() => {
-      removeFromStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      chooseStack?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
+
+    const sheet = document.body.querySelector("[data-stack-assignment-sheet='true']");
+    expect(sheet).toBeTruthy();
+    act(() => {
+      sheet?.querySelector<HTMLButtonElement>("button[aria-haspopup='listbox']")?.click();
+    });
+    const standalone = Array.from(document.body.querySelectorAll<HTMLElement>("[role='option']"))
+      .find((option) => option.textContent?.includes("No stack (standalone)"));
+    act(() => standalone?.click());
+    const saveStack = Array.from(document.body.querySelectorAll<HTMLButtonElement>("[data-stack-assignment-sheet='true'] button"))
+      .find((button) => button.textContent === "Save Stack");
+    act(() => saveStack?.click());
 
     expect(document.body.querySelector("[data-stack-assignment-sheet='true']")).toBeNull();
     expect(container?.querySelectorAll("[data-variant='flat-child']").length).toBe(1);
@@ -1131,6 +1174,17 @@ describe("RenewalsTab redesign", () => {
     clickMenuItem("Edit");
     expect(getExpenseNameInput()?.value).toBe("NETFLIX.COM");
     expect(getCostInput()?.value).toBe("19");
+    expect(getExpenseNameInput()?.style.textAlign).toBe("right");
+    expect(getCostInput()?.style.textAlign).toBe("right");
+
+    clickButtonContaining("Schedule");
+    expect(document.body.querySelector<HTMLSelectElement>('select[aria-label="Interval count"]')?.style.textAlign).toBe("right");
+    expect(document.body.querySelector<HTMLSelectElement>('select[aria-label="Interval unit"]')?.style.textAlign).toBe("right");
+    expect(document.body.querySelector<HTMLButtonElement>('button[aria-label="Next due date"]')?.style.textAlign).toBe("right");
+    expect(document.body.querySelector<HTMLButtonElement>('button[aria-label="Subscribed since"]')?.style.textAlign).toBe("right");
+
+    clickButtonContaining("Payment");
+    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Notes"]')?.style.textAlign).toBe("right");
   });
 
   it("opens the edit form from a stacked child row overflow action", async () => {
@@ -1215,7 +1269,7 @@ describe("RenewalsTab redesign", () => {
       expect(container?.textContent).toContain("May 27, 2026");
 
       clickSubscriptionOptions("Monthly Service");
-      clickMenuItem("Skip This Renewal");
+      clickMenuItem("Skip Next Renewal");
       expect(window.confirm).toHaveBeenLastCalledWith(
         'Skip "Monthly Service" on 05-17-2026? It resumes on 06-17-2026.'
       );
@@ -1223,7 +1277,7 @@ describe("RenewalsTab redesign", () => {
       expect(container?.textContent).toContain("June 17, 2026");
 
       clickSubscriptionOptions("Weekly Service");
-      clickMenuItem("Skip This Renewal");
+      clickMenuItem("Skip Next Renewal");
       expect(window.confirm).toHaveBeenLastCalledWith(
         'Skip "Weekly Service" on 05-27-2026? It resumes on 06-03-2026.'
       );

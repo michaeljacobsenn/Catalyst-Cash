@@ -75,7 +75,6 @@ import {
   buildNewRenewal,
   buildPausedRenewal,
   buildRenewalDraft,
-  buildRenewalPrimaryActionPlan,
   createRenewalId,
   getCancelUrl,
   getProjectedRenewalNextDue,
@@ -416,7 +415,7 @@ export default memo(function RenewalsTab({
     color: T.text.primary,
     fontSize: 14,
     fontWeight: 600,
-    textAlign: "left",
+    textAlign: "right",
     outline: "none",
     padding: 0,
     minWidth: 50,
@@ -963,12 +962,6 @@ export default memo(function RenewalsTab({
       stagedValue: currentValue,
     });
   }, []);
-
-  const removeFromStack = useCallback((renewalIndex: number | null | undefined) => {
-    if (renewalIndex == null || renewalIndex < 0) return;
-    setRenewals((prev) => (prev || []).map((renewal, idx) => (idx === renewalIndex ? ungroupRenewalFromStack(renewal) : renewal)));
-    haptic.selection();
-  }, [setRenewals]);
 
   // Indexes of the renewals in a stack whose payment method can be bulk-edited.
   // Excludes card annual-fee entries (they represent a card, not a charge to one)
@@ -2203,13 +2196,15 @@ export default memo(function RenewalsTab({
                               else skipRenewal(child, childIndex);
                             } } : {})}
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired && !childSkipped && !childPaused && !isOneTimeExpense(child) ? { onPause: () => openPauseRenewal(child, childIndex) } : {})}
-                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onChangeStack: () => removeFromStack(childIndex) } : {})}
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onChangeStack: () => openStackAssignment(child, childIndex) } : {})}
+                            {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired && child.id ? { onLinkLedger: () => setReviewingRenewalLedgerId(String(child.id)) } : {})}
                             {...(childIsUserRenewal && !child.isCardAF && !child.isCancelled && !child.isExpired ? { onCancel: () => cancelRenewal(child, childIndex) } : {})}
                             {...(childIsUserRenewal && !child.isCardAF ? { onDelete: () => { void removeItem(child, childIndex); } } : {})}
                             overflowLabels={{
-                              skip: childSkipped ? "Resume Now" : "Skip This Renewal",
-                              pause: "Pause Until",
-                              changeStack: "Remove From Stack",
+                              skip: childSkipped ? "Resume Now" : "Skip Next Renewal",
+                              pause: "Pause Until...",
+                              changeStack: "Choose Stack",
+                              linkLedger: "Link to Ledger",
                               restore: "Restore Expense",
                               cancel: "Cancel Subscription",
                               delete: "Delete Subscription",
@@ -2319,18 +2314,7 @@ export default memo(function RenewalsTab({
                   const paused = isRenewalPaused(item, today);
                   const oneTimeExpense = isOneTimeExpense(item);
                   const effectiveAmount = getRenewalEffectiveAmount(item, item.nextDue || today);
-                  const cancelUrl = item.isCancelled || item.isExpired ? null : getCancelUrl(item.name);
                   const negotiableMerchant = item.isCancelled || item.isExpired || item.isCardAF ? null : getNegotiableMerchant(item.name);
-                  const primaryAction = buildRenewalPrimaryActionPlan({
-                    itemName: item.name,
-                    amount: item.amount,
-                    cancelUrl,
-                    negotiableMerchant,
-                    isCancelled: Boolean(item.isCancelled),
-                    isExpired: Boolean(item.isExpired),
-                    isCardAnnualFee: Boolean(item.isCardAF),
-                  });
-                  const subscriptionActionLocked = Boolean(primaryAction && shouldShowGating() && !proEnabled);
                   const itemPaymentState = resolveRenewalPaymentState(item, cards || [], bankAccounts || []);
                   const itemPaymentValue = getRenewalPaymentOptionValue(itemPaymentState);
                   const itemPaymentOption = paymentOptions.find((option) => option.value === itemPaymentValue) || null;
@@ -2353,7 +2337,6 @@ export default memo(function RenewalsTab({
                         cardIncentives: rewardDecisionContext.cardIncentives,
                       })
                     : null;
-                  const showSubscriptionAction = Boolean(primaryAction?.kind === "cancel-flow" && cancelUrl);
                   const rowSignalKeys = itemSignalKeys(item);
                   const rowSignals = rowSignalKeys.flatMap((key) => rowSignalsByKey.get(key) || []);
                   const firstRowSignal = rowSignals[0];
@@ -2389,14 +2372,6 @@ export default memo(function RenewalsTab({
                     recommendation: billRewardRecommendation,
                     showBestCards: showBestCardChip,
                   });
-                  const openManageAction = () => {
-                    if (!primaryAction || primaryAction.kind !== "cancel-flow" || !cancelUrl) return;
-                    if (subscriptionActionLocked) {
-                      setShowPaywall(true);
-                      return;
-                    }
-                    window.open(cancelUrl, "_blank", "noopener,noreferrer");
-                  };
                   const showStackControls = rowExpanded && isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !paused;
                   const rowDetail = (
                     <div style={{ display: "grid", gap: T.spacing.xs }}>
@@ -2446,7 +2421,7 @@ export default memo(function RenewalsTab({
                             onClick={() => openStackAssignment(item, renewalIndex)}
                             style={{ minHeight: 26, padding: "0 4px", border: "none", borderRadius: 0, background: "transparent", color: T.accent.primary, fontFamily: T.font.sans, fontSize: 11, fontWeight: 900, cursor: "pointer" }}
                           >
-                            {item.stackParentName ? `Current: ${item.stackParentName}` : "Choose stack"}
+                            {item.stackParentName ? `Current: ${item.stackParentName}` : "Choose Stack"}
                           </button>
                         </div>
                       ) : null}
@@ -2528,10 +2503,10 @@ export default memo(function RenewalsTab({
                           onEdit={item.isCardAF ? openVault : () => startEdit(item, renewalIndex)}
                           overflowLabels={{
                             edit: item.isCardAF ? "Edit Card in Vault" : "Edit",
-                            skip: skipped ? "Resume Now" : "Skip This Renewal",
-                            pause: "Pause Until",
-                            manage: "Manage subscription",
-                            changeStack: "Change Stack",
+                            skip: skipped ? "Resume Now" : "Skip Next Renewal",
+                            pause: "Pause Until...",
+                            changeStack: "Choose Stack",
+                            linkLedger: "Link to Ledger",
                             restore: paused ? "Resume Now" : oneTimeExpense && item.isExpired ? "Log Again" : "Restore Expense",
                             cancel: "Cancel Subscription",
                             delete: oneTimeExpense ? "Delete Expense" : "Delete Subscription",
@@ -2544,8 +2519,8 @@ export default memo(function RenewalsTab({
                             }
                           } } : {})}
                           {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !skipped && !paused && !oneTimeExpense ? { onPause: () => openPauseRenewal(item, renewalIndex) } : {})}
-                          {...(showSubscriptionAction ? { onManage: openManageAction } : {})}
                           {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !paused ? { onChangeStack: () => openStackAssignment(item, renewalIndex) } : {})}
+                          {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && item.id ? { onLinkLedger: () => setReviewingRenewalLedgerId(String(item.id)) } : {})}
                           {...(isUserRenewal && !item.isCardAF && (paused || item.isCancelled || item.archivedAt || item.isExpired) ? { onRestore: () => openRestoreRenewal(item, renewalIndex) } : {})}
                           {...(isUserRenewal && !item.isCardAF && !item.isCancelled && !item.isExpired && !oneTimeExpense ? { onCancel: () => cancelRenewal(item, renewalIndex) } : {})}
                           {...(isUserRenewal && !item.isCardAF ? { onDelete: () => { void removeItem(item, renewalIndex); } } : {})}

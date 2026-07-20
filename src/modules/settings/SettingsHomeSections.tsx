@@ -618,20 +618,30 @@ export function RootSettingsSection({
   const settingsRowAccent = T.accent.settingsRow || T.status.blue;
   const rootGroups = [
     {
-      heading: "Preferences",
+      heading: "Finances & Accounts",
       items: [
         { id: "finance", label: "Financial Profile", icon: UserCircle, desc: "Income, region, housing, demographics" },
+        ...(enablePlaid ? [{ id: "plaid", label: "Bank Connections", icon: Landmark, desc: "Manage synced accounts" }] : []),
+      ],
+    },
+    {
+      heading: "Personalization",
+      items: [
         { id: "profile", label: "Appearance", icon: Paintbrush, desc: "Theme mode, light, dark, or auto" },
         { id: "ai", label: "Assistant Style", icon: Bot, desc: "Tone, privacy, and Pro assistant options" },
       ],
     },
     {
-      heading: "Data & Security",
+      heading: "Data & Privacy",
       items: [
-        ...(enablePlaid ? [{ id: "plaid", label: "Bank Connections", icon: Landmark, desc: "Manage synced accounts" }] : []),
+        { id: "security", label: "App Security", icon: Shield, desc: "Passcodes, Face ID" },
         { id: "backup", label: "Backup & Sync", icon: CloudUpload, desc: "Backup data, restore, export history" },
         { id: "trust", label: "Trust Center", icon: ShieldCheck, desc: "Data handling, recovery readiness, and privacy posture" },
-        { id: "security", label: "App Security", icon: Shield, desc: "Passcodes, Face ID" },
+      ],
+    },
+    {
+      heading: "Help",
+      items: [
         { id: "guide", label: "Help & Guide", icon: HelpCircle, desc: "Learn how Catalyst works" },
       ],
     },
@@ -656,7 +666,7 @@ export function RootSettingsSection({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20, paddingBottom: 28, marginTop: 8 }}>
       {rootGroups.map((group) => (
-        <div key={group.heading}>
+        <div key={group.heading} data-settings-root-group={group.heading}>
           <span
             style={{
               fontSize: 12,
@@ -712,8 +722,6 @@ export function RootSettingsSection({
         </div>
       ))}
 
-      <SupportCommunityCard />
-
       {shouldShowGating && (
         <Suspense fallback={null}>
           <SubscriptionPlanSection
@@ -724,6 +732,8 @@ export function RootSettingsSection({
           />
         </Suspense>
       )}
+
+      <SupportCommunityCard />
 
       {/* ── Refer a Friend ── */}
       <ReferralCard />

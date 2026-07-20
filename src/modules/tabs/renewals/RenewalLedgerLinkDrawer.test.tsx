@@ -125,12 +125,12 @@ describe("RenewalLedgerLinkDrawer", () => {
     act(() => checkbox?.click());
     clickButton("Save");
 
-    expect(document.body.textContent).toContain("Move this charge to Target expense?");
+    expect(document.body.textContent).toContain("Move this entry to Target expense?");
     const confirmation = document.body.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(confirmation?.getAttribute("aria-describedby")).toBe("confirm-ledger-reassignment-description");
     expect(document.activeElement?.textContent).toContain("Keep current expense");
     expect(linkTransactionToRenewal).not.toHaveBeenCalled();
-    await act(async () => clickButton("Move charge"));
+    await act(async () => clickButton("Move entry"));
     expect(linkTransactionToRenewal).toHaveBeenCalledWith({
       renewal: expect.objectContaining({ id: "renewal-target" }),
       transaction,
@@ -142,6 +142,30 @@ describe("RenewalLedgerLinkDrawer", () => {
     renderDrawer(resultFor({ id: "txn-pending", date: "2026-07-15", amount: 20, merchantName: "Pending Co", pending: true }));
     searchFor("Pending");
     expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+  });
+
+  it("offers posted outgoing transfers for explicit expense linking", async () => {
+    const transaction = {
+      id: "txn-transfer",
+      date: "2026-07-15",
+      amount: 52.5,
+      merchantName: "EZPass reimbursement",
+      category: "Transfer",
+      subcategory: "Outgoing transfer",
+    };
+    renderDrawer(resultFor(transaction));
+
+    searchFor("EZPass");
+    const checkbox = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkbox).toBeTruthy();
+    act(() => checkbox?.click());
+    await act(async () => clickButton("Save changes"));
+
+    expect(linkTransactionToRenewal).toHaveBeenCalledWith({
+      renewal: expect.objectContaining({ id: "renewal-target" }),
+      transaction,
+      futureMatchingApproved: false,
+    });
   });
 
   it("shows human match reasons and does not duplicate charges in search", () => {
@@ -157,12 +181,43 @@ describe("RenewalLedgerLinkDrawer", () => {
     renderDrawer(resultWithMatches([transaction], [match]));
 
     expect(document.body.textContent).toContain("Same merchant, payment source, and billing timing.");
-    expect(document.body.textContent).not.toContain("Excluded charges");
+    expect(document.body.textContent).not.toContain("Excluded activity");
     expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
 
     searchFor("Stream");
     expect(document.body.textContent).toContain("That charge is already shown above.");
     expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+  });
+
+  it("paginates long linked activity lists five entries at a time", () => {
+    const transactions = Array.from({ length: 7 }, (_, index) => ({
+      id: `txn-linked-${index + 1}`,
+      date: `2026-07-${String(index + 1).padStart(2, "0")}`,
+      amount: 20,
+      merchantName: `Linked merchant ${index + 1}`,
+    }));
+    const matches: RenewalLedgerTransactionMatch[] = transactions.map((transaction) => ({
+      transactionId: String(transaction.id),
+      renewalId: "renewal-target",
+      competingRenewalIds: [],
+      state: "linked",
+      reasons: ["explicitly_confirmed"],
+      priceReview: false,
+    }));
+    renderDrawer(resultWithMatches(transactions, matches));
+
+    expect(document.body.textContent).toContain("1–5 of 7");
+    expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(5);
+    expect(document.body.textContent).toContain("Linked merchant 1");
+    expect(document.body.textContent).not.toContain("Linked merchant 6");
+
+    const next = document.body.querySelector<HTMLButtonElement>('button[aria-label="Next linked activity page"]');
+    act(() => next?.click());
+
+    expect(document.body.textContent).toContain("6–7 of 7");
+    expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+    expect(document.body.textContent).toContain("Linked merchant 6");
+    expect(document.body.textContent).not.toContain("Linked merchant 1");
   });
 
   it("masks individual amounts and explains unavailable linked evidence", () => {
@@ -181,7 +236,7 @@ describe("RenewalLedgerLinkDrawer", () => {
 
     expect(document.body.textContent).toContain("$••••••");
     expect(document.body.textContent).not.toContain("$20.00");
-    expect(document.body.textContent).toContain("1 linked charge is unavailable in this Ledger snapshot");
+    expect(document.body.textContent).toContain("1 linked entry is unavailable in this Ledger snapshot");
     expect(document.body.textContent).toContain("The saved relationship is preserved.");
     expect(document.body.textContent).toContain("Remove all links");
   });

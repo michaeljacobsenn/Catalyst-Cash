@@ -87,16 +87,8 @@
   text-transform: uppercase;
 }
 
-.renewal-spend-start > small {
-  grid-column: 1;
-  color: rgba(203, 213, 225, 0.68);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
 .renewal-spend-start > .renewal-spend-action {
   grid-column: 2;
-  grid-row: 1 / span 2;
 }
 
 .renewal-spend-history {

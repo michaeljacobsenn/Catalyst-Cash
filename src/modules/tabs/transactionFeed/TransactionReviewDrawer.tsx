@@ -217,7 +217,7 @@ export function TransactionReviewDrawer({
               onFutureMatchingApprovedChange={setFutureMatchingApproved}
               onCreateExpense={() => onCreateExpense(transaction)}
               loading={expenseLinksLoading}
-              disabledReason={isConfirmedSpendEligible(transaction) ? null : transaction.pending ? "Pending charges can be linked after they post." : "Credits, transfers, payments, and zero-value rows cannot be linked as spending."}
+              disabledReason={isConfirmedSpendEligible(transaction) ? null : transaction.pending ? "Pending activity can be linked after it posts." : "Credits, account payments, and zero-value rows cannot be linked to an expense."}
             />
           </TransactionReviewSection>
 

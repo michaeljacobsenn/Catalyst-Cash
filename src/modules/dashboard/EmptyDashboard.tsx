@@ -345,11 +345,6 @@ export default function EmptyDashboard({
                   Saved profile details
                 </div>
               </div>
-              <div style={{ fontSize: 10, color: T.text.dim, fontFamily: T.font.mono, whiteSpace: "nowrap" }}>
-                {hasTrackedAccounts && <>{trackedAccountCount} tracked account{trackedAccountCount !== 1 ? "s" : ""}</>}
-                {hasTrackedAccounts && hasRenewals && " · "}
-                {hasRenewals && <>{(renewals || []).length} bill{(renewals || []).length !== 1 ? "s" : ""}</>}
-              </div>
             </div>
 
             <div

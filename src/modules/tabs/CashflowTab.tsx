@@ -146,8 +146,28 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
       inset 0 0 34px ${T.accent.emerald}0F;
   }
 }
+@media (max-width: 560px) {
+  .cashflow-view-toolbar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px !important;
+    padding-bottom: 2px !important;
+  }
+  .cashflow-view-toolbar > [data-cashflow-toolbar-slot="true"] {
+    width: 100%;
+    min-height: 28px;
+    justify-content: flex-end;
+    overflow: visible;
+  }
+  .cashflow-view-toolbar [data-cashflow-toolbar-actions="true"] {
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-end !important;
+  }
+}
       `}</style>
       <div
+        className="cashflow-view-toolbar"
         style={{
           padding: "4px 16px 0 16px",
           background: "transparent",

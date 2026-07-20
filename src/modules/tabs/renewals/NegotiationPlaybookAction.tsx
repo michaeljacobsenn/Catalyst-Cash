@@ -10,8 +10,8 @@ export default function NegotiationPlaybookAction({ onClick }: NegotiationPlaybo
       type="button"
       onClick={onClick}
       style={{
-        minHeight: 32,
-        padding: "0 2px",
+        minHeight: 28,
+        padding: "0 4px",
         border: 0,
         borderRadius: 0,
         background: "transparent",
@@ -20,9 +20,11 @@ export default function NegotiationPlaybookAction({ onClick }: NegotiationPlaybo
         fontSize: 11,
         fontWeight: 900,
         cursor: "pointer",
-        display: "block",
-        marginTop: 2,
-        justifySelf: "start",
+        display: "inline-flex",
+        alignItems: "center",
+        margin: 0,
+        lineHeight: 1,
+        whiteSpace: "nowrap",
       }}
     >
       Negotiation playbook

@@ -66,6 +66,34 @@ interface RewardsHistoryProps {
   onActiveOffersChange: (offers: RewardOffer[]) => boolean | void;
 }
 
+interface HistoryCardFilterOption {
+  id: string;
+  label: string;
+}
+
+function historyCardFilterOption(item: HistoryItem, activeCreditCards: PortfolioCard[]): HistoryCardFilterOption {
+  let cardId = "";
+  let fallback = "Card";
+  if (item.source === "tracked-bonus") {
+    cardId = String(item.progress.bonus.cardId || "").trim();
+    fallback = item.progress.bonus.cardName || "Card bonus";
+  } else if (item.source === "archived-bonus") {
+    cardId = String(item.entry.cardId || "").trim();
+    fallback = item.entry.cardName || "Card bonus";
+  } else if (item.source === "offer") {
+    cardId = String(item.offer.cardId || "").trim();
+    fallback = item.offer.cardName || "Any card";
+  } else {
+    cardId = String(item.incentive.cardId || "").trim();
+    fallback = item.incentive.cardName || "Card incentive";
+  }
+  const normalizedFallback = String(fallback || "Card").trim().replace(/\s+/g, " ") || "Card";
+  return {
+    id: cardId ? `id:${cardId}` : `name:${normalizedFallback.toLowerCase()}`,
+    label: cardId ? cardLabel(activeCreditCards, cardId, normalizedFallback) : normalizedFallback,
+  };
+}
+
 export default function RewardsHistory({
   activeCreditCards,
   signupBonuses,
@@ -81,6 +109,7 @@ export default function RewardsHistory({
   const { expanded, toggleExpanded } = useRewardsSectionDisclosure("rewards-history", false);
   const [signupBonusHistory, setSignupBonusHistory] = useState<SignupBonusHistoryEntry[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<"all" | HistoryCategory>("all");
+  const [cardFilter, setCardFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<"all" | HistoryStatus>("all");
 
   useEffect(() => {
@@ -101,14 +130,28 @@ export default function RewardsHistory({
     () => buildHistoryItems({ signupBonusProgress, signupBonusHistory, activeOffers, cardIncentives, referenceDate }),
     [activeOffers, cardIncentives, referenceDate, signupBonusHistory, signupBonusProgress]
   );
+  const cardOptions = useMemo(() => {
+    const options = new Map<string, string>();
+    for (const item of items) {
+      const option = historyCardFilterOption(item, activeCreditCards);
+      if (!options.has(option.id)) options.set(option.id, option.label);
+    }
+    return Array.from(options, ([id, label]) => ({ id, label }))
+      .sort((left, right) => left.label.localeCompare(right.label));
+  }, [activeCreditCards, items]);
   const statusOptions = useMemo(
     () => Array.from(new Set(items.map((item) => item.status))),
     [items]
   );
   const visibleItems = items.filter((item) =>
     (categoryFilter === "all" || item.category === categoryFilter) &&
+    (cardFilter === "all" || historyCardFilterOption(item, activeCreditCards).id === cardFilter) &&
     (statusFilter === "all" || item.status === statusFilter)
   );
+
+  useEffect(() => {
+    if (cardFilter !== "all" && !cardOptions.some((option) => option.id === cardFilter)) setCardFilter("all");
+  }, [cardFilter, cardOptions]);
 
   useEffect(() => {
     if (statusFilter !== "all" && !statusOptions.includes(statusFilter)) setStatusFilter("all");
@@ -247,7 +290,19 @@ export default function RewardsHistory({
     return (
       <div key={item.id} data-rewards-history-row={item.category} style={rewardsCompactRecordStyle}>
         <div style={{ display: "grid", gridTemplateColumns: "30px minmax(0, 1fr)", alignItems: "center", gap: 8 }}>
-          <BrandMark identifier={identifier} kind={item.category === "offers" ? "merchant" : "institution"} size="sm" fallback={identifier} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", boxShadow: "none" }} />
+          <BrandMark
+            identifier={identifier}
+            kind={item.category === "offers" ? "merchant" : "institution"}
+            size="sm"
+            fallback={identifier}
+            style={{
+              width: 30,
+              height: 30,
+              minWidth: 30,
+              minHeight: 30,
+              borderRadius: 8,
+            }}
+          />
           <div style={{ minWidth: 0, display: "grid", gap: 2 }}>
             <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
               <span style={{ color: T.text.primary, fontSize: 13, fontWeight: 900, lineHeight: 1.2 }}>{title}</span>
@@ -356,16 +411,22 @@ export default function RewardsHistory({
                     </button>
                   ))}
                 </div>
-                {statusOptions.length > 1 ? (
-                  <div style={filterRailStyle} aria-label="Filter rewards history by status">
-                    <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} style={filterButtonStyle(statusFilter === "all")}>All statuses</button>
-                    {statusOptions.map((status) => (
-                      <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)} style={filterButtonStyle(statusFilter === status)}>
-                        {historyStatusLabel(status)}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
+                <div style={filterRailStyle} aria-label="Filter rewards history by card">
+                  <button type="button" aria-pressed={cardFilter === "all"} onClick={() => setCardFilter("all")} style={filterButtonStyle(cardFilter === "all")}>All cards</button>
+                  {cardOptions.map((option) => (
+                    <button key={option.id} type="button" aria-pressed={cardFilter === option.id} onClick={() => setCardFilter(option.id)} style={filterButtonStyle(cardFilter === option.id)}>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={filterRailStyle} aria-label="Filter rewards history by status">
+                  <button type="button" aria-pressed={statusFilter === "all"} onClick={() => setStatusFilter("all")} style={filterButtonStyle(statusFilter === "all")}>All statuses</button>
+                  {statusOptions.map((status) => (
+                    <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)} style={filterButtonStyle(statusFilter === status)}>
+                      {historyStatusLabel(status)}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
             <div data-rewards-history-list="true" style={rewardsCompactListStyle}>

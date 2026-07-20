@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_PRICE_REVIEW_DISMISSALS_PER_LIST,
   MAX_TRANSACTION_DECISIONS_PER_LIST,
+  isConfirmedSpendEligible,
   normalizeRenewalLedgerLinkStore,
   transactionFingerprint,
 } from "./normalize.js";
@@ -106,6 +107,20 @@ describe("renewal Ledger link normalization", () => {
     expect(normalized.store.byRenewalId.valid?.priceReviewDismissals.every(
       (dismissal) => !("observedCycleCents" in dismissal)
     )).toBe(true);
+  });
+
+  it("allows posted outgoing transfers while keeping account payments ineligible", () => {
+    const base = {
+      id: "transfer-1",
+      date: "2026-07-15",
+      amount: 52.5,
+      merchantName: "EZPass reimbursement",
+      category: "Transfer",
+    };
+
+    expect(isConfirmedSpendEligible({ ...base, subcategory: "Outgoing transfer" })).toBe(true);
+    expect(isConfirmedSpendEligible({ ...base, subcategory: "Credit card payment" })).toBe(false);
+    expect(isConfirmedSpendEligible({ ...base, isAccountPayment: true })).toBe(false);
   });
 
   it("fingerprints merchant, date, cents, and stable payment source without raw payloads", () => {

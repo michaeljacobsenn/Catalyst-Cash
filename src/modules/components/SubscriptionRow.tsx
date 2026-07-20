@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { ChevronDown, MoreHorizontal } from "../icons.js";
+import { ChevronDown } from "../icons.js";
 import { T } from "../constants.js";
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 import BrandMark from "./BrandMark";
@@ -10,24 +10,20 @@ import type { FinancialRowDensity, FinancialRowDivider } from "./FinancialRow.js
 import PaymentMethodMeta from "./PaymentMethodMeta.js";
 import { SignalCard, type SignalCardProps } from "./SignalCard";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
+import SubscriptionOverflowMenu, {
+  buildSubscriptionOverflowActions,
+  IconActionButton,
+  type SubscriptionRowOverflowActions,
+  type SubscriptionRowOverflowLabels,
+} from "./SubscriptionOverflowMenu.js";
+
+export type {
+  SubscriptionRowOverflowActions,
+  SubscriptionRowOverflowLabels,
+} from "./SubscriptionOverflowMenu.js";
 
 export type SubscriptionRowVariant = "default" | "expanded" | "edit-mode" | "child" | "flat" | "flat-child";
 export type SubscriptionRowInset = "default" | "flush";
-type SubscriptionRowOverflowKey = "edit" | "skip" | "pause" | "manage" | "addToStack" | "editCard" | "changeStack" | "restore" | "cancel" | "delete";
-export type SubscriptionRowOverflowLabels = Partial<Record<SubscriptionRowOverflowKey, string>>;
-
-export interface SubscriptionRowOverflowActions {
-  onSkip?: () => void;
-  onPause?: () => void;
-  onManage?: () => void;
-  onAddToStack?: () => void;
-  onEditCard?: () => void;
-  onChangeStack?: () => void;
-  onRestore?: () => void;
-  onCancel?: () => void;
-  onDelete?: () => void;
-}
-
 export interface SubscriptionRowProps extends SubscriptionRowOverflowActions {
   merchantName: string;
   amount: number | string;
@@ -125,54 +121,6 @@ function actionPillStyle(active = false): CSSProperties {
   };
 }
 
-// Borderless ghost icon button (overflow "..." and stack chevron). Replaces the
-// old bordered "glass" pill: transparent at rest, soft surface on hover, brand
-// tint when active/open — closer to Copilot/Linear-style controls.
-function IconActionButton({
-  active = false,
-  ariaLabel,
-  ariaExpanded,
-  onClick,
-  children,
-}: {
-  active?: boolean;
-  ariaLabel: string;
-  ariaExpanded?: boolean;
-  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
-  children: ReactNode;
-}) {
-  const [hovered, setHovered] = useState(false);
-  return (
-    <button
-      type="button"
-      aria-label={ariaLabel}
-      aria-expanded={ariaExpanded}
-      onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        width: 32,
-        minWidth: 32,
-        height: 32,
-        minHeight: 32,
-        padding: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        border: "none",
-        borderRadius: 999,
-        cursor: "pointer",
-        background: active ? T.accent.primaryDim : hovered ? T.bg.surface : "transparent",
-        color: active ? T.accent.primary : hovered ? T.text.primary : T.text.dim,
-        transition: "background 140ms ease, color 140ms ease",
-        boxSizing: "border-box",
-      }}
-    >
-      {children}
-    </button>
-  );
-}
-
 export function SubscriptionRow({
   merchantName,
   amount,
@@ -207,6 +155,7 @@ export function SubscriptionRow({
   onAddToStack,
   onEditCard,
   onChangeStack,
+  onLinkLedger,
   onRestore,
   onCancel,
   onDelete,
@@ -215,7 +164,6 @@ export function SubscriptionRow({
 }: SubscriptionRowProps) {
   const privacyMode = usePrivacyMode();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuHoverIndex, setMenuHoverIndex] = useState<number | null>(null);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -236,48 +184,27 @@ export function SubscriptionRow({
       }
     : style;
   const hasRecommendation = Boolean(recommendationReasoning || bestCardCallout);
-  const labels: Record<SubscriptionRowOverflowKey, string> = {
-    edit: overflowLabels?.edit || "Edit",
-    skip: overflowLabels?.skip || "Skip Renewal",
-    pause: overflowLabels?.pause || "Pause",
-    manage: overflowLabels?.manage || "Manage",
-    addToStack: overflowLabels?.addToStack || "Add Subscription",
-    editCard: overflowLabels?.editCard || "Edit Associated Card",
-    changeStack: overflowLabels?.changeStack || "Change Stack",
-    restore: overflowLabels?.restore || "Restore",
-    cancel: overflowLabels?.cancel || "Cancel",
-    delete: overflowLabels?.delete || "Delete",
-  };
-  const overflowActions = [
-    ...(showEditAction ? [{ key: "edit", label: labels.edit, onClick: onEdit }] : []),
-    { key: "skip", label: labels.skip, onClick: onSkip },
-    { key: "pause", label: labels.pause, onClick: onPause },
-    { key: "manage", label: labels.manage, onClick: onManage },
-    { key: "addToStack", label: labels.addToStack, onClick: onAddToStack },
-    { key: "editCard", label: labels.editCard, onClick: onEditCard },
-    { key: "changeStack", label: labels.changeStack, onClick: onChangeStack },
-    { key: "restore", label: labels.restore, onClick: onRestore },
-    { key: "cancel", label: labels.cancel, onClick: onCancel, destructive: true },
-    { key: "delete", label: labels.delete, onClick: onDelete, destructive: true },
-  ]
-    .filter((action) => Boolean(action.onClick))
-    .sort((left, right) => {
-      if (left.key === "edit") return -1;
-      if (right.key === "edit") return 1;
-      return left.label.localeCompare(right.label, undefined, { sensitivity: "base" });
-    });
+  const overflowActions = buildSubscriptionOverflowActions({
+    labels: overflowLabels,
+    onEdit,
+    showEditAction,
+    onChangeStack,
+    onLinkLedger,
+    onPause,
+    onSkip,
+    onManage,
+    onAddToStack,
+    onEditCard,
+    onRestore,
+    onCancel,
+    onDelete,
+  });
 
   // Dismiss the overflow menu whenever the row's expanded state changes so a
   // menu opened while collapsed does not silently reappear after toggling.
   useEffect(() => {
     setMenuOpen(false);
   }, [expanded]);
-
-  // Clear any hovered menu item once the menu closes so it does not flash a
-  // stale highlight the next time it opens.
-  useEffect(() => {
-    if (!menuOpen) setMenuHoverIndex(null);
-  }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -453,67 +380,6 @@ export function SubscriptionRow({
     </div>
   );
 
-  // Menu is anchored directly beneath the "..." trigger (top: 100%) so it stays
-  // next to the button whether the stack is collapsed or expanded — instead of
-  // floating to the bottom of a tall expanded card. Width is clamped to the
-  // viewport so it never overflows on small phones.
-  const overflowMenu = menuOpen && overflowActions.length > 0 ? (
-    <div
-      role="menu"
-      onMouseLeave={() => setMenuHoverIndex(null)}
-      style={{
-        position: "absolute",
-        top: "calc(100% + 6px)",
-        right: 0,
-        zIndex: T.zIndex.dropdown,
-        display: "grid",
-        gap: 2,
-        minWidth: 184,
-        maxWidth: "min(248px, calc(100vw - 32px))",
-        width: "max-content",
-        padding: T.spacing.xs,
-        borderRadius: T.radius.md,
-        border: `1px solid ${T.border.default}`,
-        background: T.bg.elevated,
-        boxShadow: T.shadow.elevated,
-      }}
-    >
-      {overflowActions.map((action, index) => {
-        const isHovered = menuHoverIndex === index;
-        return (
-          <button
-            key={action.label}
-            type="button"
-            role="menuitem"
-            onMouseEnter={() => setMenuHoverIndex(index)}
-            onClick={() => {
-              setMenuOpen(false);
-              action.onClick?.();
-            }}
-            style={{
-              border: 0,
-              borderRadius: T.radius.sm,
-              background: isHovered ? (action.destructive ? T.status.redDim : T.accent.primaryDim) : "transparent",
-              color: action.destructive ? T.status.red : isHovered ? T.accent.primary : T.text.primary,
-              cursor: "pointer",
-              fontFamily: T.font.sans,
-              fontSize: T.type.sm.fontSize,
-              lineHeight: T.type.sm.lineHeight,
-              fontWeight: 700,
-              minHeight: 34,
-              padding: `${T.spacing.xs}px ${T.spacing.sm}px`,
-              textAlign: "left",
-              whiteSpace: "nowrap",
-              transition: "background 130ms ease, color 130ms ease",
-            }}
-          >
-            {action.label}
-          </button>
-        );
-      })}
-    </div>
-  ) : null;
-
   const actions = (
     <div style={{ display: "inline-flex", alignItems: "center", gap: T.spacing.xs }}>
       {onSwitchCard ? (
@@ -521,19 +387,13 @@ export function SubscriptionRow({
           {switchCardLabel}
         </button>
       ) : null}
-      {overflowActions.length > 0 ? (
-        <div style={{ position: "relative", display: "inline-flex" }}>
-          <IconActionButton
-            ariaLabel={`Subscription options for ${displayName}`}
-            ariaExpanded={menuOpen}
-            active={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <MoreHorizontal size={15} />
-          </IconActionButton>
-          {overflowMenu}
-        </div>
-      ) : null}
+      <SubscriptionOverflowMenu
+        actions={overflowActions}
+        displayName={displayName}
+        open={menuOpen}
+        onToggle={() => setMenuOpen((open) => !open)}
+        onClose={() => setMenuOpen(false)}
+      />
       {collapsible ? (
         <IconActionButton
           ariaLabel={toggleLabel || `${expanded ? "Collapse" : "Expand"} ${displayName} stack`}

@@ -4,6 +4,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { T } from "../../constants.js";
+
 const { keepRenewalTrackedPrice } = vi.hoisted(() => ({
   keepRenewalTrackedPrice: vi.fn(async () => undefined),
 }));
@@ -86,6 +88,25 @@ afterEach(() => {
 });
 
 describe("RenewalLedgerTracking", () => {
+  it("presents an unlinked relationship inline with red status text", () => {
+    const result: RenewalLedgerMatchResult = {
+      byTransactionId: new Map(),
+      byRenewalId: new Map(),
+      transactionsById: new Map([[transaction.id, transaction]]),
+      fingerprintCollisions: new Set(),
+    };
+
+    renderTracking(vi.fn(async () => undefined), result);
+
+    const status = document.body.querySelector<HTMLElement>(".renewal-ledger-tracking__status");
+    const value = status?.querySelector<HTMLElement>("strong");
+    const expectedColor = document.createElement("span");
+    expectedColor.style.color = T.status.red;
+    expect(status?.querySelector("span")?.textContent).toBe("Ledger Tracking:");
+    expect(value?.textContent).toBe("Not Linked");
+    expect(value?.style.color).toBe(expectedColor.style.color);
+  });
+
   it("preserves relationship status when its linked evidence is unavailable", () => {
     const unrelatedTransaction = {
       id: "txn-unrelated",

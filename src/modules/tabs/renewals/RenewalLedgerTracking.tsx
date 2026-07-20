@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { Renewal } from "../../../types/index.js";
+import { T } from "../../constants.js";
 import { AlertCircle } from "../../icons.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { keepRenewalTrackedPrice } from "../../renewalLedgerLinks/actions.js";
@@ -70,7 +71,7 @@ export default function RenewalLedgerTracking({
           ? `Tracked · ${tracking.confirmedCount} charge${tracking.confirmedCount === 1 ? "" : "s"}`
           : tracking.status === "review"
             ? `Review · ${tracking.suggestedCount} suggested`
-            : "Not linked";
+            : "Not Linked";
   const priceReview = useMemo(() => {
     const latestLinkedMatch = selectRenewalLedgerMatches(matchResult, String(renewal.id || ""))
       .linked
@@ -133,8 +134,8 @@ export default function RenewalLedgerTracking({
       <div className="renewal-ledger-tracking__summary">
         <div className="renewal-ledger-tracking__copy">
           <div className="renewal-ledger-tracking__status">
-            <span>Ledger tracking</span>
-            <strong>{trackingLabel}</strong>
+            <span>Ledger Tracking:</span>
+            <strong style={tracking.status === "not_linked" ? { color: T.status.red } : undefined}>{trackingLabel}</strong>
           </div>
           {tracking.lastConfirmed ? (
             <div className="renewal-ledger-tracking__confirmed">

@@ -4,7 +4,6 @@ import type { Renewal } from "../../../types/index.js";
 import { Button } from "../../components/Button.js";
 import { T } from "../../constants.js";
 import { AlertCircle, CheckCircle2, Link2, Search } from "../../icons.js";
-import { maskCurrencyText } from "../../privacyDisplay.js";
 import {
   linkTransactionToRenewal,
   removeRenewalLedgerRelationship,
@@ -12,7 +11,6 @@ import {
 } from "../../renewalLedgerLinks/actions.js";
 import {
   isConfirmedSpendEligible,
-  transactionAmountCents,
   transactionDate,
   transactionId,
 } from "../../renewalLedgerLinks/normalize.js";
@@ -24,6 +22,10 @@ import type {
 } from "../../renewalLedgerLinks/types.js";
 import ManualEntryDialog from "../../portfolio/ManualEntryDialog.js";
 
+import RenewalLedgerActivityList, {
+  type RenewalLedgerActivityState,
+  type RenewalLedgerTransactionRow,
+} from "./RenewalLedgerActivityList.js";
 import RenewalLedgerDecisionDialog from "./RenewalLedgerDecisionDialog.js";
 import RenewalLedgerViewAction from "./RenewalLedgerViewAction.js";
 import "./RenewalLedgerLinkDrawer.css";
@@ -36,79 +38,20 @@ interface Props {
   onViewLedger: () => void;
 }
 
-interface TransactionRow {
-  match: RenewalLedgerTransactionMatch;
-  transaction: RenewalLedgerTransaction;
-}
+type LedgerPageKey = "linked" | "suggested" | "excluded" | "search";
 
 function transactionLabel(transaction: RenewalLedgerTransaction) {
-  return String(transaction.merchantName || transaction.description || transaction.name || "Ledger charge");
-}
-
-function amountLabel(transaction: RenewalLedgerTransaction, privacyMode: boolean) {
-  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(transactionAmountCents(transaction) / 100);
-  return privacyMode ? maskCurrencyText(amount) : amount;
-}
-
-function dateLabel(transaction: RenewalLedgerTransaction) {
-  const value = transactionDate(transaction);
-  if (!value) return "Date unavailable";
-  const parsed = new Date(`${value}T12:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(parsed);
+  return String(transaction.merchantName || transaction.description || transaction.name || "Ledger entry");
 }
 
 function isTransaction(value: RenewalLedgerTransaction | undefined): value is RenewalLedgerTransaction {
   return Boolean(value);
 }
 
-function reasonLabel(match: RenewalLedgerTransactionMatch, state: "linked" | "suggested" | "excluded" | "search") {
-  const reasons = new Set(match.reasons);
-  if (state === "search" && match.state === "linked" && match.renewalId) {
-    return "Already linked to another recurring expense. Select it to review a move.";
-  }
-  if (state === "excluded" || reasons.has("explicitly_excluded")) {
-    return "You excluded this charge from this expense.";
-  }
-  if (reasons.has("competing_expense")) {
-    return "This could fit more than one expense, so Catalyst left it for you.";
-  }
-  if (reasons.has("payment_source_changed")) {
-    return "Merchant and billing timing match, but the payment source changed.";
-  }
-  if (reasons.has("amount_changed")) {
-    return match.priceReview
-      ? "The approved series matches, and its new amount is ready for price review."
-      : "The approved series matches even though the amount changed.";
-  }
-  if (reasons.has("same_merchant") && reasons.has("same_payment_source") && reasons.has("cadence_match")) {
-    return "Same merchant, payment source, and billing timing.";
-  }
-  if (reasons.has("same_merchant") && reasons.has("cadence_match")) {
-    return "Same merchant and billing timing.";
-  }
-  if (reasons.has("explicitly_confirmed")) {
-    return "Confirmed by you.";
-  }
-  if (reasons.has("legacy_fuzzy_estimate")) {
-    return "Possible merchant match only; it is not counted as tracked spending.";
-  }
-  if (match.state === "linked" && match.renewalId) {
-    return state === "search" ? "Already linked to another recurring expense." : "Linked by your approved recurring series.";
-  }
-  if (state === "suggested") return "A deterministic match that needs your review.";
-  return "Posted charge available to link.";
-}
-
 function rowsFor(
   matches: RenewalLedgerTransactionMatch[],
   result: RenewalLedgerMatchResult,
-) {
+): RenewalLedgerTransactionRow[] {
   const seen = new Set<string>();
   return matches.flatMap((match) => {
     const id = String(match.transactionId || "");
@@ -142,6 +85,12 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
   const [error, setError] = useState<string | null>(null);
   const [confirmRemoveAll, setConfirmRemoveAll] = useState(false);
   const [confirmReassignment, setConfirmReassignment] = useState(false);
+  const [pageByGroup, setPageByGroup] = useState<Record<LedgerPageKey, number>>({
+    linked: 0,
+    suggested: 0,
+    excluded: 0,
+    search: 0,
+  });
   const query = search.trim().toLowerCase();
   const matchingSearchRows = useMemo(() => [...result.transactionsById.values()]
     .filter(isConfirmedSpendEligible)
@@ -162,7 +111,6 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         priceReview: false,
       },
     })), [displayedIds, query, result]);
-  const searchable = matchingSearchRows.slice(0, 30);
   const alreadyShownMatchesQuery = query && [...displayedIds].some((id) => {
     const transaction = result.transactionsById.get(id);
     return transaction && `${transactionLabel(transaction)} ${transactionDate(transaction)}`.toLowerCase().includes(query);
@@ -224,7 +172,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           if (originalLinkedIds.has(id)) continue;
           const transaction = result.transactionsById.get(id);
           if (!transaction || !isConfirmedSpendEligible(transaction)) {
-            throw new Error("Only posted eligible Ledger charges can be linked.");
+            throw new Error("Only posted Ledger debits or outgoing transfers can be linked.");
           }
           await linkTransactionToRenewal({ renewal, transaction, futureMatchingApproved: false });
         }
@@ -244,50 +192,25 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     void apply();
   };
 
-  const rowState = (row: TransactionRow, state: "linked" | "suggested" | "excluded" | "search") => {
-    const id = transactionId(row.transaction);
-    const selected = selectedIds.has(id);
-    if (originalLinkedIds.has(id)) return selected ? { label: "Linked", tone: "success" } : { label: "Unlink on save", tone: "danger" };
-    if (selected && row.match.state === "linked" && row.match.renewalId && row.match.renewalId !== renewalId) {
-      return { label: "Move on save", tone: "warning" };
-    }
-    if (selected) return { label: "Link on save", tone: "accent" };
-    if (state === "suggested") return { label: "Suggested", tone: "accent" };
-    if (state === "excluded") return { label: "Excluded", tone: "muted" };
-    if (row.match.state === "linked" && row.match.renewalId && row.match.renewalId !== renewalId) {
-      return { label: "Linked elsewhere", tone: "warning" };
-    }
-    return { label: "Available", tone: "muted" };
-  };
-
-  const renderRow = (row: TransactionRow, state: "linked" | "suggested" | "excluded" | "search", index: number) => {
-    const id = transactionId(row.transaction);
-    const selected = selectedIds.has(id);
-    const presentation = rowState(row, state);
-    const reasonId = `renewal-ledger-row-${state}-${index}-reason`;
-    const amount = amountLabel(row.transaction, privacyMode);
-    return (
-      <li key={`${state}-${id}`} className={`renewal-ledger-row renewal-ledger-row--${presentation.tone}`}>
-        <label className="renewal-ledger-row__control">
-          <input
-            type="checkbox"
-            checked={selected}
-            aria-describedby={reasonId}
-            onChange={() => toggle(id)}
-          />
-          <span className="renewal-ledger-row__check" aria-hidden="true"><CheckCircle2 size={16} /></span>
-          <span className="renewal-ledger-row__body">
-            <span className="renewal-ledger-row__topline">
-              <strong>{transactionLabel(row.transaction)}</strong>
-              <span className={`renewal-ledger-row__state renewal-ledger-row__state--${presentation.tone}`}>{presentation.label}</span>
-            </span>
-            <span id={reasonId} className="renewal-ledger-row__reason">{reasonLabel(row.match, state)}</span>
-            <span className="renewal-ledger-row__meta">{dateLabel(row.transaction)}<span aria-hidden="true"> · </span><span>{amount}</span></span>
-          </span>
-        </label>
-      </li>
-    );
-  };
+  const renderPagedRows = (
+    rows: RenewalLedgerTransactionRow[],
+    state: RenewalLedgerActivityState,
+    pageKey: LedgerPageKey,
+    label: string
+  ) => (
+    <RenewalLedgerActivityList
+      rows={rows}
+      state={state}
+      page={pageByGroup[pageKey]}
+      label={label}
+      privacyMode={privacyMode}
+      renewalId={renewalId}
+      selectedIds={selectedIds}
+      originalLinkedIds={originalLinkedIds}
+      onToggle={toggle}
+      onPageChange={(page) => setPageByGroup((current) => ({ ...current, [pageKey]: page }))}
+    />
+  );
 
   const renderGroup = ({
     id,
@@ -295,14 +218,16 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     description,
     rows,
     state,
+    pageKey,
     action,
     count = rows.length,
   }: {
     id: string;
     title: string;
     description: string;
-    rows: TransactionRow[];
+    rows: RenewalLedgerTransactionRow[];
     state: "linked" | "suggested" | "excluded";
+    pageKey: LedgerPageKey;
     action?: ReactNode;
     count?: number;
   }) => count > 0 ? (
@@ -314,18 +239,14 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         </div>
         {action}
       </div>
-      {rows.length > 0 ? (
-        <ul className="renewal-ledger-list">
-          {rows.map((row, index) => renderRow(row, state, index))}
-        </ul>
-      ) : null}
+      {rows.length > 0 ? renderPagedRows(rows, state, pageKey, title.toLowerCase()) : null}
     </section>
   ) : null;
 
   const changeParts = [
-    newLinkCount > 0 ? `${plural(newLinkCount, "charge")} will be linked` : "",
-    reassignedIds.length > 0 ? `${plural(reassignedIds.length, "charge")} will move here` : "",
-    removedIds.length > 0 ? `${plural(removedIds.length, "charge")} will be unlinked` : "",
+    newLinkCount > 0 ? `${plural(newLinkCount, "entry")} will be linked` : "",
+    reassignedIds.length > 0 ? `${plural(reassignedIds.length, "entry")} will move here` : "",
+    removedIds.length > 0 ? `${plural(removedIds.length, "entry")} will be unlinked` : "",
   ].filter(Boolean);
 
   return (
@@ -334,7 +255,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
       onClose={onClose}
       eyebrow="Ledger tracking"
       title={`Review matches for ${renewal.name}`}
-      description="Confirm the posted charges that belong to this recurring expense. Nothing changes until you save."
+      description="Select the posted charges or outgoing transfers that pay this expense. Nothing changes until you save."
       accent={T.accent.primary}
       contentStyle={{ padding: 0, overflow: "hidden", alignContent: "stretch" }}
     >
@@ -342,8 +263,8 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         <div className="renewal-ledger-drawer__scroll">
           <div className="renewal-ledger-summary-tools">
             <div className="renewal-ledger-summary" aria-label="Match summary">
-              <div><strong>{groups.linked.length}</strong><span>Tracked</span></div>
-              <div><strong>{groups.suggested.length}</strong><span>To review</span></div>
+              <div><strong>{groups.linked.length}</strong><span>Linked</span></div>
+              <div><strong>{groups.suggested.length}</strong><span>Suggested</span></div>
               {groups.excluded.length > 0 ? <div><strong>{groups.excluded.length}</strong><span>Excluded</span></div> : null}
             </div>
             <RenewalLedgerViewAction hasUnsavedChanges={changed} onViewLedger={onViewLedger} />
@@ -352,16 +273,17 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           {groups.linked.length === 0 && groups.suggested.length === 0 ? (
             <div className="renewal-ledger-empty">
               <Link2 size={20} aria-hidden="true" />
-              <div><strong>No Ledger charges linked yet</strong><span>Search below to add a posted charge manually.</span></div>
+              <div><strong>No Ledger activity linked yet</strong><span>Search below to add a posted charge or outgoing transfer.</span></div>
             </div>
           ) : null}
 
           {renderGroup({
             id: "linked-ledger-charges",
-            title: "Linked charges",
-            description: "Counted in confirmed spending.",
+            title: "Linked activity",
+            description: "Included in confirmed Lifetime Cost.",
             rows: linkedRows,
             state: "linked",
+            pageKey: "linked",
             count: groups.linked.length,
             action: groups.linked.length > 0 ? (
               <button type="button" className="renewal-ledger-text-action renewal-ledger-text-action--danger" onClick={() => setConfirmRemoveAll(true)}>
@@ -373,33 +295,32 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           {unavailableLinkedCount > 0 ? (
             <div className="renewal-ledger-note" role="status">
               <AlertCircle size={16} aria-hidden="true" />
-              <span>{plural(unavailableLinkedCount, "linked charge")} {unavailableLinkedCount === 1 ? "is" : "are"} unavailable in this Ledger snapshot. The saved relationship is preserved.</span>
+              <span>{plural(unavailableLinkedCount, "linked entry")} {unavailableLinkedCount === 1 ? "is" : "are"} unavailable in this Ledger snapshot. The saved relationship is preserved.</span>
             </div>
           ) : null}
 
           {renderGroup({
             id: "suggested-ledger-charges",
-            title: "Suggested matches",
-            description: "Not counted until you select and save them.",
+            title: "Suggested activity",
+            description: "Review these before adding them to Lifetime Cost.",
             rows: suggestedRows,
             state: "suggested",
+            pageKey: "suggested",
           })}
 
           {excludedRows.length > 0 ? (
             <details className="renewal-ledger-disclosure">
-              <summary>Excluded charges <span>{excludedRows.length}</span></summary>
+              <summary>Excluded activity <span>{excludedRows.length}</span></summary>
               <p>Previously rejected for this expense. Select one only if you want to reverse that decision.</p>
-              <ul className="renewal-ledger-list">
-                {excludedRows.map((row, index) => renderRow(row, "excluded", index))}
-              </ul>
+              {renderPagedRows(excludedRows, "excluded", "excluded", "excluded activity")}
             </details>
           ) : null}
 
           <section className="renewal-ledger-search" aria-labelledby="renewal-ledger-search-title">
             <div className="renewal-ledger-search__heading">
               <div>
-                <h3 id="renewal-ledger-search-title">Find another charge</h3>
-                <p>Only eligible posted debits can be linked.</p>
+                <h3 id="renewal-ledger-search-title">Find Ledger activity</h3>
+                <p>Posted debits and outgoing transfers can be linked.</p>
               </div>
             </div>
             <label className="renewal-ledger-search__field">
@@ -408,23 +329,23 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
               <input
                 type="search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search merchant or posted date"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPageByGroup((current) => ({ ...current, search: 0 }));
+                }}
+                placeholder="Search name or posted date"
                 autoComplete="off"
                 spellCheck={false}
               />
             </label>
             {query ? (
-              searchable.length > 0 ? (
-                <>
-                  <ul className="renewal-ledger-list renewal-ledger-search__results">
-                    {searchable.map((row, index) => renderRow(row, "search", index))}
-                  </ul>
-                  {matchingSearchRows.length > searchable.length ? <p className="renewal-ledger-search__hint">Showing the first 30 results. Refine your search to narrow the list.</p> : null}
-                </>
+              matchingSearchRows.length > 0 ? (
+                <div className="renewal-ledger-search__results">
+                  {renderPagedRows(matchingSearchRows, "search", "search", "search results")}
+                </div>
               ) : (
                 <div className="renewal-ledger-search__none" role="status" aria-live="polite">
-                  {alreadyShownMatchesQuery ? "That charge is already shown above." : "No eligible posted charges match this search."}
+                  {alreadyShownMatchesQuery ? "That charge is already shown above." : "No eligible posted Ledger activity matches this search."}
                 </div>
               )
             ) : null}
@@ -458,7 +379,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           id="remove-all-ledger-links"
           tone="danger"
           title={`Remove every Ledger link from ${renewal.name}?`}
-          description="This removes the saved charge decisions and approved matching rule. The expense will return to schedule estimates."
+          description="This removes the saved activity decisions and approved matching rule. The expense will return to schedule estimates."
           cancelLabel="Keep links"
           confirmLabel="Remove all links"
           saving={saving}
@@ -474,10 +395,10 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         <RenewalLedgerDecisionDialog
           id="confirm-ledger-reassignment"
           tone="warning"
-          title={`Move ${reassignedIds.length === 1 ? "this charge" : `${reassignedIds.length} charges`} to ${renewal.name}?`}
-          description={`${reassignedIds.length === 1 ? "It is" : "They are"} already linked to another recurring expense. That expense will keep its other confirmed charges.`}
+          title={`Move ${reassignedIds.length === 1 ? "this entry" : `${reassignedIds.length} entries`} to ${renewal.name}?`}
+          description={`${reassignedIds.length === 1 ? "It is" : "They are"} already linked to another recurring expense. That expense will keep its other confirmed activity.`}
           cancelLabel="Keep current expense"
-          confirmLabel={`Move ${reassignedIds.length === 1 ? "charge" : "charges"}`}
+          confirmLabel={`Move ${reassignedIds.length === 1 ? "entry" : "entries"}`}
           saving={saving}
           onCancel={() => setConfirmReassignment(false)}
           onConfirm={() => {

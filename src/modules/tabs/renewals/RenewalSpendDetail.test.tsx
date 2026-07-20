@@ -50,7 +50,7 @@ describe("RenewalSpendDetail", () => {
       onSetStartDate: vi.fn(),
     });
 
-    expect(container.textContent).toContain("Estimated lifetime $60");
+    expect(container.textContent).toContain("Estimated lifetime cost $60");
     expect(container.textContent).toContain("Link Ledger charges");
     expect(container.textContent).toContain("Detected price change");
   });
@@ -64,7 +64,9 @@ describe("RenewalSpendDetail", () => {
       onSetStartDate,
     });
 
-    expect(container.textContent).toContain("Since when? Set a start date to see lifetime spend");
+    expect(container.textContent).toContain("Lifetime cost");
+    expect(container.textContent).not.toContain("Since when?");
+    expect(container.querySelector(".renewal-spend-start")?.children).toHaveLength(2);
     const button = Array.from(container.querySelectorAll("button")).find((item) => item.textContent === "Set start date");
     act(() => button?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(onSetStartDate).toHaveBeenCalledTimes(1);

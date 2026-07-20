@@ -149,15 +149,19 @@ describe("EmptyDashboard value proof", () => {
   });
 
   it("labels manually saved accounts as tracked profile details, not connected accounts", async () => {
-    portfolioMock.cards = [{ id: "manual-card", name: "Manual Card", balance: 250 }];
-    portfolioMock.bankAccounts = [{ id: "manual-bank", name: "Manual Checking", balance: 1200 }];
+    portfolioMock.cards = [{ id: "manual-card", name: "Manual Card", balance: 0 }];
+    portfolioMock.bankAccounts = [{ id: "manual-bank", name: "Manual Checking", balance: 0 }];
     portfolioMock.renewals = [];
 
     await render(makeValueProof("realized_rewards", 700));
 
     const finances = container?.querySelector('[data-empty-dashboard-finance-glance="true"]');
     expect(finances?.textContent).toContain("Saved profile details");
-    expect(finances?.textContent).toContain("2 tracked accounts");
+    expect(finances?.textContent).not.toContain("2 tracked accounts");
+    const trackedAccountLabel = Array.from(finances?.querySelectorAll("div") || [])
+      .find((node) => node.textContent === "Tracked accounts");
+    expect(trackedAccountLabel?.parentElement?.textContent).toBe("Tracked accounts2");
+    expect((finances?.textContent?.match(/Tracked accounts/g) || [])).toHaveLength(1);
     expect(finances?.textContent).not.toContain("Connected profile signals");
   });
 

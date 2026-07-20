@@ -236,6 +236,7 @@ describe("BrandMark", () => {
     ["Chainlink", "merchant", "chain.link"],
     ["Coinbase", "merchant", "coinbase.com"],
     ["Citi", "institution", "citi.com"],
+    ["Apple", "issuer", "apple.com"],
   ] as const)("renders a static light plate for %s backend images that need contrast", (label, kind, domain) => {
     render(<BrandMark identifier={label} kind={kind} size="md" fallback={label} domain={domain} />);
 
@@ -419,6 +420,25 @@ describe("BrandMark", () => {
     expect(mark?.getAttribute("data-brand-identifier")).toBe(brandKey);
     expect(container?.querySelector("img")).toBeNull();
     expect(container?.querySelector("svg")).toBeTruthy();
+  });
+
+  it("keeps an official contrast plate when a surface clears the outer background", () => {
+    render(
+      <BrandMark
+        identifier="Apple Store"
+        kind="merchant"
+        size="md"
+        fallback="Apple Store"
+        style={{ background: "transparent" }}
+      />
+    );
+
+    const mark = container?.querySelector("[data-brand-source='official-icon']") as HTMLElement | null;
+    const plate = container?.querySelector("[data-brand-official-plate='true']") as HTMLElement | null;
+    expect(mark?.style.backgroundColor).toBe("transparent");
+    expect(plate).toBeTruthy();
+    expect(plate?.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(container?.querySelector("svg")?.style.position).toBe("relative");
   });
 
   it.each([

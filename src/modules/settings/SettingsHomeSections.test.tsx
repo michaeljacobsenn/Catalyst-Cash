@@ -82,6 +82,49 @@ describe("RootSettingsSection setup guidance", () => {
     expect(container.textContent).not.toContain("Set liquid cash floor");
     expect(container.textContent).not.toContain("checking and savings only");
   });
+
+  it("orders top-level settings by task and keeps help separate from data controls", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <RootSettingsSection
+          enablePlaid
+          proEnabled={false}
+          shouldShowGating={false}
+          activeMenu={null}
+          onSelectMenu={vi.fn()}
+          onGuide={vi.fn()}
+          onManageSubscription={vi.fn()}
+          onUpgrade={vi.fn()}
+          financialConfig={{} as never}
+          cards={[]}
+          renewals={[]}
+          navTo={vi.fn()}
+          setupDismissed
+          setSetupDismissed={vi.fn()}
+          rawTierId="free"
+        />
+      );
+    });
+
+    const groups = Array.from(container.querySelectorAll<HTMLElement>("[data-settings-root-group]"));
+    expect(groups.map((group) => group.dataset.settingsRootGroup)).toEqual([
+      "Finances & Accounts",
+      "Personalization",
+      "Data & Privacy",
+      "Help",
+    ]);
+    expect(groups[0]?.textContent).toContain("Financial Profile");
+    expect(groups[0]?.textContent).toContain("Bank Connections");
+    expect(groups[1]?.textContent).toContain("Appearance");
+    expect(groups[1]?.textContent).toContain("Assistant Style");
+    const dataAndPrivacyText = groups[2]?.textContent || "";
+    expect(dataAndPrivacyText.indexOf("App Security")).toBeLessThan(dataAndPrivacyText.indexOf("Backup & Sync"));
+    expect(dataAndPrivacyText.indexOf("Backup & Sync")).toBeLessThan(dataAndPrivacyText.indexOf("Trust Center"));
+    expect(groups[3]?.textContent).toContain("Help & Guide");
+  });
 });
 
 async function renderReferralCard(privacyMode: boolean) {

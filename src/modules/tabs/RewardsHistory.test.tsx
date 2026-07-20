@@ -50,6 +50,14 @@ const card = {
   nickname: "Freedom",
 };
 
+const sapphireCard = {
+  id: "card-2",
+  type: "credit",
+  institution: "Chase",
+  name: "Sapphire Preferred",
+  nickname: "Sapphire",
+};
+
 const completedBonus: SignupBonus = {
   id: "bonus-complete",
   cardId: "card-1",
@@ -89,6 +97,30 @@ const expiredOffer: RewardOffer = {
   category: "shopping",
   percentBack: 10,
   expiresAt: "2026-07-01",
+};
+
+const usedOffer: RewardOffer = {
+  id: "offer-used",
+  cardId: "card-2",
+  cardName: "Sapphire Preferred",
+  merchantName: "DoorDash",
+  category: "dining",
+  percentBack: 10,
+  usedValue: 10,
+  usedAt: "2026-07-10",
+  expiresAt: "2026-08-01",
+};
+
+const appleStoreOffer: RewardOffer = {
+  id: "offer-apple-store-used",
+  cardId: "card-1",
+  cardName: "Freedom Unlimited",
+  merchantName: "Apple Store",
+  category: "shopping",
+  percentBack: 10,
+  usedValue: 25,
+  usedAt: "2026-07-12",
+  expiresAt: "2026-08-15",
 };
 
 const receivedIncentive: TrackedCardIncentive = {
@@ -193,11 +225,53 @@ describe("RewardsHistory", () => {
     await click(disclosure || undefined);
 
     expect(container?.querySelectorAll("[data-rewards-history-row]")).toHaveLength(3);
+    expect(container?.querySelector('[aria-label="Filter rewards history by category"]')).toBeTruthy();
+    expect(container?.querySelector('[aria-label="Filter rewards history by card"]')).toBeTruthy();
+    expect(container?.querySelector('[aria-label="Filter rewards history by status"]')).toBeTruthy();
     expect(container?.textContent).toContain("Completed, expired, used, and archived rewards stay here");
     await click(button("Offers"));
     expect(container?.querySelectorAll('[data-rewards-history-row="offers"]')).toHaveLength(1);
     expect(container?.querySelectorAll('[data-rewards-history-row="bonuses"]')).toHaveLength(0);
     expect(container?.querySelectorAll('[data-rewards-history-row="incentives"]')).toHaveLength(0);
+  });
+
+  it("combines category, card, and status filters for terminal rewards", async () => {
+    await renderHistory({
+      activeCreditCards: [card, sapphireCard],
+      activeOffers: [expiredOffer, usedOffer],
+    });
+
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+    await click(button("Offers"));
+    await click(button("Sapphire"));
+    await click(button("Used"));
+
+    const visibleRows = container?.querySelectorAll("[data-rewards-history-row]") || [];
+    expect(visibleRows).toHaveLength(1);
+    expect(visibleRows[0]?.textContent).toContain("DoorDash");
+    expect(Array.from(visibleRows).some((row) => row.textContent?.includes("Target"))).toBe(false);
+  });
+
+  it("keeps bundled and official merchant images visible in Rewards History", async () => {
+    await renderHistory({
+      signupBonuses: [],
+      signupBonusProgress: [],
+      activeOffers: [appleStoreOffer, expiredOffer],
+      cardIncentives: [],
+    });
+
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+
+    const appleMark = container?.querySelector<HTMLElement>('[data-rewards-history-row="offers"] [data-brand-identifier="apple"]');
+    const applePlate = appleMark?.querySelector<HTMLElement>("[data-brand-official-plate='true']");
+    expect(appleMark?.getAttribute("data-brand-source")).toBe("official-icon");
+    expect(appleMark?.querySelector("svg")).toBeTruthy();
+    expect(appleMark?.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(applePlate?.style.backgroundColor).toBe("rgb(255, 255, 255)");
+
+    const targetMark = container?.querySelector<HTMLElement>('[data-rewards-history-row="offers"] [data-brand-identifier="target"]');
+    expect(targetMark?.getAttribute("data-brand-source")).toBe("bundled");
+    expect(targetMark?.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
   });
 
   it("confirms a completed bonus into retained history before removing its active tracker", async () => {

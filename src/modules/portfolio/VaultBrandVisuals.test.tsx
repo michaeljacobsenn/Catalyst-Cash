@@ -524,6 +524,18 @@ describe("Vault brand visuals", () => {
     expect(container?.querySelector("[data-brand-kind='asset'][data-brand-identifier='eth']")).toBeTruthy();
   });
 
+  it("keeps transparent Apple issuer artwork visible on its contrast plate", () => {
+    mockState.portfolio.cards = [
+      { id: "card-apple", institution: "Apple", issuer: "Apple", name: "Apple Card", balance: 48, limit: 6000, last4: "3310" },
+    ];
+
+    renderCreditCards();
+
+    expect(container?.querySelector("[data-brand-kind='issuer'][data-brand-identifier='apple']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-source='backend-brand-asset']")).toBeTruthy();
+    expect(container?.querySelector("[data-brand-light-plate='true']")).toBeTruthy();
+  });
+
   it("composes Citi light-plate metadata through issuer card visuals", () => {
     mockState.portfolio.cards = [
       { id: "card-1", institution: "Citi", issuer: "Citi", name: "Custom Cash", balance: 48, limit: 6000, last4: "3310" },
