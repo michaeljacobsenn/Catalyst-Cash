@@ -1038,15 +1038,19 @@ export let REWARDS_CATALOG = {
     bonusRules: [
       directHotelBonus("hilton", 7),
     ],
-    notes: "7x at Hilton. 5x dining/groceries/gas. 3x all else."
+    notes: "7x at Hilton. 5x dining/groceries/gas. 3x all else.",
+    source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+    lastReviewed: "2026-07-20",
   },
   "Hilton Honors American Express Surpass Card": {
     currency: "HILTON_HONORS",
-    dining: 6, groceries: 6, gas: 6, transit: 6, "catch-all": 3,
+    dining: 6, groceries: 6, gas: 6, transit: 3, online_shopping: 4, "catch-all": 3,
     bonusRules: [
       directHotelBonus("hilton", 12),
     ],
-    notes: "12x at Hilton. 6x dining/groceries/gas/transit. 3x all else."
+    notes: "12x at Hilton. 6x at U.S. restaurants, U.S. supermarkets, and U.S. gas stations. 4x on eligible U.S. online retail purchases. 3x all other eligible purchases.",
+    source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+    lastReviewed: "2026-07-20",
   },
   "Hilton Honors American Express Aspire Card": {
     currency: "HILTON_HONORS",
@@ -1055,7 +1059,9 @@ export let REWARDS_CATALOG = {
       directHotelBonus("hilton", 14),
       directTravelTypeBonus("airline", 7),
     ],
-    notes: "14x at Hilton. 7x flights/dining. 3x all else."
+    notes: "14x at Hilton. 7x flights/dining. 3x all else.",
+    source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+    lastReviewed: "2026-07-20",
   },
   // Marriott (Amex)
   "Marriott Bonvoy Brilliant American Express Card": {
