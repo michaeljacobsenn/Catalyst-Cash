@@ -284,6 +284,47 @@ describe("Plaid Link telemetry", () => {
     expect(plaid.create).not.toHaveBeenCalled();
   });
 
+  it("reconnects the existing Item in update mode without exchanging a public token", async () => {
+    const itemId = "item-reconnect-existing";
+    getConnections.mockResolvedValue([
+      {
+        id: itemId,
+        institutionId: "ins_109508",
+        accounts: [],
+        _needsReconnect: true,
+      },
+    ]);
+    const fetchMock = installPlaidBackendFetch();
+    const plaid = installPlaidWindow();
+
+    const reconnectPromise = reconnectBank({
+      id: itemId,
+      institutionId: "ins_109508",
+      accounts: [],
+      _needsReconnect: true,
+    });
+
+    await vi.waitFor(() => expect(plaid.create).toHaveBeenCalled());
+    plaid.getConfig().onSuccess("update-mode-public-token", {
+      institution: { institution_id: "ins_109508", name: "Safe Bank" },
+      accounts: [],
+    });
+
+    await expect(reconnectPromise).resolves.toMatchObject({ id: itemId });
+
+    const linkTokenCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).endsWith("/plaid/link-token")
+    );
+    expect(linkTokenCall).toBeDefined();
+    expect(JSON.parse(String(linkTokenCall[1]?.body || "{}"))).toMatchObject({
+      replaceItemId: itemId,
+      linkAttemptId: expect.any(String),
+    });
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).endsWith("/plaid/exchange"))
+    ).toBe(false);
+  });
+
   it("emits plaid_reconnect_started and plaid_reconnect_succeeded with safe fields", async () => {
     getSubscriptionState.mockResolvedValue({ tier: "pro" });
     getConnections.mockResolvedValue([

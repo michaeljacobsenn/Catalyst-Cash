@@ -846,7 +846,7 @@ export default function PlaidSection({
           compact
           style={{ marginBottom: 14 }}
           title="Bank attention needed"
-          message={`${reconnectQueue.length} linked bank${reconnectQueue.length === 1 ? "" : "s"} need repair. Use the Repair button on the bank row; it keeps the existing connection record and does not count as a new bank.`}
+          message={`${reconnectQueue.length} linked bank${reconnectQueue.length === 1 ? "" : "s"} need repair. Use Repair—not Link New Bank—so Catalyst refreshes the existing connection instead of creating another one.`}
         />
       )}
 
@@ -1049,7 +1049,7 @@ export default function PlaidSection({
                           Disconnect {conn.institutionName || "this bank"}?
                         </div>
                         <div style={{ fontSize: 11, lineHeight: 1.5, color: T.text.secondary, marginBottom: 12 }}>
-                          Remove linked data for the cleanest disconnect, or keep cards and cash accounts as manual records if you still want to manage them yourself. Transactions and auto-tracked investments are always removed.
+                          Disconnecting revokes this Plaid connection and stops future syncing. Linking this bank again later creates a new connection. Remove linked data, or keep cards and cash accounts as manual records; transactions and auto-tracked investments are always removed.
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

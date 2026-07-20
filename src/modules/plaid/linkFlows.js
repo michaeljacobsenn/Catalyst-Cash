@@ -47,9 +47,11 @@ async function runLinkFlow({
       linkAttemptId: attemptId,
       resume,
     });
+    // Update mode preserves the existing Plaid Item and access token. Only a
+    // brand-new Link flow may exchange its public token.
     const { itemId } = replaceItemId
       ? { itemId: replaceItemId }
-      : await exchangeToken(publicToken, { replaceItemId, linkAttemptId: attemptId });
+      : await exchangeToken(publicToken, { linkAttemptId: attemptId });
     void clearPlaidLinkAttempt().catch(() => {});
 
     const connection = await persistConnection({

@@ -93,4 +93,11 @@ describe("Plaid backend headers", () => {
     );
     expect(fetchWithRetry.mock.calls[0][1].headers["X-Subscription-Tier"]).toBe("pro");
   });
+
+  it("never sends a replacement Item to the exchange endpoint", async () => {
+    await exchangeToken("public-token", { replaceItemId: "item-existing" });
+
+    const request = fetchWithRetry.mock.calls[0][1];
+    expect(JSON.parse(request.body)).toEqual({ publicToken: "public-token" });
+  });
 });

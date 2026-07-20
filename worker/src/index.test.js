@@ -6636,7 +6636,7 @@ describe("Plaid transaction sync migration", () => {
     );
   });
 
-  it("does not count a reconnect exchange against the institution limit", async () => {
+  it("treats legacy reconnect callbacks as update-mode completion without calling Plaid", async () => {
     const env = makeEnv({
       GATING_MODE: "live",
       DB: new FakeD1(),
@@ -6649,22 +6649,7 @@ describe("Plaid transaction sync migration", () => {
       transactions_cursor: null,
     }));
 
-    const fetchMock = vi.fn(async (input) => {
-      const url = String(input);
-      if (url.endsWith("/item/public_token/exchange")) {
-        return new Response(
-          JSON.stringify({
-            item_id: "item-repaired",
-            access_token: "access-repaired",
-          }),
-          { status: 200 }
-        );
-      }
-      if (url.endsWith("/item/remove")) {
-        return new Response(JSON.stringify({ removed: true }), { status: 200 });
-      }
-      throw new Error(`Unexpected fetch ${url}`);
-    });
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await worker.fetch(
@@ -6682,11 +6667,15 @@ describe("Plaid transaction sync migration", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ item_id: "item-repaired" });
-    expect(fetchMock).toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({
+      item_id: "item-3",
+      update_mode: true,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(env.DB.plaidItems).toHaveLength(9);
   });
 
-  it("blocks repeated Plaid reconnect exchange churn before calling Plaid", async () => {
+  it("skips exchange churn limits for update-mode completion because no provider exchange occurs", async () => {
     const dayKey = new Date().toISOString().slice(0, 10);
     const env = makeEnv({
       GATING_MODE: "live",
@@ -6731,13 +6720,17 @@ describe("Plaid transaction sync migration", () => {
       makeCtx()
     );
 
-    expect(response.status).toBe(429);
+    expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      error: "connection_churn_limit",
-      limit: 2,
-      attempts: 2,
+      item_id: "item-churn",
+      update_mode: true,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(env.DB.plaidConnectionChurnDaily[0]).toMatchObject({
+      action: "reconnect-exchange",
+      attempt_count: 2,
+      success_count: 2,
+    });
   });
 
   it("allows only one provider exchange for concurrent requests with the same link attempt id", async () => {
@@ -7488,7 +7481,7 @@ describe("Plaid transaction sync migration", () => {
     ]);
   });
 
-  it("treats reconnect exchange as a replacement and revokes the old plaid item", async () => {
+  it("keeps the existing Item when a legacy client reports update-mode success", async () => {
     const env = makeEnv({
       GATING_MODE: "live",
       DB: new FakeD1({
@@ -7524,22 +7517,7 @@ describe("Plaid transaction sync migration", () => {
       },
     ];
 
-    const fetchMock = vi.fn(async (input) => {
-      const url = String(input);
-      if (url.endsWith("/item/public_token/exchange")) {
-        return new Response(
-          JSON.stringify({
-            item_id: "item-new",
-            access_token: "access-new",
-          }),
-          { status: 200 }
-        );
-      }
-      if (url.endsWith("/item/remove")) {
-        return new Response(JSON.stringify({ removed: true }), { status: 200 });
-      }
-      throw new Error(`Unexpected fetch ${url}`);
-    });
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await worker.fetch(
@@ -7557,15 +7535,21 @@ describe("Plaid transaction sync migration", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({ item_id: "item-new" });
+    await expect(response.json()).resolves.toMatchObject({
+      item_id: "item-old",
+      update_mode: true,
+    });
     expect(env.DB.plaidItems).toEqual([
       expect.objectContaining({
-        item_id: "item-new",
-        access_token: "access-new",
+        item_id: "item-old",
+        access_token: "access-old",
         user_id: session.payload.actorId,
       }),
     ]);
-    expect(env.DB.syncData.find(entry => entry.item_id === "item-old")).toBeUndefined();
+    expect(env.DB.syncData).toEqual([
+      expect.objectContaining({ item_id: "item-old" }),
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("completes manual sync before returning so fresh balances are immediately readable", async () => {

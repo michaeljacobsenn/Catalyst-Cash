@@ -69,14 +69,14 @@ export async function createLinkToken(options = {}) {
 }
 
 /**
- * Step 3: Exchange public_token for a worker-side Plaid item record.
- * The backend calls Plaid's /item/public_token/exchange.
+ * Step 3 for new links: exchange public_token for a worker-side Plaid Item.
+ * Plaid update mode keeps the existing Item and access token, so reconnects
+ * must skip this exchange.
  */
 export async function exchangeToken(publicToken, options = {}) {
   const timeout = createAbortTimeout(EXCHANGE_TIMEOUT_MS, "Plaid exchange");
   try {
     const body = { publicToken };
-    if (options.replaceItemId) body.replaceItemId = options.replaceItemId;
     if (options.linkAttemptId) body.linkAttemptId = options.linkAttemptId;
     const res = await fetchPlaidBackend(`${API_BASE}/plaid/exchange`, {
       method: "POST",

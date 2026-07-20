@@ -170,7 +170,7 @@ async function handlePlaidExchangeRoute(context) {
           const tierResolution = await resolveEffectiveTier(request, env, plaidActor);
           const tierId = getPlaidCostTierId(tierResolution, env);
           const replaceItemId = String(reqBody.replaceItemId || "").trim();
-          const exchangeAction = replaceItemId ? "reconnect-exchange" : "new-exchange";
+          const exchangeAction = "new-exchange";
           const linkAttemptId = await resolvePlaidLinkAttemptId({
             linkAttemptId: reqBody.linkAttemptId,
             publicToken: reqBody.publicToken,
@@ -194,6 +194,45 @@ async function handlePlaidExchangeRoute(context) {
               buildHeaders,
             });
           }
+
+          // Link update mode keeps the existing Item and access token. Some older
+          // clients still report success through this route; acknowledge that
+          // callback without exchanging the public token or creating a new Item.
+          if (replaceItemId) {
+            const updateModeItem = await getDbFirstResult(
+              env.DB,
+              "SELECT access_token FROM plaid_items WHERE item_id = ? AND user_id = ?",
+              [replaceItemId, plaidActor.userId]
+            );
+            if (!updateModeItem?.access_token) {
+              return new Response(
+                JSON.stringify({
+                  error: "plaid_item_not_found",
+                  message: "This bank connection is no longer active. Remove it, then link the bank again if you still use it.",
+                }),
+                {
+                  status: 404,
+                  headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+                }
+              );
+            }
+            await completePlaidLinkAttempt(env.DB, {
+              userId: plaidActor.userId,
+              linkAttemptId,
+              itemId: replaceItemId,
+            });
+            return new Response(
+              JSON.stringify({
+                item_id: replaceItemId,
+                update_mode: true,
+              }),
+              {
+                status: 200,
+                headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+              }
+            );
+          }
+
           const exchangeCooldownResponse = await buildPlaidCooldownResponse({
             env,
             db: env.DB,
@@ -212,30 +251,10 @@ async function handlePlaidExchangeRoute(context) {
           const { results: existingItems } = await env.DB.prepare(
             "SELECT access_token, item_id FROM plaid_items WHERE user_id = ?"
           ).bind(plaidActor.userId).all();
-          const replacementItem = replaceItemId
-            ? await getDbFirstResult(
-                env.DB,
-                "SELECT user_id, access_token FROM plaid_items WHERE item_id = ? AND user_id = ?",
-                [replaceItemId, plaidActor.userId]
-              )
-            : null;
-          if (replaceItemId && !replacementItem?.access_token) {
-            return new Response(
-              JSON.stringify({
-                error: "plaid_item_not_found",
-                message: "This bank connection is no longer active. Remove it, then link the bank again if you still use it.",
-              }),
-              {
-                status: 404,
-                headers: buildHeaders(cors, { "Content-Type": "application/json" }),
-              }
-            );
-          }
-          const isReconnectExchange = Boolean(replacementItem?.access_token);
-          const existingCount = Math.max(0, (existingItems?.length || 0) - (isReconnectExchange ? 1 : 0));
+          const existingCount = existingItems?.length || 0;
           const institutionLimit = PLAID_INSTITUTION_LIMITS[tierId] || PLAID_INSTITUTION_LIMITS.free;
 
-          if (!isReconnectExchange && existingCount >= institutionLimit) {
+          if (existingCount >= institutionLimit) {
             return new Response(
               JSON.stringify({
                 error: "institution_limit",
@@ -294,8 +313,8 @@ async function handlePlaidExchangeRoute(context) {
           const attemptClaim = await claimPlaidLinkAttemptForExchange(env.DB, {
             userId: plaidActor.userId,
             linkAttemptId,
-            mode: replaceItemId ? "reconnect" : "new",
-            replaceItemId,
+            mode: "new",
+            replaceItemId: null,
           });
           if (attemptClaim.state === "completed" && attemptClaim.itemId) {
             return buildPlaidExchangeIdempotentResponse(attemptClaim.itemId, cors, buildHeaders);
@@ -353,22 +372,6 @@ async function handlePlaidExchangeRoute(context) {
 
           // Store Access Token + Item ID mapping in D1
           if (env.DB) {
-            if (replacementItem?.access_token) {
-              try {
-                await fetchPlaidJson(plaidDomain, "/item/remove", env, {
-                  access_token: replacementItem.access_token,
-                });
-              } catch (removeErr) {
-                workerLog(env, "warn", "plaid-proxy", "Failed to revoke replaced Plaid item", {
-                  error: removeErr,
-                  replaceItemId,
-                });
-              }
-            }
-            if (replaceItemId && replaceItemId !== plaidData.item_id) {
-              await env.DB.prepare("DELETE FROM sync_data WHERE user_id = ? AND item_id = ?").bind(plaidActor.userId, replaceItemId).run();
-              await env.DB.prepare("DELETE FROM plaid_items WHERE item_id = ? AND user_id = ?").bind(replaceItemId, plaidActor.userId).run();
-            }
             await env.DB.prepare(
               "INSERT OR REPLACE INTO plaid_items (item_id, user_id, access_token, transactions_cursor) VALUES (?, ?, ?, ?)"
             ).bind(plaidData.item_id, plaidActor.userId, plaidData.access_token, null).run();
