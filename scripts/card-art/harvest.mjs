@@ -15,14 +15,20 @@
 //     Gate a manually found candidate URL for one card.
 //
 // Gates (mirrors build.mjs):
-//   - long edge >= 480px (hard floor; below = reject)
-//   - long edge >= 960px for crisp retina (below = flagged below-retina)
+//   - long edge < 360px is blocked unless Michael approves that exact asset
+//   - long edge 360-479px is review-only and can ship only as native-only
+//   - long edge >= 480px is eligible for the normal standard output
+//   - long edge >= 960px is the crisp-retina target (below = debt)
 //   - aspect 1.55-1.62 landscape or its portrait inverse (flag outside)
 
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+
+import {
+  classifyHarvestedCardArtSource,
+} from "./resolutionPolicy.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, "../..");
@@ -32,8 +38,6 @@ const OO_DATASET_URL =
   "https://raw.githubusercontent.com/andenacitelli/credit-card-bonuses-api/main/exports/data.json";
 const OO_IMAGE_BASE = "https://offeroptimist.com";
 
-const BASE_EDGE = 480;
-const RETINA_EDGE = 960;
 const LANDSCAPE_MIN = 1.55;
 const LANDSCAPE_MAX = 1.62;
 
@@ -77,11 +81,17 @@ async function gateCandidate(buffer) {
   const aspect = height > 0 ? width / height : 0;
   const landscapeAspect = aspect >= 1 ? aspect : aspect > 0 ? 1 / aspect : 0;
   const aspectOk = landscapeAspect >= LANDSCAPE_MIN && landscapeAspect <= LANDSCAPE_MAX;
+  const resolutionVerdict = classifyHarvestedCardArtSource(longEdge);
   return {
     width,
     height,
     aspect: Number(aspect.toFixed(4)),
-    verdict: longEdge < BASE_EDGE ? "reject-below-floor" : !aspectOk ? "review-aspect" : longEdge < RETINA_EDGE ? "pass-below-retina" : "pass",
+    verdict:
+      resolutionVerdict === "reject-below-minimum"
+        ? resolutionVerdict
+        : !aspectOk
+          ? "review-aspect"
+          : resolutionVerdict,
   };
 }
 

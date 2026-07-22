@@ -110,6 +110,18 @@
       "sourceImage": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/blue-business-plus.png",
       "sourcedAt": "2026-07-09"
     },
+    "American Express Blue Business Cash Card": {
+      "slug": "american-express-blue-business-cash-card",
+      "raw": "assets/card-art-raw/american-express-blue-business-cash-card.png",
+      "bundled": false,
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/65147/",
+      "sourceImage": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/blue-business-cash.png",
+      "sourceNote": "Official American Express product page binds the exact current flat 380x240 face. Admitted as reviewed native-only under the 360px source floor: never upscale, emit no retina path, and retain below-standard and retina debt.",
+      "sourcedAt": "2026-07-22",
+      "resolutionPolicy": "reviewed-native-only",
+      "resolutionReviewedBy": "Catalog Autopilot release writer",
+      "resolutionReviewedAt": "2026-07-22"
+    },
     "American Express Blue Cash Everyday Card": {
       "slug": "american-express-blue-cash-everyday-card",
       "raw": "assets/card-art-raw/american-express-blue-cash-everyday-card.png",

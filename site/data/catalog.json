@@ -11859,6 +11859,16 @@
       "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
       "sourcedAt": "2026-07-19"
     },
+    "American Express Blue Business Cash Card": {
+      "slug": "american-express-blue-business-cash-card",
+      "path": "/img/card-art/american-express-blue-business-cash-card.b749e5261c37.webp",
+      "bundled": false,
+      "aspect": 1.583,
+      "orientation": "landscape",
+      "accent": "#3E608A",
+      "source": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/65147/",
+      "sourcedAt": "2026-07-22"
+    },
     "American Express Blue Business Plus Card": {
       "slug": "american-express-blue-business-plus-card",
       "path": "/img/card-art/american-express-blue-business-plus-card.905ec73e12c3.webp",
