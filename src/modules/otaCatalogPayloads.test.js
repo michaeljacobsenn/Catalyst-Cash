@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  NEGOTIABLE_MERCHANTS,
   getActiveNegotiableMerchants,
   getNegotiableMerchant,
   injectOTANegotiationTemplates,
@@ -33,7 +34,9 @@ import {
 // Loads the actually-published catalog so the embedded CANCELLATION_LINKS and
 // NEGOTIATION_TEMPLATES payloads are verified end-to-end against the real OTA
 // inject functions (the same calls syncOTAData makes against payload.* keys).
+const PUBLIC_CATALOG_PATH = path.resolve(process.cwd(), "public/data/catalog.json");
 const CATALOG_PATH = path.resolve(process.cwd(), "site/data/catalog.json");
+const publicCatalog = JSON.parse(fs.readFileSync(PUBLIC_CATALOG_PATH, "utf8"));
 const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
 
 afterEach(() => {
@@ -79,6 +82,25 @@ describe("published catalog.json embedded OTA payloads", () => {
     // A known negotiable merchant still matches after applying the published set.
     const match = getNegotiableMerchant("Comcast Xfinity autopay");
     expect(match).not.toBeNull();
+  });
+
+  it("keeps the exact neutral negotiation corrections in source, public, and site parity", () => {
+    const expectedTactics = {
+      "Adobe Creative Cloud": "Open your Adobe account, select Manage plan, and review the cancellation details and any fee shown for that plan. Ask whether an account-specific alternative is available, but do not assume a discount or fee waiver; confirm the recurring total and commitment before changing plans.",
+      ADT: "Use ADT's official cancellation-request form. Review your contract term and any termination charge before submitting. Ask whether an account-specific option is available, but do not assume a price match or discount.",
+      "Amazon Prime": "Use Amazon's Prime membership page to review or end your membership. Check Prime for Young Adults or Prime Access only if you meet the published eligibility rules; do not assume a personalized retention offer.",
+      "American Home Shield": "To cancel an American Home Shield plan agreement, call 833-706-2865. Review the agreement for state- and timing-specific fees or refunds, and ask whether any account-specific option is available; no discount or reduced service fee is guaranteed.",
+    };
+
+    expect(fs.readFileSync(PUBLIC_CATALOG_PATH)).toEqual(fs.readFileSync(CATALOG_PATH));
+    for (const [merchant, tactic] of Object.entries(expectedTactics)) {
+      const sourceTemplate = NEGOTIABLE_MERCHANTS.find((template) => template.merchant === merchant);
+      const publicTemplate = publicCatalog.NEGOTIATION_TEMPLATES.find((template) => template.merchant === merchant);
+      const siteTemplate = catalog.NEGOTIATION_TEMPLATES.find((template) => template.merchant === merchant);
+      expect(sourceTemplate?.tactic).toBe(tactic);
+      expect(publicTemplate).toEqual(sourceTemplate);
+      expect(siteTemplate).toEqual(sourceTemplate);
+    }
   });
 
   it("PUBLIC_OFFERS payload is accepted by injectOTAPublicOffers", () => {

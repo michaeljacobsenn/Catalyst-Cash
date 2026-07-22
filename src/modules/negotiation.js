@@ -152,7 +152,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Amazon Prime",
     aliases: ["Amazon Prime"],
     type: "Streaming",
-    tactic: "Go to amazon.com/prime and click 'End membership'. Amazon shows a multi-step retention flow: (1) offers to switch to monthly, (2) shows what you'll lose, (3) sometimes offers a discounted rate. Students get 50% off ($7.49/mo). Check if your employer or EBT card qualifies for Prime Access ($6.99/mo).",
+    tactic: "Use Amazon's Prime membership page to review or end your membership. Check Prime for Young Adults or Prime Access only if you meet the published eligibility rules; do not assume a personalized retention offer.",
   },
   {
     merchant: "Audible",
@@ -166,7 +166,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "Adobe Creative Cloud",
     aliases: ["Adobe", "Adobe Creative Cloud", "Adobe CC"],
     type: "Software",
-    tactic: "Open Adobe account billing and identify whether the plan is monthly or an annual commitment. Review the cancellation terms and any fee shown for this specific account, then compare only the Adobe apps John still uses with the current plans offered to him. Do not confirm a change until the final recurring total and commitment are clear.",
+    tactic: "Open your Adobe account, select Manage plan, and review the cancellation details and any fee shown for that plan. Ask whether an account-specific alternative is available, but do not assume a discount or fee waiver; confirm the recurring total and commitment before changing plans.",
   },
   {
     merchant: "Microsoft 365",
@@ -288,7 +288,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "ADT",
     aliases: ["ADT", "ADT Security"],
     type: "Security",
-    tactic: "Call and request the cancellation department. State you're switching to Ring or SimpliSafe because monitoring is too high. Ask them to lower it to match DIY systems ($15-$20/mo). ADT's contracts are long; check your remaining term and early termination fee before calling. Under the FTC rule, they must allow easy cancellation.",
+    tactic: "Use ADT's official cancellation-request form. Review your contract term and any termination charge before submitting. Ask whether an account-specific option is available, but do not assume a price match or discount.",
   },
   {
     merchant: "SimpliSafe",
@@ -494,7 +494,7 @@ export const NEGOTIABLE_MERCHANTS = [
     merchant: "American Home Shield",
     aliases: ["American Home Shield", "AHS"],
     type: "Home",
-    tactic: "Call 888-682-1043 and say 'cancel'. AHS retention offers $5-$15/mo discounts or a reduced service call fee. If your contract is up, compare Choice Home Warranty or First American; use the competitor quote as leverage. Ask about their 'loyalty rate' for renewing customers.",
+    tactic: "To cancel an American Home Shield plan agreement, call 833-706-2865. Review the agreement for state- and timing-specific fees or refunds, and ask whether any account-specific option is available; no discount or reduced service fee is guaranteed.",
   },
   {
     merchant: "Choice Home Warranty",
@@ -729,8 +729,8 @@ export const NEGOTIABLE_MERCHANTS = [
 ];
 
 const NEGOTIATION_TEMPLATES_PAYLOAD_SCHEMA_VERSION = 1;
-const NEGOTIATION_TEMPLATES_PAYLOAD_VERSION = "2026-05-13.1";
-const NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
+const NEGOTIATION_TEMPLATES_PAYLOAD_VERSION = "2026-07-22.2";
+const NEGOTIATION_TEMPLATES_PAYLOAD_GENERATED_AT = "2026-07-22T20:58:56.000Z";
 const NEGOTIATION_TEMPLATES_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 const NEGOTIATION_TEMPLATES_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const SAFE_NEGOTIATION_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;

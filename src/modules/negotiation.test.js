@@ -17,14 +17,14 @@ afterEach(() => {
 test("validates and extracts the bundled negotiation templates payload envelope", () => {
   const envelope = getBundledNegotiationTemplatesPayloadEnvelope();
   const result = validateNegotiationTemplatesOtaEnvelope(envelope, {
-    now: new Date("2026-05-14T12:00:00.000Z"),
+    now: new Date("2026-07-23T12:00:00.000Z"),
   });
   const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
 
   expect(result).toMatchObject({
     valid: true,
     schemaVersion: 1,
-    negotiationTemplatesVersion: "2026-05-13.1",
+    negotiationTemplatesVersion: "2026-07-22.2",
     signed: false,
   });
   expect(result.count).toBe(templates.length);

@@ -80,8 +80,8 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("round-trips its bundled envelope through validation", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
     expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-22.1");
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-22T18:08:14.000Z");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-22.2");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-22T20:58:56.000Z");
   });
 
   it("includes current Chase Southwest personal-card public bonuses", () => {

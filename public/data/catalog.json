@@ -1,6 +1,6 @@
 {
-  "version": "2026-07-22.1",
-  "generatedAt": "2026-07-22T18:08:14.000Z",
+  "version": "2026-07-22.2",
+  "generatedAt": "2026-07-22T20:58:56.000Z",
   "reviewedAt": "2026-07-18T23:58:32.000Z",
   "schemaVersion": 2,
   "CANCELLATION_LINKS": {
@@ -425,7 +425,7 @@
         "Amazon Prime"
       ],
       "type": "Streaming",
-      "tactic": "Go to amazon.com/prime and click 'End membership'. Amazon shows a multi-step retention flow: (1) offers to switch to monthly, (2) shows what you'll lose, (3) sometimes offers a discounted rate. Students get 50% off ($7.49/mo). Check if your employer or EBT card qualifies for Prime Access ($6.99/mo)."
+      "tactic": "Use Amazon's Prime membership page to review or end your membership. Check Prime for Young Adults or Prime Access only if you meet the published eligibility rules; do not assume a personalized retention offer."
     },
     {
       "merchant": "Audible",
@@ -443,7 +443,7 @@
         "Adobe CC"
       ],
       "type": "Software",
-      "tactic": "Call Adobe at 800-833-6687 and say 'cancel subscription'. Adobe retention offers 2-3 months free or a 40-60% discount for the remainder of your annual term. Key: if on an annual plan, canceling early incurs a 50% remaining-term fee — the retention discount avoids this. Ask for the 'Photography Plan' at $9.99/mo if you only need Photoshop + Lightroom."
+      "tactic": "Open your Adobe account, select Manage plan, and review the cancellation details and any fee shown for that plan. Ask whether an account-specific alternative is available, but do not assume a discount or fee waiver; confirm the recurring total and commitment before changing plans."
     },
     {
       "merchant": "Microsoft 365",
@@ -612,7 +612,7 @@
         "ADT Security"
       ],
       "type": "Security",
-      "tactic": "Call and request the cancellation department. State you're switching to Ring or SimpliSafe because monitoring is too high. Ask them to lower it to match DIY systems ($15-$20/mo). ADT's contracts are long — check your remaining term and early termination fee before calling. Under the FTC rule, they must allow easy cancellation."
+      "tactic": "Use ADT's official cancellation-request form. Review your contract term and any termination charge before submitting. Ask whether an account-specific option is available, but do not assume a price match or discount."
     },
     {
       "merchant": "SimpliSafe",
@@ -900,7 +900,7 @@
         "AHS"
       ],
       "type": "Home",
-      "tactic": "Call 888-682-1043 and say 'cancel'. AHS retention offers $5-$15/mo discounts or a reduced service call fee. If your contract is up, compare Choice Home Warranty or First American — use the competitor quote as leverage. Ask about their 'loyalty rate' for renewing customers."
+      "tactic": "To cancel an American Home Shield plan agreement, call 833-706-2865. Review the agreement for state- and timing-specific fees or refunds, and ask whether any account-specific option is available; no discount or reduced service fee is guaranteed."
     },
     {
       "merchant": "Choice Home Warranty",
