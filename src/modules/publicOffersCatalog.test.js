@@ -63,7 +63,7 @@ describe("publicOffersCatalog bundled defaults", () => {
     expect(formatPublicOfferTitle("global entry or tsa precheck credit")).toBe("Global Entry or TSA PreCheck Credit");
   });
 
-  it("ships the July 18 public-offer expansion with the inaccurate rideshare row removed", () => {
+  it("ships the July public-offer expansion with the inaccurate rideshare row removed", () => {
     const offers = getActivePublicOffers();
     const ids = new Set(offers.map((offer) => offer.id));
     const addedIds = [
@@ -89,10 +89,14 @@ describe("publicOffersCatalog bundled defaults", () => {
       "pub:amex-delta-reserve-business-stays-credit",
       "pub:amex-delta-platinum-business-resy-credit",
       "pub:amex-delta-reserve-business-resy-credit",
+      "pub:amex-business-gold-squarespace-credit",
+      "pub:amex-business-platinum-dell-spend-credit",
+      "pub:amex-business-platinum-adobe-credit",
+      "pub:amex-business-platinum-wireless-credit",
     ];
 
-    expect(offers).toHaveLength(101);
-    expect(addedIds).toHaveLength(22);
+    expect(offers).toHaveLength(105);
+    expect(addedIds).toHaveLength(26);
     expect(addedIds.every((id) => ids.has(id))).toBe(true);
     for (const parkedId of [
       "pub:us-bank-business-altitude-connect-rideshare-credit",
@@ -111,8 +115,18 @@ describe("publicOffersCatalog bundled defaults", () => {
     ]) {
       expect(ids.has(parkedId), parkedId).toBe(false);
     }
-    expect(PUBLIC_OFFERS_PAYLOAD_VERSION).toBe("2026-07-18.1");
-    expect(PUBLIC_OFFERS_PAYLOAD_GENERATED_AT).toBe("2026-07-18T23:58:32.000Z");
+    expect(PUBLIC_OFFERS_PAYLOAD_VERSION).toBe("2026-07-22.1");
+    expect(PUBLIC_OFFERS_PAYLOAD_GENERATED_AT).toBe("2026-07-22T18:08:14.000Z");
+  });
+
+  it("pins the verified Amex offer amounts and spend thresholds", () => {
+    const offers = Object.fromEntries(getActivePublicOffers().map((offer) => [offer.id, offer]));
+    expect(offers["pub:amex-business-gold-walmart-plus-credit"]).toMatchObject({ fixedValue: 12.95, period: "monthly", periodLimit: 12.95 });
+    expect(offers["pub:amex-platinum-walmart-plus-credit"]).toMatchObject({ fixedValue: 12.95, period: "monthly", periodLimit: 12.95 });
+    expect(offers["pub:amex-business-gold-squarespace-credit"]).toMatchObject({ fixedValue: 150, period: "annual", periodLimit: 150 });
+    expect(offers["pub:amex-business-platinum-dell-spend-credit"]).toMatchObject({ fixedValue: 1000, minSpend: 5000, period: "annual" });
+    expect(offers["pub:amex-business-platinum-adobe-credit"]).toMatchObject({ fixedValue: 250, minSpend: 600, period: "annual" });
+    expect(offers["pub:amex-business-platinum-wireless-credit"]).toMatchObject({ fixedValue: 10, maxReward: 120, period: "monthly" });
   });
 
   it("round-trips its own bundled envelope through validation", () => {

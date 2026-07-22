@@ -223,7 +223,7 @@ export const CANCELLATION_LINKS = {
   "classpass": "https://classpass.com/account/membership",
   "whoop": "https://app.whoop.com/account",
   "ymca": "https://www.ymca.org/",
-  "24 hour fitness": "https://www.24hourfitness.com/myaccount/",
+  "24 hour fitness": "https://www.24hourfitness.com/members/cancel/",
   "lifetime fitness": "https://my.lifetime.life/account",
   "adobe": "https://account.adobe.com/plans",
   "adobe creative cloud": "https://account.adobe.com/plans",
@@ -336,8 +336,8 @@ export const CANCELLATION_LINKS = {
 };
 
 const CANCELLATION_LINKS_PAYLOAD_SCHEMA_VERSION = 1;
-const CANCELLATION_LINKS_PAYLOAD_VERSION = "2026-05-13.1";
-const CANCELLATION_LINKS_PAYLOAD_GENERATED_AT = "2026-05-13T00:00:00.000Z";
+const CANCELLATION_LINKS_PAYLOAD_VERSION = "2026-07-22.1";
+const CANCELLATION_LINKS_PAYLOAD_GENERATED_AT = "2026-07-22T18:08:14.000Z";
 const CANCELLATION_LINKS_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
 type CancellationLinksMap = Record<string, string>;
