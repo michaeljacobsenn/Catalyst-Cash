@@ -853,7 +853,9 @@ export let REWARDS_CATALOG = {
     currency: "AEROPLAN", dining: 3, groceries: 3, "catch-all": 1,
     bonusRules: [
       directAirlineBonus("air_canada", 3),
-    ]
+    ],
+    source: "https://creditcards.chase.com/aeroplan/",
+    lastReviewed: "2026-07-22",
   },
   "British Airways Visa Signature": {
     currency: "AVIOS", "catch-all": 1,
@@ -867,7 +869,9 @@ export let REWARDS_CATALOG = {
     bonusRules: [
       directAirlineBonus(["aer_lingus", "british_airways", "iberia", "level"], 3),
       directTravelTypeBonus("hotel", 2),
-    ]
+    ],
+    source: "https://creditcards.chase.com/avios/aerlingus",
+    lastReviewed: "2026-07-22",
   },
   "Iberia Visa Signature": {
     currency: "AVIOS", "catch-all": 1,
@@ -953,22 +957,28 @@ export let REWARDS_CATALOG = {
   "American Express Gold Credit Card": {
     currency: "AMEX_MR",
     dining: 4, groceries: 4, "catch-all": 1,
+    annualFee: 325,
     caps: { groceries: 25000, dining: 50000 },
     capPeriods: { groceries: "year", dining: "year" },
     bonusRules: [
       travelTypeBonus("airline", 3),
       travelPortalBonus("airline", "amex_travel", 3),
     ],
-    notes: "4x dining (up to $50k/yr) and 4x U.S. supermarkets (up to $25k/yr). 3x flights booked directly with airlines or via Amex Travel."
+    notes: "4x dining (up to $50k/yr) and 4x U.S. supermarkets (up to $25k/yr). 3x flights booked directly with airlines or via Amex Travel.",
+    source: "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
+    lastReviewed: "2026-07-22",
   },
   "The Platinum Card from American Express": {
     currency: "AMEX_MR",
     "catch-all": 1,
+    annualFee: 895,
     bonusRules: [
       travelTypeBonus("airline", 5),
       travelPortalBonus("hotel", "amex_travel", 5),
     ],
-    notes: "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel."
+    notes: "5x on flights booked directly with airlines or via Amex Travel, plus prepaid hotels booked through Amex Travel.",
+    source: "https://www.americanexpress.com/us/credit-cards/card/platinum/",
+    lastReviewed: "2026-07-22",
   },
   // Source: https://www.schwab.com/credit-cards/platinum-card
   // Invest with Rewards deposits 1.1 cents per Membership Rewards point; current annual fee is $895.
@@ -993,14 +1003,20 @@ export let REWARDS_CATALOG = {
   "American Express Blue Cash Preferred Card": {
     currency: "CASH",
     groceries: 6, streaming: 6, transit: 3, gas: 3, "catch-all": 1,
+    annualFee: 95,
     caps: { groceries: 6000 },
-    capPeriods: { groceries: "year" }
+    capPeriods: { groceries: "year" },
+    source: "https://www.americanexpress.com/us/credit-cards/card/blue-cash-preferred/",
+    lastReviewed: "2026-07-22",
   },
   "American Express Blue Cash Everyday Card": {
     currency: "CASH",
     groceries: 3, online_shopping: 3, gas: 3, "catch-all": 1,
+    annualFee: 0,
     caps: { groceries: 6000, online_shopping: 6000, gas: 6000 },
-    capPeriods: { groceries: "year", online_shopping: "year", gas: "year" }
+    capPeriods: { groceries: "year", online_shopping: "year", gas: "year" },
+    source: "https://www.americanexpress.com/us/credit-cards/card/blue-cash-everyday/",
+    lastReviewed: "2026-07-22",
   },
   "Cash Magnet Card": {
     currency: "CASH", "catch-all": 1.5
@@ -1008,28 +1024,42 @@ export let REWARDS_CATALOG = {
   // Delta SkyMiles
   "Delta SkyMiles Reserve American Express Card": {
     currency: "DELTA_SKYMILES", "catch-all": 1,
+    annualFee: 650,
     bonusRules: [
       airlineBonus("delta", 3),
     ],
-    notes: "3x on Delta purchases. 1x all else."
+    notes: "3x on Delta purchases. 1x all else.",
+    source: "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-reserve-american-express-card/",
+    lastReviewed: "2026-07-22",
   },
   "Delta SkyMiles Platinum American Express Card": {
-    currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
+    currency: "DELTA_SKYMILES", dining: 2, groceries: 2, "catch-all": 1,
+    annualFee: 350,
     bonusRules: [
       airlineBonus("delta", 3),
-    ]
+      directTravelTypeBonus("hotel", 3),
+    ],
+    notes: "3x on Delta purchases and hotels booked directly. 2x at restaurants and U.S. supermarkets. 1x all else.",
+    source: "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-platinum-american-express-card/",
+    lastReviewed: "2026-07-22",
   },
   "Delta SkyMiles Gold American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, groceries: 2, "catch-all": 1,
+    annualFee: 150,
     bonusRules: [
       airlineBonus("delta", 2),
-    ]
+    ],
+    source: "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-gold-american-express-card/",
+    lastReviewed: "2026-07-22",
   },
   "Delta SkyMiles Blue American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
+    annualFee: 0,
     bonusRules: [
       airlineBonus("delta", 2),
-    ]
+    ],
+    source: "https://www.americanexpress.com/us/credit-cards/card/delta-skymiles-blue-american-express-card/",
+    lastReviewed: "2026-07-22",
   },
   // Hilton
   "Hilton Honors American Express Card": {
@@ -1066,19 +1096,29 @@ export let REWARDS_CATALOG = {
   // Marriott (Amex)
   "Marriott Bonvoy Brilliant American Express Card": {
     currency: "MARRIOTT_BONVOY",
-    dining: 3, groceries: 3, "catch-all": 2,
+    dining: 3, "catch-all": 2,
+    annualFee: 650,
     bonusRules: [
       directHotelBonus("marriott", 6),
       directTravelTypeBonus("airline", 3),
     ],
-    notes: "6x at Marriott. 3x flights/dining/groceries. 2x all else."
+    notes: "6x at Marriott. 3x on flights and dining. 2x all else.",
+    source: "https://www.americanexpress.com/us/credit-cards/card/marriott-bonvoy-brilliant/",
+    lastReviewed: "2026-07-22",
   },
   "Marriott Bonvoy Bevy American Express Card": {
     currency: "MARRIOTT_BONVOY",
-    dining: 4, "catch-all": 2,
+    dining: 2, groceries: 2, "catch-all": 2,
+    annualFee: 250,
+    caps: { "bevy-dining-grocery": 15000 },
+    capPeriods: { "bevy-dining-grocery": "year" },
     bonusRules: [
       directHotelBonus("marriott", 6),
-    ]
+      { categories: ["dining", "groceries"], multiplier: 4, capKey: "bevy-dining-grocery" },
+    ],
+    notes: "6x at Marriott. 4x at restaurants and U.S. supermarkets on up to $15,000 in combined calendar-year purchases, then 2x. 2x all else.",
+    source: "https://www.americanexpress.com/us/credit-cards/card/marriott-bonvoy-bevy/",
+    lastReviewed: "2026-07-22",
   },
   "Marriott Bonvoy American Express Card": {
     currency: "MARRIOTT_BONVOY", dining: 2, "catch-all": 1,
@@ -1089,17 +1129,26 @@ export let REWARDS_CATALOG = {
   // Amex Business
   "The Business Platinum Card from American Express": {
     currency: "AMEX_MR", "catch-all": 1,
+    annualFee: 895,
     bonusRules: [
-      travelTypeBonus("airline", 5),
+      travelPortalBonus("airline", "amex_travel", 5),
       travelPortalBonus("hotel", "amex_travel", 5),
     ],
-    notes: "5x on flights booked directly or via Amex Travel, plus select prepaid hotels via Amex Travel. 1.5x on purchases $5k+."
+    notes: "5x on flights and select prepaid hotels booked through American Express Travel. Other current threshold and category bonuses require compatible-client support before publication.",
+    source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-platinum-credit-card-amex/",
+    lastReviewed: "2026-07-22",
   },
   "American Express Business Gold Card": {
     currency: "AMEX_MR",
     "catch-all": 1,
+    annualFee: 375,
     "highest-spend": 4,
-    notes: "4x on top 2 spending categories from a predefined list (up to $150k/yr combined)."
+    bonusRules: [
+      travelPortalBonus("airline", "amex_travel", 3),
+    ],
+    notes: "4x on top 2 spending categories from a predefined list (up to $150k/yr combined). 3x on flights booked through American Express Travel.",
+    source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-business-gold-card-amex/",
+    lastReviewed: "2026-07-22",
   },
   "American Express Business Green Rewards Card": {
     currency: "AMEX_MR", travel: 2, transit: 2, "catch-all": 1
@@ -1113,41 +1162,59 @@ export let REWARDS_CATALOG = {
   },
   "American Express Blue Business Plus Card": {
     currency: "AMEX_MR", "catch-all": 2,
+    annualFee: 0,
     caps: { "catch-all": 50000 },
     capPeriods: { "catch-all": "year" },
-    notes: "2x on first $50k/yr in purchases, then 1x."
+    notes: "2x on first $50k/yr in purchases, then 1x.",
+    source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/",
+    lastReviewed: "2026-07-22",
   },
   "American Express Blue Business Cash Card": {
     currency: "CASH", "catch-all": 2,
+    annualFee: 0,
     caps: { "catch-all": 50000 },
     capPeriods: { "catch-all": "year" },
-    notes: "2% on first $50k/yr in purchases, then 1%."
+    notes: "2% on first $50k/yr in purchases, then 1%.",
+    source: "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/",
+    lastReviewed: "2026-07-22",
   },
   "American Express Graphite Business Cash Unlimited Card": {
     currency: "CASH", "catch-all": 2,
+    annualFee: 295,
     bonusRules: [travelPortalBonus(["airline", "hotel"], "amex_travel", 5)],
     source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/",
-    lastReviewed: "2026-07-18",
+    lastReviewed: "2026-07-22",
     notes: "Unlimited 5% cash back on eligible flights and prepaid hotels booked through American Express Travel Online. Unlimited 2% cash back on other eligible purchases."
   },
   ...REWARDS_CATALOG_JULY_2026_ENTRIES,
   "Delta SkyMiles Reserve Business American Express Card": {
     currency: "DELTA_SKYMILES", "catch-all": 1,
+    annualFee: 650,
     bonusRules: [
       airlineBonus("delta", 3),
-    ]
+    ],
+    source: "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-reserve/",
+    lastReviewed: "2026-07-22",
   },
   "Delta SkyMiles Platinum Business American Express Card": {
-    currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
+    currency: "DELTA_SKYMILES", "catch-all": 1,
+    annualFee: 350,
     bonusRules: [
       airlineBonus("delta", 3),
-    ]
+      directTravelTypeBonus("hotel", 3),
+    ],
+    notes: "3x on Delta purchases and hotels booked directly. 1x all else.",
+    source: "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-platinum/",
+    lastReviewed: "2026-07-22",
   },
   "Delta SkyMiles Gold Business American Express Card": {
     currency: "DELTA_SKYMILES", dining: 2, "catch-all": 1,
+    annualFee: 150,
     bonusRules: [
       airlineBonus("delta", 2),
-    ]
+    ],
+    source: "https://www.americanexpress.com/en-us/business/credit-cards/delta-skymiles-gold/",
+    lastReviewed: "2026-07-22",
   },
   "Hilton Honors American Express Business Card": {
     currency: "HILTON_HONORS",

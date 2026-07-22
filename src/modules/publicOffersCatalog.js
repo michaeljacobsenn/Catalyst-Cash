@@ -42,8 +42,8 @@ import { PUBLIC_OFFERS_JULY_2026_EXPANSION } from "./publicOffersJuly2026Data.js
  */
 
 export const PUBLIC_OFFERS_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-07-18.1";
-export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-07-18T23:58:32.000Z";
+export const PUBLIC_OFFERS_PAYLOAD_VERSION = "2026-07-22.1";
+export const PUBLIC_OFFERS_PAYLOAD_GENERATED_AT = "2026-07-22T18:08:14.000Z";
 
 // Accept the same category ids the RewardOffersPanel form uses.
 const ALLOWED_CATEGORIES = new Set([
@@ -583,10 +583,14 @@ const BUNDLED_PUBLIC_OFFERS = [
     merchantName: "Walmart+",
     category: "online_shopping",
     cardName: "American Express Platinum Card",
-    fixedValue: 13,
+    fixedValue: 12.95,
     maxReward: 155,
+    period: "monthly",
+    periodLimit: 12.95,
     cardMatchers: [{ issuer: "American Express", names: ["American Express Platinum", "Amex Platinum"] }],
     notes: "Platinum Card: monthly Walmart+ membership statement credit after using the card for the auto-renewing membership. Verify terms.",
+    source: "https://global.americanexpress.com/card-benefits/terms/platinum",
+    verifiedAt: "2026-07-22",
   },
   {
     id: "pub:amex-platinum-resy-credit",
@@ -627,10 +631,14 @@ const BUNDLED_PUBLIC_OFFERS = [
     merchantName: "Walmart+",
     category: "online_shopping",
     cardName: "American Express Business Gold Card",
-    fixedValue: 13,
+    fixedValue: 12.95,
     maxReward: 155,
+    period: "monthly",
+    periodLimit: 12.95,
     cardMatchers: [{ issuer: "American Express", names: ["American Express Business Gold", "Business Gold Card"] }],
     notes: "Business Gold: monthly Walmart+ membership credit after enrollment. Verify current terms and eligible membership charges.",
+    source: "https://global.americanexpress.com/card-benefits/terms/business-gold",
+    verifiedAt: "2026-07-22",
   },
   {
     id: "pub:amex-business-gold-flex-business-credit",

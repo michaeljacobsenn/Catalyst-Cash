@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { BASE_EDGE, RETINA_EDGE, resolveCardArtResolutionPolicy } from "./resolutionPolicy.mjs";
+import {
+  RETINA_TARGET_LONG_EDGE,
+  resolveCardArtOutputTargets,
+  resolveCardArtResolutionPolicy,
+} from "./resolutionPolicy.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, "../..");
@@ -67,6 +71,7 @@ async function buildEntry(cardName, sourceConfig) {
 
   const sourceLongEdge = Math.max(metadata.width, metadata.height);
   const resolutionPolicy = resolveCardArtResolutionPolicy(cardName, sourceConfig, sourceLongEdge);
+  const outputTargets = resolveCardArtOutputTargets(sourceLongEdge, resolutionPolicy);
 
   await ensureCleanSlugOutputs(SITE_CARD_ART_DIR, sourceConfig.slug);
   await ensureCleanSlugOutputs(PUBLIC_CARD_ART_DIR, sourceConfig.slug);
@@ -74,11 +79,11 @@ async function buildEntry(cardName, sourceConfig) {
   const standardBuffer = await buildSizedWebp(
     trimmedBuffer,
     metadata,
-    resolutionPolicy.nativeOnly ? sourceLongEdge : BASE_EDGE
+    outputTargets.standardLongEdge
   );
-  const retinaBuffer = resolutionPolicy.nativeOnly
+  const retinaBuffer = outputTargets.retinaLongEdge === null
     ? null
-    : await buildSizedWebp(trimmedBuffer, metadata, RETINA_EDGE);
+    : await buildSizedWebp(trimmedBuffer, metadata, outputTargets.retinaLongEdge);
   const standardFileName = `${sourceConfig.slug}.${contentHash(standardBuffer)}.webp`;
   const retinaFileName = retinaBuffer
     ? `${sourceConfig.slug}.${contentHash(retinaBuffer)}@2x.webp`
@@ -174,15 +179,15 @@ async function main() {
   }
 
   const belowRetina = built
-    .filter(([, { sourceLongEdge }]) => sourceLongEdge < RETINA_EDGE)
+    .filter(([, { sourceLongEdge }]) => sourceLongEdge < RETINA_TARGET_LONG_EDGE)
     .sort(([, a], [, b]) => a.sourceLongEdge - b.sourceLongEdge);
   if (belowRetina.length > 0) {
-    console.log(`\nResolution report (source long edge < ${RETINA_EDGE}px -> soft on retina; never upscaled):`);
+    console.log(`\nResolution report (source long edge < ${RETINA_TARGET_LONG_EDGE}px -> soft on retina; never upscaled):`);
     for (const [cardName, { sourceLongEdge, resolutionPolicy }] of belowRetina) {
       const severity = resolutionPolicy.severity || "below-retina";
       console.log(`  ${severity.padEnd(26)} ${String(sourceLongEdge).padStart(4)}px  ${cardName}`);
     }
-    console.log(`Re-source these at >= ${RETINA_EDGE}px long edge (official issuer assets only).`);
+    console.log(`Re-source these at >= ${RETINA_TARGET_LONG_EDGE}px long edge (official issuer assets only).`);
   }
 
   console.log(`\nBuilt ${built.length} card art ${built.length === 1 ? "entry" : "entries"}.`);
@@ -196,7 +201,7 @@ async function main() {
 
   const strictResolutionFailures = belowRetina.filter(([, result]) => !result.resolutionPolicy.nativeOnly);
   if (strictRes && strictResolutionFailures.length > 0) {
-    console.error(`\n--strict-res: failing because ${strictResolutionFailures.length} unapproved source(s) are below ${RETINA_EDGE}px.`);
+    console.error(`\n--strict-res: failing because ${strictResolutionFailures.length} non-native source(s) are below ${RETINA_TARGET_LONG_EDGE}px.`);
     process.exit(1);
   }
 }

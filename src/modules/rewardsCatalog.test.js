@@ -551,7 +551,7 @@ describe("rewards catalog metadata", () => {
     });
     expect(REWARDS_CATALOG["American Express Graphite Business Cash Unlimited Card"]).toMatchObject({
       source: "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/",
-      lastReviewed: "2026-07-18",
+      lastReviewed: "2026-07-22",
     });
     expect(REWARDS_CATALOG["Air France KLM Visa Signature Credit Card"]).toMatchObject({
       source: "https://www.bankofamerica.com/credit-cards/products/air-france-credit-card/",
