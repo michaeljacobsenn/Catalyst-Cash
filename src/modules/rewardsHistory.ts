@@ -1,5 +1,15 @@
-import type { SignupBonus, SignupBonusProgress } from "./signupBonuses.js";
+import type {
+  SignupBonus,
+  SignupBonusPayoutEvidence,
+  SignupBonusProgress,
+} from "./signupBonuses.js";
 import { SIGNUP_BONUS_ARCHIVE_KEY } from "./signupBonuses.js";
+import {
+  normalizeSignupBonusEvidenceDate,
+  normalizeSignupBonusSourceUrl,
+} from "./signupBonusEvidence.js";
+import { normalizeSignupBonusPayoutEvidence } from "./signupBonusPayoutEvidence.js";
+import type { SignupBonusRewardValueSource } from "./signupBonusRewardValue.js";
 import { db } from "./utils.js";
 
 export const REWARDS_HISTORY_UPDATED_EVENT = "rewards-history-updated";
@@ -13,15 +23,21 @@ export interface SignupBonusHistoryEntry {
   rewardAmount: number;
   rewardCurrency: string;
   rewardValue: number;
+  rewardValueEvidenceVerified: boolean;
+  rewardValueSource: SignupBonusRewardValueSource;
+  rewardValueSourceUrl: string | null;
+  rewardValueReviewedAt: string | null;
   spendRequired: number;
   totalSpend: number;
   remainingSpend: number;
   progressPct: number;
-  status: "completed" | "expired";
+  status: "target_reached" | "expired";
+  startDate?: string | null;
   deadline: string | null;
   archivedAt: string;
   completedAt: string | null;
   expiredAt: string | null;
+  payoutEvidence?: SignupBonusPayoutEvidence | null;
   note: string | null;
 }
 
@@ -46,38 +62,75 @@ function timestamp(value: unknown) {
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
 }
 
+function dateTimestamp(value: unknown) {
+  const normalized = dateKey(value);
+  return normalized ? `${normalized}T00:00:00.000Z` : null;
+}
+
 export function normalizeSignupBonusHistory(value: unknown): SignupBonusHistoryEntry[] {
   if (!Array.isArray(value)) return [];
   const seenBonusIds = new Set<string>();
   return value.flatMap((entry, index) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
     const raw = entry as Record<string, unknown>;
-    const status = String(raw.status || "").toLowerCase();
+    const rawStatus = String(raw.status || "").toLowerCase();
+    const status = rawStatus === "completed" ? "target_reached" : rawStatus;
     const bonusId = String(raw.bonusId || "").trim();
     const archivedAt = timestamp(raw.archivedAt);
-    if (!bonusId || seenBonusIds.has(bonusId) || !archivedAt || (status !== "completed" && status !== "expired")) return [];
+    if (!bonusId || seenBonusIds.has(bonusId) || !archivedAt || (status !== "target_reached" && status !== "expired")) return [];
     seenBonusIds.add(bonusId);
     const rewardAmount = Math.max(0, finiteNumber(raw.rewardAmount));
     const spendRequired = Math.max(0, finiteNumber(raw.spendRequired));
     const totalSpend = Math.max(0, finiteNumber(raw.totalSpend));
     const remainingSpend = Math.max(0, finiteNumber(raw.remainingSpend));
+    const cardId = String(raw.cardId || "").trim();
+    const rewardCurrency = String(raw.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
+    const cashReward = rewardCurrency === "CASH" || rewardCurrency === "USD";
+    const rawRewardValueSourceText = String(raw.rewardValueSource || "").trim();
+    const rawRewardValueSource = rawRewardValueSourceText as SignupBonusRewardValueSource;
+    const rewardValueSourceUrl = normalizeSignupBonusSourceUrl(raw.rewardValueSourceUrl);
+    const rewardValueReviewedAt = normalizeSignupBonusEvidenceDate(raw.rewardValueReviewedAt);
+    const supportedSource = cashReward
+      ? rawRewardValueSourceText === "" || rawRewardValueSource === "cash"
+      : rawRewardValueSource === "custom" || (
+          rawRewardValueSource === "catalog" &&
+          Boolean(rewardValueSourceUrl) &&
+          Boolean(rewardValueReviewedAt)
+        );
+    const rewardValueEvidenceVerified = supportedSource && (cashReward || raw.rewardValueEvidenceVerified === true);
+    const rewardValueSource: SignupBonusRewardValueSource = rewardValueEvidenceVerified
+      ? cashReward ? "cash" : rawRewardValueSource
+      : "unverified";
+    const startDate = dateKey(raw.startDate);
+    const payoutEvidence = normalizeSignupBonusPayoutEvidence(raw.payoutEvidence, {
+      bonusId,
+      cardId,
+      rewardCurrency,
+      startDate,
+    });
     return [{
       id: String(raw.id || `${bonusId}-${status}-${index + 1}`),
       bonusId,
-      cardId: String(raw.cardId || "").trim(),
+      cardId,
       cardName: String(raw.cardName || "Card bonus").trim() || "Card bonus",
       rewardAmount,
-      rewardCurrency: String(raw.rewardCurrency || "CASH").trim().toUpperCase() || "CASH",
-      rewardValue: Math.max(0, finiteNumber(raw.rewardValue)),
+      rewardCurrency,
+      rewardValue: rewardValueEvidenceVerified ? Math.max(0, finiteNumber(raw.rewardValue)) : 0,
+      rewardValueEvidenceVerified,
+      rewardValueSource,
+      rewardValueSourceUrl: rewardValueSource === "catalog" ? rewardValueSourceUrl : null,
+      rewardValueReviewedAt: rewardValueSource === "catalog" ? rewardValueReviewedAt : null,
       spendRequired,
       totalSpend,
       remainingSpend,
       progressPct: Math.min(100, Math.max(0, finiteNumber(raw.progressPct))),
       status,
+      startDate,
       deadline: dateKey(raw.deadline),
       archivedAt,
       completedAt: timestamp(raw.completedAt),
       expiredAt: timestamp(raw.expiredAt),
+      ...(payoutEvidence ? { payoutEvidence } : {}),
       note: String(raw.note || "").trim() || null,
     }];
   });
@@ -92,10 +145,17 @@ export function buildSignupBonusHistoryEntry({
   cardName: string;
   archivedAt?: string;
 }): SignupBonusHistoryEntry | null {
-  if (progress.status !== "completed" && progress.status !== "expired") return null;
+  if (progress.status !== "target_reached" && progress.status !== "expired") return null;
   const normalizedArchivedAt = timestamp(archivedAt);
   if (!normalizedArchivedAt) return null;
   const status = progress.status;
+  const payoutEvidence = normalizeSignupBonusPayoutEvidence(progress.bonus.payoutEvidence, {
+    bonusId: progress.bonus.id,
+    cardId: progress.bonus.cardId,
+    rewardCurrency: progress.bonus.rewardCurrency,
+    startDate: progress.bonus.startDate,
+    referenceTime: normalizedArchivedAt,
+  });
   return {
     id: `${progress.bonus.id}-${status}-${normalizedArchivedAt}`,
     bonusId: progress.bonus.id,
@@ -103,16 +163,25 @@ export function buildSignupBonusHistoryEntry({
     cardName: String(cardName || progress.bonus.cardName || "Card bonus").trim() || "Card bonus",
     rewardAmount: Math.max(0, finiteNumber(progress.bonus.rewardAmount)),
     rewardCurrency: String(progress.bonus.rewardCurrency || "CASH").trim().toUpperCase() || "CASH",
-    rewardValue: Math.max(0, finiteNumber(progress.rewardValue)),
+    rewardValue: progress.rewardValueEvidenceVerified ? Math.max(0, finiteNumber(progress.rewardValue)) : 0,
+    rewardValueEvidenceVerified: progress.rewardValueEvidenceVerified,
+    rewardValueSource: progress.rewardValueEvidenceVerified ? progress.rewardValueSource : "unverified",
+    rewardValueSourceUrl: progress.rewardValueEvidenceVerified ? progress.rewardValueSourceUrl : null,
+    rewardValueReviewedAt: progress.rewardValueEvidenceVerified ? progress.rewardValueReviewedAt : null,
     spendRequired: Math.max(0, finiteNumber(progress.bonus.spendRequired)),
     totalSpend: Math.max(0, finiteNumber(progress.totalSpend)),
     remainingSpend: Math.max(0, finiteNumber(progress.remainingSpend)),
     progressPct: Math.min(100, Math.max(0, finiteNumber(progress.progressPct))),
     status,
+    startDate: dateKey(progress.bonus.startDate),
     deadline: dateKey(progress.bonus.endDate),
     archivedAt: normalizedArchivedAt,
-    completedAt: status === "completed" ? normalizedArchivedAt : null,
-    expiredAt: status === "expired" ? normalizedArchivedAt : null,
+    // Reaching the spend target and archiving the tracker are different
+    // events. Until transaction aggregation exposes the exact crossing date,
+    // leave completion unknown rather than manufacturing it from archivedAt.
+    completedAt: null,
+    expiredAt: status === "expired" ? dateTimestamp(progress.bonus.endDate) : null,
+    ...(payoutEvidence ? { payoutEvidence } : {}),
     note: String(progress.bonus.notes || "").trim() || null,
   };
 }
@@ -126,6 +195,7 @@ export function restoreExpiredSignupBonus(entry: SignupBonusHistoryEntry): Signu
     rewardAmount: entry.rewardAmount,
     rewardCurrency: entry.rewardCurrency,
     spendRequired: entry.spendRequired,
+    startDate: entry.startDate || null,
     endDate: null,
     manualSpent: Math.min(entry.totalSpend, entry.spendRequired),
     notes: entry.note,
@@ -143,7 +213,8 @@ export async function saveSignupBonusHistory(
   storage: RewardsHistoryStorage = db
 ): Promise<SignupBonusHistoryEntry[]> {
   const normalized = normalizeSignupBonusHistory(entries).slice(0, MAX_SIGNUP_BONUS_HISTORY);
-  await storage.set(SIGNUP_BONUS_ARCHIVE_KEY, normalized);
+  const saved = await storage.set(SIGNUP_BONUS_ARCHIVE_KEY, normalized);
+  if (saved !== true) throw new Error("signup_bonus_history_write_failed");
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(REWARDS_HISTORY_UPDATED_EVENT, { detail: normalized }));
   }

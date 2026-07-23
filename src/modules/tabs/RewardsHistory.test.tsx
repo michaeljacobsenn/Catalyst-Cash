@@ -4,7 +4,8 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dbStore, hapticSelection, hapticSuccess } = vi.hoisted(() => ({
+const { dbSetResults, dbStore, hapticSelection, hapticSuccess } = vi.hoisted(() => ({
+  dbSetResults: [] as boolean[],
   dbStore: new Map<string, unknown>(),
   hapticSelection: vi.fn(),
   hapticSuccess: vi.fn(),
@@ -16,6 +17,8 @@ vi.mock("../utils.js", () => ({
       return dbStore.get(key) ?? null;
     },
     async set(key: string, value: unknown) {
+      const saved = dbSetResults.shift() ?? true;
+      if (!saved) return false;
       dbStore.set(key, value);
       return true;
     },
@@ -37,6 +40,7 @@ vi.mock("../cardIncentiveNotifications.js", () => ({
 import type { TrackedCardIncentive } from "../cardIncentives.js";
 import type { RewardOffer } from "../rewardOffers.js";
 import { SIGNUP_BONUS_ARCHIVE_KEY, type SignupBonus, type SignupBonusProgress } from "../signupBonuses.js";
+import { buildSignupBonusPayoutEvidence } from "../signupBonusPayoutEvidence.js";
 import { ToastProvider } from "../Toast.js";
 import RewardsHistory from "./RewardsHistory.js";
 
@@ -58,7 +62,7 @@ const sapphireCard = {
   nickname: "Sapphire",
 };
 
-const completedBonus: SignupBonus = {
+const targetReachedBonus: SignupBonus = {
   id: "bonus-complete",
   cardId: "card-1",
   cardName: "Freedom Unlimited",
@@ -70,15 +74,15 @@ const completedBonus: SignupBonus = {
 };
 
 function bonusProgress(bonus: SignupBonus, status: SignupBonusProgress["status"]): SignupBonusProgress {
-  const completed = status === "completed";
+  const targetReached = status === "target_reached";
   return {
     bonus,
     card,
     trackedSpend: 0,
     manualSpent: Number(bonus.manualSpent) || 0,
     totalSpend: Number(bonus.manualSpent) || 0,
-    remainingSpend: completed ? 0 : Math.max(0, bonus.spendRequired - (Number(bonus.manualSpent) || 0)),
-    progressPct: completed ? 100 : 20,
+    remainingSpend: targetReached ? 0 : Math.max(0, bonus.spendRequired - (Number(bonus.manualSpent) || 0)),
+    progressPct: targetReached ? 100 : 20,
     effectiveStartDate: null,
     daysLeft: status === "expired" ? -2 : 5,
     requiredDailySpend: 0,
@@ -157,13 +161,14 @@ afterEach(() => {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 6, 15, 12, 0, 0), toFake: ["Date"] });
   dbStore.clear();
+  dbSetResults.length = 0;
   window.localStorage.clear();
   hapticSelection.mockClear();
   hapticSuccess.mockClear();
 });
 
 async function renderHistory(overrides: Partial<React.ComponentProps<typeof RewardsHistory>> = {}) {
-  const onSignupBonusesChange = vi.fn(async () => undefined);
+  const onSignupBonusesChange = vi.fn(async () => true);
   const onActiveOffersChange = vi.fn(() => true);
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -173,8 +178,8 @@ async function renderHistory(overrides: Partial<React.ComponentProps<typeof Rewa
       <ToastProvider>
         <RewardsHistory
           activeCreditCards={[card]}
-          signupBonuses={[completedBonus]}
-          signupBonusProgress={[bonusProgress(completedBonus, "completed")]}
+          signupBonuses={[targetReachedBonus]}
+          signupBonusProgress={[bonusProgress(targetReachedBonus, "target_reached")]}
           activeOffers={[expiredOffer]}
           cardIncentives={[receivedIncentive]}
           referenceDate={new Date(2026, 6, 15, 12, 0, 0)}
@@ -274,10 +279,10 @@ describe("RewardsHistory", () => {
     expect(targetMark?.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
   });
 
-  it("confirms a completed bonus into retained history before removing its active tracker", async () => {
+  it("archives target-reached spend progress without claiming issuer payout", async () => {
     const { onSignupBonusesChange } = await renderHistory();
     await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
-    await click(button("Confirm & archive"));
+    await click(button("Archive and Stop Reminder"));
 
     expect(dbStore.get(SIGNUP_BONUS_ARCHIVE_KEY)).toEqual([
       expect.objectContaining({
@@ -285,18 +290,71 @@ describe("RewardsHistory", () => {
         cardId: "card-1",
         cardName: "Freedom",
         rewardAmount: 200,
-        status: "completed",
+        status: "target_reached",
         totalSpend: 500,
         remainingSpend: 0,
-        completedAt: expect.any(String),
+        completedAt: null,
       }),
     ]);
+    expect(container?.textContent).toContain("Home payout reminder stopped");
     expect(onSignupBonusesChange).toHaveBeenCalledWith([]);
     expect(hapticSuccess).toHaveBeenCalled();
   });
 
+  it("rolls History back when removing the active tracker fails", async () => {
+    const onSignupBonusesChange = vi.fn(async () => false);
+    await renderHistory({ onSignupBonusesChange });
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+    await click(button("Archive and Stop Reminder"));
+
+    expect(onSignupBonusesChange).toHaveBeenCalledWith([]);
+    expect(dbStore.get(SIGNUP_BONUS_ARCHIVE_KEY)).toEqual([]);
+    expect(container?.textContent).toContain("History copy was rolled back");
+    expect(hapticSuccess).not.toHaveBeenCalled();
+  });
+
+  it("warns honestly when both active removal and History rollback fail", async () => {
+    dbSetResults.push(true, false);
+    const onSignupBonusesChange = vi.fn(async () => false);
+    await renderHistory({ onSignupBonusesChange });
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+    await click(button("Archive and Stop Reminder"));
+
+    expect(dbStore.get(SIGNUP_BONUS_ARCHIVE_KEY)).toEqual([
+      expect.objectContaining({ bonusId: "bonus-complete" }),
+    ]);
+    expect(container?.textContent).toContain("active tracker remains");
+    expect(container?.textContent).toContain("History copy may also remain");
+  });
+
+  it("discloses that deleting a received bonus also removes its Value Proof record", async () => {
+    const confirmedAt = "2026-07-14T12:00:00.000Z";
+    const payoutEvidence = buildSignupBonusPayoutEvidence({
+      bonusId: targetReachedBonus.id,
+      cardId: targetReachedBonus.cardId,
+      rewardCurrency: targetReachedBonus.rewardCurrency,
+      postedRewardAmount: targetReachedBonus.rewardAmount,
+      postedAt: "2026-07-14",
+      confirmedAt,
+      referenceTime: confirmedAt,
+      valuation: { valueUsd: 200, centsPerPoint: 100, source: "cash", valuedAt: confirmedAt },
+    });
+    const receivedBonus = { ...targetReachedBonus, payoutEvidence };
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await renderHistory({
+      signupBonuses: [receivedBonus],
+      signupBonusProgress: [bonusProgress(receivedBonus, "target_reached")],
+    });
+    await click(container?.querySelector<HTMLButtonElement>('[data-rewards-section-disclosure="rewards-history"]') || undefined);
+    await click(container?.querySelector<HTMLButtonElement>('[aria-label="Permanently delete Freedom"]') || undefined);
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining(
+      "This also removes its user-confirmed Value Proof record."
+    ));
+  });
+
   it("restores only reversible records without fabricating completion data", async () => {
-    const expiredBonus = { ...completedBonus, id: "bonus-expired", manualSpent: 100, endDate: "2026-07-01" };
+    const expiredBonus = { ...targetReachedBonus, id: "bonus-expired", manualSpent: 100, endDate: "2026-07-01" };
     const archivedTracking: TrackedCardIncentive = {
       ...receivedIncentive,
       id: "incentive:tracking:card-1",

@@ -261,7 +261,7 @@ export function evaluateSignupBonusDeadlineRule({
   if (!config.enabled) return null;
   const daysBefore = Math.max(0, Number(config.daysBefore ?? 21));
   const matches = (Array.isArray(progress) ? progress : [])
-    .filter((item) => item && item.status !== "completed" && item.status !== "expired")
+    .filter((item) => item && item.status !== "target_reached" && item.status !== "expired")
     .filter((item) => Number(item.remainingSpend) > 0)
     .filter((item) => item.daysLeft != null && item.daysLeft >= 0 && item.daysLeft <= daysBefore)
     .sort((left, right) => (left.daysLeft ?? 999) - (right.daysLeft ?? 999));

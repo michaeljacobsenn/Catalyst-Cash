@@ -26,7 +26,7 @@ describe("PaywallProofHeader payback comparison", () => {
 
     const rows = buildProofSummaryRows(display);
     expect(rows.reduce((sum, row) => sum + row.cents, 0)).toBe(35_000);
-    expect(rows.map((row) => row.label)).toEqual(["Estimated card rewards", "Tracked renewal savings"]);
+    expect(rows.map((row) => row.label)).toEqual(["Estimated Card Rewards", "Tracked Renewal Savings"]);
     expect(getProofComponentCents(display, ["renewal_savings", "move_savings"])).toBe(10_000);
     expect(buildPaybackLabel(10_000, { amount: 119.99, currencyCode: "USD" })).toBeNull();
   });

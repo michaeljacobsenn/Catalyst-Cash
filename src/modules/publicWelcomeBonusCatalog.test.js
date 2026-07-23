@@ -14,6 +14,7 @@ import {
   validatePublicWelcomeBonusesOtaEnvelope,
 } from "./publicWelcomeBonusCatalog.js";
 import { calculateSignupBonusProgress } from "./signupBonuses.ts";
+import { buildSignupBonusManualSpendEvidence } from "./signupBonusEvidence.ts";
 
 afterEach(() => {
   resetPublicWelcomeBonusesToBundled();
@@ -38,7 +39,7 @@ const VALID_BONUS = {
   rewardCurrency: "CHASE_UR",
   spendRequired: 5000,
   spendWindowDays: 90,
-  verifiedAt: "2026-05-27",
+  verifiedAt: "2026-07-01",
   source: "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
   cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred", "Chase Sapphire Preferred"] }],
   notes: "Public promo.",
@@ -451,6 +452,13 @@ describe("publicWelcomeBonusCatalog vault matching", () => {
         startDate: "2026-07-29",
         endDate: "2026-10-26",
         manualSpent: 100,
+        manualSpendEvidence: buildSignupBonusManualSpendEvidence({
+          cardId: "card-1",
+          amount: 100,
+          transactionDate: "2026-07-29",
+          merchant: "Manual purchase",
+          recordedAt: "2026-07-29",
+        }),
       },
       card: cards[0],
       transactions: [],

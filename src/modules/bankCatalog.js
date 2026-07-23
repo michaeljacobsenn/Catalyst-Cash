@@ -475,41 +475,6 @@ export const BANK_CATALOG = {
   },
 };
 
-export const IDLE_CASH_RATE_POLICY = {
-  lastUpdated: "2026-07-08",
-  maxAgeDays: 45,
-  minAnnualDeltaCents: 2500,
-  // Source URLs for each benchmark live in the rate-source policy doc
-  // (docs/proposals/2026-07-08-idle-cash-rate-source-policy.md), not inlined here —
-  // the app surfaces the benchmark bank name, not a link, and keeping the URL
-  // strings in the bundle pushed bank-catalog over its size budget for no rendered value.
-  benchmarkRates: [
-    {
-      bank: "Marcus (Goldman Sachs)",
-      name: "Marcus Online Savings Account",
-      apy: 3.4,
-      asOf: "2026-07-08",
-    },
-    {
-      bank: "Barclays",
-      name: "Barclays Online Savings",
-      apy: 3.3,
-      asOf: "2026-07-08",
-    },
-    {
-      bank: "American Express National Bank",
-      name: "American Express High Yield Savings",
-      apy: 3.1,
-      asOf: "2026-07-08",
-    },
-    {
-      bank: "Capital One",
-      name: "Capital One 360 Performance Savings",
-      apy: 3.0,
-      asOf: "2026-07-08",
-    },
-  ],
-};
 
 /** All bank names, sorted alphabetically (for dropdown) */
 export function getBankNames() {

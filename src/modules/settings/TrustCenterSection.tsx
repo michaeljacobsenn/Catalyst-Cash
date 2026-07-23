@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { T } from "../constants.js";
-import { getTelemetryAnalyticsEnabled, setTelemetryAnalyticsEnabled } from "../funnelAnalytics.js";
 import { getWinbackRemindersEnabled, setWinbackRemindersEnabled } from "../winbackNotifications.js";
 import { ShieldCheck } from "../icons";
 import { Label, NoticeBanner } from "../ui.js";
+import AnalyticsSharingControl from "./AnalyticsSharingControl.js";
 
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
 
@@ -42,8 +42,6 @@ export function TrustCenterSection({
   lastPortableBackupTS: number | null | undefined;
   lastPortableBackupKind: string | null | undefined;
 }) {
-  const [shareUsageAnalytics, setShareUsageAnalytics] = useState(true);
-  const [analyticsToggleReady, setAnalyticsToggleReady] = useState(false);
   const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [remindersToggleReady, setRemindersToggleReady] = useState(false);
   const portableLabel =
@@ -57,15 +55,6 @@ export function TrustCenterSection({
 
   useEffect(() => {
     let cancelled = false;
-    getTelemetryAnalyticsEnabled()
-      .then((enabled) => {
-        if (cancelled) return;
-        setShareUsageAnalytics(enabled);
-        setAnalyticsToggleReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setAnalyticsToggleReady(true);
-      });
     getWinbackRemindersEnabled()
       .then((enabled) => {
         if (cancelled) return;
@@ -79,16 +68,6 @@ export function TrustCenterSection({
       cancelled = true;
     };
   }, []);
-
-  const handleAnalyticsToggle = async () => {
-    const nextEnabled = !shareUsageAnalytics;
-    setShareUsageAnalytics(nextEnabled);
-    try {
-      await setTelemetryAnalyticsEnabled(nextEnabled);
-    } catch {
-      setShareUsageAnalytics(!nextEnabled);
-    }
-  };
 
   const handleRemindersToggle = async () => {
     const nextEnabled = !remindersEnabled;
@@ -118,61 +97,7 @@ export function TrustCenterSection({
         Catalyst keeps core planning data local by default. Optional recovery features store only encrypted payloads, and Plaid credentials stay excluded from exports and manual restores.
       </p>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 14,
-          padding: "12px 13px",
-          borderTop: `1px solid ${T.accent.primary}22`,
-          borderBottom: `1px solid ${T.border.subtle}`,
-          marginBottom: 14,
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
-            Share pseudonymous usage analytics
-          </div>
-          <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
-            Feature-use counts tied to a random app identifier. Never your balances, accounts, merchants, or names.
-          </div>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={shareUsageAnalytics}
-          aria-label="Share pseudonymous usage analytics"
-          disabled={!analyticsToggleReady}
-          onClick={handleAnalyticsToggle}
-          style={{
-            width: 48,
-            height: 28,
-            minHeight: 28,
-            borderRadius: 999,
-            border: "none",
-            background: shareUsageAnalytics ? T.accent.primary : T.border.strong,
-            padding: 3,
-            cursor: analyticsToggleReady ? "pointer" : "default",
-            opacity: analyticsToggleReady ? 1 : 0.6,
-            transition: "background .16s ease, opacity .16s ease",
-            flexShrink: 0,
-          }}
-        >
-          <span
-            aria-hidden="true"
-            style={{
-              display: "block",
-              width: 22,
-              height: 22,
-              borderRadius: "50%",
-              background: T.text.inverse,
-              transform: shareUsageAnalytics ? "translateX(20px)" : "translateX(0)",
-              transition: "transform .16s ease",
-            }}
-          />
-        </button>
-      </div>
+      <AnalyticsSharingControl />
 
       <div
         style={{
@@ -188,7 +113,7 @@ export function TrustCenterSection({
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: T.text.primary, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 5 }}>
-            Setup return reminders
+            Setup Return Reminders
           </div>
           <div style={{ fontSize: 12, color: T.text.secondary, lineHeight: 1.55 }}>
             Up to two one-time local reminders about your saved setup after onboarding. Turning this off cancels any pending reminders.
@@ -202,13 +127,13 @@ export function TrustCenterSection({
           disabled={!remindersToggleReady}
           onClick={handleRemindersToggle}
           style={{
-            width: 48,
-            height: 28,
-            minHeight: 28,
+            width: 52,
+            height: 44,
+            minHeight: 44,
             borderRadius: 999,
             border: "none",
-            background: remindersEnabled ? T.accent.primary : T.border.strong,
-            padding: 3,
+            background: "transparent",
+            padding: "8px 2px",
             cursor: remindersToggleReady ? "pointer" : "default",
             opacity: remindersToggleReady ? 1 : 0.6,
             transition: "background .16s ease, opacity .16s ease",
@@ -219,14 +144,26 @@ export function TrustCenterSection({
             aria-hidden="true"
             style={{
               display: "block",
-              width: 22,
-              height: 22,
-              borderRadius: "50%",
-              background: T.text.inverse,
-              transform: remindersEnabled ? "translateX(20px)" : "translateX(0)",
-              transition: "transform .16s ease",
+              width: 48,
+              height: 28,
+              borderRadius: 999,
+              background: remindersEnabled ? T.accent.primary : T.border.strong,
+              padding: 3,
+              boxSizing: "border-box",
             }}
-          />
+          >
+            <span
+              style={{
+                display: "block",
+                width: 22,
+                height: 22,
+                borderRadius: "50%",
+                background: T.text.inverse,
+                transform: remindersEnabled ? "translateX(20px)" : "translateX(0)",
+                transition: "transform .16s ease",
+              }}
+            />
+          </span>
         </button>
       </div>
 

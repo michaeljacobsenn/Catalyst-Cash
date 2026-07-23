@@ -26,9 +26,10 @@ describe("Home surface stability", () => {
     expect(valueProofSource).toContain("if (!hasLoadedRef.current) setState");
     expect(valueProofSource).not.toMatch(/^\s*setState\(\(previous\) => \(\{ \.\.\.previous, loading: true \}\)\);/m);
 
-    expect(opportunitiesSource).toContain("const hasLoadedRef = useRef(false)");
-    expect(opportunitiesSource).toContain("if (!hasLoadedRef.current) setLoading(true)");
-    expect(opportunitiesSource).not.toMatch(/^\s*setLoading\(true\);/m);
+    expect(opportunitiesSource).toContain("const hasLoadedSourcesRef = useRef(false)");
+    expect(opportunitiesSource).toContain("if (!hasLoadedSourcesRef.current) setSourceReady(false)");
+    expect(opportunitiesSource).not.toMatch(/^\s*setSourceReady\(false\);/m);
+    expect(opportunitiesSource).toContain("loading: !sourceReady || !preferencesReady");
   });
 
   it("audit rehydrate does not blank current/history before the async reload lands", async () => {
@@ -75,5 +76,19 @@ describe("Home surface stability", () => {
     expect(sectionSource).toContain("borderRadius: T.radius.sm");
     expect(sectionSource).not.toContain('background: "rgba(245, 158, 11, 0.06)"');
     expect(sectionSource).not.toContain("boxShadow: T.shadow");
+  });
+
+  it("normal Home wires the complete opportunity undo and restored-focus lifecycle", async () => {
+    const dashboardSource = await readText("src/modules/tabs/DashboardTab.tsx");
+    const surfaceProps = sliceBetween(
+      dashboardSource,
+      "<PotentialOpportunitiesSurface",
+      "/>"
+    );
+
+    expect(dashboardSource).toContain("Boolean(potentialOpportunities.recentlyNotRelevantItem)");
+    expect(surfaceProps).toContain("recentlyNotRelevantItem={potentialOpportunities.recentlyNotRelevantItem}");
+    expect(surfaceProps).toContain("onUndoNotRelevant={potentialOpportunities.restoreNotRelevantOpportunity}");
+    expect(surfaceProps).toContain("onRestoredOpportunityConsumed={potentialOpportunities.consumeRestoredOpportunityPin}");
   });
 });

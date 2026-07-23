@@ -41,6 +41,7 @@ export function CategoryRow({
     return (
       <button
         type="button"
+        aria-expanded={expanded}
         data-portfolio-category-row="true"
         data-expanded={expanded ? "true" : "false"}
         data-variant={variant}
@@ -91,10 +92,18 @@ export function CategoryRow({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
       data-portfolio-category-row="true"
       data-expanded={expanded ? "true" : "false"}
       data-variant={variant}
       onClick={onToggle}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onToggle();
+      }}
       className="hover-card"
       style={{
         ...sectionRowRhythmStyle({ minHeight: 56, paddingBlock: 10, paddingInline: VAULT_ROW_LEFT }),

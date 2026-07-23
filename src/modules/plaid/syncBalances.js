@@ -10,6 +10,10 @@ import {
   getDisconnectedPlaidItemIds,
   saveConnections,
 } from "./connectionState.js";
+import {
+  applyFreshAccountBalanceSnapshots,
+  normalizePlaidAccountId,
+} from "./accountBalanceFreshness.js";
 import { normalizePlaidBalanceSnapshot } from "./balanceSnapshot.js";
 import {
   API_BASE,
@@ -21,6 +25,8 @@ import {
 } from "./syncBackend.js";
 
 const PLAID_CREDIT_LIMIT_CACHE_KEY = "plaid-credit-limit-cache";
+
+export { applyFreshAccountBalanceSnapshots } from "./accountBalanceFreshness.js";
 
 function normalizeSyncFetchArgs(retryCountOrOptions = 0, maybeOptions = {}) {
   if (retryCountOrOptions && typeof retryCountOrOptions === "object") {
@@ -57,10 +63,6 @@ function toFiniteMoney(value) {
   if (value == null || value === "") return null;
   const num = typeof value === "number" ? value : parseFloat(String(value));
   return Number.isFinite(num) ? num : null;
-}
-
-function normalizePlaidAccountId(value) {
-  return String(value || "").trim();
 }
 
 function getIgnoredPlaidAccountIds(connection = {}) {
@@ -200,22 +202,23 @@ export async function fetchBalances(connectionId, retryCountOrOptions = 0, maybe
   }
 
   const { accounts } = data.balances || { accounts: [] };
+  const balanceFreshness =
+    data.sync_freshness?.[connectionId]?.balances ||
+    data.last_synced_at ||
+    new Date().toISOString();
 
-  // Update stored balances
+  // Only accounts present in this payload receive a new balance-observation timestamp.
+  // A connection-level refresh must not restamp an omitted account's cached balance.
+  conn.accounts = applyFreshAccountBalanceSnapshots(conn.accounts, accounts, balanceFreshness);
   for (const acct of conn.accounts) {
-    const fresh = accounts.find(a => a.account_id === acct.plaidAccountId);
-    if (fresh) {
-      acct.balance = normalizePlaidBalanceSnapshot(fresh.balances, acct.balance, {
-        deriveLimit: acct.type === "credit",
-      });
+    if (String(acct?.balanceObservedAt || "") === String(balanceFreshness)) {
       void log.info("plaid", 
         `  → ${acct.name}: bal=${acct.balance?.current}, limit=${acct.balance?.limit}, avail=${acct.balance?.available}`
       );
     }
   }
   await reconcileConnectionCreditLimitCache(conn);
-  const balanceFreshness = data.sync_freshness?.[connectionId]?.balances || null;
-  conn.lastSync = balanceFreshness || conn.lastSync || data.last_synced_at || new Date().toISOString();
+  conn.lastSync = balanceFreshness;
   conn._needsReconnect = false;
   clearConnectionPendingSync(conn);
   await saveConnections(conns);

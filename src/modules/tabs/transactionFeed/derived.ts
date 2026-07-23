@@ -456,6 +456,7 @@ export function analyzeTransactionRewards(
       usedCaps: rewardCapUsage,
       activeOffers,
       transactionDate: transaction.date,
+      evidenceReferenceDate: capReferenceDate,
       cardIncentives: options.cardIncentives,
     });
     if (!comparison) continue;
@@ -480,6 +481,7 @@ export function analyzeTransactionRewards(
       usedCardMatched: comparison.usedCardMatched,
       usedCardMatchConfidence: comparison.usedCardMatchConfidence,
       usedCardMatchSource: comparison.usedCardMatchSource,
+      homeEvidenceQualified: comparison.homeEvidenceQualified,
       potentialExcluded,
     };
     transaction.usedOptimal = comparison.usedOptimal;

@@ -7,10 +7,11 @@
   import { useSettings } from "../contexts/SettingsContext.js";
   import { Calendar, ReceiptText, Wallet } from "../icons";
   import { ViewToggle } from "../ui.js";
-  import BudgetTab from "./BudgetTab.js";
-  import CashFlowCalendar from "./CashFlowCalendar.js";
-  import RenewalsTab from "./RenewalsTab.js";
+import BudgetTab from "./BudgetTab.js";
+import CashFlowCalendar from "./CashFlowCalendar.js";
+import RenewalsTab from "./RenewalsTab.js";
 import type { RenewalDraftState } from "./renewals/model";
+import type { SavingsOpportunityFocusRequest } from "./renewals/useSavingsOpportunityFocus";
 import type { DetectedRenewalSuggestion } from "../renewalLedgerLinks/types.js";
 
 type CashflowView = "renewals" | "budget" | "calendar";
@@ -60,6 +61,8 @@ interface RenewalsTabProps {
   toolbarSlot?: HTMLElement | null;
   prefillRenewalDraft?: RenewalPrefillRequest | null;
   onPrefillRenewalDraftConsumed?: (() => void) | undefined;
+  focusSavingsOpportunity?: SavingsOpportunityFocusRequest | null;
+  onFocusSavingsOpportunityConsumed?: (() => void) | undefined;
 }
 
 interface RenewalPrefillRequest {
@@ -77,6 +80,10 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
   const [activeView, setActiveView] = useState<CashflowView>("renewals");
   const [highlightedView, setHighlightedView] = useState<string | null>(null);
   const [pendingRenewalDraft, setPendingRenewalDraft] = useState<RenewalPrefillRequest | null>(null);
+  const [pendingRenewalSavingsFocus, setPendingRenewalSavingsFocus] = useState<SavingsOpportunityFocusRequest | null>(null);
+  const consumeRenewalSavingsFocus = React.useCallback(() => {
+    setPendingRenewalSavingsFocus(null);
+  }, []);
   // Right-aligned slot in the tab row that the active view fills with its own
   // contextual actions (Bills view portals its Add / Card Options cluster here).
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
@@ -111,6 +118,7 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
       renewalDraft?: RenewalDraftState | null;
       renewalEvidence?: DetectedRenewalSuggestion | null;
       suggestedExpenseId?: string | null;
+      renewalSavingsFocus?: SavingsOpportunityFocusRequest | null;
       ts?: string | number | null;
     } | null;
     if (requested?.cashflowView === "budget" || requested?.cashflowView === "renewals" || requested?.cashflowView === "calendar") {
@@ -124,13 +132,18 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
           nonce: requested.ts || Date.now(),
         });
       }
+      if (requested.cashflowView === "renewals" && requested.renewalSavingsFocus) {
+        setPendingRenewalSavingsFocus(requested.renewalSavingsFocus);
+      }
       clearNavState();
     }
   }, [clearNavState, navState]);
 
   React.useEffect(() => {
     if (!highlightedView) return undefined;
-    const timer = window.setTimeout(() => setHighlightedView(null), 2200);
+    const timer = window.setTimeout(() => {
+      setHighlightedView(null);
+    }, 2200);
     return () => window.clearTimeout(timer);
   }, [highlightedView]);
 
@@ -209,6 +222,8 @@ export default function CashflowTab({ onRunAudit, onDemoAudit, toast, proEnabled
             toolbarSlot={activeView === "renewals" ? toolbarSlot : null}
             prefillRenewalDraft={activeView === "renewals" ? pendingRenewalDraft : null}
             onPrefillRenewalDraftConsumed={() => setPendingRenewalDraft(null)}
+            focusSavingsOpportunity={activeView === "renewals" ? pendingRenewalSavingsFocus : null}
+            onFocusSavingsOpportunityConsumed={consumeRenewalSavingsFocus}
           />
         </div>
         <div style={{ display: activeView === "calendar" ? "block" : "none", height: "100%", minHeight: 0, overflowY: "auto" }}>

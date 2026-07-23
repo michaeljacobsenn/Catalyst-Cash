@@ -9,6 +9,7 @@ import {
   shouldRefreshStoredPublicCatalog,
 } from "./catalogRoutes.js";
 import { buildHeaders, fetchWithTimeout } from "../lib/http.js";
+import { FDIC_STANDARD_DEPOSIT_INSURANCE } from "../../../shared/idleCashRatePolicy.js";
 
 class CatalogFakeD1 {
   constructor() {
@@ -53,6 +54,15 @@ const OTA_DATA_SECTIONS = {
   ISSUER_CARD_PICKER: readOtaDataSection("issuer-card-picker.json"),
 };
 
+const OFFICIAL_IDLE_CASH_FIXTURE = `
+  <main>
+    <h2>Online Savings Account</h2>
+    <strong>3.55%</strong><span>Annual Percentage Yield</span>
+    <p>Annual Percentage Yield as of June 7, 2026. APY may change at any time.</p>
+    <h2>High-Yield CD</h2><strong>4.10%</strong>
+  </main>
+`;
+
 const SOURCE_CATALOG = {
   schemaVersion: 2,
   version: "2026-06-01.1",
@@ -60,6 +70,22 @@ const SOURCE_CATALOG = {
   reviewedAt: "2026-06-01T00:00:00.000Z",
   REWARDS_CATALOG: {
     "Test Card": { currency: "CASH", "catch-all": 1 },
+  },
+  IDLE_CASH_RATE_POLICY: {
+    lastUpdated: "2026-06-07",
+    maxAgeDays: 7,
+    accountEvidenceMaxAgeDays: 7,
+    minAnnualDeltaCents: 10000,
+    depositInsurance: FDIC_STANDARD_DEPOSIT_INSURANCE,
+    benchmarkRates: [{
+      bank: "Marcus (Goldman Sachs)",
+      name: "Marcus Online Savings Account",
+      apy: 3.4,
+      maxEligibleBalanceCents: 100_000_000,
+      asOf: "2026-06-07",
+      sourceUrl: "https://www.marcus.com/us/en/savings/high-yield-savings",
+      termsUrl: "https://www.marcus.com/content/dam/marcus/us/en/pdfs/Marcus_Deposit_Account_Agreement1.pdf",
+    }],
   },
   PUBLIC_OFFERS: [
     {
@@ -183,6 +209,20 @@ describe("Worker public catalog route", () => {
         needsReview: 0,
       },
     });
+    expect(stats.idleCashRatePolicy).toEqual({
+      present: true,
+      valid: true,
+      asOf: "2026-06-07",
+      oldestAsOf: "2026-06-07",
+      ageDays: 0,
+      maxAgeDays: 7,
+      rowCount: 1,
+      staleRows: 0,
+      futureRows: 0,
+      needsReview: 0,
+      refreshStatus: "source_policy",
+      fallbackReason: null,
+    });
   });
 
   it("knows when a stored catalog needs server refresh", () => {
@@ -214,6 +254,61 @@ describe("Worker public catalog route", () => {
     expect(signed.signature.value).toMatch(/^[A-Za-z0-9_-]{32,}$/);
   });
 
+  it("refuses to sign a malformed or untrusted idle-cash policy", async () => {
+    const { envelope } = prunePublicCatalog({
+      ...SOURCE_CATALOG,
+      IDLE_CASH_RATE_POLICY: {
+        ...SOURCE_CATALOG.IDLE_CASH_RATE_POLICY,
+        benchmarkRates: [{
+          ...SOURCE_CATALOG.IDLE_CASH_RATE_POLICY.benchmarkRates[0],
+          sourceUrl: "https://evil.example/rate",
+        }],
+      },
+    }, { now: new Date("2026-06-07T12:00:00.000Z") });
+
+    await expect(signPublicCatalogEnvelope(envelope, {
+      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
+    })).rejects.toThrow("catalog_idle_cash_rate_policy_invalid");
+  });
+
+  it("marks malformed, future, and stale policy evidence for refresh without emitting NaN", () => {
+    const malformed = {
+      ...SOURCE_CATALOG,
+      generatedAt: "2026-06-07T12:00:00.000Z",
+      IDLE_CASH_RATE_POLICY: {
+        ...SOURCE_CATALOG.IDLE_CASH_RATE_POLICY,
+        lastUpdated: "2026-99-99",
+        benchmarkRates: [{
+          ...SOURCE_CATALOG.IDLE_CASH_RATE_POLICY.benchmarkRates[0],
+          asOf: "2026-99-99",
+        }],
+      },
+    };
+    const malformedStats = prunePublicCatalog(malformed, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    }).stats.idleCashRatePolicy;
+    expect(shouldRefreshStoredPublicCatalog(malformed, new Date("2026-06-07T13:00:00.000Z"))).toBe(true);
+    expect(malformedStats).toMatchObject({ valid: false, ageDays: null, needsReview: 1 });
+    expect(JSON.stringify(malformedStats)).not.toContain("NaN");
+
+    const future = structuredClone(SOURCE_CATALOG);
+    future.generatedAt = "2026-06-07T12:00:00.000Z";
+    future.IDLE_CASH_RATE_POLICY.lastUpdated = "2026-06-08";
+    future.IDLE_CASH_RATE_POLICY.benchmarkRates[0].asOf = "2026-06-08";
+    expect(prunePublicCatalog(future, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    }).stats.idleCashRatePolicy).toMatchObject({ futureRows: 1, needsReview: 1 });
+
+    const boundary = {
+      schemaVersion: 2,
+      version: "boundary-test",
+      generatedAt: "2026-06-14T12:00:00.000Z",
+      IDLE_CASH_RATE_POLICY: structuredClone(SOURCE_CATALOG.IDLE_CASH_RATE_POLICY),
+    };
+    expect(shouldRefreshStoredPublicCatalog(boundary, new Date("2026-06-14T12:00:00.000Z"))).toBe(false);
+    expect(shouldRefreshStoredPublicCatalog(boundary, new Date("2026-06-15T12:00:00.000Z"))).toBe(true);
+  });
+
   it("validates every optional OTA data section immediately before signing", async () => {
     const { envelope } = prunePublicCatalog({
       ...SOURCE_CATALOG,
@@ -242,28 +337,74 @@ describe("Worker public catalog route", () => {
 
   it("publishes a pruned signed catalog to D1", async () => {
     const db = new CatalogFakeD1();
+    const fetcher = vi.fn(async () => new Response(OFFICIAL_IDLE_CASH_FIXTURE, {
+      status: 200,
+      headers: { "Content-Type": "text/html" },
+    }));
     const result = await publishLatestPublicCatalog({
       DB: db,
       PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
       CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
     }, {
       now: new Date("2026-06-07T12:00:00.000Z"),
+      fetchWithTimeout: fetcher,
     });
 
     expect(result.stored).toBe(true);
     expect(db.snapshot.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
     expect(db.snapshot.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
+    expect(db.snapshot.IDLE_CASH_RATE_POLICY).toMatchObject({
+      lastUpdated: "2026-06-07",
+      benchmarkRates: [{ apy: 3.55, asOf: "2026-06-07" }],
+    });
+    expect(db.snapshot.serverCatalog.idleCashRatePolicy).toMatchObject({
+      present: true,
+      ageDays: 0,
+      needsReview: 0,
+      refreshStatus: "official_live",
+      fallbackReason: null,
+    });
     expect(db.snapshot.signature.algorithm).toBe("HMAC-SHA256");
+  });
+
+  it("preserves the last source policy fail-closed when the official refresh fails", async () => {
+    const workerLog = vi.fn();
+    const result = await publishLatestPublicCatalog({
+      PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
+    }, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+      fetchWithTimeout: vi.fn(async () => new Response("unparseable", { status: 200 })),
+      workerLog,
+    });
+
+    expect(result.envelope.IDLE_CASH_RATE_POLICY).toEqual(SOURCE_CATALOG.IDLE_CASH_RATE_POLICY);
+    expect(result.stats.idleCashRatePolicy).toMatchObject({
+      needsReview: 0,
+      refreshStatus: "source_fallback",
+      fallbackReason: "idle_cash_rate_source_parse_failed",
+    });
+    expect(workerLog).toHaveBeenCalledWith(
+      expect.anything(),
+      "warn",
+      "catalog",
+      expect.stringContaining("refresh failed"),
+      expect.objectContaining({ error: expect.any(Error) }),
+    );
   });
 
   it("serves the Worker catalog endpoint from source when D1 is empty", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
     try {
-      const fetcher = vi.fn(async () => new Response(JSON.stringify(SOURCE_CATALOG), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }));
+      const fetcher = vi.fn(async (url) => String(url).includes("marcus.com")
+        ? new Response(OFFICIAL_IDLE_CASH_FIXTURE, {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+          })
+        : new Response(JSON.stringify(SOURCE_CATALOG), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }));
       const response = await handleCatalogRoute({
         request: new Request("https://api.catalystcash.app/data/catalog.json"),
         url: new URL("https://api.catalystcash.app/data/catalog.json"),
@@ -287,6 +428,10 @@ describe("Worker public catalog route", () => {
       const body = await response.json();
       expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
       expect(body.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
+      expect(body.IDLE_CASH_RATE_POLICY).toMatchObject({
+        lastUpdated: "2026-06-07",
+        benchmarkRates: [{ apy: 3.55 }],
+      });
       expect(body.signature.algorithm).toBe("HMAC-SHA256");
     } finally {
       vi.useRealTimers();

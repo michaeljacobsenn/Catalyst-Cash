@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 
 import type { Card as PortfolioCard } from "../../../types/index.js";
 import { EARNED_NOW_LABEL, type CardIncentivePurchaseProjection } from "../../cardIncentiveRecommendationTypes.js";
+import type { SignupBonusPurchaseProjection } from "../../signupBonusSpendGuidance.js";
 import BrandMark from "../../components/BrandMark.js";
 import { HeroMetric } from "../../components/HeroMetric.js";
 import { T } from "../../constants.js";
@@ -42,7 +43,7 @@ export type BestCardResultCard = Omit<PortfolioCard, "notes"> & {
   mobileWallet: number | null;
   issuerCategory: string | null;
   effectiveCategory: string;
-  signupBonusYield?: number;
+  signupBonusProjection?: SignupBonusPurchaseProjection | null;
   cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
   guidanceYield?: number;
 };
@@ -102,9 +103,37 @@ export function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: s
   return `${earnDetail}${issuerCoding}`;
 }
 
-function buildContextSlot(winner: BestCardResultCard, privacyMode = false, spendAmountValue = 0) {
-  if (winner.cardIncentiveProjection) {
-    const projected = winner.cardIncentiveProjection;
+export function buildContextSlot(winner: BestCardResultCard, privacyMode = false, spendAmountValue = 0) {
+  const matchProjection = winner.cardIncentiveProjection;
+  const bonusProjection = winner.signupBonusProjection;
+  if (matchProjection && bonusProjection) {
+    const matchAmount = privacyMode
+      ? maskCurrencyText(formatExactCurrencyWithCents(matchProjection.projectedMatchValueUsd))
+      : formatExactCurrencyWithCents(matchProjection.projectedMatchValueUsd);
+    const bonusAmount = privacyMode
+      ? maskCurrencyText(formatExactCurrencyWithCents(bonusProjection.projectedBonusValueUsd))
+      : formatExactCurrencyWithCents(bonusProjection.projectedBonusValueUsd);
+    const combinedYield = matchProjection.projectedMatchYield + bonusProjection.projectedBonusYield;
+    return {
+      label: "Contingent Guidance",
+      value: `+${formatRewardNumber(combinedYield)}% modeled`,
+      detail: `Welcome bonus: ${bonusAmount} allocated (+${formatRewardNumber(bonusProjection.projectedBonusYield)}%). First-year match: ${matchAmount} estimate (+${formatRewardNumber(matchProjection.projectedMatchYield)}%). Neither is earned now; issuer requirements and posting still apply.`,
+      tone: SECTION_TONES.primary,
+    };
+  }
+  if (bonusProjection) {
+    const projectedAmount = privacyMode
+      ? maskCurrencyText(formatExactCurrencyWithCents(bonusProjection.projectedBonusValueUsd))
+      : formatExactCurrencyWithCents(bonusProjection.projectedBonusValueUsd);
+    return {
+      label: bonusProjection.label,
+      value: `+${formatRewardNumber(bonusProjection.projectedBonusYield)}% modeled`,
+      detail: `${projectedAmount} allocated on this purchase. ${bonusProjection.caveat}`,
+      tone: SECTION_TONES.primary,
+    };
+  }
+  if (matchProjection) {
+    const projected = matchProjection;
     const projectedAmount = privacyMode
       ? maskCurrencyText(formatExactCurrencyWithCents(projected.projectedMatchValueUsd))
       : formatExactCurrencyWithCents(projected.projectedMatchValueUsd);
@@ -115,16 +144,6 @@ function buildContextSlot(winner: BestCardResultCard, privacyMode = false, spend
       tone: SECTION_TONES.primary,
     };
   }
-  if (winner.signupBonusYield && winner.signupBonusYield > 0) {
-    const baseYield = Math.max(0, winner.effectiveYield - winner.signupBonusYield);
-    return {
-      label: "Bonus impact",
-      value: `${formatRewardNumber(baseYield)}% base`,
-      detail: `Bonus adds +${formatRewardNumber(winner.signupBonusYield)} pts.`,
-      tone: SECTION_TONES.primary,
-    };
-  }
-
   if (winner.cap || winner.rotating) {
     const capLabel = winner.cap
       ? `${formatExactCurrency(winner.cap)}/${formatCapPeriod(winner.capPeriod)} ${winner.rotating ? "rotating" : "category"} cap`
@@ -183,7 +202,7 @@ export function BestCardResultSurface({
   const winnerGuidanceYield = Number(winner.guidanceYield || winner.effectiveYield);
   const runnerGuidanceYield = Number(runnerUp?.guidanceYield || runnerUp?.effectiveYield || 0);
   const winnerEdge = runnerUp ? Math.max(0, winnerGuidanceYield - runnerGuidanceYield) : 0;
-  const projectionAffectsGuidance = Boolean(winner.cardIncentiveProjection);
+  const projectionAffectsGuidance = Boolean(winner.cardIncentiveProjection || winner.signupBonusProjection);
   const winnerReturnValue = spendAmountValue > 0 ? (spendAmountValue * winner.effectiveYield) / 100 : null;
   const rewardGapValue = runnerUp && spendAmountValue > 0
     ? (spendAmountValue * Math.max(0, winnerGuidanceYield - runnerGuidanceYield)) / 100
@@ -321,10 +340,10 @@ export function BestCardResultSurface({
                 gradient
                 emphasis="high"
               />
-              {winner.cardIncentiveProjection || winner.signupBonusYield ? (
+              {winner.cardIncentiveProjection || winner.signupBonusProjection ? (
                 <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
                   <Badge variant="purple" size="sm">
-                    {winner.cardIncentiveProjection ? "Projection shown separately" : "Bonus included"}
+                    {winner.signupBonusProjection ? "Contingent Guidance Modeled" : "Projection Shown Separately"}
                   </Badge>
                 </div>
               ) : null}
@@ -347,7 +366,7 @@ export function BestCardResultSurface({
             </div>
             <div style={{ marginTop: 5, color: T.text.dim, fontSize: T.type.xs.fontSize, lineHeight: 1.35 }}>
               {runnerUp ? displayRewardGap != null ? projectionAffectsGuidance
-                ? `About ${displayRewardGap} more in combined guidance after the delayed projected match; issuer posting is not realized yet.`
+                ? `About ${displayRewardGap} more in combined guidance. Conditional projections are modeled separately and are not earned now.`
                 : `About ${displayRewardGap} more than ${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} on this purchase.`
               : `${runnerUpLabel || formatTightCardLabel(runnerUp.name) || runnerUp.name} is next in line.` : "No second card in this wallet."}
             </div>

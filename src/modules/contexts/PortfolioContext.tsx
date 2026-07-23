@@ -28,7 +28,6 @@ import { log } from "../logger.js";
 import { hasDemoRecords, stripDemoRecords } from "../demoReset.js";
 import { sanitizeManualInvestmentHoldings } from "../investmentHoldings.js";
   import { fetchMarketPrices } from "../marketData.js";
-  import { relinkRenewalPaymentMethods } from "../renewalPaymentLinking.js";
   import { pruneStoredSignupBonusReferencesForActiveCards } from "../signupBonusCleanup.js";
   import { scheduleBillReminders, schedulePlaidReconnectNotification } from "../notifications.js";
   import {
@@ -59,6 +58,7 @@ export interface PortfolioContextValue {
   renewals: Renewal[];
   setRenewals: Dispatch<SetStateAction<Renewal[]>>;
   persistRenewals: (renewals: Renewal[]) => Promise<void>;
+  adoptPersistedRenewals: (renewals: Renewal[]) => void;
   cardCatalog: IssuerCardCatalog | null;
   setCardCatalog: Dispatch<SetStateAction<IssuerCardCatalog | null>>;
   cardCatalogUpdatedAt: number | null;
@@ -278,6 +278,11 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     setRenewals(nextRenewals);
   }, []);
 
+  const adoptPersistedRenewals = useCallback((nextRenewals: Renewal[]) => {
+    renewalsRef.current = nextRenewals;
+    setRenewals(nextRenewals);
+  }, []);
+
   const flushPortfolioState = useCallback(async () => {
     if (!isPortfolioReadyRef.current || isRehydratingPortfolioRef.current) return;
     if (hasDemoRecords(cardsRef.current) || hasDemoRecords(bankAccountsRef.current) || hasDemoRecords(renewalsRef.current)) return;
@@ -364,6 +369,16 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       ]);
       const seedVersion = renewalsSeedVersion || null;
       let activeRenewals: Renewal[] | null = rn ?? null;
+      try {
+        const { resolveRenewalsForPortfolioHydration } = await import(
+          "../renewalFinancialState/runtime.js"
+        );
+        activeRenewals = await resolveRenewalsForPortfolioHydration(activeRenewals || []);
+      } catch (error) {
+        void log.warn("portfolio", "Renewal financial recovery could not complete during hydration", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
 
       if (activeRenewals === null) {
         activeRenewals = [];
@@ -687,9 +702,22 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
   }, [bankAccounts, isPortfolioReady]);
 
   useEffect(() => {
-    if (!isPortfolioReady || !renewals.length || (!cards.length && !bankAccounts.length)) return;
-    const result = relinkRenewalPaymentMethods(renewals, cards, bankAccounts);
-    if (result.changed) setRenewals(result.renewals);
+    if (!isPortfolioReady || !renewals.length || (!cards.length && !bankAccounts.length)) return undefined;
+    let cancelled = false;
+    void import("../renewalPaymentLinking.js")
+      .then(({ relinkRenewalPaymentMethods }) => {
+        if (cancelled) return;
+        const result = relinkRenewalPaymentMethods(renewals, cards, bankAccounts);
+        if (result.changed) setRenewals(result.renewals);
+      })
+      .catch((error) => {
+        void log.warn("portfolio", "Renewal payment links could not be refreshed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [bankAccounts, cards, isPortfolioReady, renewals]);
 
   useEffect(() => {
@@ -724,6 +752,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     renewals,
     setRenewals: setRenewalsAndPersist,
     persistRenewals,
+    adoptPersistedRenewals,
     cardCatalog,
     setCardCatalog,
     cardCatalogUpdatedAt,
@@ -743,6 +772,7 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
     renewals,
     setRenewalsAndPersist,
     persistRenewals,
+    adoptPersistedRenewals,
     cardCatalog,
     cardCatalogUpdatedAt,
     badges,

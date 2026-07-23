@@ -83,6 +83,7 @@ import { usePlaidSync } from "../usePlaidSync.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
 import PotentialOpportunitiesSurface from "../potentialOpportunities/PotentialOpportunitiesSurface.js";
 import type { PotentialOpportunityItem } from "../potentialOpportunities/model.js";
+import { buildPotentialOpportunityDestination } from "../potentialOpportunities/navigation.js";
 import { usePotentialOpportunities } from "../potentialOpportunities/usePotentialOpportunities.js";
 import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
@@ -908,51 +909,31 @@ export default memo(function DashboardTab({
   }, [nextActionBrief?.clean, onDiscussWithCFO, p]);
 
   const handlePotentialOpportunityAction = useCallback(
-    async (item: PotentialOpportunityItem) => {
+    (item: PotentialOpportunityItem) => {
       haptic.light();
-      if (item.action === "unlock_detection") {
+      const destination = buildPotentialOpportunityDestination(item);
+      if (destination.kind === "paywall") {
         setShowPaywall(true);
         return;
       }
-      if (item.action === "review_best_card") {
-        setSetupReturnTab("dashboard");
-        // The Ledger is the surface that actually lists reviewable decisions
-        // (missed-opportunity banner + per-row better-card callouts); the Best
-        // Card wizard shows no decision list (device QA, build 71).
-        navTo("portfolio", { portfolioView: "ledger", ledgerFilter: "reward-misses" });
-        return;
-      }
-      if (item.action === "review_bonus_plan") {
-        setSetupReturnTab("dashboard");
-        navTo("portfolio", { portfolioView: "rewards" });
-        return;
-      }
-      if (item.action === "review_idle_cash") {
-        setSetupReturnTab("dashboard");
-        navTo("portfolio", { portfolioView: "vault", setupHighlight: "portfolio-vault" });
-        return;
-      }
-      if (item.action === "track_subscription") {
-        const renewalDraft = potentialOpportunities.getDetectedSubscriptionDraft(item.suggestionId);
-        setSetupReturnTab("dashboard");
-        navTo("cashflow", {
-          cashflowView: "renewals",
-          setupHighlight: "cashflow-renewals",
-          ...(renewalDraft ? { renewalDraft } : {}),
-          ...(item.suggestionId ? { suggestedExpenseId: item.suggestionId } : {}),
-        });
-        return;
-      }
-      setSetupReturnTab("dashboard");
-      navTo("cashflow", { cashflowView: "renewals", setupHighlight: "cashflow-renewal-savings" });
+      navTo(destination.tab, destination.viewState);
     },
-    [navTo, potentialOpportunities, setSetupReturnTab]
+    [navTo]
   );
 
   const showPotentialOpportunities =
     !potentialOpportunities.loading &&
     !potentialOpportunities.excludedDemo &&
-    (potentialOpportunities.items.length > 0 || potentialOpportunities.dismissedCount > 0);
+    (
+      potentialOpportunities.items.length > 0 ||
+      potentialOpportunities.dismissedItems.length > 0 ||
+      potentialOpportunities.notRelevantItems.length > 0 ||
+      Boolean(potentialOpportunities.recentlySnoozedItem) ||
+      Boolean(potentialOpportunities.recentlyNotRelevantItem) ||
+      potentialOpportunities.unavailable ||
+      Boolean(potentialOpportunities.preferenceError) ||
+      Boolean(potentialOpportunities.sourceError)
+    );
   const demoExperience = current as (AuditRecord & {
     demoAchievements?: Record<string, number>;
     demoWeeklyChallenge?: WeeklyChallengesProps["demoState"];
@@ -1019,6 +1000,9 @@ export default memo(function DashboardTab({
             <PotentialOpportunitiesSurface
               items={potentialOpportunities.items}
               dismissedItems={potentialOpportunities.dismissedItems}
+              notRelevantItems={potentialOpportunities.notRelevantItems}
+              recentlySnoozedItem={potentialOpportunities.recentlySnoozedItem}
+              recentlyNotRelevantItem={potentialOpportunities.recentlyNotRelevantItem}
               loading={potentialOpportunities.loading}
               excludedDemo={potentialOpportunities.excludedDemo}
               privacyMode={privacyMode}
@@ -1027,10 +1011,21 @@ export default memo(function DashboardTab({
               sourceTypes={potentialOpportunities.sourceTypes}
               sourceCountBucket={potentialOpportunities.sourceCountBucket}
               onAction={handlePotentialOpportunityAction}
-              onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
-              onRestoreDismissedItem={(item) => void potentialOpportunities.restoreDismissedOpportunity(item.id)}
-              onDeleteDismissedItem={(item) => void potentialOpportunities.deleteDismissedOpportunityForever(item.id)}
-              dismissedCount={potentialOpportunities.dismissedCount}
+              onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item)}
+              onNotRelevant={(item) => void potentialOpportunities.markNotRelevantOpportunity(item)}
+              onUndoSnooze={potentialOpportunities.restoreDismissedOpportunity}
+              onRestoreSnoozed={potentialOpportunities.restoreDismissedOpportunity}
+              onRestoreAllSnoozed={potentialOpportunities.restoreDismissedOpportunities}
+              onRestoreNotRelevant={potentialOpportunities.restoreNotRelevantOpportunity}
+              onRestoreAllNotRelevant={potentialOpportunities.restoreNotRelevantOpportunities}
+              onUndoNotRelevant={potentialOpportunities.restoreNotRelevantOpportunity}
+              onRestoredOpportunityConsumed={potentialOpportunities.consumeRestoredOpportunityPin}
+              unavailable={potentialOpportunities.unavailable}
+              preferenceError={potentialOpportunities.preferenceError}
+              onRetryPreferences={potentialOpportunities.retryPreferences}
+              onResetPreferences={potentialOpportunities.resetPreferences}
+              sourceError={potentialOpportunities.sourceError}
+              onRetrySources={potentialOpportunities.retrySources}
             />
           </DashboardSection>
         ) : null,
@@ -1163,7 +1158,7 @@ export default memo(function DashboardTab({
 
   if (showEmptyDashboard) {
     return (
-      <div className="page-body" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
+      <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
         <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
           <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
           <DashboardTopChrome
@@ -1223,7 +1218,7 @@ export default memo(function DashboardTab({
 
 
   return (
-    <div className="page-body" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
+    <div className="page-body" style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
       <div style={{ width: "100%", maxWidth: 768, display: "flex", flexDirection: "column" }}>
       <DeferredTrialCallout onOpenPro={() => setShowPaywall(true)} />
       <DashboardTopChrome

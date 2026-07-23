@@ -168,6 +168,8 @@ export function reconcileHealthyPlaidPortfolioLinks(connections = [], cards = []
       _plaidAccountId: accountId,
       _plaidConnectionId: match.connection.id || connectionId,
       _plaidLastSync: match.connection.lastSync || account._plaidLastSync,
+      _plaidBalanceObservedAt:
+        match.account?.balanceObservedAt ?? account._plaidBalanceObservedAt ?? null,
     };
     if (match.account?.balance?.current !== null && match.account?.balance?.current !== undefined) {
       nextAccount._plaidBalance = match.account.balance.current;
@@ -228,4 +230,3 @@ export function reconcileHealthyPlaidPortfolioLinks(connections = [], cards = []
     repairedCount: repairedKeys.size,
   };
 }
-

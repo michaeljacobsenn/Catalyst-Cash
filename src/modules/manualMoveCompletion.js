@@ -46,7 +46,7 @@ function createInverseRecorder() {
       const id = String(card?.id || "");
       if (!id || seen.cards.has(id)) return;
       seen.cards.add(id);
-      inverse.cards.push({ id, balance: card.balance });
+      inverse.cards.push({ id, balance: card.balance, balanceObservedAt: card.balanceObservedAt });
     },
     bankAccount(account) {
       const id = String(account?.id || "");
@@ -98,11 +98,16 @@ export function restoreManualMoveCompletion({ effect, cards = [], bankAccounts =
   }
 
   const inverse = effect.inverse;
-  const cardBalanceById = new Map((inverse.cards || []).map((item) => [String(item.id), item.balance]));
+  const cardBalanceById = new Map((inverse.cards || []).map((item) => [String(item.id), item]));
   const bankBalanceById = new Map((inverse.bankAccounts || []).map((item) => [String(item.id), item.balance]));
 
   const updatedCards = cardBalanceById.size
-    ? cards.map((card) => cardBalanceById.has(String(card.id)) ? { ...card, balance: cardBalanceById.get(String(card.id)) } : card)
+    ? cards.map((card) => {
+        const snapshot = cardBalanceById.get(String(card.id));
+        return snapshot
+          ? { ...card, balance: snapshot.balance, balanceObservedAt: snapshot.balanceObservedAt ?? null }
+          : card;
+      })
     : cards;
   const updatedBankAccounts = bankBalanceById.size
     ? bankAccounts.map((account) => bankBalanceById.has(String(account.id)) ? { ...account, balance: bankBalanceById.get(String(account.id)) } : account)
@@ -185,13 +190,21 @@ export function applyManualMoveCompletion({
       effect: null,
     };
   }
+  const appliedAt = new Date().toISOString();
 
   if (classification.kind === "card-payment") {
     updatedCards = cards.map((card) => {
       if (card.id !== classification.targetId) return card;
       changed = true;
       recorder.card(card);
-      return { ...card, balance: Math.max(0, toAmount(card.balance) - amount) };
+      // A completed payment changes the modeled balance but is not an issuer
+      // balance observation. Clear freshness until the user confirms the new
+      // total in the card editor.
+      return {
+        ...card,
+        balance: Math.max(0, toAmount(card.balance) - amount),
+        balanceObservedAt: null,
+      };
     });
   } else if (classification.kind === "debt-payment") {
     const nextDebts = [...(financialConfig.nonCardDebts || [])];
@@ -295,7 +308,7 @@ export function applyManualMoveCompletion({
     summary: `Applied ${effectiveMoveText} to manual tracking.${sourceSuffix}`,
     effect: {
       applied: true,
-      appliedAt: new Date().toISOString(),
+      appliedAt,
       inverse: recorder.inverse,
     },
   };

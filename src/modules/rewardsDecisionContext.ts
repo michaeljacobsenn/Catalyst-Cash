@@ -10,6 +10,10 @@ import {
 import { loadCardIncentives, normalizeCardIncentives } from "./cardIncentives.js";
 import { buildDemoRewardArtifacts, buildDemoTransactions, DEMO_SCENARIO_ORDER } from "./demoScenario.js";
 import {
+  buildHomeRewardOpportunityEvidence,
+  isHomeRewardSourceFresh,
+} from "./homeRewardOpportunityEvidence.js";
+import {
   getEffectiveRewardOfferUsedValue,
   getRewardOfferPeriod,
   getRewardOfferUtilizationTarget,
@@ -25,20 +29,74 @@ import {
   normalizeSignupBonuses,
 } from "./signupBonuses.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
-import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
+import {
+  resolveSignupBonusTransactionScopeCompleteness,
+} from "./signupBonusTransactionScope.js";
+import type { SignupBonusTransactionSnapshotStatus } from "./signupBonusTransactionScope.js";
+import { isRewardReviewCardActive } from "./rewardReviewEligibility.js";
 import { getHydratedStoredTransactions } from "./storedTransactions.js";
 import { analyzeTransactionRewards, buildRewardReviewTransactions } from "./tabs/transactionFeed/derived";
-import { loadMerchantCategoryRules } from "./tabs/transactionFeed/merchantCategoryRules";
+import { applyMerchantCategoryRules, loadMerchantCategoryRules } from "./tabs/transactionFeed/merchantCategoryRules";
+import type { MerchantCategoryRule } from "./tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "./tabs/transactionFeed/types";
 import { db } from "./utils.js";
 
 export const ACTIVE_OFFERS_KEY = "cw-active-offers";
 export const SIGNUP_BONUSES_KEY = "cw-signup-bonuses";
 
+export {
+  MAX_HOME_REWARD_SOURCE_AGE_MS,
+  aggregateReviewMerchants,
+  buildHomeRewardOpportunityEvidence,
+  isHomeRewardSourceFresh,
+  normalizeReviewMerchantKey,
+} from "./homeRewardOpportunityEvidence.js";
+export type { ReviewMerchantAggregate } from "./homeRewardOpportunityEvidence.js";
+export { isSignupBonusTransactionScopeComplete } from "./signupBonusTransactionScope.js";
+
 type RewardDecisionTransaction = TransactionRecord & {
+  itemId?: string | null;
   merchantName?: string | null;
   optimalCard?: TransactionRecord["optimalCard"] & { cardName?: string | null };
 };
+
+export function partitionSignupBonusProgressForDecisions(progress: SignupBonusProgress[] | null | undefined) {
+  const items = Array.isArray(progress) ? progress : [];
+  return {
+    active: items.filter((item) => !item.bonus.payoutEvidence && item.status !== "target_reached" && item.status !== "expired"),
+    payoutFollowUp: items.filter((item) => item.status === "target_reached" && !item.bonus.payoutEvidence),
+  };
+}
+
+function completeTransactionItemIds(snapshot: SignupBonusTransactionSnapshotStatus | null | undefined) {
+  return new Set(
+    snapshot?.kind === "full" && Array.isArray(snapshot.completeItemIds)
+      ? snapshot.completeItemIds.map((itemId) => String(itemId || "").trim()).filter(Boolean)
+      : []
+  );
+}
+
+function transactionItemId(transaction: unknown) {
+  const record = transaction && typeof transaction === "object"
+    ? transaction as Record<string, unknown>
+    : {};
+  return String(record.itemId || record.item_id || record._plaidConnectionId || "").trim();
+}
+
+export function prepareHomeRewardAnalysisScope({
+  transactions = [],
+  cards = [],
+  merchantCategoryRules = [],
+}: {
+  transactions?: TransactionRecord[];
+  cards?: PortfolioCard[];
+  merchantCategoryRules?: MerchantCategoryRule[];
+}) {
+  return {
+    transactions: applyMerchantCategoryRules(transactions, merchantCategoryRules),
+    cards: cards.filter(isRewardReviewCardActive),
+  };
+}
 
 function money(value: unknown) {
   const number = Number(value) || 0;
@@ -54,38 +112,45 @@ function offerBenefit(offer: RewardOffer) {
   return "tracked offer";
 }
 
-function normalizeReviewMerchantKey(merchantName: string) {
-  const descriptor = merchantName.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  if (/^nys dtf\b/.test(descriptor)) return "nys dtf";
-  return normalizeMerchantName(merchantName) || descriptor;
-}
-
-// A "reviewable decision" is a merchant, not a transaction: 261 raw missed
-// transactions is noise, but "Starbucks keeps landing on the wrong card" is
-// one decision. Dedupe across the full lookback set (not the capped details).
-export function aggregateReviewMerchants(
-  missedTransactions: Array<{ merchantName?: string | null; delta?: number | null }>
-): Array<{ merchantName: string; totalDelta: number; txnCount: number }> {
-  const merchantAggregates = new Map<string, { merchantName: string; totalDelta: number; txnCount: number }>();
-  for (const transaction of missedTransactions) {
-    const merchantName = String(transaction.merchantName || "").trim() || "Other merchants";
-    const key = normalizeReviewMerchantKey(merchantName);
-    const existing = merchantAggregates.get(key) || { merchantName, totalDelta: 0, txnCount: 0 };
-    existing.totalDelta = money(existing.totalDelta + (Number(transaction.delta) || 0));
-    existing.txnCount += 1;
-    merchantAggregates.set(key, existing);
-  }
-  return [...merchantAggregates.values()].sort((left, right) => right.totalDelta - left.totalDelta);
+function mapMissedRewardTransactions({
+  analysisTransactions,
+  transactionSnapshot,
+  sourceScopeOverride = false,
+}: {
+  analysisTransactions: RewardDecisionTransaction[];
+  transactionSnapshot?: SignupBonusTransactionSnapshotStatus | null;
+  sourceScopeOverride?: boolean;
+}) {
+  return buildRewardReviewTransactions(analysisTransactions).map((transaction) => ({
+    id: transaction.id || null,
+    date: transaction.date,
+    merchantName: String(transaction.merchantName || transaction.description || transaction.name || "").trim(),
+    amount: money(transaction.amount),
+    usedCard: transaction.rewardComparison?.usedDisplayName || transaction.accountName || null,
+    usedCardMatched: transaction.rewardComparison?.usedCardMatched === true,
+    usedCardMatchConfidence: transaction.rewardComparison?.usedCardMatchConfidence || "none",
+    sourceScopeComplete: Boolean(
+      sourceScopeOverride || completeTransactionItemIds(transactionSnapshot).has(transactionItemId(transaction))
+    ),
+    ruleEvidenceVerified: transaction.rewardComparison?.homeEvidenceQualified === true,
+    actualRewardValue: money(transaction.rewardComparison?.actualRewardValue),
+    optimalCard: transaction.optimalCard?.name || (transaction.optimalCard as { cardName?: string | null } | null | undefined)?.cardName || null,
+    optimalRewardValue: money(transaction.rewardComparison?.optimalRewardValue),
+    delta: money(transaction.rewardComparison?.incrementalRewardValue),
+    reasoning: transaction.rewardComparison?.recommendationReasoning || transaction.optimalCard?.rewardReasoning || null,
+  }));
 }
 
 export async function loadRewardDecisionContext({
   cards,
   customValuations = {},
   includeLoyaltyPointsEstimate = false,
+  includeLinkedSignupBonusProgress = true,
 }: {
   cards?: PortfolioCard[] | null;
   customValuations?: CustomValuations | null;
   includeLoyaltyPointsEstimate?: boolean;
+  includeLinkedSignupBonusProgress?: boolean;
 }) {
   const cardList = Array.isArray(cards) ? cards : [];
   const demoScenarioId = DEMO_SCENARIO_ORDER.find((scenarioId) =>
@@ -96,7 +161,11 @@ export async function loadRewardDecisionContext({
     ? [
         demoArtifacts.activeOffers,
         demoArtifacts.signupBonuses,
-        { data: buildDemoTransactions(new Date(), demoScenarioId) },
+        {
+          data: buildDemoTransactions(new Date(), demoScenarioId),
+          fetchedAt: new Date().toISOString(),
+          stale: false,
+        },
         null,
         [],
         demoArtifacts.cardIncentives,
@@ -104,42 +173,77 @@ export async function loadRewardDecisionContext({
     : await Promise.all([
         db.get(ACTIVE_OFFERS_KEY),
         db.get(SIGNUP_BONUSES_KEY),
-        getHydratedStoredTransactions().catch(() => ({ data: [] })),
+        getHydratedStoredTransactions().catch(() => ({
+          data: [],
+          fetchedAt: "",
+          stale: true,
+          readFailed: true,
+        })),
         db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY).catch(() => null),
         loadMerchantCategoryRules().catch(() => []),
         loadCardIncentives().catch(() => []),
       ]);
   const signupBonuses = normalizeSignupBonuses(storedBonuses);
   const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
-  const activeOffers = hydrateRewardOffersWithTransactions(normalizeRewardOffers(storedOffers), transactions as never[])
+  const homeRewardScope = prepareHomeRewardAnalysisScope({
+    transactions: transactions as TransactionRecord[],
+    cards: cardList,
+    merchantCategoryRules,
+  });
+  const categorizedTransactions = homeRewardScope.transactions;
+  const rewardCards = homeRewardScope.cards;
+  const storedTransactionReadFailed = Boolean(
+    (storedTransactions as { readFailed?: boolean }).readFailed
+  );
+  const transactionSourceUnavailable =
+    !storedTransactionReadFailed &&
+    !storedTransactions.stale &&
+    transactions.length === 0 &&
+    !String(storedTransactions.fetchedAt || "").trim();
+  const transactionSourceFresh = isHomeRewardSourceFresh({
+    sourceStale: Boolean(storedTransactions.stale),
+    sourceFetchedAt: storedTransactions.fetchedAt,
+  });
+  const transactionSnapshot = (storedTransactions as { transactionSnapshot?: SignupBonusTransactionSnapshotStatus | null })
+    .transactionSnapshot || null;
+  const activeOffers = hydrateRewardOffersWithTransactions(normalizeRewardOffers(storedOffers), categorizedTransactions as never[])
     .filter((offer) => isRewardOfferActionable(offer));
-  const signupBonusProgress = buildSignupBonusProgressList({
+  const progressReferenceDate = new Date();
+  const allSignupBonusProgress = buildSignupBonusProgressList({
     bonuses: signupBonuses,
     cards: cardList,
-    transactions: transactions as never[],
+    transactions:
+      transactionSourceFresh && includeLinkedSignupBonusProgress
+        ? transactions as never[]
+        : [],
     customValuations: customValuations || {},
-    progressCache: normalizeSignupBonusProgressCache(storedProgressCache),
-  }).filter((item) => item.status !== "completed" && item.status !== "expired");
+    referenceDate: progressReferenceDate,
+    progressCache: includeLinkedSignupBonusProgress
+      ? normalizeSignupBonusProgressCache(storedProgressCache)
+      : {},
+    getTransactionScopeCompleteness: (card) => resolveSignupBonusTransactionScopeCompleteness({
+      card,
+      transactions,
+      snapshot: transactionSnapshot,
+      sourceFresh: includeLinkedSignupBonusProgress && transactionSourceFresh,
+      sourceScopeOverride: Boolean(demoArtifacts),
+    }),
+  });
+  const signupBonusPartitions = partitionSignupBonusProgressForDecisions(allSignupBonusProgress);
+  const signupBonusProgress = signupBonusPartitions.active;
+  const signupBonusFollowUpProgress = signupBonusPartitions.payoutFollowUp;
   const rewardAnalysis = analyzeTransactionRewards(
-    transactions as never[],
-    cardList,
+    categorizedTransactions as never[],
+    rewardCards,
     customValuations || {},
     activeOffers,
     { lookbackDays: 90, merchantCategoryRules, cardIncentives }
   );
-  const missedTransactions = buildRewardReviewTransactions(rewardAnalysis.transactions as RewardDecisionTransaction[])
-    .map((transaction) => ({
-      id: transaction.id || null,
-      date: transaction.date,
-      merchantName: transaction.merchantName || transaction.description || transaction.name || "Transaction",
-      amount: money(transaction.amount),
-      usedCard: transaction.rewardComparison?.usedDisplayName || transaction.accountName || null,
-      actualRewardValue: money(transaction.rewardComparison?.actualRewardValue),
-      optimalCard: transaction.optimalCard?.name || (transaction.optimalCard as { cardName?: string | null } | null | undefined)?.cardName || null,
-      optimalRewardValue: money(transaction.rewardComparison?.optimalRewardValue),
-      delta: money(transaction.rewardComparison?.incrementalRewardValue),
-      reasoning: transaction.rewardComparison?.recommendationReasoning || transaction.optimalCard?.rewardReasoning || null,
-    }));
+  const missedTransactions = mapMissedRewardTransactions({
+    analysisTransactions: rewardAnalysis.transactions as RewardDecisionTransaction[],
+    transactionSnapshot,
+    sourceScopeOverride: Boolean(demoArtifacts),
+  });
   const missedRewardsByMonth = new Map<string, number>();
   for (const transaction of missedTransactions) {
     const month = String(transaction.date || "").slice(0, 7);
@@ -147,7 +251,11 @@ export async function loadRewardDecisionContext({
     missedRewardsByMonth.set(month, money((missedRewardsByMonth.get(month) || 0) + transaction.delta));
   }
 
-  const reviewMerchants = aggregateReviewMerchants(missedTransactions);
+  const homeRewardEvidence = buildHomeRewardOpportunityEvidence({
+    missedTransactions,
+    sourceStale: Boolean(storedTransactions.stale),
+    sourceFetchedAt: storedTransactions.fetchedAt,
+  });
   const totalMissedValue = money(missedTransactions.reduce((sum, transaction) => sum + transaction.delta, 0));
   const loyaltyEstimate = includeLoyaltyPointsEstimate
     ? await (await import("./loyaltyPrograms.js")).loadLoyaltyProgramsEstimatedValue(db, customValuations || {})
@@ -156,6 +264,7 @@ export async function loadRewardDecisionContext({
   return {
     activeOffers,
     signupBonusProgress,
+    signupBonusFollowUpProgress,
     loyaltyEstimate,
     cardIncentives,
     missedRewards: {
@@ -163,8 +272,18 @@ export async function loadRewardDecisionContext({
       totalMissedValue,
       totalTransactionsEvaluated: rewardAnalysis.summary.totalTxns,
       missedTransactionCount: missedTransactions.length,
-      reviewMerchantCount: reviewMerchants.length,
-      topReviewMerchants: reviewMerchants.slice(0, 8),
+      sourceStale: homeRewardEvidence.sourceStale,
+      sourceStatus: transactionSourceUnavailable
+        ? "unavailable"
+        : homeRewardEvidence.sourceStale
+          ? "stale"
+          : "fresh",
+      sourceFetchedAt: homeRewardEvidence.sourceFetchedAt,
+      latestEvidenceAt: homeRewardEvidence.latestEvidenceAt,
+      ruleEvidenceVerified: !homeRewardEvidence.sourceStale && homeRewardEvidence.homeEligibleTransactionCount > 0,
+      homeEligibleTransactionCount: homeRewardEvidence.homeEligibleTransactionCount,
+      reviewMerchantCount: homeRewardEvidence.reviewMerchantCount,
+      topReviewMerchants: homeRewardEvidence.topReviewMerchants,
       monthlyTotals: [...missedRewardsByMonth.entries()].map(([month, missedValue]) => ({ month, missedValue })),
       details: missedTransactions.slice(0, 50),
     },
@@ -215,7 +334,7 @@ export function buildRewardDecisionPromptContext({
   const progressItems = Array.isArray(signupBonusProgress) ? signupBonusProgress : [];
   const isRetiredBonus = (progress: { status?: unknown }) => {
     const status = String(progress?.status || "").toLowerCase();
-    return status === "completed" || status === "expired";
+    return status === "target_reached" || status === "expired";
   };
   const mapWelcomeBonus = (progress: typeof progressItems[number]) => ({
     cardId: progress.bonus.cardId,
@@ -293,7 +412,7 @@ export function buildRewardDecisionPromptContext({
     retiredWelcomeBonusCount: retiredWelcomeBonuses.length,
     activeCardIncentiveCount: incentiveItems.length,
     rankingInstruction:
-      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Apply an eligible earnings-match projection only after normal catalog, cap, and activated-offer math. Label base purchase rewards Earned now and the delayed estimate Projected first-year match. Projected value is never realized; issuer-reported value remains uncounted until the user marks it Confirmed received. Never turn a fixed checklist credit into per-purchase yield. Expired or fully used activated offers are hidden from active ranking value. Completed or expired welcome bonuses are follow-up cleanup items, not active ranking value.",
+      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Apply an eligible earnings-match projection only after normal catalog, cap, and activated-offer math. Label base purchase rewards Earned now and the delayed estimate Projected first-year match. Projected value is never realized; issuer-reported value remains uncounted until the user marks it Confirmed received. Never turn a fixed checklist credit into per-purchase yield. Expired or fully used activated offers are hidden from active ranking value. Spend-target-reached or expired welcome bonus trackers are follow-up cleanup items, not active ranking value.",
     offers,
     welcomeBonuses,
     retiredWelcomeBonuses,

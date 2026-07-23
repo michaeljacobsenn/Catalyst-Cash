@@ -46,6 +46,7 @@ import {
   ensureConnectionAccountsPresent,
 } from "./plaid/matching.js";
 import {
+  applyFreshAccountBalanceSnapshots,
   collectConnectionCreditLimits,
   hydrateConnectionWithCachedCreditLimits,
 } from "./plaid/syncBalances.js";
@@ -80,6 +81,43 @@ beforeEach(() => {
   dbStore.clear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("Plaid per-account balance freshness", () => {
+  it("advances evidence only for accounts present in the fresh balance payload", () => {
+    const previousObservedAt = "2026-07-01T12:00:00.000Z";
+    const freshObservedAt = "2026-07-22T12:00:00.000Z";
+    const accounts = applyFreshAccountBalanceSnapshots(
+      [
+        {
+          plaidAccountId: "acct-present",
+          type: "depository",
+          balance: { current: 100 },
+          balanceObservedAt: previousObservedAt,
+        },
+        {
+          plaidAccountId: "acct-omitted",
+          type: "depository",
+          balance: { current: 5000 },
+          balanceObservedAt: previousObservedAt,
+        },
+      ],
+      [
+        { account_id: "acct-present", balances: { current: 125 } },
+        { account_id: "acct-omitted", balances: {} },
+      ],
+      freshObservedAt
+    );
+
+    expect(accounts[0]).toMatchObject({
+      balance: { current: 125 },
+      balanceObservedAt: freshObservedAt,
+    });
+    expect(accounts[1]).toMatchObject({
+      balance: { current: 5000 },
+      balanceObservedAt: previousObservedAt,
+    });
+  });
 });
 
 describe("Plaid OAuth redirects", () => {
@@ -1725,6 +1763,7 @@ describe("Plaid manual fallback", () => {
           _plaidBalance: 321.45,
           _plaidAvailable: 4678.55,
           _plaidLimit: 7000,
+          _plaidLastSync: "2026-07-21T12:00:00.000Z",
         },
       ],
       [
@@ -1747,9 +1786,11 @@ describe("Plaid manual fallback", () => {
     expect(changed).toBe(true);
     expect(updatedCards[0]).toMatchObject({
       balance: 321.45,
+      balanceObservedAt: "2026-07-21T12:00:00.000Z",
       limit: 7000,
       _plaidBalance: null,
       _plaidAvailable: null,
+      _plaidBalanceObservedAt: null,
       _plaidLimit: null,
       _plaidManualFallback: true,
       _plaidConnectionId: "item_1",
@@ -1804,6 +1845,34 @@ describe("Plaid manual fallback", () => {
     });
     expect(updatedCards[0]._plaidConnectionId).toBeUndefined();
     expect(updatedCards[0]._plaidAccountId).toBeUndefined();
+  });
+
+  it("keeps the original Plaid observation time when a disconnected card is retained manually", () => {
+    const result = disconnectConnectionPortfolioRecords(
+      { id: "item_1", accounts: [{ plaidAccountId: "acct_card_1" }] },
+      [{
+        id: "card_1",
+        institution: "Chase",
+        name: "Freedom",
+        balance: null,
+        _plaidConnectionId: "item_1",
+        _plaidAccountId: "acct_card_1",
+        _plaidBalance: 88.5,
+        _plaidLastSync: "2026-07-20T12:00:00.000Z",
+      }],
+      [],
+      [],
+      { removeLinkedRecords: false }
+    );
+
+    expect(result.updatedCards[0]).toMatchObject({
+      balance: 88.5,
+      balanceObservedAt: "2026-07-20T12:00:00.000Z",
+      _plaidBalance: null,
+      _plaidBalanceObservedAt: null,
+      _plaidManualFallback: true,
+      _plaidDetachedReason: "user_keep_manual",
+    });
   });
 
   it("promotes linked loan balances and reports debt-specific fallback changes", async () => {

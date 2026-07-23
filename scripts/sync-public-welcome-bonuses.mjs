@@ -26,8 +26,6 @@ const stalePaths = [];
 for (const filePath of CATALOG_PATHS) {
   const current = await fs.readFile(filePath, "utf8");
   const catalog = JSON.parse(current);
-  catalog.version = envelope.publicWelcomeBonusesVersion;
-  catalog.generatedAt = envelope.generatedAt;
   catalog.PUBLIC_WELCOME_BONUSES = bonuses;
   const output = stableJson(catalog);
   if (CHECK_ONLY) {

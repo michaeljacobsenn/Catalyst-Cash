@@ -13,6 +13,8 @@
   import { ArrowLeft,ArrowRight,Check,ChevronDown,CreditCard,Edit3 } from "../icons";
   import { getCardProductDisplayName } from "../cards.js";
   import { getIssuerCards,getPinnedForIssuer } from "../issuerCards.js";
+  import { withManualCardBalanceEvidence } from "../manualCardBalanceEvidence.js";
+  import { parseManualFinancialInput } from "../manualFinancialInput.js";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
   import RewardCategoryPreferenceEditor, { IssuerBoostTierPicker } from "../rewards/RewardCategoryPreferenceEditor.js";
@@ -290,6 +292,15 @@ export default function CreditCardsSection({
     const saveEdit = async (cardId: string) => {
         const originalCard = cards.find(c => c.id === cardId);
         const nowIso = new Date().toISOString();
+        const balanceUsesManualEvidence = Boolean(
+            originalCard && (
+                !originalCard._plaidAccountId ||
+                originalCard._plaidManualFallback === true ||
+                (originalCard._plaidConnectionId && reconnectConnectionIds.has(originalCard._plaidConnectionId))
+            )
+        );
+        const manualBalanceInput = parseManualFinancialInput(editForm.balance);
+        const parsedManualBalance = manualBalanceInput.valid ? manualBalanceInput.value : null;
         const rewardRateOverrides = readRewardRateOverrides(editForm.rewardRateOverrides);
         const overrideCategoryCount = Object.keys(rewardRateOverrides).length;
         if (editForm.isCancelled && originalCard?._plaidAccountId) {
@@ -313,7 +324,9 @@ export default function CreditCardsSection({
                     name: (editForm.name || "").trim() || c.name,
                     // Lock the name against Plaid auto-naming once the user edits it.
                     ...((editForm.name || "").trim() ? { _nameUserSet: true } : {}),
-                    balance: editForm.balance === "" ? null : optionalNumber(editForm.balance) ?? 0,
+                    ...(balanceUsesManualEvidence
+                        ? withManualCardBalanceEvidence({}, parsedManualBalance, nowIso)
+                        : { balance: editForm.balance === "" ? null : parsedManualBalance ?? 0 }),
                     limit: optionalNumber(editForm.limit),
                     annualFee: optionalNumber(editForm.annualFee),
                     ...(editForm.annualFeeDue ? { annualFeeDue: editForm.annualFeeDue } : {}),

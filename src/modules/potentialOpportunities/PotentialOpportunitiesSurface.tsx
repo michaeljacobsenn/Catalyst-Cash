@@ -1,18 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { T } from "../constants.js";
 import {
   trackPotentialOpportunitiesViewed,
   trackPotentialOpportunityCtaTapped,
 } from "../funnelAnalytics.js";
-import { ArrowRight, BadgePercent, Banknote, Gift, Lock, Repeat, RotateCw, Trash2, TrendingDown, X } from "../icons";
+import { ArrowRight, Clock, Lock } from "../icons";
 import { maskCurrencyText } from "../privacyDisplay.js";
-import { titleCaseHeading } from "../textCase.js";
+import { getPotentialOpportunitySnoozeLabel } from "./dismissals.js";
 import type { PotentialOpportunityItem, PotentialOpportunitySourceType } from "./model.js";
+import SnoozedOpportunitiesManager from "./SnoozedOpportunitiesManager.js";
+import NotRelevantOpportunitiesManager from "./NotRelevantOpportunitiesManager.js";
+import PotentialOpportunityNotices from "./PotentialOpportunityNotices.js";
+import PotentialOpportunityUndoNotices from "./PotentialOpportunityUndoNotices.js";
+import {
+  formatPotentialOpportunityAmount,
+  iconForPotentialOpportunitySource,
+  safePotentialOpportunitySourceUrl,
+} from "./presentation.js";
 
 interface PotentialOpportunitiesSurfaceProps {
   items: PotentialOpportunityItem[];
   dismissedItems?: PotentialOpportunityItem[];
+  notRelevantItems?: PotentialOpportunityItem[];
+  recentlySnoozedItem?: PotentialOpportunityItem | null;
+  recentlyNotRelevantItem?: PotentialOpportunityItem | null;
   loading?: boolean;
   excludedDemo?: boolean;
   privacyMode?: boolean;
@@ -21,169 +33,30 @@ interface PotentialOpportunitiesSurfaceProps {
   sourceTypes: PotentialOpportunitySourceType[];
   sourceCountBucket: string;
   onAction: (item: PotentialOpportunityItem) => void | Promise<void>;
-  /** Hide an item (display preference only — never counts as acting on it). */
+  // Snooze is a display preference only and never counts as acting.
   onDismiss?: (item: PotentialOpportunityItem) => void | Promise<void>;
-  onRestoreDismissedItem?: (item: PotentialOpportunityItem) => void | Promise<void>;
-  onDeleteDismissedItem?: (item: PotentialOpportunityItem) => void | Promise<void>;
-  dismissedCount?: number;
-}
-
-function formatPotentialAmount(cents?: number | null, privacyMode = false) {
-  if (!cents || cents <= 0) return null;
-  const formatted = (cents / 100).toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  });
-  return privacyMode ? maskCurrencyText(formatted) : formatted;
-}
-
-function iconForSource(sourceType: PotentialOpportunitySourceType) {
-  if (sourceType === "missed_rewards") return BadgePercent;
-  if (sourceType === "welcome_bonus") return Gift;
-  if (sourceType === "idle_cash") return Banknote;
-  if (sourceType === "renewal_savings") return TrendingDown;
-  return Repeat;
-}
-
-function DismissedOpportunitiesReview({
-  items,
-  onRestore,
-  onDeleteForever,
-}: {
-  items: PotentialOpportunityItem[];
-  onRestore?: (item: PotentialOpportunityItem) => void | Promise<void>;
-  onDeleteForever?: (item: PotentialOpportunityItem) => void | Promise<void>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const count = items.length;
-
-  return (
-    <section
-      aria-label="Dismissed opportunities"
-      data-potential-opportunities-dismissed="true"
-      style={{
-        borderTop: `1px solid ${T.border.subtle}`,
-        borderBottom: `1px solid ${T.border.subtle}`,
-        background: "transparent",
-      }}
-    >
-      <div style={{ minHeight: 42, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 2px" }}>
-        <span style={{ color: T.text.secondary, fontSize: 11.5, fontWeight: 800, fontFamily: T.font.mono }}>
-          {count} dismissed opportunit{count === 1 ? "y" : "ies"}
-        </span>
-        {expanded ? (
-          <button
-            type="button"
-            className="hover-btn"
-            aria-label="Close dismissed opportunities review"
-            onClick={() => setExpanded(false)}
-            style={{
-              width: 30,
-              minWidth: 30,
-              height: 30,
-              minHeight: 30,
-              border: "none",
-              background: "transparent",
-              color: T.text.dim,
-              cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <X size={14} strokeWidth={2.5} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="hover-btn"
-            aria-expanded={false}
-            onClick={() => setExpanded(true)}
-            style={{
-              border: "none",
-              background: "transparent",
-              padding: "5px 2px",
-              color: T.accent.primary,
-              fontSize: 11.5,
-              fontWeight: 850,
-              cursor: "pointer",
-            }}
-          >
-            · View
-          </button>
-        )}
-      </div>
-
-      {expanded ? (
-        <div data-dismissed-opportunities-review="true" style={{ display: "grid", gap: 0, paddingBottom: 4 }}>
-          {items.map((item) => (
-            <div key={item.id} style={{ display: "grid", gap: 8, padding: "10px 2px", borderTop: `1px solid ${T.border.subtle}` }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ color: T.text.primary, fontSize: 12.5, fontWeight: 850, lineHeight: 1.3 }}>{titleCaseHeading(item.title)}</div>
-                <div style={{ marginTop: 3, color: T.text.secondary, fontSize: 10.5, lineHeight: 1.35 }}>{item.detail}</div>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="hover-btn"
-                  onClick={() => void onRestore?.(item)}
-                  style={{
-                    minHeight: 32,
-                    padding: "6px 10px",
-                    borderRadius: 8,
-                    border: `1px solid ${T.border.subtle}`,
-                    background: "transparent",
-                    color: T.text.primary,
-                    fontSize: 10.5,
-                    fontWeight: 850,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  <RotateCw size={12} strokeWidth={2.4} />
-                  Restore
-                </button>
-                <button
-                  type="button"
-                  className="hover-btn"
-                  onClick={() => {
-                    const confirmed = window.confirm(`Delete "${item.title}" forever? It will stay hidden unless its source identity changes.`);
-                    if (confirmed) void onDeleteForever?.(item);
-                  }}
-                  style={{
-                    minHeight: 32,
-                    padding: "6px 10px",
-                    borderRadius: 8,
-                    border: `1px solid ${T.status.red}44`,
-                    background: "transparent",
-                    color: T.status.red,
-                    fontSize: 10.5,
-                    fontWeight: 850,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  <Trash2 size={12} strokeWidth={2.4} />
-                  Delete forever
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </section>
-  );
+  onNotRelevant?: (item: PotentialOpportunityItem) => boolean | void | Promise<boolean | void>;
+  onUndoSnooze?: (item: PotentialOpportunityItem) => boolean | void | Promise<boolean | void>;
+  onRestoreSnoozed?: (item: PotentialOpportunityItem) => boolean | void | Promise<boolean | void>;
+  onRestoreAllSnoozed?: () => boolean | void | Promise<boolean | void>;
+  onRestoreNotRelevant?: (item: PotentialOpportunityItem) => boolean | void | Promise<boolean | void>;
+  onRestoreAllNotRelevant?: () => boolean | void | Promise<boolean | void>;
+  onUndoNotRelevant?: (item: PotentialOpportunityItem) => boolean | void | Promise<boolean | void>;
+  onRestoredOpportunityConsumed?: (sourceKey: string) => void;
+  unavailable?: boolean;
+  preferenceError?: string | null;
+  onRetryPreferences?: () => void | Promise<void>;
+  onResetPreferences?: () => boolean | void | Promise<boolean | void>;
+  sourceError?: string | null;
+  onRetrySources?: () => void | Promise<void>;
 }
 
 export default function PotentialOpportunitiesSurface({
   items,
   dismissedItems = [],
+  notRelevantItems = [],
+  recentlySnoozedItem = null,
+  recentlyNotRelevantItem = null,
   loading = false,
   excludedDemo = false,
   privacyMode = false,
@@ -193,15 +66,27 @@ export default function PotentialOpportunitiesSurface({
   sourceCountBucket,
   onAction,
   onDismiss,
-  onRestoreDismissedItem,
-  onDeleteDismissedItem,
-  dismissedCount = 0,
+  onNotRelevant,
+  onUndoSnooze,
+  onRestoreSnoozed,
+  onRestoreAllSnoozed,
+  onRestoreNotRelevant,
+  onRestoreAllNotRelevant,
+  onUndoNotRelevant,
+  onRestoredOpportunityConsumed,
+  unavailable = false,
+  preferenceError = null,
+  onRetryPreferences,
+  onResetPreferences,
+  sourceError = null,
+  onRetrySources,
 }: PotentialOpportunitiesSurfaceProps) {
   const viewKey = useMemo(
-    () => `${tier}:${sourceCountBucket}:${sourceTypes.join("|")}:${hasRealizedProof ? "realized" : "none"}`,
-    [hasRealizedProof, sourceCountBucket, sourceTypes, tier]
+    () => `${tier}:${sourceCountBucket}:${sourceTypes.join("|")}:${items.map((item) => item.id).join("|")}:${hasRealizedProof ? "realized" : "none"}`,
+    [hasRealizedProof, items, sourceCountBucket, sourceTypes, tier]
   );
   const trackedViewKey = useRef<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     if (loading || excludedDemo || items.length === 0 || trackedViewKey.current === viewKey) return;
@@ -215,172 +100,350 @@ export default function PotentialOpportunitiesSurface({
     });
   }, [excludedDemo, hasRealizedProof, items.length, loading, sourceCountBucket, sourceTypes, tier, viewKey]);
 
-  const hasDismissedItems = dismissedCount > 0 && dismissedItems.length > 0;
-  if (loading || excludedDemo || (items.length === 0 && !hasDismissedItems)) return null;
+  const hasPreferenceNotice = unavailable || Boolean(preferenceError);
+  const hasSourceNotice = Boolean(sourceError);
+  if (
+    loading ||
+    excludedDemo ||
+    (items.length === 0 && dismissedItems.length === 0 && notRelevantItems.length === 0 && !recentlySnoozedItem && !recentlyNotRelevantItem && !hasPreferenceNotice && !hasSourceNotice)
+  ) {
+    return null;
+  }
 
   return (
     <div data-potential-opportunities-area="true" style={{ display: "grid", gap: 8 }}>
-      {items.length > 0 ? (
+      <PotentialOpportunityNotices
+        unavailable={unavailable}
+        preferenceError={preferenceError}
+        sourceError={sourceError}
+        {...(onRetryPreferences ? { onRetryPreferences } : {})}
+        {...(onResetPreferences ? { onResetPreferences } : {})}
+        {...(onRetrySources ? { onRetrySources } : {})}
+      />
+      {items.length > 0 || dismissedItems.length > 0 || notRelevantItems.length > 0 ? (
         <section
-      aria-label="Potential Opportunities"
-      data-potential-opportunities="true"
-      style={{
-        // Amber emphasis lives in the border, not a background wash: a
-        // full-bleed tint under a top rule read as a smeared glow on device.
-        border: "1px solid rgba(245, 158, 11, 0.38)",
-        borderRadius: T.radius.sm,
-        background: "transparent",
-        padding: "14px 14px 12px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ color: T.status.amber, fontSize: 10, fontWeight: 900, fontFamily: T.font.mono, letterSpacing: "0.025em" }}>
-            Potential Opportunities
-          </div>
-          <div style={{ marginTop: 4, color: T.text.secondary, fontSize: 12, lineHeight: 1.45, maxWidth: 580 }}>
-            These are signals from your tracked activity. They are not counted as tracked value until you act and record the outcome.
-          </div>
-        </div>
-        {tier === "free" ? (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.text.dim, fontSize: 10, fontWeight: 850, fontFamily: T.font.mono }}>
-            <Lock size={12} strokeWidth={2.4} />
-            Details gated
-          </span>
-        ) : null}
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {items.map((item) => {
-          const Icon = iconForSource(item.sourceType);
-          const amount = item.restricted ? null : formatPotentialAmount(item.amountCents, privacyMode);
-          return (
-            <div
-              key={item.id}
-              style={{
-                display: "grid",
-                gap: 9,
-                padding: "10px 0",
-                borderTop: `1px solid ${T.border.subtle}`,
-              }}
-            >
-              <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 9 }}>
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 8,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flex: "0 0 auto",
-                    color: T.status.amber,
-                    background: "rgba(245, 158, 11, 0.12)",
-                    border: "1px solid rgba(245, 158, 11, 0.28)",
-                  }}
-                >
-                  <Icon size={15} strokeWidth={2.4} />
-                </span>
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ color: T.text.primary, fontSize: 13, fontWeight: 850, lineHeight: 1.25 }}>{titleCaseHeading(item.title)}</span>
-                    {amount ? (
-                      <span style={{ color: T.status.amber, fontSize: 11, fontWeight: 900, fontFamily: T.font.mono }}>
-                        Potential {amount}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span style={{ display: "block", marginTop: 3, color: T.text.secondary, fontSize: 11.5, lineHeight: 1.35 }}>
-                    {item.detail}
-                  </span>
-                </span>
+          aria-labelledby="potential-opportunities-heading"
+          data-potential-opportunities="true"
+          style={{
+            border: "1px solid rgba(245, 158, 11, 0.38)",
+            borderRadius: T.radius.sm,
+            background: "transparent",
+            padding: "12px 14px 10px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ minWidth: 0 }}>
+              <h2
+                id="potential-opportunities-heading"
+                ref={headingRef}
+                tabIndex={-1}
+                style={{
+                  margin: 0,
+                  color: T.text.primary,
+                  fontSize: "0.875rem",
+                  fontWeight: 900,
+                  fontFamily: T.font.mono,
+                  letterSpacing: "0.025em",
+                }}
+              >
+                Potential Opportunities
+              </h2>
+              <div style={{ marginTop: 4, color: T.text.secondary, fontSize: "0.875rem", lineHeight: 1.45, maxWidth: 580 }}>
+                Only timely, material signals from your data. Estimates stay out of verified value until supporting evidence confirms the result. Not Relevant hides only the current evidence version.
               </div>
-              {/* Action row sits under the copy, aligned with the text column
-                  (28px icon + 9px gap), so the CTA never squeezes the copy
-                  into a narrow column on phones. */}
-              <span style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 37 }}>
-                <button
-                  type="button"
-                  className="hover-btn"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void trackPotentialOpportunityCtaTapped({
-                      surface: "dashboard",
-                      sourceType: item.sourceType,
-                      action: item.action,
-                      tier,
-                    });
-                    void onAction(item);
+            </div>
+          </div>
+
+          {items.length > 0 ? <div role="list" style={{ display: "flex", flexDirection: "column" }}>
+            {items.map((item) => {
+              const Icon = iconForPotentialOpportunitySource(item.sourceType);
+              const amount = item.restricted ? null : formatPotentialOpportunityAmount(item.amountCents, privacyMode);
+              const detail = privacyMode ? maskCurrencyText(item.detail) : item.detail;
+              const sourceUrl = safePotentialOpportunitySourceUrl(item.sourceUrl);
+              const evidenceLinks = (item.evidenceLinks || [])
+                .map((link) => ({ ...link, url: safePotentialOpportunitySourceUrl(link.url) }))
+                .filter((link): link is typeof link & { url: string } => Boolean(link.url));
+              if (evidenceLinks.length === 0 && sourceUrl) {
+                evidenceLinks.push({ label: "Official Rate Source", url: sourceUrl });
+              }
+              const snoozeLabel = getPotentialOpportunitySnoozeLabel(item);
+              return (
+                <div
+                  key={item.id}
+                  role="listitem"
+                  data-potential-opportunity-source-key={item.sourceKey}
+                  onBlur={(event) => {
+                    const nextTarget = event.relatedTarget;
+                    if (!nextTarget || !event.currentTarget.contains(nextTarget as Node)) {
+                      onRestoredOpportunityConsumed?.(item.sourceKey);
+                    }
                   }}
                   style={{
-                    flex: "1 1 auto",
-                    minHeight: 34,
-                    padding: "7px 12px",
-                    borderRadius: 8,
-                    border: "1px solid rgba(245, 158, 11, 0.34)",
-                    background: "rgba(15, 23, 42, 0.18)",
-                    color: T.text.primary,
-                    fontSize: 11,
-                    fontWeight: 850,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    whiteSpace: "nowrap",
+                    display: "grid",
+                    gap: 8,
+                    padding: "10px 0",
+                    borderTop: `1px solid ${T.border.subtle}`,
                   }}
                 >
-                  {item.actionLabel}
-                  <ArrowRight size={13} strokeWidth={2.5} />
-                </button>
-                {onDismiss ? (
-                  <button
-                    type="button"
-                    className="hover-btn"
-                    aria-label={`Dismiss: ${item.title}`}
-                    // Display preference only — intentionally no CTA telemetry
-                    // and no outcome recording on this path.
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void onDismiss(item);
-                    }}
+                  <div style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 9 }}>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 8,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flex: "0 0 auto",
+                        color: T.status.amber,
+                        background: "rgba(245, 158, 11, 0.12)",
+                        border: "1px solid rgba(245, 158, 11, 0.28)",
+                      }}
+                    >
+                      <Icon size={15} strokeWidth={2.4} />
+                    </span>
+                    <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                      <div style={{ minWidth: 0, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                        <h3
+                          style={{
+                            minWidth: 0,
+                            margin: 0,
+                            color: T.text.primary,
+                            fontSize: "1rem",
+                            fontWeight: 850,
+                            lineHeight: 1.25,
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          {item.title}
+                        </h3>
+                        {item.restricted ? (
+                          <span
+                            aria-label="Pro details"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.text.dim, fontSize: "0.75rem", fontWeight: 850 }}
+                          >
+                            <Lock aria-hidden="true" size={12} strokeWidth={2.4} />
+                            Pro
+                          </span>
+                        ) : null}
+                        {amount ? (
+                          <span style={{ color: T.text.primary, fontSize: "0.875rem", fontWeight: 900, fontFamily: T.font.mono }}>
+                            {item.amountLabel || "Estimate"} {amount}{item.amountSuffix || ""}
+                          </span>
+                        ) : null}
+                      </div>
+                      <span
+                        style={{
+                          minWidth: 0,
+                          display: "block",
+                          marginTop: 3,
+                          color: T.text.secondary,
+                          fontSize: "0.875rem",
+                          lineHeight: 1.45,
+                          overflowWrap: "anywhere",
+                        }}
+                      >
+                        {detail}
+                      </span>
+                      {evidenceLinks.length > 0 ? (
+                        <span style={{ display: "flex", alignItems: "center", columnGap: 14, rowGap: 0, flexWrap: "wrap" }}>
+                          {evidenceLinks.map((link) => (
+                            <a
+                              key={`${link.label}:${link.url}`}
+                              href={link.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(event) => event.stopPropagation()}
+                              style={{
+                                display: "inline-flex",
+                                minHeight: 44,
+                                alignItems: "center",
+                                marginTop: 2,
+                                color: T.accent.primary,
+                                fontSize: "0.8125rem",
+                                fontWeight: 800,
+                              }}
+                            >
+                              {link.label}
+                            </a>
+                          ))}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <span
+                    data-potential-opportunity-actions="true"
                     style={{
-                      flex: "0 0 auto",
-                      minHeight: 34,
-                      minWidth: 34,
-                      padding: 0,
-                      borderRadius: 8,
-                      border: `1px solid ${T.border.subtle}`,
-                      background: "transparent",
-                      color: T.text.dim,
-                      cursor: "pointer",
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
-                      justifyContent: "center",
+                      justifyContent: "flex-end",
+                      gap: 6,
+                      paddingLeft: 0,
+                      width: "100%",
+                      maxWidth: "100%",
+                      minWidth: 0,
+                      boxSizing: "border-box",
+                      flexWrap: "wrap",
                     }}
                   >
-                    <X size={13} strokeWidth={2.5} />
-                  </button>
-                ) : null}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
+                    <button
+                      type="button"
+                      className="hover-btn"
+                      data-potential-opportunity-primary-action="true"
+                      aria-label={`${item.actionLabel}: ${item.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRestoredOpportunityConsumed?.(item.sourceKey);
+                        void trackPotentialOpportunityCtaTapped({
+                          surface: "dashboard",
+                          sourceType: item.sourceType,
+                          action: item.action,
+                          tier,
+                        });
+                        void onAction(item);
+                      }}
+                      style={{
+                        flex: "1 0 100%",
+                        minWidth: 0,
+                        maxWidth: "100%",
+                        minHeight: 44,
+                        padding: "9px 12px",
+                        borderRadius: 8,
+                        border: "1px solid rgba(245, 158, 11, 0.34)",
+                        background: "rgba(15, 23, 42, 0.18)",
+                        color: T.text.primary,
+                        fontSize: "0.875rem",
+                        fontWeight: 850,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        whiteSpace: "normal",
+                        overflowWrap: "anywhere",
+                        textAlign: "center",
+                      }}
+                    >
+                      {item.actionLabel}
+                      <ArrowRight size={13} strokeWidth={2.5} />
+                    </button>
+                    {onDismiss ? (
+                      <button
+                        type="button"
+                        className="hover-btn"
+                        data-potential-opportunity-snooze="true"
+                        aria-label={`${snoozeLabel}: ${item.title}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void trackPotentialOpportunityCtaTapped({
+                            surface: "dashboard",
+                            sourceType: item.sourceType,
+                            action: "snooze",
+                            tier,
+                          });
+                          void onDismiss(item);
+                        }}
+                        style={{
+                          flex: "1 1 0px",
+                          minHeight: 44,
+                          minWidth: 44,
+                          maxWidth: "100%",
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          border: `1px solid ${T.border.subtle}`,
+                          background: "transparent",
+                          color: T.text.secondary,
+                          fontSize: "0.875rem",
+                          fontWeight: 800,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 5,
+                          whiteSpace: "normal",
+                        }}
+                      >
+                        <Clock size={13} strokeWidth={2.4} />
+                        {snoozeLabel}
+                      </button>
+                    ) : null}
+                    {onNotRelevant ? (
+                      <button
+                        type="button"
+                        className="hover-btn"
+                        data-potential-opportunity-not-relevant="true"
+                        aria-label={`Not Relevant: ${item.title}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void trackPotentialOpportunityCtaTapped({
+                            surface: "dashboard",
+                            sourceType: item.sourceType,
+                            action: "not_relevant",
+                            tier,
+                          });
+                          void onNotRelevant(item);
+                        }}
+                        style={{
+                          flex: "1 1 0px",
+                          minWidth: 0,
+                          minHeight: 44,
+                          maxWidth: "100%",
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          border: `1px solid ${T.border.subtle}`,
+                          background: "transparent",
+                          color: T.text.secondary,
+                          fontSize: "0.875rem",
+                          fontWeight: 800,
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          whiteSpace: "normal",
+                        }}
+                      >
+                        Not Relevant
+                      </button>
+                    ) : null}
+                  </span>
+                </div>
+              );
+            })}
+          </div> : (
+            <p style={{ margin: "4px 0", color: T.text.secondary, fontSize: "0.875rem", lineHeight: 1.45 }}>
+              No active opportunities right now.{" "}
+              {dismissedItems.length > 0 && notRelevantItems.length > 0
+                ? "Snoozed and Not Relevant opportunities remain available below."
+                : dismissedItems.length > 0
+                  ? "Snoozed opportunities remain available below."
+                  : "Not Relevant opportunities remain available below."}
+            </p>
+          )}
+          <SnoozedOpportunitiesManager
+            items={dismissedItems}
+            {...(onRestoreSnoozed ? { onRestore: onRestoreSnoozed } : {})}
+            {...(onRestoreAllSnoozed ? { onRestoreAll: onRestoreAllSnoozed } : {})}
+          />
+          <NotRelevantOpportunitiesManager
+            items={notRelevantItems}
+            {...(onRestoreNotRelevant ? { onRestore: onRestoreNotRelevant } : {})}
+            {...(onRestoreAllNotRelevant ? { onRestoreAll: onRestoreAllNotRelevant } : {})}
+          />
         </section>
       ) : null}
-      {hasDismissedItems ? (
-        <DismissedOpportunitiesReview
-          items={dismissedItems}
-          {...(onRestoreDismissedItem ? { onRestore: onRestoreDismissedItem } : {})}
-          {...(onDeleteDismissedItem ? { onDeleteForever: onDeleteDismissedItem } : {})}
-        />
-      ) : null}
+
+      <PotentialOpportunityUndoNotices
+        recentlySnoozedItem={recentlySnoozedItem}
+        recentlyNotRelevantItem={recentlyNotRelevantItem}
+        tier={tier}
+        {...(onUndoSnooze ? { onUndoSnooze } : {})}
+        {...(onUndoNotRelevant ? { onUndoNotRelevant } : {})}
+      />
     </div>
   );
 }

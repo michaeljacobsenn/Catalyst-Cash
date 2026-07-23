@@ -123,14 +123,14 @@ export default function RenewalLedgerTracking({
 
   if (ledgerLoading) {
     return (
-      <section aria-label="Loading Ledger tracking" className="renewal-ledger-tracking renewal-ledger-tracking--loading">
+      <section aria-label="Loading Ledger Tracking" className="renewal-ledger-tracking renewal-ledger-tracking--loading">
         <div className="txn-empty-shimmer" />
       </section>
     );
   }
 
   return (
-    <section aria-label="Ledger tracking" className="renewal-ledger-tracking">
+    <section aria-label="Ledger Tracking" className="renewal-ledger-tracking">
       <div className="renewal-ledger-tracking__summary">
         <div className="renewal-ledger-tracking__copy">
           <div className="renewal-ledger-tracking__status">
@@ -157,7 +157,7 @@ export default function RenewalLedgerTracking({
           <div className="renewal-ledger-price-review__heading">
             <span className="renewal-ledger-price-review__icon" aria-hidden="true"><AlertCircle size={18} /></span>
             <span>
-              <strong id={priceConfirmationTitleId}>Price change to review</strong>
+              <strong id={priceConfirmationTitleId}>Price Change to Review</strong>
               <small>Latest linked {money(transactionAmountCents(priceTransaction), privacyMode)} · tracked {money(Math.round(Number(renewal.amount) * 100), privacyMode)}</small>
             </span>
           </div>
@@ -187,7 +187,7 @@ export default function RenewalLedgerTracking({
               aria-describedby={priceConfirmationDescriptionId}
               className="renewal-ledger-price-review__confirmation"
             >
-              <strong id={`${priceConfirmationTitleId}-confirmation`}>Update the tracked price?</strong>
+              <strong id={`${priceConfirmationTitleId}-confirmation`}>Update the Tracked Price?</strong>
               <p id={priceConfirmationDescriptionId}>Catalyst will add this detected change to price history. Existing linked charges will not change.</p>
               <div className="renewal-ledger-price-review__confirmation-actions">
                 <button type="button" disabled={priceSaving} className="renewal-ledger-price-review__action renewal-ledger-price-review__action--secondary" onClick={() => setConfirmPriceUpdate(false)}>Cancel</button>

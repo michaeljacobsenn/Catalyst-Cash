@@ -8,6 +8,7 @@
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
   import { getBuiltInRewardsCatalogMetadata, injectOTACatalog } from "./rewardsCatalog.js";
+  import { IDLE_CASH_RATE_POLICY_OTA_HANDLER } from "./ota/idleCashRatePolicySection.js";
 
 const OTA_ENDPOINTS = {
   CONFIG: `${getBackendUrl()}/config`,
@@ -42,6 +43,7 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "MERCHANT_IDENTITY_RULES",
   "BRAND_ASSET_REGISTRY",
   "ISSUER_CARD_PICKER",
+  "IDLE_CASH_RATE_POLICY",
 ];
 
 async function injectCancellationLinksPayload(payload) {
@@ -93,6 +95,7 @@ const OTA_DATA_SECTION_HANDLERS = Object.freeze([
     label: "Issuer Card Picker",
     inject: injectIssuerCardPickerPayload,
   }),
+  IDLE_CASH_RATE_POLICY_OTA_HANDLER,
 ]);
 
 function catalogHasOtaDataSections(payload) {
@@ -166,6 +169,7 @@ function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
     localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
     localStorage.removeItem("ota_loyalty_programs");
     localStorage.removeItem("ota_public_card_incentives");
+    localStorage.removeItem("ota_idle_cash_rate_policy");
     localStorage.removeItem("ota_catalog_version");
     localStorage.removeItem("ota_catalog_reviewed_at");
     localStorage.removeItem("ota_catalog_synced_at");
@@ -313,7 +317,10 @@ export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
   if (payload.ISSUER_CARD_PICKER != null && !isPlainObject(payload.ISSUER_CARD_PICKER)) {
     return signedCatalogValidationFailure("issuer_card_picker_payload_not_object");
   }
-  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART && !payload.MERCHANT_IDENTITY_RULES && !payload.BRAND_ASSET_REGISTRY && !payload.ISSUER_CARD_PICKER) {
+  if (payload.IDLE_CASH_RATE_POLICY != null && !isPlainObject(payload.IDLE_CASH_RATE_POLICY)) {
+    return signedCatalogValidationFailure("idle_cash_rate_policy_payload_not_object");
+  }
+  if (!payload.REWARDS_CATALOG && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART && !payload.MERCHANT_IDENTITY_RULES && !payload.BRAND_ASSET_REGISTRY && !payload.ISSUER_CARD_PICKER && !payload.IDLE_CASH_RATE_POLICY) {
     return signedCatalogValidationFailure("payload_empty");
   }
 
@@ -563,6 +570,10 @@ function validateCatalogEnvelope(payload) {
   }
   if (payload.CARD_ART && !validateCardArtPayload(payload.CARD_ART)) {
     log.warn("ota", "Remote card art failed validation. Not caching.");
+    return false;
+  }
+  if (payload.IDLE_CASH_RATE_POLICY && !IDLE_CASH_RATE_POLICY_OTA_HANDLER.validate(payload.IDLE_CASH_RATE_POLICY)) {
+    log.warn("ota", "Remote idle-cash rate policy failed validation. Not caching.");
     return false;
   }
   return true;

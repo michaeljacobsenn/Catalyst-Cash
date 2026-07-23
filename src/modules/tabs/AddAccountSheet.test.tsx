@@ -113,16 +113,19 @@ afterEach(() => {
 });
 
 describe("add account bank helpers", () => {
-  it("preserves optional number parsing for valid and invalid amounts", () => {
+  it("parses only complete finite financial amounts", () => {
     expect(optionalNumber("1234.56")).toBe(1234.56);
+    expect(optionalNumber("1,234.56")).toBe(1234.56);
     expect(optionalNumber("")).toBeNull();
     expect(optionalNumber("not money")).toBeNull();
+    expect(optionalNumber("1234oops")).toBeNull();
+    expect(optionalNumber("1e6")).toBeNull();
   });
 
-  it("builds the manual bank payload with existing blank and invalid amount semantics", () => {
+  it("fails bank submission closed and never attests an invalid amount", () => {
     const form = { ...createInitialBankForm(), bank: "Chase", productName: "Chase Total Checking", balance: "", apy: "abc" };
 
-    expect(canSubmitBankForm(form)).toBe(true);
+    expect(canSubmitBankForm(form)).toBe(false);
     expect(buildBankPayload(form)).toEqual({
       bank: "Chase",
       accountType: "checking",
@@ -130,6 +133,24 @@ describe("add account bank helpers", () => {
       balance: null,
       apy: null,
       notes: "",
+    });
+  });
+
+  it("attests only the balance and APY values the user actually entered", () => {
+    const form = {
+      ...createInitialBankForm(),
+      bank: "Chase",
+      accountType: "savings",
+      productName: "Chase Savings",
+      balance: "1234.56",
+      apy: "0.5",
+    };
+
+    expect(buildBankPayload(form, "2026-07-22T12:00:00.000Z")).toMatchObject({
+      balance: 1234.56,
+      balanceObservedAt: "2026-07-22T12:00:00.000Z",
+      apy: 0.5,
+      apyObservedAt: "2026-07-22T12:00:00.000Z",
     });
   });
 });
@@ -153,6 +174,22 @@ describe("AddAccountSheet manual card names", () => {
     expect(props.onAddCard).toHaveBeenCalledWith(expect.objectContaining({
       institution: "American Express",
       name: "American Express Gold Credit Card",
+    }));
+  });
+
+  it("timestamps a manual card balance only when the user enters one", () => {
+    const props = renderSheet({ step: "card" });
+
+    selectByLabel("Select Issuer…", "Chase");
+    selectByLabel("Select Card…", "Chase Freedom Unlimited");
+    clickButton("Next");
+    setInput("0.00", "0", 0);
+    clickButton("Next");
+    clickButton("Add Card");
+
+    expect(props.onAddCard).toHaveBeenCalledWith(expect.objectContaining({
+      balance: 0,
+      balanceObservedAt: expect.any(String),
     }));
   });
 });
@@ -182,26 +219,38 @@ describe("AddAccountSheet manual bank accounts", () => {
       accountType: "checking",
       name: "Chase Total Checking",
       balance: 1234.56,
+      balanceObservedAt: expect.any(String),
       apy: 4.25,
+      apyObservedAt: expect.any(String),
       notes: "",
     });
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("coerces an invalid manual bank balance to zero on submit", () => {
+  it("blocks partial garbage and out-of-range evidence instead of coercing it", () => {
     const props = renderSheet();
 
     selectByLabel("Select Bank…", "Chase");
     selectByLabel("Select Product…", "Chase Secure Banking");
     clickButton("Next");
-    setInput("0.00", "abc", 0);
+    setInput("0.00", "1234oops", 0);
+    setInput("0.00", "101", 1);
+    const balanceInput = document.body.querySelector<HTMLInputElement>('input[aria-label="Current account balance"]');
+    expect(balanceInput?.getAttribute("aria-label")).toBe("Current account balance");
+    const apyInput = document.body.querySelector<HTMLInputElement>('input[aria-label="APY percentage"]');
+    const submitButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent?.includes("Add Account"));
+    expect(balanceInput?.getAttribute("aria-invalid")).toBe("true");
+    expect(apyInput?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(balanceInput?.getAttribute("aria-describedby") || "")?.textContent)
+      .toContain("valid balance");
+    expect(document.getElementById(apyInput?.getAttribute("aria-describedby") || "")?.textContent)
+      .toContain("APY from 0% to 100%");
+    expect(submitButton?.disabled).toBe(true);
     clickButton("Add Account");
 
-    expect(props.onAddBank).toHaveBeenCalledWith(expect.objectContaining({
-      balance: 0,
-      apy: null,
-      name: "Chase Secure Banking",
-    }));
+    expect(props.onAddBank).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it("switches type selection and submits a savings account product", () => {

@@ -22,15 +22,15 @@ export function displayMoney(cents: number, privacyMode: boolean) {
 export function componentTitle(component: string) {
   switch (component) {
     case "realized_rewards":
-      return "Estimated card rewards";
+      return "Estimated Card Rewards";
     case "signup_bonus":
-      return "Bonuses and incentives";
+      return "Bonuses and Incentives";
     case "renewal_savings":
-      return "Renewal savings";
+      return "Renewal Savings";
     case "missed_rewards":
-      return "Potential rewards missed";
+      return "Potential Rewards Missed";
     case "move_savings":
-      return "Move savings";
+      return "Move Savings";
     default:
       return "Value";
   }
@@ -153,7 +153,7 @@ export function BreakdownRow({ line, privacyMode, expanded, onToggle, details, u
 export function sectionSourceNote(component: ValueProofComponentSummary) {
   const sources = [...new Set(component.lines.map((line) => line.source).filter(Boolean))];
   if (component.component === "realized_rewards" && sources.includes("Stored ledger")) {
-    return "Estimated from stored purchases and matched-card reward rates. Counted in tracked value.";
+    return "Estimated from stored purchases and matched-card reward rates. Not counted until issuer evidence is recorded.";
   }
   if (component.component === "missed_rewards" && sources.includes("Stored ledger")) {
     return "Estimated incremental upside versus the card used. Potential only; not counted.";

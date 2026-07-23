@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   ],
   financialConfig: {},
   navState: {},
+  bankAccountSectionProps: null as { focusAccountIds?: string[] } | null,
+  clearNavState: vi.fn(),
   onDemoAudit: vi.fn(),
   privacyMode: false,
   setCards: vi.fn(),
@@ -68,15 +70,13 @@ vi.mock("../components/EmptyStateTopAnchor.js", () => ({
 }));
 
 vi.mock("../contexts/AuditContext.js", () => ({
-  useAudit: () => ({
-    current: mocks.current,
-  }),
+  useAudit: () => ({ current: mocks.current }),
 }));
 
 vi.mock("../contexts/NavigationContext.js", () => ({
   useNavigation: () => ({
     navState: mocks.navState,
-    clearNavState: vi.fn(),
+    clearNavState: mocks.clearNavState,
   }),
 }));
 
@@ -100,10 +100,7 @@ vi.mock("../contexts/PortfolioContext.js", async () => {
 });
 
 vi.mock("../contexts/SettingsContext.js", () => ({
-  useSettings: () => ({
-    financialConfig: mocks.financialConfig,
-    setFinancialConfig: vi.fn(),
-  }),
+  useSettings: () => ({ financialConfig: mocks.financialConfig, setFinancialConfig: vi.fn() }),
 }));
 
 vi.mock("../dashboard/useDashboardData.js", () => ({
@@ -143,9 +140,7 @@ vi.mock("../investmentHoldings.js", () => ({
   clearDeletedManualHolding: (value: unknown) => value,
 }));
 
-vi.mock("../identitySession.js", () => ({
-  refreshIdentitySessionWithAppleIdentityToken: vi.fn(async () => undefined),
-}));
+vi.mock("../identitySession.js", () => ({ refreshIdentitySessionWithAppleIdentityToken: vi.fn(async () => undefined) }));
 
 vi.mock("../logger.js", () => ({
   log: {
@@ -177,7 +172,10 @@ vi.mock("../plaidDuplicateResolution.js", () => ({
 }));
 
 vi.mock("../portfolio/BankAccountsSection.js", () => ({
-  default: () => <section>Bank accounts section</section>,
+  default: (props: { focusAccountIds?: string[] }) => {
+    mocks.bankAccountSectionProps = props;
+    return <section>Bank accounts section</section>;
+  },
 }));
 
 vi.mock("../portfolio/GoalSnapshotStrip.js", async () => {
@@ -223,9 +221,7 @@ vi.mock("../portfolio/CreditCardsSection.js", async () => {
   };
 });
 
-vi.mock("../portfolio/InvestmentsSection.js", () => ({
-  default: () => <section>Investments section</section>,
-}));
+vi.mock("../portfolio/InvestmentsSection.js", () => ({ default: () => <section>Investments section</section> }));
 
 vi.mock("../portfolio/OtherAssetsSection.js", () => ({
   default: ({ visibleSections = ["goals", "assets", "debts"] }: { visibleSections?: readonly string[] }) => (
@@ -237,9 +233,7 @@ vi.mock("../portfolio/OtherAssetsSection.js", () => ({
   ),
 }));
 
-vi.mock("../portfolio/TransactionsSection.js", () => ({
-  default: () => <section>Transactions section</section>,
-}));
+vi.mock("../portfolio/TransactionsSection.js", () => ({ default: () => <section>Transactions section</section> }));
 
 vi.mock("../portfolio/addTrackedEntity.js", () => ({
   appendOtherAssetToConfig: (config: unknown) => config,
@@ -293,13 +287,9 @@ vi.mock("./AddAccountSheet.js", () => ({
   ),
 }));
 
-vi.mock("./ProBanner.js", () => ({
-  default: ({ label }: { label: string }) => <section>{label}</section>,
-}));
+vi.mock("./ProBanner.js", () => ({ default: ({ label }: { label: string }) => <section>{label}</section> }));
 
-vi.mock("./ProPaywall.js", () => ({
-  default: ({ source }: { source: string }) => <div role="dialog">Paywall {source}</div>,
-}));
+vi.mock("./ProPaywall.js", () => ({ default: ({ source }: { source: string }) => <div role="dialog">Paywall {source}</div> }));
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -336,6 +326,8 @@ beforeEach(() => {
   mocks.current = { parsed: { status: "GREEN" }, isTest: false };
   mocks.financialConfig = {};
   mocks.navState = {};
+  mocks.bankAccountSectionProps = null;
+  mocks.clearNavState.mockClear();
   mocks.onDemoAudit.mockClear();
   mocks.privacyMode = false;
   mocks.setCards.mockClear();
@@ -450,6 +442,14 @@ describe("CardPortfolioTab component wiring", () => {
     expect(container?.textContent).toContain("Demo Bank");
     expect(container?.textContent).toContain("$88.00");
     expect(container?.textContent).not.toContain("Chase");
+  });
+
+  it("forwards normalized idle-cash account targets into the Vault account section", async () => {
+    mocks.navState = { setupHighlight: "portfolio-vault", savingsAccountIds: [" pw-savings ", "", "pw-savings"] };
+    renderPortfolio({ proEnabled: true });
+    await flush();
+    expect(mocks.bankAccountSectionProps?.focusAccountIds).toEqual(["pw-savings"]);
+    expect(mocks.clearNavState).toHaveBeenCalledTimes(1);
   });
 
   it("orders Vault liabilities before cash, goals, assets, and recent transactions", async () => {

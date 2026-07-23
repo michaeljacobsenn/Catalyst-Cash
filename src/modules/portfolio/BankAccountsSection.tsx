@@ -1,5 +1,5 @@
   import type { Dispatch,SetStateAction } from "react";
-  import { useEffect,useMemo,useState } from "react";
+  import { lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { BankAccount } from "../../types/index.js";
   import AnimatedCollapse from "../components/AnimatedCollapse.js";
   import BrandMark from "../components/BrandMark.js";
@@ -7,6 +7,8 @@
   import { resolveIssuerPalette,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { Check,ChevronDown,Edit3,Landmark,Vault } from "../icons";
+  import { parseManualBankApy,parseManualBankBalance } from "../manualFinancialInput.js";
+  import { isYieldEligibleSavingsAccount,normalizeSavingsAccountFocusIds } from "../savingsAccountEligibility.js";
   import { detachStoredPlaidAccount } from "../plaid/accountLifecycle.js";
   import { getConnections } from "../plaid/connectionState.js";
   import { formatPlaidSyncDateShort } from "../usePlaidSync.js";
@@ -19,14 +21,12 @@
   import { CategoryRow } from "./CategoryRow.js";
   import {
     ManagedValueNotice,
-    ManualAffixField,
     ManualEntrySection,
     ManualEntrySurface,
     ManualField,
     ManualFieldGrid,
     manualEntryInputStyle,
     manualEntryDialogSurfaceStyle,
-    manualEntryMonoInputStyle,
     manualEntryPrimaryActionStyle,
     manualEntrySecondaryActionStyle,
   } from "./manualEntry.js";
@@ -39,6 +39,8 @@
     vaultSectionFrameStyle,
     vaultTitleMetaTokenStyle,
   } from "./vaultHeaderStyles.js";
+
+const ManualBankEvidenceFields = lazy(() => import("./ManualBankEvidenceFields.js"));
 
 interface EditBankForm {
     bank: string;
@@ -57,6 +59,8 @@ interface BankAccountsSectionProps {
         remainingAmount?: number | null;
         moveCount?: number;
     }>;
+    focusAccountIds?: string[];
+    onFocusConsumed?: () => void;
 }
 
 interface PlaidConnectionLike {
@@ -64,16 +68,12 @@ interface PlaidConnectionLike {
     _needsReconnect?: boolean;
 }
 
-const optionalNumber = (value: string) => {
-    if (value === "") return null;
-    const parsed = Number.parseFloat(value);
-    return Number.isFinite(parsed) ? parsed : null;
-};
-
 export default function BankAccountsSection({
     collapsedSections: propCollapsed,
     setCollapsedSections: propSetCollapsed,
     plannedBankBalances = {},
+    focusAccountIds = [],
+    onFocusConsumed,
 }: BankAccountsSectionProps) {
     const { bankAccounts, setBankAccounts } = usePortfolio();
     const privacyMode = usePrivacyMode();
@@ -83,8 +83,12 @@ export default function BankAccountsSection({
     const setCollapsedSections = propSetCollapsed || internalSetCollapsed;
     const [editingBank, setEditingBank] = useState<string | null>(null);
     const [editBankForm, setEditBankForm] = useState<EditBankForm>({ bank: "", accountType: "", name: "", balance: "", apy: "", notes: "" });
+    const [evidenceConfirmations, setEvidenceConfirmations] = useState({ balance: false, apy: false });
     const [reconnectConnectionIds, setReconnectConnectionIds] = useState<Set<string>>(new Set());
     const [collapsedInstitutionGroups, setCollapsedInstitutionGroups] = useState<Record<string, boolean>>({});
+    const [activeFocusAccountIds, setActiveFocusAccountIds] = useState<string[]>([]);
+    const accountRowRefs = useRef(new Map<string, HTMLDivElement>());
+    const processedFocusKeyRef = useRef("");
 
     useEffect(() => {
         let active = true;
@@ -132,6 +136,7 @@ export default function BankAccountsSection({
         const usesManualFallback = !!acct._plaidManualFallback || needsReconnect;
         const hasLivePlaidBalance = !!acct._plaidAccountId && !usesManualFallback && acct._plaidBalance != null;
         setEditingBank(acct.id);
+        setEvidenceConfirmations({ balance: false, apy: false });
         setEditBankForm({
             bank: acct.bank,
             accountType: acct.accountType,
@@ -143,11 +148,36 @@ export default function BankAccountsSection({
     };
 
     const saveEditBank = (id: string) => {
+        const target = bankAccounts.find(a => a.id === id);
+        if (!target) return;
+        const needsReconnect = Boolean(
+            target._plaidConnectionId && reconnectConnectionIds.has(target._plaidConnectionId)
+        );
+        const hasManagedBalance = Boolean(
+            target._plaidAccountId &&
+            target._plaidManualFallback !== true &&
+            !needsReconnect &&
+            target._plaidBalance != null
+        );
+        const parsedBalance = parseManualBankBalance(editBankForm.balance);
+        const parsedApy = parseManualBankApy(editBankForm.apy);
+        if (!parsedApy.valid || (!hasManagedBalance && !parsedBalance.valid)) return;
+
         setBankAccounts(
             bankAccounts.map(a =>
                 a.id === id
                     ? (() => {
                         const nextAccountType = editBankForm.accountType || a.accountType;
+                        const nextApy = parsedApy.value;
+                        const nextBalance = parsedBalance.value;
+                        const currentApy = a.apy == null ? null : Number(a.apy);
+                        const currentBalance = a.balance == null || a.balance === "" ? null : Number(a.balance);
+                        const observedAt = new Date().toISOString();
+                        const apyChanged = !Object.is(currentApy, nextApy);
+                        const manualBalanceChanged = !hasManagedBalance && !Object.is(currentBalance, nextBalance);
+                        const shouldAttestApy = nextApy !== null && (apyChanged || evidenceConfirmations.apy);
+                        const shouldAttestBalance = !hasManagedBalance && nextBalance !== null &&
+                            (manualBalanceChanged || evidenceConfirmations.balance);
                         return {
                         ...a,
                         bank: editBankForm.bank || a.bank,
@@ -155,8 +185,18 @@ export default function BankAccountsSection({
                         name: (editBankForm.name || "").trim() || a.name,
                         // Lock the name against Plaid auto-naming once the user edits it.
                         ...((editBankForm.name || "").trim() ? { _nameUserSet: true } : {}),
-                        balance: editBankForm.balance === "" ? null : optionalNumber(editBankForm.balance) ?? 0,
-                        apy: optionalNumber(editBankForm.apy),
+                        balance: hasManagedBalance ? (a.balance ?? null) : nextBalance,
+                        apy: nextApy,
+                        ...(apyChanged && nextApy === null
+                            ? { apyObservedAt: null }
+                            : shouldAttestApy
+                                ? { apyObservedAt: observedAt }
+                                : {}),
+                        ...(manualBalanceChanged && nextBalance === null
+                            ? { balanceObservedAt: null }
+                            : shouldAttestBalance
+                                ? { balanceObservedAt: observedAt }
+                                : {}),
                         notes: editBankForm.notes,
                         ...(a._plaidAccountId
                             ? { _plaidAccountTypeOverride: nextAccountType }
@@ -169,6 +209,7 @@ export default function BankAccountsSection({
             )
         );
         setEditingBank(null);
+        setEvidenceConfirmations({ balance: false, apy: false });
     };
 
     const getAccountDisplayName = (acct: BankAccount) => {
@@ -193,7 +234,7 @@ export default function BankAccountsSection({
 
     const savingsAccounts = useMemo(() =>
         bankAccounts
-            .filter(a => a.accountType === "savings")
+            .filter(isYieldEligibleSavingsAccount)
             .sort((a, b) => {
                 const instCmp = (a.bank || "").localeCompare(b.bank || "");
                 return instCmp !== 0 ? instCmp : (a.name || "").localeCompare(b.name || "");
@@ -238,6 +279,7 @@ export default function BankAccountsSection({
 
     const checkingGroups = useMemo(() => buildInstitutionGroups(checkingAccounts, "checking"), [checkingAccounts, reconnectConnectionIds]);
     const savingsGroups = useMemo(() => buildInstitutionGroups(savingsAccounts, "savings"), [savingsAccounts, reconnectConnectionIds]);
+    const focusAccountKey = JSON.stringify(normalizeSavingsAccountFocusIds(focusAccountIds));
 
     useEffect(() => {
         const activeKeys = new Set([...checkingGroups, ...savingsGroups].map((group) => group.key));
@@ -283,13 +325,76 @@ export default function BankAccountsSection({
         });
     }, [savingsGroups, collapsedSections.savingsAccounts]);
 
+    useEffect(() => {
+        const requestedFocusAccountIds = JSON.parse(focusAccountKey) as string[];
+        if (requestedFocusAccountIds.length === 0) {
+            processedFocusKeyRef.current = "";
+            return undefined;
+        }
+        if (processedFocusKeyRef.current === focusAccountKey) return undefined;
+        const targetAccountIds = requestedFocusAccountIds.filter((id) =>
+            savingsGroups.some((group) => group.accounts.some((account) => String(account.id) === id))
+        );
+        const targetGroupKeys = savingsGroups
+            .filter((group) => group.accounts.some((account) => targetAccountIds.includes(String(account.id))))
+            .map((group) => group.key);
+        setActiveFocusAccountIds(targetAccountIds);
+        setCollapsedSections((previous) => (
+            previous.savingsAccounts
+                ? { ...previous, savingsAccounts: false }
+                : previous
+        ));
+        setCollapsedInstitutionGroups((previous) => {
+            const next = { ...previous };
+            (targetGroupKeys.length > 0 ? targetGroupKeys : savingsGroups.map((group) => group.key)).forEach((key) => {
+                next[key] = false;
+            });
+            return next;
+        });
+        if (targetAccountIds.length === 0) {
+            window.toast?.info?.("Savings changed. Showing current accounts.");
+        }
+        let cancelled = false;
+        let cancelFocus: (() => void) | undefined;
+        void import("./bankAccountFocusRuntime.js").then(({ scheduleBankAccountOpportunityFocus }) => {
+            if (cancelled) return;
+            cancelFocus = scheduleBankAccountOpportunityFocus({
+                ...(targetAccountIds[0] ? { targetAccountId: targetAccountIds[0] } : {}),
+                getAccountTarget: (accountId) => accountRowRefs.current.get(accountId),
+                onFocused: () => {
+                    processedFocusKeyRef.current = focusAccountKey;
+                    onFocusConsumed?.();
+                },
+            });
+        });
+        return () => {
+            cancelled = true;
+            cancelFocus?.();
+        };
+    }, [collapsedSections.savingsAccounts, focusAccountKey, onFocusConsumed, savingsGroups, setCollapsedSections]);
+
+    // The navigation request is consumed as soon as focus succeeds. Keep the
+    // visual confirmation on its own bounded clock so clearing that request
+    // cannot erase the highlight in the same render.
+    useEffect(() => {
+        if (activeFocusAccountIds.length === 0) return undefined;
+        const clearTimer = window.setTimeout(() => {
+            setActiveFocusAccountIds([]);
+        }, 2200);
+        return () => window.clearTimeout(clearTimer);
+    }, [activeFocusAccountIds]);
+
     if (bankAccounts.length === 0) return null;
 
     const renderAccountRow = (acct: BankAccount, i: number, total: number, sectionColor: string) => {
         const needsReconnect = !!(acct._plaidConnectionId && reconnectConnectionIds.has(acct._plaidConnectionId));
         const usesManualFallback = !!acct._plaidManualFallback || needsReconnect;
         const hasLivePlaidBalance = !!acct._plaidAccountId && !usesManualFallback && acct._plaidBalance != null;
+        const editBalanceInput = parseManualBankBalance(editBankForm.balance);
+        const editApyInput = parseManualBankApy(editBankForm.apy);
+        const canSaveEdit = editApyInput.valid && (hasLivePlaidBalance || editBalanceInput.valid);
         const liveBalance = !usesManualFallback && acct._plaidBalance != null ? acct._plaidBalance : Number(acct.balance || 0);
+        const hasKnownApy = acct.apy != null && String(acct.apy).trim() !== "" && Number.isFinite(Number(acct.apy));
         const plaidLastSync = (acct as BankAccount & { _plaidLastSync?: string | number | null })._plaidLastSync;
         const plaidSyncDate = formatPlaidSyncDateShort(plaidLastSync);
         const syncIsStale = !!acct._plaidAccountId && !usesManualFallback && getVaultSyncTone(plaidLastSync) === "stale";
@@ -302,7 +407,7 @@ export default function BankAccountsSection({
         const accountTypeMeta = acct.accountType === "checking" ? "Checking" : "Savings";
         const titleMetaTokens = [
             accountTypeMeta,
-            acct.apy && acct.apy > 0 ? `${acct.apy}% APY` : null,
+            hasKnownApy ? `${acct.apy}% APY` : null,
             acct._plaidAccountId && !usesManualFallback ? (plaidSyncDate ? `Sync ${plaidSyncDate}` : "Synced") : null,
             plannedState?.remainingAmount ? `Planned ${formatPortfolioMoney(plannedState.projectedBalance || 0, privacyMode)}` : null,
         ].filter(Boolean) as string[];
@@ -382,19 +487,31 @@ export default function BankAccountsSection({
                             {formatPortfolioMoney(liveBalance, privacyMode)}
                         </div>
                     </div>
-                    <button type="button" onClick={() => startEditBank(acct)} style={{ width: 28, minWidth: 28, maxWidth: 28, height: 28, minHeight: 28, maxHeight: 28, aspectRatio: "1 / 1", padding: 0, boxSizing: "border-box", borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 0, flexShrink: 0 }} className="hover-btn"><Edit3 size={11} /></button>
+                    <button type="button" aria-label={`Edit ${getAccountDisplayName(acct)}`} onClick={() => startEditBank(acct)} style={{ width: 44, minWidth: 44, maxWidth: 44, height: 44, minHeight: 44, maxHeight: 44, aspectRatio: "1 / 1", padding: 0, boxSizing: "border-box", borderRadius: 10, border: `1px solid ${T.border.subtle}`, background: "transparent", color: T.text.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 0, flexShrink: 0 }} className="hover-btn"><Edit3 size={13} aria-hidden="true" /></button>
                 </div>
             );
 
             return (
                 <FinancialRow
                     key={acct.id}
+                    ref={(node) => {
+                        if (node) accountRowRefs.current.set(String(acct.id), node);
+                        else accountRowRefs.current.delete(String(acct.id));
+                    }}
+                    tabIndex={-1}
+                    role="group"
+                    ariaLabel={`${accountTypeMeta} account ${getAccountDisplayName(acct)}`}
                     variant="flat"
                     density="compact"
                     title={accountTitle}
                     value={accountValue}
                     style={{
                         ...vaultLeafRowStyle(i === total - 1),
+                        ...(activeFocusAccountIds.includes(String(acct.id)) ? {
+                            background: `linear-gradient(90deg, ${T.accent.emerald}14, transparent 76%)`,
+                            boxShadow: `inset 3px 0 0 ${T.accent.emerald}`,
+                            scrollMarginTop: 72,
+                        } : {}),
                     }}
                     gridStyle={{
                         gridTemplateColumns: "minmax(0, 1fr) auto",
@@ -490,34 +607,43 @@ export default function BankAccountsSection({
                         </div>
                     </ManualEntrySection>
 
-                    <ManualEntrySection label="Balance & planning" description="These details power cash totals and interest estimates." accent={sectionColor}>
-                        <div style={{ display: "grid", gap: 12, padding: 14 }}>
-                            {!hasLivePlaidBalance ? (
-                                <ManualField label="Current balance">
-                                    <ManualAffixField prefix="$">
-                                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.balance} onChange={e => setEditBankForm(p => ({ ...p, balance: e.target.value }))} placeholder="0.00" aria-label="Current account balance" style={{ ...manualEntryMonoInputStyle, paddingLeft: 32 }} />
-                                    </ManualAffixField>
-                                </ManualField>
-                            ) : (
-                                <ManagedValueNotice>
-                                    Current balance is managed by Plaid and stays read-only while this connection is healthy.
-                                </ManagedValueNotice>
-                            )}
-                            <ManualFieldGrid>
-                                <ManualField label="APY" hint="Optional">
-                                    <ManualAffixField suffix="%">
-                                        <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editBankForm.apy} onChange={e => setEditBankForm(p => ({ ...p, apy: e.target.value }))} placeholder="4.25" aria-label="APY percentage" style={{ ...manualEntryMonoInputStyle, paddingRight: 34 }} />
-                                    </ManualAffixField>
-                                </ManualField>
-                                <ManualField label="Notes" hint="Optional and private">
-                                    <input value={editBankForm.notes} onChange={e => setEditBankForm(p => ({ ...p, notes: e.target.value }))} placeholder="Emergency fund" aria-label="Account notes" style={manualEntryInputStyle} />
-                                </ManualField>
-                            </ManualFieldGrid>
-                        </div>
-                    </ManualEntrySection>
+                    <Suspense fallback={<div role="status" style={{ padding: 14, color: T.text.tertiary }}>Loading account evidence…</div>}>
+                        <ManualBankEvidenceFields
+                            hasLivePlaidBalance={hasLivePlaidBalance}
+                            sectionColor={sectionColor}
+                            balance={editBankForm.balance}
+                            apy={editBankForm.apy}
+                            notes={editBankForm.notes}
+                            balanceInput={editBalanceInput}
+                            apyInput={editApyInput}
+                            balanceConfirmed={evidenceConfirmations.balance}
+                            apyConfirmed={evidenceConfirmations.apy}
+                            onBalanceChange={(balance) => {
+                                setEditBankForm(p => ({ ...p, balance }));
+                                setEvidenceConfirmations(p => ({ ...p, balance: false }));
+                            }}
+                            onApyChange={(apy) => {
+                                setEditBankForm(p => ({ ...p, apy }));
+                                setEvidenceConfirmations(p => ({ ...p, apy: false }));
+                            }}
+                            onNotesChange={(notes) => setEditBankForm(p => ({ ...p, notes }))}
+                            onConfirmBalance={() => setEvidenceConfirmations(p => ({ ...p, balance: true }))}
+                            onConfirmApy={() => setEvidenceConfirmations(p => ({ ...p, apy: true }))}
+                        />
+                    </Suspense>
 
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto auto", gap: 8 }}>
-                        <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); saveEditBank(acct.id); }} style={{ ...manualEntryPrimaryActionStyle(sectionColor), minWidth: 0 }}><Check size={14} /> Save account</button>
+                        <button
+                            type="button"
+                            disabled={!canSaveEdit}
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); saveEditBank(acct.id); }}
+                            style={{
+                                ...manualEntryPrimaryActionStyle(sectionColor),
+                                minWidth: 0,
+                                cursor: canSaveEdit ? "pointer" : "not-allowed",
+                                opacity: canSaveEdit ? 1 : 0.6,
+                            }}
+                        ><Check size={14} /> Save Account</button>
                         <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingBank(null); }} style={manualEntrySecondaryActionStyle}>Cancel</button>
                         <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeBankAccount(acct.id); }} style={{ ...manualEntrySecondaryActionStyle, color: T.status.red, borderColor: `${T.status.red}32` }}>Delete</button>
                     </div>

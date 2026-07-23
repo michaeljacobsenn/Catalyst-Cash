@@ -226,7 +226,7 @@ export function getRewardCatalogFreshness(referenceDate = new Date(), options: {
 function findActiveSignupBonus(card: RankedRewardCard | null, signupBonusProgress: SignupBonusProgress[] = []) {
   if (!card) return null;
   return signupBonusProgress.find((progress) => {
-    if (!progress || progress.status === "completed" || progress.status === "expired") return false;
+    if (!progress || progress.status === "target_reached" || progress.status === "expired") return false;
     const progressCardId = progress.card?.id || progress.bonus.cardId;
     return progressCardId === card.id && progress.remainingSpend > 0;
   }) || null;

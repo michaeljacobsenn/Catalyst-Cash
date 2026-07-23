@@ -46,13 +46,25 @@ describe("card wizard demo rewards helpers", () => {
   });
 
   it("falls back to stored transactions outside demo mode", async () => {
-    const loadStoredTransactions = vi.fn(async () => ({ data: [{ merchant: "Stored" }] }));
+    const loadStoredTransactions = vi.fn(async () => ({
+      data: [{ merchant: "Stored" }],
+      fetchedAt: "2026-07-22T12:00:00.000Z",
+      stale: false,
+      transactionSnapshot: { kind: "full", completeItemIds: ["item-a"] },
+    }));
 
     const result = await getRewardTransactionsForMode({
       financialConfig: {},
       loadStoredTransactions,
     });
 
-    expect(result).toEqual({ source: "stored", data: [{ merchant: "Stored" }] });
+    expect(result).toEqual({
+      source: "stored",
+      data: [{ merchant: "Stored" }],
+      fetchedAt: "2026-07-22T12:00:00.000Z",
+      stale: false,
+      transactionSnapshot: { kind: "full", completeItemIds: ["item-a"] },
+      scopeCompleteOverride: false,
+    });
   });
 });

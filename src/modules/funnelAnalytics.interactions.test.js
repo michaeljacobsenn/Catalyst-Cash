@@ -5,6 +5,10 @@ const mockDb = { store: {}, get: vi.fn(), set: vi.fn(), del: vi.fn() };
 mockDb.get.mockImplementation((key) => Promise.resolve(Object.prototype.hasOwnProperty.call(mockDb.store, key) ? mockDb.store[key] : null));
 mockDb.set.mockImplementation((key, value) => {
   mockDb.store[key] = value;
+  return Promise.resolve(true);
+});
+mockDb.del.mockImplementation((key) => {
+  delete mockDb.store[key];
   return Promise.resolve();
 });
 
@@ -13,7 +17,6 @@ vi.mock("./logger.js", () => ({
   log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./backendUrl.js", () => ({ getBackendUrl: () => "https://test.example.com" }));
-vi.mock("./subscription.js", () => ({ getOrCreateDeviceId: () => Promise.resolve("test-device-123") }));
 vi.mock("./identitySession.js", () => ({
   buildIdentityHeaders: () => Promise.resolve({ Authorization: "Bearer verified-session" }),
 }));
@@ -33,9 +36,18 @@ const { trackFirstQualifyingProof, getDaysSinceFirstOpenBucket } = await import(
 
 describe("funnelAnalytics interaction telemetry", () => {
   beforeEach(() => {
-    mockDb.store = {};
-    mockDb.get.mockClear();
-    mockDb.set.mockClear();
+    mockDb.store = { "share-anonymous-usage-analytics": true };
+    mockDb.get.mockReset().mockImplementation((key) => Promise.resolve(
+      Object.prototype.hasOwnProperty.call(mockDb.store, key) ? mockDb.store[key] : null
+    ));
+    mockDb.set.mockReset().mockImplementation((key, value) => {
+      mockDb.store[key] = value;
+      return Promise.resolve(true);
+    });
+    mockDb.del.mockReset().mockImplementation((key) => {
+      delete mockDb.store[key];
+      return Promise.resolve();
+    });
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -63,7 +75,8 @@ describe("funnelAnalytics interaction telemetry", () => {
         "plan_card_viewed",
         "potential_opportunities_viewed",
         "potential_opportunity_cta_tapped",
-        "potential_opportunity_realized",
+        "potential_opportunity_action_recorded",
+        "potential_opportunity_value_verified",
         "reward_rate_override_report_queued",
         "renewal_paused",
         "renewal_restored_with_date",
@@ -241,7 +254,7 @@ describe("funnelAnalytics interaction telemetry", () => {
 
       expect(fetchMock).toHaveBeenCalledTimes(4);
       for (const call of fetchMock.mock.calls) {
-        expect(call[1].headers.Authorization).toBe("Bearer verified-session");
+        expect(call[1].headers).not.toHaveProperty("Authorization");
         const payload = JSON.parse(call[1].body);
         expect(payload.context).toMatchObject({
           gate: "history",

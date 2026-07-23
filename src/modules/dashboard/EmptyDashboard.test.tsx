@@ -165,19 +165,25 @@ describe("EmptyDashboard value proof", () => {
     expect(finances?.textContent).not.toContain("Connected profile signals");
   });
 
-  it("opens proof without routing and keeps fully dismissed opportunities reviewable", async () => {
+  it("opens proof without routing and keeps a recent snooze undo available", async () => {
     const restoreDismissedOpportunity = vi.fn();
+    const recentlySnoozedItem = {
+      id: "missed-rewards:evidence",
+      sourceKey: "missed-rewards",
+      sourceType: "missed_rewards" as const,
+      title: "Rewards Decisions to Review",
+      detail: "Potential only; not counted yet.",
+      actionLabel: "Review in Ledger",
+      action: "review_best_card" as const,
+      observedAt: "2026-07-21",
+      rankScore: 90,
+      snoozedUntil: "2026-08-20",
+    };
     await render(makeValueProof("realized_rewards", 1500), {
       potentialOpportunities: {
         items: [],
-        dismissedItems: [{
-          id: "missed-rewards",
-          sourceType: "missed_rewards",
-          title: "Rewards decisions to review",
-          detail: "Potential only; not counted yet.",
-          actionLabel: "Review in Ledger",
-          action: "review_best_card",
-        }],
+        dismissedItems: [recentlySnoozedItem],
+        recentlySnoozedItem,
         loading: false,
         excludedDemo: false,
         sourceTypes: [],
@@ -185,7 +191,6 @@ describe("EmptyDashboard value proof", () => {
         dismissedCount: 1,
         dismissOpportunity: vi.fn(),
         restoreDismissedOpportunity,
-        deleteDismissedOpportunityForever: vi.fn(),
       } as never,
       onPotentialOpportunityAction: vi.fn(),
     });
@@ -197,17 +202,15 @@ describe("EmptyDashboard value proof", () => {
     expect(document.body.textContent).toContain("Value Proof Breakdown");
     expect(navigationMock.navTo).not.toHaveBeenCalled();
 
-    expect(container?.querySelector("[data-potential-opportunities='true']")).toBeNull();
-    expect(container?.querySelector("[data-potential-opportunities-dismissed='true']")).toBeTruthy();
-    const view = Array.from(container?.querySelectorAll("button") || []).find((candidate) => candidate.textContent?.includes("View"));
+    expect(container?.querySelector("[data-potential-opportunities='true']")).toBeTruthy();
+    expect(container?.querySelector("[data-snoozed-opportunities-manager='true']")).toBeTruthy();
+    expect(container?.textContent).toContain("Manage Snoozed Opportunities (1)");
+    expect(container?.querySelector("[data-potential-opportunity-undo='true']")).toBeTruthy();
+    const undo = Array.from(container?.querySelectorAll("button") || []).find((candidate) => candidate.textContent?.trim() === "Undo");
     act(() => {
-      view?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      undo?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const restore = Array.from(container?.querySelectorAll("button") || []).find((candidate) => candidate.textContent?.trim() === "Restore");
-    act(() => {
-      restore?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(restoreDismissedOpportunity).toHaveBeenCalledWith("missed-rewards");
+    expect(restoreDismissedOpportunity).toHaveBeenCalledWith(recentlySnoozedItem);
 
     const auditButton = container?.querySelector('[data-dashboard-primary-cta="true"]');
     act(() => {

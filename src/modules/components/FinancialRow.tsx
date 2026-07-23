@@ -1,5 +1,5 @@
 import { forwardRef } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { AriaRole, CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { T } from "../constants.js";
 import { sectionRowRhythmStyle } from "../sectionFrame.js";
 import { motionTransition } from "./motion.js";
@@ -30,6 +30,9 @@ export interface FinancialRowProps {
   accent?: FinancialRowAccent | undefined;
   indent?: boolean | undefined;
   interactive?: boolean | undefined;
+  tabIndex?: number | undefined;
+  role?: AriaRole | undefined;
+  ariaLabel?: string | undefined;
   focused?: boolean | undefined;
   hovered?: boolean | undefined;
   pressed?: boolean | undefined;
@@ -67,6 +70,9 @@ export const FinancialRow = forwardRef<HTMLDivElement, FinancialRowProps>(functi
   accent,
   indent = false,
   interactive = false,
+  tabIndex,
+  role,
+  ariaLabel,
   hovered = false,
   pressed = false,
   menuOpen = false,
@@ -119,7 +125,9 @@ export const FinancialRow = forwardRef<HTMLDivElement, FinancialRowProps>(functi
       onMouseUp={onMouseUp}
       onFocus={onFocus}
       onBlur={onBlur}
-      tabIndex={interactive ? 0 : undefined}
+      tabIndex={tabIndex ?? (interactive ? 0 : undefined)}
+      role={role}
+      aria-label={ariaLabel}
       style={{
         ...sectionRowRhythmStyle({
           minHeight: isChild || density === "compact" ? 44 : 52,

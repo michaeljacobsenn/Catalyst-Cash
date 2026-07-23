@@ -20,6 +20,7 @@ export interface SavingsOutcomeLike {
   endedAt?: number | string | null;
   renewalId?: string | null;
   label?: string | null;
+  verificationStatus?: string | null;
 }
 
 type DateInput = Date | string | number | null | undefined;
@@ -111,7 +112,9 @@ export function resolveSavingsOutcomeRenewal(
   return candidates.length === 1 ? candidates[0] || null : null;
 }
 
-export function getRealizedSubscriptionSavingsCents(
+// Schedule-derived savings are modeled, not realized: no ledger evidence is
+// consulted here to verify that a charge was actually avoided.
+export function getModeledSubscriptionSavingsToDateCents(
   outcome: SavingsOutcomeLike,
   {
     renewal = null,
@@ -123,6 +126,7 @@ export function getRealizedSubscriptionSavingsCents(
     periodStart?: DateInput;
   } = {}
 ) {
+  if (outcome.verificationStatus === "reversed") return 0;
   const annualSavingsCents = getProjectedAnnualSubscriptionSavingsCents(outcome);
   if (annualSavingsCents <= 0) return 0;
   const outcomeStart = dateKey(outcome.ts);
@@ -141,27 +145,31 @@ export function getRealizedSubscriptionSavingsCents(
   const cutoff = endedAt && endedAt < referenceKey ? endedAt : referenceKey;
   const periodStartKey = dateKey(periodStart);
   let cursor: string | undefined = nextDue;
-  let realizedCents = 0;
+  let modeledToDateCents = 0;
 
   for (let iteration = 0; cursor && cursor < cutoff && iteration < 2400; iteration += 1) {
     if (cursor > outcomeStart && (!periodStartKey || cursor >= periodStartKey)) {
-      realizedCents += cycleSavingsCents;
+      modeledToDateCents += cycleSavingsCents;
     }
     const next = addRenewalInterval(cursor, interval, intervalUnit);
     if (!next || next === cursor) break;
     cursor = next;
   }
-  return realizedCents;
+  return modeledToDateCents;
 }
 
 export function sumProjectedAnnualSubscriptionSavingsCents(outcomes: SavingsOutcomeLike[] = []) {
   return outcomes.reduce(
-    (sum, outcome) => sum + (outcome.endedAt ? 0 : getProjectedAnnualSubscriptionSavingsCents(outcome)),
+    (sum, outcome) => sum + (
+      outcome.endedAt || outcome.verificationStatus === "reversed"
+        ? 0
+        : getProjectedAnnualSubscriptionSavingsCents(outcome)
+    ),
     0
   );
 }
 
-export function sumRealizedSubscriptionSavingsCents(
+export function sumModeledSubscriptionSavingsToDateCents(
   outcomes: SavingsOutcomeLike[] = [],
   {
     renewals = [],
@@ -175,6 +183,6 @@ export function sumRealizedSubscriptionSavingsCents(
 ) {
   return outcomes.reduce((sum, outcome) => {
     const renewal = resolveSavingsOutcomeRenewal(outcome, renewals);
-    return sum + getRealizedSubscriptionSavingsCents(outcome, { renewal, referenceDate, periodStart });
+    return sum + getModeledSubscriptionSavingsToDateCents(outcome, { renewal, referenceDate, periodStart });
   }, 0);
 }

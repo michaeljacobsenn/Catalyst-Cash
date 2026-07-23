@@ -681,12 +681,13 @@ describe("RenewalsTab redesign", () => {
   it("surfaces Phase 2B signals in the top layer and inline rows", async () => {
     await renderRenewals();
 
-    expect(container?.textContent).toContain("Netflix price increased");
+    expect(container?.textContent).toContain("Netflix Price Increased");
     expect(container?.textContent).toContain("$15.00 → $19.00");
     expect(container?.textContent).not.toContain("$15.00 -> $19.00");
-    expect(container?.textContent).toContain("Spotify converted");
-    expect(container?.textContent).toContain("Netflix may be unused");
-    expect(container?.textContent).toContain("Price up 26.7%");
+    expect(container?.textContent).toContain("Spotify Converted");
+    expect(container?.textContent).toContain("Netflix May Be Unused");
+    expect(container?.textContent).toContain("Skipped Renewal");
+    expect(container?.textContent).toContain("Price Up 26.7%");
     expect(container?.querySelector("[data-signal-layout='compact-grid']")).toBeTruthy();
   });
 
@@ -707,9 +708,9 @@ describe("RenewalsTab redesign", () => {
 
     const topSignals = container?.querySelector("aside");
     const comcastAlert = Array.from(topSignals?.querySelectorAll<HTMLElement>("[data-severity]") || [])
-      .find((card) => card.textContent?.includes("Comcast price increased"));
+      .find((card) => card.textContent?.includes("Comcast Price Increased"));
     const utilityAlert = Array.from(topSignals?.querySelectorAll<HTMLElement>("[data-severity]") || [])
-      .find((card) => card.textContent?.includes("City Electric price increased"));
+      .find((card) => card.textContent?.includes("City Electric Price Increased"));
     const playbook = Array.from(comcastAlert?.querySelectorAll<HTMLButtonElement>("button") || [])
       .find((button) => button.textContent === "Negotiate Bill");
 
@@ -785,9 +786,9 @@ describe("RenewalsTab redesign", () => {
     const playbook = Array.from(comcastRow?.querySelectorAll<HTMLButtonElement>("button") || [])
       .find((button) => button.textContent === "Negotiate Bill");
 
-    expect(comcastRow?.textContent).toContain("Price change to review");
+    expect(comcastRow?.textContent).toContain("Price Change to Review");
     expect(playbook).toBeTruthy();
-    expect(utilityRow?.textContent).toContain("Price change to review");
+    expect(utilityRow?.textContent).toContain("Price Change to Review");
     expect(utilityRow?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
@@ -823,9 +824,9 @@ describe("RenewalsTab redesign", () => {
       inlineDismiss?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).not.toContain("Price up 26.7%");
-    expect(container?.textContent).not.toContain("Netflix price increased");
-    expect(container?.textContent).toContain("Netflix may be unused");
+    expect(container?.textContent).not.toContain("Price Up 26.7%");
+    expect(container?.textContent).not.toContain("Netflix Price Increased");
+    expect(container?.textContent).toContain("Netflix May Be Unused");
   });
 
   it("keeps subscription savings collapsed beneath Active Renewals until opened", async () => {
@@ -834,7 +835,7 @@ describe("RenewalsTab redesign", () => {
     const savings = container?.querySelector("[data-subscription-savings='true']") as HTMLElement | null;
     const toggle = savings?.querySelector("button[aria-expanded='false']");
     expect(savings).toBeTruthy();
-    expect((container?.textContent || "").indexOf("Active Renewals")).toBeLessThan((container?.textContent || "").indexOf("Subscription savings"));
+    expect((container?.textContent || "").indexOf("Active Renewals")).toBeLessThan((container?.textContent || "").indexOf("Subscription Savings"));
     expect(savings?.textContent).not.toContain("Netflix");
 
     act(() => {
@@ -858,10 +859,10 @@ describe("RenewalsTab redesign", () => {
     await renderRenewals({ waitForRewards: true });
 
     const signals = Array.from(container?.querySelectorAll("[data-severity]") || []).map((node) => node.textContent || "");
-    const trialIndex = signals.findIndex((text) => text.includes("Spotify converted"));
-    const priceIndex = signals.findIndex((text) => text.includes("Netflix price increased"));
-    const zombieIndex = signals.findIndex((text) => text.includes("Netflix may be unused"));
-    const missedIndex = signals.findIndex((text) => text.includes("$8.00 missed rewards this month"));
+    const trialIndex = signals.findIndex((text) => text.includes("Spotify Converted"));
+    const priceIndex = signals.findIndex((text) => text.includes("Netflix Price Increased"));
+    const zombieIndex = signals.findIndex((text) => text.includes("Netflix May Be Unused"));
+    const missedIndex = signals.findIndex((text) => text.includes("$8.00 Missed Rewards This Month"));
 
     expect(trialIndex).toBeGreaterThanOrEqual(0);
     expect(priceIndex).toBeGreaterThan(trialIndex);
@@ -882,7 +883,7 @@ describe("RenewalsTab redesign", () => {
     } as never);
     await renderRenewals({ waitForRewards: true });
 
-    expect(container?.textContent).not.toContain("missed rewards this month");
+    expect(container?.textContent).not.toContain("Missed Rewards This Month");
     expect(container?.textContent).not.toContain("Top opportunity: use Prime Visa");
 
     const cardOptions = container?.querySelector('button[aria-label="Open card options"]');
@@ -894,7 +895,7 @@ describe("RenewalsTab redesign", () => {
       showBestCards?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container?.textContent).toContain("$8.00 missed rewards this month");
+    expect(container?.textContent).toContain("$8.00 Missed Rewards This Month");
     expect(container?.textContent).toContain("Top opportunity: use Prime Visa");
   });
 
@@ -911,7 +912,7 @@ describe("RenewalsTab redesign", () => {
     } as never);
     await renderRenewals({ waitForRewards: true });
 
-    expect(container?.textContent).not.toContain("missed rewards this month");
+    expect(container?.textContent).not.toContain("Missed Rewards This Month");
     expect(container?.textContent).not.toContain("Greyhound");
     expect(container?.textContent).not.toContain("Venture Rewards");
   });
@@ -1309,7 +1310,7 @@ describe("RenewalsTab redesign", () => {
     } as any;
     await renderRenewals();
 
-    expect(container?.textContent).toContain("Bundle opportunity: Apple One");
+    expect(container?.textContent).toContain("Bundle Opportunity: Apple One");
     expect(container?.textContent).toContain("Save $4.05/mo");
   });
 

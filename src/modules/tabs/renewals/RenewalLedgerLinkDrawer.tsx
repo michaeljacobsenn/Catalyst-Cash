@@ -253,8 +253,8 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     <ManualEntryDialog
       open
       onClose={onClose}
-      eyebrow="Ledger tracking"
-      title={`Review matches for ${renewal.name}`}
+      eyebrow="Ledger Tracking"
+      title={`Review Matches for ${renewal.name}`}
       description="Select the posted charges or outgoing transfers that pay this expense. Nothing changes until you save."
       accent={T.accent.primary}
       contentStyle={{ padding: 0, overflow: "hidden", alignContent: "stretch" }}
@@ -273,13 +273,13 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           {groups.linked.length === 0 && groups.suggested.length === 0 ? (
             <div className="renewal-ledger-empty">
               <Link2 size={20} aria-hidden="true" />
-              <div><strong>No Ledger activity linked yet</strong><span>Search below to add a posted charge or outgoing transfer.</span></div>
+              <div><strong>No Ledger Activity Linked Yet</strong><span>Search below to add a posted charge or outgoing transfer.</span></div>
             </div>
           ) : null}
 
           {renderGroup({
             id: "linked-ledger-charges",
-            title: "Linked activity",
+            title: "Linked Activity",
             description: "Included in confirmed Lifetime Cost.",
             rows: linkedRows,
             state: "linked",
@@ -301,7 +301,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
 
           {renderGroup({
             id: "suggested-ledger-charges",
-            title: "Suggested activity",
+            title: "Suggested Activity",
             description: "Review these before adding them to Lifetime Cost.",
             rows: suggestedRows,
             state: "suggested",
@@ -310,7 +310,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
 
           {excludedRows.length > 0 ? (
             <details className="renewal-ledger-disclosure">
-              <summary>Excluded activity <span>{excludedRows.length}</span></summary>
+              <summary>Excluded Activity <span>{excludedRows.length}</span></summary>
               <p>Previously rejected for this expense. Select one only if you want to reverse that decision.</p>
               {renderPagedRows(excludedRows, "excluded", "excluded", "excluded activity")}
             </details>
@@ -319,7 +319,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
           <section className="renewal-ledger-search" aria-labelledby="renewal-ledger-search-title">
             <div className="renewal-ledger-search__heading">
               <div>
-                <h3 id="renewal-ledger-search-title">Find Ledger activity</h3>
+                <h3 id="renewal-ledger-search-title">Find Ledger Activity</h3>
                 <p>Posted debits and outgoing transfers can be linked.</p>
               </div>
             </div>
@@ -378,7 +378,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         <RenewalLedgerDecisionDialog
           id="remove-all-ledger-links"
           tone="danger"
-          title={`Remove every Ledger link from ${renewal.name}?`}
+          title={`Remove Every Ledger Link from ${renewal.name}?`}
           description="This removes the saved activity decisions and approved matching rule. The expense will return to schedule estimates."
           cancelLabel="Keep links"
           confirmLabel="Remove all links"
@@ -395,7 +395,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
         <RenewalLedgerDecisionDialog
           id="confirm-ledger-reassignment"
           tone="warning"
-          title={`Move ${reassignedIds.length === 1 ? "this entry" : `${reassignedIds.length} entries`} to ${renewal.name}?`}
+          title={`Move ${reassignedIds.length === 1 ? "This Entry" : `${reassignedIds.length} Entries`} to ${renewal.name}?`}
           description={`${reassignedIds.length === 1 ? "It is" : "They are"} already linked to another recurring expense. That expense will keep its other confirmed activity.`}
           cancelLabel="Keep current expense"
           confirmLabel={`Move ${reassignedIds.length === 1 ? "entry" : "entries"}`}

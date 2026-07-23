@@ -125,6 +125,32 @@ function textPosition(value: string) {
 }
 
 describe("ValueProofCard breakdown", () => {
+  it("keeps a zero-dollar user-attested payout visible without claiming verified value", () => {
+    const display = valueProofWithLines([]);
+    display.totalProjectedCents = 0;
+    display.totalAttestedCents = 0;
+    display.components[0].uncountedLines = [{
+      id: "signup:unvalued-payout",
+      component: "signup_bonus",
+      kind: "found",
+      cents: 0,
+      label: "Received · Travel Card",
+      detail: "10,000 points posted; no current USD valuation.",
+      source: "User confirmed",
+      valueStatus: "user_attested",
+    }];
+
+    render(
+      <ValueProofCard
+        valueProof={{ display, ytd: display, allTime: display, shouldDisplay: true, loading: false }}
+      />
+    );
+
+    expect(document.body.textContent).toContain("Payout Awaiting Verification");
+    expect(document.body.textContent).toContain("Projected or user-confirmed value stays outside verified totals");
+    expect(document.body.textContent).not.toContain("Tracked value identified");
+  });
+
   it("removes production worker punctuation immediately after the rendered amount", () => {
     const line: ValueProofLineItem = {
       id: "renewal:copy",
@@ -261,9 +287,9 @@ describe("ValueProofCard breakdown", () => {
 
     renderCard(valueProofWithLines([foundLine, missedLine]));
 
-    expect(document.body.textContent).toContain("Estimated card rewards");
-    expect(document.body.textContent).toContain("Potential rewards missed");
-    expect(document.body.textContent).toContain("Estimated from stored purchases and matched-card reward rates. Counted in tracked value.");
+    expect(document.body.textContent).toContain("Estimated Card Rewards");
+    expect(document.body.textContent).toContain("Potential Rewards Missed");
+    expect(document.body.textContent).toContain("Estimated from stored purchases and matched-card reward rates. Not counted until issuer evidence is recorded.");
     expect(document.body.textContent).toContain("Estimated incremental upside versus the card used. Potential only; not counted.");
     expect(document.body.textContent).toContain("3 purchases · matched-card estimate");
     expect(document.body.textContent).toContain("1 purchase · incremental estimate");

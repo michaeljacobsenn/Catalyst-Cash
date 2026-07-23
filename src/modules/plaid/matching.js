@@ -554,6 +554,7 @@ function repairBankPlaidLink(account, acct, connection) {
     account._plaidConnectionId,
     account._plaidBalance,
     account._plaidAvailable,
+    account._plaidBalanceObservedAt,
     account._plaidManualFallback,
   ]);
 
@@ -562,12 +563,14 @@ function repairBankPlaidLink(account, acct, connection) {
   account._plaidManualFallback = false;
   if (acct.balance?.current !== null && acct.balance?.current !== undefined) account._plaidBalance = acct.balance.current;
   if (acct.balance?.available !== null && acct.balance?.available !== undefined) account._plaidAvailable = acct.balance.available;
+  if (acct.balanceObservedAt) account._plaidBalanceObservedAt = acct.balanceObservedAt;
 
   return before !== JSON.stringify([
     account._plaidAccountId,
     account._plaidConnectionId,
     account._plaidBalance,
     account._plaidAvailable,
+    account._plaidBalanceObservedAt,
     account._plaidManualFallback,
   ]);
 }
@@ -992,6 +995,7 @@ export function autoMatchAccounts(
           _plaidConnectionId: connection.id,
           _plaidBalance: acct.balance?.current ?? null,
           _plaidAvailable: acct.balance?.available ?? null,
+          ...(acct.balanceObservedAt ? { _plaidBalanceObservedAt: acct.balanceObservedAt } : {}),
         };
         newBankAccounts.push(newBank);
         linkedId = newBank.id;
@@ -1349,6 +1353,8 @@ export function applyBalanceSync(connection, cards = [], bankAccounts = [], plai
           ...updatedBankAccounts[idx],
           _plaidBalance: acct.balance?.current ?? updatedBankAccounts[idx]._plaidBalance,
           _plaidAvailable: acct.balance?.available ?? updatedBankAccounts[idx]._plaidAvailable,
+          _plaidBalanceObservedAt:
+            acct.balanceObservedAt ?? updatedBankAccounts[idx]._plaidBalanceObservedAt ?? null,
           _plaidLastSync: connection.lastSync,
           _plaidAccountId: acct.plaidAccountId,
           _plaidConnectionId: connection.id,

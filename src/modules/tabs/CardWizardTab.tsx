@@ -3,6 +3,7 @@
   import { getShortCardLabel } from "../cards.js";
   import { buildCardIncentivePurchaseProjection } from "../cardIncentiveRecommendation.js";
   import type { CardIncentivePurchaseProjection } from "../cardIncentiveRecommendationTypes.js";
+  import { deriveCardSpendSuitability } from "../potentialOpportunities/financialSuitability.js";
   import BrandMark from "../components/BrandMark.js";
   import InputClearButton from "../components/InputClearButton.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
@@ -13,6 +14,7 @@
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
+  import { useWelcomeBonusOpportunityFocus } from "./cardWizard/useWelcomeBonusOpportunityFocus.js";
   import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
@@ -23,8 +25,11 @@
     buildRewardRateCorrectionReport,
     normalizeRewardRateCorrectionReports,
   } from "../rewardRateCorrections.js";
-  import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
-  import { SIGNUP_BONUS_PROGRESS_CACHE_KEY, normalizeSignupBonusProgressCache, normalizeSignupBonuses } from "../signupBonuses.js";
+  import type { SignupBonus } from "../signupBonuses.js";
+  import {
+    SIGNUP_BONUSES_UPDATED_EVENT,
+    normalizeSignupBonuses,
+  } from "../signupBonuses.js";
   import { haptic } from "../haptics.js";
   import { maskCurrencyText } from "../privacyDisplay.js";
   import { getPaywallConfig } from "../appConfig.js";
@@ -50,11 +55,10 @@
   } from "../icons";
   import { getCardMultiplier,getRewardsCatalogMetadata,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
-import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
   import { Badge,Card,InlineTooltip,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
   import { useTrackedCardIncentives } from "../useTrackedCardIncentives.js";
-  import { estimateRewardCapUsage, getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
+  import { getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import { RewardsTrackerHeader } from "./cardWizard/components.js";
@@ -94,6 +98,14 @@ import {
 import type { MerchantOption } from "./cardWizard/persistence.js";
 import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
 import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
+import {
+  buildBestCardSignupBonusProjection,
+  buildBestCardYieldSemantics,
+  buildEligibleSignupBonusProgressByCard,
+  type SignupBonusPurchaseProjection,
+} from "./cardWizard/signupBonusGuidance.js";
+import { useRewardReferenceDate } from "./cardWizard/useRewardReferenceDate.js";
+import { useSignupBonusProgress } from "./cardWizard/useSignupBonusProgress.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
 
 export { USED_CAPS_KEY };
@@ -165,8 +177,7 @@ type Recommendation = Omit<PortfolioCard, "notes"> & {
   rewardOffer?: RewardOffer | null;
   rewardOfferValue?: number;
   rewardOfferYieldBoost?: number;
-  signupBonusProgress?: SignupBonusProgress | null;
-  signupBonusYield?: number;
+  signupBonusProjection?: SignupBonusPurchaseProjection | null;
   rateAttribution?: string | null;
   cardIncentiveProjection?: CardIncentivePurchaseProjection | null;
   guidanceYield?: number;
@@ -221,8 +232,6 @@ interface CardWizardTabProps {
   onDemoAudit?: () => void;
 }
 
-type StatementCycleSpendMap = Record<string, Record<string, number>>;
-
 function buildCatalogRuntimeDetailLines({
   catalogVersion,
   reviewedAt,
@@ -272,10 +281,18 @@ function readRewardsRuntimeStatus() {
   };
 }
 
-export default function CardWizardTab({ proEnabled = false, embedded = false, privacyMode = false, mode = "best-card", onDemoAudit }: CardWizardTabProps) {
+export default function CardWizardTab({
+  proEnabled = false,
+  embedded = false,
+  privacyMode = false,
+  mode = "best-card",
+  onDemoAudit,
+}: CardWizardTabProps) {
   const { cards } = usePortfolio();
   const { current, history } = useAudit();
   const { financialConfig, setFinancialConfig } = useSettings();
+  const [welcomeBonusFocus, onWelcomeBonusFocusConsumed] =
+    useWelcomeBonusOpportunityFocus(mode === "rewards");
   const learnedMerchants = useLearnedMerchantPreferences();
   const cardIncentives = useTrackedCardIncentives();
 
@@ -401,16 +418,12 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
   // 150/100 Feature: Quarterly Cap Tracker — persisted via db (consistent with app data layer)
   const [usedCaps, setUsedCaps] = useState<UsedCaps>({});
-  const [statementCycleSpend, setStatementCycleSpend] = useState<StatementCycleSpendMap>({});
   const [activeOffers, setActiveOffers] = useState<RewardOffer[]>([]);
   const [signupBonuses, setSignupBonuses] = useState<SignupBonus[]>([]);
-  const [signupBonusProgress, setSignupBonusProgress] = useState<SignupBonusProgress[]>([]);
-  const [signupBonusProgressCache, setSignupBonusProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
-  const [rewardTransactions, setRewardTransactions] = useState<unknown[]>([]);
+  const [signupBonusesReady, setSignupBonusesReady] = useState(false);
   const demoRewardArtifacts = useMemo(() => buildDemoRewardArtifactsForConfig(financialConfig), [financialConfig]);
-  const rewardReferenceDate = useMemo(
-    () => demoRewardArtifacts && current?.date ? new Date(`${current.date}T12:00:00`) : new Date(),
-    [current?.date, demoRewardArtifacts]
+  const rewardReferenceDate = useRewardReferenceDate(
+    demoRewardArtifacts && current?.date ? current.date : null
   );
   const rewardOfferGateTelemetry = useMemo(() => {
     const realAuditCount = (Array.isArray(history) ? history : []).filter(
@@ -457,35 +470,30 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     };
   }, [demoRewardArtifacts]);
   useEffect(() => {
+    let cancelled = false;
+    setSignupBonusesReady(false);
     if (demoRewardArtifacts) {
       setSignupBonuses(normalizeSignupBonuses(demoRewardArtifacts.signupBonuses || []));
-      return undefined;
+      setSignupBonusesReady(true);
+      return () => {
+        cancelled = true;
+      };
     }
-    let cancelled = false;
-    (async () => {
-      const val = await db.get(SIGNUP_BONUSES_KEY);
-      if (!cancelled) setSignupBonuses(normalizeSignupBonuses(val));
-    })().catch(() => {
-      if (!cancelled) setSignupBonuses([]);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [demoRewardArtifacts]);
-  useEffect(() => {
-    let cancelled = false;
-    db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY)
+    void db.get(SIGNUP_BONUSES_KEY)
       .then((value) => {
-        if (!cancelled) setSignupBonusProgressCache(normalizeSignupBonusProgressCache(value));
+        if (cancelled) return;
+        setSignupBonuses(normalizeSignupBonuses(value));
+        setSignupBonusesReady(true);
       })
       .catch(() => {
-        if (!cancelled) setSignupBonusProgressCache(normalizeSignupBonusProgressCache(null));
+        if (cancelled) return;
+        setSignupBonuses([]);
+        setSignupBonusesReady(true);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
-
+  }, [demoRewardArtifacts]);
   const handleUpdateUsedCap = (cardId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     const newCaps: UsedCaps = { ...usedCaps, [cardId]: val === "" ? "" : parseFloat(val) };
@@ -502,8 +510,20 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
 
   const persistSignupBonuses = async (nextBonuses: SignupBonus[]) => {
     const normalized = normalizeSignupBonuses(nextBonuses);
-    setSignupBonuses(normalized);
-    if (!demoRewardArtifacts) db.set(SIGNUP_BONUSES_KEY, normalized);
+    if (demoRewardArtifacts) {
+      setSignupBonuses(normalized);
+      return true;
+    }
+    try {
+      const saved = await db.set(SIGNUP_BONUSES_KEY, normalized);
+      if (saved !== true) throw new Error("Signup bonus persistence failed");
+      setSignupBonuses(normalized);
+      window.dispatchEvent(new CustomEvent(SIGNUP_BONUSES_UPDATED_EVENT));
+      return true;
+    } catch {
+      window.toast?.error?.("Could not save welcome-bonus changes");
+      return false;
+    }
   };
 
   const filteredMerchants = useMemo(() => {
@@ -522,6 +542,11 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const activeCreditCards = useMemo<PortfolioCard[]>(() => {
     return cards.filter(c => !c.isCancelled && (c.type === "credit" || !c.type));
   }, [cards]);
+  const cardSpendSuitability = useMemo(() => deriveCardSpendSuitability({
+    cards: activeCreditCards,
+    currentAudit: current,
+    referenceTime: rewardReferenceDate.toISOString(),
+  }), [activeCreditCards, current, rewardReferenceDate]);
 
   const compactEmbedded = embedded && viewport.height <= 820;
   const denseEmbedded = embedded && viewport.height <= 760;
@@ -534,42 +559,24 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
   const valuationButtonLabel = showValuations ? "Hide values" : "Point values";
   const categoryTileHeight = denseEmbedded ? 92 : compactEmbedded ? 98 : 108;
 
-  useEffect(() => {
-    let cancelled = false;
-    const isDemoRewardsMode = isDemoRewardsFinancialConfig(financialConfig);
-    const syncRewardTransactions = () => {
-      (async () => {
-      const stored = await getRewardTransactionsForMode({ financialConfig });
-      if (cancelled) return;
-      setRewardTransactions(stored.data || []);
-      const spendMap = estimateRewardCapUsage(
-        activeCreditCards,
-        stored.data as unknown as Parameters<typeof estimateRewardCapUsage>[1]
-      );
-      setStatementCycleSpend(spendMap);
-      })().catch(() => {
-        if (cancelled) return;
-        setRewardTransactions([]);
-        setStatementCycleSpend({});
-      });
-    };
-    const startupTimer = typeof window !== "undefined"
-      ? window.setTimeout(syncRewardTransactions, 250)
-      : null;
-    if (startupTimer == null) syncRewardTransactions();
-    if (!isDemoRewardsMode && typeof window !== "undefined") {
-      window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
-    }
-    return () => {
-      cancelled = true;
-      if (startupTimer != null) window.clearTimeout(startupTimer);
-      if (!isDemoRewardsMode && typeof window !== "undefined") {
-        window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
-      }
-    };
-  }, [activeCreditCards, financialConfig]);
-
-  const customValuations = (financialConfig?.customValuations || {}) as CatalystCashConfig["customValuations"];
+  const customValuations = useMemo(
+    () => (financialConfig?.customValuations || {}) as CatalystCashConfig["customValuations"],
+    [financialConfig?.customValuations]
+  );
+  const {
+    getTransactionScopeCompleteness: getSignupBonusTransactionScopeCompleteness,
+    progressCache: signupBonusProgressCache,
+    rewardTransactions,
+    signupBonusProgress,
+    statementCycleSpend,
+  } = useSignupBonusProgress({
+    activeCreditCards,
+    customValuations,
+    financialConfig,
+    proEnabled: proEnabled || Boolean(demoRewardArtifacts),
+    referenceDate: rewardReferenceDate,
+    signupBonuses,
+  });
   const isNarrowPhone = viewport.width <= 430;
   const isTablet = viewport.width >= 768;
   const isLargeTablet = viewport.width >= 1100;
@@ -631,40 +638,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
       />
     </button>
   );
-  useEffect(() => {
-    let cancelled = false;
-    if (!proEnabled || signupBonuses.length === 0) {
-      setSignupBonusProgress([]);
-      return undefined;
-    }
-    (async () => {
-      const { buildSignupBonusProgressList } = await import("../signupBonuses.js");
-      const progress = buildSignupBonusProgressList({
-        bonuses: signupBonuses,
-        cards: activeCreditCards,
-        transactions: rewardTransactions as never[],
-        customValuations,
-        progressCache: signupBonusProgressCache,
-        referenceDate: rewardReferenceDate,
-      });
-      if (!cancelled) setSignupBonusProgress(progress);
-    })().catch(() => {
-      if (!cancelled) setSignupBonusProgress([]);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCreditCards, customValuations, proEnabled, rewardReferenceDate, rewardTransactions, signupBonuses, signupBonusProgressCache]);
   const activeSignupBonusByCard = useMemo(() => {
-    const map = new Map<string, SignupBonusProgress>();
-    signupBonusProgress.forEach((progress) => {
-      if (progress.status === "completed" || progress.status === "expired" || progress.remainingSpend <= 0) return;
-      const cardId = String(progress.card?.id || progress.bonus.cardId || "").trim();
-      if (!cardId || map.has(cardId)) return;
-      map.set(cardId, progress);
+    return buildEligibleSignupBonusProgressByCard({
+      progressList: signupBonusProgress,
+      cardSpendSuitability,
+      referenceDate: rewardReferenceDate,
     });
-    return map;
-  }, [signupBonusProgress]);
+  }, [cardSpendSuitability, rewardReferenceDate, signupBonusProgress]);
   const trackedActiveOffers = useMemo(
     () => hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[], rewardReferenceDate),
     [activeOffers, rewardReferenceDate, rewardTransactions]
@@ -1198,23 +1178,25 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         transactionDate: new Date(),
         cardIncentives,
       });
-      let signupBonusYield = 0;
-      let signupBonusPurchaseValue = 0;
-      if (signupProgress && signupProgress.remainingSpend > 0) {
-        const eligibleSpend = spend > 0 ? Math.min(spend, signupProgress.remainingSpend) : signupProgress.remainingSpend;
-        const valuePerDollar = signupProgress.bonus.spendRequired > 0 ? signupProgress.rewardValue / signupProgress.bonus.spendRequired : 0;
-        signupBonusPurchaseValue = Math.round((eligibleSpend * valuePerDollar) * 100) / 100;
-        signupBonusYield = spend > 0 ? Math.round(((signupBonusPurchaseValue / spend) * 100) * 100) / 100 : signupProgress.bonusYield;
-      }
-      if (signupBonusYield > 0) {
-        finalYield = parseFloat((finalYield + signupBonusYield).toFixed(2));
-      }
+      const signupBonusProjection = buildBestCardSignupBonusProjection({
+        progress: signupProgress,
+        cardSpendSuitability,
+        referenceDate: rewardReferenceDate,
+        spendAmountUsd: spend,
+        category: effectiveCategory,
+        merchantName: merchantName || null,
+      });
+      const yieldSemantics = buildBestCardYieldSemantics({
+        earnedYield: finalYield,
+        cardIncentiveProjection,
+        signupBonusProjection,
+      });
 
       const recommendation: Recommendation = {
         ...card,
         multiplier: rewardInfo.multiplier,
         currentMultiplier: isCappedOut ? rewardInfo.base : rewardInfo.multiplier,
-        effectiveYield: finalYield,
+        effectiveYield: yieldSemantics.effectiveYield,
         isFlexible: rewardInfo.isFlexible,
         potentialMax: rewardInfo.potentialMax,
         baseMultiplier: rewardInfo.base,
@@ -1231,11 +1213,10 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
         rewardOffer: offerBoost.offer,
         rewardOfferValue: offerBoost.value,
         rewardOfferYieldBoost: offerBoost.yieldBoost,
-        signupBonusProgress: signupProgress,
-        signupBonusYield,
+        signupBonusProjection,
         rateAttribution: finalYield === rewardInfo.effectiveYield ? rewardInfo.rateAttribution ?? null : null,
         cardIncentiveProjection,
-        guidanceYield: parseFloat((finalYield + (cardIncentiveProjection?.projectedMatchYield || 0)).toFixed(2)),
+        guidanceYield: yieldSemantics.guidanceYield,
         // Issuer-specific category scoring
         issuerCategory: issuerCategory || null,
         effectiveCategory,
@@ -1255,7 +1236,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, cardIncentives, customValuations, proEnabled, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, cardIncentives, cardSpendSuitability, customValuations, proEnabled, rewardReferenceDate, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);
@@ -1604,7 +1585,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                   Rewards
                 </div>
                 <h1 style={{ fontSize: headerTitleSize, fontWeight: 900, color: T.text.primary, marginBottom: denseEmbedded ? 4 : 6, letterSpacing: 0, lineHeight: 1.04 }}>
-                  Choose the right card
+                  Choose the Right Card
                 </h1>
                 {!hasCompletedMerchantSearch && (
                   <p style={{ fontSize: headerCopySize, color: T.text.secondary, maxWidth: 470, lineHeight: 1.55, margin: 0 }}>
@@ -1817,13 +1798,18 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               activeCreditCards={activeCreditCards}
               isNarrowPhone={isNarrowPhone}
               bonuses={signupBonuses}
+              bonusesReady={signupBonusesReady}
               transactions={rewardTransactions}
+              getTransactionScopeCompleteness={getSignupBonusTransactionScopeCompleteness}
+              progressCache={signupBonusProgressCache}
               customValuations={customValuations}
               proEnabled={proEnabled || Boolean(demoRewardArtifacts)}
               referenceDate={rewardReferenceDate}
               onChange={persistSignupBonuses}
               onUpgrade={() => setShowPaywall(true)}
               entryRequest={rewardsEntryRequest}
+              focusRequest={welcomeBonusFocus}
+              onFocusRequestConsumed={onWelcomeBonusFocusConsumed}
             />
           </Suspense>
         )}
@@ -1888,6 +1874,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
               signupBonusProgress={signupBonusProgress}
               activeOffers={trackedActiveOffers}
               cardIncentives={cardIncentives}
+              customValuations={customValuations}
               referenceDate={rewardReferenceDate}
               onSignupBonusesChange={persistSignupBonuses}
               onActiveOffersChange={persistActiveOffers}
@@ -2639,7 +2626,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                     compact
                     paywallSource="cardwizard"
                     onUpgrade={() => setShowPaywall(true)}
-                    label="Other strong options"
+                    label="Other Strong Options"
                     sublabel="Pro shows every ranked card in your wallet for this exact purchase."
                   />
                 </Suspense>
@@ -2649,7 +2636,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
             {/* Runners Up (Pro) */}
             {proEnabled && recommendations.length > 1 && (
               <div style={{ marginTop: 8 }}>
-                <h3 style={{ ...eyebrowStyle(), marginBottom: 12, paddingLeft: 4 }}>Other strong options</h3>
+                <h3 style={{ ...eyebrowStyle(), marginBottom: 12, paddingLeft: 4 }}>Other Strong Options</h3>
                 <section style={{ ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 0, padding: "0" }) }}>
                   <div data-best-card-runners-list="true" style={{ display: "grid", gap: 0, borderTop: `1px solid ${T.border.subtle}` }}>
                   {runnersToShow.map((card, idx) => (
@@ -2687,7 +2674,7 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                       <div style={{ minWidth: 0 }}>
                            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
                              <p style={{ fontSize: 15, fontWeight: 850, color: T.text.primary, margin: 0, lineHeight: 1.15, letterSpacing: 0, minWidth: 0, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{card.name}</p>
-                             <span style={{ flexShrink: 0, padding: "3px 7px", borderRadius: 999, background: card.signupBonusYield ? `${T.status.purple}16` : `${T.accent.emerald}12`, color: card.signupBonusYield ? T.status.purple : T.accent.emerald, border: `1px solid ${card.signupBonusYield ? `${T.status.purple}28` : `${T.accent.emerald}24`}`, fontSize: 12, fontWeight: 900, lineHeight: 1 }}>
+                             <span style={{ flexShrink: 0, padding: "3px 7px", borderRadius: 999, background: card.signupBonusProjection ? `${T.status.purple}16` : `${T.accent.emerald}12`, color: card.signupBonusProjection ? T.status.purple : T.accent.emerald, border: `1px solid ${card.signupBonusProjection ? `${T.status.purple}28` : `${T.accent.emerald}24`}`, fontSize: 12, fontWeight: 900, lineHeight: 1 }}>
                                {card.effectiveYield}%
                              </span>
                            </div>
@@ -2704,13 +2691,13 @@ export default function CardWizardTab({ proEnabled = false, embedded = false, pr
                              {card.rotating && <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>Rotating</Badge>}
                              {card.cap && <Badge variant="blue" style={{ fontSize: 9, padding: "2px 6px" }}>Cap ${Number(usedCaps[card.id] || 0).toLocaleString()} / ${card.cap.toLocaleString()}</Badge>}
                              {card.mobileWallet && <Badge variant="blue" style={{ fontSize: 9, padding: "2px 6px" }}>{formatRewardRateShort(card.mobileWallet, card.currency)} wallet</Badge>}
-                             {card.signupBonusYield ? <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>+{card.signupBonusYield}% bonus</Badge> : null}
+                             {card.signupBonusProjection ? <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>Contingent +{card.signupBonusProjection.projectedBonusYield}% modeled</Badge> : null}
                            </div>
                       </div>
                       <div style={{ gridColumn: "2 / -1", display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", paddingLeft: isNarrowPhone ? 0 : 0, marginTop: isNarrowPhone ? -2 : -4 }}>
                         {winner && (
                           <span style={{ fontSize: 11, color: T.text.dim, fontWeight: 700 }}>
-                            {winner.effectiveYield > card.effectiveYield ? `${(winner.effectiveYield - card.effectiveYield).toFixed(1)}% behind winner` : "Matches winner"}
+                            {Number(winner.guidanceYield || winner.effectiveYield) > Number(card.guidanceYield || card.effectiveYield) ? `${(Number(winner.guidanceYield || winner.effectiveYield) - Number(card.guidanceYield || card.effectiveYield)).toFixed(1)} guidance pts behind winner` : "Matches winner guidance"}
                           </span>
                         )}
                         {dollarReturn(card.effectiveYield) && (

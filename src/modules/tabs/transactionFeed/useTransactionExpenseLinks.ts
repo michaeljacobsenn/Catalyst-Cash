@@ -14,6 +14,7 @@ interface ToastApi {
 
 export function useTransactionExpenseLinks({
   navigationLedgerFilter,
+  scopeActive = true,
   transactions,
   renewals,
   cards,
@@ -22,6 +23,7 @@ export function useTransactionExpenseLinks({
   toast,
 }: {
   navigationLedgerFilter: unknown;
+  scopeActive?: boolean;
   transactions: TransactionRecord[];
   renewals: Renewal[];
   cards: Card[];
@@ -29,15 +31,26 @@ export function useTransactionExpenseLinks({
   navTo: (tab: "cashflow", state: Record<string, unknown>) => void;
   toast?: ToastApi | undefined;
 }) {
+  const hasNavigationFilter = navigationLedgerFilter !== null && navigationLedgerFilter !== undefined;
   const requestedFilter = navigationLedgerFilter && typeof navigationLedgerFilter === "object" && (navigationLedgerFilter as { type?: unknown }).type === "expense"
     ? navigationLedgerFilter as { type: "expense"; renewalId: string }
     : null;
-  const [filter, setFilter] = useState<{ type: "expense"; renewalId: string } | null>(() => requestedFilter);
+  const [filter, setFilter] = useState<{ type: "expense"; renewalId: string } | null>(() =>
+    scopeActive ? requestedFilter : null
+  );
   const links = useRenewalLedgerLinks(renewals);
 
   useEffect(() => {
-    if (requestedFilter?.renewalId) setFilter(requestedFilter);
-  }, [requestedFilter?.renewalId]);
+    if (!scopeActive) {
+      setFilter(null);
+      return;
+    }
+    // A concrete Ledger request owns the scoped mode. A reward-review request
+    // therefore clears an older expense scope; null cleanup is ignored after
+    // the destination has consumed the request.
+    if (!hasNavigationFilter) return;
+    setFilter(requestedFilter?.renewalId ? requestedFilter : null);
+  }, [hasNavigationFilter, requestedFilter?.renewalId, scopeActive]);
 
   const relationshipTransactionIds = useMemo(() => {
     if (!filter?.renewalId) return null;

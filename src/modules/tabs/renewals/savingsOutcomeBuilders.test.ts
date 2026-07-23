@@ -12,7 +12,7 @@ const chatGpt = {
 };
 
 describe("renewal savings outcome builders", () => {
-  it("preserves the cancelled renewal schedule needed for realized savings", () => {
+  it("preserves the cancelled renewal schedule needed for modeled savings", () => {
     expect(buildCancelledSavingsOutcome(chatGpt, Date.parse("2026-07-09T15:33:37Z"))).toEqual({
       kind: "cancelled",
       renewalId: "chatgpt",
@@ -24,6 +24,7 @@ describe("renewal savings outcome builders", () => {
       interval: 1,
       intervalUnit: "months",
       ts: Date.parse("2026-07-09T15:33:37Z"),
+      verificationStatus: "action_recorded",
     });
   });
 

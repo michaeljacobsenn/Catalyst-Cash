@@ -5,6 +5,10 @@ const mockDb = { store: {}, get: vi.fn(), set: vi.fn(), del: vi.fn() };
 mockDb.get.mockImplementation((key) => Promise.resolve(Object.prototype.hasOwnProperty.call(mockDb.store, key) ? mockDb.store[key] : null));
 mockDb.set.mockImplementation((key, value) => {
   mockDb.store[key] = value;
+  return Promise.resolve(true);
+});
+mockDb.del.mockImplementation((key) => {
+  delete mockDb.store[key];
   return Promise.resolve();
 });
 
@@ -13,7 +17,6 @@ vi.mock("./logger.js", () => ({
   log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("./backendUrl.js", () => ({ getBackendUrl: () => "https://test.example.com" }));
-vi.mock("./subscription.js", () => ({ getOrCreateDeviceId: () => Promise.resolve("test-device-123") }));
 vi.mock("./identitySession.js", () => ({
   buildIdentityHeaders: () => Promise.resolve({ Authorization: "Bearer verified-session" }),
 }));
@@ -33,8 +36,6 @@ const {
   retryUndeliveredFunnelMilestones,
   setTelemetryBuildContext,
   trackSupportEvent,
-  getTelemetryAnalyticsEnabled,
-  setTelemetryAnalyticsEnabled,
   getSupportEvents,
   VALID_PLAID_TELEMETRY_EVENTS,
   VALID_FUNNEL_EVENTS,
@@ -43,7 +44,6 @@ const {
   buildPlaidTelemetryContext,
   trackPlaidTelemetry,
   buildInteractionTelemetryContext,
-  trackInteraction,
   trackGoalsUpdated,
 } = await import("./funnelAnalytics.js");
 
@@ -74,9 +74,18 @@ describe("funnelAnalytics", () => {
   });
 
   beforeEach(() => {
-    mockDb.store = {};
-    mockDb.get.mockClear();
-    mockDb.set.mockClear();
+    mockDb.store = { "share-anonymous-usage-analytics": true };
+    mockDb.get.mockReset().mockImplementation((key) => Promise.resolve(
+      Object.prototype.hasOwnProperty.call(mockDb.store, key) ? mockDb.store[key] : null
+    ));
+    mockDb.set.mockReset().mockImplementation((key, value) => {
+      mockDb.store[key] = value;
+      return Promise.resolve(true);
+    });
+    mockDb.del.mockReset().mockImplementation((key) => {
+      delete mockDb.store[key];
+      return Promise.resolve();
+    });
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -261,32 +270,6 @@ describe("funnelAnalytics", () => {
     });
   });
 
-  describe("analytics consent", () => {
-    it("defaults sharing anonymous usage analytics on and persists opt-out state", async () => {
-      await expect(getTelemetryAnalyticsEnabled()).resolves.toBe(true);
-      await setTelemetryAnalyticsEnabled(false);
-      await expect(getTelemetryAnalyticsEnabled()).resolves.toBe(false);
-      await setTelemetryAnalyticsEnabled(true);
-      await expect(getTelemetryAnalyticsEnabled()).resolves.toBe(true);
-    });
-
-    it("gates funnel, support, Plaid, and interaction network dispatch while preserving local milestones", async () => {
-      vi.stubEnv("PROD", true);
-      const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-      vi.stubGlobal("fetch", fetchMock);
-      await setTelemetryAnalyticsEnabled(false);
-
-      await trackFunnel("setup_started");
-      await trackSupportEvent("restore_failed", { reason: "corrupt" });
-      await trackPlaidTelemetry("plaid_link_started", { tier: "free" });
-      await trackInteraction("paywall_viewed", { layoutVariant: "feature_led" });
-
-      expect(fetchMock).not.toHaveBeenCalled();
-      const events = await getFunnelEvents();
-      expect(events.setup_started).toBeGreaterThan(0);
-      expect(await getSupportEvents()).toHaveLength(1);
-    });
-  });
 
   describe("trackSupportEvent", () => {
     it("records a support-risk event", async () => {

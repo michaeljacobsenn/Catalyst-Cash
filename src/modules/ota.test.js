@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import {
   getMerchantDatabaseFromOtaEnvelope,
+  injectCachedOTA,
   syncOTAData,
   validateCatalogPayload,
   validateMerchantOtaEnvelope,
@@ -15,11 +16,16 @@ import {
   MERCHANT_DATABASE,
   resetMerchantDatabaseToBundled,
 } from "./merchantDatabase.js";
-import { resetPublicOffersToBundled } from "./publicOffersCatalog.js";
+import { getActivePublicOffers, resetPublicOffersToBundled } from "./publicOffersCatalog.js";
 import { resetPublicWelcomeBonusesToBundled } from "./publicWelcomeBonusCatalog.js";
 import { resetPublicCardIncentivesToBundled } from "./publicCardIncentiveCatalog.js";
 import { resetLoyaltyProgramCatalogToBundled } from "./loyaltyProgramCatalog.js";
 import { resetCardArtToBundled } from "./cardArt/index.js";
+import {
+  BUNDLED_IDLE_CASH_RATE_POLICY,
+  getIdleCashRatePolicy,
+  resetIdleCashRatePolicyForTests,
+} from "./idleCashRatePolicy.js";
 
 const storage = new Map();
 
@@ -114,6 +120,15 @@ const TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD = [
 const TEST_LOYALTY_PROGRAMS_PAYLOAD = [
   { id: "test-program", name: "Test Program", type: "other", currency: "TEST_POINTS", defaultCentsPerPoint: 1.2 },
 ];
+const TEST_IDLE_CASH_RATE_POLICY = {
+  ...BUNDLED_IDLE_CASH_RATE_POLICY,
+  lastUpdated: "2026-07-22",
+  benchmarkRates: [{
+    ...BUNDLED_IDLE_CASH_RATE_POLICY.benchmarkRates[0],
+    apy: 3.5,
+    asOf: "2026-07-22",
+  }],
+};
 const TEST_CARD_ART_PAYLOAD = {
   "Test Card": {
     slug: "test-card",
@@ -354,8 +369,22 @@ describe("OTA rewards catalog sync", () => {
     resetPublicCardIncentivesToBundled();
     resetLoyaltyProgramCatalogToBundled();
     resetCardArtToBundled();
+    resetIdleCashRatePolicyForTests();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("removes malformed cached idle-cash JSON without blocking later OTA sections", async () => {
+    localStorage.setItem("ota_idle_cash_rate_policy", "{malformed");
+    localStorage.setItem("ota_public_offers", JSON.stringify(TEST_PUBLIC_OFFERS_PAYLOAD));
+
+    injectCachedOTA();
+
+    await vi.waitFor(() => {
+      expect(getActivePublicOffers().map((offer) => offer.id)).toContain(TEST_PUBLIC_OFFERS_PAYLOAD[0].id);
+    });
+    expect(localStorage.getItem("ota_idle_cash_rate_policy")).toBeNull();
+    expect(getIdleCashRatePolicy()).toBe(BUNDLED_IDLE_CASH_RATE_POLICY);
   });
 
   it("does not downgrade the bundled rewards catalog with an older remote payload", async () => {
@@ -519,7 +548,7 @@ describe("OTA rewards catalog sync", () => {
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });
 
-  it("caches public offers, welcome bonuses, card incentives, and loyalty programs when the catalog envelope is valid", async () => {
+  it("caches public offers, welcome bonuses, card incentives, loyalty programs, and the idle-cash rate policy when the catalog envelope is valid", async () => {
     const generatedAt = new Date().toISOString();
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
@@ -534,6 +563,7 @@ describe("OTA rewards catalog sync", () => {
             CARD_ART: TEST_CARD_ART_PAYLOAD,
             PUBLIC_CARD_INCENTIVES: TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD,
             LOYALTY_PROGRAMS: TEST_LOYALTY_PROGRAMS_PAYLOAD,
+            IDLE_CASH_RATE_POLICY: TEST_IDLE_CASH_RATE_POLICY,
             signature: {
               algorithm: "Ed25519",
               keyId: "catalog-key-2026-05",
@@ -555,6 +585,44 @@ describe("OTA rewards catalog sync", () => {
     expect(JSON.parse(localStorage.getItem("ota_public_welcome_bonuses"))).toEqual(TEST_PUBLIC_WELCOME_BONUSES_PAYLOAD);
     expect(JSON.parse(localStorage.getItem("ota_public_card_incentives"))).toEqual(TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD);
     expect(JSON.parse(localStorage.getItem("ota_loyalty_programs"))).toEqual(TEST_LOYALTY_PROGRAMS_PAYLOAD);
+    expect(JSON.parse(localStorage.getItem("ota_idle_cash_rate_policy"))).toEqual(TEST_IDLE_CASH_RATE_POLICY);
+    expect(getIdleCashRatePolicy()).toMatchObject({
+      lastUpdated: "2026-07-22",
+      benchmarkRates: [{ apy: 3.5, asOf: "2026-07-22" }],
+    });
+  });
+
+  it("rejects an invalid idle-cash rate policy without caching or applying it", async () => {
+    const generatedAt = new Date().toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({
+      ok: true,
+      json: async () => String(url).includes("catalog")
+        ? {
+            schemaVersion: 2,
+            version: "2026-07-22.1",
+            generatedAt,
+            reviewedAt: generatedAt,
+            IDLE_CASH_RATE_POLICY: {
+              ...TEST_IDLE_CASH_RATE_POLICY,
+              benchmarkRates: [{
+                ...TEST_IDLE_CASH_RATE_POLICY.benchmarkRates[0],
+                termsUrl: "",
+              }],
+            },
+            signature: {
+              algorithm: "Ed25519",
+              keyId: "catalog-key-2026-05",
+              value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
+              signedAt: generatedAt,
+            },
+          }
+        : null,
+    })));
+
+    await syncOTAData();
+
+    expect(localStorage.getItem("ota_idle_cash_rate_policy")).toBeNull();
+    expect(getIdleCashRatePolicy()).toBe(BUNDLED_IDLE_CASH_RATE_POLICY);
   });
 
   it("does not cache public offers or welcome bonuses when catalog signature metadata is invalid", async () => {

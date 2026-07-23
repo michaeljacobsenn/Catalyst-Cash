@@ -131,7 +131,7 @@ describe("RenewalLedgerTracking", () => {
   it("explains that a price review does not alter the link or tracked price", () => {
     renderTracking();
 
-    expect(document.body.textContent).toContain("Price change to review");
+    expect(document.body.textContent).toContain("Price Change to Review");
     expect(document.body.textContent).toContain("Latest linked $22.99 · tracked $19.99");
     expect(document.body.textContent).toContain("Charge stays linked; tracked price is unchanged.");
     expect(document.body.textContent).toContain("Keep dismisses this charge only; a later change may prompt again.");
@@ -182,6 +182,7 @@ describe("RenewalLedgerTracking", () => {
     act(() => buttonNamed("Update tracked price").click());
     const confirmation = document.body.querySelector<HTMLElement>('.renewal-ledger-price-review__confirmation');
     expect(confirmation?.getAttribute("role")).toBe("group");
+    expect(confirmation?.textContent).toContain("Update the Tracked Price?");
     expect(document.activeElement).toBe(confirmation);
     await act(async () => buttonNamed("Confirm $22.99").click());
 
@@ -222,7 +223,7 @@ describe("RenewalLedgerTracking", () => {
 
     renderTracking(vi.fn(async () => undefined), result, 22.99);
 
-    expect(document.body.textContent).not.toContain("Price change to review");
+    expect(document.body.textContent).not.toContain("Price Change to Review");
     expect(document.body.textContent).toContain("Last confirmed Jul 15 · $22.99");
   });
 });

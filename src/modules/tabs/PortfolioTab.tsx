@@ -13,6 +13,10 @@ const CardWizardTab = lazy(loadCardWizardTab);
 type PortfolioView = "vault" | "bestCard" | "rewards" | "ledger";
 const LEGACY_PORTFOLIO_VIEW_STORAGE_KEY = "portfolio-active-view";
 
+function isPortfolioView(value: unknown): value is PortfolioView {
+  return value === "vault" || value === "bestCard" || value === "rewards" || value === "ledger";
+}
+
 function preloadPortfolioView(view: PortfolioView) {
   if (view === "vault") return loadCardPortfolioTab();
   if (view === "ledger") return Promise.resolve();
@@ -55,18 +59,16 @@ interface CardWizardTabProps {
   onDemoAudit?: (() => void) | undefined;
 }
 
-interface TransactionFeedProps {
-  onClose: () => void;
-  proEnabled?: boolean;
-  embedded?: boolean;
-  onConnectPlaid?: () => void | Promise<void>;
-  onDemoAudit?: (() => void) | undefined;
+interface PortfolioNavigationRequest {
+  portfolioView?: PortfolioView;
+  setupHighlight?: unknown;
+  savingsAccountIds?: unknown;
+  welcomeBonusFocus?: { bonusId: string; nonce: string | number } | null;
 }
 
 const TypedViewToggle = ViewToggle as unknown as (props: ViewToggleProps) => React.ReactNode;
 const TypedCardPortfolioTab = CardPortfolioTab as unknown as (props: CardPortfolioTabProps) => React.ReactNode;
 const TypedCardWizardTab = CardWizardTab as unknown as (props: CardWizardTabProps) => React.ReactNode;
-const TypedTransactionFeed = TransactionFeed as unknown as (props: TransactionFeedProps) => React.ReactNode;
 
 const PortfolioViewFallback = () => (
   <div style={{ width: "100%", padding: "20px 16px" }}>
@@ -86,29 +88,30 @@ export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled =
   const [mountedViews, setMountedViews] = useState<Set<PortfolioView>>(() => new Set(["vault"]));
   const { navState, clearNavState } = useNavigation();
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (typeof window === "undefined") return;
     window.localStorage.removeItem(LEGACY_PORTFOLIO_VIEW_STORAGE_KEY);
   }, []);
 
   // Catch the custom event to switch views programmatically
-  React.useEffect(() => {
+  useEffect(() => {
     const handleSwitch = (event: Event): void => {
-      const customEvent = event as SwitchPortfolioViewEvent;
-      if (customEvent.detail === "vault" || customEvent.detail === "bestCard" || customEvent.detail === "rewards" || customEvent.detail === "ledger") {
-        setActiveView(customEvent.detail);
+      if (isPortfolioView((event as SwitchPortfolioViewEvent).detail)) {
+        setActiveView((event as SwitchPortfolioViewEvent).detail);
       }
     };
     window.addEventListener("switch-portfolio-view", handleSwitch);
     return () => window.removeEventListener("switch-portfolio-view", handleSwitch);
   }, []);
 
-  React.useEffect(() => {
-    const requestedView = (navState as { portfolioView?: PortfolioView } | null | undefined)?.portfolioView;
-    if (requestedView !== "vault" && requestedView !== "bestCard" && requestedView !== "rewards" && requestedView !== "ledger") return;
+  useEffect(() => {
+    const requestedView = (navState as PortfolioNavigationRequest | null | undefined)?.portfolioView;
+    if (!isPortfolioView(requestedView)) return;
     void preloadPortfolioView(requestedView);
     setActiveView(requestedView);
-    if (requestedView !== "ledger") clearNavState();
+    if (requestedView !== "ledger" && !(navState as PortfolioNavigationRequest | null | undefined)?.setupHighlight) {
+      clearNavState();
+    }
   }, [clearNavState, navState]);
 
   const handleViewChange = (nextView: PortfolioView) => {
@@ -186,18 +189,25 @@ export default function PortfolioTab({ onConnectPlaid, onDemoAudit, proEnabled =
         <div style={{ display: activeView === "rewards" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
           <Suspense fallback={<PortfolioViewFallback />}>
             {(activeView === "rewards" || mountedViews.has("rewards")) && (
-              <TypedCardWizardTab proEnabled={proEnabled} embedded privacyMode={privacyMode} mode="rewards" onDemoAudit={onDemoAudit} />
+              <TypedCardWizardTab
+                proEnabled={proEnabled}
+                embedded
+                privacyMode={privacyMode}
+                mode="rewards"
+                onDemoAudit={onDemoAudit}
+              />
             )}
           </Suspense>
         </div>
         <div style={{ display: activeView === "ledger" ? "flex" : "none", flex: 1, minHeight: 0, width: "100%" }}>
           <Suspense fallback={<PortfolioViewFallback />}>
             {(activeView === "ledger" || mountedViews.has("ledger")) && (
-              <TypedTransactionFeed
+              <TransactionFeed
                 proEnabled={proEnabled}
                 embedded
                 {...(onConnectPlaid ? { onConnectPlaid } : {})}
                 onDemoAudit={onDemoAudit}
+                active={activeView === "ledger"}
                 onClose={() => handleViewChange("vault")}
               />
             )}

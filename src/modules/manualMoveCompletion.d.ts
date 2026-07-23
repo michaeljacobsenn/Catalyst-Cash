@@ -1,7 +1,7 @@
 import type { BankAccount, Card, CatalystCashConfig, ParsedMoveItem } from "../types/index.js";
 
 export interface ManualMoveEffectInverse {
-  cards?: Array<{ id: string; balance: unknown }>;
+  cards?: Array<{ id: string; balance: unknown; balanceObservedAt?: string | null }>;
   bankAccounts?: Array<{ id: string; balance: unknown }>;
   financialConfig?: {
     fields?: Array<{ key: string; value: unknown; existed?: boolean }>;

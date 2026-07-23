@@ -50,6 +50,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   (window as Window & { __privacyMode?: boolean }).__privacyMode = false;
+  vi.unstubAllGlobals();
 });
 
 beforeEach(() => {
@@ -59,6 +60,10 @@ beforeEach(() => {
   hapticSelection.mockClear();
   hapticSuccess.mockClear();
   hapticWarning.mockClear();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: vi.fn(),
+  });
 });
 
 async function render(element: React.ReactNode) {
@@ -138,6 +143,10 @@ describe("Rewards surface structure", () => {
     expect(bonusIndex).toBeGreaterThan(emptyStateIndex);
     expect(source.slice(bannerIndex, bonusIndex)).toContain("Rewards Wallet Pro");
     expect(source.slice(bannerIndex, bonusIndex)).toContain("!rewardsTrackerHasContent");
+    expect(source).toContain("Choose the Right Card");
+    expect(source).toContain("Other Strong Options");
+    expect(source).not.toContain("Choose the right card");
+    expect(source).not.toContain("Other strong options");
   });
 
   it("renders the tracker-only Rewards header with an operational summary", async () => {
@@ -193,9 +202,91 @@ describe("Rewards surface structure", () => {
     expect(container?.querySelector("[data-rewards-metric-grid='welcome-bonuses']")).toBeTruthy();
     expect(container?.querySelectorAll("[data-rewards-metric-cell='welcome-bonuses']")).toHaveLength(3);
     expect(container?.querySelectorAll("[data-stat-variant='compact']")).toHaveLength(0);
-    expect(container?.textContent).toContain("Active value");
+    expect(container?.textContent).toContain("Estimated tracked value");
     expect(container?.textContent).toContain("Remaining");
     expect(container?.textContent).toContain("Deadline");
+  });
+
+  it("waits for persisted bonuses before consuming an exact focus request and honors reduced motion", async () => {
+    const onFocusRequestConsumed = vi.fn();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({
+      matches: true,
+      media: "(prefers-reduced-motion: reduce)",
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })));
+
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard]}
+        bonuses={[]}
+        bonusesReady={false}
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={vi.fn()}
+        focusRequest={{ bonusId: sampleBonus.id, nonce: 1 }}
+        onFocusRequestConsumed={onFocusRequestConsumed}
+      />,
+    );
+    await flushEffects();
+    expect(onFocusRequestConsumed).not.toHaveBeenCalled();
+
+    await rerender(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard]}
+        bonuses={[sampleBonus]}
+        bonusesReady
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={vi.fn()}
+        focusRequest={{ bonusId: sampleBonus.id, nonce: 1 }}
+        onFocusRequestConsumed={onFocusRequestConsumed}
+      />,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    const focusedRow = container?.querySelector<HTMLElement>("[data-welcome-bonus-id='bonus-1']");
+    expect(focusedRow).toBeTruthy();
+    expect(document.activeElement).toBe(focusedRow);
+    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({
+      behavior: "auto",
+      block: "center",
+    });
+    expect(onFocusRequestConsumed).toHaveBeenCalledTimes(1);
+  });
+
+  it("expands and focuses current bonus tracking when a deep-linked bonus is stale", async () => {
+    const onFocusRequestConsumed = vi.fn();
+    await render(
+      <SignupBonusPanel
+        activeCreditCards={[sampleCard]}
+        bonuses={[sampleBonus]}
+        bonusesReady
+        transactions={[]}
+        isNarrowPhone={false}
+        proEnabled
+        onChange={vi.fn()}
+        focusRequest={{ bonusId: "removed-bonus", nonce: 2 }}
+        onFocusRequestConsumed={onFocusRequestConsumed}
+      />,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    const section = container?.querySelector<HTMLElement>("[data-rewards-open-section='welcome-bonuses']");
+    expect(section).toBeTruthy();
+    expect(document.activeElement).toBe(section);
+    expect(container?.querySelector("[data-rewards-tracker-body='true']")).toBeTruthy();
+    expect(onFocusRequestConsumed).toHaveBeenCalledTimes(1);
   });
 
   it("masks tracked bonus and offer values while Privacy Mode is active", async () => {
@@ -228,7 +319,7 @@ describe("Rewards surface structure", () => {
     expect(container?.textContent).not.toContain("10% back");
   });
 
-  it("shows known welcome bonuses only for matching vault cards and can track one", async () => {
+  it("shows known welcome bonuses only for matching vault cards and requires actual dates before tracking", async () => {
     const onChange = vi.fn();
     await render(
       <SignupBonusPanel
@@ -250,7 +341,7 @@ describe("Rewards surface structure", () => {
     expect(bonusBrowser).toBeTruthy();
     expect(bonusBrowser?.closest('[role="dialog"]')?.getAttribute("aria-label")).toBe("Browse Bonuses");
     expect(container?.querySelector("[data-rewards-bonus-browse='catalog']")).toBeNull();
-    expect(bonusBrowser?.textContent).toContain("Known welcome bonuses");
+    expect(bonusBrowser?.textContent).toContain("Known Welcome Bonuses");
     expect(bonusBrowser?.textContent).toContain("Freedom Unlimited");
     expect(bonusBrowser?.textContent).not.toContain("Sapphire Reserve welcome bonus");
 
@@ -260,15 +351,18 @@ describe("Rewards surface structure", () => {
       trackButton?.click();
     });
 
-    expect(onChange).toHaveBeenCalledWith([
-      expect.objectContaining({
-        id: "bonus:chase-freedom-unlimited-200-500-90",
-        cardId: "card-1",
-        rewardAmount: 200,
-        rewardCurrency: "CASH",
-        spendRequired: 500,
-      }),
-    ]);
+    expect(onChange).not.toHaveBeenCalled();
+    const formDialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Add Welcome Bonus"]');
+    expect(formDialog).toBeTruthy();
+    expect(formDialog?.textContent).toContain("Public offer windows are never auto-applied");
+    expect(formDialog?.textContent).toContain("Offer Terms Confirmation");
+    expect(formDialog?.querySelector('[aria-label="Confirm approved welcome bonus terms"]')).toBeTruthy();
+    const startDate = formDialog?.querySelector<HTMLButtonElement>('[aria-label="Bonus tracking start date"]');
+    const deadline = formDialog?.querySelector<HTMLButtonElement>('[aria-label="Bonus deadline"]');
+    expect(startDate).toBeTruthy();
+    expect(deadline).toBeTruthy();
+    expect(startDate?.textContent).toContain("Select date");
+    expect(deadline?.textContent).toContain("Select date");
   });
 
   it("keeps manual welcome-bonus entry free while linked progress and catalog browse stay Pro", async () => {
@@ -297,7 +391,7 @@ describe("Rewards surface structure", () => {
     await act(async () => {
       addManually?.click();
     });
-    expect(document.body.querySelector('[role="dialog"][aria-label="Add welcome bonus"]')).toBeTruthy();
+    expect(document.body.querySelector('[role="dialog"][aria-label="Add Welcome Bonus"]')).toBeTruthy();
     expect(document.body.querySelectorAll('[role="dialog"][aria-modal="true"]')).toHaveLength(1);
 
     await rerender(
@@ -395,7 +489,7 @@ describe("Rewards surface structure", () => {
     expect(offerRow?.style.boxShadow).toBe("none");
   });
 
-  it("wraps narrow-phone footer metadata without wrapping its action buttons", async () => {
+  it("wraps narrow-phone footer metadata and action buttons without horizontal overflow", async () => {
     await render(
       <div>
         <SignupBonusPanel
@@ -427,13 +521,13 @@ describe("Rewards surface structure", () => {
 
     for (const footer of [bonusFooter, offerFooter]) {
       const meta = footer?.firstElementChild as HTMLElement | null;
-      const actions = footer?.lastElementChild as HTMLElement | null;
       expect(meta?.style.fontSize).toBe("10px");
       expect(meta?.style.whiteSpace).toBe("normal");
       expect(meta?.style.overflow).toBe("visible");
       expect(meta?.style.textOverflow).toBe("clip");
-      expect(actions?.style.flexWrap).toBe("nowrap");
     }
+    expect((bonusFooter?.lastElementChild as HTMLElement | null)?.style.flexWrap).toBe("wrap");
+    expect((offerFooter?.lastElementChild as HTMLElement | null)?.style.flexWrap).toBe("nowrap");
     expect(bonusFooter?.textContent).toContain("days left");
     expect(bonusFooter?.textContent).not.toContain("yield");
     expect(offerFooter?.textContent).toContain("Used $2 of $20");

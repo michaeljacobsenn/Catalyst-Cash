@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card as PortfolioCard } from "../../types/index.js";
+import { buildSignupBonusPayoutEvidence } from "../signupBonusPayoutEvidence.js";
 import { buildMerchantPotentialExclusionRule } from "../tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 import { buildValueProof } from "./model";
@@ -68,7 +69,7 @@ describe("value proof model", () => {
     expect(result.totalFoundCents).toBe(0);
   });
 
-  it("counts realized known-card rewards in cents and rounds conservatively", () => {
+  it("keeps modeled known-card rewards visible but outside verified totals", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-06-11",
@@ -76,11 +77,16 @@ describe("value proof model", () => {
       transactions: [txn({ amount: 12.345, linkedCardId: "card-citi" })],
     });
 
-    expect(result.totalFoundCents).toBe(37);
-    expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(37);
+    const rewards = result.components.find((component) => component.component === "realized_rewards");
+    expect(result.totalFoundCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(37);
+    expect(rewards?.foundCents).toBe(0);
+    expect(rewards?.uncountedLines).toEqual([
+      expect.objectContaining({ cents: 37, valueStatus: "projected" }),
+    ]);
   });
 
-  it("counts realized rewards from stored ledger account-name card matches", () => {
+  it("keeps modeled rewards from account-name matches in the projected lane", () => {
     const result = buildValueProof({
       period: "all_time",
       referenceDate: "2026-07-03",
@@ -128,14 +134,15 @@ describe("value proof model", () => {
     });
 
     const realized = result.components.find((component) => component.component === "realized_rewards");
-    expect(realized?.foundCents).toBeGreaterThan(0);
-    expect(realized?.lines.map((line) => line.label)).toEqual(expect.arrayContaining(["Apple", "Amazon", "Target"]));
-    expect(realized?.lines.flatMap((line) => line.transactionDetails || []).map((detail) => detail.cardUsed)).toEqual(
+    expect(realized?.foundCents).toBe(0);
+    expect(realized?.projectedCents).toBeGreaterThan(0);
+    expect(realized?.uncountedLines?.map((line) => line.label)).toEqual(expect.arrayContaining(["Apple", "Amazon", "Target"]));
+    expect(realized?.uncountedLines?.flatMap((line) => line.transactionDetails || []).map((detail) => detail.cardUsed)).toEqual(
       expect.arrayContaining(["American Express Blue Biz Plus", "Amazon Visa", "Chase Sapphire Preferred"])
     );
   });
 
-  it("aggregates known-card rewards by merchant with transaction details", () => {
+  it("retains transaction evidence for projected known-card rewards", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-06-11",
@@ -147,14 +154,15 @@ describe("value proof model", () => {
     });
 
     const realized = result.components.find((component) => component.component === "realized_rewards");
-    expect(realized?.lines).toHaveLength(1);
-    expect(realized?.lines[0]).toMatchObject({
+    expect(realized?.lines).toEqual([]);
+    expect(realized?.uncountedLines).toHaveLength(2);
+    expect(realized?.uncountedLines?.[0]).toMatchObject({
       label: "Apple",
-      transactionCount: 2,
-      detail: expect.stringContaining("2 purchases"),
+      transactionCount: 1,
+      valueStatus: "projected",
     });
-    expect(realized?.lines[0]?.transactionDetails).toHaveLength(2);
-    expect(realized?.lines[0]?.transactionDetails?.[0]?.earningMath).toContain("effective rewards");
+    expect(realized?.uncountedLines?.flatMap((line) => line.transactionDetails || [])).toHaveLength(2);
+    expect(realized?.uncountedLines?.[0]?.transactionDetails?.[0]?.earningMath).toContain("effective rewards");
   });
 
   it("keeps missed rewards separate from found value", () => {
@@ -165,9 +173,10 @@ describe("value proof model", () => {
       transactions: [txn({ linkedCardId: "card-chase", amount: 100 })],
     });
 
-    expect(result.totalFoundCents).toBe(225);
+    expect(result.totalFoundCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(225);
     expect(result.totalMissedCents).toBe(75);
-    expect(result.foundLines).toHaveLength(1);
+    expect(result.foundLines).toHaveLength(0);
     expect(result.missedLines).toHaveLength(1);
   });
 
@@ -222,9 +231,10 @@ describe("value proof model", () => {
       })],
     });
 
-    expect(result.totalFoundCents).toBe(34);
+    expect(result.totalFoundCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(34);
     expect(result.totalMissedCents).toBe(25);
-    expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(34);
+    expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(0);
     expect(result.components.find((component) => component.component === "missed_rewards")?.missedCents).toBe(25);
     expect(result.missedLines).toEqual([
       expect.objectContaining({
@@ -245,7 +255,7 @@ describe("value proof model", () => {
     expect(transactionDetail?.deltaMath).not.toContain(" -> ");
   });
 
-  it("applies merchant exclusions to missed potential without touching realized earned rewards", () => {
+  it("applies merchant exclusions without promoting projected earned rewards", () => {
     const exclusion = buildMerchantPotentialExclusionRule({ merchantName: "Bookshop" });
     const baseInput = {
       period: "ytd" as const,
@@ -265,10 +275,12 @@ describe("value proof model", () => {
       merchantCategoryRules: exclusion ? [exclusion] : [],
     });
 
-    expect(before.totalFoundCents).toBeGreaterThan(0);
+    expect(before.totalFoundCents).toBe(0);
+    expect(before.totalProjectedCents).toBeGreaterThan(0);
     expect(before.totalMissedCents).toBeGreaterThan(0);
     expect(after.totalFoundCents).toBe(before.totalFoundCents);
-    expect(after.foundLines).toHaveLength(1);
+    expect(after.totalProjectedCents).toBe(before.totalProjectedCents);
+    expect(after.foundLines).toHaveLength(0);
     expect(after.totalMissedCents).toBe(0);
     expect(after.missedLines).toEqual([]);
     expect(
@@ -307,22 +319,224 @@ describe("value proof model", () => {
     });
   });
 
-  it("counts only completed signup bonus archive entries inside the selected period", () => {
+  it("keeps completed spend-target archives projected until payout evidence exists", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-06-11",
       signupBonusArchive: [
-        { status: "completed", rewardValue: 250, cardName: "Travel Card", completedAt: "2026-02-01T12:00:00Z" },
+        {
+          status: "completed",
+          rewardValue: 250,
+          rewardCurrency: "CASH",
+          rewardValueEvidenceVerified: true,
+          rewardValueSource: "cash",
+          cardName: "Travel Card",
+          completedAt: "2026-02-01T12:00:00Z",
+        },
         { status: "expired", rewardValue: 300, cardName: "Expired Card", archivedAt: "2026-02-01T12:00:00Z" },
-        { status: "completed", rewardValue: 500, cardName: "Old Card", completedAt: "2025-12-31T12:00:00Z" },
+        {
+          status: "completed",
+          rewardValue: 500,
+          rewardCurrency: "CASH",
+          rewardValueEvidenceVerified: true,
+          rewardValueSource: "cash",
+          cardName: "Old Card",
+          completedAt: "2025-12-31T12:00:00Z",
+        },
       ],
     });
 
-    expect(result.totalFoundCents).toBe(25000);
-    expect(result.components.find((component) => component.component === "signup_bonus")?.foundCents).toBe(25000);
+    expect(result.totalFoundCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(25000);
+    expect(result.components.find((component) => component.component === "signup_bonus")?.uncountedLines).toEqual([
+      expect.objectContaining({ label: "Travel Card", valueStatus: "projected" }),
+    ]);
   });
 
-  it("counts only user-confirmed issuer payouts and never projected incentive value", () => {
+  it("keeps one active-or-archived issuer-confirmed payout in the attested lane using its posted date", () => {
+    const confirmedAt = "2026-07-20T12:00:00.000Z";
+    const payoutEvidence = buildSignupBonusPayoutEvidence({
+      bonusId: "bonus-received",
+      cardId: "card-received",
+      rewardCurrency: "CASH",
+      startDate: "2026-04-01",
+      postedRewardAmount: 215.25,
+      postedAt: "2026-07-19",
+      confirmedAt,
+      referenceTime: confirmedAt,
+      valuation: {
+        valueUsd: 215.25,
+        centsPerPoint: 100,
+        source: "cash",
+        valuedAt: confirmedAt,
+      },
+    });
+    expect(payoutEvidence).toBeTruthy();
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-21",
+      signupBonuses: [{
+        id: "bonus-received",
+        cardId: "card-received",
+        cardName: "Travel Card",
+        rewardAmount: 200,
+        rewardCurrency: "CASH",
+        spendRequired: 500,
+        startDate: "2026-04-01",
+        endDate: "2026-07-31",
+        payoutEvidence,
+      }],
+      signupBonusArchive: [{
+        bonusId: "bonus-received",
+        cardId: "card-received",
+        cardName: "Travel Card",
+        rewardCurrency: "CASH",
+        startDate: "2026-04-01",
+        status: "target_reached",
+        rewardValue: 200,
+        archivedAt: "2026-07-21T10:00:00.000Z",
+        payoutEvidence,
+      }],
+    });
+
+    expect(result.totalFoundCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(0);
+    expect(result.totalAttestedCents).toBe(21_525);
+    expect(result.components.find((component) => component.component === "signup_bonus")?.uncountedLines).toEqual([
+      expect.objectContaining({
+        id: `signup:bonus-received:${payoutEvidence?.fingerprint}`,
+        cents: 21_525,
+        label: "Received · Travel Card",
+        valueStatus: "user_attested",
+        ts: Date.parse("2026-07-19"),
+      }),
+    ]);
+  });
+
+  it("includes a January 1 payout in YTD regardless of the local UTC offset", () => {
+    const confirmedAt = "2026-01-02T12:00:00.000Z";
+    const payoutEvidence = buildSignupBonusPayoutEvidence({
+      bonusId: "new-year-bonus",
+      cardId: "new-year-card",
+      rewardCurrency: "CASH",
+      postedRewardAmount: 100,
+      postedAt: "2026-01-01",
+      confirmedAt,
+      referenceTime: confirmedAt,
+      valuation: { valueUsd: 100, centsPerPoint: 100, source: "cash", valuedAt: confirmedAt },
+    });
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-06-11",
+      signupBonuses: [{
+        id: "new-year-bonus",
+        cardId: "new-year-card",
+        cardName: "New Year Card",
+        rewardAmount: 100,
+        rewardCurrency: "CASH",
+        spendRequired: 500,
+        payoutEvidence,
+      }],
+    });
+
+    expect(result.totalAttestedCents).toBe(10_000);
+  });
+
+  it("records noncash receipt without inventing a USD value", () => {
+    const confirmedAt = "2026-07-20T12:00:00.000Z";
+    const payoutEvidence = buildSignupBonusPayoutEvidence({
+      bonusId: "bonus-points",
+      cardId: "card-points",
+      rewardCurrency: "TEST_POINTS",
+      startDate: "2026-04-01",
+      postedRewardAmount: 60_000,
+      postedAt: "2026-07-19",
+      confirmedAt,
+      referenceTime: confirmedAt,
+      valuation: null,
+    });
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-21",
+      signupBonuses: [{
+        id: "bonus-points",
+        cardId: "card-points",
+        cardName: "Points Card",
+        rewardAmount: 60_000,
+        rewardCurrency: "TEST_POINTS",
+        spendRequired: 4_000,
+        startDate: "2026-04-01",
+        endDate: "2026-07-31",
+        payoutEvidence,
+      }],
+    });
+
+    expect(result.totalAttestedCents).toBe(0);
+    expect(result.components.find((component) => component.component === "signup_bonus")?.uncountedLines).toEqual([
+      expect.objectContaining({
+        cents: 0,
+        estimated: true,
+        valueStatus: "user_attested",
+        detail: expect.stringContaining("no current USD valuation"),
+      }),
+    ]);
+  });
+
+  it("excludes an exact same-card, date, and USD payout collision from the attested subtotal", () => {
+    const confirmedAt = "2026-07-20T12:00:00.000Z";
+    const payoutEvidence = buildSignupBonusPayoutEvidence({
+      bonusId: "bonus-duplicate",
+      cardId: "card-shared",
+      rewardCurrency: "CASH",
+      postedRewardAmount: 25,
+      postedAt: "2026-07-18",
+      confirmedAt,
+      referenceTime: confirmedAt,
+      valuation: { valueUsd: 25, centsPerPoint: 100, source: "cash", valuedAt: confirmedAt },
+    });
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-21",
+      signupBonuses: [{
+        id: "bonus-duplicate",
+        cardId: "card-shared",
+        cardName: "Shared Card",
+        rewardAmount: 25,
+        rewardCurrency: "CASH",
+        spendRequired: 100,
+        payoutEvidence,
+      }],
+      cardIncentives: [{
+        id: "incentive-duplicate",
+        definitionId: "incentive:test",
+        kind: "task_chain",
+        cardId: "card-shared",
+        cardName: "Shared Card",
+        issuer: "Issuer",
+        status: "received",
+        createdAt: "2026-07-01T12:00:00.000Z",
+        updatedAt: confirmedAt,
+        accountOpenedAt: "2026-07-01",
+        eligibilityConfirmedAt: "2026-07-01T12:00:00.000Z",
+        confirmedPayout: {
+          valueUsd: 25,
+          postedAt: "2026-07-18",
+          confirmedAt,
+          confirmationSource: "user",
+        },
+      }],
+    });
+
+    expect(result.totalAttestedCents).toBe(2_500);
+    expect(result.components.find((component) => component.component === "signup_bonus")?.uncountedLines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Possible Duplicate · Shared Card", valueStatus: "reversed" }),
+        expect.objectContaining({ label: "Confirmed received · Shared Card", valueStatus: "user_attested" }),
+      ])
+    );
+  });
+
+  it("separates user-confirmed issuer payouts from independently verified value", () => {
     const projected = {
       id: "tracked-discover",
       definitionId: "incentive:discover-match",
@@ -385,18 +599,20 @@ describe("value proof model", () => {
       }],
     });
 
-    expect(confirmed.totalFoundCents).toBe(1234);
-    expect(confirmed.foundLines).toEqual([
+    expect(confirmed.totalFoundCents).toBe(0);
+    expect(confirmed.totalAttestedCents).toBe(1234);
+    expect(confirmed.components.find((component) => component.component === "signup_bonus")?.uncountedLines).toEqual([
       expect.objectContaining({
         cents: 1234,
         label: "Confirmed received · Discover it Cash Back",
         detail: expect.stringContaining("Projected value is excluded"),
         source: "Issuer-reported · user confirmed",
+        valueStatus: "user_attested",
       }),
     ]);
   });
 
-  it("counts evidence-backed renewal tombstones once, one cycle, all-time only", () => {
+  it("keeps cessation-inferred renewal tombstones projected until ledger verification", () => {
     const huluCharges = [
       txn({ id: "hulu-1", date: "2026-02-14", amount: 18.99, merchantName: "Hulu" }),
       txn({ id: "hulu-2", date: "2026-03-14", amount: 18.99, merchantName: "Hulu" }),
@@ -421,8 +637,9 @@ describe("value proof model", () => {
       deletedRenewalKeys,
     });
 
-    expect(allTime.totalFoundCents).toBe(1899);
-    expect(allTime.foundLines).toHaveLength(1);
+    expect(allTime.totalFoundCents).toBe(0);
+    expect(allTime.totalProjectedCents).toBe(1899);
+    expect(allTime.foundLines).toHaveLength(0);
     expect(ytd.totalFoundCents).toBe(0);
   });
 
@@ -447,26 +664,25 @@ describe("value proof model", () => {
     });
 
     const renewalComponent = result.components.find((component) => component.component === "renewal_savings");
-    expect(result.totalFoundCents).toBe(1899);
-    expect(renewalComponent?.foundCents).toBe(1899);
+    expect(result.totalFoundCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(1899);
+    expect(renewalComponent?.foundCents).toBe(0);
     expect(renewalComponent?.uncountedLines?.map((line) => line.label)).toEqual([
+      "Hulu",
       "Gifts Annual",
       "Acura Loan Payment",
       "Sirius Xm",
     ]);
     expect(renewalComponent?.uncountedLines?.map((line) => line.detail)).toEqual([
+      "Billing stopped — one estimated $18.99 charge avoided. Ledger verification is still required",
       "No repeat charges found for this item",
       "Loan, card, or transfer-style payment — not a countable service",
       "No repeat charges found for this item",
     ]);
-    expect(result.foundLines.map((line) => line.label)).toEqual(["Hulu"]);
-    expect(result.foundLines[0]).toMatchObject({
-      detail: "Billing stopped — one estimated $18.99 charge avoided",
-      source: "Cancelled renewals",
-    });
+    expect(result.foundLines).toEqual([]);
   });
 
-  it("counts a cancelled tracked renewal once without double-counting its explicit outcome", () => {
+  it("does not count either a cancellation tombstone or action-recorded outcome as verified", () => {
     const cancelledGym = {
       id: "ren-gym",
       name: "Gym Membership",
@@ -490,23 +706,25 @@ describe("value proof model", () => {
       explicitSavingsOutcomes: [{ kind: "cancelled", beforeCents: 54000, afterCents: 0, cycleSavingsCents: 4500, nextDue: "2026-05-15", interval: 1, intervalUnit: "months", ts: "2026-05-01T00:00:00Z", renewalId: "ren-gym", label: "Gym Membership" }],
     });
 
-    expect(withoutOutcome.totalFoundCents).toBe(4500);
-    expect(withOutcome.totalFoundCents).toBe(4500);
-    expect(withOutcome.components.find((component) => component.component === "renewal_savings")?.lines.map((line) => line.source)).toEqual([
+    expect(withoutOutcome.totalFoundCents).toBe(0);
+    expect(withoutOutcome.totalProjectedCents).toBe(4500);
+    expect(withOutcome.totalFoundCents).toBe(0);
+    expect(withOutcome.totalProjectedCents).toBe(54000);
+    expect(withOutcome.components.find((component) => component.component === "renewal_savings")?.uncountedLines?.map((line) => line.source)).toEqual([
       "Savings outcome provider",
     ]);
-    expect(withOutcome.foundLines[0]).toMatchObject({
+    expect(withOutcome.components.find((component) => component.component === "renewal_savings")?.uncountedLines?.[0]).toMatchObject({
       label: "Gym Membership",
-      detail: "$45 realized after scheduled renewals passed",
+      detail: "Action recorded; projected savings await ledger verification",
     });
   });
 
-  it("counts accrued explicit savings outcome cycles without counting negative or zero deltas", () => {
+  it("counts only explicitly ledger-verified renewal value", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-04-15",
       explicitSavingsOutcomes: [
-        { kind: "renewal", beforeCents: 12000, afterCents: 0, cycleSavingsCents: 1000, nextDue: "2026-01-15", interval: 1, intervalUnit: "months", ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan" },
+        { kind: "cancelled", beforeCents: 12000, afterCents: 0, cycleSavingsCents: 1000, nextDue: "2026-01-15", interval: 1, intervalUnit: "months", ts: "2026-01-01T00:00:00Z", renewalId: "ren-1", label: "Plan", verificationStatus: "ledger_verified", verifiedCents: 3000, verifiedAt: "2026-04-01T00:00:00Z", verificationSource: "ledger_transaction", verificationEvidenceId: "ledger-proof-1", calculationPolicyVersion: "renewal-v2" },
         { kind: "renewal", beforeCents: 1000, afterCents: 1000, ts: "2026-04-02T00:00:00Z", renewalId: "ren-2" },
         { kind: "renewal", beforeCents: 500, afterCents: 1000, ts: "2026-04-03T00:00:00Z", renewalId: "ren-3" },
       ],
@@ -515,8 +733,42 @@ describe("value proof model", () => {
     expect(result.totalFoundCents).toBe(3000);
     expect(result.foundLines[0]).toMatchObject({
       label: "Plan",
-      detail: "$30 realized after scheduled renewals passed",
+      detail: "$30 verified from matched ledger evidence",
+      valueStatus: "evidence_verified",
     });
+  });
+
+  it("recognizes each renewal outcome in its correct period without demoting old verification", () => {
+    const result = buildValueProof({
+      period: "ytd",
+      referenceDate: "2026-07-21",
+      explicitSavingsOutcomes: [
+        { kind: "cancelled", beforeCents: 12000, afterCents: 0, ts: "2025-01-01T00:00:00Z", renewalId: "old-verified", label: "Old Verified", verificationStatus: "ledger_verified", verifiedCents: 3000, verifiedAt: "2025-04-01T00:00:00Z", verificationSource: "ledger_transaction", verificationEvidenceId: "ledger-old", calculationPolicyVersion: "renewal-v2" },
+        { kind: "cancelled", beforeCents: 12000, afterCents: 0, ts: "2026-01-01T00:00:00Z", renewalId: "current-verified", label: "Current Verified", verificationStatus: "ledger_verified", verifiedCents: 2000, verifiedAt: "2026-04-01T00:00:00Z", verificationSource: "ledger_transaction", verificationEvidenceId: "ledger-current", calculationPolicyVersion: "renewal-v2" },
+        { kind: "cancelled", beforeCents: 14400, afterCents: 0, ts: "2025-06-01T00:00:00Z", renewalId: "old-projected", label: "Old Projected", verificationStatus: "action_recorded" },
+        { kind: "cancelled", beforeCents: 18000, afterCents: 0, ts: "2026-06-01T00:00:00Z", renewalId: "current-projected", label: "Current Projected", verificationStatus: "action_recorded" },
+        { kind: "negotiated", beforeCents: 24000, afterCents: 18000, ts: "2025-12-01T00:00:00Z", renewalId: "current-attested", label: "Current Attested", verificationStatus: "user_attested", verifiedCents: 500, verifiedAt: "2026-02-01T00:00:00Z", verificationSource: "user_attestation", verificationEvidenceId: "attestation-current", calculationPolicyVersion: "renewal-v2" },
+        { kind: "negotiated", beforeCents: 24000, afterCents: 18000, ts: "2026-01-01T00:00:00Z", renewalId: "old-attested", label: "Old Attested", verificationStatus: "user_attested", verifiedCents: 400, verifiedAt: "2025-12-31T00:00:00Z", verificationSource: "user_attestation", verificationEvidenceId: "attestation-old", calculationPolicyVersion: "renewal-v2" },
+        { kind: "cancelled", beforeCents: 9600, afterCents: 0, ts: "2025-03-01T00:00:00Z", renewalId: "current-reversed", label: "Current Reversed", verificationStatus: "reversed", reversedAt: "2026-03-01T00:00:00Z" },
+      ],
+    });
+
+    expect(result.totalFoundCents).toBe(2000);
+    expect(result.totalProjectedCents).toBe(18000);
+    expect(result.totalAttestedCents).toBe(500);
+    expect(result.components.find((component) => component.component === "renewal_savings")?.uncountedLines?.map((line) => line.label)).toEqual([
+      "Current Projected",
+      "Current Attested",
+      "Current Reversed",
+    ]);
+    expect(result.components.find((component) => component.component === "renewal_savings")?.uncountedLines).toEqual([
+      expect.objectContaining({ label: "Current Projected", ts: Date.parse("2026-06-01T00:00:00Z") }),
+      expect.objectContaining({ label: "Current Attested", ts: Date.parse("2026-02-01T00:00:00Z") }),
+      expect.objectContaining({ label: "Current Reversed", ts: Date.parse("2026-03-01T00:00:00Z") }),
+    ]);
+    expect(JSON.stringify(result)).not.toContain("Old Verified");
+    expect(JSON.stringify(result)).not.toContain("Old Projected");
+    expect(JSON.stringify(result)).not.toContain("Old Attested");
   });
 
   it("demotes active-again legacy outcomes without endedAt to uncounted renewal rows", () => {

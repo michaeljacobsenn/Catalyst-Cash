@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { validateOtaDataSections } from "../shared/otaDataSections.js";
+import { normalizeIdleCashRatePolicy } from "../shared/idleCashRatePolicy.js";
 import { validatePublicCardIncentiveDefinition } from "../src/modules/publicCardIncentiveCatalog.js";
 
 const ROOT = process.cwd();
@@ -328,6 +329,7 @@ function validateCatalog(filePath) {
   validatePublicWelcomeBonuses(payload.PUBLIC_WELCOME_BONUSES, filePath, errors);
   validateLoyaltyPrograms(payload.LOYALTY_PROGRAMS, filePath, errors);
   validatePublicCardIncentives(payload.PUBLIC_CARD_INCENTIVES, filePath, errors);
+  assert(Boolean(normalizeIdleCashRatePolicy(payload.IDLE_CASH_RATE_POLICY)), `${filePath} IDLE_CASH_RATE_POLICY is invalid`, errors);
   const otaDataSections = validateOtaDataSections(payload);
   for (const error of otaDataSections.errors) {
     errors.push(`${filePath} ${error}`);

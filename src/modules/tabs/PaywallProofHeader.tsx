@@ -13,11 +13,11 @@ const PERIOD_SPECIFIC_TEMPLATE_PATTERN = /\b(?:this year|ytd|year to date|all[- 
 const DEFAULT_FEATURE_LED_SUBHEADLINE = "Keep the features that help you act faster across audits, rewards, and cash flow.";
 
 const COMPONENT_LABELS: Record<ValueProofComponent, string> = {
-  realized_rewards: "Estimated card rewards",
-  signup_bonus: "Tracked bonus progress",
-  renewal_savings: "Tracked renewal savings",
-  move_savings: "Recorded move savings",
-  missed_rewards: "Potential rewards missed",
+  realized_rewards: "Estimated Card Rewards",
+  signup_bonus: "Tracked Bonus Progress",
+  renewal_savings: "Tracked Renewal Savings",
+  move_savings: "Recorded Move Savings",
+  missed_rewards: "Potential Rewards Missed",
 };
 
 export function formatProofCents(cents: number) {

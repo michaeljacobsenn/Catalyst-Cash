@@ -1,7 +1,12 @@
+import {
+  parseManualBankApy,
+  parseManualBankBalance,
+  parseManualFinancialInput,
+} from "../../manualFinancialInput.js";
+
 export function optionalNumber(value: string) {
-  if (value === "") return null;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  const parsed = parseManualFinancialInput(value);
+  return parsed.valid ? parsed.value : null;
 }
 
 export function optionalInteger(value: string) {
@@ -70,15 +75,26 @@ export function createInitialAssetForm() {
 }
 
 export function canSubmitBankForm(addBankForm: ReturnType<typeof createInitialBankForm>) {
+  const balance = parseManualBankBalance(addBankForm.balance);
+  const apy = parseManualBankApy(addBankForm.apy);
   return !!(
     addBankForm.bank &&
     (addBankForm.productName === "__other__"
       ? addBankForm.customName?.trim()
-      : addBankForm.productName?.trim())
+      : addBankForm.productName?.trim()) &&
+    balance.valid &&
+    apy.valid
   );
 }
 
-export function buildBankPayload(addBankForm: ReturnType<typeof createInitialBankForm>) {
+export function buildBankPayload(
+  addBankForm: ReturnType<typeof createInitialBankForm>,
+  observedAt = new Date().toISOString()
+) {
+  const parsedBalance = parseManualBankBalance(addBankForm.balance);
+  const parsedApy = parseManualBankApy(addBankForm.apy);
+  const balance = parsedBalance.valid ? parsedBalance.value : null;
+  const apy = parsedApy.valid ? parsedApy.value : null;
   return {
     bank: addBankForm.bank,
     accountType: addBankForm.accountType,
@@ -86,8 +102,10 @@ export function buildBankPayload(addBankForm: ReturnType<typeof createInitialBan
       ? addBankForm.customName
       : addBankForm.productName
     ).trim(),
-    balance: addBankForm.balance === "" ? null : optionalNumber(addBankForm.balance) ?? 0,
-    apy: optionalNumber(addBankForm.apy),
+    balance,
+    apy,
+    ...(parsedBalance.valid && parsedBalance.value !== null ? { balanceObservedAt: observedAt } : {}),
+    ...(parsedApy.valid && parsedApy.value !== null ? { apyObservedAt: observedAt } : {}),
     notes: addBankForm.notes,
   };
 }

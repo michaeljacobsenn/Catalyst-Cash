@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  getRealizedSubscriptionSavingsCents,
+  getModeledSubscriptionSavingsToDateCents,
   resolveSavingsOutcomeRenewal,
+  sumModeledSubscriptionSavingsToDateCents,
   sumProjectedAnnualSubscriptionSavingsCents,
-  sumRealizedSubscriptionSavingsCents,
 } from "./subscriptionSavingsRealization";
 
 const chatGptOutcome = {
@@ -20,17 +20,28 @@ const chatGptOutcome = {
   ts: "2026-07-09T15:33:37Z",
 };
 
-describe("subscription savings realization", () => {
-  it("keeps realized savings at zero until the first scheduled renewal date has passed", () => {
-    expect(getRealizedSubscriptionSavingsCents(chatGptOutcome, { referenceDate: "2026-07-13" })).toBe(0);
-    expect(getRealizedSubscriptionSavingsCents(chatGptOutcome, { referenceDate: "2026-07-22" })).toBe(0);
-    expect(getRealizedSubscriptionSavingsCents(chatGptOutcome, { referenceDate: "2026-07-23" })).toBe(2176);
-    expect(getRealizedSubscriptionSavingsCents(chatGptOutcome, { referenceDate: "2026-08-23" })).toBe(4352);
+describe("subscription savings modeling", () => {
+  it("keeps modeled savings at zero until the first scheduled renewal date has passed", () => {
+    expect(getModeledSubscriptionSavingsToDateCents(chatGptOutcome, { referenceDate: "2026-07-13" })).toBe(0);
+    expect(getModeledSubscriptionSavingsToDateCents(chatGptOutcome, { referenceDate: "2026-07-22" })).toBe(0);
+    expect(getModeledSubscriptionSavingsToDateCents(chatGptOutcome, { referenceDate: "2026-07-23" })).toBe(2176);
+    expect(getModeledSubscriptionSavingsToDateCents(chatGptOutcome, { referenceDate: "2026-08-23" })).toBe(4352);
   });
 
-  it("separates projected annual reduction from realized savings", () => {
+  it("separates projected annual reduction from the schedule-derived to-date model", () => {
     expect(sumProjectedAnnualSubscriptionSavingsCents([chatGptOutcome])).toBe(26112);
-    expect(sumRealizedSubscriptionSavingsCents([chatGptOutcome], { referenceDate: "2026-07-13" })).toBe(0);
+    expect(sumModeledSubscriptionSavingsToDateCents([chatGptOutcome], { referenceDate: "2026-07-13" })).toBe(0);
+  });
+
+  it("excludes reversed outcomes from projected and modeled savings totals", () => {
+    const reversedOutcome = { ...chatGptOutcome, renewalId: "chatgpt-reversed", verificationStatus: "reversed" };
+
+    expect(getModeledSubscriptionSavingsToDateCents(reversedOutcome, { referenceDate: "2026-08-23" })).toBe(0);
+    expect(sumProjectedAnnualSubscriptionSavingsCents([chatGptOutcome, reversedOutcome])).toBe(26112);
+    expect(sumModeledSubscriptionSavingsToDateCents(
+      [chatGptOutcome, reversedOutcome],
+      { referenceDate: "2026-08-23" }
+    )).toBe(4352);
   });
 
   it("matches a legacy unlabeled outcome to one recovered cancelled renewal conservatively", () => {

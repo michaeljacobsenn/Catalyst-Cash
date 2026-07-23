@@ -209,6 +209,7 @@ describe("PageCards balance and limit editor", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0]?.[0]?.[0]).toEqual(expect.objectContaining({
       balance: 1250.75,
+      balanceObservedAt: expect.any(String),
       limit: 5000,
       creditLimit: 5000,
     }));
@@ -241,6 +242,7 @@ describe("PageCards balance and limit editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save Details" }));
     expect(onChange.mock.calls[0]?.[0]?.[0]).toEqual(expect.objectContaining({
       balance: 0,
+      balanceObservedAt: expect.any(String),
       limit: null,
       creditLimit: null,
     }));

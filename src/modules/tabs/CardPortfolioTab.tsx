@@ -58,6 +58,7 @@ import { appendOtherAssetToConfig, appendSavingsGoalToConfig } from "../portfoli
 import { formatPortfolioMoney } from "../portfolio/display.js";
 import GoalSnapshotStrip from "../portfolio/GoalSnapshotStrip.js";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { normalizeSavingsAccountFocusIds } from "../savingsAccountEligibility.js";
 import { shouldShowGating } from "../subscription.js";
 import ProBanner from "./ProBanner.js";
 const InvestmentsSection = lazy(() => import("../portfolio/InvestmentsSection.js"));
@@ -166,6 +167,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const [plaidReconnectStatus, setPlaidReconnectStatus] = useState<Map<string, boolean>>(new Map());
   const [showPaywall, setShowPaywall] = useState(false);
   const [showSetupGlow, setShowSetupGlow] = useState(false);
+  const [idleCashFocusAccountIds, setIdleCashFocusAccountIds] = useState<string[]>([]);
   const plaidInvestments = useMemo(
     () => (Array.isArray(financialConfig?.plaidInvestments) ? financialConfig.plaidInvestments : []),
     [financialConfig?.plaidInvestments]
@@ -216,8 +218,13 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
   const hasAnyPortfolioItems = hasManualPortfolioItems || hasPlaidLinkedItems;
 
   useEffect(() => {
-    const requested = navState as { setupHighlight?: string | null } | null;
+    const requested = navState as {
+      setupHighlight?: string | null;
+      savingsAccountIds?: unknown;
+    } | null;
     if (requested?.setupHighlight !== "portfolio-vault") return;
+    const nextFocusIds = normalizeSavingsAccountFocusIds(requested.savingsAccountIds);
+    setIdleCashFocusAccountIds(nextFocusIds);
     setShowSetupGlow(true);
     clearNavState();
   }, [clearNavState, navState]);
@@ -227,6 +234,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
     const timer = window.setTimeout(() => setShowSetupGlow(false), 2200);
     return () => window.clearTimeout(timer);
   }, [showSetupGlow]);
+
+  const clearIdleCashFocus = useCallback(() => setIdleCashFocusAccountIds([]), []);
 
   // Bring in unified master metrics globally calculated
   const { portfolioMetrics, movePlan } = useDashboardData();
@@ -1276,6 +1285,8 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       collapsedSections={collapsedSections}
       setCollapsedSections={setCollapsedSections}
       plannedBankBalances={movePlan.bankTargets}
+      focusAccountIds={idleCashFocusAccountIds}
+      onFocusConsumed={clearIdleCashFocus}
     />
   );
 

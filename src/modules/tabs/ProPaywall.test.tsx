@@ -425,7 +425,7 @@ describe("ProPaywall proof-led variant", () => {
 
     expect(bodyText()).toContain("Non-estimated recorded savings are 2× the annual Pro price");
     expect(bodyText()).toContain("$250");
-    expect(bodyText()).toContain("Tracked renewal savings");
+    expect(bodyText()).toContain("Tracked Renewal Savings");
   });
 
   it("uses experiment treatment to request proof-led and control to stay feature-led", async () => {

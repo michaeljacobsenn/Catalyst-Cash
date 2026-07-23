@@ -13,9 +13,9 @@ import {
   loadMerchantCategoryRules,
   saveMerchantCategoryRule,
 } from "../tabs/transactionFeed/merchantCategoryRules";
-import { ACTIVE_OFFERS_KEY } from "../rewardsDecisionContext.js";
+import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
 import { REWARDS_HISTORY_UPDATED_EVENT } from "../rewardsHistory.js";
-import { SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
+import { SIGNUP_BONUSES_UPDATED_EVENT, SIGNUP_BONUS_ARCHIVE_KEY } from "../signupBonuses.js";
 import { db } from "../utils.js";
 import { trackFirstQualifyingProof } from "./proofMilestone.js";
 import { qualifiesFoundMoneyProof } from "./qualification.js";
@@ -25,6 +25,26 @@ interface ValueProofState {
   ytd: ValueProofResult;
   allTime: ValueProofResult;
   loading: boolean;
+}
+
+export function hasUserAttestedUncountedLine(result: ValueProofResult) {
+  return result.components.some((component) =>
+    (component.uncountedLines || []).some((line) => line.valueStatus === "user_attested")
+  );
+}
+
+export function hasAwaitingValueProof(result: ValueProofResult) {
+  return (result.totalProjectedCents || 0) + (result.totalAttestedCents || 0) > 0 ||
+    hasUserAttestedUncountedLine(result);
+}
+
+export function settleValueProofLoadFailure(previous: ValueProofState, hasLoaded: boolean) {
+  if (hasLoaded) return { ...previous, loading: false };
+  return {
+    ytd: getEmptyValueProof("ytd"),
+    allTime: getEmptyValueProof("all_time"),
+    loading: false,
+  };
 }
 
 const VALUE_PROOF_COMPONENTS: ValueProofResult["components"][number]["component"][] = [
@@ -40,17 +60,21 @@ function getEmptyValueProof(period: ValueProofPeriod = "ytd", excludedDemo = fal
     period,
     totalFoundCents: 0,
     totalMissedCents: 0,
-    components: VALUE_PROOF_COMPONENTS.map((component) => ({ component, foundCents: 0, missedCents: 0, lines: [] })),
+    totalProjectedCents: 0,
+    totalAttestedCents: 0,
+    components: VALUE_PROOF_COMPONENTS.map((component) => ({ component, foundCents: 0, missedCents: 0, projectedCents: 0, attestedCents: 0, lines: [] })),
     foundLines: [],
     missedLines: [],
     excludedDemo,
   };
 }
 
-function chooseDisplayResult(ytd: ValueProofResult, allTime: ValueProofResult, minDisplayCents: number) {
+export function chooseDisplayResult(ytd: ValueProofResult, allTime: ValueProofResult, minDisplayCents: number) {
   if (ytd.excludedDemo) return ytd;
   if (ytd.totalFoundCents >= minDisplayCents) return ytd;
   if (allTime.totalFoundCents >= minDisplayCents) return allTime;
+  if (hasAwaitingValueProof(ytd)) return ytd;
+  if (hasAwaitingValueProof(allTime)) return allTime;
   return ytd;
 }
 
@@ -70,6 +94,7 @@ export function useValueProof() {
   const [merchantRulesVersion, setMerchantRulesVersion] = useState(0);
   const [cardIncentivesVersion, setCardIncentivesVersion] = useState(0);
   const [rewardsHistoryVersion, setRewardsHistoryVersion] = useState(0);
+  const [signupBonusesVersion, setSignupBonusesVersion] = useState(0);
   // Once a result has been produced, later dep changes (e.g. foreground
   // rehydrates swapping array identities) recompute in the background while
   // the previous result stays displayed — flipping back to loading would
@@ -81,6 +106,13 @@ export function useValueProof() {
     const refresh = () => setMerchantRulesVersion((version) => version + 1);
     window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const refresh = () => setSignupBonusesVersion((version) => version + 1);
+    window.addEventListener(SIGNUP_BONUSES_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(SIGNUP_BONUSES_UPDATED_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -118,17 +150,18 @@ export function useValueProof() {
     Promise.all([
       import("./model.js"),
       import("../rewardOffers.js"),
-      import("../storedTransactions.js").then((mod) => mod.getHydratedStoredTransactions().catch(() => ({ data: [] }))),
-      db.get(ACTIVE_OFFERS_KEY).catch(() => []),
-      db.get(SIGNUP_BONUS_ARCHIVE_KEY).catch(() => []),
+      import("../storedTransactions.js").then((mod) => mod.getHydratedStoredTransactions()),
+      db.get(ACTIVE_OFFERS_KEY),
+      db.get(SIGNUP_BONUS_ARCHIVE_KEY),
+      db.get(SIGNUP_BONUSES_KEY),
       import("../renewalTombstones.js").then(async (mod) => ({
-        keys: await mod.getDeletedRenewalKeys().catch(() => new Set<string>()),
-        intents: await mod.getDeletedRenewalIntents().catch(() => new Map<string, string>()),
+        keys: await mod.getDeletedRenewalKeys(),
+        intents: await mod.getDeletedRenewalIntents(),
       })),
-      import("../subscriptionSavingsOutcomes.js").then((mod) => mod.loadExplicitSavingsOutcomeProvider().catch(() => [])),
-      loadMerchantCategoryRules().catch(() => []),
-      loadCardIncentives().catch(() => []),
-    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, deletedRenewalTombstones, explicitSavingsOutcomes, merchantCategoryRules, cardIncentives]) => {
+      import("../subscriptionSavingsOutcomes.js").then((mod) => mod.loadExplicitSavingsOutcomeProvider()),
+      loadMerchantCategoryRules(),
+      loadCardIncentives(),
+    ]).then(([model, rewardOffers, storedTransactions, rawOffers, signupBonusArchive, signupBonuses, deletedRenewalTombstones, explicitSavingsOutcomes, merchantCategoryRules, cardIncentives]) => {
       if (cancelled) return;
       const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
       const activeOffers = rewardOffers.hydrateRewardOffersWithTransactions(rewardOffers.normalizeRewardOffers(rawOffers), transactions as never[]);
@@ -139,6 +172,7 @@ export function useValueProof() {
         activeOffers,
         merchantCategoryRules,
         signupBonusArchive: Array.isArray(signupBonusArchive) ? signupBonusArchive : [],
+        signupBonuses: Array.isArray(signupBonuses) ? signupBonuses : [],
         cardIncentives,
         deletedRenewalKeys: deletedRenewalTombstones.keys,
         deletedRenewalIntents: deletedRenewalTombstones.intents,
@@ -153,20 +187,25 @@ export function useValueProof() {
       });
     }).catch(() => {
       if (cancelled) return;
+      const hadLoaded = hasLoadedRef.current;
       hasLoadedRef.current = true;
-      setState({ ytd: getEmptyValueProof("ytd"), allTime: getEmptyValueProof("all_time"), loading: false });
+      setState((previous) => settleValueProofLoadFailure(previous, hadLoaded));
     });
 
     return () => {
       cancelled = true;
     };
-  }, [cardIncentivesVersion, cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals, rewardsHistoryVersion]);
+  }, [cardIncentivesVersion, cards, demoExcluded, enabled, financialConfig?.customValuations, merchantRulesVersion, renewals, rewardsHistoryVersion, signupBonusesVersion]);
 
   const display = useMemo(
     () => chooseDisplayResult(state.ytd, state.allTime, minDisplayCents),
     [minDisplayCents, state.allTime, state.ytd]
   );
-  const shouldDisplay = enabled && (display.excludedDemo || display.totalFoundCents >= minDisplayCents);
+  const shouldDisplay = enabled && (
+    display.excludedDemo ||
+    display.totalFoundCents >= minDisplayCents ||
+    hasAwaitingValueProof(display)
+  );
 
   useEffect(() => {
     if (state.loading || display.excludedDemo) return;

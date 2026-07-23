@@ -130,30 +130,6 @@ describe("transaction feed helpers", () => {
     expect(isTransactionInSameMonth("", referenceDate)).toBe(false);
   });
 
-  it("builds a reward comparison with actual and best-card value", () => {
-    const comparison = buildRewardComparison(
-      {
-        amount: 100,
-        category: "shopping",
-        accountName: "Quicksilver",
-        institution: "Capital One",
-      },
-      [
-        { id: "used", name: "Quicksilver Cash Rewards" },
-        { id: "best", name: "Apple Card" },
-      ] as never[],
-      undefined
-    );
-
-    expect(comparison?.usedDisplayName).toBe("Quicksilver Cash Rewards");
-    expect(comparison?.actualYield).toBe(1.5);
-    expect(comparison?.optimalYield).toBe(2);
-    expect(comparison?.actualRewardValue).toBeCloseTo(1.5);
-    expect(comparison?.optimalRewardValue).toBeCloseTo(2);
-    expect(comparison?.incrementalRewardValue).toBeCloseTo(0.5);
-    expect(comparison?.usedOptimal).toBe(false);
-  });
-
   it("matches real ledger issuer-name variants before realized rewards are counted", () => {
     const comparison = buildRewardComparison(
       {

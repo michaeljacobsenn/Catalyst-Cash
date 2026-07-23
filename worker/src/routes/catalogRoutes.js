@@ -1,4 +1,10 @@
 import { validateOtaDataSections } from "../../../shared/otaDataSections.js";
+import {
+  normalizeIdleCashRatePolicy,
+  reviewIdleCashRatePolicy,
+  strictIdleCashDateKey,
+} from "../../../shared/idleCashRatePolicy.js";
+import { fetchOfficialIdleCashRatePolicy } from "../lib/idleCashRatePolicy.js";
 
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
@@ -16,8 +22,7 @@ function isPlainObject(value) {
 }
 
 function toIsoDate(value) {
-  const text = String(value || "").trim();
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+  return strictIdleCashDateKey(value);
 }
 
 function isExpiredByDate(value, now) {
@@ -95,15 +100,39 @@ function getCatalogGeneratedAtMs(catalog) {
 }
 
 function catalogHasOutOfWindowRows(catalog, now) {
+  const idleCashReview = reviewIdleCashRatePolicy(
+    catalog?.IDLE_CASH_RATE_POLICY,
+    now.toISOString().slice(0, 10)
+  );
   return (
     (Array.isArray(catalog?.PUBLIC_OFFERS) && catalog.PUBLIC_OFFERS.some((offer) => isExpiredByDate(offer?.expiresAt, now) || isNotStartedByDate(offer?.startsAt, now))) ||
     (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now) || isNotStartedByDate(bonus?.startsAt, now))) ||
-    (Array.isArray(catalog?.PUBLIC_CARD_INCENTIVES) && catalog.PUBLIC_CARD_INCENTIVES.some((incentive) => isExpiredByDate(incentive?.endsAt, now) || isNotStartedByDate(incentive?.startsAt, now)))
+    (Array.isArray(catalog?.PUBLIC_CARD_INCENTIVES) && catalog.PUBLIC_CARD_INCENTIVES.some((incentive) => isExpiredByDate(incentive?.endsAt, now) || isNotStartedByDate(incentive?.startsAt, now))) ||
+    idleCashReview.needsReview > 0
   );
+}
+
+function buildIdleCashPolicyReview(policy, now, refresh = {}) {
+  const review = reviewIdleCashRatePolicy(policy, now.toISOString().slice(0, 10));
+  return {
+    present: review.present,
+    valid: review.valid,
+    asOf: review.newestAsOf,
+    oldestAsOf: review.oldestAsOf,
+    ageDays: Number.isFinite(review.ageDays) ? review.ageDays : null,
+    maxAgeDays: review.maxAgeDays,
+    rowCount: review.rowCount,
+    staleRows: review.staleRows,
+    futureRows: review.futureRows,
+    needsReview: review.needsReview,
+    refreshStatus: refresh.status || "source_policy",
+    fallbackReason: refresh.fallbackReason || null,
+  };
 }
 
 export function shouldRefreshStoredPublicCatalog(catalog, now = new Date(), options = {}) {
   if (!isPlainObject(catalog)) return true;
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return true;
   if (catalogHasOutOfWindowRows(catalog, now)) return true;
   if (options.requiresSignature && !isPlainObject(catalog.signature)) return true;
   const generatedAtMs = getCatalogGeneratedAtMs(catalog);
@@ -170,6 +199,11 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
           now,
         }),
       },
+      idleCashRatePolicy: buildIdleCashPolicyReview(
+        sourceCatalog.IDLE_CASH_RATE_POLICY,
+        now,
+        options.idleCashRefresh
+      ),
     },
   };
   delete envelope.signature;
@@ -206,6 +240,12 @@ export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const otaDataSections = validateOtaDataSections(envelope, { now });
   if (!otaDataSections.ok) throw new Error("catalog_ota_data_sections_invalid");
+  if (
+    envelope?.IDLE_CASH_RATE_POLICY != null &&
+    !normalizeIdleCashRatePolicy(envelope.IDLE_CASH_RATE_POLICY)
+  ) {
+    throw new Error("catalog_idle_cash_rate_policy_invalid");
+  }
   const secret = String(env?.CATALOG_SIGNING_SECRET || "").trim();
   if (!secret) return envelope;
   const keyId = normalizeVersion(env?.CATALOG_SIGNING_KEY_ID, "catalog-hmac-v1");
@@ -316,7 +356,29 @@ async function loadSourceCatalog(env, { fetchWithTimeout, timeoutMs = PUBLIC_CAT
 export async function publishLatestPublicCatalog(env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const { catalog, sourceUrl } = await loadSourceCatalog(env, options);
-  const { envelope, stats } = prunePublicCatalog(catalog, { now });
+  let publishCatalog = catalog;
+  let idleCashRefresh = { status: "source_policy", fallbackReason: null };
+  try {
+    const idleCashRatePolicy = await fetchOfficialIdleCashRatePolicy({
+      fetchWithTimeout: options.fetchWithTimeout,
+      now,
+      timeoutMs: options.timeoutMs || PUBLIC_CATALOG_SOURCE_TIMEOUT_MS,
+    });
+    publishCatalog = { ...catalog, IDLE_CASH_RATE_POLICY: idleCashRatePolicy };
+    idleCashRefresh = { status: "official_live", fallbackReason: null };
+  } catch (error) {
+    const errorCode = String(error?.message || "idle_cash_rate_refresh_failed");
+    idleCashRefresh = {
+      status: "source_fallback",
+      fallbackReason: /^idle_cash_rate_[a-z_]+$/.test(errorCode)
+        ? errorCode
+        : "idle_cash_rate_refresh_failed",
+    };
+    if (typeof options.workerLog === "function") {
+      options.workerLog(env, "warn", "catalog", "Official idle-cash rate refresh failed; preserving fail-closed source policy", { error });
+    }
+  }
+  const { envelope, stats } = prunePublicCatalog(publishCatalog, { now, idleCashRefresh });
   const signedEnvelope = await signPublicCatalogEnvelope(envelope, env, { now });
   const stored = await storePublicCatalogSnapshot(env?.DB, signedEnvelope, stats, sourceUrl);
   return {

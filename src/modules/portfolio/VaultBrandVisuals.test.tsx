@@ -160,7 +160,8 @@ describe("Vault brand visuals", () => {
     expect((titleMeta as HTMLElement | null)?.style.whiteSpace).toBe("nowrap");
     expect((titleMeta as HTMLElement | null)?.style.flexWrap).toBe("nowrap");
     const editButton = container?.querySelector<HTMLButtonElement>("button.hover-btn");
-    expect([editButton?.style.width, editButton?.style.minHeight, editButton?.style.maxHeight]).toEqual(["28px", "28px", "28px"]);
+    expect(editButton?.getAttribute("aria-label")).toBe("Edit depository Account 8744");
+    expect([editButton?.style.width, editButton?.style.minHeight, editButton?.style.maxHeight]).toEqual(["44px", "44px", "44px"]);
     expect(container?.querySelector("[data-financial-row-grid='true']")?.children).toHaveLength(2);
   });
 

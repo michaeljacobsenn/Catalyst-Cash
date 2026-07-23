@@ -10,6 +10,7 @@ import { useNavigation } from "../contexts/NavigationContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { buildDemoTransactions } from "../demoScenario.js";
 import { haptic } from "../haptics.js";
+import { isRewardReviewCardActive } from "../rewardReviewEligibility.js";
 import {
   AlertCircle,
   ArrowLeft,
@@ -85,6 +86,7 @@ import { bucketLedgerCachedAge, bucketLedgerTransactionCount, trackLedgerPreview
 import { useMerchantCategoryRules } from "./transactionFeed/useMerchantCategoryRules";
 import { useCategorizationMetrics } from "./transactionFeed/useCategorizationMetrics";
 import { useTransactionFeedGestures } from "./transactionFeed/useTransactionFeedGestures";
+import { useStoredTransactionCacheRefresh, type HydratedStoredTransactionSnapshot } from "./transactionFeed/useStoredTransactionCacheRefresh";
 
 const TIMEFRAME_OPTIONS = [
   { key: "all", label: "All Available", months: null },
@@ -193,14 +195,16 @@ interface TransactionFeedProps {
   proEnabled?: boolean;
   onConnectPlaid?: () => void;
   embedded?: boolean;
-  onDemoAudit?: () => void;
+  onDemoAudit?: (() => void) | undefined;
   ledgerFilter?: unknown;
+  active?: boolean;
 }
 
-export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit, ledgerFilter = null }: TransactionFeedProps) {
+export default function TransactionFeed({ onClose, proEnabled = false, onConnectPlaid, embedded = false, onDemoAudit, ledgerFilter = null, active = true }: TransactionFeedProps) {
   const [showPaywall, setShowPaywall] = useState(false);
   const { cards, bankAccounts, renewals } = usePortfolio();
-  const { navState, clearNavState, navTo } = useNavigation();
+  const { tab, navState, clearNavState, navTo } = useNavigation();
+  const ledgerViewActive = active && (!embedded || tab === "portfolio");
   const { financialConfig } = useSettings();
   const appWindow = window as Window & { toast?: ToastApi };
   const navigationLedgerFilter = (navState as { portfolioView?: unknown; ledgerFilter?: unknown } | null | undefined)?.portfolioView === "ledger" ? (navState as { ledgerFilter?: unknown } | null | undefined)?.ledgerFilter ?? null : null;
@@ -246,7 +250,18 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
   const drawerAnimationFrame = useRef<number | null>(null);
   const drawerCloseTimer = useRef<number | null>(null);
   const drawerClosingRef = useRef(false);
-  const activeCreditCards = useMemo(() => cards.filter(card => !card.isCancelled && (card.type === "credit" || !card.type)), [cards]);
+  const applyStoredTransactionSnapshot = useCallback((stored: HydratedStoredTransactionSnapshot) => {
+    if (Array.isArray(stored.data)) {
+      setTransactions(stored.data as TransactionRecord[]);
+      setFetchedAt(stored.fetchedAt || null);
+    }
+    setTransactionLinkOverrides((stored.overrides || {}) as TransactionLinkOverrideMap);
+  }, []);
+  useStoredTransactionCacheRefresh({
+    active: ledgerViewActive,
+    onSnapshot: applyStoredTransactionSnapshot,
+  });
+  const activeCreditCards = useMemo(() => cards.filter(isRewardReviewCardActive), [cards]);
 
   // ── Load stored transactions on mount ──
   useEffect(() => {
@@ -280,8 +295,8 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     db.get(ACTIVE_OFFERS_KEY).then(value => setActiveOffers(normalizeRewardOffers(value))).catch(() => setActiveOffers([]));
   }, []);
   useEffect(() => {
-    if ((navState as { portfolioView?: unknown } | null | undefined)?.portfolioView === "ledger") clearNavState();
-  }, [clearNavState, navState]);
+    if (ledgerViewActive && (navState as { portfolioView?: unknown } | null | undefined)?.portfolioView === "ledger") clearNavState();
+  }, [clearNavState, ledgerViewActive, navState]);
   const {
     merchantCategoryRules,
     handleSaveMerchantCategoryRule,
@@ -464,23 +479,25 @@ export default function TransactionFeed({ onClose, proEnabled = false, onConnect
     [activeOffers, categorizedTransactions]
   );
   const rewardAnalysis = useMemo(
-    () => analyzeTransactionRewards(filtered, cards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules, cardIncentives }),
-    [filtered, cards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules, cardIncentives]
+    () => analyzeTransactionRewards(filtered, activeCreditCards, financialConfig?.customValuations, trackedActiveOffers, { merchantCategoryRules, cardIncentives }),
+    [filtered, activeCreditCards, financialConfig?.customValuations, trackedActiveOffers, merchantCategoryRules, cardIncentives]
   );
   const { reviewTransactions, ledgerReviewMode, reviewModeActive, reviewModeGated, exitReviewMode } = useLedgerRewardReviewMode({
     ledgerFilter: ledgerFilter ?? navigationLedgerFilter,
     categorizedTransactions,
-    cards,
+    cards: activeCreditCards,
     customValuations: financialConfig?.customValuations,
     activeOffers: trackedActiveOffers,
     merchantCategoryRules,
     cardIncentives,
     proEnabled,
     isDemoLedger,
+    scopeActive: ledgerViewActive,
     onExit: () => setReviewingTransactionId(null),
   });
   const expenseLinks = useTransactionExpenseLinks({
     navigationLedgerFilter,
+    scopeActive: ledgerViewActive,
     transactions: rewardAnalysis.transactions,
     renewals,
     cards,

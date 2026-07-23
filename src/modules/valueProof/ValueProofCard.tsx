@@ -22,6 +22,7 @@ import {
   UncountedCompactRow,
   UncountedSummaryRow,
 } from "./uncountedRows";
+import { hasUserAttestedUncountedLine } from "./useValueProof.js";
 
 export { renderDashboardHeadline } from "./ValueProofBreakdown.js";
 
@@ -57,8 +58,16 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
   const isDemo = display.excludedDemo;
   const usingAllTimeFallback = ytd.period === "ytd" && display.period !== "ytd";
   const amount = displayMoney(display.totalFoundCents, privacyMode);
+  const projectedAmount = displayMoney((display.totalProjectedCents || 0) + (display.totalAttestedCents || 0), privacyMode);
+  const awaitingAmountCents = (display.totalProjectedCents || 0) + (display.totalAttestedCents || 0);
+  const zeroDollarAttestation = awaitingAmountCents <= 0 && hasUserAttestedUncountedLine(display);
+  const awaitingVerification = !isDemo && display.totalFoundCents <= 0 && (awaitingAmountCents > 0 || zeroDollarAttestation);
   const dashboardCopy = valueProof.config?.copyTemplates?.dashboard || "Tracked value identified: {amount}";
-  const headline = isDemo ? "Demo value excluded" : renderDashboardHeadline(dashboardCopy, amount);
+  const headline = isDemo
+    ? "Demo Value Excluded"
+    : awaitingVerification
+      ? zeroDollarAttestation ? "Payout Awaiting Verification" : `${projectedAmount} Awaiting Verification`
+      : renderDashboardHeadline(dashboardCopy, amount);
   const periodLabel = display.period === "ytd" ? "YTD" : "All-time";
   const foundLines = display.foundLines.slice(0, 8);
   const missedLines = display.missedLines.slice(0, 4);
@@ -201,7 +210,9 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
               <div style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
                 {isDemo
                   ? "Sample data is excluded from real value totals."
-                  : `${foundLines.length} counted source${foundLines.length === 1 ? "" : "s"}${display.totalMissedCents > 0 ? ` · ${displayMoney(display.totalMissedCents, privacyMode)} potential not counted` : ""}`}
+                  : awaitingVerification
+                    ? "Projected or user-confirmed value stays outside verified totals until supporting evidence is recorded."
+                    : `${foundLines.length} verified source${foundLines.length === 1 ? "" : "s"}${display.totalMissedCents > 0 ? ` · ${displayMoney(display.totalMissedCents, privacyMode)} potential not counted` : ""}`}
               </div>
             </div>
             <div style={{ flexShrink: 0, color: T.text.dim }}>
@@ -248,11 +259,12 @@ export default function ValueProofCard({ valueProof, privacyMode = false }: Valu
                   Value Proof Breakdown
                 </div>
                 <div style={{ fontSize: 24, fontWeight: 950, color: T.text.primary, letterSpacing: 0 }}>
-                  {isDemo ? "Demo excluded" : displayMoney(display.totalFoundCents, privacyMode)}
+                  {isDemo ? "Demo Excluded" : awaitingVerification ? "$0 Verified" : displayMoney(display.totalFoundCents, privacyMode)}
                 </div>
                 {!isDemo ? (
                   <div style={{ marginTop: 4, display: "grid", gap: 2, fontSize: 12, color: T.text.secondary }}>
-                    <div>{usingAllTimeFallback ? "All-time" : `${periodLabel} counted value · all-time ${displayMoney(allTime.totalFoundCents, privacyMode)}`}</div>
+                    <div>{usingAllTimeFallback ? "All-time" : `${periodLabel} verified value · all-time ${displayMoney(allTime.totalFoundCents, privacyMode)}`}</div>
+                    {awaitingVerification ? <div>{projectedAmount} projected or user-confirmed · not counted</div> : null}
                     {usingAllTimeFallback ? <div style={{ color: T.text.dim }}>Nothing counted yet this year</div> : null}
                   </div>
                 ) : null}

@@ -3,6 +3,31 @@
   "generatedAt": "2026-07-22T20:58:56.000Z",
   "reviewedAt": "2026-07-18T23:58:32.000Z",
   "schemaVersion": 2,
+  "IDLE_CASH_RATE_POLICY": {
+    "lastUpdated": "2026-07-22",
+    "maxAgeDays": 7,
+    "accountEvidenceMaxAgeDays": 7,
+    "minAnnualDeltaCents": 10000,
+    "depositInsurance": {
+      "agency": "FDIC",
+      "coverageLimitCents": 25000000,
+      "coverageBasis": "per_depositor_per_insured_bank_per_ownership_category",
+      "insuredBank": "Goldman Sachs Bank USA",
+      "asOf": "2026-07-22",
+      "sourceUrl": "https://www.fdic.gov/resources/deposit-insurance/understanding-deposit-insurance"
+    },
+    "benchmarkRates": [
+      {
+        "bank": "Marcus (Goldman Sachs)",
+        "name": "Marcus Online Savings Account",
+        "apy": 3.4,
+        "maxEligibleBalanceCents": 100000000,
+        "asOf": "2026-07-22",
+        "sourceUrl": "https://www.marcus.com/us/en/savings/high-yield-savings",
+        "termsUrl": "https://www.marcus.com/content/dam/marcus/us/en/pdfs/Marcus_Deposit_Account_Agreement1.pdf"
+      }
+    ]
+  },
   "CANCELLATION_LINKS": {
     "netflix": "https://www.netflix.com/cancelplan",
     "hulu": "https://secure.hulu.com/account",

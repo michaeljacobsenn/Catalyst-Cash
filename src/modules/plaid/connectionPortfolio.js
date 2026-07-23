@@ -78,14 +78,22 @@ export function materializeManualFallbackForConnections(
     const connectionId = String(card?._plaidConnectionId || "").trim();
     if (!connectionId || !targetConnectionIds.has(connectionId)) return card;
 
-    const nextBalance = toFiniteMoney(card._plaidBalance ?? card.balance);
+    const linkedBalance = toFiniteMoney(card._plaidBalance);
+    const nextBalance = linkedBalance ?? toFiniteMoney(card.balance);
+    const balanceObservedAt = nextBalance == null
+      ? null
+      : linkedBalance != null
+        ? card._plaidBalanceObservedAt || card._plaidLastSync || null
+        : card.balanceObservedAt || null;
     const nextLimit = toFiniteMoney(card._plaidLimit ?? card.limit ?? card.creditLimit);
     const nextCard = {
       ...card,
       balance: nextBalance ?? card.balance ?? null,
+      balanceObservedAt,
       limit: nextLimit ?? card.limit ?? null,
       _plaidBalance: null,
       _plaidAvailable: null,
+      _plaidBalanceObservedAt: null,
       _plaidLimit: null,
       _plaidManualFallback: true,
       _plaidLiability: null,
@@ -99,6 +107,7 @@ export function materializeManualFallbackForConnections(
 
     if (
       nextCard.balance !== card.balance ||
+      nextCard.balanceObservedAt !== card.balanceObservedAt ||
       nextCard.limit !== card.limit ||
       card._plaidBalance != null ||
       card._plaidAvailable != null ||
@@ -124,6 +133,7 @@ export function materializeManualFallbackForConnections(
       _plaidAvailable: null,
       _plaidManualFallback: true,
       _plaidLastSync: null,
+      _plaidBalanceObservedAt: null,
     };
 
     if (!keepLinkMetadata) {
@@ -347,12 +357,21 @@ export function disconnectConnectionPortfolioRecords(
     : cards.map((card) => {
         if (!recordBelongsToConnection(card, connectionId, plaidAccountIds)) return card;
         cardsChanged = true;
+        const linkedBalance = toFiniteMoney(card._plaidBalance);
+        const nextBalance = linkedBalance ?? toFiniteMoney(card.balance);
+        const balanceObservedAt = nextBalance == null
+          ? null
+          : linkedBalance != null
+            ? card._plaidBalanceObservedAt || card._plaidLastSync || null
+            : card.balanceObservedAt || null;
         return {
           ...card,
-          balance: toFiniteMoney(card._plaidBalance ?? card.balance) ?? card.balance ?? null,
+          balance: nextBalance ?? card.balance ?? null,
+          balanceObservedAt,
           limit: toFiniteMoney(card._plaidLimit ?? card.limit ?? card.creditLimit) ?? card.limit ?? null,
           _plaidBalance: null,
           _plaidAvailable: null,
+          _plaidBalanceObservedAt: null,
           _plaidLimit: null,
           _plaidManualFallback: true,
           _plaidDetachedReason: "user_keep_manual",
@@ -385,6 +404,7 @@ export function disconnectConnectionPortfolioRecords(
           _plaidDetachedReason: "user_keep_manual",
           _plaidDetachedAt: new Date().toISOString(),
           _plaidLastSync: null,
+          _plaidBalanceObservedAt: null,
           _plaidAccountId: undefined,
           _plaidConnectionId: undefined,
         };

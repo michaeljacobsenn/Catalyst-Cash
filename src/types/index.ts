@@ -1,3 +1,5 @@
+import type { PlaidLinkedBalanceEvidence } from "./plaidEvidence.js";
+
 export type BackendProvider = "openai" | "gemini" | "backend";
 export type ResponseFormat = "json" | "text";
 export type SubscriptionTier = "free" | "pro";
@@ -648,7 +650,7 @@ export interface BigTicketItem {
   targetDate?: string;
 }
 
-export interface Card {
+export interface Card extends PlaidLinkedBalanceEvidence {
   id: string;
   institution: string;
   name: string;
@@ -657,6 +659,8 @@ export interface Card {
   limit?: number | null;
   creditLimit?: number | null;
   balance?: number | string | null;
+  /** When the visible manual balance was entered or confirmed by the user. */
+  balanceObservedAt?: string | null;
   mask?: string | null;
   last4?: string | null;
   annualFee?: number | string | null;
@@ -685,11 +689,6 @@ export interface Card {
   cardType?: string;
   dueDay?: number;
   _plaidLimit?: number | null;
-  _plaidAccountId?: string;
-  _plaidConnectionId?: string;
-  _plaidBalance?: number | null;
-  _plaidAvailable?: number | null;
-  _plaidManualFallback?: boolean;
   _plaidDetachedReason?: string;
   _plaidDetachedAt?: string;
   _plaidReviewRequired?: boolean;
@@ -699,19 +698,16 @@ export interface Card {
   _nameUserSet?: boolean;
 }
 
-export interface BankAccount {
+export interface BankAccount extends PlaidLinkedBalanceEvidence {
   id: string;
   bank: string;
   accountType: "checking" | "savings" | string;
   name: string;
   balance?: number | string | null;
   apy?: number | null;
+  balanceObservedAt?: string | null;
+  apyObservedAt?: string | null;
   notes?: string;
-  _plaidAccountId?: string;
-  _plaidConnectionId?: string;
-  _plaidBalance?: number | null;
-  _plaidAvailable?: number | null;
-  _plaidManualFallback?: boolean;
   _plaidAccountTypeOverride?: "checking" | "savings" | string;
   // Set when the user explicitly edits this account's name so Plaid import/sync never
   // reverts it to a generic auto-generated name.

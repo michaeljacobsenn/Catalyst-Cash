@@ -1,4 +1,5 @@
 import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoScenarioMeta } from "./demoScenarioMeta.js";
+import { buildSignupBonusManualSpendEvidence } from "./signupBonusEvidence.js";
 export {
   DEMO_FEATURE_OUTLINE,
   DEMO_SCENARIO_ORDER,
@@ -716,6 +717,13 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
   const offerDate = (days) => addDays(referenceDate, days);
   const bonusId = (suffix) => `demo-${scenarioTag(scenarioId)}-bonus-${suffix}`;
   const offerId = (suffix) => `demo-${scenarioTag(scenarioId)}-offer-${suffix}`;
+  const manualSpendEvidence = (card, amount) => buildSignupBonusManualSpendEvidence({
+    cardId: card?.id || "",
+    amount,
+    transactionDate: offerDate(0),
+    merchant: "Verified demo welcome spend",
+    recordedAt: offerDate(0),
+  });
   const loyaltyPrograms = [
     {
       id: `demo-${scenarioTag(scenarioId)}-loyalty-hyatt`,
@@ -789,6 +797,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
         startDate: offerDate(-30),
         endDate: offerDate(150),
         manualSpent: 118,
+        manualSpendEvidence: manualSpendEvidence(discover, 118),
         notes: "Demo Phase 1: a newly opened card incentive and welcome goal are both being tracked.",
       }],
       activeOffers: [{
@@ -820,6 +829,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
           startDate: offerDate(0),
           endDate: offerDate(80),
           manualSpent: 120,
+          manualSpendEvidence: manualSpendEvidence(chase, 120),
           notes: "Demo Phase 2: first tracked welcome offer at roughly one-quarter progress.",
         },
       ],
@@ -865,6 +875,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
           startDate: offerDate(0),
           endDate: offerDate(72),
           manualSpent: 750,
+          manualSpendEvidence: manualSpendEvidence(fidelity, 750),
           notes: "Demo Phase 3: active welcome offer at roughly three-quarter progress.",
         },
       ],
@@ -920,6 +931,7 @@ function buildDemoRewardArtifactsForStage(stageIndex, cards = [], referenceDate 
         startDate: offerDate(0),
         endDate: offerDate(9),
         manualSpent: 475,
+        manualSpendEvidence: manualSpendEvidence(chase, 475),
         notes: "Demo Phase 4: welcome offer close to completion.",
       },
     ],

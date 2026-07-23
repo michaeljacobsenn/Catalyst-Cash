@@ -202,7 +202,7 @@ test.describe("Rewards universal category flow", () => {
     await chooser.locator('[data-rewards-category-choice="bonus"]').click();
     browser = page.getByRole("dialog", { name: "Browse Bonuses" });
     await browser.locator('[data-rewards-add-manually="true"]').click();
-    await expect(page.getByRole("dialog", { name: "Add welcome bonus" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Add Welcome Bonus" })).toBeVisible();
     await page.getByRole("button", { name: "Back to browse bonuses" }).click();
     await expect(browser).toBeVisible();
     await browser.getByRole("button", { name: "See Pro", exact: true }).click();

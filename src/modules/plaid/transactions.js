@@ -133,12 +133,14 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     allowedConnectionIds.size === 0 || allowedConnectionIds.has(String(conn?.id || "").trim())
   );
   let all = [];
+  const successfullyFetchedConnectionIds = new Set();
   const cachedStatusData = await fetchCachedSyncStatus();
 
   for (const conn of conns) {
     try {
       const txns = await fetchTransactions(conn.id, days, { cachedStatusData });
       all = all.concat(txns);
+      successfullyFetchedConnectionIds.add(String(conn.id || "").trim());
       void log.info("plaid", `Fetched ${txns.length} transactions from ${conn.institutionName}`);
     } catch (e) {
       void log.warn("plaid", `Transaction fetch skipped for ${conn.institutionName}: ${e.message}`);
@@ -155,6 +157,7 @@ export async function fetchAllTransactions(days = 30, options = {}) {
     })
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  const transactionListTruncated = Number.isFinite(maxTransactions) && all.length > maxTransactions;
   if (Number.isFinite(maxTransactions)) {
     all = all.slice(0, maxTransactions);
   }
@@ -179,7 +182,21 @@ export async function fetchAllTransactions(days = 30, options = {}) {
   if (!previousStored.ready) {
     throw previousStored.error || new Error("Transaction storage is unavailable");
   }
-  const transactionSnapshot = cachedStatusData?.transactionSnapshot || null;
+  const rawTransactionSnapshot = cachedStatusData?.transactionSnapshot || null;
+  const transactionSnapshot = transactionListTruncated
+    ? {
+        ...(rawTransactionSnapshot || {}),
+        kind: "preview",
+        completeItemIds: [],
+      }
+    : rawTransactionSnapshot?.kind === "full"
+      ? {
+        ...rawTransactionSnapshot,
+        completeItemIds: Array.from(rawTransactionSnapshot.completeItemIds || [])
+          .map(itemId => String(itemId || "").trim())
+          .filter(itemId => itemId && successfullyFetchedConnectionIds.has(itemId)),
+      }
+      : rawTransactionSnapshot;
   const reconciliation = reconcileTransactionSnapshot(previousStored.data, all, {
     retentionDays: TRANSACTION_HISTORY_RETENTION_DAYS,
     snapshot: transactionSnapshot,

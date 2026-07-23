@@ -46,11 +46,16 @@ describe("Best Card surface structure", () => {
     expect(resultSource).toContain("sectionMetricCellStyle");
     expect(resultSource).toContain("Lead over backup");
     expect(resultSource).toContain("{EARNED_NOW_LABEL}");
-    expect(resultSource).toContain("Projection shown separately");
+    expect(resultSource).toContain("Projection Shown Separately");
+    expect(resultSource).toContain("Contingent Guidance Modeled");
+    expect(resultSource).toContain("signupBonusProjection");
+    expect(resultSource).toContain("not earned now");
     expect(resultSource).toContain("Issuer-reported later; not realized until Confirmed received.");
     expect(resultSource).toContain("+${winnerEdge.toFixed(1)} pts");
     expect(resultSource).toContain("per $100 spent, add an amount below for exact dollars.");
-    expect(resultSource).toContain("Bonus impact");
+    expect(resultSource).not.toContain("Bonus impact");
+    expect(resultSource).not.toContain("Bonus included");
+    expect(resultSource).not.toContain("signupBonusYield");
     expect(resultSource).toContain("Cap status");
     expect(resultSource).toContain("No caps");
     expect(resultSource).toContain('resolvedCategoryLabel || "Selected category"');

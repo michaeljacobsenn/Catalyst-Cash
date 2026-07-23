@@ -1,269 +1,497 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { BankAccount, Card, Renewal } from "../../types/index.js";
-import { detectRecurringCharges } from "../../../shared/recurringDetection/index.js";
-import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
+import type { Renewal } from "../../types/index.js";
 import { useAudit } from "../contexts/AuditContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { isDemoFinancialConfig } from "../demoReset.js";
-import { getDeletedRenewalKeys } from "../renewalTombstones.js";
-import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
-import { getHydratedStoredTransactions } from "../storedTransactions.js";
+import { SIGNUP_BONUSES_UPDATED_EVENT } from "../signupBonuses.js";
+import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
+import {
+  isHomeRewardSourceFresh,
+  loadRewardDecisionContext,
+} from "../rewardsDecisionContext.js";
+import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
+import {
+  loadSubscriptionSavingsOutcomes,
+  SUBSCRIPTION_SAVINGS_OUTCOMES_UPDATED_EVENT,
+} from "../subscriptionSavingsOutcomes.js";
 import { MERCHANT_CATEGORY_RULES_UPDATED_EVENT } from "../tabs/transactionFeed/merchantCategoryRules";
-import { buildDetectedSubscriptionDraft } from "../tabs/renewals/detectedSubscriptionDraft";
 import { getAuditSavingsSection } from "../tabs/renewals/display.js";
 import { detectRenewalSavingsOpportunities } from "../tabs/renewals/savingsModel.js";
-import { buildDetectedSubscriptionCandidates } from "../useSubscriptions.js";
-import { db } from "../utils.js";
 import {
   dismissPotentialOpportunity,
-  loadDismissedPotentialOpportunityIds,
-  loadSuppressedPotentialOpportunityIds,
-  permanentlySuppressPotentialOpportunity,
+  loadPotentialOpportunityDispositions,
+  loadPotentialOpportunitySnoozes,
+  markPotentialOpportunityNotRelevant,
+  POTENTIAL_OPPORTUNITY_SNOOZES_UPDATED_EVENT,
+  resetPotentialOpportunityPreferences,
   restoreDismissedPotentialOpportunity,
   restoreDismissedPotentialOpportunities,
+  restoreNotRelevantPotentialOpportunity,
+  restoreNotRelevantPotentialOpportunities,
+  type PotentialOpportunityDisposition,
+  type PotentialOpportunitySnooze,
 } from "./dismissals.js";
+import { buildPotentialOpportunities, type PotentialOpportunityItem } from "./model.js";
+import { deriveCardSpendSuitability } from "./financialSuitability.js";
+import { filterUnresolvedSavingsOpportunities } from "./outcomeSuppression.js";
 import {
-  buildPotentialOpportunities,
-  type DetectedSubscriptionPotentialInput,
-} from "./model.js";
-
-function appCategoryFor(category?: string | null) {
-  switch (category) {
-    case "insurance":
-      return "insurance";
-    case "housing":
-    case "telecom":
-      return "housing";
-    case "transportation":
-      return "transport";
-    case "medical":
-    case "fitness":
-      return "medical";
-    default:
-      return "subs";
-  }
-}
-
-function intervalForCadence(cadence?: string | null) {
-  switch (cadence) {
-    case "weekly":
-      return { interval: 1, intervalUnit: "weeks" };
-    case "biweekly":
-      return { interval: 2, intervalUnit: "weeks" };
-    case "quarterly":
-      return { interval: 3, intervalUnit: "months" };
-    case "annual":
-      return { interval: 1, intervalUnit: "years" };
-    default:
-      return { interval: 1, intervalUnit: "months" };
-  }
-}
-
-function buildPossibleAnnualInputs(transactions: unknown[], existingRenewals: Renewal[]): DetectedSubscriptionPotentialInput[] {
-  const existingMerchantKeys = new Set(
-    (Array.isArray(existingRenewals) ? existingRenewals : [])
-      .map((renewal) => normalizeMerchantName(renewal?.name || ""))
-      .filter(Boolean)
-  );
-
-  return detectRecurringCharges(transactions, { includePossibleAnnual: true })
-    .filter((candidate) => candidate.evidenceLevel === "possible_annual")
-    .filter((candidate) => !existingMerchantKeys.has(candidate.merchantKey))
-    .map((candidate) => {
-      const interval = intervalForCadence(candidate.cadence);
-      return {
-        id: candidate.id,
-        name: candidate.displayName,
-        displayName: candidate.displayName,
-        amount: candidate.cycleAmountCents / 100,
-        cycleAmountCents: candidate.cycleAmountCents,
-        monthlyAmountCents: candidate.monthlyAmountCents,
-        annualAmountCents: candidate.annualAmountCents,
-        amountBucketLabel: candidate.amountBucketLabel,
-        interval: interval.interval,
-        intervalUnit: interval.intervalUnit,
-        cadence: candidate.cadence,
-        source: "Low-confidence possible annual recurring charge",
-        category: appCategoryFor(candidate.category),
-        broadCategory: candidate.broadCategory,
-        evidenceLevel: candidate.evidenceLevel,
-        confidence: candidate.confidence,
-        nextDue: candidate.nextDue,
-      };
-    });
-}
+  emptyPotentialOpportunityResult,
+  independentSignupBonusProgress,
+  isPotentialOpportunityCardActive,
+  potentialOpportunityReferenceClock,
+  signupBonusFollowUpProgress,
+} from "./usePotentialOpportunitiesHelpers.js";
+import { usePotentialOpportunityTransientState } from "./usePotentialOpportunityTransientState.js";
+import { usePotentialOpportunityClock } from "./usePotentialOpportunityClock.js";
 
 export function usePotentialOpportunities({ isPro = false } = {}) {
   const { current } = useAudit();
   const { financialConfig } = useSettings();
   const { cards, bankAccounts, renewals } = usePortfolio();
-  const demoExcluded = Boolean(current?.isTest || current?.demoScenarioId || isDemoFinancialConfig(financialConfig));
+  const potentialOpportunityCards = useMemo(
+    () => (Array.isArray(cards) ? cards : []).filter(isPotentialOpportunityCardActive),
+    [cards]
+  );
+  const demoExcluded = Boolean(
+    current?.isTest ||
+    current?.isDemoHistory ||
+    current?.demoScenarioId ||
+    isDemoFinancialConfig(financialConfig)
+  );
   const [rewardContext, setRewardContext] = useState<Awaited<ReturnType<typeof loadRewardDecisionContext>> | null>(null);
-  const [detectedSubscriptions, setDetectedSubscriptions] = useState<DetectedSubscriptionPotentialInput[]>([]);
-  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
-  const [suppressedIds, setSuppressedIds] = useState<string[]>([]);
-  const [merchantRulesVersion, setMerchantRulesVersion] = useState(0);
-  const [loading, setLoading] = useState(true);
-  // Once results exist, later dep changes (e.g. foreground rehydrates swapping
-  // array identities) recompute in the background while the previous results
-  // stay displayed — flipping back to loading would unmount the dashboard
-  // section and make it blink.
-  const hasLoadedRef = useRef(false);
+  const [subscriptionSavingsOutcomes, setSubscriptionSavingsOutcomes] = useState<
+    Awaited<ReturnType<typeof loadSubscriptionSavingsOutcomes>>
+  >([]);
+  const [hasTrustedSavingsOutcomes, setHasTrustedSavingsOutcomes] = useState(false);
+  const [snoozes, setSnoozes] = useState<PotentialOpportunitySnooze[]>([]);
+  const [dispositions, setDispositions] = useState<PotentialOpportunityDisposition[]>([]);
+  const [sourceRevision, setSourceRevision] = useState(0);
+  const [preferenceRevision, setPreferenceRevision] = useState(0);
+  const [{ referenceDate, referenceTime }, setReferenceClock] = useState(potentialOpportunityReferenceClock);
+  const [sourceReady, setSourceReady] = useState(false);
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const [preferencesUnavailable, setPreferencesUnavailable] = useState(false);
+  const [preferenceError, setPreferenceError] = useState<string | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const {
+    recentlySnoozedItem,
+    recentlyNotRelevantItem,
+    pinnedSourceKey,
+    setRecentlySnoozedItem,
+    setRecentlyNotRelevantItem,
+    setPinnedSourceKey,
+    consumeRestoredOpportunityPin,
+  } = usePotentialOpportunityTransientState(preferenceError);
+  // Later refreshes keep the last trustworthy result mounted instead of
+  // replacing the panel with a loading blink.
+  const hasLoadedSourcesRef = useRef(false);
+  const hasLoadedPreferencesRef = useRef(false);
+  const hasLoadedRewardContextRef = useRef(false);
+  const hasTrustedRewardContextRef = useRef(false);
+  const hasTrustedSavingsOutcomesRef = useRef(false);
+
+  const refreshReferenceClock = useCallback(() => setReferenceClock(potentialOpportunityReferenceClock()), []);
+  const refreshSources = useCallback(() => setSourceRevision((revision) => revision + 1), []);
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([
-      loadDismissedPotentialOpportunityIds(),
-      loadSuppressedPotentialOpportunityIds(),
-    ]).then(([nextDismissedIds, nextSuppressedIds]) => {
-      if (cancelled) return;
-      setDismissedIds(nextDismissedIds);
-      setSuppressedIds(nextSuppressedIds);
-    });
+    let requestSequence = 0;
+    const load = () => {
+      const requestId = ++requestSequence;
+      void Promise.all([
+        loadPotentialOpportunitySnoozes(),
+        loadPotentialOpportunityDispositions(),
+      ])
+        .then(([nextSnoozes, nextDispositions]) => {
+          if (cancelled || requestId !== requestSequence) return;
+          setSnoozes(nextSnoozes);
+          setDispositions(nextDispositions);
+          hasLoadedPreferencesRef.current = true;
+          setPreferencesUnavailable(false);
+          setPreferenceError(null);
+          setPreferencesReady(true);
+        })
+        .catch(() => {
+          if (cancelled || requestId !== requestSequence) return;
+          if (hasLoadedPreferencesRef.current) {
+            setPreferenceError("Opportunity preferences could not be refreshed. Your current opportunities are unchanged.");
+          } else {
+            // Fail closed on the first read so a hidden item cannot be
+            // resurrected when preference storage is unavailable.
+            setPreferencesUnavailable(true);
+          }
+          setPreferencesReady(true);
+        });
+    };
+    load();
+    if (typeof window === "undefined") {
+      return () => {
+        cancelled = true;
+      };
+    }
+    window.addEventListener(POTENTIAL_OPPORTUNITY_SNOOZES_UPDATED_EVENT, load);
     return () => {
       cancelled = true;
+      window.removeEventListener(POTENTIAL_OPPORTUNITY_SNOOZES_UPDATED_EVENT, load);
     };
-  }, []);
+  }, [preferenceRevision, referenceDate]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const refresh = () => setMerchantRulesVersion((version) => version + 1);
-    window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
-    return () => window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refresh);
-  }, []);
+    const refreshForDashboard = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (detail === "dashboard" || detail === "home") refreshSources();
+    };
+    const refreshAfterForeground = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      refreshReferenceClock();
+      refreshSources();
+    };
+    window.addEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refreshSources);
+    window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, refreshSources);
+    window.addEventListener(SIGNUP_BONUSES_UPDATED_EVENT, refreshSources);
+    window.addEventListener(REWARDS_RUNTIME_UPDATED_EVENT, refreshSources);
+    window.addEventListener(SUBSCRIPTION_SAVINGS_OUTCOMES_UPDATED_EVENT, refreshSources);
+    window.addEventListener("app-scroll-to-tab", refreshForDashboard);
+    document.addEventListener("visibilitychange", refreshAfterForeground);
+    return () => {
+      window.removeEventListener(MERCHANT_CATEGORY_RULES_UPDATED_EVENT, refreshSources);
+      window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, refreshSources);
+      window.removeEventListener(SIGNUP_BONUSES_UPDATED_EVENT, refreshSources);
+      window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, refreshSources);
+      window.removeEventListener(SUBSCRIPTION_SAVINGS_OUTCOMES_UPDATED_EVENT, refreshSources);
+      window.removeEventListener("app-scroll-to-tab", refreshForDashboard);
+      document.removeEventListener("visibilitychange", refreshAfterForeground);
+    };
+  }, [refreshReferenceClock, refreshSources]);
+
+  usePotentialOpportunityClock({
+    snoozes,
+    dispositions,
+    referenceTime,
+    refreshReferenceClock,
+    refreshSources,
+  });
 
   useEffect(() => {
     let cancelled = false;
     if (demoExcluded) {
-      hasLoadedRef.current = true;
+      hasLoadedSourcesRef.current = false;
+      hasLoadedRewardContextRef.current = false;
+      hasTrustedRewardContextRef.current = false;
+      hasTrustedSavingsOutcomesRef.current = false;
       setRewardContext(null);
-      setDetectedSubscriptions([]);
-      setLoading(false);
+      setSubscriptionSavingsOutcomes([]);
+      setHasTrustedSavingsOutcomes(false);
+      setSourceError(null);
+      setSourceReady(true);
       return () => {
         cancelled = true;
       };
     }
 
-    if (!hasLoadedRef.current) setLoading(true);
-    Promise.all([
-      loadRewardDecisionContext({ cards, customValuations: financialConfig?.customValuations || {} }).catch(() => null),
-      getHydratedStoredTransactions().catch(() => ({ data: [] })),
-      db.get("dismissed-suggestions").catch(() => []),
-      getDeletedRenewalKeys().catch(() => new Set<string>()),
-    ]).then(([nextRewardContext, storedTransactions, dismissedRaw, deletedRenewalKeys]) => {
+    if (!hasLoadedSourcesRef.current) setSourceReady(false);
+    void Promise.all([
+      loadRewardDecisionContext({
+        cards: potentialOpportunityCards,
+        customValuations: financialConfig?.customValuations || {},
+        includeLinkedSignupBonusProgress: isPro,
+      })
+        .then((context) => {
+          const sourceFresh = isHomeRewardSourceFresh({
+            sourceStale: context?.missedRewards?.sourceStale,
+            sourceFetchedAt: context?.missedRewards?.sourceFetchedAt,
+          });
+          return {
+            context,
+            loaded: true as const,
+            sourceFresh,
+            sourceUnavailable:
+              !context?.missedRewards ||
+              context.missedRewards.sourceStatus === "unavailable",
+          };
+        })
+        .catch(() => ({
+          context: null,
+          loaded: false as const,
+          sourceFresh: false,
+          sourceUnavailable: false,
+        })),
+      loadSubscriptionSavingsOutcomes()
+        .then((outcomes) => ({ outcomes, trusted: true as const }))
+        .catch(() => ({ outcomes: [] as Awaited<ReturnType<typeof loadSubscriptionSavingsOutcomes>>, trusted: false as const })),
+    ]).then(([nextRewardResult, nextSavingsOutcomeResult]) => {
       if (cancelled) return;
-      const transactions = Array.isArray(storedTransactions?.data) ? storedTransactions.data : [];
-      const dismissedIds = new Set(Array.isArray(dismissedRaw) ? dismissedRaw.map(String) : []);
-      const buildCandidates = buildDetectedSubscriptionCandidates as (input: Record<string, unknown>) => DetectedSubscriptionPotentialInput[];
-      const confirmedResults = buildCandidates({
-        txns: transactions,
-        existingRenewals: renewals,
-        cards,
-        bankAccounts,
-        dismissedIds,
-        deletedRenewalKeys,
-      });
-      const confirmedKeys = new Set(
-        confirmedResults
-          .map((candidate) => normalizeMerchantName(candidate.name || candidate.displayName || ""))
-          .filter(Boolean)
-      );
-      const possibleAnnualResults = buildPossibleAnnualInputs(transactions, renewals)
-        .filter((candidate) => !confirmedKeys.has(normalizeMerchantName(candidate.name || candidate.displayName || "")))
-        .filter((candidate) => !dismissedIds.has(String(candidate.id || "")));
-      hasLoadedRef.current = true;
-      setRewardContext(nextRewardContext);
-      setDetectedSubscriptions([...confirmedResults, ...possibleAnnualResults]);
-      setLoading(false);
-    }).catch(() => {
-      if (!cancelled) {
-        hasLoadedRef.current = true;
+      hasLoadedSourcesRef.current = true;
+      if (nextRewardResult.loaded && nextRewardResult.context) {
+        hasLoadedRewardContextRef.current = true;
+        if (nextRewardResult.sourceFresh || nextRewardResult.sourceUnavailable) {
+          setRewardContext(nextRewardResult.context);
+          hasTrustedRewardContextRef.current = nextRewardResult.sourceFresh;
+        } else if (hasTrustedRewardContextRef.current) {
+          setRewardContext((currentContext) =>
+            currentContext
+              ? {
+                  ...currentContext,
+                  signupBonusProgress: independentSignupBonusProgress(nextRewardResult.context),
+                  signupBonusFollowUpProgress: signupBonusFollowUpProgress(nextRewardResult.context),
+                }
+              : nextRewardResult.context
+          );
+        } else {
+          setRewardContext(nextRewardResult.context);
+        }
+      } else if (!hasLoadedRewardContextRef.current) {
         setRewardContext(null);
-        setDetectedSubscriptions([]);
-        setLoading(false);
       }
+      if (nextSavingsOutcomeResult.trusted) {
+        setSubscriptionSavingsOutcomes(nextSavingsOutcomeResult.outcomes);
+        setHasTrustedSavingsOutcomes(true);
+        hasTrustedSavingsOutcomesRef.current = true;
+      } else if (!hasTrustedSavingsOutcomesRef.current) {
+        setHasTrustedSavingsOutcomes(false);
+      }
+      const rewardSourceNeedsAttention =
+        !nextRewardResult.loaded ||
+        (!nextRewardResult.sourceFresh && !nextRewardResult.sourceUnavailable);
+      setSourceError(
+        !rewardSourceNeedsAttention && nextSavingsOutcomeResult.trusted
+          ? null
+          : "Some opportunity sources could not be refreshed. Last verified results remain visible where available."
+      );
+      setSourceReady(true);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [bankAccounts, cards, demoExcluded, financialConfig?.customValuations, merchantRulesVersion, renewals]);
+  }, [demoExcluded, financialConfig?.customValuations, isPro, potentialOpportunityCards, sourceRevision]);
 
   const renewalSavingsOpportunities = useMemo(() => {
     if (demoExcluded) return [];
+    if (!hasTrustedSavingsOutcomes) return [];
     const section = getAuditSavingsSection(current);
     const signals = section?.signals || {};
-    return detectRenewalSavingsOpportunities({
-      renewals: (Array.isArray(renewals) ? renewals : []).map((renewal: Renewal, originalIndex: number) => ({ ...renewal, originalIndex })),
+    const detected = detectRenewalSavingsOpportunities({
+      renewals: (Array.isArray(renewals) ? renewals : []).map(
+        (renewal: Renewal, originalIndex: number) => ({ ...renewal, originalIndex })
+      ),
       ...(signals.priceHikes ? { priceHikes: signals.priceHikes } : {}),
       ...(signals.bundleOpportunities ? { bundleOpportunities: signals.bundleOpportunities } : {}),
     });
-  }, [current, demoExcluded, renewals]);
+    return filterUnresolvedSavingsOpportunities(
+      detected,
+      subscriptionSavingsOutcomes
+    );
+  }, [current, demoExcluded, hasTrustedSavingsOutcomes, renewals, subscriptionSavingsOutcomes]);
+
+  const rewardSourceFresh = isHomeRewardSourceFresh({
+    sourceStale: rewardContext?.missedRewards?.sourceStale,
+    sourceFetchedAt: rewardContext?.missedRewards?.sourceFetchedAt,
+    referenceTime,
+  });
+  const signupBonusProgress = rewardSourceFresh
+    ? rewardContext?.signupBonusProgress || []
+    : independentSignupBonusProgress(rewardContext);
+  const payoutFollowUpProgress = signupBonusFollowUpProgress(rewardContext);
+  const potentialSignupBonusProgress = useMemo(() => {
+    const byBonusId = new Map<string, (typeof signupBonusProgress)[number]>();
+    for (const progress of [...signupBonusProgress, ...payoutFollowUpProgress]) {
+      const bonusId = String(progress?.bonus?.id || "").trim();
+      if (bonusId) byBonusId.set(bonusId, progress);
+    }
+    return [...byBonusId.values()];
+  }, [payoutFollowUpProgress, signupBonusProgress]);
+  const cardSpendSuitability = useMemo(
+    () => deriveCardSpendSuitability({ cards: potentialOpportunityCards, currentAudit: current, referenceTime }),
+    [current, potentialOpportunityCards, referenceTime]
+  );
 
   const result = useMemo(
-    () => {
-      const idleCashReferenceDate = current?.date || current?.form?.date || "";
-      return buildPotentialOpportunities({
-        ...(rewardContext?.missedRewards ? { missedRewards: rewardContext.missedRewards } : {}),
-        ...(rewardContext?.signupBonusProgress ? { signupBonusProgress: rewardContext.signupBonusProgress } : {}),
-        detectedSubscriptions,
-        renewalSavingsOpportunities,
-        idleCash: {
-          accounts: bankAccounts,
-          ...(idleCashReferenceDate ? { referenceDate: idleCashReferenceDate } : {}),
-        },
-        isPro,
-        excludeDemo: demoExcluded,
-        dismissedIds,
-        suppressedIds,
+    () => buildPotentialOpportunities({
+      ...(rewardSourceFresh && rewardContext?.missedRewards
+        ? { missedRewards: rewardContext.missedRewards }
+        : {}),
+      ...(potentialSignupBonusProgress.length > 0
+        ? { signupBonusProgress: potentialSignupBonusProgress }
+        : {}),
+      renewalSavingsOpportunities,
+      idleCash: {
+        accounts: bankAccounts,
+        referenceDate,
+      },
+      referenceDate,
+      referenceTime,
+      isPro,
+      cardSpendSuitability,
+      excludeDemo: demoExcluded,
+      snoozes,
+      dispositions,
+      pinnedSourceKey,
+    }),
+    [
+      bankAccounts,
+      cardSpendSuitability,
+      demoExcluded,
+      isPro,
+      referenceDate,
+      referenceTime,
+      renewalSavingsOpportunities,
+      rewardContext?.missedRewards,
+      rewardSourceFresh,
+      potentialSignupBonusProgress,
+      snoozes,
+      dispositions,
+      pinnedSourceKey,
+    ]
+  );
+
+  // Snoozing and restoring remain display preferences only. Neither operation
+  // records an outcome or changes realized-value qualification.
+  const dismissOpportunity = useCallback(async (item: PotentialOpportunityItem) => {
+    try {
+      const next = await dismissPotentialOpportunity(item);
+      setSnoozes(next);
+      const savedSnooze = next.find((record) => record.sourceKey === item.sourceKey || record.id === item.id);
+      setRecentlySnoozedItem({
+        ...item,
+        ...(savedSnooze?.resumeAt ? { snoozedUntil: savedSnooze.resumeAt } : {}),
       });
-    },
-    [bankAccounts, current?.date, current?.form?.date, demoExcluded, detectedSubscriptions, dismissedIds, isPro, renewalSavingsOpportunities, rewardContext?.missedRewards, rewardContext?.signupBonusProgress, suppressedIds]
-  );
-
-  const getDetectedSubscriptionDraft = useCallback(
-    (suggestionId?: string | null) => {
-      const suggestion = detectedSubscriptions.find((candidate) => candidate.id === suggestionId);
-      if (!suggestion) return null;
-      return buildDetectedSubscriptionDraft(
-        suggestion,
-        cards as Card[],
-        bankAccounts as BankAccount[]
-      );
-    },
-    [bankAccounts, cards, detectedSubscriptions]
-  );
-
-  // Dismiss/restore are display preferences only (persisted locally). They
-  // intentionally record no outcome, emit no value events, and never touch
-  // realized totals or found-money qualification.
-  const dismissOpportunity = useCallback(async (id: string) => {
-    setDismissedIds(await dismissPotentialOpportunity(id));
+      setRecentlyNotRelevantItem(null);
+      setPinnedSourceKey((currentKey) => currentKey === item.sourceKey ? null : currentKey);
+      setPreferenceError(null);
+      return true;
+    } catch {
+      // Keep the last trustworthy result mounted so the failed item remains
+      // actionable and the user can retry.
+      setPreferenceError("Could not snooze this opportunity. Use Remind Me Later to try again.");
+      return false;
+    }
   }, []);
 
   const restoreDismissedOpportunities = useCallback(async () => {
-    setDismissedIds(await restoreDismissedPotentialOpportunities());
+    try {
+      setSnoozes(await restoreDismissedPotentialOpportunities());
+      setRecentlySnoozedItem(null);
+      setPinnedSourceKey(result.dismissedItems[0]?.sourceKey || null);
+      setPreferenceError(null);
+      return true;
+    } catch {
+      setPreferenceError("Snoozed opportunities could not be restored. Please try again.");
+      return false;
+    }
+  }, [result.dismissedItems]);
+
+  const restoreDismissedOpportunity = useCallback(async (
+    item: Pick<PotentialOpportunityItem, "id" | "sourceKey">
+  ) => {
+    try {
+      setSnoozes(await restoreDismissedPotentialOpportunity(item));
+      setRecentlySnoozedItem((currentItem) =>
+        currentItem?.sourceKey === item.sourceKey || currentItem?.id === item.id ? null : currentItem
+      );
+      setPinnedSourceKey(item.sourceKey || item.id);
+      setPreferenceError(null);
+      return true;
+    } catch {
+      setPreferenceError("Could not restore this opportunity. Use Undo to try again.");
+      return false;
+    }
   }, []);
 
-  const restoreDismissedOpportunity = useCallback(async (id: string) => {
-    setDismissedIds(await restoreDismissedPotentialOpportunity(id));
+  const markNotRelevantOpportunity = useCallback(async (item: PotentialOpportunityItem) => {
+    try {
+      setDispositions(await markPotentialOpportunityNotRelevant(item));
+      setRecentlySnoozedItem(null);
+      setRecentlyNotRelevantItem(item);
+      setPinnedSourceKey((currentKey) => currentKey === item.sourceKey ? null : currentKey);
+      setPreferenceError(null);
+      return true;
+    } catch {
+      setPreferenceError("Could not mark this opportunity Not Relevant. The opportunity remains visible so you can retry.");
+      return false;
+    }
   }, []);
 
-  const deleteDismissedOpportunityForever = useCallback(async (id: string) => {
-    const next = await permanentlySuppressPotentialOpportunity(id);
-    setDismissedIds(next.dismissedIds);
-    setSuppressedIds(next.suppressedIds);
+  const restoreNotRelevantOpportunity = useCallback(async (
+    item: Pick<PotentialOpportunityItem, "id" | "sourceKey">
+  ) => {
+    try {
+      setDispositions(await restoreNotRelevantPotentialOpportunity(item));
+      setRecentlyNotRelevantItem((currentItem) =>
+        currentItem?.sourceKey === item.sourceKey || currentItem?.id === item.id ? null : currentItem
+      );
+      setPinnedSourceKey(item.sourceKey || item.id);
+      setPreferenceError(null);
+      return true;
+    } catch {
+      setPreferenceError("Could not restore this Not Relevant opportunity. Please try again.");
+      return false;
+    }
+  }, []);
+
+  const restoreNotRelevantOpportunities = useCallback(async () => {
+    try {
+      setDispositions(await restoreNotRelevantPotentialOpportunities());
+      setRecentlyNotRelevantItem(null);
+      setPinnedSourceKey(result.notRelevantItems[0]?.sourceKey || null);
+      setPreferenceError(null);
+      return true;
+    } catch {
+      setPreferenceError("Not Relevant opportunities could not be restored. Please try again.");
+      return false;
+    }
+  }, [result.notRelevantItems]);
+
+  const retryPreferences = useCallback(() => {
+    if (!hasLoadedPreferencesRef.current) setPreferencesReady(false);
+    setPreferenceRevision((revision) => revision + 1);
+  }, []);
+
+  const resetPreferences = useCallback(async () => {
+    try {
+      await resetPotentialOpportunityPreferences();
+      setSnoozes([]);
+      setDispositions([]);
+      hasLoadedPreferencesRef.current = true;
+      setPreferencesUnavailable(false);
+      setPreferencesReady(true);
+      setPreferenceError(null);
+      setRecentlySnoozedItem(null);
+      setRecentlyNotRelevantItem(null);
+      setPinnedSourceKey(null);
+      return true;
+    } catch {
+      setPreferencesUnavailable(true);
+      setPreferenceError("Opportunity preferences could not be reset. No financial data was changed.");
+      return false;
+    }
+  }, []);
+
+  const retrySources = useCallback(() => {
+    if (!hasLoadedSourcesRef.current) setSourceReady(false);
+    setSourceRevision((revision) => revision + 1);
   }, []);
 
   return {
-    ...result,
-    loading,
-    getDetectedSubscriptionDraft,
+    ...(preferencesUnavailable ? emptyPotentialOpportunityResult() : result),
+    loading: !sourceReady || !preferencesReady,
+    unavailable: preferencesUnavailable,
+    preferenceError,
+    sourceError,
+    recentlySnoozedItem,
+    recentlyNotRelevantItem,
     dismissOpportunity,
     restoreDismissedOpportunities,
     restoreDismissedOpportunity,
-    deleteDismissedOpportunityForever,
+    markNotRelevantOpportunity,
+    restoreNotRelevantOpportunity,
+    restoreNotRelevantOpportunities,
+    consumeRestoredOpportunityPin,
+    retryPreferences,
+    resetPreferences,
+    retrySources,
   };
 }

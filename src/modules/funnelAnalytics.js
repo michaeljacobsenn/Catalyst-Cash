@@ -22,15 +22,28 @@ import {
   normalizeTelemetryExposureId,
 } from "../../shared/funnelEventContract.js";
 import { getBackendUrl } from "./backendUrl.js";
+import {
+  enqueueAnalyticsStorageOperation,
+  getOrCreateTelemetryDeviceId,
+  getTelemetryAnalyticsConsentState,
+  getTelemetryAnalyticsEnabled,
+  getTelemetryConsentRevision,
+  hasEssentialProductMilestone,
+  isEssentialProductMilestone,
+  isTelemetryCollectionEnabled,
+  recordEssentialProductMilestone,
+  registerActiveTelemetryRequest,
+  retryTelemetryAnalyticsCleanup,
+  setTelemetryAnalyticsEnabled,
+  unregisterActiveTelemetryRequest,
+} from "./funnelAnalyticsConsent.js";
 import { VALID_FUNNEL_EVENTS } from "./funnelEventNames.js";
 import { log } from "./logger.js";
 import { createRepeatableFunnelTrackers } from "./funnelRepeatableEvents.js";
 import { getIntentAttributionForFunnelEvent } from "./onboarding/intentAnalyticsContext.js";
-import { getOrCreateDeviceId } from "./subscription.js";
 import { db } from "./utils.js";
 const FUNNEL_EVENTS_KEY = "funnel-events";
 const SUPPORT_EVENTS_KEY = "support-risk-events";
-const TELEMETRY_ANALYTICS_ENABLED_KEY = "share-anonymous-usage-analytics";
 const RECENT_GATE_HIT_KEY = "recent-free-gate-hit";
 const MAX_SUPPORT_EVENTS = 100;
 const MAX_CONTEXT_DEPTH = 3;
@@ -46,6 +59,13 @@ const TELEMETRY_ENVIRONMENTS = new Set(["production", "testflight", "development
 const MAX_BUILD_FIELD_LENGTH = 80;
 
 let telemetryBuildContext = {};
+
+export {
+  getTelemetryAnalyticsConsentState,
+  getTelemetryAnalyticsEnabled,
+  retryTelemetryAnalyticsCleanup,
+  setTelemetryAnalyticsEnabled,
+};
 
 function sanitizeBuildField(value, fallback = "unknown") {
   const text = String(value || "").trim();
@@ -276,21 +296,6 @@ export function buildInteractionTelemetryContext(context = {}) {
   return Object.fromEntries(safeEntries);
 }
 
-export async function getTelemetryAnalyticsEnabled() {
-  try {
-    const enabled = await db.get(TELEMETRY_ANALYTICS_ENABLED_KEY);
-    return enabled !== false;
-  } catch {
-    return true;
-  }
-}
-
-export async function setTelemetryAnalyticsEnabled(enabled) {
-  const nextEnabled = enabled !== false;
-  await db.set(TELEMETRY_ANALYTICS_ENABLED_KEY, nextEnabled);
-  return nextEnabled;
-}
-
 // Funnel milestones — idempotent (first occurrence only)
 
 function normalizeFunnelEventRecord(record) {
@@ -363,34 +368,39 @@ async function attemptMilestoneDelivery(eventName, events, now = Date.now()) {
 export async function trackFunnel(eventName, context = {}) {
   if (!VALID_FUNNEL_EVENTS.has(eventName)) return false;
 
-  try {
-    const { events, changed } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
-    const now = Date.now();
-    let shouldPersist = changed;
-    if (!events[eventName]) {
-      const intentAttribution = await getIntentAttributionForFunnelEvent(eventName);
-      const gateAttribution = GATE_ATTRIBUTED_FUNNEL_EVENTS.has(eventName)
-        ? await getRecentGateAttribution()
-        : {};
-      const safeContext = buildInteractionTelemetryContext({
-        ...intentAttribution,
-        ...context,
-        ...gateAttribution,
-      });
-      events[eventName] = {
-        recordedAt: now,
-        ...(Object.keys(safeContext).length > 0 ? { context: safeContext } : {}),
-      };
-      shouldPersist = true;
-    }
+  return enqueueAnalyticsStorageOperation(async () => {
+    try {
+      const now = Date.now();
+      const essentialProductMilestone = isEssentialProductMilestone(eventName);
+      if (essentialProductMilestone) await recordEssentialProductMilestone(eventName, now);
+      if (!(await isTelemetryCollectionEnabled())) return essentialProductMilestone;
+      const { events, changed } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+      let shouldPersist = changed;
+      if (!events[eventName]) {
+        const intentAttribution = await getIntentAttributionForFunnelEvent(eventName);
+        const gateAttribution = GATE_ATTRIBUTED_FUNNEL_EVENTS.has(eventName)
+          ? await getRecentGateAttribution()
+          : {};
+        const safeContext = buildInteractionTelemetryContext({
+          ...intentAttribution,
+          ...context,
+          ...gateAttribution,
+        });
+        events[eventName] = {
+          recordedAt: now,
+          ...(Object.keys(safeContext).length > 0 ? { context: safeContext } : {}),
+        };
+        shouldPersist = true;
+      }
 
-    if (shouldPersist) await db.set(FUNNEL_EVENTS_KEY, events);
-    await attemptMilestoneDelivery(eventName, events, now);
-    return true;
-  } catch (err) {
-    void log.warn("funnel", "Failed to track funnel event", { event: eventName, error: err?.message });
-    return false;
-  }
+      if (shouldPersist) await db.set(FUNNEL_EVENTS_KEY, events);
+      await attemptMilestoneDelivery(eventName, events, now);
+      return true;
+    } catch (err) {
+      void log.warn("funnel", "Failed to track funnel event", { event: eventName, error: err?.message });
+      return false;
+    }
+  });
 }
 
 const repeatableFunnelTrackers = createRepeatableFunnelTrackers({
@@ -404,20 +414,23 @@ export const trackRepeatableFunnel = repeatableFunnelTrackers.trackRepeatableFun
 export const trackGoalsUpdated = repeatableFunnelTrackers.trackGoalsUpdated;
 
 export async function retryUndeliveredFunnelMilestones() {
-  try {
-    const { events, changed } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
-    if (changed) await db.set(FUNNEL_EVENTS_KEY, events);
-    const now = Date.now();
-    await Promise.all(
-      Object.keys(events)
-        .filter((eventName) => VALID_FUNNEL_EVENTS.has(eventName))
-        .map((eventName) => attemptMilestoneDelivery(eventName, events, now))
-    );
-    return true;
-  } catch (err) {
-    void log.warn("funnel", "Failed to retry funnel telemetry", { error: err?.message });
-    return false;
-  }
+  return enqueueAnalyticsStorageOperation(async () => {
+    try {
+      if (!(await isTelemetryCollectionEnabled())) return false;
+      const { events, changed } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
+      if (changed) await db.set(FUNNEL_EVENTS_KEY, events);
+      const now = Date.now();
+      await Promise.all(
+        Object.keys(events)
+          .filter((eventName) => VALID_FUNNEL_EVENTS.has(eventName))
+          .map((eventName) => attemptMilestoneDelivery(eventName, events, now))
+      );
+      return true;
+    } catch (err) {
+      void log.warn("funnel", "Failed to retry funnel telemetry", { error: err?.message });
+      return false;
+    }
+  });
 }
 
 export async function trackAppOpened() {
@@ -432,6 +445,7 @@ export async function trackAppOpened() {
  */
 export async function hasFunnelEvent(eventName) {
   try {
+    if (await hasEssentialProductMilestone(eventName)) return true;
     const { events } = normalizeFunnelEvents((await db.get(FUNNEL_EVENTS_KEY)) || {});
     return Boolean(events[eventName]?.recordedAt);
   } catch {
@@ -473,26 +487,29 @@ const VALID_SUPPORT_EVENTS = new Set(CLIENT_SUPPORT_EVENT_NAMES);
 export async function trackSupportEvent(eventName, context = {}) {
   if (!VALID_SUPPORT_EVENTS.has(eventName)) return false;
 
-  try {
-    const safeContext = isValidPlaidTelemetryEvent(eventName)
-      ? buildPlaidTelemetryContext(context)
-      : sanitizeTelemetryContext(context) || {};
-    const events = (await db.get(SUPPORT_EVENTS_KEY)) || [];
-    events.push({
-      event: eventName,
-      ts: Date.now(),
-      context: safeContext,
-    });
+  return enqueueAnalyticsStorageOperation(async () => {
+    try {
+      if (!(await isTelemetryCollectionEnabled())) return false;
+      const safeContext = isValidPlaidTelemetryEvent(eventName)
+        ? buildPlaidTelemetryContext(context)
+        : sanitizeTelemetryContext(context) || {};
+      const events = (await db.get(SUPPORT_EVENTS_KEY)) || [];
+      events.push({
+        event: eventName,
+        ts: Date.now(),
+        context: safeContext,
+      });
 
-    const trimmed = events.length > MAX_SUPPORT_EVENTS ? events.slice(-MAX_SUPPORT_EVENTS) : events;
-    await db.set(SUPPORT_EVENTS_KEY, trimmed);
+      const trimmed = events.length > MAX_SUPPORT_EVENTS ? events.slice(-MAX_SUPPORT_EVENTS) : events;
+      await db.set(SUPPORT_EVENTS_KEY, trimmed);
 
-    void sendFunnelTelemetry(eventName, safeContext, "support");
-    return true;
-  } catch (err) {
-    void log.warn("funnel", "Failed to track support event", { event: eventName, error: err?.message });
-    return false;
-  }
+      void sendFunnelTelemetry(eventName, safeContext, "support");
+      return true;
+    } catch (err) {
+      void log.warn("funnel", "Failed to track support event", { event: eventName, error: err?.message });
+      return false;
+    }
+  });
 }
 
 /**
@@ -542,17 +559,20 @@ async function trackFreeGateHit(gate, context = {}) {
   if (!FREE_GATE_TYPES.has(gate)) return false;
   if (context.demo === true || context.isTest === true || context.test === true) return false;
 
-  const safeContext = buildInteractionTelemetryContext({
-    gate,
-    tier: context.tier,
-    priorRealAuditCountBucket: context.priorRealAuditCountBucket,
-    qualifyingValueProof: context.qualifyingValueProof === true,
-    surface: context.surface,
-    cohort: context.cohort,
-    experimentArm: context.experimentArm,
+  return enqueueAnalyticsStorageOperation(async () => {
+    if (!(await isTelemetryCollectionEnabled())) return false;
+    const safeContext = buildInteractionTelemetryContext({
+      gate,
+      tier: context.tier,
+      priorRealAuditCountBucket: context.priorRealAuditCountBucket,
+      qualifyingValueProof: context.qualifyingValueProof === true,
+      surface: context.surface,
+      cohort: context.cohort,
+      experimentArm: context.experimentArm,
+    });
+    await db.set(RECENT_GATE_HIT_KEY, { recordedAt: Date.now(), context: safeContext });
+    return trackInteraction("free_gate_hit", safeContext);
   });
-  await db.set(RECENT_GATE_HIT_KEY, { recordedAt: Date.now(), context: safeContext });
-  return trackInteraction("free_gate_hit", safeContext);
 }
 
 export function trackHistoryGateHit(context = {}) {
@@ -635,8 +655,12 @@ export function trackPotentialOpportunityCtaTapped(context = {}) {
   return trackInteraction("potential_opportunity_cta_tapped", context);
 }
 
-export function trackPotentialOpportunityRealized(context = {}) {
-  return trackInteraction("potential_opportunity_realized", context);
+export function trackPotentialOpportunityActionRecorded(context = {}) {
+  return trackInteraction("potential_opportunity_action_recorded", context);
+}
+
+export function trackPotentialOpportunityValueVerified(context = {}) {
+  return trackInteraction("potential_opportunity_value_verified", context);
 }
 
 export function trackNotificationTapped(ruleId) {
@@ -650,26 +674,26 @@ export function trackNotificationTapped(ruleId) {
 
 async function sendFunnelTelemetry(eventName, context, type = "funnel") {
   if (!import.meta.env.PROD) return false;
-  if (!(await getTelemetryAnalyticsEnabled())) return false;
+  const consentRevision = getTelemetryConsentRevision();
+  if (!(await isTelemetryCollectionEnabled())) return false;
 
+  let controller = null;
   try {
-    const deviceId = await getOrCreateDeviceId();
+    const deviceId = await getOrCreateTelemetryDeviceId(consentRevision);
     const safeContext = sanitizeTelemetryContext(context);
-    let identityHeaders = {};
-    if (eventName === "free_gate_hit" || safeContext?.gate) {
-      try {
-        const { buildIdentityHeaders } = await import("./identitySession.js");
-        identityHeaders = await buildIdentityHeaders();
-      } catch {
-        return false;
-      }
+    controller = typeof AbortController === "function" ? new AbortController() : null;
+    registerActiveTelemetryRequest(controller);
+    if (
+      consentRevision !== getTelemetryConsentRevision() ||
+      !(await isTelemetryCollectionEnabled())
+    ) {
+      return false;
     }
     const response = await fetch(`${getBackendUrl()}/api/v1/telemetry/funnel`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Device-ID": deviceId,
-        ...identityHeaders,
       },
       body: JSON.stringify({
         event: eventName,
@@ -679,10 +703,13 @@ async function sendFunnelTelemetry(eventName, context, type = "funnel") {
         ...(safeContext && Object.keys(safeContext).length > 0 ? { context: safeContext } : {}),
       }),
       keepalive: true,
+      ...(controller ? { signal: controller.signal } : {}),
     });
-    return response.status === 204;
+    return consentRevision === getTelemetryConsentRevision() && response.status === 204;
   } catch {
     return false;
+  } finally {
+    unregisterActiveTelemetryRequest(controller);
   }
 }
 
@@ -698,4 +725,4 @@ export async function trackPlaidTelemetry(eventName, context = {}, type = "funne
   }
 }
 
-export { VALID_FUNNEL_EVENTS, VALID_SUPPORT_EVENTS, TELEMETRY_ANALYTICS_ENABLED_KEY };
+export { VALID_FUNNEL_EVENTS, VALID_SUPPORT_EVENTS };

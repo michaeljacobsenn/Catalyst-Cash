@@ -170,4 +170,77 @@ describe("Plaid transaction fetching", () => {
       expect.stringContaining("Pending transaction decision migration skipped for pending-fails and posted-fails")
     );
   });
+
+  it("does not attest snapshot completeness for a connection whose local mapping failed", async () => {
+    testState.connections = [
+      ...testState.connections,
+      { id: "item-b", institutionName: "Broken Bank", accounts: null },
+    ];
+    testState.status = {
+      ...testState.status,
+      transactions: {
+        transactions: [
+          ...testState.status.transactions.transactions,
+          {
+            transaction_id: "unmapped",
+            account_id: "account-b",
+            date: "2026-07-16",
+            amount: 30,
+            pending: false,
+            name: "Unmapped transaction",
+          },
+        ],
+      },
+      transactionSnapshot: {
+        kind: "full",
+        completeItemIds: ["item-a", "item-b"],
+        lastSyncedAt: "2026-07-17T11:30:00.000Z",
+      },
+    };
+    testState.stored.data.push({ id: "cached-b", itemId: "item-b", date: "2026-07-15", amount: 30 });
+
+    await fetchAllTransactions();
+
+    expect(testState.stored.transactionSnapshot.completeItemIds).toEqual(["item-a"]);
+    expect(testState.stored.data.map((transaction) => transaction.id)).toContain("cached-b");
+    expect(testState.logWarn).toHaveBeenCalledWith(
+      "plaid",
+      expect.stringContaining("Transaction fetch skipped for Broken Bank")
+    );
+  });
+
+  it("downgrades a locally truncated transaction list to preview scope", async () => {
+    testState.status = {
+      ...testState.status,
+      transactions: {
+        transactions: [
+          ...testState.status.transactions.transactions,
+          {
+            transaction_id: "second",
+            account_id: "account-a",
+            date: "2026-07-15",
+            amount: 22,
+            pending: false,
+            name: "Second transaction",
+          },
+        ],
+      },
+      transactionSnapshot: {
+        kind: "full",
+        completeItemIds: ["item-a"],
+        lastSyncedAt: "2026-07-17T11:30:00.000Z",
+      },
+    };
+
+    await fetchAllTransactions(30, { maxTransactions: 1 });
+
+    expect(testState.stored.transactionSnapshot).toMatchObject({
+      kind: "preview",
+      completeItemIds: [],
+    });
+    expect(testState.stored.data.map((transaction) => transaction.id)).toEqual([
+      "visible",
+      "cached",
+    ]);
+  });
 });

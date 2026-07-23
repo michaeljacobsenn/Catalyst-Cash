@@ -1,6 +1,7 @@
 import type { Renewal } from "../../../types/index.js";
 
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
+import { getStableRenewalSavingsId } from "../../subscriptionSavingsOutcomes.js";
 import { sumProjectedAnnualSubscriptionSavingsCents } from "../../subscriptionSavingsRealization.js";
 import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit } from "./helpers";
 
@@ -54,6 +55,7 @@ export interface RenewalSavingsOpportunity {
   pctIncrease?: number;
   confidence?: string;
   serviceCount?: number;
+  actionable?: boolean;
 }
 
 interface RenewalSavingsInput extends Omit<Renewal, "priceHistory"> {
@@ -79,6 +81,23 @@ function cleanNumber(value: unknown) {
   return Number.isFinite(number) ? number : 0;
 }
 
+function calendarDateKey(value: unknown): string | null {
+  const key = String(value || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const year = Number(key.slice(0, 4));
+  const month = Number(key.slice(5, 7));
+  const day = Number(key.slice(8, 10));
+  const parsed = new Date(Date.UTC(year, month - 1, day, 12));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return key;
+}
+
 export function amountToCents(value: unknown): number {
   return Math.max(0, Math.round(cleanNumber(value) * 100));
 }
@@ -99,12 +118,9 @@ function normalizedRenewalKey(value: unknown) {
   return normalizeMerchantName(String(value || "")).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
-function renewalKeys(renewal: Partial<RenewalSavingsInput>) {
+function renewalMerchantKeys(renewal: Partial<RenewalSavingsInput>) {
   return [
-    renewal.id,
     renewal.name,
-    renewal.source,
-    renewal.chargedTo,
     renewal.stackParentMerchant,
     renewal.stackParentName,
   ].map(normalizedRenewalKey).filter(Boolean);
@@ -114,12 +130,31 @@ function signalKeys(signal: Partial<AuditSavingsPriceHikeSignal>) {
   return [signal.canonicalMerchantKey, signal.providerName].map(normalizedRenewalKey).filter(Boolean);
 }
 
-function hasKeyOverlap(left: string[], right: string[]) {
-  return left.some((leftKey) => right.some((rightKey) => leftKey === rightKey || leftKey.includes(rightKey) || rightKey.includes(leftKey)));
+function tokenBoundaryContains(container: string, candidate: string) {
+  if (!container || !candidate || container === candidate) return false;
+  return `_${container}_`.includes(`_${candidate}_`);
+}
+
+function keyMatchStrength(left: string, right: string) {
+  if (!left || !right) return 0;
+  if (left === right) return 2;
+  return tokenBoundaryContains(left, right) || tokenBoundaryContains(right, left) ? 1 : 0;
+}
+
+function renewalMatchStrength(signalIdentityKeys: string[], renewalIdentityKeys: string[]) {
+  let best = 0;
+  for (const signalKey of signalIdentityKeys) {
+    for (const renewalKey of renewalIdentityKeys) {
+      const strength = keyMatchStrength(signalKey, renewalKey);
+      if (strength === 2) return strength;
+      if (strength > best) best = strength;
+    }
+  }
+  return best;
 }
 
 function opportunityRenewalId(renewal: Partial<RenewalSavingsInput>, fallback: string) {
-  return String(renewal.id || (renewal.originalIndex ?? fallback));
+  return getStableRenewalSavingsId(renewal) || String(renewal.originalIndex ?? fallback);
 }
 
 function cadenceLabel(renewal: Partial<RenewalSavingsInput>) {
@@ -134,6 +169,7 @@ function cadenceLabel(renewal: Partial<RenewalSavingsInput>) {
 function isActiveSubscription(renewal: Partial<RenewalSavingsInput>) {
   if (!renewal || renewal.isCardAF || renewal.isAnnualFee) return false;
   if (renewal.isCancelled || renewal.status === "cancelled" || renewal.archivedAt || renewal.isExpired) return false;
+  if (normalizeRenewalIntervalUnit(renewal.intervalUnit) === "one-time") return false;
   return amountToCents(renewal.amount) > 0;
 }
 
@@ -154,11 +190,11 @@ function readPriceHistory(renewal: RenewalSavingsInput) {
   return raw
     .map((point, index) => ({
       amountCents: amountToCents(point?.amount),
-      date: String(point?.date || point?.effectiveAt || ""),
+      date: calendarDateKey(point?.date || point?.effectiveAt),
       source: String(point?.source || ""),
       index,
     }))
-    .filter((point) => point.amountCents > 0)
+    .filter((point): point is typeof point & { date: string } => point.amountCents > 0 && Boolean(point.date))
     .sort((left, right) => left.date.localeCompare(right.date) || left.index - right.index);
 }
 
@@ -168,6 +204,8 @@ function buildOpportunityFromAmounts({
   afterCycleCents,
   source,
   signal,
+  detectedAt,
+  confidence,
   fallbackId,
 }: {
   renewal: RenewalSavingsInput;
@@ -175,6 +213,8 @@ function buildOpportunityFromAmounts({
   afterCycleCents: number;
   source: RenewalSavingsOpportunitySource;
   signal?: AuditSavingsPriceHikeSignal;
+  detectedAt?: string | null;
+  confidence?: string | null;
   fallbackId: string;
 }): RenewalSavingsOpportunity | null {
   if (beforeCycleCents <= 0 || afterCycleCents <= beforeCycleCents) return null;
@@ -183,6 +223,8 @@ function buildOpportunityFromAmounts({
   const annualDeltaCents = Math.max(0, afterCents - beforeCents);
   if (annualDeltaCents <= 0) return null;
   const renewalId = opportunityRenewalId(renewal, fallbackId);
+  const evidenceDate = calendarDateKey(signal?.detectedAt || detectedAt);
+  const evidenceConfidence = String(signal?.confidence || confidence || "").trim().toLowerCase();
   return {
     id: signal?.id ? `signal:${signal.id}` : `local:${renewalId}`,
     kind: "price_hike",
@@ -196,61 +238,103 @@ function buildOpportunityFromAmounts({
     annualDeltaCents,
     currentCycleCents: afterCycleCents,
     previousCycleCents: beforeCycleCents,
-    ...(signal?.detectedAt ? { detectedAt: signal.detectedAt } : {}),
+    ...(evidenceDate ? { detectedAt: evidenceDate } : {}),
     ...(beforeCycleCents > 0 ? { pctIncrease: (afterCycleCents - beforeCycleCents) / beforeCycleCents } : {}),
-    ...(signal?.confidence ? { confidence: signal.confidence } : {}),
+    ...(evidenceConfidence ? { confidence: evidenceConfidence } : {}),
+    actionable: renewal.originalIndex != null,
   };
 }
 
 function detectLocalPriceHike(renewal: RenewalSavingsInput, thresholdPct: number) {
   const currentCycleCents = amountToCents(renewal.currentAmount ?? renewal.amount);
+  const history = readPriceHistory(renewal);
+  const latest = history.at(-1);
+  const prior = latest ? history.slice(0, -1) : [];
+  if (latest?.source === "intro_step_up") return null;
+
   const explicitPreviousCents = amountToCents(renewal.previousMedianAmount ?? renewal.previousAmount);
-  let previousCycleCents = explicitPreviousCents;
-  if (previousCycleCents <= 0) {
-    const history = readPriceHistory(renewal);
-    const latest = history.at(-1);
-    const prior = latest ? history.slice(0, -1).map((point) => point.amountCents) : [];
-    if (latest?.source === "intro_step_up") return null;
-    if (latest) {
-      previousCycleCents = median(prior);
-    }
-  }
+  const previousCycleCents = explicitPreviousCents > 0
+    ? explicitPreviousCents
+    : median(prior.map((point) => point.amountCents));
   if (previousCycleCents <= 0 || currentCycleCents <= previousCycleCents) return null;
   const pctIncrease = (currentCycleCents - previousCycleCents) / previousCycleCents;
   if (pctIncrease <= thresholdPct) return null;
+
+  const latestMatchesCurrent = Boolean(latest && Math.abs(latest.amountCents - currentCycleCents) <= 1);
+  const baselineMedian = median(prior.map((point) => point.amountCents));
+  const baselineStable = baselineMedian > 0 && prior.every(
+    (point) => Math.abs(point.amountCents - baselineMedian) / baselineMedian <= 0.05
+  );
+  const confidence = latestMatchesCurrent && baselineStable
+    ? prior.length >= 3
+      ? "high"
+      : prior.length >= 2
+        ? "medium"
+        : "low"
+    : "low";
+
   return buildOpportunityFromAmounts({
     renewal,
     beforeCycleCents: previousCycleCents,
     afterCycleCents: currentCycleCents,
     source: "local",
+    detectedAt: latestMatchesCurrent && latest?.date ? latest.date : null,
+    confidence,
     fallbackId: String(renewal.originalIndex ?? renewal.name ?? "renewal"),
   });
+}
+
+function evidenceScore(opportunity: RenewalSavingsOpportunity) {
+  const confidence = String(opportunity.confidence || "").toLowerCase();
+  const confidenceScore = confidence === "high" ? 30 : confidence === "medium" ? 20 : confidence === "low" ? 10 : 0;
+  return (opportunity.detectedAt ? 100 : 0) + confidenceScore + (opportunity.source === "worker" ? 1 : 0);
+}
+
+function upsertPriceOpportunity(
+  opportunitiesByRenewal: Map<string, RenewalSavingsOpportunity>,
+  opportunity: RenewalSavingsOpportunity | null
+) {
+  if (!opportunity?.renewalId) return;
+  const existing = opportunitiesByRenewal.get(opportunity.renewalId);
+  if (
+    !existing ||
+    evidenceScore(opportunity) > evidenceScore(existing) ||
+    (evidenceScore(opportunity) === evidenceScore(existing) && opportunity.annualDeltaCents > existing.annualDeltaCents)
+  ) {
+    opportunitiesByRenewal.set(opportunity.renewalId, opportunity);
+  }
 }
 
 function findMatchingRenewal(signal: AuditSavingsPriceHikeSignal, renewals: RenewalSavingsInput[]) {
   const keys = signalKeys(signal);
   if (!keys.length) return null;
-  return renewals.find((renewal) => hasKeyOverlap(keys, renewalKeys(renewal))) || null;
+
+  const matches = renewals
+    .map((renewal) => ({
+      renewal,
+      strength: renewalMatchStrength(keys, renewalMerchantKeys(renewal)),
+    }))
+    .filter((match) => match.strength > 0);
+  if (!matches.length) return null;
+
+  const bestStrength = Math.max(...matches.map((match) => match.strength));
+  const bestMatches = matches.filter((match) => match.strength === bestStrength);
+  return bestMatches.length === 1 ? bestMatches[0]?.renewal || null : null;
 }
 
 export function detectRenewalSavingsOpportunities(input: DetectRenewalSavingsInput = {}): RenewalSavingsOpportunity[] {
   const thresholdPct = Number.isFinite(input.thresholdPct) ? Math.max(0, Number(input.thresholdPct)) : DEFAULT_PRICE_HIKE_THRESHOLD;
   const renewals = (Array.isArray(input.renewals) ? input.renewals : []).filter(isActiveSubscription);
   const opportunities: RenewalSavingsOpportunity[] = [];
-  const seenRenewals = new Set<string>();
+  const opportunitiesByRenewal = new Map<string, RenewalSavingsOpportunity>();
 
   for (const renewal of renewals) {
-    const opportunity = detectLocalPriceHike(renewal, thresholdPct);
-    if (!opportunity) continue;
-    opportunities.push(opportunity);
-    if (opportunity.renewalId) seenRenewals.add(opportunity.renewalId);
+    upsertPriceOpportunity(opportunitiesByRenewal, detectLocalPriceHike(renewal, thresholdPct));
   }
 
   for (const signal of Array.isArray(input.priceHikes) ? input.priceHikes : []) {
     const matchedRenewal = findMatchingRenewal(signal, renewals);
     if (!matchedRenewal) continue;
-    const renewalId = opportunityRenewalId(matchedRenewal, String(signal.id || signal.providerName || "signal"));
-    if (seenRenewals.has(renewalId)) continue;
     const opportunity = buildOpportunityFromAmounts({
       renewal: matchedRenewal,
       beforeCycleCents: amountToCents(signal.previousMedianAmount),
@@ -259,10 +343,10 @@ export function detectRenewalSavingsOpportunities(input: DetectRenewalSavingsInp
       signal,
       fallbackId: String(signal.id || signal.providerName || "signal"),
     });
-    if (!opportunity) continue;
-    opportunities.push(opportunity);
-    seenRenewals.add(renewalId);
+    upsertPriceOpportunity(opportunitiesByRenewal, opportunity);
   }
+
+  opportunities.push(...opportunitiesByRenewal.values());
 
   for (const signal of Array.isArray(input.bundleOpportunities) ? input.bundleOpportunities : []) {
     const monthlySavingsCents = amountToCents(signal.savingsMonthlyAmount);
@@ -276,16 +360,17 @@ export function detectRenewalSavingsOpportunities(input: DetectRenewalSavingsInp
       id: `bundle:${String(signal.id || signal.bundleName || signal.providerName || opportunities.length)}`,
       kind: "bundle",
       source: "worker",
-      name: String(signal.bundleName || signal.providerName || "Bundle opportunity"),
+      name: String(signal.bundleName || signal.providerName || "Bundle Opportunity"),
       cadence: "monthly",
       beforeCents: currentMonthlyCents * 12,
       afterCents: bundleMonthlyCents > 0 ? bundleMonthlyCents * 12 : Math.max(0, currentMonthlyCents * 12 - annualDeltaCents),
       annualDeltaCents,
       currentCycleCents: currentMonthlyCents,
       previousCycleCents: bundleMonthlyCents,
-      ...(signal.detectedAt ? { detectedAt: signal.detectedAt } : {}),
-      ...(signal.confidence ? { confidence: signal.confidence } : {}),
+      ...(calendarDateKey(signal.detectedAt) ? { detectedAt: calendarDateKey(signal.detectedAt) as string } : {}),
+      ...(signal.confidence ? { confidence: String(signal.confidence).toLowerCase() } : {}),
       ...(Number(signal.serviceCount) > 0 ? { serviceCount: Number(signal.serviceCount) } : {}),
+      actionable: false,
     });
   }
 

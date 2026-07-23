@@ -43,6 +43,39 @@ describe("applyManualMoveCompletion", () => {
     expect(restored.updatedFinancialConfig.nonCardDebts.map((debt) => debt.balance)).toEqual(financialConfig.nonCardDebts.map((debt) => debt.balance));
   });
 
+  it("clears freshness for a derived card-payment balance and restores prior evidence on undo", () => {
+    const cards = [{
+      id: "card-1",
+      institution: "Chase",
+      name: "Sapphire Preferred",
+      balance: 900,
+      balanceObservedAt: "2026-07-01T12:00:00.000Z",
+    }];
+    const applied = applyManualMoveCompletion({
+      moveText: "Pay $150 toward Sapphire Preferred.",
+      cards,
+      bankAccounts: [],
+      financialConfig: {},
+    });
+
+    expect(applied.applied).toBe(true);
+    expect(applied.updatedCards[0]).toMatchObject({
+      balance: 750,
+      balanceObservedAt: null,
+    });
+
+    const restored = restoreManualMoveCompletion({
+      effect: applied.effect,
+      cards: applied.updatedCards,
+      bankAccounts: [],
+      financialConfig: {},
+    });
+    expect(restored.updatedCards[0]).toMatchObject({
+      balance: 900,
+      balanceObservedAt: "2026-07-01T12:00:00.000Z",
+    });
+  });
+
   it("skips live plaid-linked cards and leaves them preview-only", () => {
     const result = applyManualMoveCompletion({
       moveText: "Pay $150 toward Sapphire Preferred.",

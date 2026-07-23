@@ -11,7 +11,6 @@ import { computeGlanceMetrics } from "./glanceMetrics.js";
 import { haptic } from "../haptics.js";
 import { Activity, CreditCard, Repeat, Shield, Target, TrendingDown, TrendingUp, Wallet } from "../icons";
 import { deferInputNavigation } from "../navigation/deferredNavigation.js";
-import PotentialOpportunitiesSurface from "../potentialOpportunities/PotentialOpportunitiesSurface.js";
 import type { PotentialOpportunityItem } from "../potentialOpportunities/model.js";
 import type { usePotentialOpportunities } from "../potentialOpportunities/usePotentialOpportunities.js";
 import { maskCurrencyText, usePrivacyMode } from "../privacyDisplay.js";
@@ -20,6 +19,7 @@ import ValueProofCard from "../valueProof/ValueProofCard.js";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification.js";
 import type { useValueProof } from "../valueProof/useValueProof.js";
 import SetupChecklistCard, { type DashboardSetupStep } from "./SetupChecklistCard.js";
+import EmptyDashboardPotentialOpportunities from "./EmptyDashboardPotentialOpportunities.js";
 import YourPlanCard from "./YourPlanCard.js";
 
 interface EmptyDashboardProps {
@@ -195,13 +195,6 @@ export default function EmptyDashboard({
   const showQualifiedProof = valueProof
     ? qualifiesFoundMoneyProof(valueProof, getPaywallConfig().proofThresholds)
     : false;
-  const showPotentialOpportunities =
-    Boolean(onPotentialOpportunityAction) &&
-    Boolean(potentialOpportunities) &&
-    !potentialOpportunities?.loading &&
-    !potentialOpportunities?.excludedDemo &&
-    ((potentialOpportunities?.items.length || 0) > 0 || (potentialOpportunities?.dismissedCount || 0) > 0);
-
   return (
     <main aria-label="Empty dashboard" style={{ width: "100%" }}>
       <section
@@ -432,26 +425,13 @@ export default function EmptyDashboard({
         </section>
       ) : null}
 
-      {showPotentialOpportunities && potentialOpportunities && onPotentialOpportunityAction ? (
-        <section className="fade-in slide-up" style={{ animationDelay: "110ms", marginBottom: 10 }}>
-          <PotentialOpportunitiesSurface
-            items={potentialOpportunities.items}
-            dismissedItems={potentialOpportunities.dismissedItems}
-            loading={potentialOpportunities.loading}
-            excludedDemo={potentialOpportunities.excludedDemo}
-            privacyMode={privacyMode}
-            tier={proEnabled ? "pro" : "free"}
-            hasRealizedProof={hasRealizedProof}
-            sourceTypes={potentialOpportunities.sourceTypes}
-            sourceCountBucket={potentialOpportunities.sourceCountBucket}
-            onAction={onPotentialOpportunityAction}
-            onDismiss={(item) => void potentialOpportunities.dismissOpportunity(item.id)}
-            onRestoreDismissedItem={(item) => void potentialOpportunities.restoreDismissedOpportunity(item.id)}
-            onDeleteDismissedItem={(item) => void potentialOpportunities.deleteDismissedOpportunityForever(item.id)}
-            dismissedCount={potentialOpportunities.dismissedCount}
-          />
-        </section>
-      ) : null}
+      <EmptyDashboardPotentialOpportunities
+        opportunities={potentialOpportunities}
+        privacyMode={privacyMode}
+        proEnabled={proEnabled}
+        hasRealizedProof={hasRealizedProof}
+        onAction={onPotentialOpportunityAction}
+      />
 
       <div style={{ paddingTop: 10, textAlign: "center" }}>
         <input

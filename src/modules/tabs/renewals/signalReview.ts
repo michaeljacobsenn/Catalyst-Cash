@@ -1,5 +1,6 @@
 import type { GroupedRenewalItem } from "./model";
 import type { AuditSavingsSignal } from "./display";
+import { prefersReducedMotion } from "../../components/motion";
 
 import {
   getRenewalExpansionKey,
@@ -46,7 +47,7 @@ export function scrollToRenewalReviewKey(reviewKey: string, delayMs = 0) {
     if (!target) return;
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
   }, delayMs);
 }
 
@@ -57,6 +58,6 @@ export function scrollToSubscriptionSavings(delayMs = 0) {
     if (!target) return;
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
   }, delayMs);
 }

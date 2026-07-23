@@ -225,8 +225,8 @@ export const rewardsCompactActionClusterStyle: CSSProperties = {
 
 export function rewardsCompactInlineActionStyle(color: string): CSSProperties {
   return {
-    minHeight: 26,
-    padding: "0 5px",
+    minHeight: 44,
+    padding: "0 8px",
     border: "none",
     borderRadius: 0,
     borderBottom: `1px solid ${color}42`,
@@ -243,8 +243,8 @@ export function rewardsCompactInlineActionStyle(color: string): CSSProperties {
 export function rewardsCompactTrackButtonStyle(color: string, disabled: boolean): CSSProperties {
   return {
     ...rewardsCompactInlineActionStyle(disabled ? T.text.dim : color),
-    minHeight: 28,
-    padding: "0 4px",
+    minHeight: 44,
+    padding: "0 8px",
     opacity: disabled ? 0.6 : 1,
     cursor: disabled ? "not-allowed" : "pointer",
     display: "inline-flex",
@@ -255,10 +255,10 @@ export function rewardsCompactTrackButtonStyle(color: string, disabled: boolean)
 }
 
 export const rewardsCompactIconButtonStyle: CSSProperties = {
-  width: 26,
-  height: 26,
-  minWidth: 26,
-  minHeight: 26,
+  width: 44,
+  height: 44,
+  minWidth: 44,
+  minHeight: 44,
   padding: 0,
   borderRadius: 0,
   border: "none",

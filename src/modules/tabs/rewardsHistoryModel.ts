@@ -13,11 +13,11 @@ import type { SignupBonusHistoryEntry } from "../rewardsHistory.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
 
 export type HistoryCategory = "bonuses" | "offers" | "incentives";
-export type HistoryStatus = "completed" | "expired" | "used" | "received" | "cancelled" | "missed" | "archived";
+export type HistoryStatus = "target_reached" | "expired" | "used" | "received" | "cancelled" | "missed" | "archived";
 
 export type HistoryItem =
-  | { id: string; category: "bonuses"; status: "completed" | "expired"; sortDate: string; source: "tracked-bonus"; progress: SignupBonusProgress }
-  | { id: string; category: "bonuses"; status: "completed" | "expired"; sortDate: string; source: "archived-bonus"; entry: SignupBonusHistoryEntry }
+  | { id: string; category: "bonuses"; status: "target_reached" | "expired" | "received"; sortDate: string; source: "tracked-bonus"; progress: SignupBonusProgress }
+  | { id: string; category: "bonuses"; status: "target_reached" | "expired" | "received"; sortDate: string; source: "archived-bonus"; entry: SignupBonusHistoryEntry }
   | { id: string; category: "offers"; status: "expired" | "used"; sortDate: string; source: "offer"; offer: RewardOffer }
   | { id: string; category: "incentives"; status: HistoryStatus; sortDate: string; source: "incentive"; incentive: TrackedCardIncentive };
 
@@ -35,7 +35,7 @@ export function formatMoney(value: unknown, privacyMode: boolean) {
 }
 
 export function formatRewardAmount(amount: number, currency: string, privacyMode: boolean) {
-  if (String(currency).toUpperCase() === "CASH") return formatMoney(amount, privacyMode);
+  if (["CASH", "USD"].includes(String(currency).toUpperCase())) return formatMoney(amount, privacyMode);
   return privacyMode ? `${PRIVATE_NUMBER_MASK} pts` : `${Math.round(amount).toLocaleString("en-US")} pts`;
 }
 
@@ -56,7 +56,7 @@ export function cardLabel(cards: PortfolioCard[], cardId: string, fallback: stri
 
 export function historyStatusLabel(status: HistoryStatus) {
   switch (status) {
-    case "completed": return "Completed";
+    case "target_reached": return "Target Reached";
     case "expired": return "Expired";
     case "used": return "Used";
     case "received": return "Received";
@@ -67,14 +67,14 @@ export function historyStatusLabel(status: HistoryStatus) {
 }
 
 export function historyStatusTone(status: HistoryStatus) {
-  if (status === "completed" || status === "received" || status === "used") return T.status.green;
+  if (status === "target_reached" || status === "received" || status === "used") return T.status.green;
   if (status === "expired" || status === "missed" || status === "cancelled") return T.status.red;
   return T.text.secondary;
 }
 
 export function historyItemDate(item: HistoryItem) {
-  if (item.source === "tracked-bonus") return item.progress.bonus.endDate || "";
-  if (item.source === "archived-bonus") return item.entry.completedAt || item.entry.expiredAt || item.entry.archivedAt;
+  if (item.source === "tracked-bonus") return item.progress.bonus.payoutEvidence?.postedAt || item.progress.bonus.endDate || "";
+  if (item.source === "archived-bonus") return item.entry.payoutEvidence?.postedAt || item.entry.completedAt || item.entry.expiredAt || item.entry.archivedAt;
   if (item.source === "offer") return item.offer.usedAt || item.offer.expiresAt || "";
   return item.incentive.confirmedPayout?.postedAt || item.incentive.archivedAt || item.incentive.updatedAt;
 }
@@ -95,12 +95,12 @@ export function buildHistoryItems({
   const archivedBonusIds = new Set(signupBonusHistory.map((entry) => entry.bonusId));
   const items: HistoryItem[] = [];
   for (const progress of signupBonusProgress) {
-    if (archivedBonusIds.has(progress.bonus.id) || (progress.status !== "completed" && progress.status !== "expired")) continue;
+    if (archivedBonusIds.has(progress.bonus.id) || (progress.status !== "target_reached" && progress.status !== "expired")) continue;
     items.push({
       id: `tracked-bonus:${progress.bonus.id}`,
       category: "bonuses",
-      status: progress.status,
-      sortDate: progress.bonus.endDate || "",
+      status: progress.bonus.payoutEvidence ? "received" : progress.status,
+      sortDate: progress.bonus.payoutEvidence?.postedAt || progress.bonus.endDate || "",
       source: "tracked-bonus",
       progress,
     });
@@ -109,8 +109,8 @@ export function buildHistoryItems({
     items.push({
       id: `archived-bonus:${entry.id}`,
       category: "bonuses",
-      status: entry.status,
-      sortDate: entry.completedAt || entry.expiredAt || entry.archivedAt,
+      status: entry.payoutEvidence ? "received" : entry.status,
+      sortDate: entry.payoutEvidence?.postedAt || entry.completedAt || entry.expiredAt || entry.archivedAt,
       source: "archived-bonus",
       entry,
     });

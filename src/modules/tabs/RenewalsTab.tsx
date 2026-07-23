@@ -29,13 +29,13 @@ import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
+import { filterUnresolvedSavingsOpportunities } from "../potentialOpportunities/outcomeSuppression.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
 import ManualEntryDialog from "../portfolio/ManualEntryDialog.js";
 import {
   trackRenewalPaused,
   trackRenewalRestoredWithDate,
   trackRenewalTrialFlagUsed,
-  trackSavingsOutcomeRecorded,
 } from "../funnelAnalytics.js";
 import {
   Check,
@@ -56,13 +56,7 @@ import {
 import { shouldShowGating } from "../subscription.js";
 import { useSubscriptions } from "../useSubscriptions.js";
 import { fmt } from "../utils.js";
-import { clearDeletedRenewal, recordCancelledRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
-import {
-  endSubscriptionSavingsOutcomeForRenewal,
-  loadSubscriptionSavingsOutcomes,
-  recordSubscriptionSavingsOutcome,
-  type SubscriptionSavingsOutcome,
-} from "../subscriptionSavingsOutcomes.js";
+import { clearDeletedRenewal, recordRemovedRenewal } from "../renewalTombstones.js";
 import { buildBillRewardRecommendation } from "../rewardsBillsIntelligence.js";
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
 import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
@@ -119,6 +113,16 @@ import {
 } from "./renewals/signalDismissals";
 import { buildCancelledSavingsOutcome, buildNegotiatedSavingsOutcome } from "./renewals/savingsOutcomeBuilders";
 import {
+  SAVINGS_OUTCOME_READ_ERROR,
+  SAVINGS_OUTCOME_SHADOW_ERROR,
+  useRenewalSavingsOutcomes,
+} from "./renewals/useRenewalSavingsOutcomes";
+import { usePotentialOpportunityRealizationAttribution } from "./renewals/usePotentialOpportunityRealizationAttribution";
+import {
+  useSavingsOpportunityFocus,
+  type SavingsOpportunityFocusRequest,
+} from "./renewals/useSavingsOpportunityFocus";
+import {
   detectRenewalSavingsOpportunities,
   type RenewalSavingsOpportunity,
 } from "./renewals/savingsModel";
@@ -136,6 +140,7 @@ import RenewalFormWizard from "./renewals/RenewalFormWizard";
 import RenewalLedgerLinkDrawer from "./renewals/RenewalLedgerLinkDrawer";
 import { useDetectedRenewalCreation } from "./renewals/useDetectedRenewalCreation";
 import { findDetectedSuggestionOverlap, useDetectedSuggestionDecisions } from "./renewals/useDetectedSuggestionDecisions";
+import { useCanonicalRenewalMutations } from "./renewals/useCanonicalRenewalMutations";
 import { useRenewalPriceChange } from "./renewals/useRenewalPriceChange";
 import StackOverlays, { type BulkCardEditState, type NewStackState, type StackAssignmentState, type StackCardEditState } from "./renewals/StackOverlays";
 import {
@@ -175,6 +180,8 @@ interface RenewalsTabProps {
   toolbarSlot?: HTMLElement | null;
   prefillRenewalDraft?: RenewalPrefillRequest | null;
   onPrefillRenewalDraftConsumed?: () => void;
+  focusSavingsOpportunity?: SavingsOpportunityFocusRequest | null;
+  onFocusSavingsOpportunityConsumed?: () => void;
 }
 
 interface RenewalPrefillRequest {
@@ -241,6 +248,8 @@ export default memo(function RenewalsTab({
   toolbarSlot = null,
   prefillRenewalDraft = null,
   onPrefillRenewalDraftConsumed,
+  focusSavingsOpportunity = null,
+  onFocusSavingsOpportunityConsumed,
 }: RenewalsTabProps) {
   const privacyMode = usePrivacyMode();
   void _privacyModeTick;
@@ -260,29 +269,49 @@ export default memo(function RenewalsTab({
       details: MissedRewardDetail[];
     } | null;
   }>({ activeOffers: [], signupBonusProgress: [], cardIncentives: [], missedRewards: null });
-  const [savingsOutcomes, setSavingsOutcomes] = useState<SubscriptionSavingsOutcome[]>([]);
   const isDemo = !!current?.isTest;
 
-  // Demo mode: use local state so cancel/restore/delete actually work
+  // Demo mode: use local state so cancel/restore/delete actually work.
   const [demoRenewals, setDemoRenewals] = useState<Renewal[]>(() => current?.demoPortfolio?.renewals || []);
-  // Reset demo renewals if the demo data changes
   useEffect(() => {
     if (isDemo) setDemoRenewals(current?.demoPortfolio?.renewals || []);
   }, [isDemo, current?.demoPortfolio?.renewals]);
 
   const renewals = isDemo ? demoRenewals : portfolioContext.renewals;
-  const setRenewals = isDemo ? setDemoRenewals : portfolioContext.setRenewals;
+  const {
+    savingsOutcomes,
+    savingsOutcomesTrusted,
+    savingsOutcomeError,
+    clearSavingsOutcomeError,
+    retrySavingsOutcomes,
+    recordSavingsOutcome,
+    finishSavingsOutcomeForRenewal,
+    commitRenewalMutation,
+  } = useRenewalSavingsOutcomes({
+    isDemo,
+    currentRenewals: renewals,
+    renewalsReady: isDemo || portfolioContext.isPortfolioReady,
+  });
+  const {
+    getRealizationForOpportunity,
+    consumeRealizationForOpportunity,
+  } = usePotentialOpportunityRealizationAttribution(focusSavingsOpportunity);
+
+  const adoptFinancialRenewals = useCallback((nextRenewals: Renewal[]) => {
+    if (isDemo) setDemoRenewals(nextRenewals);
+    else portfolioContext.adoptPersistedRenewals(nextRenewals);
+  }, [isDemo, portfolioContext.adoptPersistedRenewals]);
+  const { setRenewals, persistRenewalsAcknowledged } = useCanonicalRenewalMutations({
+    isDemo,
+    renewals,
+    setDemoRenewals,
+    adoptPersistedRenewals: adoptFinancialRenewals,
+    commitRenewalMutation,
+  });
   const cards = isDemo ? current.demoPortfolio?.cards || [] : portfolioContext.cards;
   const bankAccounts = isDemo ? current.demoPortfolio?.bankAccounts || [] : portfolioContext.bankAccounts;
   const renewalLedgerLinks = useRenewalLedgerLinks(renewals);
   const ledgerTransactions = renewalLedgerLinks.transactions;
-  const persistRenewalsAcknowledged = useCallback(async (nextRenewals: Renewal[]) => {
-    if (isDemo) {
-      setDemoRenewals(nextRenewals);
-      return;
-    }
-    await portfolioContext.persistRenewals(nextRenewals);
-  }, [isDemo, portfolioContext]);
   const detectedCreation = useDetectedRenewalCreation(persistRenewalsAcknowledged);
   const clearDetectedCreationError = detectedCreation.clearError;
   const customValuations = useMemo(
@@ -295,42 +324,6 @@ export default memo(function RenewalsTab({
     [cards, isDemo, portfolioCardAnnualFees]
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    if (isDemo) {
-      setSavingsOutcomes([]);
-      return () => {
-        cancelled = true;
-      };
-    }
-    void loadSubscriptionSavingsOutcomes()
-      .then((outcomes) => {
-        if (!cancelled) setSavingsOutcomes(outcomes);
-      })
-      .catch(() => {
-        if (!cancelled) setSavingsOutcomes([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isDemo]);
-
-  const recordSavingsOutcome = useCallback(
-    (outcome: Partial<SubscriptionSavingsOutcome>) => {
-      if (isDemo) return;
-      void recordSubscriptionSavingsOutcome(outcome, { isDemo })
-        .then((saved) => {
-          if (!saved) return;
-          setSavingsOutcomes((currentValue) => [
-            ...currentValue.filter((entry) => !(entry.kind === saved.kind && entry.renewalId === saved.renewalId)),
-            saved,
-          ].sort((left, right) => left.ts - right.ts));
-          void trackSavingsOutcomeRecorded({ source: "renewals", outcome: saved.kind });
-        })
-        .catch(() => {});
-    },
-    [isDemo]
-  );
   const [editing, setEditing] = useState<number | null>(null); // index within user renewals
   const [editVal, setEditVal] = useState<EditRenewalState>(() => createEmptyRenewalFormState());
   const [showAdd, setShowAdd] = useState<boolean>(false);
@@ -596,7 +589,7 @@ export default memo(function RenewalsTab({
       const id = getRenewalSignalDismissalId(signal, "price-hike");
       if (dismissedSignalIds[id]) continue;
       const pct = formatPercentIncrease(signal.pctIncrease);
-      const title = pct ? `Price up ${pct}` : "Price increased";
+      const title = pct ? `Price Up ${pct}` : "Price Increased";
       const description = signal.previousMedianAmount != null
         ? `Was ${fmt(signal.previousMedianAmount)}${signal.currentAmount != null ? `, now ${fmt(signal.currentAmount)}` : ""}`
         : "Review the latest charge.";
@@ -611,7 +604,7 @@ export default memo(function RenewalsTab({
         id,
         kind: "trialConversion",
         severity: happened ? "critical" : "warning",
-        title: happened ? "Trial converted" : "Trial conversion pending",
+        title: happened ? "Trial Converted" : "Trial Conversion Pending",
         description: signal.paidAmount != null ? `${fmt(signal.trialAmount || 0)} trial, now ${fmt(signal.paidAmount)}` : "Review trial billing.",
         detectedAt: signalRecencyValue(signal),
       });
@@ -623,7 +616,7 @@ export default memo(function RenewalsTab({
         id,
         kind: "zombie",
         severity: "info",
-        title: "No recent activity",
+        title: "No Recent Activity",
         description: signal.lastActivityDate
           ? `Last verified activity ${formatRenewalDueDate(signal.lastActivityDate)}`
           : `No verified activity in ${signal.lookbackDays || 90} days`,
@@ -803,16 +796,6 @@ export default memo(function RenewalsTab({
     [setRenewals]
   );
 
-  const finishSavingsOutcomeForRenewal = useCallback(
-    (renewal: Renewal) => {
-      if (isDemo) return;
-      void endSubscriptionSavingsOutcomeForRenewal(renewal, Date.now())
-        .then((outcomes) => setSavingsOutcomes(outcomes))
-        .catch(() => {});
-    },
-    [isDemo]
-  );
-
   const resumeSkippedRenewal = useCallback(
     (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
       if (renewalIndex == null || renewalIndex < 0) return;
@@ -894,38 +877,65 @@ export default memo(function RenewalsTab({
     const nextRenewal = mode === "restore"
       ? reanchorRenewal(base, dateValue || today)
       : buildPausedRenewal(base, dateValue || today, today);
+    const completeRenewalDateAction = () => {
+      setRenewalDateAction(null);
+      haptic.success();
+    };
+    const applyRenewalDateAction = () => {
+      setRenewals((prev) =>
+        (prev || []).map((renewal, idx) => (idx === renewalIndex ? { ...renewal, ...nextRenewal } : renewal))
+      );
+      completeRenewalDateAction();
+    };
     if (mode === "restore") {
-      void clearDeletedRenewal(nextRenewal);
-      finishSavingsOutcomeForRenewal(nextRenewal);
-      void trackRenewalRestoredWithDate({ surface: "expenses", demo: isDemo });
-    } else {
-      void trackRenewalPaused({ surface: "expenses", demo: isDemo });
+      void finishSavingsOutcomeForRenewal({
+        currentRenewals: renewals || [],
+        ...(base.id ? { renewalId: String(base.id) } : { renewalIndex }),
+        restartDate: dateValue || today,
+      }, (nextRenewals) => {
+        adoptFinancialRenewals(nextRenewals);
+        void trackRenewalRestoredWithDate({ surface: "expenses", demo: isDemo });
+        completeRenewalDateAction();
+      });
+      return;
     }
-    setRenewals((prev) =>
-      (prev || []).map((renewal, idx) => (idx === renewalIndex ? { ...renewal, ...nextRenewal } : renewal))
-    );
-    setRenewalDateAction(null);
-    haptic.success();
-  }, [finishSavingsOutcomeForRenewal, isDemo, renewalDateAction, renewals, setRenewals]);
+    void trackRenewalPaused({ surface: "expenses", demo: isDemo });
+    applyRenewalDateAction();
+  }, [adoptFinancialRenewals, finishSavingsOutcomeForRenewal, isDemo, renewalDateAction, renewals, setRenewals]);
 
   const cancelRenewal = useCallback(
-    (item: GroupedRenewalItem, renewalIndex: number | null | undefined) => {
+    (
+      item: GroupedRenewalItem,
+      renewalIndex: number | null | undefined,
+      potentialOpportunity?: RenewalSavingsOpportunity
+    ) => {
       if (renewalIndex == null || renewalIndex < 0) return;
       if (!window.confirm(`Mark "${item.name}" cancelled?`)) return;
       const today = new Date().toISOString().slice(0, 10);
       const renewalToCancel = (renewals || [])[renewalIndex] || item;
-      void recordCancelledRenewal(renewalToCancel).catch(() => {});
-      recordSavingsOutcome(buildCancelledSavingsOutcome(renewalToCancel));
-      setRenewals((prev) =>
-        (prev || []).map((renewal, idx) =>
-          idx === renewalIndex
-            ? { ...renewal, status: "cancelled", isCancelled: true, cancelledAt: today }
-            : renewal
-        )
-      );
-      haptic.success();
+      const potentialOpportunityRealization = potentialOpportunity
+        ? getRealizationForOpportunity(potentialOpportunity)
+        : undefined;
+      void recordSavingsOutcome(buildCancelledSavingsOutcome(renewalToCancel), {
+        currentRenewals: renewals || [],
+        renewalIndex,
+        effectiveDate: today,
+        onCommitted: (nextRenewals) => {
+          adoptFinancialRenewals(nextRenewals);
+          if (potentialOpportunityRealization && potentialOpportunity) {
+            consumeRealizationForOpportunity(potentialOpportunity);
+          }
+          haptic.success();
+        },
+      }, potentialOpportunityRealization);
     },
-    [recordSavingsOutcome, renewals, setRenewals]
+    [
+      adoptFinancialRenewals,
+      consumeRealizationForOpportunity,
+      getRealizationForOpportunity,
+      recordSavingsOutcome,
+      renewals,
+    ]
   );
 
   const updateStackParent = useCallback(
@@ -1306,7 +1316,7 @@ export default memo(function RenewalsTab({
         signal,
         {
           severity: happened ? "critical" : "warning",
-          title: `${signal.providerName || "Trial"} ${happened ? "converted" : "conversion pending"}`,
+          title: `${signal.providerName || "Trial"} ${happened ? "Converted" : "Conversion Pending"}`,
           description: `${signal.paidAmount != null ? `${fmt(signal.trialAmount || 0)} trial, now ${fmt(signal.paidAmount)} monthly` : "Trial billing changed"}${happened && Number.isFinite(days) ? ` · ${days} days ago` : ""}`,
           actionLabel: "Review",
           onAction: () => reviewAuditSignal(signal),
@@ -1324,7 +1334,7 @@ export default memo(function RenewalsTab({
         signal,
         {
           severity: "warning",
-          title: `${signal.providerName || "Subscription"} price increased`,
+          title: `${signal.providerName || "Subscription"} Price Increased`,
           description,
           footer: renewal && negotiableMerchant
             ? <NegotiationPlaybookAction onClick={() => { openRenewalNegotiation(renewal); }} />
@@ -1342,7 +1352,7 @@ export default memo(function RenewalsTab({
         signal,
         {
           severity: "info",
-          title: `${signal.providerName || "Subscription"} may be unused`,
+          title: `${signal.providerName || "Subscription"} May Be Unused`,
           description: signal.lastActivityDate
             ? `Billing continues; last verified activity was ${formatRenewalDueDate(signal.lastActivityDate)}.`
             : `Billing continues with no verified activity in ${signal.lookbackDays || 90} days.`,
@@ -1358,7 +1368,7 @@ export default memo(function RenewalsTab({
         signal,
         {
           severity: "info",
-          title: `Bundle opportunity: ${signal.bundleName || signal.providerName || "Service bundle"}`,
+          title: `Bundle Opportunity: ${signal.bundleName || signal.providerName || "Service Bundle"}`,
           description:
             signal.currentMonthlyAmount != null && signal.serviceCount != null && signal.bundleMonthlyAmount != null && signal.savingsMonthlyAmount != null
               ? `You're paying ${fmt(signal.currentMonthlyAmount)} across ${signal.serviceCount} services. Bundle is about ${fmt(signal.bundleMonthlyAmount)}. Save ${fmt(signal.savingsMonthlyAmount)}/mo.`
@@ -1376,7 +1386,7 @@ export default memo(function RenewalsTab({
         sort: 4,
         date: "",
         severity: "info",
-        title: `${fmt(missedRewardsMonthlyTotal)} missed rewards this month`,
+        title: `${fmt(missedRewardsMonthlyTotal)} Missed Rewards This Month`,
         description: topMissedRewardDetail?.merchantName && topMissedRewardDetail?.optimalCard
           ? `Top opportunity: use ${topMissedRewardDetail.optimalCard} at ${topMissedRewardDetail.merchantName}.`
           : "Review card choices on recurring charges.",
@@ -1401,12 +1411,36 @@ export default memo(function RenewalsTab({
       }),
     [allItems, subscriptionSignals.bundleOpportunities, subscriptionSignals.priceHikes]
   );
+  const unresolvedSavingsOpportunities = useMemo(
+    () => savingsOutcomesTrusted
+      ? filterUnresolvedSavingsOpportunities(savingsOpportunities, savingsOutcomes)
+      : [],
+    [savingsOpportunities, savingsOutcomes, savingsOutcomesTrusted]
+  );
+  const focusedSavingsOpportunityId = useSavingsOpportunityFocus({
+    request: focusSavingsOpportunity,
+    opportunities: unresolvedSavingsOpportunities,
+    onExpand: setSavingsExpanded,
+    onConsumed: onFocusSavingsOpportunityConsumed,
+  });
   const getRenewalForSavingsOpportunity = useCallback(
     (opportunity: RenewalSavingsOpportunity) => {
       if (opportunity.renewalIndex == null || opportunity.renewalIndex < 0) return null;
       return (renewals || [])[opportunity.renewalIndex] || allItems.find((item) => item.originalIndex === opportunity.renewalIndex) || null;
     },
     [allItems, renewals]
+  );
+  const canManageSavingsOpportunity = useCallback(
+    (opportunity: RenewalSavingsOpportunity) =>
+      Boolean(getCancelUrl(getRenewalForSavingsOpportunity(opportunity)?.name)),
+    [getRenewalForSavingsOpportunity]
+  );
+  const canNegotiateSavingsOpportunity = useCallback(
+    (opportunity: RenewalSavingsOpportunity) => {
+      const renewalName = getRenewalForSavingsOpportunity(opportunity)?.name;
+      return Boolean(renewalName && getNegotiableMerchant(renewalName));
+    },
+    [getRenewalForSavingsOpportunity]
   );
   const manageSavingsOpportunity = useCallback(
     (opportunity: RenewalSavingsOpportunity) => {
@@ -1447,18 +1481,29 @@ export default memo(function RenewalsTab({
         window.alert("Negotiated outcomes count only when the confirmed amount is lower.");
         return;
       }
+      const potentialOpportunityRealization = getRealizationForOpportunity(opportunity);
       const now = new Date().toISOString();
-      recordSavingsOutcome({ ...outcome, ts: Date.parse(now) });
-      setRenewals((prev) =>
-        (prev || []).map((item, index) =>
-          index === opportunity.renewalIndex
-            ? { ...item, amount: nextAmount, negotiatedAt: now, savingsOutcomeKind: "negotiated" }
-            : item
-        )
-      );
-      haptic.success();
+      void recordSavingsOutcome({ ...outcome, ts: Date.parse(now) }, {
+        currentRenewals: renewals || [],
+        renewalIndex: opportunity.renewalIndex,
+        nextCycleAmountCents: Math.round(nextAmount * 100),
+        onCommitted: (nextRenewals) => {
+          adoptFinancialRenewals(nextRenewals);
+          if (potentialOpportunityRealization) {
+            consumeRealizationForOpportunity(opportunity);
+          }
+          haptic.success();
+        },
+      }, potentialOpportunityRealization);
     },
-    [getRenewalForSavingsOpportunity, recordSavingsOutcome, setRenewals]
+    [
+      adoptFinancialRenewals,
+      consumeRealizationForOpportunity,
+      getRealizationForOpportunity,
+      getRenewalForSavingsOpportunity,
+      recordSavingsOutcome,
+      renewals,
+    ]
   );
   const statusLine = `${fmt(monthlyTotal)}/mo across ${activeItemCount} recurring expense${activeItemCount === 1 ? "" : "s"}${monthlySpendPct != null ? ` · ${monthlySpendPct}% of income` : ""}`;
   const hasStandaloneRenewalRows = grouped.some((cat) =>
@@ -2060,20 +2105,41 @@ export default memo(function RenewalsTab({
         </div>
         )}
 
+        {savingsOutcomeError ? (
+          <div role="alert" aria-live="polite">
+            <SignalCard
+              compact
+              severity={savingsOutcomeError === SAVINGS_OUTCOME_SHADOW_ERROR ? "warning" : "critical"}
+              title={savingsOutcomeError === SAVINGS_OUTCOME_READ_ERROR
+                ? "Savings History Couldn’t Be Verified"
+                : savingsOutcomeError === SAVINGS_OUTCOME_SHADOW_ERROR
+                  ? "Savings Sync Needs Attention"
+                  : "Savings Save Status Couldn’t Be Verified"}
+              description={savingsOutcomeError}
+              {...(savingsOutcomeError === SAVINGS_OUTCOME_READ_ERROR || savingsOutcomeError === SAVINGS_OUTCOME_SHADOW_ERROR
+                ? { actionLabel: "Retry", onAction: retrySavingsOutcomes }
+                : { onDismiss: clearSavingsOutcomeError })}
+            />
+          </div>
+        ) : null}
+
         {hasRenewalContent ? (
           <SavingsSection
-            opportunities={savingsOpportunities}
+            opportunities={unresolvedSavingsOpportunities}
             outcomes={savingsOutcomes}
             renewals={renewals}
             privacyMode={privacyMode}
             expanded={savingsExpanded}
             onExpandedChange={setSavingsExpanded}
+            focusedOpportunityId={focusedSavingsOpportunityId}
             onManageOpportunity={manageSavingsOpportunity}
+            canManageOpportunity={canManageSavingsOpportunity}
             onNegotiateOpportunity={openSavingsNegotiation}
+            canNegotiateOpportunity={canNegotiateSavingsOpportunity}
             onRecordNegotiatedOpportunity={recordNegotiatedSavings}
             onCancelOpportunity={(opportunity) => {
               const renewal = getRenewalForSavingsOpportunity(opportunity);
-              if (renewal) cancelRenewal(renewal as GroupedRenewalItem, opportunity.renewalIndex);
+              if (renewal) cancelRenewal(renewal as GroupedRenewalItem, opportunity.renewalIndex, opportunity);
             }}
           />
         ) : null}
@@ -2180,7 +2246,7 @@ export default memo(function RenewalsTab({
                                   ? `Paused - resumes ${formatRenewalDueDate(child.pausedUntil || child.nextActiveRenewalDate || "")}`
                                   : "Paused renewal",
                               },
-                            } : childSkipped ? { signal: { severity: "warning" as SignalSeverity, title: "Skipped renewal", description: buildSkippedLabel(child) } } : {})}
+                            } : childSkipped ? { signal: { severity: "warning" as SignalSeverity, title: "Skipped Renewal", description: buildSkippedLabel(child) } } : {})}
                             {...(childRecommendation?.reasoning ? { recommendationReasoning: childRecommendation.reasoning } : {})}
                             {...(childRecommendation ? { recommendationTone: childRecommendation.tone } : {})}
                             {...(childRecommendation?.bestCardCallout ? { bestCardCallout: childRecommendation.bestCardCallout } : {})}
@@ -2353,7 +2419,7 @@ export default memo(function RenewalsTab({
                     : skipped
                     ? {
                         severity: "warning" as SignalSeverity,
-                        title: "Skipped renewal",
+                        title: "Skipped Renewal",
                         description: buildSkippedLabel(item),
                         kind: "skipped",
                       }

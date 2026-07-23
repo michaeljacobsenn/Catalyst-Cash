@@ -4,6 +4,10 @@ import type { AuditRecord } from "../../types/index.js";
 import { log } from "../logger.js";
 import { SETUP_SAMPLE_PREVIEW_KEY } from "../onboarding/samplePreview.js";
 import { db } from "../utils.js";
+import {
+  createNavigationHistoryEntry,
+  resolveNavigationHistoryEntry,
+} from "./navigationHistoryState.js";
 import { hydrateStorageWithRetry } from "./storageHydration.js";
 
 export type AppTab =
@@ -123,7 +127,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     setOverlayBaseTab(null);
     lastCenterTab.current = SWIPE_TAB_ORDER.includes(nextTab) ? nextTab : "dashboard";
     inputBackTarget.current = "dashboard";
-    window.history.replaceState({ tab: nextTab, viewingTs: null }, "", "");
+    window.history.replaceState(createNavigationHistoryEntry(nextTab, null), "", "");
   }, []);
 
   // Onboarding initialization
@@ -159,6 +163,8 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
 
   const navTo = useCallback((newTab: AppTab, viewState: NavViewState | null = null) => {
     const prevTab = tabRef.current;
+    let nextOverlaySourceTab: AppTab | null = null;
+    let nextOverlayBaseTab: AppTab | null = null;
     // 1) Set state internally so UI bottom bar highlights instantly
     setTab(newTab);
 
@@ -188,19 +194,23 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     setNavState(isAuxiliaryNavState ? (viewState as NavViewStateRecord) : null);
 
     if (OVERLAY_TABS.includes(newTab)) {
-      const resolvedSource =
+      const sourceCandidate =
         newTab === "results" && resultsBackTargetRef.current
           ? resultsBackTargetRef.current
           : prevTab;
+      const resolvedBase = SWIPE_TAB_ORDER.includes(sourceCandidate)
+        ? sourceCandidate
+        : overlayBaseTabRef.current ?? lastCenterTab.current;
+      const resolvedSource = sourceCandidate === newTab ? resolvedBase : sourceCandidate;
+      nextOverlaySourceTab = resolvedSource;
+      nextOverlayBaseTab = resolvedBase;
       setOverlaySourceTab(resolvedSource);
-      setOverlayBaseTab(
-        SWIPE_TAB_ORDER.includes(resolvedSource)
-          ? resolvedSource
-          : overlayBaseTabRef.current ?? lastCenterTab.current
-      );
+      setOverlayBaseTab(resolvedBase);
+      overlayBaseTabRef.current = resolvedBase;
     } else {
       setOverlaySourceTab(null);
       setOverlayBaseTab(null);
+      overlayBaseTabRef.current = null;
     }
 
     if (newTab !== "results") setResultsBackTarget(null);
@@ -208,7 +218,10 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     if (SWIPE_TAB_ORDER.includes(newTab)) lastCenterTab.current = newTab;
     if (newTab === "input") inputBackTarget.current = "dashboard";
 
-    window.history.pushState({ tab: newTab, viewingTs: viewState?.ts }, "", "");
+    window.history.pushState(createNavigationHistoryEntry(newTab, viewState, {
+      overlaySourceTab: nextOverlaySourceTab,
+      overlayBaseTab: nextOverlayBaseTab,
+    }), "", "");
   }, []);
 
   // SyncTab is purely for the IntersectionObserver to tell the state:
@@ -221,7 +234,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
       setOverlaySourceTab(null);
       setOverlayBaseTab(null);
       setNavState(null);
-      window.history.pushState({ tab: newTab, viewingTs: null }, "", "");
+      window.history.pushState(createNavigationHistoryEntry(newTab, null), "", "");
       return newTab;
     });
   }, []);
@@ -239,7 +252,7 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
       window.dispatchEvent(new CustomEvent("app-scroll-to-tab", { detail: nextTab }));
       if (nextTab === "input") setInputMounted(true);
       if (SWIPE_TAB_ORDER.includes(nextTab)) lastCenterTab.current = nextTab;
-      window.history.pushState({ tab: nextTab, viewingTs: null }, "", "");
+      window.history.pushState(createNavigationHistoryEntry(nextTab, null), "", "");
       return nextTab;
     });
   }, []);
@@ -255,24 +268,68 @@ export function NavigationProvider({ children }: NavigationProviderProps) {
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
-    window.history.replaceState({ tab: "dashboard", viewingTs: null }, "", "");
+    const applyHistoryState = (historyState: unknown) => {
+      const entry = resolveNavigationHistoryEntry(historyState);
+      const current = window.history.state as Record<string, unknown> | null;
+      if (
+        !entry
+        || current?.tab !== entry.tab
+        || String(current?.viewStateKey || "") !== String(entry.viewStateKey || "")
+      ) return;
+      const nextTab = entry.tab;
+      setTab(nextTab);
+      tabRef.current = nextTab;
+      setNavState(entry.viewState);
+      if (entry.viewState) {
+        window.dispatchEvent(new CustomEvent<NavViewState>("app-nav-viewing", { detail: entry.viewState }));
+      }
+      if (SWIPE_TAB_ORDER.includes(nextTab)) {
+        lastCenterTab.current = nextTab;
+        requestAnimationFrame(() => {
+          window.dispatchEvent(new CustomEvent("app-scroll-to-tab", { detail: nextTab }));
+        });
+      }
+      if (OVERLAY_TABS.includes(nextTab)) {
+        const restoredBase = entry.overlayBaseTab && SWIPE_TAB_ORDER.includes(entry.overlayBaseTab)
+          ? entry.overlayBaseTab
+          : lastCenterTab.current;
+        const restoredSource = entry.overlaySourceTab && entry.overlaySourceTab !== nextTab
+          ? entry.overlaySourceTab
+          : restoredBase;
+        setOverlaySourceTab(restoredSource);
+        setOverlayBaseTab(restoredBase);
+        overlayBaseTabRef.current = restoredBase;
+      } else {
+        setOverlaySourceTab(null);
+        setOverlayBaseTab(null);
+        overlayBaseTabRef.current = null;
+      }
+      const restoredResultsBackTarget = nextTab === "results" &&
+        (entry.overlaySourceTab === "dashboard" || entry.overlaySourceTab === "history")
+        ? entry.overlaySourceTab
+        : null;
+      setResultsBackTarget(restoredResultsBackTarget);
+      resultsBackTargetRef.current = restoredResultsBackTarget;
+    };
+    const initialHistoryState = window.history.state as Record<string, unknown> | null;
+    const initialEntry = resolveNavigationHistoryEntry(initialHistoryState);
+    if (initialEntry && SWIPE_TAB_ORDER.includes(initialEntry.tab)) {
+      applyHistoryState(initialHistoryState);
+    } else {
+      // Non-primary screens depend on an in-memory source screen, payload, or
+      // companion visibility flag. A document reload must close them instead
+      // of restoring a stale sheet, result, guide, or input flow.
+      window.history.replaceState(createNavigationHistoryEntry("dashboard", null), "", "");
+    }
 
     const onPopState = (e: PopStateEvent) => {
-      const st = e.state;
-      if (st) {
-        if (st.tab) {
-          const nextTab = st.tab as AppTab;
-          setTab(nextTab);
-          setNavState(null);
-          if (!OVERLAY_TABS.includes(nextTab)) {
-            setOverlaySourceTab(null);
-            setOverlayBaseTab(null);
-          }
-        }
-      }
+      setNavState(null);
+      applyHistoryState(e.state);
     };
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+    };
   }, []);
 
   const value = useMemo<NavigationContextValue>(() => ({

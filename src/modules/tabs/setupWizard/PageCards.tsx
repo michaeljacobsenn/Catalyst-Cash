@@ -8,6 +8,7 @@ import { T } from "../../constants.js";
 import { CreditCard, Landmark } from "../../icons.js";
 import { DEFAULT_CATALOG, getIssuerCards } from "../../issuerCards.js";
 import ManualEntryDialog from "../../portfolio/ManualEntryDialog.js";
+import { withManualCardBalanceEvidence } from "../../manualCardBalanceEvidence.js";
 import {
   ManagedValueNotice,
   ManualAffixField,
@@ -235,7 +236,9 @@ export function PageCards({ cards, onCardsChange, onNext, onBack, onSkip, curren
     }
 
     const patch: Partial<Card> = {};
-    if (!balanceManaged) patch.balance = parsedBalance.value;
+    if (!balanceManaged) {
+      Object.assign(patch, withManualCardBalanceEvidence({}, parsedBalance.value, new Date()));
+    }
     if (!limitManaged) {
       patch.limit = parsedLimit.value;
       patch.creditLimit = parsedLimit.value;

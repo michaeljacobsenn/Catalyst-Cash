@@ -27,6 +27,7 @@ export function buildCancelledSavingsOutcome(
     beforeCents: annualizeRenewalCents(cycleSavingsCents, renewal.interval, renewal.intervalUnit),
     afterCents: 0,
     ts,
+    verificationStatus: "action_recorded",
     ...scheduleFields(renewal, cycleSavingsCents),
   };
 }
@@ -46,6 +47,7 @@ export function buildNegotiatedSavingsOutcome(
     beforeCents: annualizeRenewalCents(beforeCycleCents, renewal.interval, renewal.intervalUnit),
     afterCents: annualizeRenewalCents(afterCycleCents, renewal.interval, renewal.intervalUnit),
     ts,
+    verificationStatus: "action_recorded",
     ...scheduleFields(renewal, beforeCycleCents - afterCycleCents),
   };
 }

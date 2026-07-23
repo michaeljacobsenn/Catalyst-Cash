@@ -1,72 +1,130 @@
 import { describe, expect, it } from "vitest";
 
 import { getPaywallConfig } from "../appConfig.js";
+import { buildSignupBonusTermsFingerprint } from "../signupBonusEvidence.js";
 import { buildValueProof } from "../valueProof/model";
 import { qualifiesFoundMoneyProof } from "../valueProof/qualification";
-import { buildPotentialOpportunities, buildRenewalFromDetectedSubscription } from "./model";
+import { buildPotentialOpportunities } from "./model";
+
+const REFERENCE_DATE = "2026-07-21";
+
+function rewardInput(totalDelta = 20) {
+  return {
+    totalMissedValue: totalDelta,
+    missedTransactionCount: 8,
+    lookbackDays: 90,
+    reviewMerchantCount: 2,
+    sourceStale: false,
+    ruleEvidenceVerified: true,
+    latestEvidenceAt: "2026-07-20",
+    homeEligibleTransactionCount: 8,
+    topReviewMerchants: [
+      {
+        merchantKey: "uber-eats",
+        merchantName: "Uber Eats",
+        totalDelta: totalDelta - 6,
+        txnCount: 5,
+        latestTransactionDate: "2026-07-20",
+        transactionIds: ["uber-1", "uber-2", "uber-3", "uber-4", "uber-5"],
+      },
+      {
+        merchantKey: "doordash",
+        merchantName: "DoorDash",
+        totalDelta: 6,
+        txnCount: 3,
+        latestTransactionDate: "2026-07-19",
+        transactionIds: ["dash-1", "dash-2", "dash-3"],
+      },
+    ],
+  };
+}
+
+function welcomeBonus({
+  id = "bonus-1",
+  cardName = "iCloud+ Card",
+  rewardValue = 500,
+  remainingSpend = 800,
+  daysLeft = 12,
+  endDate = "2026-08-02",
+}: {
+  id?: string;
+  cardName?: string;
+  rewardValue?: number;
+  remainingSpend?: number;
+  daysLeft?: number;
+  endDate?: string;
+} = {}) {
+  const bonus = {
+    id,
+    cardId: `card-${id}`,
+    cardName,
+    rewardAmount: rewardValue,
+    rewardCurrency: "CASH",
+    spendRequired: Math.max(3_000, remainingSpend),
+    startDate: "2026-05-01",
+    endDate,
+    sourceKind: "manual" as const,
+    offerTermsSource: "user_approved" as const,
+    deadlineSource: "user_confirmed" as const,
+    userConfirmedAt: "2026-07-20",
+    approvedTermsFingerprint: "",
+  };
+  bonus.approvedTermsFingerprint = buildSignupBonusTermsFingerprint(bonus);
+  return {
+    rewardValue,
+    remainingSpend,
+    daysLeft,
+    status: "on-track",
+    dataStatus: "live",
+    transactionScopeComplete: true,
+    requiredDailySpend: remainingSpend / Math.max(1, daysLeft),
+    manualSpent: 0,
+    matchedTransactionCount: 2,
+    latestEligibleTransactionDate: "2026-07-20",
+    plannedSpendCoversRequirement: true,
+    remainingPlannedEligibleSpend: remainingSpend,
+    plannedSpendEvidenceStatus: "fresh",
+    plannedSpendRecordedAt: "2026-07-20",
+    plannedSpendValidThrough: endDate < "2026-08-03" ? endDate : "2026-08-03",
+    effectiveStartDate: "2026-05-01",
+    bonus,
+    card: { id: `card-${id}`, name: cardName },
+  };
+}
+
+function renewalOpportunity(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "signal-renewal-1",
+    kind: "price_hike",
+    source: "worker",
+    renewalId: "renewal-1",
+    name: "YouTube TV",
+    cadence: "monthly",
+    annualDeltaCents: 12000,
+    beforeCents: 120000,
+    afterCents: 132000,
+    detectedAt: "2026-07-18",
+    confidence: "high",
+    actionable: true,
+    ...overrides,
+  };
+}
 
 describe("potential opportunities model", () => {
-  it("keeps potential amounts out of realized value proof totals and qualification", () => {
+  it("keeps every estimate out of realized value proof totals and qualification", () => {
     const potential = buildPotentialOpportunities({
-      missedRewards: { totalMissedValue: 42, missedTransactionCount: 3, lookbackDays: 90 },
-      signupBonusProgress: [{ rewardValue: 300, remainingSpend: 900, daysLeft: 20, status: "active" }],
-      detectedSubscriptions: [{ id: "sub-1", name: "Streaming", amount: 19.99 }],
-      renewalSavingsOpportunities: [{ id: "ren-1", name: "Music", cadence: "monthly", annualDeltaCents: 12000 }],
-      idleCash: { referenceDate: "2026-07-08", accounts: [{ id: "cash-1", accountType: "savings", balance: 5000, apy: 0.4 }] },
+      referenceDate: "2026-07-22",
+      missedRewards: rewardInput(42),
+      signupBonusProgress: [welcomeBonus()],
+      renewalSavingsOpportunities: [renewalOpportunity()],
+      idleCash: {
+        accounts: [{ id: "cash-1", accountType: "savings", balance: 5000, apy: 0.4, balanceObservedAt: "2026-07-20", apyObservedAt: "2026-07-20" }],
+      },
       isPro: true,
     });
-    const realized = buildValueProof({ period: "ytd", referenceDate: "2026-06-22" });
-    const valueProofState = {
-      display: realized,
-      loading: false,
-      shouldDisplay: true,
-      minDisplayCents: 500,
-    };
+    const realized = buildValueProof({ period: "ytd", referenceDate: REFERENCE_DATE });
 
     expect(potential.items.some((item) => (item.amountCents || 0) > 0)).toBe(true);
-    expect(realized.totalFoundCents).toBe(0);
-    expect(realized.foundLines).toEqual([]);
-    expect(qualifiesFoundMoneyProof(valueProofState, getPaywallConfig().proofThresholds)).toBe(false);
-  });
-
-  it("treats dismissal as a display preference that never touches realized proof or qualification", () => {
-    const input = {
-      missedRewards: { totalMissedValue: 42, missedTransactionCount: 3, lookbackDays: 90 },
-      signupBonusProgress: [{ rewardValue: 300, remainingSpend: 900, daysLeft: 20, status: "active" }],
-      detectedSubscriptions: [{ id: "sub-1", name: "Streaming", amount: 19.99 }],
-      renewalSavingsOpportunities: [{ id: "ren-1", name: "Music", cadence: "monthly", annualDeltaCents: 12000 }],
-      isPro: true,
-    };
-    const before = buildPotentialOpportunities(input);
-    const after = buildPotentialOpportunities({ ...input, dismissedIds: ["missed-rewards", "welcome-bonus"] });
-
-    // Dismissed items disappear from display and are counted as restorable.
-    expect(after.items.map((item) => item.id)).not.toContain("missed-rewards");
-    expect(after.items.map((item) => item.id)).not.toContain("welcome-bonus");
-    expect(after.items.length).toBe(before.items.length - 2);
-    expect(after.dismissedCount).toBe(2);
-    expect(after.dismissedItems.map((item) => item.id)).toEqual(["missed-rewards", "welcome-bonus"]);
-    expect(before.dismissedCount).toBe(0);
-    expect(before.dismissedItems).toEqual([]);
-
-    const allDismissedIds = before.items.map((item) => item.id);
-    const allDismissed = buildPotentialOpportunities({ ...input, dismissedIds: allDismissedIds });
-    expect(allDismissed.items).toEqual([]);
-    expect(allDismissed.dismissedItems.map((item) => item.id)).toEqual(allDismissedIds);
-    expect(allDismissed.dismissedCount).toBe(allDismissedIds.length);
-
-    const permanentlySuppressed = buildPotentialOpportunities({
-      ...input,
-      dismissedIds: allDismissedIds,
-      suppressedIds: ["missed-rewards"],
-    });
-    expect(permanentlySuppressed.items).toEqual([]);
-    expect(permanentlySuppressed.dismissedItems.map((item) => item.id)).not.toContain("missed-rewards");
-    expect(permanentlySuppressed.dismissedCount).toBe(allDismissedIds.length - 1);
-
-    // Isolation: dismissing potential items is NOT acting on them. Realized
-    // proof totals and found-money qualification are unchanged and still zero.
-    const realized = buildValueProof({ period: "ytd", referenceDate: "2026-06-22" });
     expect(realized.totalFoundCents).toBe(0);
     expect(realized.foundLines).toEqual([]);
     expect(
@@ -75,270 +133,297 @@ describe("potential opportunities model", () => {
         getPaywallConfig().proofThresholds
       )
     ).toBe(false);
-
-    // Restore (empty dismissal set) yields the original items again.
-    const restored = buildPotentialOpportunities({ ...input, dismissedIds: [] });
-    expect(restored.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
-    expect(restored.dismissedItems).toEqual([]);
-
-    // Removing a permanent suppression preference also restores the candidate;
-    // none of these display-only states mutate its source inputs.
-    const unsuppressed = buildPotentialOpportunities({ ...input, dismissedIds: [], suppressedIds: [] });
-    expect(unsuppressed.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
   });
 
-  it("bounds the rewards-decisions headline by deduped merchants, capped at the top 5 by value", () => {
-    // 261 raw missed transactions must never headline; decisions are merchants.
-    const potential = buildPotentialOpportunities({
+  it("requires material merchant-level reward evidence and ignores aggregate filler", () => {
+    const weak = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
       missedRewards: {
-        totalMissedValue: 87,
+        totalMissedValue: 80,
         missedTransactionCount: 261,
         lookbackDays: 90,
-        reviewMerchantCount: 9,
+        sourceStale: false,
+        ruleEvidenceVerified: true,
+        latestEvidenceAt: "2026-07-20",
         topReviewMerchants: [
-          { merchantName: "Starbucks", totalDelta: 24, txnCount: 40 },
-          { merchantName: "Amazon", totalDelta: 18, txnCount: 22 },
-          { merchantName: "Uber", totalDelta: 12, txnCount: 31 },
-          { merchantName: "Costco", totalDelta: 8, txnCount: 4 },
+          {
+            merchantKey: "merchant-a",
+            merchantName: "Merchant A",
+            totalDelta: 9.99,
+            txnCount: 1,
+            latestTransactionDate: "2026-07-20",
+          },
+          {
+            merchantKey: "merchant-b",
+            merchantName: "Merchant B",
+            totalDelta: 4.99,
+            txnCount: 25,
+            latestTransactionDate: "2026-07-20",
+          },
+        ],
+      },
+      isPro: true,
+    });
+    expect(weak.items).toEqual([]);
+
+    const noBreakdown = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      missedRewards: {
+        totalMissedValue: 80,
+        missedTransactionCount: 261,
+        sourceStale: false,
+        latestEvidenceAt: "2026-07-20",
+      },
+      isPro: true,
+    });
+    expect(noBreakdown.items).toEqual([]);
+
+    const material = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      cardSpendSuitability: "safe",
+      missedRewards: {
+        totalMissedValue: 20,
+        missedTransactionCount: 47,
+        lookbackDays: 90,
+        sourceStale: false,
+        ruleEvidenceVerified: true,
+        latestEvidenceAt: "2026-07-20",
+        topReviewMerchants: [
+          {
+            merchantKey: "ebay",
+            merchantName: "eBay",
+            totalDelta: 10,
+            txnCount: 4,
+            latestTransactionDate: "2026-07-20",
+            transactionIds: ["ebay-1", "ebay-2", "ebay-3", "ebay-4"],
+          },
+          {
+            merchantKey: "amazon",
+            merchantName: "Amazon",
+            totalDelta: 5,
+            txnCount: 2,
+            latestTransactionDate: "2026-07-19",
+            transactionIds: ["amazon-1", "amazon-2"],
+          },
+          {
+            merchantKey: "tiny-delta",
+            merchantName: "Tiny Delta",
+            totalDelta: 4.99,
+            txnCount: 50,
+            latestTransactionDate: "2026-07-20",
+          },
         ],
       },
       isPro: true,
     });
 
-    const item = potential.items.find((candidate) => candidate.id === "missed-rewards");
-    expect(item?.title).toBe("Top 5 rewards decisions to review");
-    expect(item?.detail).toBe(
-      "9 merchants with a better card pick in the last 90 days. Top: Starbucks, Amazon, Uber. Potential only; not counted yet."
-    );
-    expect(item?.actionLabel).toBe("Review in Ledger");
-    expect(JSON.stringify(item)).not.toContain("261");
-  });
+    expect(material.items).toHaveLength(1);
+    expect(material.items[0]).toMatchObject({
+      sourceType: "missed_rewards",
+      title: "Better Card Choices: eBay and 1 More",
+      amountCents: 1500,
+      amountLabel: "Estimated gap",
+      amountSuffix: "/90d",
+      observedAt: "2026-07-20",
+      expiresAt: "2026-10-18",
+      targetId: "amazon,ebay",
+      merchantKeys: ["amazon", "ebay"],
+      action: "review_best_card",
+    });
+    expect(material.items[0].detail).toContain("6 matched card uses");
+    expect(material.items[0].detail).toContain("modeled gap");
+    expect(JSON.stringify(material.items[0])).not.toContain("47");
+    expect(JSON.stringify(material.items[0])).not.toContain("Tiny Delta");
 
-  it("uses the plain merchant count when at or under the display cap and never quotes raw counts without merchant data", () => {
-    const bounded = buildPotentialOpportunities({
-      missedRewards: { totalMissedValue: 20, missedTransactionCount: 47, reviewMerchantCount: 3, topReviewMerchants: [{ merchantName: "Uber", totalDelta: 12 }] },
+    const unverifiedAggregate = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      cardSpendSuitability: "safe",
+      missedRewards: {
+        ...rewardInput(20),
+        ruleEvidenceVerified: false,
+      },
       isPro: true,
     });
-    expect(bounded.items[0].title).toBe("3 rewards decisions to review");
-
-    const legacy = buildPotentialOpportunities({
-      missedRewards: { totalMissedValue: 20, missedTransactionCount: 47 },
-      isPro: true,
-    });
-    expect(legacy.items[0].title).toBe("Rewards decisions to review");
-    expect(JSON.stringify(legacy.items[0])).not.toContain("47");
+    expect(unverifiedAggregate.items).toEqual([]);
   });
 
-  it("applies dismissal before the display cap so hiding one item reveals the next", () => {
-    const input = {
-      missedRewards: { totalMissedValue: 42, missedTransactionCount: 3 },
-      signupBonusProgress: [{ rewardValue: 300, daysLeft: 20, status: "active" }],
+  it("discloses the Pro gate before a free user opens reward review", () => {
+    const free = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      missedRewards: rewardInput(20),
+      cardSpendSuitability: "safe",
+      isPro: false,
+    });
+
+    expect(free.items[0]).toMatchObject({
+      sourceType: "missed_rewards",
+      action: "review_best_card",
+      actionLabel: "See Pro details",
+      title: "Card Reward Review Available",
+      restricted: true,
+    });
+    expect(free.items[0]).not.toHaveProperty("amountCents");
+    expect(free.items[0]).not.toHaveProperty("merchantKeys");
+    expect(free.items[0]).not.toHaveProperty("targetId");
+    expect(JSON.stringify(free.items[0])).not.toContain("Uber Eats");
+    expect(JSON.stringify(free.items[0])).not.toContain("DoorDash");
+  });
+
+  it("suppresses card optimization under unsafe debt signals and stays neutral when safety is unknown", () => {
+    const unsafe = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      missedRewards: rewardInput(20),
+      cardSpendSuitability: "unsafe",
+      isPro: true,
+    });
+    expect(unsafe.items).toEqual([]);
+
+    const unknown = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      missedRewards: rewardInput(20),
+      cardSpendSuitability: "unknown",
+      isPro: true,
+    });
+    expect(unknown.items[0]).toMatchObject({
+      sourceType: "missed_rewards",
+      title: "Card Reward Evidence Needs Review",
+      actionLabel: "Review Ledger rows",
+      action: "review_best_card",
+    });
+    expect(unknown.items[0]).not.toHaveProperty("amountCents");
+    expect(unknown.items[0].detail).toContain("safety are not verified");
+    expect(unknown.items[0].detail).toContain("do not increase card spending");
+    expect(JSON.stringify(unknown.items[0])).not.toContain("Better Card");
+  });
+
+  it("fails closed for stale or expired reward evidence", () => {
+    const staleSource = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      missedRewards: { ...rewardInput(20), sourceStale: true },
+      isPro: true,
+    });
+    expect(staleSource.items).toEqual([]);
+
+    const expiredEvidence = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      missedRewards: {
+        ...rewardInput(20),
+        latestEvidenceAt: "2026-04-01",
+        topReviewMerchants: rewardInput(20).topReviewMerchants.map((merchant) => ({
+          ...merchant,
+          latestTransactionDate: "2026-04-01",
+        })),
+      },
+      isPro: true,
+    });
+    expect(expiredEvidence.items).toEqual([]);
+  });
+
+  it("never turns recurring bills or BNPL liabilities into Home opportunities", () => {
+    const potential = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
       detectedSubscriptions: [
-        { id: "sub-1", name: "Streaming", amount: 19.99 },
-        { id: "sub-2", name: "Music", amount: 9.99 },
+        { id: "subscription-1", name: "Streaming", amountCents: 1999 },
+        { id: "bnpl-1", name: "Pay in 4", remainingAmountCents: 10000, evidenceLevel: "probable_bnpl" },
       ],
       isPro: true,
-      maxItems: 2,
-    };
-    const before = buildPotentialOpportunities(input);
-    expect(before.items.map((item) => item.id)).toEqual(["missed-rewards", "welcome-bonus"]);
+    } as never);
 
-    const after = buildPotentialOpportunities({ ...input, dismissedIds: ["missed-rewards"] });
-    expect(after.items.map((item) => item.id)).toEqual(["welcome-bonus", "detected-subscription:sub-1"]);
-    expect(after.dismissedCount).toBe(1);
-  });
-
-  it("excludes demo and test data exactly at the potential model boundary", () => {
-    const potential = buildPotentialOpportunities({
-      excludeDemo: true,
-      missedRewards: { totalMissedValue: 100, missedTransactionCount: 4 },
-      detectedSubscriptions: [{ id: "sub-demo", name: "Demo Service", amount: 20 }],
-      renewalSavingsOpportunities: [{ id: "ren-demo", annualDeltaCents: 5000 }],
-      isPro: true,
-    });
-
-    expect(potential.excludedDemo).toBe(true);
     expect(potential.items).toEqual([]);
-    expect(potential.sourceTypes).toEqual([]);
-    expect(potential.sourceCountBucket).toBe("0");
+    expect(JSON.stringify(potential)).not.toContain("subscription-1");
+    expect(JSON.stringify(potential)).not.toContain("bnpl-1");
   });
 
-  it("caps free-tier subscription detections and shows only broad category plus coarse amount", () => {
+
+  it("does not let a minimum reward gap displace a much larger idle-cash opportunity", () => {
     const potential = buildPotentialOpportunities({
-      detectedSubscriptions: [
-        { id: "sub-1", name: "Netflix", cycleAmountCents: 1999, monthlyAmountCents: 1999, broadCategory: "subscriptions" },
-        { id: "sub-2", name: "Spotify", cycleAmountCents: 1099, monthlyAmountCents: 1099, broadCategory: "subscriptions" },
-        { id: "sub-3", name: "Hulu", cycleAmountCents: 899, monthlyAmountCents: 899, broadCategory: "subscriptions" },
+      referenceDate: "2026-07-22",
+      maxItems: 3,
+      missedRewards: rewardInput(15),
+      signupBonusProgress: [welcomeBonus({ id: "bonus" })],
+      cardSpendSuitability: "safe",
+      renewalSavingsOpportunities: [renewalOpportunity()],
+      idleCash: {
+        accounts: [{ id: "cash-1", accountType: "savings", balance: 12500, apy: 0, balanceObservedAt: "2026-07-20", apyObservedAt: "2026-07-20" }],
+      },
+      isPro: true,
+    });
+
+    expect(potential.items.map((item) => item.sourceType)).toContain("idle_cash");
+    expect(potential.items.map((item) => item.sourceType)).not.toContain("missed_rewards");
+  });
+
+  it("expires stale and low-confidence signals while accepting absolute or relative materiality", () => {
+    const potential = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      renewalSavingsOpportunities: [
+        renewalOpportunity({ id: "small", renewalId: "small", annualDeltaCents: 2499 }),
+        renewalOpportunity({ id: "stale", detectedAt: "2026-04-01" }),
+        renewalOpportunity({ id: "low", confidence: "low" }),
+        renewalOpportunity({ id: "missing-confidence", confidence: null }),
+        renewalOpportunity({ id: "shallow", renewalId: "shallow", annualDeltaCents: 5999, beforeCents: 200000, afterCents: 205999 }),
+        renewalOpportunity({ id: "invalid-date", detectedAt: "2026-02-31" }),
+        renewalOpportunity({ id: "relative", renewalId: "relative", annualDeltaCents: 3000, beforeCents: 30000, afterCents: 33000 }),
+        renewalOpportunity({ id: "absolute", renewalId: "absolute", annualDeltaCents: 12000, beforeCents: 200000, afterCents: 212000 }),
       ],
-      isPro: false,
+      isPro: true,
     });
 
-    expect(potential.items).toHaveLength(1);
+    expect(potential.items).toHaveLength(2);
+    expect(potential.items.map((item) => item.targetId).sort()).toEqual(["absolute", "relative"]);
     expect(potential.items[0]).toMatchObject({
-      sourceType: "detected_subscription",
-      title: "2 subscriptions charges spotted",
-      detail: "$10-$25/mo potential bucket; exact merchant, amount, cadence, and tracking stay gated until Pro.",
-      action: "unlock_detection",
-      restricted: true,
+      sourceType: "renewal_savings",
+      title: "Review the YouTube TV Price Increase",
+      amountLabel: "Increase",
+      amountSuffix: "/yr",
+      observedAt: "2026-07-18",
+      expiresAt: "2026-09-16",
+      action: "review_renewal_savings",
     });
-    expect(potential.items[0].amountCents).toBeUndefined();
-    expect(JSON.stringify(potential.items[0])).not.toContain("Netflix");
-    expect(JSON.stringify(potential.items[0])).not.toContain("1999");
   });
 
-  it("labels possible annual detections as low-confidence review items", () => {
-    const potential = buildPotentialOpportunities({
-      detectedSubscriptions: [{
-        id: "annual-1",
-        name: "Costco Annual Membership",
-        cycleAmountCents: 12000,
-        monthlyAmountCents: 1000,
-        annualAmountCents: 12000,
-        cadence: "annual",
-        evidenceLevel: "possible_annual",
-      }],
+  it("keeps bundle comparisons out of dashboard opportunities even when a caller marks one actionable", () => {
+    const advisoryBundle = renewalOpportunity({
+      id: "bundle-signal",
+      kind: "bundle",
+      renewalId: "bundle-target",
+      name: "Media Bundle",
+      annualDeltaCents: 8400,
+      beforeCents: 50400,
+      afterCents: 42000,
+      actionable: false,
+    });
+    expect(buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      renewalSavingsOpportunities: [advisoryBundle],
+      isPro: true,
+    }).items).toEqual([]);
+
+    const stillAdvisory = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      renewalSavingsOpportunities: [{ ...advisoryBundle, actionable: true }],
+      isPro: true,
+    });
+    expect(stillAdvisory.items).toEqual([]);
+  });
+
+  it("keeps renewal identity stable when a worker signal ID changes", () => {
+    const first = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      renewalSavingsOpportunities: [renewalOpportunity({ id: "worker-signal-a" })],
+      isPro: true,
+    });
+    const second = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      renewalSavingsOpportunities: [renewalOpportunity({ id: "worker-signal-b" })],
       isPro: true,
     });
 
-    expect(potential.items[0]).toMatchObject({
-      sourceType: "detected_subscription",
-      title: "Review possible annual charge: Costco Annual Membership",
-      detail: "Low-confidence annual pattern; review and track before any savings action.",
-      actionLabel: "Review first",
-      action: "track_subscription",
-      amountCents: 12000,
+    expect(second.items[0]).toMatchObject({
+      id: first.items[0].id,
+      sourceKey: first.items[0].sourceKey,
+      targetId: first.items[0].targetId,
     });
   });
 
-  it("surfaces BNPL installments as remaining-payments potential for Pro", () => {
-    const potential = buildPotentialOpportunities({
-      detectedSubscriptions: [{
-        id: "bnpl-1",
-        name: "Affirm Pay in 4",
-        cycleAmountCents: 5000,
-        monthlyAmountCents: 10833,
-        evidenceLevel: "probable_bnpl",
-        totalInstallmentCount: 4,
-        completedInstallmentCount: 2,
-        remainingInstallmentCount: 2,
-        remainingAmountCents: 10000,
-        expectedEndDate: "2026-02-12",
-        broadCategory: "installments",
-      }],
-      isPro: true,
-    });
-
-    expect(potential.items[0]).toMatchObject({
-      id: "bnpl-installment:bnpl-1",
-      sourceType: "bnpl_installment",
-      title: "Track BNPL installments: Affirm Pay in 4",
-      detail: "2 of 4 installments recorded; 2 left, $100 remaining through 2026-02-12. Potential only; not counted yet.",
-      amountCents: 10000,
-      action: "track_subscription",
-    });
-  });
-
-  it("surfaces idle cash yield without counting it as realized proof", () => {
-    const potential = buildPotentialOpportunities({
-      idleCash: {
-        referenceDate: "2026-07-08",
-        accounts: [{ id: "savings-1", accountType: "savings", balance: 10000, apy: 0.4 }],
-      },
-      isPro: true,
-    });
-
-    expect(potential.items[0]).toMatchObject({
-      id: "idle-cash-yield",
-      sourceType: "idle_cash",
-      title: "Idle cash yield to review",
-      detail: "Idle cash could earn ~$300/yr at a listed 3.40% APY from Marcus (Goldman Sachs), as of 2026-07-08; potential only, not counted yet.",
-      amountCents: 30000,
-      action: "review_idle_cash",
-    });
-
-    const realized = buildValueProof({ period: "ytd", referenceDate: "2026-07-08" });
-    expect(realized.totalFoundCents).toBe(0);
-    expect(qualifiesFoundMoneyProof({ display: realized, loading: false, shouldDisplay: true, minDisplayCents: 500 }, getPaywallConfig().proofThresholds)).toBe(false);
-  });
-
-  it("fails idle-cash yield closed for stale rates and below-threshold deltas", () => {
-    const stale = buildPotentialOpportunities({
-      idleCash: {
-        referenceDate: "2026-09-01",
-        accounts: [{ id: "savings-1", accountType: "savings", balance: 10000, apy: 0.4 }],
-      },
-      isPro: true,
-    });
-    expect(stale.items.map((item) => item.sourceType)).not.toContain("idle_cash");
-
-    const belowThreshold = buildPotentialOpportunities({
-      idleCash: {
-        referenceDate: "2026-07-08",
-        accounts: [{ id: "savings-1", accountType: "savings", balance: 960, apy: 0.9 }],
-      },
-      isPro: true,
-    });
-    expect(belowThreshold.items.map((item) => item.sourceType)).not.toContain("idle_cash");
-
-    const atThreshold = buildPotentialOpportunities({
-      idleCash: {
-        referenceDate: "2026-07-08",
-        accounts: [{ id: "savings-1", accountType: "savings", balance: 1000, apy: 0.9 }],
-      },
-      isPro: true,
-    });
-    expect(atThreshold.items[0]).toMatchObject({ sourceType: "idle_cash", amountCents: 2500 });
-  });
-
-  it("redacts idle-cash details for free users", () => {
-    const potential = buildPotentialOpportunities({
-      idleCash: {
-        referenceDate: "2026-07-08",
-        accounts: [{ id: "savings-1", accountType: "savings", balance: 10000, apy: 0.4 }],
-      },
-      isPro: false,
-    });
-
-    expect(potential.items[0]).toMatchObject({
-      sourceType: "idle_cash",
-      title: "Cash yield opportunity spotted",
-      detail: "$250-$500/yr potential bucket; exact account, amount, and listed rate stay gated until Pro.",
-      restricted: true,
-    });
-    expect(potential.items[0].amountCents).toBeUndefined();
-  });
-
-  it("uses the existing renewal draft shape for detected subscription CTAs", () => {
-    const renewal = buildRenewalFromDetectedSubscription(
-      {
-        id: "sub-1",
-        name: "Storage Plan",
-        cycleAmountCents: 999,
-        monthlyAmountCents: 999,
-        annualAmountCents: 11988,
-        interval: 1,
-        intervalUnit: "months",
-        source: "Detected from 3 transactions",
-        chargedToId: "card-1",
-        chargedToType: "card",
-        category: "subs",
-        nextDue: "2026-07-01",
-      },
-      [{ id: "card-1", name: "Everyday Card", institution: "Bank" }],
-      []
-    );
-
-    expect(renewal).toMatchObject({
-      name: "Storage Plan",
-      amount: 9.99,
-      interval: 1,
-      intervalUnit: "months",
-      cadence: "monthly",
-      source: "Detected from 3 transactions",
-      chargedToId: "card-1",
-      chargedToType: "card",
-      category: "subs",
-      nextDue: "2026-07-01",
-    });
-  });
 });

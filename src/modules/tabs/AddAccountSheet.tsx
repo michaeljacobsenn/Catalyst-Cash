@@ -11,6 +11,13 @@ import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } f
 import { haptic } from "../haptics.js";
 import { ArrowLeft } from "../icons";
 import { getIssuerCards, getPinnedForIssuer } from "../issuerCards.js";
+import {
+  MANUAL_BANK_APY_ERROR,
+  MANUAL_BANK_BALANCE_ERROR,
+  parseManualBankApy,
+  parseManualBankBalance,
+} from "../manualFinancialInput.js";
+import { withManualCardBalanceEvidence } from "../manualCardBalanceEvidence.js";
 import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
 import { getCardCatalogDefaults } from "../rewardsCatalog.js";
 import { getTickerOptions } from "../tickerCatalog.js";
@@ -616,7 +623,11 @@ export default function AddAccountSheet({
                         institution: addForm.institution,
                         name: (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim(),
                         nickname: addForm.nickname || "",
-                        balance: addForm.balance === "" ? null : optionalNumber(addForm.balance) ?? 0,
+                        ...withManualCardBalanceEvidence(
+                          {},
+                          addForm.balance === "" ? null : optionalNumber(addForm.balance),
+                          new Date()
+                        ),
                         limit: optionalNumber(addForm.limit),
                         annualFee: optionalNumber(addForm.annualFee),
                         ownedSince: addForm.ownedSince || "",
@@ -651,6 +662,10 @@ export default function AddAccountSheet({
             (() => {
               const bProds = getBankProducts(addBankForm.bank);
               const bList = addBankForm.accountType === "checking" ? bProds.checking : bProds.savings;
+              const balanceInput = parseManualBankBalance(addBankForm.balance);
+              const apyInput = parseManualBankApy(addBankForm.apy);
+              const balanceErrorId = "add-bank-balance-error";
+              const apyErrorId = "add-bank-apy-error";
               const canAdd = canSubmitBankForm(addBankForm);
               return (
                 <ManualEntrySurface
@@ -726,7 +741,10 @@ export default function AddAccountSheet({
 
                   {addBankStep === 1 && (
                     <FormGroup label="Details">
-                      <FormRow label="Balance">
+                      <FormRow
+                        label="Balance"
+                        hint={!balanceInput.valid ? <span id={balanceErrorId} role="alert">{MANUAL_BANK_BALANCE_ERROR}</span> : undefined}
+                      >
                         <DollarInput
                           type="text"
                           inputMode="decimal"
@@ -734,9 +752,16 @@ export default function AddAccountSheet({
                           value={addBankForm.balance}
                           onChange={e => setAddBankForm(p => ({ ...p, balance: e.target.value }))}
                           placeholder="0.00"
+                          aria-label="Current account balance"
+                          aria-invalid={!balanceInput.valid}
+                          aria-describedby={!balanceInput.valid ? balanceErrorId : undefined}
                         />
                       </FormRow>
-                      <FormRow label="APY" isLast>
+                      <FormRow
+                        label="APY"
+                        hint={!apyInput.valid ? <span id={apyErrorId} role="alert">{MANUAL_BANK_APY_ERROR}</span> : undefined}
+                        isLast
+                      >
                         <input
                           type="text"
                           inputMode="decimal"
@@ -744,6 +769,9 @@ export default function AddAccountSheet({
                           value={addBankForm.apy}
                           onChange={e => setAddBankForm(p => ({ ...p, apy: e.target.value }))}
                           placeholder="0.00"
+                          aria-label="APY percentage"
+                          aria-invalid={!apyInput.valid}
+                          aria-describedby={!apyInput.valid ? apyErrorId : undefined}
                           data-align="right"
                           style={formInputStyle}
                         />

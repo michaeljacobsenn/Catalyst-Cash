@@ -12,6 +12,7 @@ import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpa
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-22.2";
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-22T20:58:56.000Z";
+export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 60;
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
@@ -1233,6 +1234,7 @@ function isValidPublicWelcomeBonusesPayload(bonuses) {
 }
 
 let RUNTIME_PUBLIC_WELCOME_BONUSES = copyPublicWelcomeBonuses();
+let RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION = PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION;
 
 export function getActivePublicWelcomeBonuses() {
   return copyPublicWelcomeBonuses(RUNTIME_PUBLIC_WELCOME_BONUSES);
@@ -1246,6 +1248,22 @@ export function isPublicWelcomeBonusActive(bonus, referenceDate = new Date()) {
   return true;
 }
 
+export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
+  const verifiedAt = String(bonus?.verifiedAt || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(verifiedAt)) return false;
+  const [year, month, day] = verifiedAt.split("-").map(Number);
+  const verifiedDay = Date.UTC(year, month - 1, day);
+  const parsedVerifiedAt = new Date(verifiedDay);
+  if (!Number.isFinite(verifiedDay) ||
+      parsedVerifiedAt.getUTCFullYear() !== year ||
+      parsedVerifiedAt.getUTCMonth() !== month - 1 ||
+      parsedVerifiedAt.getUTCDate() !== day ||
+      !Number.isFinite(referenceDate.getTime())) return false;
+  const referenceDay = Date.UTC(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const ageDays = Math.floor((referenceDay - verifiedDay) / (24 * 60 * 60 * 1000));
+  return ageDays >= 0 && ageDays <= PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS;
+}
+
 export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {
   const matchers = Array.isArray(bonus?.cardMatchers) ? bonus.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
@@ -1254,13 +1272,14 @@ export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {
 
 export function getBrowseablePublicWelcomeBonusesForCards(cards = [], referenceDate = new Date()) {
   return getActivePublicWelcomeBonuses()
-    .filter((bonus) => isPublicWelcomeBonusActive(bonus, referenceDate))
+    .filter((bonus) => isPublicWelcomeBonusActive(bonus, referenceDate) && isPublicWelcomeBonusFresh(bonus, referenceDate))
     .flatMap((bonus) => {
       const matches = getPublicWelcomeBonusVaultMatches(bonus, cards);
       if (!matches.length) return [];
       const primary = matches[0];
       return [{
         ...bonus,
+        catalogVersion: RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION,
         matchedCardId: primary?.id == null ? null : String(primary.id),
         matchedCardName: primary?.nickname || primary?.name || bonus.cardName || null,
         matchedCardCount: matches.length,
@@ -1358,9 +1377,16 @@ export function injectOTAPublicWelcomeBonuses(payload) {
   const bonuses = Array.isArray(payload) ? payload : getPublicWelcomeBonusesFromOtaEnvelope(payload);
   if (!isValidPublicWelcomeBonusesPayload(bonuses)) return false;
   RUNTIME_PUBLIC_WELCOME_BONUSES = copyPublicWelcomeBonuses(bonuses);
+  const suppliedVersion = Array.isArray(payload)
+    ? "runtime-unversioned"
+    : payload?.publicWelcomeBonusesVersion || payload?.catalogVersion || payload?.version;
+  RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION = SAFE_VERSION_PATTERN.test(String(suppliedVersion || "").trim())
+    ? String(suppliedVersion).trim()
+    : "runtime-unversioned";
   return true;
 }
 
 export function resetPublicWelcomeBonusesToBundled() {
   RUNTIME_PUBLIC_WELCOME_BONUSES = copyPublicWelcomeBonuses();
+  RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION = PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION;
 }

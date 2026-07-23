@@ -1,19 +1,16 @@
-import type { Renewal } from "../../types/index.js";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
-import { CONFIRMED_RECEIVED_LABEL, ISSUER_REPORTED_LABEL } from "../cardIncentiveRecommendationTypes.js";
-import { normalizeCardIncentives } from "../cardIncentives.js";
 import { toCents } from "../moneyMath.js";
-import { getRealizedSubscriptionSavingsCents, resolveSavingsOutcomeRenewal } from "../subscriptionSavingsRealization.js";
 import { getCategoryLabel, shouldHighlightRewardMiss } from "../tabs/transactionFeed/helpers";
 import { analyzeTransactionRewards } from "../tabs/transactionFeed/derived";
+import { buildExplicitSavingsOutcomeLines } from "./explicitSavingsLines.js";
 import { compactCurrency, formatEffectiveYield } from "./format";
 import { buildRenewalSavingsLineItems, evaluateRenewalTombstones } from "./renewalSavings";
+import { appendSignupBonusValueProofLines } from "./signupBonusLines.js";
 import type {
   BuildValueProofInput,
   ExplicitSavingsOutcome,
-  SignupBonusArchiveEntry,
   ValueProofComponent,
   ValueProofComponentSummary,
   ValueProofLineItem,
@@ -58,6 +55,10 @@ function parseDateMs(value: unknown) {
 }
 
 function getReferenceDate(value: BuildValueProofInput["referenceDate"]) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const localDate = new Date(`${value}T12:00:00`);
+    if (Number.isFinite(localDate.getTime())) return localDate;
+  }
   const date = value ? new Date(value) : new Date();
   return Number.isFinite(date.getTime()) ? date : new Date();
 }
@@ -69,14 +70,12 @@ function formatDateKey(value: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function getYearStartMs(referenceDate: Date) {
-  return new Date(referenceDate.getFullYear(), 0, 1).getTime();
-}
-
 function isInPeriod(ts: number | null | undefined, period: ValueProofPeriod, referenceDate: Date) {
   if (period === "all_time") return true;
   if (!Number.isFinite(ts || NaN)) return false;
-  return Number(ts) >= getYearStartMs(referenceDate) && Number(ts) <= referenceDate.getTime();
+  const evidenceDate = new Date(Number(ts)).toISOString().slice(0, 10);
+  const referenceDateKey = formatDateKey(referenceDate);
+  return evidenceDate >= `${referenceDate.getFullYear()}-01-01` && evidenceDate <= referenceDateKey;
 }
 
 function getTransactionTime(transaction: TransactionRecord) {
@@ -126,10 +125,6 @@ function buildRewardTransactionDetail(
   return detail;
 }
 
-function normalizeArchiveEntries(value: BuildValueProofInput["signupBonusArchive"]) {
-  return Array.isArray(value) ? value.filter((entry): entry is SignupBonusArchiveEntry => Boolean(entry && typeof entry === "object")) : [];
-}
-
 function addLine(componentMap: Map<ValueProofComponent, ValueProofComponentSummary>, line: ValueProofLineItem) {
   const summary = componentMap.get(line.component);
   if (!summary) return;
@@ -142,6 +137,11 @@ function addUncountedLine(componentMap: Map<ValueProofComponent, ValueProofCompo
   const summary = componentMap.get(line.component);
   if (!summary) return;
   summary.uncountedLines = [...(summary.uncountedLines || []), line];
+  if (line.valueStatus === "user_attested") {
+    summary.attestedCents = (summary.attestedCents || 0) + line.cents;
+  } else if (line.valueStatus !== "reversed") {
+    summary.projectedCents = (summary.projectedCents || 0) + line.cents;
+  }
 }
 
 function pluralizePurchase(count: number) {
@@ -250,26 +250,14 @@ function aggregateRewardComponent(component: ValueProofComponentSummary): ValueP
   };
 }
 
-function isActiveTrackedRenewal(renewal: Renewal | null | undefined) {
-  return Boolean(
-    renewal &&
-      !renewal.isCancelled &&
-      renewal.status !== "cancelled" &&
-      !renewal.archivedAt &&
-      !renewal.isExpired
-  );
-}
-
-function outcomeLabel(outcome: ExplicitSavingsOutcome, renewal?: Renewal | null) {
-  return sourceLabel(outcome.label || renewal?.name, "Cancelled subscription");
-}
-
 export function getEmptyValueProof(period: ValueProofPeriod = "ytd", excludedDemo = false): ValueProofResult {
-  const components = COMPONENT_ORDER.map((component) => ({ component, foundCents: 0, missedCents: 0, lines: [] }));
+  const components = COMPONENT_ORDER.map((component) => ({ component, foundCents: 0, missedCents: 0, projectedCents: 0, attestedCents: 0, lines: [] }));
   return {
     period,
     totalFoundCents: 0,
     totalMissedCents: 0,
+    totalProjectedCents: 0,
+    totalAttestedCents: 0,
     components,
     foundLines: [],
     missedLines: [],
@@ -293,7 +281,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
   const merchantCategoryRules = Array.isArray(input.merchantCategoryRules) ? input.merchantCategoryRules : [];
   const trackedRenewals = Array.isArray(input.trackedRenewals) ? input.trackedRenewals : [];
   const componentMap = new Map<ValueProofComponent, ValueProofComponentSummary>(
-    COMPONENT_ORDER.map((component) => [component, { component, foundCents: 0, missedCents: 0, lines: [] }])
+    COMPONENT_ORDER.map((component) => [component, { component, foundCents: 0, missedCents: 0, projectedCents: 0, attestedCents: 0, lines: [] }])
   );
 
   if (cards.length > 0 && transactions.length > 0) {
@@ -320,7 +308,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       if (comparison.usedCardMatched) {
         const cents = cleanCents(toCents(comparison.actualRewardValue));
         if (cents > 0) {
-          addLine(componentMap, {
+          addUncountedLine(componentMap, {
             id: `reward:${transaction.id || `${transaction.date}:${transaction.amount}`}`,
             component: "realized_rewards",
             kind: "found",
@@ -330,6 +318,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
             source: "Stored ledger",
             ...(ts ? { ts } : {}),
             estimated: true,
+            valueStatus: "projected",
             merchantKey: getMerchantKey(transactionLabel(transaction, "Card rewards")),
             transactionCount: 1,
             transactionDetails: [buildRewardTransactionDetail(transaction, comparison, "found")],
@@ -361,40 +350,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     }
   }
 
-  for (const entry of normalizeArchiveEntries(input.signupBonusArchive)) {
-    if (String(entry.status || "").toLowerCase() !== "completed") continue;
-    const cents = cleanCents(toCents(entry.rewardValue));
-    if (cents <= 0) continue;
-    const ts = parseDateMs(entry.completedAt || entry.archivedAt);
-    if (!isInPeriod(ts, period, referenceDate)) continue;
-    addLine(componentMap, {
-      id: `signup:${entry.cardName || "card"}:${ts || cents}`,
-      component: "signup_bonus",
-      kind: "found",
-      cents,
-      label: sourceLabel(entry.cardName, "Welcome bonus"),
-      detail: `${compactCurrency(cents)} completed welcome bonus`,
-      source: "Welcome bonus archive",
-      ...(ts ? { ts } : {}),
-    });
-  }
-
-  for (const incentive of normalizeCardIncentives(input.cardIncentives)) {
-    if (incentive.status !== "received" || !incentive.confirmedPayout) continue;
-    const cents = cleanCents(toCents(incentive.confirmedPayout.valueUsd));
-    const ts = parseDateMs(incentive.confirmedPayout.postedAt);
-    if (cents <= 0 || !isInPeriod(ts, period, referenceDate)) continue;
-    addLine(componentMap, {
-      id: `card-incentive:${incentive.id}:${incentive.confirmedPayout.postedAt}`,
-      component: "signup_bonus",
-      kind: "found",
-      cents,
-      label: `${CONFIRMED_RECEIVED_LABEL} · ${incentive.cardName}`,
-      detail: `${ISSUER_REPORTED_LABEL} payout confirmed by the user on ${incentive.confirmedPayout.postedAt}. Projected value is excluded.`,
-      source: "Issuer-reported · user confirmed",
-      ...(ts ? { ts } : {}),
-    });
-  }
+  appendSignupBonusValueProofLines({ componentMap, input, period, referenceDate });
 
   // Tombstones are re-evaluated against these rules every time they load, so
   // legacy false positives demote to the uncounted "removed items" state
@@ -408,50 +364,35 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       explicitSavingsOutcomes: input.explicitSavingsOutcomes,
       referenceDate,
     }));
-    for (const line of renewalLines.counted) addLine(componentMap, line);
+    for (const line of renewalLines.counted) {
+      addUncountedLine(componentMap, {
+        ...line,
+        detail: `${line.detail}. Ledger verification is still required`,
+        valueStatus: "projected",
+      });
+    }
     if (renewalLines.removed.length > 0) {
       const renewalSummary = componentMap.get("renewal_savings");
-      if (renewalSummary) renewalSummary.uncountedLines = renewalLines.removed;
+      if (renewalSummary) {
+        renewalSummary.uncountedLines = [
+          ...(renewalSummary.uncountedLines || []),
+          ...renewalLines.removed,
+        ];
+      }
     }
   }
 
-  for (const outcome of Array.isArray(input.explicitSavingsOutcomes) ? input.explicitSavingsOutcomes : buildEmptySavingsOutcomeProvider()) {
-    const beforeCents = cleanCents(Number(outcome.beforeCents));
-    const afterCents = cleanCents(Number(outcome.afterCents));
-    const annualDeltaCents = cleanCents(beforeCents - afterCents);
-    if (annualDeltaCents <= 0) continue;
-    const ts = parseDateMs(outcome.ts);
-    const endedAt = parseDateMs(outcome.endedAt);
-    const trackedRenewal = resolveSavingsOutcomeRenewal(outcome, trackedRenewals);
-    if (!endedAt && outcome.kind === "cancelled" && isActiveTrackedRenewal(trackedRenewal)) {
-      addUncountedLine(componentMap, {
-        id: `outcome:uncounted:${outcome.renewalId || outcome.kind}:${ts || annualDeltaCents}`,
-        component: "renewal_savings",
-        kind: "found",
-        cents: annualDeltaCents,
-        label: outcomeLabel(outcome, trackedRenewal),
-        detail: "Subscription is active again; savings outcome needs an ended date",
-        source: "Savings outcome provider",
-        ...(ts ? { ts } : {}),
-      });
-      continue;
-    }
-    const cents = getRealizedSubscriptionSavingsCents(outcome, {
-      renewal: trackedRenewal,
-      referenceDate,
-      ...(period === "ytd" ? { periodStart: getYearStartMs(referenceDate) } : {}),
-    });
-    if (cents <= 0) continue;
-    addLine(componentMap, {
-      id: `outcome:${outcome.renewalId || outcome.kind}:${ts || cents}`,
-      component: "renewal_savings",
-      kind: "found",
-      cents,
-      label: outcomeLabel(outcome, trackedRenewal),
-      detail: `${compactCurrency(cents)} realized after scheduled renewals passed`,
-      source: "Savings outcome provider",
-      ...(ts ? { ts } : {}),
-    });
+  const explicitSavingsLines = buildExplicitSavingsOutcomeLines({
+    outcomes: Array.isArray(input.explicitSavingsOutcomes)
+      ? input.explicitSavingsOutcomes
+      : buildEmptySavingsOutcomeProvider(),
+    trackedRenewals,
+    period,
+    referenceDate,
+  });
+  for (const line of explicitSavingsLines.counted) addLine(componentMap, line);
+  for (const line of explicitSavingsLines.uncounted) {
+    addUncountedLine(componentMap, line);
   }
 
   const components = (COMPONENT_ORDER.map((component) => componentMap.get(component)).filter(Boolean) as ValueProofComponentSummary[])
@@ -462,6 +403,8 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
     period,
     totalFoundCents: foundLines.reduce((sum, line) => sum + line.cents, 0),
     totalMissedCents: missedLines.reduce((sum, line) => sum + line.cents, 0),
+    totalProjectedCents: components.reduce((sum, component) => sum + (component.projectedCents || 0), 0),
+    totalAttestedCents: components.reduce((sum, component) => sum + (component.attestedCents || 0), 0),
     components,
     foundLines,
     missedLines,

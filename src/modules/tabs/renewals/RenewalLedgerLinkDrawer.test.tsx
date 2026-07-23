@@ -125,7 +125,7 @@ describe("RenewalLedgerLinkDrawer", () => {
     act(() => checkbox?.click());
     clickButton("Save");
 
-    expect(document.body.textContent).toContain("Move this entry to Target expense?");
+    expect(document.body.textContent).toContain("Move This Entry to Target expense?");
     const confirmation = document.body.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(confirmation?.getAttribute("aria-describedby")).toBe("confirm-ledger-reassignment-description");
     expect(document.activeElement?.textContent).toContain("Keep current expense");
@@ -180,8 +180,10 @@ describe("RenewalLedgerLinkDrawer", () => {
     };
     renderDrawer(resultWithMatches([transaction], [match]));
 
+    expect(document.body.textContent).toContain("Suggested Activity");
+    expect(document.body.textContent).toContain("Find Ledger Activity");
     expect(document.body.textContent).toContain("Same merchant, payment source, and billing timing.");
-    expect(document.body.textContent).not.toContain("Excluded activity");
+    expect(document.body.textContent).not.toContain("Excluded Activity");
     expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
 
     searchFor("Stream");
@@ -206,6 +208,7 @@ describe("RenewalLedgerLinkDrawer", () => {
     }));
     renderDrawer(resultWithMatches(transactions, matches));
 
+    expect(document.body.textContent).toContain("Linked Activity");
     expect(document.body.textContent).toContain("1–5 of 7");
     expect(document.body.querySelectorAll('input[type="checkbox"]')).toHaveLength(5);
     expect(document.body.textContent).toContain("Linked merchant 1");

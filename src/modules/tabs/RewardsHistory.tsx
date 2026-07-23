@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { Card as PortfolioCard } from "../../types/index.js";
+import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
 import { cancelCardIncentiveReminders } from "../cardIncentiveNotifications.js";
 import { saveCardIncentives, type TrackedCardIncentive } from "../cardIncentives.js";
 import BrandMark from "../components/BrandMark.js";
@@ -15,7 +15,6 @@ import {
   type RewardOffer,
 } from "../rewardOffers.js";
 import {
-  buildSignupBonusHistoryEntry,
   loadSignupBonusHistory,
   restoreExpiredSignupBonus,
   saveSignupBonusHistory,
@@ -24,6 +23,7 @@ import {
 import type { SignupBonus, SignupBonusProgress } from "../signupBonuses.js";
 import { useToast } from "../Toast.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
+import SignupBonusPayoutSheet from "./SignupBonusPayoutSheet.js";
 import {
   buildHistoryItems,
   cardLabel,
@@ -54,6 +54,7 @@ import {
   rewardsSectionTitleStyle,
 } from "./rewardsCompactRecords.js";
 import { rewardsResponsiveHeaderStyle, rewardsResponsivePanelStyle } from "./rewardsResponsiveStyles.js";
+import { useRewardsHistoryBonusActions } from "./useRewardsHistoryBonusActions.js";
 
 interface RewardsHistoryProps {
   activeCreditCards: PortfolioCard[];
@@ -61,8 +62,9 @@ interface RewardsHistoryProps {
   signupBonusProgress: SignupBonusProgress[];
   activeOffers: RewardOffer[];
   cardIncentives: TrackedCardIncentive[];
+  customValuations?: CustomValuations;
   referenceDate?: Date;
-  onSignupBonusesChange: (bonuses: SignupBonus[]) => void | Promise<void>;
+  onSignupBonusesChange: (bonuses: SignupBonus[]) => boolean | Promise<boolean>;
   onActiveOffersChange: (offers: RewardOffer[]) => boolean | void;
 }
 
@@ -100,6 +102,7 @@ export default function RewardsHistory({
   signupBonusProgress,
   activeOffers,
   cardIncentives,
+  customValuations,
   referenceDate = new Date(),
   onSignupBonusesChange,
   onActiveOffersChange,
@@ -163,47 +166,25 @@ export default function RewardsHistory({
     return saved;
   };
 
-  const archiveTrackedBonus = async (progress: SignupBonusProgress) => {
-    const name = cardLabel(activeCreditCards, progress.bonus.cardId, progress.bonus.cardName || "Card bonus");
-    const entry = buildSignupBonusHistoryEntry({ progress, cardName: name });
-    if (!entry) return;
-    try {
-      await persistHistory([entry, ...signupBonusHistory.filter((candidate) => candidate.bonusId !== entry.bonusId)]);
-      await onSignupBonusesChange(signupBonuses.filter((bonus) => bonus.id !== progress.bonus.id));
-      haptic.success();
-      toast.success(progress.status === "completed" ? "Completion confirmed and saved to History" : "Bonus saved to History");
-    } catch {
-      toast.warning("That bonus could not be archived. Its tracker was left unchanged.");
-    }
-  };
-
-  const restoreTrackedBonus = async (progress: SignupBonusProgress) => {
-    await onSignupBonusesChange(signupBonuses.map((bonus) =>
-      bonus.id === progress.bonus.id ? { ...bonus, endDate: null } : bonus
-    ));
-    haptic.selection();
-    toast.success("Bonus restored without a deadline");
-  };
-
-  const restoreArchivedBonus = async (entry: SignupBonusHistoryEntry) => {
-    const restored = restoreExpiredSignupBonus(entry);
-    if (!restored) return;
-    await onSignupBonusesChange([restored, ...signupBonuses.filter((bonus) => bonus.id !== restored.id)]);
-    await persistHistory(signupBonusHistory.filter((candidate) => candidate.id !== entry.id));
-    haptic.selection();
-    toast.success("Expired bonus restored without a deadline");
-  };
-
-  const deleteBonus = async (item: Extract<HistoryItem, { category: "bonuses" }>) => {
-    const label = item.source === "tracked-bonus" ? item.progress.bonus.cardName || "bonus" : item.entry.cardName;
-    if (!window.confirm(`Permanently delete ${label}? This cannot be undone.`)) return;
-    if (item.source === "tracked-bonus") {
-      await onSignupBonusesChange(signupBonuses.filter((bonus) => bonus.id !== item.progress.bonus.id));
-    } else {
-      await persistHistory(signupBonusHistory.filter((entry) => entry.id !== item.entry.id));
-    }
-    haptic.warning();
-  };
+  const {
+    archivedPayoutBonus,
+    archivedPayoutEntry,
+    archiveTrackedBonus,
+    closeArchivedPayout,
+    deleteBonus,
+    openArchivedPayout,
+    removeArchivedPayoutConfirmation,
+    restoreArchivedBonus,
+    restoreTrackedBonus,
+    saveArchivedPayoutConfirmation,
+  } = useRewardsHistoryBonusActions({
+    activeCreditCards,
+    signupBonuses,
+    signupBonusHistory,
+    customValuations,
+    onSignupBonusesChange,
+    persistHistory,
+  });
 
   const restoreOffer = (offer: RewardOffer) => {
     const nextOffer = {
@@ -261,13 +242,17 @@ export default function RewardsHistory({
       const progress = item.progress;
       title = cardLabel(activeCreditCards, progress.bonus.cardId, progress.bonus.cardName || "Card bonus");
       subtitle = `${formatRewardAmount(progress.bonus.rewardAmount, progress.bonus.rewardCurrency, privacyMode)} welcome bonus`;
-      detail = `${formatMoney(progress.totalSpend, privacyMode)} spent · ${formatMoney(progress.remainingSpend, privacyMode)} left · ${formatDate(progress.bonus.endDate)}`;
+      detail = progress.bonus.payoutEvidence
+        ? `${formatRewardAmount(progress.bonus.payoutEvidence.postedRewardAmount, progress.bonus.payoutEvidence.rewardCurrency, privacyMode)} posted ${formatDate(progress.bonus.payoutEvidence.postedAt)} · User Confirmed`
+        : `${formatMoney(progress.totalSpend, privacyMode)} spent · ${formatMoney(progress.remainingSpend, privacyMode)} left · ${formatDate(progress.bonus.endDate)}`;
       identifier = progress.card?.institution || title;
       canRestore = progress.status === "expired";
     } else if (item.source === "archived-bonus") {
       title = item.entry.cardName;
       subtitle = `${formatRewardAmount(item.entry.rewardAmount, item.entry.rewardCurrency, privacyMode)} welcome bonus`;
-      detail = `${formatMoney(item.entry.totalSpend, privacyMode)} spent · archived ${formatDate(item.entry.archivedAt)}`;
+      detail = item.entry.payoutEvidence
+        ? `${formatRewardAmount(item.entry.payoutEvidence.postedRewardAmount, item.entry.payoutEvidence.rewardCurrency, privacyMode)} posted ${formatDate(item.entry.payoutEvidence.postedAt)} · User Confirmed`
+        : `${formatMoney(item.entry.totalSpend, privacyMode)} spent · archived ${formatDate(item.entry.archivedAt)}`;
       identifier = title;
       canRestore = item.entry.status === "expired" && Boolean(restoreExpiredSignupBonus(item.entry));
     } else if (item.source === "offer") {
@@ -315,8 +300,17 @@ export default function RewardsHistory({
           <div style={rewardsCompactMetaStyle}>{detail}</div>
           <div style={rewardsCompactActionClusterStyle}>
             {item.source === "tracked-bonus" ? (
-              <button type="button" data-rewards-history-archive-bonus="true" onClick={() => void archiveTrackedBonus(item.progress)} style={rewardsCompactInlineActionStyle(item.status === "completed" ? T.status.green : T.text.secondary)}>
-                {item.status === "completed" ? "Confirm & archive" : "Archive"}
+              <button type="button" data-rewards-history-archive-bonus="true" onClick={() => void archiveTrackedBonus(item.progress)} style={rewardsCompactInlineActionStyle(item.status === "target_reached" ? T.status.green : T.text.secondary)}>
+                {item.status === "received" ? "Archive Received Payout" : item.status === "target_reached" ? "Archive and Stop Reminder" : "Archive"}
+              </button>
+            ) : null}
+            {item.source === "archived-bonus" && item.entry.status === "target_reached" ? (
+              <button
+                type="button"
+                onClick={() => openArchivedPayout(item.entry.id)}
+                style={rewardsCompactInlineActionStyle(T.status.green)}
+              >
+                {item.entry.payoutEvidence ? "Edit Payout" : "Confirm Payout"}
               </button>
             ) : null}
             {canRestore ? (
@@ -394,7 +388,7 @@ export default function RewardsHistory({
         </div>
         {expanded ? (
           <div style={{ paddingLeft: 38, color: T.text.secondary, fontSize: 11, lineHeight: 1.4 }}>
-            Completed, expired, used, and archived rewards stay here. Confirmed payouts remain in Value Proof unless permanently deleted.
+            Completed, expired, used, and archived rewards stay here. User-confirmed payouts remain in the unverified Value Proof lane unless permanently deleted.
           </div>
         ) : null}
       </div>
@@ -442,6 +436,16 @@ export default function RewardsHistory({
           </>
         ) : null}
       </div>
+      {archivedPayoutBonus && archivedPayoutEntry ? (
+        <SignupBonusPayoutSheet
+          key={`${archivedPayoutEntry.id}:${archivedPayoutEntry.payoutEvidence?.fingerprint || "pending"}`}
+          bonus={archivedPayoutBonus}
+          cardName={archivedPayoutEntry.cardName}
+          onClose={closeArchivedPayout}
+          onConfirm={saveArchivedPayoutConfirmation}
+          {...(archivedPayoutEntry.payoutEvidence ? { onRemove: removeArchivedPayoutConfirmation } : {})}
+        />
+      ) : null}
     </section>
   );
 }

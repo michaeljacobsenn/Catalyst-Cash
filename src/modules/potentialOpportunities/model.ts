@@ -1,117 +1,162 @@
-import type { Renewal } from "../../types/index.js";
-import { buildIdleCashYieldOpportunity } from "../idleCashOpportunity.js";
-import { buildDetectedSubscriptionDraft } from "../tabs/renewals/detectedSubscriptionDraft";
-import { buildNewRenewal } from "../tabs/renewals/helpers";
-
-const buildIdleCashYieldOpportunityForModel = buildIdleCashYieldOpportunity as (input?: {
-  accounts?: unknown[];
-  referenceDate?: string;
-}) => {
-  id: string;
-  annualDeltaCents: number;
-  benchmarkApy: number;
-  benchmarkBank: string;
-  asOf: string;
-} | null;
+import {
+  bucketCount,
+  buildIdleCashItem,
+  buildMissedRewardsItem,
+  buildRenewalItems,
+  buildWelcomeBonusItems,
+  cleanLabel,
+  dateKey,
+  localCalendarDateKey,
+} from "./candidateBuilders.js";
+import type { DecisionRankFactors } from "./candidateBuilderUtils.js";
 
 export type PotentialOpportunitySourceType =
   | "missed_rewards"
   | "welcome_bonus"
-  | "detected_subscription"
-  | "bnpl_installment"
   | "idle_cash"
   | "renewal_savings";
+
+export type CardSpendSuitability = "safe" | "unsafe" | "unknown";
 
 export type PotentialOpportunityAction =
   | "review_best_card"
   | "review_bonus_plan"
-  | "track_subscription"
+  | "confirm_bonus_payout"
   | "review_idle_cash"
   | "review_renewal_savings"
   | "unlock_detection";
 
+export type PotentialOpportunityEvidenceLinkLabel =
+  | "Official Rate Source"
+  | "Official Account Terms"
+  | "FDIC Coverage Source"
+  | "Offer Terms Source"
+  | "Reward Value Source";
+
 export interface PotentialOpportunityItem {
   id: string;
+  sourceKey: string;
   sourceType: PotentialOpportunitySourceType;
   title: string;
   detail: string;
   actionLabel: string;
   action: PotentialOpportunityAction;
   amountCents?: number | null;
+  amountLabel?: string;
+  amountSuffix?: string;
+  observedAt: string;
+  expiresAt?: string;
+  targetId?: string;
+  targetIds?: string[];
+  merchantKeys?: string[];
+  transactionIds?: string[];
+  sourceUrl?: string;
+  evidenceLinks?: Array<{
+    label: PotentialOpportunityEvidenceLinkLabel;
+    url: string;
+  }>;
   restricted?: boolean;
-  suggestionId?: string;
+  rankScore: number;
+  rankFactors?: DecisionRankFactors;
+  snoozedUntil?: string;
 }
 
 export interface PotentialOpportunitiesResult {
   items: PotentialOpportunityItem[];
   dismissedItems: PotentialOpportunityItem[];
+  notRelevantItems: PotentialOpportunityItem[];
   excludedDemo: boolean;
   sourceTypes: PotentialOpportunitySourceType[];
   sourceCountBucket: "0" | "1" | "2-3" | "4+";
-  /** Items hidden by the user's display preference — restorable, never "acted on". */
+  // Current evidence instances hidden by a time-bounded display preference.
   dismissedCount: number;
+  notRelevantCount: number;
 }
 
 export interface MissedRewardsPotentialInput {
   totalMissedValue?: number | string | null;
   missedTransactionCount?: number | string | null;
   lookbackDays?: number | string | null;
-  /** Distinct merchants with a better card pick in the lookback window. */
   reviewMerchantCount?: number | string | null;
-  /** Sorted descending by missed value; already capped upstream. */
-  topReviewMerchants?: Array<{ merchantName?: string | null; totalDelta?: number | null; txnCount?: number | null }> | null;
+  sourceStale?: boolean | null;
+  sourceFetchedAt?: string | null;
+  latestEvidenceAt?: string | null;
+  ruleEvidenceVerified?: boolean | null;
+  homeEligibleTransactionCount?: number | string | null;
+  // Sorted descending by missed value and deduplicated upstream.
+  topReviewMerchants?: Array<{
+    merchantKey?: string | null;
+    merchantName?: string | null;
+    totalDelta?: number | string | null;
+    txnCount?: number | string | null;
+      latestTransactionDate?: string | null;
+      transactionIds?: unknown[] | null;
+  }> | null;
 }
 
 export interface WelcomeBonusPotentialInput {
   rewardValue?: number | string | null;
+  rewardValueEvidenceVerified?: boolean | null;
+  rewardValueSource?: "cash" | "custom" | "catalog" | "unverified" | null;
+  rewardValueSourceUrl?: string | null;
+  rewardValueReviewedAt?: string | null;
   remainingSpend?: number | string | null;
   daysLeft?: number | string | null;
+  requiredDailySpend?: number | string | null;
+  manualSpent?: number | string | null;
+  matchedTransactionCount?: number | string | null;
+  latestEligibleTransactionDate?: string | null;
+  transactionScopeComplete?: boolean | null;
+  plannedSpendCoversRequirement?: boolean | null;
+  remainingPlannedEligibleSpend?: number | string | null;
+  plannedSpendEvidenceStatus?: string | null;
+  plannedSpendRecordedAt?: string | null;
+  plannedSpendValidThrough?: string | null;
+  dataStatus?: string | null;
+  cachedAt?: string | null;
+  effectiveStartDate?: string | null;
   status?: string | null;
   bonus?: {
+    id?: string | null;
+    cardId?: string | null;
     cardName?: string | null;
+    endDate?: string | null;
+    startDate?: string | null;
+    spendRequired?: number | string | null;
     rewardAmount?: number | string | null;
     rewardCurrency?: string | null;
+    sourceKind?: "catalog" | "manual" | null;
+    offerTermsSource?: "user_approved" | "catalog_reference" | "unknown" | null;
+    deadlineSource?: "user_confirmed" | "unknown" | null;
+    userConfirmedAt?: string | null;
+    approvedTermsFingerprint?: string | null;
+    catalogSourceUrl?: string | null;
+    catalogVersion?: string | null;
+    catalogTermsFingerprint?: string | null;
+    verifiedAt?: string | null;
+    reviewedAt?: string | null;
+    payoutEvidence?: { fingerprint?: string | null } | null;
   } | null;
   card?: {
+    id?: string | null;
     name?: string | null;
   } | null;
-}
-
-export interface DetectedSubscriptionPotentialInput {
-  id?: string | null;
-  name?: string | null;
-  displayName?: string | null;
-  amount?: number | string | null;
-  amountCents?: number | string | null;
-  cycleAmountCents?: number | string | null;
-  monthlyAmountCents?: number | string | null;
-  annualAmountCents?: number | string | null;
-  amountBucketLabel?: string | null;
-  interval?: number | string | null;
-  intervalUnit?: string | null;
-  cadence?: string | null;
-  source?: string | null;
-  chargedTo?: string | null;
-  chargedToId?: string | null;
-  chargedToType?: string | null;
-  category?: string | null;
-  broadCategory?: string | null;
-  evidenceLevel?: string | null;
-  confidence?: string | number | null;
-  nextDue?: string | null;
-  expectedEndDate?: string | null;
-  totalInstallmentCount?: number | string | null;
-  completedInstallmentCount?: number | string | null;
-  remainingInstallmentCount?: number | string | null;
-  remainingAmountCents?: number | string | null;
 }
 
 export interface RenewalSavingsPotentialInput {
   id?: string | null;
   kind?: string | null;
+  source?: string | null;
+  renewalId?: string | null;
   name?: string | null;
   cadence?: string | null;
   annualDeltaCents?: number | string | null;
+  beforeCents?: number | string | null;
+  afterCents?: number | string | null;
+  detectedAt?: string | null;
+  confidence?: string | null;
+  serviceCount?: number | string | null;
+  actionable?: boolean | null;
 }
 
 export interface IdleCashPotentialInput {
@@ -119,284 +164,213 @@ export interface IdleCashPotentialInput {
   referenceDate?: string | null;
 }
 
+export interface PotentialOpportunitySnoozeInput {
+  id?: string | null;
+  sourceKey?: string | null;
+  resumeAt?: string | null;
+}
+
+export interface PotentialOpportunityDispositionInput {
+  id?: string | null;
+  sourceKey?: string | null;
+  status?: string | null;
+  expiresAt?: string | null;
+}
+
 export interface BuildPotentialOpportunitiesInput {
   missedRewards?: MissedRewardsPotentialInput | null;
   signupBonusProgress?: WelcomeBonusPotentialInput[] | null;
-  detectedSubscriptions?: DetectedSubscriptionPotentialInput[] | null;
   renewalSavingsOpportunities?: RenewalSavingsPotentialInput[] | null;
   idleCash?: IdleCashPotentialInput | null;
   isPro?: boolean;
+  cardSpendSuitability?: CardSpendSuitability;
   excludeDemo?: boolean;
   maxItems?: number;
-  /** Display preference only: hides matching item ids without acting on them. */
-  dismissedIds?: Iterable<string> | null;
-  /** Display preference only: permanently suppresses exact matching item ids. */
-  suppressedIds?: Iterable<string> | null;
+  referenceDate?: string;
+  // Runtime callers provide an exact clock so same-day snoozes remain hidden
+  // until their saved instant. Date-only callers retain calendar semantics.
+  referenceTime?: string;
+  // Display preference only: stable source families return after the snooze.
+  snoozes?: Iterable<PotentialOpportunitySnoozeInput> | null;
+  dispositions?: Iterable<PotentialOpportunityDispositionInput> | null;
+  // An explicit restore temporarily takes precedence over the three-slot rank
+  // cap so the restored row is immediately visible and focusable.
+  pinnedSourceKey?: string | null;
 }
 
-function toCentsFromDollars(value: unknown) {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? Math.round(number * 100) : 0;
-}
-
-function cleanCents(value: unknown) {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? Math.round(number) : 0;
-}
-
-function cleanCount(value: unknown) {
-  const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0;
-}
-
-function bucketCount(count: number): PotentialOpportunitiesResult["sourceCountBucket"] {
-  if (count <= 0) return "0";
-  if (count === 1) return "1";
-  if (count <= 3) return "2-3";
-  return "4+";
-}
-
-function cleanLabel(value: unknown, fallback: string) {
-  const text = String(value || "").trim();
-  return text || fallback;
-}
-
-function detectedAmountCents(suggestion: DetectedSubscriptionPotentialInput) {
-  return cleanCents(suggestion.cycleAmountCents) || cleanCents(suggestion.amountCents) || toCentsFromDollars(suggestion.amount);
-}
-
-function detectedMonthlyCents(suggestion: DetectedSubscriptionPotentialInput) {
-  return cleanCents(suggestion.monthlyAmountCents) || detectedAmountCents(suggestion);
-}
-
-function detectedName(suggestion: DetectedSubscriptionPotentialInput) {
-  return cleanLabel(suggestion.displayName || suggestion.name, "Recurring charge");
-}
-
-function broadDetectedCategory(suggestion: DetectedSubscriptionPotentialInput) {
-  const value = cleanLabel(suggestion.broadCategory || suggestion.category, "recurring").toLowerCase();
-  if (["bnpl", "installment", "installments"].includes(value)) return "installment";
-  if (["subs", "subscriptions", "services"].includes(value)) return "subscriptions";
-  if (["housing", "telecom", "utilities", "bills"].includes(value)) return "bills";
-  if (["transport", "transportation"].includes(value)) return "transportation";
-  if (["medical", "health"].includes(value)) return "health";
-  return value;
-}
-
-function annualAmountBucketLabel(cents: number) {
-  if (cents < 2500) return "under $25/yr";
-  if (cents < 5000) return "$25-$50/yr";
-  if (cents < 10000) return "$50-$100/yr";
-  if (cents < 25000) return "$100-$250/yr";
-  if (cents < 50000) return "$250-$500/yr";
-  return "$500+/yr";
-}
-
-function roundedDollar(cents: number) {
-  return Math.max(0, Math.round(cents / 100)).toLocaleString("en-US");
-}
-
-function amountBucketLabel(suggestion: DetectedSubscriptionPotentialInput) {
-  const explicit = cleanLabel(suggestion.amountBucketLabel, "");
-  if (explicit) return explicit;
-  const cents = detectedMonthlyCents(suggestion);
-  if (cents < 1000) return "under $10/mo";
-  if (cents < 2500) return "$10-$25/mo";
-  if (cents < 5000) return "$25-$50/mo";
-  if (cents < 10000) return "$50-$100/mo";
-  if (cents < 20000) return "$100-$200/mo";
-  return "$200+/mo";
-}
-
-function activeWelcomeBonuses(items?: WelcomeBonusPotentialInput[] | null) {
-  return (Array.isArray(items) ? items : [])
-    .filter((item) => {
-      const status = String(item?.status || "").toLowerCase();
-      return status !== "completed" && status !== "expired";
-    })
-    .sort((left, right) => toCentsFromDollars(right?.rewardValue) - toCentsFromDollars(left?.rewardValue));
-}
-
-export function buildPotentialOpportunities(input: BuildPotentialOpportunitiesInput = {}): PotentialOpportunitiesResult {
+export function buildPotentialOpportunities(
+  input: BuildPotentialOpportunitiesInput = {}
+): PotentialOpportunitiesResult {
   if (input.excludeDemo) {
-    return { items: [], dismissedItems: [], excludedDemo: true, sourceTypes: [], sourceCountBucket: "0", dismissedCount: 0 };
+    return {
+      items: [],
+      dismissedItems: [],
+      notRelevantItems: [],
+      excludedDemo: true,
+      sourceTypes: [],
+      sourceCountBucket: "0",
+      dismissedCount: 0,
+      notRelevantCount: 0,
+    };
   }
 
-  const maxItems = Math.max(1, Math.floor(Number(input.maxItems) || 5));
-  const items: PotentialOpportunityItem[] = [];
-  const missedCount = cleanCount(input.missedRewards?.missedTransactionCount);
-  const missedCents = toCentsFromDollars(input.missedRewards?.totalMissedValue);
+  const referenceDate = dateKey(input.referenceDate || input.idleCash?.referenceDate)
+    || new Date().toISOString().slice(0, 10);
+  const maxItems = Math.max(1, Math.min(3, Math.floor(Number(input.maxItems) || 3)));
+  const candidates: PotentialOpportunityItem[] = [];
 
-  if (missedCount > 0 || missedCents > 0) {
-    const lookbackDays = cleanCount(input.missedRewards?.lookbackDays) || 90;
-    // A reviewable decision is a merchant, not a raw transaction: "261
-    // decisions" is noise. Dedupe by merchant and cap the headline at the top
-    // few by potential value; the Ledger CTA lists the underlying rows.
-    const merchantCount = cleanCount(input.missedRewards?.reviewMerchantCount);
-    const topMerchants = (Array.isArray(input.missedRewards?.topReviewMerchants) ? input.missedRewards.topReviewMerchants : [])
-      .map((merchant) => cleanLabel(merchant?.merchantName, ""))
-      .filter(Boolean);
-    const displayCap = 5;
-    const topNames = topMerchants.slice(0, 3).join(", ");
-    let title = "Rewards decisions to review"; // honest no-number fallback
-    if (merchantCount === 1) title = "Reward decision to review";
-    else if (merchantCount > displayCap) title = `Top ${displayCap} rewards decisions to review`;
-    else if (merchantCount > 1) title = `${merchantCount} rewards decisions to review`;
-    else if (missedCount === 1) title = "Reward decision to review";
-    items.push({
-      id: "missed-rewards",
-      sourceType: "missed_rewards",
-      title,
-      detail:
-        merchantCount > 0
-          ? `${merchantCount} merchant${merchantCount === 1 ? "" : "s"} with a better card pick in the last ${lookbackDays} days${topNames ? `. Top: ${topNames}` : ""}. Potential only; not counted yet.`
-          : `Potential only from the last ${lookbackDays} days; not counted yet.`,
-      actionLabel: "Review in Ledger",
-      action: "review_best_card",
-      amountCents: missedCents || null,
-    });
+  const missedRewards = buildMissedRewardsItem(
+    input.missedRewards,
+    referenceDate,
+    Boolean(input.isPro),
+    input.cardSpendSuitability || "unknown"
+  );
+  if (missedRewards) candidates.push(missedRewards);
+  candidates.push(...buildWelcomeBonusItems(
+    input.signupBonusProgress,
+    referenceDate,
+    input.cardSpendSuitability || "unknown"
+  ));
+
+  const idleCash = buildIdleCashItem(input.idleCash, Boolean(input.isPro), referenceDate);
+  if (idleCash) candidates.push(idleCash);
+  candidates.push(...buildRenewalItems(input.renewalSavingsOpportunities, referenceDate));
+
+  const bestCandidateBySourceKey = new Map<string, PotentialOpportunityItem>();
+  for (const candidate of candidates) {
+    const existing = bestCandidateBySourceKey.get(candidate.sourceKey);
+    if (
+      !existing ||
+      candidate.rankScore > existing.rankScore ||
+      (
+        candidate.rankScore === existing.rankScore &&
+        (candidate.amountCents || 0) > (existing.amountCents || 0)
+      )
+    ) {
+      bestCandidateBySourceKey.set(candidate.sourceKey, candidate);
+    }
   }
+  const expectedValue = (item: PotentialOpportunityItem) =>
+    Math.max(0, Number(item.rankFactors?.expectedValueCents ?? item.amountCents) || 0);
+  const isAdministrative = (item: PotentialOpportunityItem) => item.action === "confirm_bonus_payout";
+  const compareDecisionPriority = (left: PotentialOpportunityItem, right: PotentialOpportunityItem) =>
+    Number(isAdministrative(left)) - Number(isAdministrative(right))
+    || right.rankScore - left.rankScore
+    || expectedValue(right) - expectedValue(left)
+    || left.id.localeCompare(right.id);
+  const ranked = [...bestCandidateBySourceKey.values()].sort(compareDecisionPriority);
 
-  const welcomeBonus = activeWelcomeBonuses(input.signupBonusProgress)[0];
-  if (welcomeBonus) {
-    const cardName = cleanLabel(welcomeBonus.card?.name || welcomeBonus.bonus?.cardName, "a tracked card");
-    const daysLeft = cleanCount(welcomeBonus.daysLeft);
-    const remainingSpend = toCentsFromDollars(welcomeBonus.remainingSpend);
-    items.push({
-      id: "welcome-bonus",
-      sourceType: "welcome_bonus",
-      title: "Welcome bonus path to review",
-      detail: `${cardName}${daysLeft > 0 ? ` has ${daysLeft} days left` : " has an active deadline"}; potential only, not counted yet.`,
-      actionLabel: "Review bonus plan",
-      action: "review_bonus_plan",
-      amountCents: toCentsFromDollars(welcomeBonus.rewardValue) || remainingSpend || null,
-    });
+  const referenceTimeMs = (() => {
+    const parsed = new Date(String(input.referenceTime || "")).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+  })();
+  const snoozedUntilByKey = new Map<string, string>();
+  for (const snooze of input.snoozes || []) {
+    const key = cleanLabel(snooze?.sourceKey || snooze?.id, "");
+    const resumeAt = String(snooze?.resumeAt || "").trim();
+    const resumeAtMs = new Date(resumeAt).getTime();
+    const resumeDate = localCalendarDateKey(resumeAt);
+    const isActive = referenceTimeMs !== null
+      ? Number.isFinite(resumeAtMs) && resumeAtMs > referenceTimeMs
+      : Boolean(resumeDate && resumeDate > referenceDate);
+    if (key && resumeAt && isActive) snoozedUntilByKey.set(key, resumeAt);
   }
+  const snoozedUntilForItem = (item: PotentialOpportunityItem) => {
+    const resumeAt = snoozedUntilByKey.get(item.sourceKey) || snoozedUntilByKey.get(item.id);
+    if (!resumeAt || !item.expiresAt) return resumeAt;
+    const expiryDate = dateKey(item.expiresAt);
+    if (!expiryDate) return resumeAt;
+    const year = Number(expiryDate.slice(0, 4));
+    const month = Number(expiryDate.slice(5, 7));
+    const day = Number(expiryDate.slice(8, 10));
+    const expiryEndMs = new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
+    const resumeAtMs = new Date(resumeAt).getTime();
+    return Number.isFinite(resumeAtMs) && Number.isFinite(expiryEndMs) && resumeAtMs >= expiryEndMs
+      ? undefined
+      : resumeAt;
+  };
 
-  const detectedSubscriptions = Array.isArray(input.detectedSubscriptions) ? input.detectedSubscriptions : [];
-  if (detectedSubscriptions.length > 0) {
-    if (input.isPro) {
-      for (const suggestion of detectedSubscriptions.slice(0, 2)) {
-        const name = detectedName(suggestion);
-        const possibleAnnual = String(suggestion.evidenceLevel || "").toLowerCase() === "possible_annual";
-        const probableBnpl = String(suggestion.evidenceLevel || "").toLowerCase() === "probable_bnpl";
-        if (probableBnpl) {
-          const remainingCount = cleanCount(suggestion.remainingInstallmentCount);
-          const totalCount = cleanCount(suggestion.totalInstallmentCount) || 4;
-          const completedCount = cleanCount(suggestion.completedInstallmentCount) || Math.max(0, totalCount - remainingCount);
-          const remainingCents = cleanCents(suggestion.remainingAmountCents) || detectedAmountCents(suggestion) * remainingCount;
-          if (remainingCount > 0 && remainingCents > 0) {
-            items.push({
-              id: `bnpl-installment:${suggestion.id || name}`,
-              sourceType: "bnpl_installment",
-              title: `Track BNPL installments: ${name}`,
-              detail: `${completedCount} of ${totalCount} installments recorded; ${remainingCount} left, $${roundedDollar(remainingCents)} remaining${suggestion.expectedEndDate ? ` through ${suggestion.expectedEndDate}` : ""}. Potential only; not counted yet.`,
-              actionLabel: "Track installments",
-              action: "track_subscription",
-              amountCents: remainingCents,
-              ...(suggestion.id ? { suggestionId: suggestion.id } : {}),
-            });
-          }
-          continue;
-        }
-        items.push({
-          id: `detected-subscription:${suggestion.id || name}`,
-          sourceType: "detected_subscription",
-          title: possibleAnnual ? `Review possible annual charge: ${name}` : `Track ${name}`,
-          detail: possibleAnnual
-            ? "Low-confidence annual pattern; review and track before any savings action."
-            : "Potential recurring bill; track or review before any savings action.",
-          actionLabel: possibleAnnual ? "Review first" : "Track this bill",
-          action: "track_subscription",
-          amountCents: detectedAmountCents(suggestion) || null,
-          ...(suggestion.id ? { suggestionId: suggestion.id } : {}),
+  const notRelevantIds = new Set(
+    [...(input.dispositions || [])]
+      .filter((record) => {
+        if (record?.status !== "not_relevant") return false;
+        const expiresAt = new Date(String(record.expiresAt || "")).getTime();
+        if (referenceTimeMs !== null) return Number.isFinite(expiresAt) && expiresAt > referenceTimeMs;
+        const expiresDate = localCalendarDateKey(record.expiresAt);
+        return Boolean(expiresDate && expiresDate >= referenceDate);
+      })
+      .map((record) => cleanLabel(record?.id, ""))
+      .filter(Boolean)
+  );
+  const notRelevantItems = ranked.filter((item) => notRelevantIds.has(item.id));
+  const relevantRanked = ranked.filter((item) => !notRelevantIds.has(item.id));
+  const dismissedItems: PotentialOpportunityItem[] = [];
+  for (const item of relevantRanked) {
+    const snoozedUntil = snoozedUntilForItem(item);
+    if (snoozedUntil) dismissedItems.push({ ...item, snoozedUntil });
+  }
+  const visibleCandidates = relevantRanked.filter((item) => !snoozedUntilForItem(item));
+
+  const selectCloseScoreDiversity = (items: PotentialOpportunityItem[], limit: number) => {
+    const remaining = [...items];
+    const selected: PotentialOpportunityItem[] = [];
+    const selectedSources = new Set<PotentialOpportunitySourceType>();
+    while (remaining.length > 0 && selected.length < limit) {
+      const top = remaining[0];
+      if (!top) break;
+      let selectionIndex = 0;
+      if (selectedSources.has(top.sourceType)) {
+        const rankTolerance = Math.max(1, Math.abs(top.rankScore) * 0.2);
+        const topExpectedValue = expectedValue(top);
+        const alternativeIndex = remaining.findIndex((candidate, index) => {
+          if (index === 0 || selectedSources.has(candidate.sourceType)) return false;
+          const candidateExpectedValue = expectedValue(candidate);
+          const valueIsClose = topExpectedValue <= 0
+            ? candidateExpectedValue <= 0
+            : candidateExpectedValue >= topExpectedValue * 0.8;
+          return isAdministrative(candidate) === isAdministrative(top) &&
+            top.rankScore - candidate.rankScore <= rankTolerance &&
+            valueIsClose;
         });
+        if (alternativeIndex > 0) selectionIndex = alternativeIndex;
       }
-    } else {
-      const visibleCount = Math.min(2, detectedSubscriptions.length);
-      const first = detectedSubscriptions[0] || {};
-      items.push({
-        id: "detected-subscription:restricted",
-        sourceType: "detected_subscription",
-        title: `${visibleCount} ${broadDetectedCategory(first)} charge${visibleCount === 1 ? "" : "s"} spotted`,
-        detail: `${amountBucketLabel(first)} potential bucket; exact merchant, amount, cadence, and tracking stay gated until Pro.`,
-        actionLabel: "Unlock detection",
-        action: "unlock_detection",
-        restricted: true,
-      });
+      const [selectedItem] = remaining.splice(selectionIndex, 1);
+      if (!selectedItem) break;
+      selected.push(selectedItem);
+      selectedSources.add(selectedItem.sourceType);
     }
+    return selected;
+  };
+
+  // Available actions always outrank promotional previews. Diversity may only
+  // break a close score/value tie; it cannot force a materially weaker source
+  // into the three-slot panel. At most one locked preview fills spare space.
+  const availableCandidates = visibleCandidates.filter((item) => !item.restricted);
+  const restrictedCandidates = visibleCandidates.filter((item) => item.restricted);
+  const visibleItems = selectCloseScoreDiversity(availableCandidates, maxItems);
+  if (visibleItems.length < maxItems && restrictedCandidates[0]) {
+    visibleItems.push(restrictedCandidates[0]);
+  }
+  const pinnedSourceKey = cleanLabel(input.pinnedSourceKey, "");
+  const pinnedItem = pinnedSourceKey
+    ? visibleCandidates.find((item) => item.sourceKey === pinnedSourceKey || item.id === pinnedSourceKey)
+    : undefined;
+  if (pinnedItem && !visibleItems.some((item) => item.sourceKey === pinnedItem.sourceKey)) {
+    const withoutPinnedSource = visibleItems.filter((item) =>
+      item.sourceKey !== pinnedItem.sourceKey && (!pinnedItem.restricted || !item.restricted)
+    );
+    visibleItems.splice(0, visibleItems.length, pinnedItem, ...withoutPinnedSource.slice(0, maxItems - 1));
   }
 
-  const idleCashReferenceDate = input.idleCash?.referenceDate || undefined;
-  const idleCashOpportunity = buildIdleCashYieldOpportunityForModel({
-    accounts: input.idleCash?.accounts || [],
-    ...(idleCashReferenceDate ? { referenceDate: idleCashReferenceDate } : {}),
-  });
-  if (idleCashOpportunity) {
-    if (input.isPro) {
-      items.push({
-        id: idleCashOpportunity.id,
-        sourceType: "idle_cash",
-        title: "Idle cash yield to review",
-        detail: `Idle cash could earn ~$${roundedDollar(idleCashOpportunity.annualDeltaCents)}/yr at a listed ${idleCashOpportunity.benchmarkApy.toFixed(2)}% APY from ${idleCashOpportunity.benchmarkBank}, as of ${idleCashOpportunity.asOf}; potential only, not counted yet.`,
-        actionLabel: "Review cash accounts",
-        action: "review_idle_cash",
-        amountCents: idleCashOpportunity.annualDeltaCents,
-      });
-    } else {
-      items.push({
-        id: "idle-cash-yield:restricted",
-        sourceType: "idle_cash",
-        title: "Cash yield opportunity spotted",
-        detail: `${annualAmountBucketLabel(idleCashOpportunity.annualDeltaCents)} potential bucket; exact account, amount, and listed rate stay gated until Pro.`,
-        actionLabel: "Unlock detection",
-        action: "unlock_detection",
-        restricted: true,
-      });
-    }
-  }
-
-  const renewalSavings = (Array.isArray(input.renewalSavingsOpportunities) ? input.renewalSavingsOpportunities : [])
-    .filter((item) => cleanCents(item?.annualDeltaCents) > 0)
-    .sort((left, right) => cleanCents(right?.annualDeltaCents) - cleanCents(left?.annualDeltaCents));
-  for (const opportunity of renewalSavings.slice(0, 2)) {
-    items.push({
-      id: `renewal-savings:${opportunity.id || opportunity.name || items.length}`,
-      sourceType: "renewal_savings",
-      title: "Renewal option to review",
-      detail: `${cleanLabel(opportunity.name, "A tracked bill")} has a potential ${cleanLabel(opportunity.cadence, "renewal")} change; not counted yet.`,
-      actionLabel: "Review option",
-      action: "review_renewal_savings",
-      amountCents: cleanCents(opportunity.annualDeltaCents),
-    });
-  }
-
-  // Permanent suppression and dismissal both stay at the display boundary.
-  // Neither path records an outcome or changes realized-value qualification.
-  const suppressed = new Set(Array.from(input.suppressedIds || []).map(String));
-  const eligibleItems = items.filter((item) => !suppressed.has(item.id));
-  const dismissed = new Set(Array.from(input.dismissedIds || []).map(String));
-  const dismissedItems = eligibleItems.filter((item) => dismissed.has(item.id));
-  const visibleItems = eligibleItems.filter((item) => !dismissed.has(item.id));
-  const dismissedCount = dismissedItems.length;
-
-  const cappedItems = visibleItems.slice(0, maxItems);
-  const sourceTypes = Array.from(new Set(cappedItems.map((item) => item.sourceType)));
+  const sourceTypes = Array.from(new Set(visibleItems.map((item) => item.sourceType)));
   return {
-    items: cappedItems,
+    items: visibleItems,
     dismissedItems,
+    notRelevantItems,
     excludedDemo: false,
     sourceTypes,
-    sourceCountBucket: bucketCount(cappedItems.length),
-    dismissedCount,
+    sourceCountBucket: bucketCount(visibleItems.length),
+    dismissedCount: dismissedItems.length,
+    notRelevantCount: notRelevantItems.length,
   };
-}
-
-export function buildRenewalFromDetectedSubscription(
-  suggestion: DetectedSubscriptionPotentialInput,
-  cards: unknown[] = [],
-  bankAccounts: unknown[] = []
-): Renewal | null {
-  const draft = buildDetectedSubscriptionDraft(suggestion, cards as never[], bankAccounts as never[]);
-  return draft ? buildNewRenewal(draft, draft.chargedTo) : null;
 }

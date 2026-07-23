@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
@@ -24,6 +24,16 @@ import {
 import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
+import {
+  buildSignupBonusCatalogTermsFingerprint,
+  buildSignupBonusManualSpendEvidence,
+  buildSignupBonusPlannedSpendEvidence,
+  buildSignupBonusTermsFingerprint,
+} from "../signupBonusEvidence.js";
+import { resolveSignupBonusFormRewardCurrency } from "../signupBonusFormCurrency.js";
+import { createSignupBonusInstanceId } from "../signupBonusInstanceId.js";
+import { buildSignupBonusPayoutEvidence } from "../signupBonusPayoutEvidence.js";
+import { getSignupBonusRewardValueEvidence } from "../signupBonusRewardValue.js";
 import SearchableSelect from "../SearchableSelect.js";
 import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
 import RewardsBrowseSheet from "./RewardsBrowseSheet.js";
@@ -31,11 +41,12 @@ import RewardsCardFilter from "./RewardsCardFilter.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 import { RewardsSectionDisclosureToggle, useRewardsSectionDisclosure } from "./RewardsSectionDisclosure.js";
 import RewardsMetricStrip from "./RewardsMetricStrip.js";
-import type { SignupBonus } from "../signupBonuses.js";
+import SignupBonusPayoutSheet, { type SignupBonusPayoutFormValue } from "./SignupBonusPayoutSheet.js";
+import { useWelcomeBonusOpportunityTargetFocus } from "./cardWizard/useWelcomeBonusOpportunityTargetFocus.js";
+import type { SignupBonus, SignupBonusProgressCache } from "../signupBonuses.js";
 import {
-  SIGNUP_BONUS_PROGRESS_CACHE_KEY,
-  buildSignupBonusProgressCacheEntry,
   buildSignupBonusProgressList,
+  calculateSignupBonusProgress,
   normalizeSignupBonusProgressCache,
   normalizeSignupBonuses,
 } from "../signupBonuses.js";
@@ -73,27 +84,75 @@ import {
 interface SignupBonusPanelProps {
   activeCreditCards: PortfolioCard[];
   bonuses: SignupBonus[];
+  bonusesReady?: boolean;
   transactions: unknown[];
+  getTransactionScopeCompleteness?: (
+    card: PortfolioCard | null,
+    bonus: SignupBonus
+  ) => boolean | null;
+  progressCache?: SignupBonusProgressCache | null;
   customValuations?: CustomValuations;
   isNarrowPhone: boolean;
   proEnabled?: boolean;
   referenceDate?: Date;
-  onChange: (bonuses: SignupBonus[]) => void;
+  onChange: (bonuses: SignupBonus[]) => boolean | void | Promise<boolean | void>;
   onUpgrade?: () => void;
   entryRequest?: RewardsEntryRequest | null;
+  focusRequest?: { bonusId: string; nonce: string | number; intent?: "confirm_payout" } | null;
+  onFocusRequestConsumed?: () => void;
 }
 
 const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
 const MAX_TRACKED_SIGNUP_BONUSES = 20;
 type BrowseablePublicWelcomeBonus = ReturnType<typeof getBrowseablePublicWelcomeBonusesForCards>[number];
-const EMPTY_BONUS_FORM = {
+interface SignupBonusForm {
+  draftId: string;
+  catalogDefinitionId: string;
+  cardId: string;
+  rewardAmount: string;
+  rewardCurrency: string;
+  spendRequired: string;
+  plannedEligibleSpend: string;
+  plannedSpendConfirmed: boolean;
+  startDate: string;
+  endDate: string;
+  manualSpent: string;
+  manualSpendDate: string;
+  manualSpendMerchant: string;
+  manualSpendSinglePurchaseConfirmed: boolean;
+  notes: string;
+  sourceKind: "catalog" | "manual";
+  termsConfirmed: boolean;
+  catalogSourceUrl: string;
+  catalogVersion: string;
+  catalogTermsFingerprint: string;
+  verifiedAt: string;
+  reviewedAt: string;
+}
+
+const EMPTY_BONUS_FORM: SignupBonusForm = {
+  draftId: "",
+  catalogDefinitionId: "",
   cardId: "",
   rewardAmount: "",
+  rewardCurrency: "",
   spendRequired: "",
+  plannedEligibleSpend: "",
+  plannedSpendConfirmed: false,
   startDate: "",
   endDate: "",
   manualSpent: "",
+  manualSpendDate: "",
+  manualSpendMerchant: "",
+  manualSpendSinglePurchaseConfirmed: false,
   notes: "",
+  sourceKind: "manual",
+  termsConfirmed: false,
+  catalogSourceUrl: "",
+  catalogVersion: "",
+  catalogTermsFingerprint: "",
+  verifiedAt: "",
+  reviewedAt: "",
 };
 
 const CURRENCY_LABELS: Record<string, string> = {
@@ -120,13 +179,17 @@ const CURRENCY_LABELS: Record<string, string> = {
   DISCOVER: "Discover cash back",
   BOFA_POINTS: "Bank of America points",
 };
+const REWARD_CURRENCY_OPTIONS = Object.entries(CURRENCY_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
 
 function formatMoney(value: number) {
   return `$${Math.round(Number(value) || 0).toLocaleString("en-US")}`;
 }
 
 function formatRewardAmount(amount: number, currency: string) {
-  if (currency === "CASH") return formatMoney(amount);
+  if (currency === "CASH" || currency === "USD") return formatMoney(amount);
   return `${Math.round(amount).toLocaleString("en-US")} pts`;
 }
 
@@ -136,7 +199,7 @@ function formatPrivateMoney(value: number, privacyMode: boolean) {
 
 function formatPrivateRewardAmount(amount: number, currency: string, privacyMode: boolean) {
   if (!privacyMode) return formatRewardAmount(amount, currency);
-  return currency === "CASH" ? PRIVATE_CURRENCY_MASK : `${PRIVATE_NUMBER_MASK} pts`;
+  return currency === "CASH" || currency === "USD" ? PRIVATE_CURRENCY_MASK : `${PRIVATE_NUMBER_MASK} pts`;
 }
 
 function normalizeName(value: unknown) {
@@ -239,7 +302,10 @@ function formatCardDisplayName(cards: PortfolioCard[], card?: PortfolioCard | nu
 export default function SignupBonusPanel({
   activeCreditCards,
   bonuses,
+  bonusesReady = true,
   transactions,
+  getTransactionScopeCompleteness,
+  progressCache: providedProgressCache = null,
   customValuations,
   isNarrowPhone,
   proEnabled = false,
@@ -247,20 +313,31 @@ export default function SignupBonusPanel({
   onChange,
   onUpgrade,
   entryRequest = null,
+  focusRequest = null,
+  onFocusRequestConsumed,
 }: SignupBonusPanelProps) {
   const toast = useToast();
   const privacyMode = usePrivacyMode();
-  const { expanded: sectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("welcome-bonuses");
+  const {
+    expanded: sectionExpanded,
+    setExpanded: setSectionExpanded,
+    toggleExpanded: toggleSectionExpanded,
+  } = useRewardsSectionDisclosure("welcome-bonuses");
   const [showForm, setShowForm] = useState(false);
   const [showBrowseBonuses, setShowBrowseBonuses] = useState(false);
   const [selectedBrowseCardId, setSelectedBrowseCardId] = useState("all");
   const consumedEntryRequestId = useRef(0);
+  const sectionRef = useRef<HTMLElement | null>(null);
   const [editingBonusId, setEditingBonusId] = useState<string | null>(null);
+  const [payoutBonusId, setPayoutBonusId] = useState<string | null>(null);
   const [formStep, setFormStep] = useState<0 | 1>(0);
   const [form, setForm] = useState(EMPTY_BONUS_FORM);
-  const [progressCache, setProgressCache] = useState(() => normalizeSignupBonusProgressCache(null));
   const linkedTrackingLocked = shouldShowGating() && !proEnabled;
   const progressTransactions = useMemo(() => linkedTrackingLocked ? [] : transactions, [linkedTrackingLocked, transactions]);
+  const progressCache = useMemo(
+    () => normalizeSignupBonusProgressCache(providedProgressCache),
+    [providedProgressCache]
+  );
   const progressCacheForCalculation = useMemo(() => linkedTrackingLocked ? {} : progressCache, [linkedTrackingLocked, progressCache]);
 
   const progressList = useMemo(
@@ -271,14 +348,41 @@ export default function SignupBonusPanel({
       ...(customValuations ? { customValuations } : {}),
       progressCache: progressCacheForCalculation,
       referenceDate,
+      ...(!linkedTrackingLocked && getTransactionScopeCompleteness
+        ? { getTransactionScopeCompleteness }
+        : {}),
     }),
-    [activeCreditCards, bonuses, customValuations, progressCacheForCalculation, progressTransactions, referenceDate]
+    [
+      activeCreditCards,
+      bonuses,
+      customValuations,
+      getTransactionScopeCompleteness,
+      linkedTrackingLocked,
+      progressCacheForCalculation,
+      progressTransactions,
+      referenceDate,
+    ]
   );
-  const activeCount = progressList.filter((item) => item.status !== "completed" && item.status !== "expired").length;
-  const activeProgressList = progressList.filter((item) => item.status !== "completed" && item.status !== "expired");
+  const payoutProgress = useMemo(
+    () => progressList.find((item) => String(item.bonus.id) === payoutBonusId) || null,
+    [payoutBonusId, progressList]
+  );
+  const activeCount = progressList.filter((item) => item.status !== "target_reached" && item.status !== "expired").length;
+  const activeProgressList = progressList.filter((item) => item.status !== "target_reached" && item.status !== "expired");
+  const displayProgressList = progressList.filter((item) => item.status !== "expired");
   const missingProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "missing").length;
   const cachedProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "cached").length;
-  const totalRewardValue = activeProgressList.reduce((sum, item) => sum + item.rewardValue, 0);
+  const partialProgressCount = linkedTrackingLocked ? 0 : activeProgressList.filter((item) => item.dataStatus === "partial").length;
+  const totalRewardValue = activeProgressList.reduce((sum, item) => {
+    const termsConfirmed = item.bonus.offerTermsSource === "user_approved" &&
+      item.bonus.deadlineSource === "user_confirmed" &&
+      Boolean(item.bonus.userConfirmedAt) &&
+      Boolean(item.bonus.startDate && item.bonus.endDate) &&
+      item.bonus.approvedTermsFingerprint === buildSignupBonusTermsFingerprint(item.bonus);
+    const rewardCurrency = String(item.bonus.rewardCurrency || "").trim().toUpperCase();
+    if (!termsConfirmed || (rewardCurrency !== "CASH" && !item.rewardValueEvidenceVerified)) return sum;
+    return sum + item.rewardValue;
+  }, 0);
   const totalRemainingSpend = activeProgressList.reduce((sum, item) => sum + item.remainingSpend, 0);
   const nextDeadline = activeProgressList
     .filter((item) => item.bonus.endDate)
@@ -298,21 +402,44 @@ export default function SignupBonusPanel({
     ),
     [activeCreditCards, cardGroups]
   );
-  const trackedBonusIds = useMemo(() => new Set(bonuses.map((bonus) => String(bonus.id))), [bonuses]);
+  const trackedBonusIds = useMemo(
+    () => new Set(bonuses.map((bonus) => String(bonus.catalogDefinitionId || bonus.id))),
+    [bonuses]
+  );
   const browseCards = useMemo(() => {
     if (selectedBrowseCardId === "all") return activeCreditCards;
     const selected = activeCreditCards.find((card) => String(card.id) === selectedBrowseCardId);
     return selected ? [selected] : activeCreditCards;
   }, [activeCreditCards, selectedBrowseCardId]);
   const browseableBonuses = useMemo(() => {
-    const catalog = getBrowseablePublicWelcomeBonusesForCards(browseCards);
+    const catalog = getBrowseablePublicWelcomeBonusesForCards(browseCards, referenceDate);
     return catalog.filter((bonus) => !trackedBonusIds.has(String(bonus.id)));
-  }, [browseCards, trackedBonusIds]);
-  const inferredCurrency = inferRewardCurrency(selectedCard);
+  }, [browseCards, referenceDate, trackedBonusIds]);
+  const inferredCardCurrency = inferRewardCurrency(selectedCard);
+  const inferredCurrency = String(form.rewardCurrency || inferredCardCurrency).trim().toUpperCase();
   const inferredCurrencyLabel = formatCurrencyLabel(inferredCurrency);
   const detectedCentsPerPoint = Number((VALUATIONS as Record<string, number>)[inferredCurrency] || 1);
-  const hasSectionContent = activeProgressList.length > 0;
+  const hasSectionContent = displayProgressList.length > 0;
   const visibleSectionExpanded = sectionExpanded && hasSectionContent;
+
+  const hasFocusedBonus = Boolean(
+    focusRequest?.bonusId
+    && displayProgressList.some((item) => String(item.bonus.id) === focusRequest.bonusId)
+  );
+  const handleFocusedBonus = useCallback((request: { bonusId: string; intent?: "confirm_payout" }) => {
+    if (request.intent === "confirm_payout") setPayoutBonusId(request.bonusId);
+  }, []);
+
+  const focusedBonusId = useWelcomeBonusOpportunityTargetFocus({
+    request: focusRequest,
+    bonusesReady,
+    targetExists: hasFocusedBonus,
+    hasSectionContent,
+    sectionRef,
+    onExpand: setSectionExpanded,
+    onTargetFocused: handleFocusedBonus,
+    ...(onFocusRequestConsumed ? { onConsumed: onFocusRequestConsumed } : {}),
+  });
 
   useEffect(() => {
     if (selectedBrowseCardId === "all") return;
@@ -338,57 +465,11 @@ export default function SignupBonusPanel({
   }, [entryRequest]);
 
   useEffect(() => {
-    let cancelled = false;
-    db.get(SIGNUP_BONUS_PROGRESS_CACHE_KEY)
-      .then((value) => {
-        if (!cancelled) setProgressCache(normalizeSignupBonusProgressCache(value));
-      })
-      .catch(() => {
-        if (!cancelled) setProgressCache(normalizeSignupBonusProgressCache(null));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (linkedTrackingLocked) return;
-    if (progressList.length === 0) return;
-    const liveEntries = progressList
-      .filter((item) => item.dataStatus === "live" && item.trackedSpend > 0)
-      .map(buildSignupBonusProgressCacheEntry)
-      .filter(Boolean);
-    if (liveEntries.length === 0) return;
-    setProgressCache((current) => {
-      const next = { ...current };
-      let changed = false;
-      for (const entry of liveEntries) {
-        if (!entry) continue;
-        const previous = next[entry.bonusId];
-        if (
-          !previous ||
-          previous.trackedSpend !== entry.trackedSpend ||
-          previous.matchedTransactionCount !== entry.matchedTransactionCount ||
-          previous.cardFingerprint !== entry.cardFingerprint ||
-          previous.spendRequired !== entry.spendRequired ||
-          previous.rewardAmount !== entry.rewardAmount ||
-          previous.rewardCurrency !== entry.rewardCurrency
-        ) {
-          next[entry.bonusId] = entry;
-          changed = true;
-        }
-      }
-      if (changed) void db.set(SIGNUP_BONUS_PROGRESS_CACHE_KEY, next);
-      return changed ? next : current;
-    });
-  }, [linkedTrackingLocked, progressList]);
-
-  useEffect(() => {
     if (linkedTrackingLocked) return undefined;
     if (progressList.length === 0) return undefined;
     let cancelled = false;
     (async () => {
-      const completed = progressList.filter((item) => item.status === "completed");
+      const completed = progressList.filter((item) => item.status === "target_reached");
       if (completed.length === 0) return;
       const saved = await db.get(SIGNUP_BONUS_NOTIFIED_KEY);
       const notified = saved && typeof saved === "object" ? { ...(saved as Record<string, number>) } : {};
@@ -428,14 +509,38 @@ export default function SignupBonusPanel({
   };
 
   const startEditBonus = (bonus: SignupBonus) => {
+    const currentTermsFingerprint = buildSignupBonusTermsFingerprint(bonus);
+    const currentTermsConfirmed = bonus.offerTermsSource === "user_approved" &&
+      bonus.deadlineSource === "user_confirmed" &&
+      Boolean(bonus.userConfirmedAt) &&
+      bonus.approvedTermsFingerprint === currentTermsFingerprint;
+    const currentProgress = progressList.find((item) => item.bonus.id === bonus.id);
+    const remainingConfirmedPlan = currentProgress?.plannedSpendEvidenceStatus === "fresh"
+      ? currentProgress.remainingPlannedEligibleSpend
+      : null;
     setForm({
+      draftId: bonus.id,
+      catalogDefinitionId: String(bonus.catalogDefinitionId || ""),
       cardId: String(bonus.cardId || ""),
       rewardAmount: String(bonus.rewardAmount || ""),
+      rewardCurrency: String(bonus.rewardCurrency || ""),
       spendRequired: String(bonus.spendRequired || ""),
+      plannedEligibleSpend: remainingConfirmedPlan == null ? "" : String(remainingConfirmedPlan),
+      plannedSpendConfirmed: false,
       startDate: String(bonus.startDate || ""),
       endDate: String(bonus.endDate || ""),
       manualSpent: bonus.manualSpent == null ? "" : String(bonus.manualSpent),
+      manualSpendDate: String(bonus.manualSpendEvidence?.transactionDate || ""),
+      manualSpendMerchant: String(bonus.manualSpendEvidence?.merchant || ""),
+      manualSpendSinglePurchaseConfirmed: Boolean(bonus.manualSpendEvidence),
       notes: String(bonus.notes || ""),
+      sourceKind: bonus.sourceKind === "catalog" ? "catalog" : "manual",
+      termsConfirmed: currentTermsConfirmed,
+      catalogSourceUrl: String(bonus.catalogSourceUrl || ""),
+      catalogVersion: String(bonus.catalogVersion || ""),
+      catalogTermsFingerprint: String(bonus.catalogTermsFingerprint || ""),
+      verifiedAt: String(bonus.verifiedAt || ""),
+      reviewedAt: String(bonus.reviewedAt || ""),
     });
     setEditingBonusId(bonus.id);
     setFormStep(0);
@@ -478,9 +583,42 @@ export default function SignupBonusPanel({
       toast.warning("Manual spent must be zero or a positive number.");
       return;
     }
+    if (
+      form.plannedEligibleSpend.trim() &&
+      (!Number.isFinite(Number(form.plannedEligibleSpend)) || Number(form.plannedEligibleSpend) < 0)
+    ) {
+      haptic.warning();
+      toast.warning("Planned eligible purchases must be zero or a positive number.");
+      return;
+    }
+    if (Number(form.plannedEligibleSpend) > 0 && !form.plannedSpendConfirmed) {
+      haptic.warning();
+      toast.warning("Confirm that the planned amount is only remaining purchases you already expect to make without the bonus.");
+      return;
+    }
+    if (!form.startDate || !form.endDate) {
+      haptic.warning();
+      toast.warning("Enter the actual approval, account-open, or offer-start date and the issuer deadline before saving this tracker.");
+      return;
+    }
     if (form.startDate && form.endDate && form.startDate > form.endDate) {
       haptic.warning();
       toast.warning("Tracking start must be before the deadline.");
+      return;
+    }
+    if (Number(form.manualSpent) > 0 && (
+      !form.manualSpendDate ||
+      form.manualSpendDate > formatDateInput(referenceDate) ||
+      (form.startDate && form.manualSpendDate < form.startDate) ||
+      (form.endDate && form.manualSpendDate > form.endDate)
+    )) {
+      haptic.warning();
+      toast.warning("Manual spend must use a purchase date inside the tracked offer window and no later than today.");
+      return;
+    }
+    if (Number(form.manualSpent) > 0 && !form.manualSpendSinglePurchaseConfirmed) {
+      haptic.warning();
+      toast.warning("Confirm that the manual amount is one unsynced eligible purchase, not a total across purchases.");
       return;
     }
     if (!editingBonusId && bonuses.length >= MAX_TRACKED_SIGNUP_BONUSES) {
@@ -489,18 +627,132 @@ export default function SignupBonusPanel({
       return;
     }
     const card = activeCreditCards.find((candidate) => String(candidate.id) === form.cardId);
-    const rewardCurrency = inferRewardCurrency(card);
-    const normalized = normalizeSignupBonuses([{
-      id: editingBonusId || `signup-bonus-${Date.now()}`,
+    const existingBonus = editingBonusId ? bonuses.find((bonus) => bonus.id === editingBonusId) || null : null;
+    const rewardCurrency = resolveSignupBonusFormRewardCurrency({
+      sourceKind: form.sourceKind,
+      ...(form.sourceKind === "catalog" && form.catalogDefinitionId
+        ? { catalogDefinitionId: form.catalogDefinitionId }
+        : {}),
+      formRewardCurrency: form.rewardCurrency,
+      cardId: form.cardId,
+      existingCardId: existingBonus?.cardId,
+      existingRewardCurrency: existingBonus?.rewardCurrency,
+      inferredCardCurrency: inferRewardCurrency(card),
+    });
+    if (!rewardCurrency) {
+      haptic.warning();
+      toast.warning("Reward currency could not be verified. Reopen the issuer offer and try again.");
+      return;
+    }
+    const payoutIdentityChanged = Boolean(
+      existingBonus?.payoutEvidence &&
+      (String(existingBonus.cardId) !== form.cardId || String(existingBonus.rewardCurrency).toUpperCase() !== rewardCurrency)
+    );
+    if (
+      payoutIdentityChanged &&
+      !window.confirm("Changing the card or reward currency removes the saved payout confirmation. Continue?")
+    ) {
+      return;
+    }
+    const termsFingerprint = buildSignupBonusTermsFingerprint({
+      cardId: form.cardId,
+      rewardAmount: Number(form.rewardAmount),
+      rewardCurrency,
+      spendRequired: Number(form.spendRequired),
+      startDate: form.startDate || null,
+      endDate: form.endDate || null,
+    });
+    const existingAttestationValid = Boolean(
+      existingBonus?.offerTermsSource === "user_approved" &&
+      existingBonus.deadlineSource === "user_confirmed" &&
+      existingBonus.userConfirmedAt &&
+      existingBonus.approvedTermsFingerprint === termsFingerprint
+    );
+    if (!form.termsConfirmed) {
+      haptic.warning();
+      toast.warning("Confirm that the reward, spend target, and dates match your approved issuer offer.");
+      return;
+    }
+    const recordedAt = formatDateInput(referenceDate);
+    const requestedManualSpent = Math.max(0, Number(form.manualSpent) || 0);
+    const nextManualEvidence = requestedManualSpent > 0
+      ? buildSignupBonusManualSpendEvidence({
+          cardId: form.cardId,
+          amount: requestedManualSpent,
+          transactionDate: form.manualSpendDate,
+          merchant: form.manualSpendMerchant,
+          recordedAt,
+        })
+      : null;
+    if (requestedManualSpent > 0 && !nextManualEvidence) {
+      haptic.warning();
+      toast.warning("Add the purchase date and merchant for manual spend so Catalyst can prevent duplicate counting after sync.");
+      return;
+    }
+    const manualSpendEvidence = nextManualEvidence &&
+      existingBonus?.manualSpendEvidence?.fingerprint === nextManualEvidence.fingerprint
+      ? existingBonus.manualSpendEvidence
+      : nextManualEvidence;
+    const draftBonus = normalizeSignupBonuses([{
+      id: editingBonusId || form.draftId || `signup-bonus-${Date.now()}`,
       cardId: form.cardId,
       cardName: card?.name || null,
       rewardAmount: form.rewardAmount,
       rewardCurrency,
       spendRequired: form.spendRequired,
+      plannedEligibleSpend: form.plannedEligibleSpend.trim() ? form.plannedEligibleSpend : null,
       startDate: form.startDate || null,
       endDate: form.endDate || null,
       manualSpent: form.manualSpent,
+      ...(manualSpendEvidence ? { manualSpendEvidence } : {}),
+      sourceKind: form.sourceKind,
+      offerTermsSource: "user_approved",
+      deadlineSource: "user_confirmed",
+      userConfirmedAt: existingAttestationValid ? existingBonus?.userConfirmedAt : recordedAt,
+      approvedTermsFingerprint: termsFingerprint,
+      ...(form.catalogSourceUrl ? { catalogSourceUrl: form.catalogSourceUrl } : {}),
+      ...(form.catalogVersion ? { catalogVersion: form.catalogVersion } : {}),
+      ...(form.catalogTermsFingerprint ? { catalogTermsFingerprint: form.catalogTermsFingerprint } : {}),
+      verifiedAt: form.verifiedAt || null,
+      reviewedAt: form.reviewedAt || null,
       notes: form.notes.trim() || null,
+      ...(!payoutIdentityChanged && existingBonus?.payoutEvidence
+        ? { payoutEvidence: existingBonus.payoutEvidence }
+        : { payoutEvidence: null }),
+    }])[0];
+    if (!draftBonus) return;
+    const transactionScopeCompleteness = linkedTrackingLocked
+      ? null
+      : getTransactionScopeCompleteness?.(card || null, draftBonus) ?? null;
+    const draftProgress = calculateSignupBonusProgress({
+      bonus: draftBonus,
+      card: card || null,
+      transactions: progressTransactions as never[],
+      ...(customValuations ? { customValuations } : {}),
+      referenceDate,
+      progressCache: progressCacheForCalculation,
+      transactionScopeComplete: transactionScopeCompleteness === true,
+      transactionScopeIncomplete: transactionScopeCompleteness === false,
+    });
+    const requestedPlannedSpend = Math.max(0, Number(form.plannedEligibleSpend) || 0);
+    const plannedSpendEvidence = requestedPlannedSpend > 0
+      ? buildSignupBonusPlannedSpendEvidence({
+          cardId: form.cardId,
+          amount: requestedPlannedSpend,
+          recordedAt,
+          countedSpendAtRecord: draftProgress.totalSpend,
+          termsFingerprint,
+          manualSpendFingerprintAtRecord: manualSpendEvidence?.fingerprint || null,
+        })
+      : null;
+    if (requestedPlannedSpend > 0 && !plannedSpendEvidence) {
+      haptic.warning();
+      toast.warning("The remaining purchase plan could not be verified. Review the amount and confirmed offer terms.");
+      return;
+    }
+    const normalized = normalizeSignupBonuses([{
+      ...draftBonus,
+      ...(plannedSpendEvidence ? { plannedSpendEvidence } : { plannedSpendEvidence: null }),
     }])[0];
     if (!normalized) return;
     const nextBonuses = editingBonusId
@@ -524,56 +776,127 @@ export default function SignupBonusPanel({
       toast.warning(`You're tracking the max of ${MAX_TRACKED_SIGNUP_BONUSES} welcome bonuses. Archive or remove one to add another.`);
       return;
     }
-    const matchedCard = activeCreditCards.find((card) => String(card.id) === String(catalogBonus.matchedCardId || ""));
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const spendWindowDays = Math.max(1, Math.round(Number(catalogBonus.spendWindowDays) || 90));
-    const startDate = formatDateInput(today);
-    const endDate = formatDateInput(addDays(today, spendWindowDays - 1));
     const noteParts = [
       catalogBonus.isVariableOffer ? "Variable/as-high-as public offer; edit the amount if your approved offer differs." : null,
       catalogBonus.notes || null,
+      `Public offer window: ${spendWindowDays} days. Use the dates in your approval or issuer offer terms; Catalyst does not infer them.`,
     ].filter(Boolean);
-    const normalized = normalizeSignupBonuses([{
-      id: catalogBonus.id,
+    setForm({
+      draftId: createSignupBonusInstanceId(bonuses),
+      catalogDefinitionId: String(catalogBonus.id || ""),
       cardId: String(catalogBonus.matchedCardId || ""),
-      cardName: matchedCard?.name || catalogBonus.matchedCardName || catalogBonus.cardName || null,
-      rewardAmount: catalogBonus.rewardAmount,
-      rewardCurrency: catalogBonus.rewardCurrency,
-      spendRequired: catalogBonus.spendRequired,
-      startDate,
-      endDate,
-      manualSpent: 0,
-      verifiedAt: catalogBonus.verifiedAt ?? null,
-      reviewedAt: catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? null,
+      rewardAmount: String(catalogBonus.rewardAmount || ""),
+      rewardCurrency: String(catalogBonus.rewardCurrency || "").trim().toUpperCase(),
+      spendRequired: String(catalogBonus.spendRequired || ""),
+      plannedEligibleSpend: "",
+      plannedSpendConfirmed: false,
+      startDate: "",
+      endDate: "",
+      manualSpent: "",
+      manualSpendDate: "",
+      manualSpendMerchant: "",
+      manualSpendSinglePurchaseConfirmed: false,
       notes: noteParts.join(" "),
-    }])[0];
-    if (!normalized) {
-      haptic.warning();
-      toast.warning("That known bonus needs a manual edit before it can be tracked.");
-      return;
-    }
-    onChange([normalized, ...bonuses].slice(0, MAX_TRACKED_SIGNUP_BONUSES));
-    setShowBrowseBonuses(false);
-    haptic.success();
-    const cardLabel = catalogBonus.matchedCardName || catalogBonus.cardName || "card";
-    toast.success(`Tracking ${cardLabel} bonus`, {
-      action: {
-        label: "Undo",
-        fn: () => {
-          onChange(bonuses.filter((bonus) => bonus.id !== normalized.id));
-          haptic.selection();
-        },
-      },
+      sourceKind: "catalog",
+      termsConfirmed: false,
+      catalogSourceUrl: String(catalogBonus.source || ""),
+      catalogVersion: String(catalogBonus.catalogVersion || "runtime-unversioned"),
+      catalogTermsFingerprint: buildSignupBonusCatalogTermsFingerprint({
+        id: catalogBonus.id,
+        rewardAmount: catalogBonus.rewardAmount,
+        rewardCurrency: catalogBonus.rewardCurrency,
+        spendRequired: catalogBonus.spendRequired,
+        spendWindowDays: catalogBonus.spendWindowDays,
+        verifiedAt: catalogBonus.verifiedAt,
+        source: catalogBonus.source,
+        catalogVersion: catalogBonus.catalogVersion || "runtime-unversioned",
+      }),
+      verifiedAt: String(catalogBonus.verifiedAt || ""),
+      reviewedAt: String(catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? ""),
     });
+    setEditingBonusId(null);
+    setFormStep(1);
+    setShowBrowseBonuses(false);
+    setShowForm(true);
+    haptic.selection();
+    const cardLabel = catalogBonus.matchedCardName || catalogBonus.cardName || "card";
+    toast.info(`Confirm the actual dates and planned purchases for the ${cardLabel} offer.`);
+  };
+
+  const savePayoutConfirmation = async (value: SignupBonusPayoutFormValue) => {
+    if (!payoutProgress) return false;
+    const now = new Date();
+    const confirmedAt = now.toISOString();
+    const postedRewardAmount = Number(value.postedRewardAmount);
+    const valuationEvidence = getSignupBonusRewardValueEvidence(
+      { ...payoutProgress.bonus, rewardAmount: postedRewardAmount },
+      customValuations || {},
+      now
+    );
+    const valuation = valuationEvidence.verified && valuationEvidence.source !== "unverified"
+      ? {
+          valueUsd: valuationEvidence.value,
+          centsPerPoint: valuationEvidence.centsPerPoint,
+          source: valuationEvidence.source,
+          sourceUrl: valuationEvidence.sourceUrl,
+          reviewedAt: valuationEvidence.reviewedAt,
+          valuedAt: confirmedAt,
+        }
+      : null;
+    const payoutEvidence = buildSignupBonusPayoutEvidence({
+      bonusId: payoutProgress.bonus.id,
+      cardId: payoutProgress.bonus.cardId,
+      rewardCurrency: payoutProgress.bonus.rewardCurrency,
+      startDate: payoutProgress.bonus.startDate,
+      postedRewardAmount,
+      postedAt: value.postedAt,
+      confirmedAt,
+      referenceTime: confirmedAt,
+      valuation,
+    });
+    if (!payoutEvidence) {
+      haptic.warning();
+      toast.warning("Review the posted amount and date. The posting date must be within the tracked account timeline and no later than today.");
+      return false;
+    }
+    const result = await onChange(bonuses.map((bonus) =>
+      bonus.id === payoutProgress.bonus.id ? { ...bonus, payoutEvidence } : bonus
+    ));
+    if (result === false) return false;
+    setPayoutBonusId(null);
+    haptic.success();
+    toast.success(
+      payoutEvidence.valuation
+        ? "Payout saved as user-confirmed value; it remains outside verified totals"
+        : "Payout receipt saved without a dollar valuation"
+    );
+    return true;
+  };
+
+  const removePayoutConfirmation = async () => {
+    if (!payoutProgress) return false;
+    if (!window.confirm("Remove this payout confirmation? The bonus will return to Awaiting Payout.")) return false;
+    const result = await onChange(bonuses.map((bonus) =>
+      bonus.id === payoutProgress.bonus.id ? { ...bonus, payoutEvidence: null } : bonus
+    ));
+    if (result === false) return false;
+    setPayoutBonusId(null);
+    haptic.warning();
+    toast.success("Payout confirmation removed");
+    return true;
   };
 
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       className="fade-in"
       data-rewards-open-section="welcome-bonuses"
       data-rewards-panel-card="welcome-bonuses"
-      style={hasSectionContent ? { ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle } : { display: "contents" }}
+      style={hasSectionContent
+        ? { ...rewardsSectionBoundaryStyle(10), ...rewardsResponsivePanelStyle, outline: "none" }
+        : { outline: "none" }}
     >
       {hasSectionContent ? (
       <div data-rewards-tracker-section-header="welcome-bonuses" style={rewardsSectionHeaderStyle}>
@@ -605,7 +928,7 @@ export default function SignupBonusPanel({
         </div>
         {visibleSectionExpanded && (
           <div data-rewards-tracker-body="true" style={{ minWidth: 0, display: "grid", gap: 6 }}>
-          {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0) && (
+          {(linkedTrackingLocked || missingProgressCount > 0 || cachedProgressCount > 0 || partialProgressCount > 0) && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               {linkedTrackingLocked ? (
                 <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.purple}24`, background: `${T.status.purple}10`, color: T.status.purple, fontSize: 9.5, fontWeight: 900 }}>
@@ -622,6 +945,11 @@ export default function SignupBonusPanel({
                   Last known progress
                 </span>
               ) : null}
+              {partialProgressCount > 0 ? (
+                <span style={{ padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.amber}24`, background: `${T.status.amber}10`, color: T.status.amber, fontSize: 9.5, fontWeight: 900 }}>
+                  Review transaction data
+                </span>
+              ) : null}
             </div>
           )}
           </div>
@@ -635,12 +963,12 @@ export default function SignupBonusPanel({
           name="welcome-bonuses"
           compact
           metrics={[
-            { label: "Active value", value: totalRewardValue > 0 ? formatPrivateMoney(totalRewardValue, privacyMode) : privacyMode ? PRIVATE_CURRENCY_MASK : "$0", detail: "eligible rewards", tone: T.text.primary },
+            { label: "Estimated tracked value", value: totalRewardValue > 0 ? formatPrivateMoney(totalRewardValue, privacyMode) : privacyMode ? PRIVATE_CURRENCY_MASK : "$0", detail: "confirmed offer terms", tone: T.text.primary },
             {
               label: "Remaining",
               value: totalRemainingSpend > 0 ? formatPrivateMoney(totalRemainingSpend, privacyMode) : privacyMode ? PRIVATE_CURRENCY_MASK : "$0",
-              detail: linkedTrackingLocked ? "manual tracking" : missingProgressCount > 0 ? "pending sync" : cachedProgressCount > 0 ? "last known" : "to unlock",
-              tone: missingProgressCount > 0 ? T.status.amber : totalRemainingSpend > 0 ? T.accent.primary : T.status.green,
+              detail: linkedTrackingLocked ? "manual tracking" : missingProgressCount > 0 || partialProgressCount > 0 ? "review needed" : cachedProgressCount > 0 ? "last known" : "offer requirement",
+              tone: missingProgressCount > 0 || partialProgressCount > 0 ? T.status.amber : totalRemainingSpend > 0 ? T.accent.primary : T.status.green,
             },
             { label: "Deadline", value: nextDeadline ? formatDate(nextDeadline.bonus.endDate) : "None", detail: nextDeadline?.daysLeft != null ? `${nextDeadline.daysLeft} days left` : "no deadline", tone: nextDeadline ? T.status.amber : T.text.dim },
           ]}
@@ -652,8 +980,8 @@ export default function SignupBonusPanel({
           open
           onClose={() => { resetForm(); setShowForm(false); }}
           {...(formStep > 0 || !editingBonusId ? { onBack: backFromBonusForm, backLabel: formStep > 0 ? "Back to bonus details" : "Back to browse bonuses" } : {})}
-          eyebrow="Bonus workspace"
-          title={editingBonusId ? "Edit welcome bonus" : "Add welcome bonus"}
+          eyebrow="Bonus Workspace"
+          title={editingBonusId ? "Edit Welcome Bonus" : "Add Welcome Bonus"}
           description="Choose the card and reward, then set the spend target and timing."
           accent={T.status.purple}
         >
@@ -676,28 +1004,62 @@ export default function SignupBonusPanel({
           />
           {formStep === 0 ? (
             <>
-              <ManualEntrySection label="Reward" description="Catalyst infers the reward currency and valuation from the selected card." accent={T.status.purple} variant="plain">
+              <ManualEntrySection
+                label="Reward"
+                description={form.sourceKind === "catalog"
+                  ? "Catalyst loads the public offer's reward type; confirm or edit it against your approved terms."
+                  : "Confirm whether the approved offer is cash or points; the selected card is only a starting suggestion."}
+                accent={T.status.purple}
+                variant="plain"
+              >
                 <ManualFieldGrid minWidth={145} style={{ paddingTop: 2 }}>
                   <ManualField label="Card" hint="Required">
                     <SearchableSelect
                       options={cardOptions}
                       value={form.cardId || null}
-                      onChange={(cardId) => setForm((prev) => ({ ...prev, cardId }))}
+                      onChange={(cardId) => setForm((prev) => ({
+                        ...prev,
+                        cardId,
+                        termsConfirmed: false,
+                        plannedSpendConfirmed: false,
+                      }))}
                       placeholder="Choose card"
                       searchPlaceholder="Search cards"
                       forceSheet
                       buttonStyle={bonusSelectButtonStyle}
                     />
                   </ManualField>
+                  <ManualField label="Reward type" hint="Confirm">
+                    <SearchableSelect
+                      options={REWARD_CURRENCY_OPTIONS}
+                      value={inferredCurrency || null}
+                      onChange={(rewardCurrency) => setForm((prev) => ({
+                        ...prev,
+                        rewardCurrency,
+                        termsConfirmed: false,
+                        plannedSpendConfirmed: false,
+                      }))}
+                      placeholder="Cash or points"
+                      searchPlaceholder="Search reward types"
+                      forceSheet
+                      buttonStyle={bonusSelectButtonStyle}
+                    />
+                  </ManualField>
                   <ManualField label="Bonus amount" hint={inferredCurrency === "CASH" ? "Cash back" : "Points"}>
                     <ManualAffixField prefix={inferredCurrency === "CASH" ? "$" : undefined} suffix={inferredCurrency === "CASH" ? undefined : "pts"}>
-                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.rewardAmount} onChange={(event) => setForm((prev) => ({ ...prev, rewardAmount: event.target.value }))} placeholder={inferredCurrency === "CASH" ? "200" : "60000"} aria-label="Bonus amount" style={{ ...manualEntryMonoInputStyle, paddingLeft: inferredCurrency === "CASH" ? 30 : 14, paddingRight: inferredCurrency === "CASH" ? 14 : 42 }} />
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.rewardAmount} onChange={(event) => setForm((prev) => ({ ...prev, rewardAmount: event.target.value, termsConfirmed: false, plannedSpendConfirmed: false }))} placeholder={inferredCurrency === "CASH" ? "200" : "60000"} aria-label="Bonus amount" style={{ ...manualEntryMonoInputStyle, paddingLeft: inferredCurrency === "CASH" ? 30 : 14, paddingRight: inferredCurrency === "CASH" ? 14 : 42 }} />
                     </ManualAffixField>
                   </ManualField>
                 </ManualFieldGrid>
               </ManualEntrySection>
               <ManagedValueNotice accent={T.status.purple}>
-                {selectedCard ? `${inferredCurrencyLabel} · ${detectedCentsPerPoint.toFixed(1)}¢/pt estimate` : "Choose a card to detect the reward currency."}
+                {selectedCard
+                  ? form.sourceKind === "catalog"
+                    ? `${inferredCurrencyLabel} · Loaded from the public offer; confirm above`
+                    : inferredCurrency === "CASH"
+                      ? `${inferredCurrencyLabel} · Face-value cash reward`
+                      : `${inferredCurrencyLabel} · ${detectedCentsPerPoint.toFixed(1)}¢/pt estimate`
+                  : "Choose a card and confirm the approved offer's reward type."}
               </ManagedValueNotice>
               <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
                 <button type="button" onClick={moveToBonusTracking} style={manualEntryPrimaryActionStyle(T.status.purple)}>
@@ -710,30 +1072,86 @@ export default function SignupBonusPanel({
             </>
           ) : (
             <>
-              <ManualEntrySection label="Spend goal" description="Use manual spent only for eligible purchases that are not already synced." accent={T.status.purple} variant="plain">
+              <ManualEntrySection label="Spend Goal" description="Use the manual field for one eligible unsynced purchase, never an aggregate across purchases." accent={T.status.purple} variant="plain">
                 <ManualFieldGrid minWidth={140} style={{ paddingTop: 2 }}>
                   <ManualField label="Spend required">
                     <ManualAffixField prefix="$">
-                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.spendRequired} onChange={(event) => setForm((prev) => ({ ...prev, spendRequired: event.target.value }))} placeholder="3000" aria-label="Spend required" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.spendRequired} onChange={(event) => setForm((prev) => ({ ...prev, spendRequired: event.target.value, termsConfirmed: false, plannedSpendConfirmed: false }))} placeholder="3000" aria-label="Spend required" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
                     </ManualAffixField>
                   </ManualField>
-                  <ManualField label="Manual spent" hint="Optional">
+                  <ManualField label="One unsynced purchase" hint="Optional">
                     <ManualAffixField prefix="$">
-                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.manualSpent} onChange={(event) => setForm((prev) => ({ ...prev, manualSpent: event.target.value }))} placeholder="0" aria-label="Manual spent" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.manualSpent} onChange={(event) => setForm((prev) => ({ ...prev, manualSpent: event.target.value, manualSpendSinglePurchaseConfirmed: false, plannedSpendConfirmed: false }))} placeholder="0" aria-label="One unsynced purchase amount" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
                     </ManualAffixField>
+                  </ManualField>
+                  <ManualField label="Remaining Planned Purchases" hint="Optional">
+                    <ManualAffixField prefix="$">
+                      <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]*" value={form.plannedEligibleSpend} onChange={(event) => setForm((prev) => ({ ...prev, plannedEligibleSpend: event.target.value, plannedSpendConfirmed: false }))} placeholder="0" aria-label="Remaining planned purchases" style={{ ...manualEntryMonoInputStyle, paddingLeft: 30 }} />
+                    </ManualAffixField>
+                  </ManualField>
+                </ManualFieldGrid>
+                <ManagedValueNotice accent={T.status.purple}>
+                  Enter only eligible purchases not yet charged that you expect to make without the bonus. Catalyst will not recommend extra spending to close a gap.
+                </ManagedValueNotice>
+                {Number(form.plannedEligibleSpend) > 0 ? (
+                  <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: T.text.secondary, fontSize: 11, fontWeight: 750, lineHeight: 1.45, marginTop: 10 }}>
+                    <input
+                      type="checkbox"
+                      checked={form.plannedSpendConfirmed}
+                      onChange={(event) => setForm((prev) => ({ ...prev, plannedSpendConfirmed: event.target.checked }))}
+                      aria-label="Confirm remaining planned purchases"
+                      style={{ marginTop: 2, accentColor: T.status.purple }}
+                    />
+                    <span>I confirm this is the remaining amount I already expect to spend without the bonus. Confirmation expires after 14 days and decreases as eligible activity syncs.</span>
+                  </label>
+                ) : null}
+              </ManualEntrySection>
+
+              {Number(form.manualSpent) > 0 ? (
+                <ManualEntrySection label="Manual Purchase Evidence" description="Record exactly one purchase so Catalyst can remove this amount if that purchase later syncs." accent={T.status.purple} variant="plain" style={{ paddingTop: 13, borderTop: `1px solid ${T.border.subtle}` }}>
+                  <ManualFieldGrid minWidth={140} style={{ paddingTop: 2 }}>
+                    <ManualField label="Purchase date" hint="Required">
+                      <DatePickerField value={form.manualSpendDate} onChange={(manualSpendDate) => setForm((prev) => ({ ...prev, manualSpendDate, manualSpendSinglePurchaseConfirmed: false, plannedSpendConfirmed: false }))} placeholder="Select date" ariaLabel="Manual spend purchase date" title="Select manual spend purchase date" style={manualEntryInputStyle} />
+                    </ManualField>
+                    <ManualField label="Merchant" hint="Required">
+                      <input value={form.manualSpendMerchant} onChange={(event) => setForm((prev) => ({ ...prev, manualSpendMerchant: event.target.value, manualSpendSinglePurchaseConfirmed: false, plannedSpendConfirmed: false }))} placeholder="Merchant name" aria-label="Manual spend merchant" style={manualEntryInputStyle} />
+                    </ManualField>
+                  </ManualFieldGrid>
+                  <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: T.text.secondary, fontSize: 11, fontWeight: 750, lineHeight: 1.45, marginTop: 10 }}>
+                    <input
+                      type="checkbox"
+                      checked={form.manualSpendSinglePurchaseConfirmed}
+                      onChange={(event) => setForm((prev) => ({ ...prev, manualSpendSinglePurchaseConfirmed: event.target.checked, plannedSpendConfirmed: false }))}
+                      aria-label="Confirm one unsynced purchase"
+                      style={{ marginTop: 2, accentColor: T.status.purple }}
+                    />
+                    <span>This amount is one eligible unsynced purchase, not a total across multiple purchases.</span>
+                  </label>
+                </ManualEntrySection>
+              ) : null}
+
+              <ManualEntrySection label="Offer Timing" description="Enter the actual approval, account-open, or offer-start date and issuer deadline from your approved offer. Public offer windows are never auto-applied." accent={T.status.purple} variant="plain" style={{ paddingTop: 13, borderTop: `1px solid ${T.border.subtle}` }}>
+                <ManualFieldGrid minWidth={140} style={{ paddingTop: 2 }}>
+                  <ManualField label="Tracking Start" hint="Required">
+                    <DatePickerField value={form.startDate} onChange={(startDate) => setForm((prev) => ({ ...prev, startDate, termsConfirmed: false, plannedSpendConfirmed: false }))} placeholder="Select date" ariaLabel="Bonus tracking start date" title="Select bonus tracking start date" style={manualEntryInputStyle} />
+                  </ManualField>
+                  <ManualField label="Deadline" hint="Required">
+                    <DatePickerField value={form.endDate} onChange={(endDate) => setForm((prev) => ({ ...prev, endDate, termsConfirmed: false, plannedSpendConfirmed: false }))} placeholder="Select date" ariaLabel="Bonus deadline" title="Select bonus deadline" style={manualEntryInputStyle} />
                   </ManualField>
                 </ManualFieldGrid>
               </ManualEntrySection>
 
-              <ManualEntrySection label="Timing" description="Start is optional. Without it, Catalyst uses the earliest eligible linked-card transaction." accent={T.status.purple} variant="plain" style={{ paddingTop: 13, borderTop: `1px solid ${T.border.subtle}` }}>
-                <ManualFieldGrid minWidth={140} style={{ paddingTop: 2 }}>
-                  <ManualField label="Tracking start" hint="Optional">
-                    <DatePickerField value={form.startDate} onChange={(startDate) => setForm((prev) => ({ ...prev, startDate }))} placeholder="Automatic" ariaLabel="Bonus tracking start date" title="Select bonus tracking start date" style={manualEntryInputStyle} />
-                  </ManualField>
-                  <ManualField label="Deadline" hint="Optional">
-                    <DatePickerField value={form.endDate} onChange={(endDate) => setForm((prev) => ({ ...prev, endDate }))} placeholder="Select date" ariaLabel="Bonus deadline" title="Select bonus deadline" style={manualEntryInputStyle} />
-                  </ManualField>
-                </ManualFieldGrid>
+              <ManualEntrySection label="Offer Terms Confirmation" description="Confirm against the offer attached to your approved account, not the public catalog reference." accent={T.status.purple} variant="plain" style={{ paddingTop: 13, borderTop: `1px solid ${T.border.subtle}` }}>
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 9, color: T.text.secondary, fontSize: 11, fontWeight: 750, lineHeight: 1.45 }}>
+                  <input
+                    type="checkbox"
+                    checked={form.termsConfirmed}
+                    onChange={(event) => setForm((prev) => ({ ...prev, termsConfirmed: event.target.checked }))}
+                    aria-label="Confirm approved welcome bonus terms"
+                    style={{ marginTop: 2, accentColor: T.status.purple }}
+                  />
+                  <span>I confirmed the reward, eligible spend target, and dates against my approved issuer offer.</span>
+                </label>
               </ManualEntrySection>
 
               <ManualField label="Note" hint="Optional">
@@ -753,26 +1171,64 @@ export default function SignupBonusPanel({
         </RewardsEntrySheet>
       )}
 
-      {activeProgressList.length > 0 && (
+      {displayProgressList.length > 0 && (
         <div data-rewards-list="welcome-bonuses" style={rewardsCompactListStyle}>
-          {activeProgressList.map((item) => {
-            const tone = item.dataStatus === "missing" ? T.status.amber : item.status === "expired" ? T.status.red : item.status === "behind" ? T.status.amber : item.status === "completed" ? T.status.green : T.status.purple;
-            const statusLabel = item.dataStatus === "missing"
+          {displayProgressList.map((item) => {
+            const payoutConfirmed = Boolean(item.bonus.payoutEvidence);
+            const tone = item.status === "target_reached" ? T.status.green : item.dataStatus === "missing" || item.dataStatus === "partial" ? T.status.amber : item.status === "expired" ? T.status.red : item.status === "behind" ? T.status.amber : T.status.purple;
+            const statusLabel = item.status === "target_reached"
+              ? payoutConfirmed ? "Received · User Confirmed" : "Target Reached · Awaiting Payout"
+              : item.dataStatus === "missing"
               ? "Sync needed"
               : item.dataStatus === "cached"
                 ? "Last known"
-                : item.status === "completed" ? "Goal hit" : item.status === "expired" ? "Expired" : item.status === "behind" ? "Needs more spend" : "On track";
+                : item.dataStatus === "partial"
+                  ? "Review data"
+                  : item.status === "expired" ? "Expired" : item.status === "behind" ? "Review progress" : "In progress";
             const spentValue = item.dataStatus === "missing" && item.trackedSpend <= 0 && item.manualSpent <= 0 ? "Pending" : formatPrivateMoney(item.totalSpend, privacyMode);
             const hasManualSpend = Number(item.bonus.manualSpent) > 0;
             const issuerLabel = item.card?.institution || item.card?.issuer || item.bonus.cardName || "Institution";
-            const footerDetail = [
+            const plannedEvidenceLabel = item.plannedSpendEvidenceStatus === "fresh" && item.plannedSpendValidThrough
+              ? `Plan confirmed through ${formatDate(item.plannedSpendValidThrough)}`
+              : item.plannedSpendEvidenceStatus === "expired"
+                ? "Plan confirmation expired"
+                : item.plannedSpendEvidenceStatus === "data_incomplete"
+                  ? "Plan awaiting live data"
+                  : item.plannedSpendEvidenceStatus === "needs_reconfirmation" || item.plannedSpendEvidenceStatus === "unverified"
+                    ? "Plan needs confirmation"
+                    : "";
+            const footerDetail = (payoutConfirmed && item.bonus.payoutEvidence ? [
+              `Payout posted ${formatDate(item.bonus.payoutEvidence.postedAt)}`,
+              "User Confirmed",
+              "Outside verified totals",
+            ] : [
               item.daysLeft === null ? "No deadline" : item.daysLeft < 0 ? "Past deadline" : `${item.daysLeft} days left`,
-              `${formatPrivateMoney(item.requiredDailySpend, privacyMode)}/day`,
+              item.bonus.deadlineSource === "user_confirmed" ? "Confirmed deadline" : "Deadline needs confirmation",
+              plannedEvidenceLabel,
+              item.manualSpendReconciliation === "unverified" ? "Manual spend excluded" : "",
+              item.manualSpendReconciliation === "matched_live" ? "Manual entry matched sync" : "",
+              item.manualSpendReconciliation === "refunded" ? "Refund reconciled" : "",
+              item.manualSpendReconciliation === "cached_overlap_unknown" ? "Manual entry needs review" : "",
               isNarrowPhone ? "" : `${privacyMode ? "••%" : `${item.bonusYield}%`} yield`,
               item.dataStatus === "cached" ? "Last known" : "",
-            ].filter(Boolean).join(" · ");
+            ]).filter(Boolean).join(" · ");
+            const isFocused = focusedBonusId === String(item.bonus.id);
             return (
-              <div key={item.bonus.id} data-rewards-list-row="welcome-bonus" style={rewardsCompactRecordStyle}>
+              <div
+                key={item.bonus.id}
+                data-rewards-list-row="welcome-bonus"
+                data-welcome-bonus-id={String(item.bonus.id)}
+                tabIndex={-1}
+                style={{
+                  ...rewardsCompactRecordStyle,
+                  ...(isFocused ? {
+                    background: `${T.status.purple}0A`,
+                    boxShadow: `inset 3px 0 0 ${T.status.purple}`,
+                    scrollMarginTop: 72,
+                    outline: "none",
+                  } : {}),
+                }}
+              >
                 <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", gap: 10 }}>
                   <div style={{ minWidth: 0, display: "grid", gridTemplateColumns: "30px minmax(0, 1fr)", alignItems: "center", gap: 9 }}>
                     <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 9 }} />
@@ -790,7 +1246,11 @@ export default function SignupBonusPanel({
                   </span>
                 </div>
 
-                <div style={{ display: "grid", gap: 4 }}>
+                {payoutConfirmed && item.bonus.payoutEvidence ? (
+                  <div style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.45 }}>
+                    {formatPrivateRewardAmount(item.bonus.payoutEvidence.postedRewardAmount, item.bonus.payoutEvidence.rewardCurrency, privacyMode)} recorded from issuer activity on {formatDate(item.bonus.payoutEvidence.postedAt)}. Spend progress is historical after receipt.
+                  </div>
+                ) : <div style={{ display: "grid", gap: 4 }}>
                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, color: T.text.secondary, fontSize: 10.5, fontWeight: 800 }}>
                     <span><strong style={{ color: T.text.primary }}>{spentValue}</strong> of {formatPrivateMoney(item.bonus.spendRequired, privacyMode)} spent</span>
                     <strong style={{ color: tone, fontFamily: T.font.mono }}>{privacyMode ? "••%" : `${Math.round(item.progressPct)}%`}</strong>
@@ -798,20 +1258,32 @@ export default function SignupBonusPanel({
                   <div style={rewardsCompactProgressTrackStyle}>
                     <div style={{ width: privacyMode ? "0%" : `${item.progressPct}%`, height: "100%", borderRadius: 999, background: tone }} />
                   </div>
-                </div>
+                </div>}
 
                 <div data-rewards-record-footer="welcome-bonus" style={rewardsCompactRecordFooterStyle}>
                   <div style={rewardsCompactFooterMetaStyle(isNarrowPhone)}>{footerDetail}</div>
-                  <div style={rewardsCompactActionClusterStyle}>
-                    {hasManualSpend ? (
-                      <button type="button" onClick={() => { onChange(bonuses.map((bonus) => bonus.id === item.bonus.id ? { ...bonus, manualSpent: 0 } : bonus)); haptic.selection(); }} style={markUnusedInlineButtonStyle}>
+                  <div style={{ ...rewardsCompactActionClusterStyle, flexWrap: "wrap" }}>
+                    {hasManualSpend && !payoutConfirmed ? (
+                      <button type="button" onClick={() => { onChange(bonuses.map((bonus) => bonus.id === item.bonus.id ? { ...bonus, manualSpent: 0, manualSpendEvidence: null, plannedSpendEvidence: null } : bonus)); haptic.selection(); }} style={markUnusedInlineButtonStyle}>
                         Reset spent
+                      </button>
+                    ) : null}
+                    {item.status === "target_reached" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayoutBonusId(String(item.bonus.id));
+                          haptic.selection();
+                        }}
+                        style={payoutInlineButtonStyle}
+                      >
+                        {payoutConfirmed ? "Edit Payout" : "Confirm Payout"}
                       </button>
                     ) : null}
                     <button type="button" onClick={() => startEditBonus(item.bonus)} style={bonusEditInlineButtonStyle}>
                       <Edit3 size={12} /> Edit
                     </button>
-                    <button
+                    {item.status !== "target_reached" ? <button
                       type="button"
                       onClick={() => {
                         const previousEndDate = item.bonus.endDate ?? null;
@@ -831,7 +1303,7 @@ export default function SignupBonusPanel({
                       style={markExpiredInlineButtonStyle}
                     >
                       Expire
-                    </button>
+                    </button> : null}
                     <IconButton label="Remove bonus" onClick={() => {
                       const cardName = formatCardDisplayName(activeCreditCards, item.card, item.bonus.cardName || "Card bonus");
                       if (!confirmTrackerDelete(cardName)) return;
@@ -845,6 +1317,16 @@ export default function SignupBonusPanel({
           })}
         </div>
       )}
+      {payoutProgress ? (
+        <SignupBonusPayoutSheet
+          key={`${payoutProgress.bonus.id}:${payoutProgress.bonus.payoutEvidence?.fingerprint || "pending"}`}
+          bonus={payoutProgress.bonus}
+          cardName={formatCardDisplayName(activeCreditCards, payoutProgress.card, payoutProgress.bonus.cardName || "Card bonus")}
+          onClose={() => setPayoutBonusId(null)}
+          onConfirm={savePayoutConfirmation}
+          onRemove={removePayoutConfirmation}
+        />
+      ) : null}
       </div>
 
       <RewardsBrowseSheet
@@ -865,7 +1347,7 @@ export default function SignupBonusPanel({
         <div data-rewards-bonus-browse="catalog" style={rewardsCompactBrowseShellStyle}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
-              <Landmark size={14} /> Known welcome bonuses
+              <Landmark size={14} /> Known Welcome Bonuses
             </div>
             <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
               Matched to cards already in your Vault.
@@ -892,7 +1374,7 @@ export default function SignupBonusPanel({
           ) : (
             <div data-rewards-bonus-browse-empty="true" style={{ padding: "10px 0 4px", display: "grid", gap: 3 }}>
               <strong style={{ color: T.text.primary, fontSize: 11.5 }}>
-                {selectedBrowseCardId === "all" ? "No verified bonus matches yet" : "No verified bonus for this card"}
+                {selectedBrowseCardId === "all" ? "No Verified Bonus Matches Yet" : "No Verified Bonus for This Card"}
               </strong>
               <span style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>
                 {selectedBrowseCardId === "all"
@@ -996,6 +1478,8 @@ const bonusActionFooterStyle = {
 const markUnusedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.red);
 
 const markExpiredInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.amber);
+
+const payoutInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.green);
 
 const bonusEditInlineButtonStyle = {
   ...rewardsCompactInlineActionStyle(T.status.purple),

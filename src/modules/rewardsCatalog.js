@@ -2762,8 +2762,9 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
   const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantProfile);
   const applyRateOverride = (rewardInfo, normalizedCategory) => {
     const rawOverride = options?.card?.rewardRateOverrides?.[normalizedCategory] ?? options?.card?.rewardRateOverrides?.["catch-all"];
+    const hasOverride = rawOverride !== null && rawOverride !== undefined && String(rawOverride).trim() !== "";
     const parsedOverride = Number(rawOverride);
-    if (!Number.isFinite(parsedOverride)) return rewardInfo;
+    if (!hasOverride || !Number.isFinite(parsedOverride)) return rewardInfo;
     const overrideMultiplier = Math.round(Math.max(0, Math.min(20, parsedOverride)) * 100) / 100;
     const effectiveYield = parseFloat((overrideMultiplier * rewardInfo.cpp).toFixed(2));
     return {
@@ -2772,6 +2773,9 @@ export function getCardMultiplier(cardName, category, customValuations = {}, opt
       effectiveYield,
       cap: null,
       capPeriod: null,
+      issuerBoostApplied: false,
+      issuerBoostTier: null,
+      rateOverrideApplied: true,
     };
   };
 
@@ -3020,6 +3024,10 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       rewardReasoning,
       rateAttribution: rewardInfo.rateAttribution,
       issuerBoostApplied: rewardInfo.issuerBoostApplied,
+      rateOverrideApplied: rewardInfo.rateOverrideApplied,
+      rotating: rewardInfo.rotating,
+      choiceBonus: rewardInfo.choiceBonus,
+      highestSpendActive: rewardInfo.highestSpendActive,
       rewardCap: rewardInfo.cap,
       capPeriod: rewardInfo.capPeriod,
       capKey: rewardInfo.capKey,
@@ -3061,6 +3069,98 @@ export const REWARDS_CATALOG_METADATA = {
   staleWindowDays: 90,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
+export const HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS = 45;
+
+function strictHttpsEvidenceUrl(value) {
+  if (typeof value !== "string" || !value || value.trim() !== value) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.hostname ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function strictUtcDateKey(value) {
+  const key = String(value || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const [year, month, day] = key.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
+    ? key
+    : null;
+}
+
+function currentEvidencePair(source, reviewedAt, referenceDate, maxAgeDays) {
+  const sourceUrl = strictHttpsEvidenceUrl(source);
+  const reviewedDate = strictUtcDateKey(reviewedAt);
+  const reference = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const referenceKey = Number.isFinite(reference.getTime()) ? strictUtcDateKey(reference.toISOString()) : null;
+  if (!sourceUrl || !reviewedDate || !referenceKey) return null;
+  const reviewedTime = Date.parse(`${reviewedDate}T00:00:00.000Z`);
+  const referenceTime = Date.parse(`${referenceKey}T00:00:00.000Z`);
+  const ageDays = Math.round((referenceTime - reviewedTime) / DAY_MS);
+  return ageDays >= 0 && ageDays <= maxAgeDays
+    ? { sourceUrl, reviewedAt: reviewedDate, ageDays }
+    : null;
+}
+
+export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date()) {
+  const cardKey = resolveCatalogCardKey(cardNameOrKey);
+  const directRules = cardKey ? REWARDS_CATALOG[cardKey] : null;
+  const resolvedRules = cardKey ? resolveCatalogRulesByKey(cardKey) : null;
+  const ruleEvidence = directRules
+    ? currentEvidencePair(
+        directRules.source,
+        directRules.lastReviewed,
+        referenceDate,
+        HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS
+      )
+    : null;
+  if (!cardKey || !directRules || !resolvedRules || !ruleEvidence) {
+    return { eligible: false, cardKey: cardKey || null, reason: "reward_rule_unverified" };
+  }
+
+  if (Number(resolvedRules.rotating) > 0) {
+    const rotatingEntry = getCurrentRotatingCalendarEntry(cardKey, referenceDate);
+    const rotatingEvidence = rotatingEntry
+      ? currentEvidencePair(
+          rotatingEntry.source,
+          rotatingEntry.verifiedAt || rotatingEntry.reviewedAt,
+          referenceDate,
+          HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS
+        )
+      : null;
+    if (!rotatingEvidence || collectCategories(rotatingEntry?.categories).size === 0) {
+      return { eligible: false, cardKey, reason: "rotating_rule_unverified" };
+    }
+  }
+
+  const currency = String(resolvedRules.currency || "CASH").trim() || "CASH";
+  let valuationEvidence = null;
+  if (currency !== "CASH" && !(Number.isFinite(Number(resolvedRules.pointValuation)) && Number(resolvedRules.pointValuation) > 0)) {
+    const metadata = VALUATIONS_METADATA[currency];
+    valuationEvidence = currentEvidencePair(
+      metadata?.source,
+      metadata?.reviewedAt,
+      referenceDate,
+      HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS
+    );
+    if (!valuationEvidence) {
+      return { eligible: false, cardKey, reason: "valuation_unverified" };
+    }
+  }
+
+  return {
+    eligible: true,
+    cardKey,
+    currency,
+    ruleSourceUrl: ruleEvidence.sourceUrl,
+    ruleReviewedAt: ruleEvidence.reviewedAt,
+    valuationSourceUrl: valuationEvidence?.sourceUrl || null,
+    valuationReviewedAt: valuationEvidence?.reviewedAt || null,
+  };
+}
 
 export function getBuiltInRewardsCatalogMetadata() {
   return { ...REWARDS_CATALOG_METADATA };

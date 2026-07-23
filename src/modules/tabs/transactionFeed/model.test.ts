@@ -65,16 +65,63 @@ describe("transaction feed model", () => {
   });
 
   it("normalizes the rewards review filter and preserves the free-tier gate", () => {
-    expect(normalizeLedgerReviewFilter("reward-misses")).toBe("reward-misses");
-    expect(normalizeLedgerReviewFilter("missed-rewards")).toBe("reward-misses");
+    expect(normalizeLedgerReviewFilter("reward-misses")).toEqual({
+      type: "reward-misses",
+      merchantKeys: [],
+      transactionIds: [],
+      confirmedOnly: false,
+      homeEvidenceOnly: false,
+      merchantScope: "all",
+    });
+    expect(normalizeLedgerReviewFilter("missed-rewards")).toEqual({
+      type: "reward-misses",
+      merchantKeys: [],
+      transactionIds: [],
+      confirmedOnly: false,
+      homeEvidenceOnly: false,
+      merchantScope: "all",
+    });
+    expect(normalizeLedgerReviewFilter({
+      type: "reward-misses",
+      merchantKeys: [" Uber Eats ", "UBER   EATS", "", 42, "Merchant Alpha", "Merchant Bravo", "Merchant Charlie", "Merchant Delta", "Merchant Echo", "Merchant Foxtrot", "Merchant Golf", "Merchant Hotel", "Merchant India"],
+      confirmedOnly: true,
+    })).toEqual({
+      type: "reward-misses",
+      merchantKeys: ["ubereats", "merchant alpha", "merchant bravo", "merchant charlie", "delta", "merchant echo", "merchant foxtrot", "merchant golf"],
+      transactionIds: [],
+      confirmedOnly: true,
+      homeEvidenceOnly: false,
+      merchantScope: "selected",
+    });
+    expect(normalizeLedgerReviewFilter({
+      type: "reward-misses",
+      merchantKeys: ["POS PURCHASE"],
+      confirmedOnly: true,
+    })).toEqual({
+      type: "reward-misses",
+      merchantKeys: [],
+      transactionIds: [],
+      confirmedOnly: true,
+      homeEvidenceOnly: false,
+      merchantScope: "selected",
+    });
+    expect(normalizeLedgerReviewFilter({ type: "expense", merchantKeys: ["Uber Eats"], confirmedOnly: true })).toBeNull();
     expect(normalizeLedgerReviewFilter("all")).toBeNull();
 
-    expect(buildLedgerReviewModeState({ filter: "reward-misses", proEnabled: false, reviewCount: 12 })).toEqual({
+    const legacyFilter = normalizeLedgerReviewFilter("reward-misses");
+    expect(buildLedgerReviewModeState({ filter: legacyFilter, proEnabled: false, reviewCount: 12 })).toEqual({
       active: true,
-      filter: "reward-misses",
+      filter: {
+        type: "reward-misses",
+        merchantKeys: [],
+        transactionIds: [],
+        confirmedOnly: false,
+        homeEvidenceOnly: false,
+        merchantScope: "all",
+      },
       gated: true,
-      title: "Rewards decisions to review · 12",
+      title: "Rewards Decisions to Review · 12",
     });
-    expect(buildLedgerReviewModeState({ filter: "reward-misses", proEnabled: true, reviewCount: 2 }).gated).toBe(false);
+    expect(buildLedgerReviewModeState({ filter: legacyFilter, proEnabled: true, reviewCount: 2 }).gated).toBe(false);
   });
 });

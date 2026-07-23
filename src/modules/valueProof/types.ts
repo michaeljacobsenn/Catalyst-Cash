@@ -1,5 +1,6 @@
 import type { Card as PortfolioCard, CustomValuations, Renewal } from "../../types/index.js";
 import type { RewardOffer } from "../rewardOffers.js";
+import type { SignupBonus, SignupBonusPayoutEvidence } from "../signupBonusTypes.js";
 import type { MerchantCategoryRule } from "../tabs/transactionFeed/merchantCategoryRules";
 import type { TransactionRecord } from "../tabs/transactionFeed/types";
 
@@ -11,6 +12,11 @@ export type ValueProofComponent =
   | "signup_bonus"
   | "move_savings";
 export type ValueProofLineKind = "found" | "missed";
+export type ValueProofValueStatus =
+  | "projected"
+  | "user_attested"
+  | "evidence_verified"
+  | "reversed";
 
 export interface ExplicitSavingsOutcome {
   kind: string;
@@ -24,14 +30,31 @@ export interface ExplicitSavingsOutcome {
   renewalId?: string | null;
   endedAt?: number | string | null;
   label?: string | null;
+  verificationStatus?: "action_recorded" | "user_attested" | "ledger_verified" | "reversed" | null;
+  verifiedCents?: number | null;
+  verifiedAt?: number | string | null;
+  reversedAt?: number | string | null;
+  verificationSource?: "ledger_transaction" | "ledger_absence_window" | "issuer_statement" | "user_attestation" | "manual_reversal" | null;
+  verificationEvidenceId?: string | null;
+  calculationPolicyVersion?: string | null;
 }
 
 export interface SignupBonusArchiveEntry {
+  bonusId?: string | null;
+  cardId?: string | null;
   status?: string | null;
   rewardValue?: number | string | null;
+  rewardValueEvidenceVerified?: boolean | null;
+  rewardValueSource?: string | null;
+  rewardValueSourceUrl?: string | null;
+  rewardValueReviewedAt?: string | null;
+  rewardCurrency?: string | null;
+  startDate?: string | null;
+  deadline?: string | null;
   cardName?: string | null;
   completedAt?: string | null;
   archivedAt?: string | null;
+  payoutEvidence?: SignupBonusPayoutEvidence | null;
 }
 
 export interface ValueProofTransactionDetail {
@@ -57,6 +80,7 @@ export interface ValueProofLineItem {
   source: string;
   ts?: number;
   estimated?: boolean;
+  valueStatus?: ValueProofValueStatus;
   merchantKey?: string;
   merchantExclusionPattern?: string;
   transactionCount?: number;
@@ -69,6 +93,8 @@ export interface ValueProofComponentSummary {
   component: ValueProofComponent;
   foundCents: number;
   missedCents: number;
+  projectedCents?: number;
+  attestedCents?: number;
   lines: ValueProofLineItem[];
   uncountedLines?: ValueProofLineItem[];
 }
@@ -77,6 +103,8 @@ export interface ValueProofResult {
   period: ValueProofPeriod;
   totalFoundCents: number;
   totalMissedCents: number;
+  totalProjectedCents?: number;
+  totalAttestedCents?: number;
   components: ValueProofComponentSummary[];
   foundLines: ValueProofLineItem[];
   missedLines: ValueProofLineItem[];
@@ -90,6 +118,7 @@ export interface BuildValueProofInput {
   activeOffers?: RewardOffer[] | null;
   merchantCategoryRules?: MerchantCategoryRule[] | null;
   signupBonusArchive?: SignupBonusArchiveEntry[] | null;
+  signupBonuses?: SignupBonus[] | null;
   cardIncentives?: unknown;
   deletedRenewalKeys?: Iterable<string> | string[] | null;
   deletedRenewalIntents?: Map<string, string> | Record<string, string> | null;
