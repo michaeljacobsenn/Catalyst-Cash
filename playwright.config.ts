@@ -27,7 +27,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `python3 -m http.server ${port} -d dist --bind ${host}`,
+    command: `node ./node_modules/vite/bin/vite.js preview --host ${host} --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: process.env.PW_REUSE_SERVER === "1",
     timeout: 120000,
