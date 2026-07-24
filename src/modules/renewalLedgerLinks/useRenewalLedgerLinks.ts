@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Renewal } from "../../types/index.js";
 import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from "../storedTransactions.js";
 
+import { planRenewalLedgerLifecycleSync, syncRenewalLedgerLifecycle } from "./lifecycleSync.js";
 import { matchRenewalLedgerTransactions } from "./matcher.js";
 import { createEmptyRenewalLedgerLinkStore } from "./normalize.js";
 import { loadRenewalLedgerLinkStore } from "./storage.js";
@@ -24,6 +25,8 @@ export function useRenewalLedgerLinks(renewals: Renewal[]) {
   const [links, setLinks] = useState<RenewalLedgerLinkLoadState>({ ...INITIAL_STATE, loading: false });
   const [transactions, setTransactions] = useState<RenewalLedgerTransaction[]>([]);
   const [ledgerState, setLedgerState] = useState({ loading: true, ready: false, stale: false, error: null as unknown, lastSyncedAt: "", coverageComplete: false });
+  const [lifecycleError, setLifecycleError] = useState<unknown>(null);
+  const lifecycleAttemptRef = useRef("");
 
   const refresh = useCallback(async () => {
     setLedgerState((state) => ({ ...state, loading: true }));
@@ -58,10 +61,33 @@ export function useRenewalLedgerLinks(renewals: Renewal[]) {
     };
   }, [refresh]);
 
+  useEffect(() => {
+    if (!links.ready || links.stale || Boolean(links.error) || !links.compatible) return;
+    const plan = planRenewalLedgerLifecycleSync(links.store, renewals);
+    if (!plan) {
+      // A clean pass proves the store is consistent again, so a past failure
+      // no longer needs to keep the relationship controls unavailable.
+      if (lifecycleAttemptRef.current) {
+        lifecycleAttemptRef.current = "";
+        setLifecycleError(null);
+      }
+      return;
+    }
+    // One attempt per store revision: a persistent write failure must surface
+    // as unavailable controls, not as a silent retry loop.
+    if (lifecycleAttemptRef.current === links.store.updatedAt) return;
+    lifecycleAttemptRef.current = links.store.updatedAt;
+    syncRenewalLedgerLifecycle(renewals)
+      .then(() => setLifecycleError(null))
+      .catch((error) => setLifecycleError(error));
+  }, [links, renewals]);
+
   const matches = useMemo(
     () => matchRenewalLedgerTransactions({ store: links.store, renewals, transactions }),
     [links.store, renewals, transactions]
   );
 
-  return { links, transactions, ledgerState, matches, refresh };
+  const storeHealthy = links.ready && !links.stale && !links.error && links.compatible && !lifecycleError;
+
+  return { links, transactions, ledgerState, matches, refresh, lifecycleError, storeHealthy };
 }

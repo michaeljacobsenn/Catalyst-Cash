@@ -51,7 +51,8 @@ function buildNewRelationship(
 ): RenewalLedgerLinkRecord {
   const renewalId = String(renewal.id || "").trim();
   const anchorDate = added.map(transactionDate).filter(Boolean).sort().at(-1);
-  const firstAmount = added.length > 0 ? transactionAmountCents(added[0]!) : 0;
+  const [firstAdded] = added;
+  const firstAmount = firstAdded ? transactionAmountCents(firstAdded) : 0;
   return {
     renewalId,
     mode: "manual_only",

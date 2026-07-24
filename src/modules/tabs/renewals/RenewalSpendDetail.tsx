@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Renewal } from "../../../types/index.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { selectConfirmedSpendCoverage, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
-import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
+import type { RenewalLedgerLinkRecord, RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
 import {
   buildRenewalPriceHistoryDisplay,
   calculateRenewalLifetimeSpend,
@@ -24,6 +24,8 @@ interface RenewalSpendDetailProps {
   ledgerLoading?: boolean;
   lastSyncedAt?: string;
   ledgerCoverageComplete?: boolean;
+  linkRecord?: RenewalLedgerLinkRecord | null;
+  storeHealthy?: boolean;
   onReviewMatches?: () => void;
   onViewLedger?: () => void;
   onUpdateTrackedPrice?: (amount: number, effectiveAt: string) => void | Promise<void>;
@@ -57,6 +59,8 @@ export default function RenewalSpendDetail({
   ledgerLoading = false,
   lastSyncedAt,
   ledgerCoverageComplete = true,
+  linkRecord = null,
+  storeHealthy = true,
   onReviewMatches = () => undefined,
   onViewLedger = () => undefined,
   onUpdateTrackedPrice = () => undefined,
@@ -152,6 +156,8 @@ export default function RenewalSpendDetail({
           ledgerStale={ledgerStale}
           ledgerLoading={ledgerLoading}
           lastSyncedAt={lastSyncedAt}
+          linkRecord={linkRecord}
+          storeHealthy={storeHealthy}
           onReviewMatches={onReviewMatches}
           onViewLedger={onViewLedger}
           onUpdateTrackedPrice={onUpdateTrackedPrice}

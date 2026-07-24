@@ -4,10 +4,15 @@ import type { Renewal } from "../../../types/index.js";
 import { T } from "../../constants.js";
 import { AlertCircle } from "../../icons.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
-import { keepRenewalTrackedPrice } from "../../renewalLedgerLinks/actions.js";
-import { transactionAmountCents, transactionDate } from "../../renewalLedgerLinks/normalize.js";
+import { keepRenewalTrackedPrice, setRenewalFutureMatching } from "../../renewalLedgerLinks/actions.js";
+import { describeFutureMatchingStatus } from "../../renewalLedgerLinks/futureMatching.js";
+import {
+  transactionAmountCents,
+  transactionDate,
+  transactionPaymentSourceId,
+} from "../../renewalLedgerLinks/normalize.js";
 import { selectRenewalLedgerMatches, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
-import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
+import type { RenewalLedgerLinkRecord, RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
 import NegotiationPlaybookAction from "./NegotiationPlaybookAction.js";
 import "./RenewalLedgerTracking.css";
 
@@ -19,10 +24,38 @@ interface Props {
   ledgerStale: boolean;
   ledgerLoading: boolean;
   lastSyncedAt?: string | undefined;
+  linkRecord?: RenewalLedgerLinkRecord | null;
+  storeHealthy?: boolean;
   onReviewMatches: () => void;
   onViewLedger: () => void;
   onUpdateTrackedPrice: (amount: number, effectiveAt: string) => void | Promise<void>;
   onOpenNegotiation?: () => void;
+}
+
+const FUTURE_STATUS_LABELS = {
+  on: "On",
+  off: "Off",
+  paused: "Paused",
+  scheduled: "Scheduled",
+  unavailable: "Unavailable",
+  none: "Off",
+} as const;
+
+function futureStatusDetail(status: keyof typeof FUTURE_STATUS_LABELS, scheduledStartDate?: string) {
+  switch (status) {
+    case "on":
+      return "New charges matching the reviewed merchant, payment source, and billing pattern link automatically; anything uncertain waits for review.";
+    case "scheduled":
+      return scheduledStartDate
+        ? `Automatic matching starts ${compactDate(scheduledStartDate)}. Until then, new charges wait for review.`
+        : "Automatic matching starts soon. Until then, new charges wait for review.";
+    case "paused":
+      return "Paused while this expense is not active. Matching resumes when it restarts with a new due date.";
+    case "unavailable":
+      return "Tracking controls are unavailable until saved relationships can be read and written safely.";
+    default:
+      return "New charges are only suggested for your review.";
+  }
 }
 
 function money(cents: number, privacyMode: boolean) {
@@ -45,6 +78,8 @@ export default function RenewalLedgerTracking({
   ledgerStale,
   ledgerLoading,
   lastSyncedAt,
+  linkRecord = null,
+  storeHealthy = true,
   onReviewMatches,
   onViewLedger,
   onUpdateTrackedPrice,
@@ -52,6 +87,8 @@ export default function RenewalLedgerTracking({
 }: Props) {
   const [priceSaving, setPriceSaving] = useState(false);
   const [priceError, setPriceError] = useState<string | null>(null);
+  const [futureSaving, setFutureSaving] = useState(false);
+  const [futureError, setFutureError] = useState<string | null>(null);
   const [confirmPriceUpdate, setConfirmPriceUpdate] = useState(false);
   const priceConfirmationRef = useRef<HTMLDivElement | null>(null);
   const priceConfirmationTitleId = useId();
@@ -83,6 +120,33 @@ export default function RenewalLedgerTracking({
     return latestLinkedMatch?.priceReview ? latestLinkedMatch : null;
   }, [matchResult, renewal.id]);
   const priceTransaction = priceReview ? matchResult.transactionsById.get(priceReview.transactionId) : null;
+  const futureStatus = useMemo(
+    () => describeFutureMatchingStatus({
+      record: linkRecord,
+      renewal,
+      today: new Date().toISOString().slice(0, 10),
+      storeHealthy,
+    }),
+    [linkRecord, renewal, storeHealthy]
+  );
+  const futureToggleTarget = futureStatus.status === "off" || futureStatus.status === "none";
+  const showFutureLine = Boolean(linkRecord);
+
+  const toggleFutureMatching = async () => {
+    setFutureSaving(true);
+    setFutureError(null);
+    try {
+      await setRenewalFutureMatching({
+        renewal,
+        approved: futureToggleTarget,
+        evidenceSourceId: tracking.lastConfirmed ? transactionPaymentSourceId(tracking.lastConfirmed) : "",
+      });
+    } catch {
+      setFutureError("Catalyst could not change future matching. Try again.");
+    } finally {
+      setFutureSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (confirmPriceUpdate) priceConfirmationRef.current?.focus();
@@ -152,6 +216,35 @@ export default function RenewalLedgerTracking({
           {needsLedgerConnection ? "Sync or connect Ledger" : "Review matches"}
         </button>
       </div>
+      {showFutureLine ? (
+        <div className="renewal-ledger-tracking__future">
+          <div className="renewal-ledger-tracking__future-status">
+            <span>Future matching:</span>
+            <strong className={`renewal-ledger-tracking__future-state renewal-ledger-tracking__future-state--${futureStatus.status}`}>
+              {FUTURE_STATUS_LABELS[futureStatus.status]}
+            </strong>
+            {futureStatus.status !== "unavailable" ? (
+              <button
+                type="button"
+                className="renewal-ledger-tracking__future-toggle"
+                disabled={futureSaving}
+                onClick={() => { void toggleFutureMatching(); }}
+              >
+                {futureSaving ? "Saving…" : futureToggleTarget ? "Turn on" : "Turn off"}
+              </button>
+            ) : null}
+          </div>
+          <p className="renewal-ledger-tracking__future-detail">
+            {futureStatusDetail(futureStatus.status, futureStatus.scheduledStartDate)}
+          </p>
+          {futureError ? (
+            <div role="alert" aria-live="polite" className="renewal-ledger-tracking__future-error">
+              <AlertCircle size={14} aria-hidden="true" />
+              <span>{futureError}</span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {priceReview && priceTransaction ? (
         <section aria-labelledby={priceConfirmationTitleId} className="renewal-ledger-price-review">
           <div className="renewal-ledger-price-review__heading">

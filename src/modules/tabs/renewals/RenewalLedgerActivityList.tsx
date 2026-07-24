@@ -111,9 +111,9 @@ function rowPresentation({
   const id = transactionId(row.transaction);
   const selected = selectedIds.has(id);
   if (originalLinkedIds.has(id)) {
-    return selected
-      ? { label: "Linked", tone: "success" }
-      : { label: "Unlink on save", tone: "danger" };
+    if (!selected) return { label: "Unlink on save", tone: "danger" };
+    const autoLinked = row.match.state === "linked" && !row.match.reasons.includes("explicitly_confirmed");
+    return { label: autoLinked ? "Auto-linked" : "Linked", tone: "success" };
   }
   if (selected && row.match.state === "linked" && row.match.renewalId && row.match.renewalId !== renewalId) {
     return { label: "Move on save", tone: "warning" };

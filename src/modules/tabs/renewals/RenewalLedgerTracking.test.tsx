@@ -6,15 +6,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { T } from "../../constants.js";
 
-const { keepRenewalTrackedPrice } = vi.hoisted(() => ({
+const { keepRenewalTrackedPrice, setRenewalFutureMatching } = vi.hoisted(() => ({
   keepRenewalTrackedPrice: vi.fn(async () => undefined),
+  setRenewalFutureMatching: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../renewalLedgerLinks/actions.js", () => ({
   keepRenewalTrackedPrice,
+  setRenewalFutureMatching,
 }));
 
-import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
+import type { RenewalLedgerLinkRecord, RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
 import RenewalLedgerTracking from "./RenewalLedgerTracking.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -225,5 +227,129 @@ describe("RenewalLedgerTracking", () => {
 
     expect(document.body.textContent).not.toContain("Price Change to Review");
     expect(document.body.textContent).toContain("Last confirmed Jul 15 · $22.99");
+  });
+});
+
+function trackedRecord(overrides: Partial<RenewalLedgerLinkRecord> = {}): RenewalLedgerLinkRecord {
+  return {
+    renewalId: "renewal-price",
+    mode: "confirmed_series",
+    futureMatchingApproved: true,
+    merchantKeys: ["stream_co"],
+    merchantEntityIds: [],
+    cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+    amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+    anchors: [],
+    exclusions: [],
+    priceReviewDismissals: [],
+    provenance: "manual",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    futureMatching: {
+      state: "on",
+      periods: [{
+        startDate: "2026-01-01",
+        basis: {
+          paymentSourceId: "card-1",
+          merchantKeys: ["stream_co"],
+          merchantEntityIds: [],
+          cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+          amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+        },
+        openedBy: "user_approval",
+        updatedAt: "2026-01-01T00:00:00Z",
+      }],
+    },
+    ...overrides,
+  };
+}
+
+function renderTrackingWithRecord(linkRecord: RenewalLedgerLinkRecord | null, storeHealthy = true) {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root?.render(
+    <RenewalLedgerTracking
+      renewal={{ id: "renewal-price", name: "Stream Co", amount: 19.99, interval: 1, intervalUnit: "months", chargedToId: "card-1" }}
+      matchResult={priceReviewResult()}
+      privacyMode={false}
+      ledgerReady
+      ledgerStale={false}
+      ledgerLoading={false}
+      linkRecord={linkRecord}
+      storeHealthy={storeHealthy}
+      onReviewMatches={vi.fn()}
+      onViewLedger={vi.fn()}
+      onUpdateTrackedPrice={vi.fn()}
+    />
+  ));
+}
+
+describe("RenewalLedgerTracking future matching", () => {
+  it("shows On with the strict match basis and turns tracking off through the relationship action", async () => {
+    renderTrackingWithRecord(trackedRecord());
+
+    expect(document.body.textContent).toContain("Future matching:");
+    expect(document.body.querySelector(".renewal-ledger-tracking__future-state")?.textContent).toBe("On");
+    expect(document.body.textContent).toContain("reviewed merchant, payment source, and billing pattern");
+
+    await act(async () => buttonNamed("Turn off").click());
+    expect(setRenewalFutureMatching).toHaveBeenCalledWith(expect.objectContaining({
+      renewal: expect.objectContaining({ id: "renewal-price" }),
+      approved: false,
+    }));
+  });
+
+  it("shows Off with a review-only explanation and offers Turn on", async () => {
+    renderTrackingWithRecord(trackedRecord({
+      futureMatchingApproved: false,
+      futureMatching: { state: "off", userDisabledAt: "2026-07-01T00:00:00Z", periods: [] },
+    }));
+
+    expect(document.body.querySelector(".renewal-ledger-tracking__future-state")?.textContent).toBe("Off");
+    expect(document.body.textContent).toContain("only suggested for your review");
+    await act(async () => buttonNamed("Turn on").click());
+    expect(setRenewalFutureMatching).toHaveBeenCalledWith(expect.objectContaining({ approved: true }));
+  });
+
+  it("shows Paused for lifecycle-suspended rules without offering false certainty", () => {
+    renderTrackingWithRecord(trackedRecord({
+      futureMatchingApproved: false,
+      futureMatching: {
+        state: "on",
+        periods: [{
+          startDate: "2026-01-01",
+          endDate: "2026-07-01",
+          basis: {
+            paymentSourceId: "card-1",
+            merchantKeys: ["stream_co"],
+            merchantEntityIds: [],
+            cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+            amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+          },
+          openedBy: "user_approval",
+          closedBy: "lifecycle_suspended",
+          updatedAt: "2026-07-01T00:00:00Z",
+        }],
+      },
+    }));
+
+    expect(document.body.querySelector(".renewal-ledger-tracking__future-state")?.textContent).toBe("Paused");
+    expect(document.body.textContent).toContain("Paused while this expense is not active");
+  });
+
+  it("reports Unavailable and hides the toggle when the store is unhealthy", () => {
+    renderTrackingWithRecord(trackedRecord(), false);
+
+    expect(document.body.querySelector(".renewal-ledger-tracking__future-state")?.textContent).toBe("Unavailable");
+    expect(document.body.textContent).toContain("controls are unavailable");
+    expect(Array.from(document.body.querySelectorAll("button")).some((button) => (
+      button.textContent?.includes("Turn on") || button.textContent?.includes("Turn off")
+    ))).toBe(false);
+  });
+
+  it("hides the future-matching line when no relationship exists", () => {
+    renderTrackingWithRecord(null);
+    expect(document.body.textContent).not.toContain("Future matching:");
   });
 });

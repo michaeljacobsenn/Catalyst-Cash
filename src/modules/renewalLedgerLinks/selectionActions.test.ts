@@ -89,6 +89,12 @@ function savedStore() {
   return storage.value as RenewalLedgerLinkStoreV1;
 }
 
+function savedRecord(renewalId: string): RenewalLedgerLinkRecord {
+  const record = savedStore().byRenewalId[renewalId];
+  if (!record) throw new Error(`Expected a saved record for ${renewalId}`);
+  return record;
+}
+
 beforeEach(() => {
   storage.value = null;
   storage.setResult = true;
@@ -124,7 +130,7 @@ describe("applyRenewalLedgerSelection", () => {
     });
 
     expect(storage.set).toHaveBeenCalledTimes(1);
-    const record = savedStore().byRenewalId["renewal-1"]!;
+    const record = savedRecord("renewal-1");
     expect(record.anchors.map((item) => item.transactionId).sort()).toEqual(["keep-me", "new-charge"]);
     expect(record.mode).toBe("confirmed_series");
     expect(record.futureMatchingApproved).toBe(true);
@@ -175,7 +181,7 @@ describe("applyRenewalLedgerSelection", () => {
       now: NOW,
     });
 
-    const record = savedStore().byRenewalId["renewal-1"]!;
+    const record = savedRecord("renewal-1");
     expect(record.exclusions.map((item) => item.transactionId)).toEqual(["auto-linked"]);
     const after = matchRenewalLedgerTransactions({
       store: savedStore(),
@@ -197,7 +203,7 @@ describe("applyRenewalLedgerSelection", () => {
       now: NOW,
     });
 
-    const record = savedStore().byRenewalId["renewal-1"]!;
+    const record = savedRecord("renewal-1");
     expect(record.exclusions).toEqual([]);
   });
 
@@ -212,7 +218,7 @@ describe("applyRenewalLedgerSelection", () => {
       now: NOW,
     });
 
-    const record = savedStore().byRenewalId["renewal-1"]!;
+    const record = savedRecord("renewal-1");
     expect(record.futureMatchingApproved).toBe(false);
     expect(record.futureMatching).toMatchObject({ state: "off", userDisabledAt: NOW });
     expect(record.futureMatching?.periods[0]).toMatchObject({
@@ -252,7 +258,7 @@ describe("applyRenewalLedgerSelection", () => {
       approveFutureMatching: true,
       now: NOW,
     });
-    const record = savedStore().byRenewalId["renewal-1"]!;
+    const record = savedRecord("renewal-1");
     expect(record.futureMatching?.periods.at(-1)?.basis.paymentSourceId).toBe("card-1");
   });
 
@@ -269,7 +275,7 @@ describe("applyRenewalLedgerSelection", () => {
       approveFutureMatching: true,
       now: NOW,
     });
-    const record = savedStore().byRenewalId["renewal-1"]!;
+    const record = savedRecord("renewal-1");
     expect(record.futureMatching?.periods.at(-1)?.basis.paymentSourceId).toBe("");
   });
 

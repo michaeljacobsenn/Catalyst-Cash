@@ -331,7 +331,7 @@ describe("approval transitions", () => {
       basis: expect.objectContaining({ paymentSourceId: "card-new" }),
     });
     expect(next.futureMatchingApproved).toBe(true);
-    expect(futureMatchingTimelineCorrupt(next.futureMatching!)).toBe(false);
+    expect(next.futureMatching ? futureMatchingTimelineCorrupt(next.futureMatching) : true).toBe(false);
   });
 
   it("replaces a same-day open period instead of writing an inverted period", () => {
@@ -342,7 +342,7 @@ describe("approval transitions", () => {
     expect(next.futureMatching?.periods).toHaveLength(1);
     expect(next.futureMatching?.periods[0]).toMatchObject({ startDate: "2026-07-20" });
     expect(next.futureMatching?.periods[0]?.endDate).toBeUndefined();
-    expect(futureMatchingTimelineCorrupt(next.futureMatching!)).toBe(false);
+    expect(next.futureMatching ? futureMatchingTimelineCorrupt(next.futureMatching) : true).toBe(false);
   });
 
   it("re-approval after a user disable starts a fresh reviewed period", () => {

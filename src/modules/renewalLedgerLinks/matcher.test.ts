@@ -455,7 +455,9 @@ describe("renewal Ledger matcher period snapshots", () => {
 
   it("fails closed to suggestions when the approval timeline is corrupt", () => {
     const corrupt = periodRecord();
-    corrupt.futureMatching!.periods[0]!.endDate = "2026-05-15";
+    const firstPeriod = corrupt.futureMatching?.periods[0];
+    if (!firstPeriod) throw new Error("test record must define periods");
+    firstPeriod.endDate = "2026-05-15";
     const result = run([corrupt], [transaction("corrupt-timeline", { date: "2026-06-15" })]);
 
     expect(result.byTransactionId.get("corrupt-timeline")).toMatchObject({ state: "suggested", renewalId: "renewal-1" });

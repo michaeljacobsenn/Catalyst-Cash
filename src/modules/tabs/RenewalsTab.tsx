@@ -2012,6 +2012,8 @@ export default memo(function RenewalsTab({
           <RenewalLedgerLinkDrawer
             renewal={reviewingRenewalLedger}
             result={renewalLedgerLinks.matches}
+            links={renewalLedgerLinks.links}
+            storeHealthy={renewalLedgerLinks.storeHealthy}
             privacyMode={privacyMode}
             onClose={() => setReviewingRenewalLedgerId(null)}
             onViewLedger={() => {
@@ -2289,6 +2291,8 @@ export default memo(function RenewalsTab({
                                 ledgerLoading={renewalLedgerLinks.ledgerState.loading}
                                 lastSyncedAt={renewalLedgerLinks.ledgerState.lastSyncedAt}
                                 ledgerCoverageComplete={renewalLedgerLinks.ledgerState.coverageComplete}
+                                linkRecord={renewalLedgerLinks.links.store.byRenewalId[String(child.id || "")] || null}
+                                storeHealthy={renewalLedgerLinks.storeHealthy}
                                 onReviewMatches={() => setReviewingRenewalLedgerId(String(child.id || ""))}
                                 onViewLedger={() => navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId: child.id } })}
                                 onUpdateTrackedPrice={(amount, effectiveAt) => updateTrackedPrice(String(child.id || ""), amount, effectiveAt)}
@@ -2509,6 +2513,8 @@ export default memo(function RenewalsTab({
                           ledgerLoading={renewalLedgerLinks.ledgerState.loading}
                           lastSyncedAt={renewalLedgerLinks.ledgerState.lastSyncedAt}
                           ledgerCoverageComplete={renewalLedgerLinks.ledgerState.coverageComplete}
+                          linkRecord={renewalLedgerLinks.links.store.byRenewalId[String(item.id || "")] || null}
+                          storeHealthy={renewalLedgerLinks.storeHealthy}
                           onReviewMatches={() => setReviewingRenewalLedgerId(String(item.id || ""))}
                           onViewLedger={() => navTo("portfolio", { portfolioView: "ledger", ledgerFilter: { type: "expense", renewalId: item.id } })}
                           onUpdateTrackedPrice={(amount, effectiveAt) => updateTrackedPrice(String(item.id || ""), amount, effectiveAt)}

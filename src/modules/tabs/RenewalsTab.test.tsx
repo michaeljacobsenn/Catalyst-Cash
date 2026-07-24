@@ -332,6 +332,17 @@ beforeEach(() => {
       lastSyncedAt: "",
       coverageComplete: false,
     },
+    links: {
+      store: { schemaVersion: 1, matcherVersion: 1, byRenewalId: {}, updatedAt: "" },
+      loading: false,
+      ready: true,
+      stale: false,
+      compatible: true,
+      error: null,
+      discardedRenewalIds: [],
+    },
+    storeHealthy: true,
+    lifecycleError: null,
   });
   renewalTelemetryMock.restored.mockClear();
   renewalTelemetryMock.paused.mockClear();
@@ -769,6 +780,17 @@ describe("RenewalsTab redesign", () => {
         lastSyncedAt: "2026-07-18T12:00:00Z",
         coverageComplete: true,
       },
+      links: {
+        store: { schemaVersion: 1, matcherVersion: 1, byRenewalId: {}, updatedAt: "" },
+        loading: false,
+        ready: true,
+        stale: false,
+        compatible: true,
+        error: null,
+        discardedRenewalIds: [],
+      },
+      storeHealthy: true,
+      lifecycleError: null,
     });
     await renderRenewals();
 

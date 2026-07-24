@@ -4,17 +4,15 @@ import type { Renewal } from "../../../types/index.js";
 import { Button } from "../../components/Button.js";
 import { T } from "../../constants.js";
 import { AlertCircle, CheckCircle2, Link2, Search } from "../../icons.js";
-import {
-  linkTransactionToRenewal,
-  removeRenewalLedgerRelationship,
-  unlinkTransactionFromRenewal,
-} from "../../renewalLedgerLinks/actions.js";
+import { removeRenewalLedgerRelationship } from "../../renewalLedgerLinks/actions.js";
 import {
   isConfirmedSpendEligible,
   transactionDate,
   transactionId,
 } from "../../renewalLedgerLinks/normalize.js";
+import { applyRenewalLedgerSelection } from "../../renewalLedgerLinks/selectionActions.js";
 import { selectRenewalLedgerMatches } from "../../renewalLedgerLinks/selectors.js";
+import type { RenewalLedgerLinkLoadState } from "../../renewalLedgerLinks/storage.js";
 import type {
   RenewalLedgerMatchResult,
   RenewalLedgerTransaction,
@@ -27,12 +25,24 @@ import RenewalLedgerActivityList, {
   type RenewalLedgerTransactionRow,
 } from "./RenewalLedgerActivityList.js";
 import RenewalLedgerDecisionDialog from "./RenewalLedgerDecisionDialog.js";
+import RenewalLedgerFutureControl from "./RenewalLedgerFutureControl.js";
+import RenewalLedgerUnavailableState from "./RenewalLedgerUnavailableState.js";
 import RenewalLedgerViewAction from "./RenewalLedgerViewAction.js";
+import {
+  drawerChangeParts,
+  drawerFutureMatchingStatus,
+  drawerSaveLabel,
+  drawerToggleDirty,
+  drawerTrackingIntent,
+  initialFutureMatchingChecked,
+} from "./renewalLedgerDrawerModel.js";
 import "./RenewalLedgerLinkDrawer.css";
 
 interface Props {
   renewal: Renewal;
   result: RenewalLedgerMatchResult;
+  links: RenewalLedgerLinkLoadState;
+  storeHealthy: boolean;
   privacyMode: boolean;
   onClose: () => void;
   onViewLedger: () => void;
@@ -67,8 +77,9 @@ function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, onClose, onViewLedger }: Props) {
+export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeHealthy, privacyMode, onClose, onViewLedger }: Props) {
   const renewalId = String(renewal.id || "");
+  const linkRecord = links.store.byRenewalId[renewalId];
   const groups = useMemo(() => selectRenewalLedgerMatches(result, renewalId), [renewalId, result]);
   const linkedRows = useMemo(() => rowsFor(groups.linked, result), [groups.linked, result]);
   const suggestedRows = useMemo(() => rowsFor(groups.suggested, result), [groups.suggested, result]);
@@ -80,6 +91,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     ...excludedRows.map((row) => transactionId(row.transaction)),
   ]), [excludedRows, linkedRows, suggestedRows]);
   const [selectedIds, setSelectedIds] = useState(() => new Set(originalLinkedIds));
+  const [futureMatchingChecked, setFutureMatchingChecked] = useState(() => initialFutureMatchingChecked(linkRecord));
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +134,11 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     return match?.state === "linked" && Boolean(match.renewalId) && match.renewalId !== renewalId;
   });
   const newLinkCount = addedIds.length - reassignedIds.length;
-  const changed = removedIds.length > 0 || addedIds.length > 0;
+  const trackingChange = drawerTrackingIntent(linkRecord, futureMatchingChecked);
+  const selectionChanged = removedIds.length > 0 || addedIds.length > 0;
+  const changed = selectionChanged || drawerToggleDirty(linkRecord, futureMatchingChecked);
+  const canSave = changed && (Boolean(linkRecord) || selectedIds.size > 0);
+  const futureStatus = drawerFutureMatchingStatus({ record: linkRecord, renewal, storeHealthy });
   const unavailableLinkedCount = Math.max(0, groups.linked.length - linkedRows.length);
 
   const style = {
@@ -163,19 +179,13 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
       if (removeAll) {
         await removeRenewalLedgerRelationship(renewalId);
       } else {
-        for (const id of originalLinkedIds) {
-          if (selectedIds.has(id)) continue;
-          const transaction = result.transactionsById.get(id);
-          if (transaction) await unlinkTransactionFromRenewal({ renewalId, transaction });
-        }
-        for (const id of selectedIds) {
-          if (originalLinkedIds.has(id)) continue;
-          const transaction = result.transactionsById.get(id);
-          if (!transaction || !isConfirmedSpendEligible(transaction)) {
-            throw new Error("Only posted Ledger debits or outgoing transfers can be linked.");
-          }
-          await linkTransactionToRenewal({ renewal, transaction, futureMatchingApproved: false });
-        }
+        await applyRenewalLedgerSelection({
+          renewal,
+          transactions: [...result.transactionsById.values()],
+          selectedIds,
+          reviewedLinkedIds: originalLinkedIds,
+          approveFutureMatching: futureMatchingChecked,
+        });
       }
       onClose();
     } catch {
@@ -243,11 +253,42 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
     </section>
   ) : null;
 
-  const changeParts = [
-    newLinkCount > 0 ? `${plural(newLinkCount, "entry")} will be linked` : "",
-    reassignedIds.length > 0 ? `${plural(reassignedIds.length, "entry")} will move here` : "",
-    removedIds.length > 0 ? `${plural(removedIds.length, "entry")} will be unlinked` : "",
-  ].filter(Boolean);
+  const changeParts = drawerChangeParts({
+    newLinkCount,
+    reassignedCount: reassignedIds.length,
+    removedCount: removedIds.length,
+    trackingChange,
+  });
+  const saveLabel = drawerSaveLabel({
+    newLinkCount,
+    reassignedCount: reassignedIds.length,
+    removedCount: removedIds.length,
+    trackingChange,
+    hadError: Boolean(error),
+  });
+
+  if (!storeHealthy) {
+    return (
+      <ManualEntryDialog
+        open
+        onClose={onClose}
+        eyebrow="Ledger Tracking"
+        title={`Review Matches for ${renewal.name}`}
+        description="Select the posted charges or outgoing transfers that pay this expense. Nothing changes until you save."
+        accent={T.accent.primary}
+        contentStyle={{ padding: 0, overflow: "hidden", alignContent: "stretch" }}
+      >
+        <div className="renewal-ledger-drawer" style={style}>
+          <div className="renewal-ledger-drawer__scroll">
+            <RenewalLedgerUnavailableState />
+          </div>
+          <div className="renewal-ledger-drawer__footer">
+            <Button variant="secondary" size="medium" onClick={onClose}>Close</Button>
+          </div>
+        </div>
+      </ManualEntryDialog>
+    );
+  }
 
   return (
     <ManualEntryDialog
@@ -351,6 +392,14 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
             ) : null}
           </section>
 
+          <RenewalLedgerFutureControl
+            checked={futureMatchingChecked}
+            status={futureStatus.status}
+            scheduledStartDate={futureStatus.scheduledStartDate}
+            disabled={saving}
+            onChange={setFutureMatchingChecked}
+          />
+
           {changed ? (
             <div className="renewal-ledger-change-summary" role="status" aria-live="polite">
               <CheckCircle2 size={16} aria-hidden="true" />
@@ -368,8 +417,8 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, privacyMode, 
 
         <div className="renewal-ledger-drawer__footer">
           <Button variant="secondary" size="medium" disabled={saving} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" size="medium" loading={saving} disabled={!changed} onClick={save}>
-            {error ? "Try saving again" : "Save changes"}
+          <Button variant="primary" size="medium" loading={saving} disabled={!canSave} onClick={save}>
+            {saveLabel}
           </Button>
         </div>
       </div>
