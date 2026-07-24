@@ -8,6 +8,7 @@ import { HelpCircle } from "../icons";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
 import { InlineTooltip } from "../ui.js";
 import { computeCreditUtilizationSummary } from "./creditUtilization.js";
+import { usePlaidReconnectConnectionIds } from "./usePlaidReconnectConnectionIds.js";
 
 export function getCreditScoreStatus(score: number | null) {
   if (score == null) return null;
@@ -44,11 +45,15 @@ export default function CreditUtilizationWidget() {
     () => cards.filter((card) => card.cardType !== "charge" && card.type !== "business" && !card.isCancelled),
     [cards]
   );
+  const reconnectConnectionIds = usePlaidReconnectConnectionIds(cards);
   const {
     creditUtilization,
     gaugeUtilization,
     hasKnownLimit,
-  } = useMemo(() => computeCreditUtilizationSummary(creditCards), [creditCards]);
+  } = useMemo(
+    () => computeCreditUtilizationSummary(creditCards, reconnectConnectionIds),
+    [creditCards, reconnectConnectionIds]
+  );
   const displayUtilization = creditUtilization ?? 0;
   const hasLimit = hasKnownLimit;
   const utilizationStatus = getUtilizationStatus(displayUtilization, hasLimit);

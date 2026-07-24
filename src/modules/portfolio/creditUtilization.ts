@@ -29,7 +29,10 @@ function getKnownPositiveLimit(card: Card): number | null {
   return null;
 }
 
-export function computeCreditUtilizationSummary(cards: Card[] = []): CreditUtilizationSummary {
+export function computeCreditUtilizationSummary(
+  cards: Card[] = [],
+  reconnectConnectionIds?: ReadonlySet<string>,
+): CreditUtilizationSummary {
   let totalCreditBalance = 0;
   let totalCreditLimit = 0;
   let largestCreditLimit = 0;
@@ -44,7 +47,11 @@ export function computeCreditUtilizationSummary(cards: Card[] = []): CreditUtili
     if (limit == null) continue;
 
     modeledCardCount += 1;
-    totalCreditBalance += Math.max(0, getVisibleCardBalance(card));
+    // Reconnect-aware, matching CreditCardsSection: a card whose Plaid
+    // connection needs reconnection falls back to its manual balance rather
+    // than a stale live balance, so utilization uses the same per-card figure
+    // every other surface shows. Omitting the set understates utilization.
+    totalCreditBalance += Math.max(0, getVisibleCardBalance(card, reconnectConnectionIds));
     totalCreditLimit += limit;
     largestCreditLimit = Math.max(largestCreditLimit, limit);
   }

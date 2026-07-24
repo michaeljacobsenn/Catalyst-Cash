@@ -9,7 +9,7 @@ const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
   portfolioShell: 6900, // +ledger future-matching engine reached the feed's link actions, confirmed at 6531 B (2026-07-23)
-  cardPortfolio: 94100, // +card art thumbnails + Wave 2 override affordance, confirmed at 93777 B merged (2026-07-10)
+  cardPortfolio: 94400, // +reconnect-aware credit-utilization hook import, confirmed at 94125 B (2026-07-24)
   cardWizard: 100800, // +issuer-boost attribution atop redesigned result, confirmed at 100404 B merged (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
   settingsTab: 68000, // +card-art gallery on setup Cards page shifted shared chunks, confirmed at 67628 B (2026-07-17)

@@ -99,6 +99,7 @@ const PENDING_CHAT_PROMPT_KEY = "catalyst:pending-ai-prompt";
   } from "../../types/index.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
+  import { usePlaidReconnectConnectionIds } from "../portfolio/usePlaidReconnectConnectionIds.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import { usePrivacyMode } from "../privacyDisplay.js";
 
@@ -309,6 +310,7 @@ export default memo(function AIChatTab({
   const online = useOnlineStatus();
   const { apiKey, aiProvider, aiModel, financialConfig, persona, personalRules, aiConsent, setShowAiConsent, setAiModel } = useSettings();
   const { cards, renewals, bankAccounts } = usePortfolio();
+  const reconnectConnectionIds = usePlaidReconnectConnectionIds(cards);
   const privacyMode = usePrivacyMode();
   const { navState, clearNavState, registerChatStreamAbort } = useNavigation() as NavigationApi;
 
@@ -424,6 +426,7 @@ export default memo(function AIChatTab({
         cards: strategyCards,
         renewals,
         snapshotDate: current.form.date || new Date().toISOString().split("T")[0],
+        reconnectConnectionIds,
       }) as Record<string, unknown>;
     } catch (strategyError) {
       log.warn("chat", "Failed to compute chat strategy context", {
@@ -431,7 +434,7 @@ export default memo(function AIChatTab({
       });
       return null;
     }
-  }, [current, financialConfig, cards, renewals]);
+  }, [current, financialConfig, cards, renewals, reconnectConnectionIds]);
 
   useEffect(() => {
     const refreshQuota = async () => {
@@ -613,6 +616,7 @@ export default memo(function AIChatTab({
         renewals,
         history,
         trendContext,
+        reconnectConnectionIds,
         transactions: Array.isArray(storedTransactions?.data) ? storedTransactions.data : [],
         transactionsFetchedAt: storedTransactions?.fetchedAt || null,
       });

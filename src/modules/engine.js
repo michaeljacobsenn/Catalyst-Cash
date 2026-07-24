@@ -198,12 +198,13 @@ function buildAuditSignals(
     timeCriticalAmountCents = 0,
     requiredTransferCents = 0,
     operationalSurplusCents = 0,
+    reconnectConnectionIds,
   }
 ) {
   const emergencyReserveTargetCents = Math.max(0, toCents(config?.emergencyReserveTarget || 0));
   const weeklySpendAllowanceCents = Math.max(0, toCents(config?.weeklySpendAllowance || 0));
   const totalDebtCents = debtEntries.reduce((sum, debt) => sum + Math.max(0, debt.balanceCents || 0), 0);
-  const utilizationSummary = computeCreditUtilizationSummary(cards || []);
+  const utilizationSummary = computeCreditUtilizationSummary(cards || [], reconnectConnectionIds);
   const revolvingDebtCents = toCents(utilizationSummary.totalCreditBalance);
   const totalCardLimitCents = toCents(utilizationSummary.totalCreditLimit);
   const utilizationPct = utilizationSummary.creditUtilization == null
@@ -446,6 +447,7 @@ export function generateStrategy(config, snapshot) {
     nonCardDebts = config?.nonCardDebts || [],
     renewals = [],
     snapshotDate = new Date().toISOString().split("T")[0],
+    reconnectConnectionIds,
   } = snapshot;
 
   // 1. Calculate Core Floors
@@ -671,6 +673,7 @@ export function generateStrategy(config, snapshot) {
     timeCriticalAmountCents,
     requiredTransferCents,
     operationalSurplusCents,
+    reconnectConnectionIds,
   });
 
   return {

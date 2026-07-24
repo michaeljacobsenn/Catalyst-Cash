@@ -788,6 +788,7 @@ export function buildCompactFinancialBrief({
   trendContext,
   transactions,
   transactionsFetchedAt,
+  reconnectConnectionIds,
 }: {
   current: AuditRecord | null | undefined;
   financialConfig: CatalystCashConfig | null | undefined;
@@ -798,6 +799,7 @@ export function buildCompactFinancialBrief({
   trendContext: TrendContextEntry[] | null | undefined;
   transactions?: TransactionRecord[] | null | undefined;
   transactionsFetchedAt?: string | null | undefined;
+  reconnectConnectionIds?: ReadonlySet<string> | undefined;
 }): CompactFinancialBrief {
   const parsed = current?.parsed || null;
   const metrics = extractDashboardMetrics(parsed);
@@ -809,7 +811,7 @@ export function buildCompactFinancialBrief({
   const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
   const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
-  const utilizationSummary = computeCreditUtilizationSummary(cardList);
+  const utilizationSummary = computeCreditUtilizationSummary(cardList, reconnectConnectionIds);
   const totalCardDebt = roundMoney(cardList.reduce((sum, card) => sum + cardBalanceValue(card), 0));
   const totalCardLimit = utilizationSummary.hasKnownLimit
     ? roundMoney(utilizationSummary.totalCreditLimit)
