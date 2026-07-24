@@ -226,7 +226,22 @@ export function withFutureMatchingApproved(
     evidenceSourceId?: string;
   }
 ): RenewalLedgerLinkRecord {
-  const rule = record.futureMatching || { state: "on" as const, periods: [] };
+  // A legacy boolean approval covered all history; superseding it must not
+  // silently un-confirm charges it was auto-linking, so it materializes as an
+  // explicit all-history period before the new reviewed period closes it.
+  const rule = record.futureMatching || (
+    record.mode === "confirmed_series" && record.futureMatchingApproved
+      ? {
+          state: "on" as const,
+          periods: [{
+            startDate: LEGACY_PERIOD_START,
+            basis: buildFutureMatchingBasis(record, renewal, evidenceSourceId),
+            openedBy: "legacy_migration" as const,
+            updatedAt: now,
+          }],
+        }
+      : { state: "on" as const, periods: [] }
+  );
   const periods: FutureMatchingPeriod[] = [];
   for (const period of rule.periods) {
     if (period.endDate) {

@@ -339,6 +339,32 @@ describe("approval transitions", () => {
     expect(next.futureMatching ? futureMatchingTimelineCorrupt(next.futureMatching) : true).toBe(false);
   });
 
+  it("preserves a legacy boolean approval's all-history coverage when superseded", () => {
+    const legacy = record();
+    expect(legacy.futureMatching).toBeUndefined();
+    const next = withFutureMatchingApproved(legacy, {
+      renewal: renewal({ chargedToId: "card-new" }),
+      startDate: "2026-07-20",
+      now: NOW,
+    });
+    expect(next.futureMatching?.periods).toHaveLength(2);
+    expect(next.futureMatching?.periods[0]).toMatchObject({
+      openedBy: "legacy_migration",
+      endDate: "2026-07-19",
+      closedBy: "superseded",
+    });
+    expect(next.futureMatching?.periods[1]).toMatchObject({ startDate: "2026-07-20" });
+    // A charge that the legacy boolean was auto-linking stays approved: the
+    // materialized period inherits the same current source the matcher's
+    // legacy synthesis would have used, so no charge changes classification.
+    expect(evaluateFutureMatching({
+      record: next,
+      renewal: renewal({ chargedToId: "card-new" }),
+      candidate: candidate({ date: "2026-05-15", paymentSourceId: "card-new" }),
+    })).toMatchObject({ allowed: true, reason: "approved" });
+    expect(next.futureMatching ? futureMatchingTimelineCorrupt(next.futureMatching) : true).toBe(false);
+  });
+
   it("replaces a same-day open period instead of writing an inverted period", () => {
     const existing = record({
       futureMatching: { state: "on", periods: [period({ startDate: "2026-07-20" })] },
