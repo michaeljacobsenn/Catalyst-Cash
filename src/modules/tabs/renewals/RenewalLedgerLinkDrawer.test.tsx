@@ -224,6 +224,37 @@ describe("RenewalLedgerLinkDrawer", () => {
     expect(document.body.querySelectorAll('.renewal-ledger-row input[type="checkbox"]')).toHaveLength(1);
   });
 
+  it("never calls a rejected outlier suggestion an approved match", () => {
+    const transaction = { id: "txn-outlier", date: "2026-07-15", amount: 60, merchantName: "Stream Co" };
+    const outlier: RenewalLedgerTransactionMatch = {
+      transactionId: "txn-outlier",
+      renewalId: "renewal-target",
+      competingRenewalIds: [],
+      state: "suggested",
+      reasons: ["same_merchant", "same_payment_source", "cadence_match", "amount_changed"],
+      priceReview: true,
+    };
+    renderDrawer(resultWithMatches([transaction], [outlier]));
+
+    expect(document.body.textContent).toContain("the amount is unusual");
+    expect(document.body.textContent).not.toContain("approved series matches");
+  });
+
+  it("still describes an auto-linked price-review charge as an approved match", () => {
+    const transaction = { id: "txn-price", date: "2026-07-15", amount: 22.99, merchantName: "Stream Co" };
+    const linked: RenewalLedgerTransactionMatch = {
+      transactionId: "txn-price",
+      renewalId: "renewal-target",
+      competingRenewalIds: [],
+      state: "linked",
+      reasons: ["same_merchant", "same_payment_source", "cadence_match", "amount_changed"],
+      priceReview: true,
+    };
+    renderDrawer(resultWithMatches([transaction], [linked]));
+
+    expect(document.body.textContent).toContain("The approved series matches, and its new amount is ready for price review.");
+  });
+
   it("paginates long linked activity lists five entries at a time", () => {
     const transactions = Array.from({ length: 7 }, (_, index) => ({
       id: `txn-linked-${index + 1}`,

@@ -76,6 +76,12 @@ function reasonLabel(match: RenewalLedgerTransactionMatch, state: RenewalLedgerA
     return "Merchant and billing timing match, but the payment source changed.";
   }
   if (reasons.has("amount_changed")) {
+    // Only a genuinely auto-linked charge may be described as an approved
+    // match. A changed amount that fell outside the safe range is demoted to a
+    // suggestion, and must not be presented as confirmed.
+    if (match.state !== "linked") {
+      return "Same merchant and billing timing, but the amount is unusual — review before it counts as tracked spend.";
+    }
     return match.priceReview
       ? "The approved series matches, and its new amount is ready for price review."
       : "The approved series matches even though the amount changed.";
