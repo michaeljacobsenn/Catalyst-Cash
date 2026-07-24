@@ -900,6 +900,7 @@ export default memo(function AIChatTab({
       current,
       financialConfig,
       cards,
+      reconnectConnectionIds,
       renewals,
       history,
       persona,
