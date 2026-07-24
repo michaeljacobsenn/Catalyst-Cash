@@ -1,7 +1,11 @@
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
 
 import type {
+  FutureMatchingBasis,
+  FutureMatchingPeriod,
+  FutureMatchingRule,
   PriceReviewDismissalRef,
+  RenewalLedgerCadencePolicy,
   RenewalLedgerLinkRecord,
   RenewalLedgerLinkStoreV1,
   RenewalLedgerTransaction,
@@ -97,6 +101,85 @@ function priceReviewDismissals(value: unknown, now: string) {
     .slice(0, MAX_PRICE_REVIEW_DISMISSALS_PER_LIST);
 }
 
+export const MAX_FUTURE_MATCHING_PERIODS = 100;
+
+function futureMatchingCadence(value: unknown): RenewalLedgerCadencePolicy | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  const intervalUnit = text(source.intervalUnit).toLowerCase();
+  if (!intervalUnit) return null;
+  return {
+    interval: Math.max(1, Math.round(Number(source.interval) || 1)),
+    intervalUnit,
+    ...(isoDate(source.anchorDate) ? { anchorDate: isoDate(source.anchorDate) } : {}),
+    dayWindow: Math.min(14, Math.max(0, Math.round(Number(source.dayWindow) || 3))),
+    ...(isoDate(source.expectedEndDate) ? { expectedEndDate: isoDate(source.expectedEndDate) } : {}),
+  };
+}
+
+function futureMatchingBasis(value: unknown): FutureMatchingBasis | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  const amountSource = source.amountPolicy && typeof source.amountPolicy === "object"
+    ? source.amountPolicy as Record<string, unknown>
+    : {};
+  const cadence = futureMatchingCadence(source.cadence);
+  const expectedCycleCents = Math.max(0, Math.round(Number(amountSource.expectedCycleCents) || 0));
+  if (!cadence || !expectedCycleCents) return null;
+  return {
+    paymentSourceId: text(source.paymentSourceId),
+    merchantKeys: uniqueTexts(source.merchantKeys).map((key) => canonicalMerchantKey(key)).filter(Boolean),
+    merchantEntityIds: uniqueTexts(source.merchantEntityIds),
+    cadence,
+    amountPolicy: {
+      expectedCycleCents,
+      behavior: amountSource.behavior === "variable" ? "variable" : "fixed",
+      toleranceCents: Math.max(0, Math.round(Number(amountSource.toleranceCents) || 0)),
+    },
+  };
+}
+
+function futureMatchingPeriod(value: unknown, now: string): FutureMatchingPeriod | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  const startDate = isoDate(source.startDate);
+  const basis = futureMatchingBasis(source.basis);
+  if (!startDate || !basis) return null;
+  const endDate = isoDate(source.endDate);
+  if (endDate && endDate < startDate) return null;
+  const openedBy = source.openedBy === "lifecycle_restore" || source.openedBy === "legacy_migration"
+    ? source.openedBy
+    : "user_approval";
+  const closedBy = source.closedBy === "lifecycle_suspended" || source.closedBy === "superseded"
+    ? source.closedBy
+    : source.closedBy === "user_disabled" ? "user_disabled" : undefined;
+  return {
+    startDate,
+    ...(endDate ? { endDate } : {}),
+    basis,
+    openedBy,
+    ...(endDate && closedBy ? { closedBy } : {}),
+    updatedAt: isoTimestamp(source.updatedAt, now),
+  };
+}
+
+function futureMatchingRule(value: unknown, now: string): FutureMatchingRule | null {
+  if (!value || typeof value !== "object") return null;
+  const source = value as Record<string, unknown>;
+  if (source.state !== "on" && source.state !== "off") return null;
+  const periods = (Array.isArray(source.periods) ? source.periods : [])
+    .map((period) => futureMatchingPeriod(period, now))
+    .filter((period): period is FutureMatchingPeriod => Boolean(period))
+    .sort((left, right) => left.startDate.localeCompare(right.startDate))
+    .slice(0, MAX_FUTURE_MATCHING_PERIODS);
+  const userDisabledAt = text(source.userDisabledAt);
+  return {
+    state: source.state,
+    ...(userDisabledAt && Number.isFinite(Date.parse(userDisabledAt)) ? { userDisabledAt } : {}),
+    periods,
+  };
+}
+
 export function createEmptyRenewalLedgerLinkStore(now = new Date().toISOString()): RenewalLedgerLinkStoreV1 {
   return {
     schemaVersion: RENEWAL_LEDGER_LINK_SCHEMA_VERSION,
@@ -131,10 +214,17 @@ export function normalizeRenewalLedgerLinkRecord(
   const anchorIdentities = new Set(anchors.map((item) => item.transactionId || item.fingerprint));
   const exclusions = decisions(source.exclusions, "excluded", now)
     .filter((item) => !anchorIdentities.has(item.transactionId || item.fingerprint));
+  const futureMatching = futureMatchingRule(source.futureMatching, now);
+  // When the explicit rule exists it is the single source of truth: the legacy
+  // boolean must never claim more approval than the rule's open periods grant.
+  const futureMatchingApproved = futureMatching
+    ? futureMatching.state === "on" && futureMatching.periods.some((period) => !period.endDate)
+    : source.futureMatchingApproved === true;
   return {
     renewalId,
     mode: source.mode === "confirmed_series" ? "confirmed_series" : "manual_only",
-    futureMatchingApproved: source.futureMatchingApproved === true,
+    futureMatchingApproved,
+    ...(futureMatching ? { futureMatching } : {}),
     merchantKeys: uniqueTexts(source.merchantKeys).map((key) => canonicalMerchantKey(key)).filter(Boolean),
     merchantEntityIds: uniqueTexts(source.merchantEntityIds),
     cadence: {

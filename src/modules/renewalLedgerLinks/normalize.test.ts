@@ -138,3 +138,74 @@ describe("renewal Ledger link normalization", () => {
     expect(transactionFingerprint({ ...base, linkedCardId: "card-2" })).not.toBe(fingerprint);
   });
 });
+
+describe("future-matching rule normalization", () => {
+  function ruleRecord(rule: unknown) {
+    return { ...validRecord("tracked"), futureMatching: rule };
+  }
+
+  function normalizeRule(rule: unknown) {
+    const normalized = normalizeRenewalLedgerLinkStore({
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-20T00:00:00Z",
+      byRenewalId: { tracked: ruleRecord(rule) },
+    });
+    return normalized.store.byRenewalId.tracked;
+  }
+
+  const validPeriod = {
+    startDate: "2026-05-01",
+    basis: {
+      paymentSourceId: "card-1",
+      merchantKeys: ["Example Merchant"],
+      merchantEntityIds: ["entity-1"],
+      cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-05-15", dayWindow: 3 },
+      amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+    },
+    openedBy: "user_approval",
+    updatedAt: "2026-07-20T00:00:00Z",
+  };
+
+  it("round-trips a valid rule and keeps the legacy boolean consistent", () => {
+    const stored = normalizeRule({ state: "on", periods: [validPeriod] });
+    expect(stored?.futureMatching?.state).toBe("on");
+    expect(stored?.futureMatching?.periods).toHaveLength(1);
+    expect(stored?.futureMatching?.periods[0]?.basis.merchantKeys).toEqual(["example_merchant"]);
+    expect(stored?.futureMatchingApproved).toBe(true);
+  });
+
+  it("never lets the legacy boolean outrun the explicit rule", () => {
+    const disabled = normalizeRule({ state: "off", periods: [validPeriod] });
+    expect(disabled?.futureMatchingApproved).toBe(false);
+    const closedOnly = normalizeRule({
+      state: "on",
+      periods: [{ ...validPeriod, endDate: "2026-06-30", closedBy: "lifecycle_suspended" }],
+    });
+    expect(closedOnly?.futureMatchingApproved).toBe(false);
+  });
+
+  it("drops structurally invalid periods and unknown rule shapes", () => {
+    const noStart = normalizeRule({ state: "on", periods: [{ ...validPeriod, startDate: "not-a-date" }] });
+    expect(noStart?.futureMatching?.periods).toEqual([]);
+    expect(noStart?.futureMatchingApproved).toBe(false);
+    const inverted = normalizeRule({ state: "on", periods: [{ ...validPeriod, endDate: "2026-04-01" }] });
+    expect(inverted?.futureMatching?.periods).toEqual([]);
+    const badState = normalizeRule({ state: "sometimes", periods: [validPeriod] });
+    expect(badState?.futureMatching).toBeUndefined();
+    expect(badState?.futureMatchingApproved).toBe(true);
+  });
+
+  it("drops periods whose basis is missing a usable cadence or amount", () => {
+    const noCadence = normalizeRule({
+      state: "on",
+      periods: [{ ...validPeriod, basis: { ...validPeriod.basis, cadence: {} } }],
+    });
+    expect(noCadence?.futureMatching?.periods).toEqual([]);
+    const noAmount = normalizeRule({
+      state: "on",
+      periods: [{ ...validPeriod, basis: { ...validPeriod.basis, amountPolicy: { expectedCycleCents: 0 } } }],
+    });
+    expect(noAmount?.futureMatching?.periods).toEqual([]);
+  });
+});

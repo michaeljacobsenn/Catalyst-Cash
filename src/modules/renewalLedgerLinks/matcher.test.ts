@@ -148,7 +148,7 @@ describe("renewal Ledger matcher", () => {
     });
   });
 
-  it("does not claim matching payment-source evidence when either stable ID is unavailable", () => {
+  it("fails closed to a suggestion when either stable payment-source ID is unavailable", () => {
     const store = createEmptyRenewalLedgerLinkStore();
     store.byRenewalId = { "renewal-1": record("renewal-1") };
     const missingTransactionSource = matchRenewalLedgerTransactions({
@@ -180,7 +180,7 @@ describe("renewal Ledger matcher", () => {
       missingTransactionSource.byTransactionId.get("missing-transaction-source"),
       missingRenewalSource.byTransactionId.get("missing-renewal-source"),
     ]) {
-      expect(match).toMatchObject({ state: "linked", renewalId: "renewal-1" });
+      expect(match).toMatchObject({ state: "suggested", renewalId: "renewal-1" });
       expect(match?.reasons).not.toContain("same_payment_source");
       expect(match?.reasons).not.toContain("payment_source_changed");
     }
@@ -387,5 +387,110 @@ describe("renewal Ledger matcher", () => {
 
     expect(result.byTransactionId).toHaveLength(5000);
     expect(duration).toBeLessThan(750);
+  });
+});
+
+describe("renewal Ledger matcher period snapshots", () => {
+  const NOW = "2026-07-20T12:00:00Z";
+
+  function periodRecord() {
+    return record("renewal-1", {
+      futureMatching: {
+        state: "on",
+        periods: [
+          {
+            startDate: "2026-01-01",
+            endDate: "2026-03-31",
+            basis: {
+              paymentSourceId: "card-old",
+              merchantKeys: ["streamly"],
+              merchantEntityIds: [],
+              cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+              amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+            },
+            openedBy: "user_approval" as const,
+            closedBy: "superseded" as const,
+            updatedAt: NOW,
+          },
+          {
+            startDate: "2026-05-01",
+            basis: {
+              paymentSourceId: "card-1",
+              merchantKeys: ["streamly"],
+              merchantEntityIds: [],
+              cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+              amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+            },
+            openedBy: "user_approval" as const,
+            updatedAt: NOW,
+          },
+        ],
+      },
+    });
+  }
+
+  it("keeps historical charges linked through their period's snapshotted source", () => {
+    const result = run([periodRecord()], [
+      transaction("old-source-history", { date: "2026-02-15", linkedCardId: "card-old" }),
+      transaction("current-charge", { date: "2026-06-15", linkedCardId: "card-1" }),
+    ]);
+
+    expect(result.byTransactionId.get("old-source-history")).toMatchObject({ state: "linked", renewalId: "renewal-1" });
+    expect(result.byTransactionId.get("current-charge")).toMatchObject({ state: "linked", renewalId: "renewal-1" });
+  });
+
+  it("suggests instead of linking inside an unapproved gap or with a drifted source", () => {
+    const result = run([periodRecord()], [
+      transaction("gap-charge", { date: "2026-04-15", linkedCardId: "card-1" }),
+      transaction("stale-source", { date: "2026-06-15", linkedCardId: "card-old" }),
+    ]);
+
+    expect(result.byTransactionId.get("gap-charge")).toMatchObject({ state: "suggested", renewalId: "renewal-1" });
+    expect(result.byTransactionId.get("stale-source")).toMatchObject({
+      state: "suggested",
+      renewalId: "renewal-1",
+      reasons: expect.arrayContaining(["payment_source_changed"]),
+    });
+  });
+
+  it("fails closed to suggestions when the approval timeline is corrupt", () => {
+    const corrupt = periodRecord();
+    corrupt.futureMatching!.periods[0]!.endDate = "2026-05-15";
+    const result = run([corrupt], [transaction("corrupt-timeline", { date: "2026-06-15" })]);
+
+    expect(result.byTransactionId.get("corrupt-timeline")).toMatchObject({ state: "suggested", renewalId: "renewal-1" });
+  });
+
+  it("does not link today's charge under a future-dated approval", () => {
+    const scheduled = record("renewal-1", {
+      futureMatching: {
+        state: "on",
+        periods: [{
+          startDate: "2026-08-01",
+          basis: {
+            paymentSourceId: "card-1",
+            merchantKeys: ["streamly"],
+            merchantEntityIds: [],
+            cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 3 },
+            amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+          },
+          openedBy: "user_approval" as const,
+          updatedAt: NOW,
+        }],
+      },
+    });
+    const result = run([scheduled], [transaction("early-charge", { date: "2026-07-15" })]);
+
+    expect(result.byTransactionId.get("early-charge")).toMatchObject({ state: "suggested", renewalId: "renewal-1" });
+  });
+
+  it("keeps a user-disabled rule from auto-linking while preserving suggestions", () => {
+    const disabled = record("renewal-1", {
+      futureMatchingApproved: false,
+      futureMatching: { state: "off", userDisabledAt: NOW, periods: [] },
+    });
+    const result = run([disabled], [transaction("after-disable", { date: "2026-07-15" })]);
+
+    expect(result.byTransactionId.get("after-disable")).toMatchObject({ state: "suggested", renewalId: "renewal-1" });
   });
 });

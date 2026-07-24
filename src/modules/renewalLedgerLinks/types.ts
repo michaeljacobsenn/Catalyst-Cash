@@ -23,24 +23,55 @@ export interface PriceReviewDismissalRef {
   updatedAt: string;
 }
 
+export interface RenewalLedgerCadencePolicy {
+  interval: number;
+  intervalUnit: string;
+  anchorDate?: string;
+  dayWindow: number;
+  expectedEndDate?: string;
+}
+
+export interface RenewalLedgerAmountPolicy {
+  expectedCycleCents: number;
+  behavior: "fixed" | "variable";
+  toleranceCents: number;
+}
+
+export interface FutureMatchingBasis {
+  paymentSourceId: string;
+  merchantKeys: string[];
+  merchantEntityIds: string[];
+  cadence: RenewalLedgerCadencePolicy;
+  amountPolicy: RenewalLedgerAmountPolicy;
+}
+
+export type FutureMatchingPeriodOpenedBy = "user_approval" | "lifecycle_restore" | "legacy_migration";
+export type FutureMatchingPeriodClosedBy = "user_disabled" | "lifecycle_suspended" | "superseded";
+
+export interface FutureMatchingPeriod {
+  startDate: string;
+  endDate?: string;
+  basis: FutureMatchingBasis;
+  openedBy: FutureMatchingPeriodOpenedBy;
+  closedBy?: FutureMatchingPeriodClosedBy;
+  updatedAt: string;
+}
+
+export interface FutureMatchingRule {
+  state: "on" | "off";
+  userDisabledAt?: string;
+  periods: FutureMatchingPeriod[];
+}
+
 export interface RenewalLedgerLinkRecord {
   renewalId: string;
   mode: "manual_only" | "confirmed_series";
   futureMatchingApproved: boolean;
+  futureMatching?: FutureMatchingRule;
   merchantKeys: string[];
   merchantEntityIds: string[];
-  cadence: {
-    interval: number;
-    intervalUnit: string;
-    anchorDate?: string;
-    dayWindow: number;
-    expectedEndDate?: string;
-  };
-  amountPolicy: {
-    expectedCycleCents: number;
-    behavior: "fixed" | "variable";
-    toleranceCents: number;
-  };
+  cadence: RenewalLedgerCadencePolicy;
+  amountPolicy: RenewalLedgerAmountPolicy;
   anchors: TransactionDecisionRef[];
   exclusions: TransactionDecisionRef[];
   priceReviewDismissals: PriceReviewDismissalRef[];

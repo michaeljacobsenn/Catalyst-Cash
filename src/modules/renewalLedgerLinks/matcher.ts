@@ -1,6 +1,11 @@
 import type { Renewal } from "../../types/index.js";
 
 import {
+  cadencePolicyMatches,
+  evaluateFutureMatching,
+  renewalPaymentSourceId,
+} from "./futureMatching.js";
+import {
   canonicalMerchantKey,
   describeRenewalLedgerTransaction,
   transactionId,
@@ -13,7 +18,6 @@ import type {
   RenewalLedgerTransactionMatch,
 } from "./types.js";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const FIXED_PRICE_REVIEW_FLOOR_CENTS = 100;
 const FIXED_PRICE_REVIEW_RATE = 0.03;
 
@@ -24,48 +28,23 @@ function addToIndex(index: Map<string, Set<string>>, key: string, renewalId: str
   index.set(key, values);
 }
 
-function dayDistance(left: string, right: string) {
-  const a = Date.parse(`${left}T12:00:00Z`);
-  const b = Date.parse(`${right}T12:00:00Z`);
-  return Number.isFinite(a) && Number.isFinite(b) ? Math.abs(Math.round((a - b) / DAY_MS)) : Infinity;
-}
-
-function cadenceDays(record: RenewalLedgerLinkRecord) {
-  const interval = Math.max(1, record.cadence.interval);
-  const unit = record.cadence.intervalUnit.toLowerCase();
-  if (unit.startsWith("day")) return interval;
-  if (unit.startsWith("week")) return interval * 7;
-  if (unit.startsWith("year")) return interval * 365;
-  return interval * 30.4375;
-}
-
 function cadenceMatches(record: RenewalLedgerLinkRecord, date: string) {
-  if (record.cadence.expectedEndDate && date > record.cadence.expectedEndDate) return false;
-  const anchor = record.cadence.anchorDate;
-  if (!anchor) return true;
-  const distance = dayDistance(anchor, date);
-  if (!Number.isFinite(distance)) return false;
-  const cycle = cadenceDays(record);
-  const remainder = distance % cycle;
-  return Math.min(remainder, cycle - remainder) <= record.cadence.dayWindow;
+  return cadencePolicyMatches(record.cadence, date);
 }
 
 function renewalSourceId(renewal: Renewal | undefined) {
-  return String(renewal?.chargedToId || renewal?.linkedCardId || "").trim();
+  return renewalPaymentSourceId(renewal);
 }
 
 function transientRenewalCadenceMatches(renewal: Renewal, date: string) {
   const anchor = String(renewal.nextDue || "").slice(0, 10);
   if (!anchor) return false;
-  const record = {
-    cadence: {
-      interval: Math.max(1, Number(renewal.interval) || 1),
-      intervalUnit: String(renewal.intervalUnit || "months"),
-      anchorDate: anchor,
-      dayWindow: 3,
-    },
-  } as RenewalLedgerLinkRecord;
-  return cadenceMatches(record, date);
+  return cadencePolicyMatches({
+    interval: Math.max(1, Number(renewal.interval) || 1),
+    intervalUnit: String(renewal.intervalUnit || "months"),
+    anchorDate: anchor,
+    dayWindow: 3,
+  }, date);
 }
 
 function pushMatch(result: RenewalLedgerMatchResult, match: RenewalLedgerTransactionMatch) {
@@ -283,7 +262,6 @@ export function matchRenewalLedgerTransactions({
       reasons.push("cadence_match");
       const expectedSource = renewalSourceId(renewalById.get(renewalId));
       const actualSource = descriptor.paymentSourceId;
-      const sourceMatches = !expectedSource || !actualSource || expectedSource === actualSource;
       if (expectedSource && actualSource && expectedSource === actualSource) {
         reasons.push("same_payment_source");
       } else if (expectedSource && actualSource) {
@@ -295,8 +273,6 @@ export function matchRenewalLedgerTransactions({
       const amountChanged = record.amountPolicy.behavior === "fixed" &&
         amountDelta > 0 &&
         amountDelta >= priceReviewThresholdCents;
-      const amountOutlier = record.amountPolicy.behavior === "fixed" &&
-        amountDelta > record.amountPolicy.toleranceCents * 2;
       if (amountChanged) reasons.push("amount_changed");
       if (fingerprintCollision) reasons.push("competing_expense");
       const priceDismissal = !fingerprintCollision && priceDismissalFingerprintKeys.has(priceReviewDismissalKey(
@@ -305,12 +281,21 @@ export function matchRenewalLedgerTransactions({
         expectedCycleCents
       ));
       const priceReview = amountChanged && !priceDismissal;
-      const approved =
-        record.mode === "confirmed_series" &&
-        record.futureMatchingApproved &&
-        sourceMatches &&
-        !amountOutlier &&
-        !fingerprintCollision;
+      // Automatic linking is governed by the approval rule in force on the
+      // charge date, evaluated against that period's snapshotted basis — never
+      // against today's payment source or price.
+      const evaluation = evaluateFutureMatching({
+        record,
+        renewal: renewalById.get(renewalId),
+        candidate: {
+          date: descriptor.date,
+          amountCents: descriptor.amountCents,
+          merchantKey: descriptor.merchantKey,
+          merchantEntityId: descriptor.merchantEntityId,
+          paymentSourceId: descriptor.paymentSourceId,
+        },
+      });
+      const approved = evaluation.allowed && !fingerprintCollision;
       claims.push({ renewalId, reasons, priceReview, approved });
     }
 
