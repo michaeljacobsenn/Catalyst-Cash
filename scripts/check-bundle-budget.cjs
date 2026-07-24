@@ -8,7 +8,7 @@ const distAssetsDir = path.join(process.cwd(), "dist", "assets");
 const budgets = {
   mainEntry: 228000,
   appChunk: 160000,
-  portfolioShell: 6500, // +boost bridge + Wave 2 override + Wave 4 clear control, confirmed at 6381 B merged (2026-07-10)
+  portfolioShell: 6900, // +ledger future-matching engine reached the feed's link actions, confirmed at 6531 B (2026-07-23)
   cardPortfolio: 94100, // +card art thumbnails + Wave 2 override affordance, confirmed at 93777 B merged (2026-07-10)
   cardWizard: 100800, // +issuer-boost attribution atop redesigned result, confirmed at 100404 B merged (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)

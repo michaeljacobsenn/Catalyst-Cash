@@ -156,11 +156,28 @@ export function evaluateFutureMatching({
     (candidate.merchantKey && basis.merchantKeys.includes(candidate.merchantKey)) ||
     (candidate.merchantEntityId && basis.merchantEntityIds.includes(candidate.merchantEntityId));
   if (!merchantMatches) return denial("merchant_mismatch", period);
-  if (!basis.paymentSourceId || !candidate.paymentSourceId) return denial("missing_payment_source", period);
-  if (basis.paymentSourceId !== candidate.paymentSourceId) return denial("payment_source_changed", period);
+  // Source identity is symmetric: a basis that pinned a source requires that
+  // exact source, and a charge that carries one cannot match a basis reviewed
+  // without any. Only when no source identity existed on either side does the
+  // reviewed merchant/cadence/amount basis stand alone.
+  if (basis.paymentSourceId || candidate.paymentSourceId) {
+    if (!basis.paymentSourceId || !candidate.paymentSourceId) return denial("missing_payment_source", period);
+    if (basis.paymentSourceId !== candidate.paymentSourceId) return denial("payment_source_changed", period);
+  }
   if (!cadencePolicyMatches(basis.cadence, candidate.date)) return denial("cadence_mismatch", period);
   if (basis.amountPolicy.behavior === "fixed") {
-    const delta = Math.abs(candidate.amountCents - basis.amountPolicy.expectedCycleCents);
+    // A charge may match either the amount reviewed for this period or the
+    // expense's current reviewed price: historical spend stays confirmed
+    // after a price update, and a user-updated tracked price keeps linking
+    // without silently rewriting old periods.
+    const currentAmount = Number(renewal?.amount);
+    const currentExpectedCents = Number.isFinite(currentAmount) && currentAmount > 0
+      ? Math.round(currentAmount * 100)
+      : basis.amountPolicy.expectedCycleCents;
+    const delta = Math.min(
+      Math.abs(candidate.amountCents - basis.amountPolicy.expectedCycleCents),
+      Math.abs(candidate.amountCents - currentExpectedCents)
+    );
     if (delta > basis.amountPolicy.toleranceCents * 2) return denial("amount_outlier", period);
   }
   return { allowed: true, reason: "approved", period };

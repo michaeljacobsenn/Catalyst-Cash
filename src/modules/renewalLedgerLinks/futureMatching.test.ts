@@ -130,7 +130,7 @@ describe("evaluateFutureMatching", () => {
     })).toMatchObject({ allowed: false, reason: "not_in_period" });
   });
 
-  it("fails closed when either payment source is missing", () => {
+  it("applies source identity symmetrically: asymmetry fails closed, fully sourceless ledgers still match", () => {
     expect(evaluateFutureMatching({
       record: ruleRecord,
       renewal: renewal(),
@@ -142,6 +142,11 @@ describe("evaluateFutureMatching", () => {
       renewal: renewal({ chargedToId: "" }),
       candidate: candidate(),
     })).toMatchObject({ allowed: false, reason: "missing_payment_source" });
+    expect(evaluateFutureMatching({
+      record: sourcelessBasis,
+      renewal: renewal({ chargedToId: "" }),
+      candidate: candidate({ paymentSourceId: "" }),
+    })).toMatchObject({ allowed: true, reason: "approved" });
   });
 
   it("fails closed on merchant, cadence, and amount-outlier mismatches", () => {
