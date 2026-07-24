@@ -51,10 +51,11 @@ export function renewalPaymentSourceId(renewal: Renewal | undefined | null) {
 
 export function buildFutureMatchingBasis(
   record: Pick<RenewalLedgerLinkRecord, "merchantKeys" | "merchantEntityIds" | "cadence" | "amountPolicy">,
-  renewal: Renewal | undefined | null
+  renewal: Renewal | undefined | null,
+  evidenceSourceId = ""
 ): FutureMatchingBasis {
   return {
-    paymentSourceId: renewalPaymentSourceId(renewal),
+    paymentSourceId: renewalPaymentSourceId(renewal) || String(evidenceSourceId || "").trim(),
     merchantKeys: [...record.merchantKeys],
     merchantEntityIds: [...record.merchantEntityIds],
     cadence: { ...record.cadence },
@@ -143,10 +144,13 @@ export function evaluateFutureMatching({
   if (record.mode !== "confirmed_series") return denial("no_rule");
   const rule = resolveFutureMatchingRule(record, renewal);
   if (!rule) return denial("no_rule");
-  if (rule.state !== "on") return denial("user_disabled");
   if (futureMatchingTimelineCorrupt(rule)) return denial("corrupt_timeline");
   const period = periodCovering(rule, candidate.date);
-  if (!period) return denial("not_in_period");
+  if (!period) return denial(rule.state === "on" ? "not_in_period" : "user_disabled");
+  // Disabling tracking is non-retroactive: dates inside properly closed
+  // periods keep their approval, but an open period only grants matching
+  // while the rule is still on.
+  if (!period.endDate && rule.state !== "on") return denial("user_disabled", period);
   const basis = period.basis;
   const merchantMatches =
     (candidate.merchantKey && basis.merchantKeys.includes(candidate.merchantKey)) ||
@@ -196,11 +200,13 @@ export function withFutureMatchingApproved(
     startDate,
     openedBy = "user_approval",
     now,
+    evidenceSourceId = "",
   }: {
     renewal: Renewal | undefined | null;
     startDate: string;
     openedBy?: FutureMatchingPeriodOpenedBy;
     now: string;
+    evidenceSourceId?: string;
   }
 ): RenewalLedgerLinkRecord {
   const rule = record.futureMatching || { state: "on" as const, periods: [] };
@@ -216,7 +222,7 @@ export function withFutureMatchingApproved(
   }
   periods.push({
     startDate,
-    basis: buildFutureMatchingBasis(record, renewal),
+    basis: buildFutureMatchingBasis(record, renewal, evidenceSourceId),
     openedBy,
     updatedAt: now,
   });

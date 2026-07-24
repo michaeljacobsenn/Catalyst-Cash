@@ -8,6 +8,7 @@ import { log } from "./logger.js";
 import { loadRenewalLedgerLinkStore } from "./renewalLedgerLinks/storage.js";
 import { RENEWAL_LEDGER_LINKS_UPDATED_EVENT } from "./renewalLedgerLinks/types.js";
 import { getBankAccountLabel, RENEWAL_PAYMENT_TYPES } from "./renewalPaymentSources.js";
+import { buildSubscriptionRelationshipOwnership } from "./subscriptionRelationshipOwnership.js";
 import { filterDeletedRenewals, getDeletedRenewalKeys, isRenewalDeleted } from "./renewalTombstones.js";
 import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from "./storedTransactions.js";
 import { db } from "./utils.js";
@@ -277,13 +278,11 @@ export function buildDetectedSubscriptionCandidates({
 
   const existingBuckets = buildExistingRenewalBuckets(filterDeletedRenewals(existingRenewals, deletedRenewalKeys));
   const untrackedCandidates = [];
-  const decidedTransactionIds = new Set(
-    Object.values(relationshipStore?.byRenewalId || {}).flatMap((record) =>
-      [...(record?.anchors || []), ...(record?.exclusions || [])]
-        .map((decision) => String(decision?.transactionId || ""))
-        .filter(Boolean)
-    )
-  );
+  const ownership = buildSubscriptionRelationshipOwnership({
+    relationshipStore,
+    existingRenewals,
+    transactions: txns,
+  });
   for (const candidate of legacyCandidates) {
     if (isRenewalDeleted(candidate, deletedRenewalKeys)) continue;
     const remainingTracked = existingBuckets.get(candidate._trackingKey) || 0;
@@ -291,7 +290,7 @@ export function buildDetectedSubscriptionCandidates({
       existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
       continue;
     }
-    if (candidate.transactionIds.some((id) => decidedTransactionIds.has(id))) continue;
+    if (ownership.suggestionIsOwned(candidate)) continue;
     if (!dismissedIds.has(candidate.dismissalKey) && !dismissedIds.has(candidate.laneDismissalKey)) untrackedCandidates.push(candidate);
   }
 

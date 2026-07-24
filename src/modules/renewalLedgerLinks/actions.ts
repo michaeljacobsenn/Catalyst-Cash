@@ -1,6 +1,20 @@
 import type { Renewal } from "../../types/index.js";
 
 import {
+  hasOpenFutureMatchingPeriod,
+  resolveFutureMatchingRule,
+  withFutureMatchingApproved,
+  withFutureMatchingClosed,
+} from "./futureMatching.js";
+import {
+  containsRelationshipEvidence,
+  decisionFor,
+  hasSameExactAnchorEvidence,
+  loadMutableStore,
+  nowTimestamp,
+  removeTransactionOwnership,
+} from "./mutationSupport.js";
+import {
   canonicalMerchantKey,
   isConfirmedSpendEligible,
   transactionAmountCents,
@@ -9,9 +23,9 @@ import {
   transactionId,
   transactionMerchantEntityId,
   transactionMerchantKey,
+  transactionPaymentSourceId,
 } from "./normalize.js";
 import {
-  loadRenewalLedgerLinkStore,
   runRenewalLedgerLinkMutation,
   saveRenewalLedgerLinkStore,
 } from "./storage.js";
@@ -19,97 +33,10 @@ import type {
   DetectedRenewalSuggestion,
   PriceReviewDismissalRef,
   RenewalLedgerLinkRecord,
-  RenewalLedgerLinkStoreV1,
   RenewalLedgerTransaction,
   TransactionDecisionOrigin,
   TransactionDecisionRef,
 } from "./types.js";
-
-function nowTimestamp(now?: string) {
-  return now && Number.isFinite(Date.parse(now)) ? now : new Date().toISOString();
-}
-
-function decisionFor(
-  transaction: RenewalLedgerTransaction,
-  state: "confirmed" | "excluded",
-  origin: TransactionDecisionOrigin,
-  now: string
-): TransactionDecisionRef {
-  const id = transactionId(transaction);
-  if (!id) throw new Error("A stable posted transaction ID is required");
-  return {
-    transactionId: id,
-    fingerprint: transactionFingerprint(transaction),
-    state,
-    origin,
-    updatedAt: now,
-  };
-}
-
-function withoutDecision(record: RenewalLedgerLinkRecord, transaction: RenewalLedgerTransaction) {
-  const id = transactionId(transaction);
-  const fingerprint = transactionFingerprint(transaction);
-  const keep = (decision: { transactionId?: string; fingerprint: string }) =>
-    decision.transactionId ? decision.transactionId !== id : decision.fingerprint !== fingerprint;
-  return {
-    ...record,
-    anchors: record.anchors.filter(keep),
-    exclusions: record.exclusions.filter(keep),
-    priceReviewDismissals: record.priceReviewDismissals.filter(keep),
-  };
-}
-
-function removeTransactionOwnership(store: RenewalLedgerLinkStoreV1, transaction: RenewalLedgerTransaction) {
-  return Object.fromEntries(
-    Object.entries(store.byRenewalId).map(([renewalId, record]) => [renewalId, withoutDecision(record, transaction)])
-  );
-}
-
-async function loadMutableStore() {
-  const state = await loadRenewalLedgerLinkStore();
-  if (!state.ready) throw state.error || new Error("Renewal Ledger relationships are unavailable");
-  if (state.stale || state.error) throw state.error || new Error("Renewal Ledger relationships could not be read safely");
-  if (!state.compatible) throw new Error("Renewal Ledger relationships require a newer app version");
-  return state.store;
-}
-
-function containsRelationshipEvidence(
-  existing: RenewalLedgerLinkRecord,
-  incoming: RenewalLedgerLinkRecord
-) {
-  const containsMerchants = incoming.merchantKeys.every((key) => existing.merchantKeys.includes(key)) &&
-    incoming.merchantEntityIds.every((id) => existing.merchantEntityIds.includes(id));
-  const sameCadence = existing.cadence.interval === incoming.cadence.interval &&
-    existing.cadence.intervalUnit.toLowerCase() === incoming.cadence.intervalUnit.toLowerCase() &&
-    existing.cadence.anchorDate === incoming.cadence.anchorDate &&
-    existing.cadence.dayWindow === incoming.cadence.dayWindow &&
-    existing.cadence.expectedEndDate === incoming.cadence.expectedEndDate;
-  const sameAmountPolicy = existing.amountPolicy.expectedCycleCents === incoming.amountPolicy.expectedCycleCents &&
-    existing.amountPolicy.behavior === incoming.amountPolicy.behavior &&
-    existing.amountPolicy.toleranceCents === incoming.amountPolicy.toleranceCents;
-  return hasSameExactAnchorEvidence(existing, incoming) && containsMerchants && sameCadence && sameAmountPolicy &&
-    existing.mode === incoming.mode &&
-    existing.futureMatchingApproved === incoming.futureMatchingApproved &&
-    existing.provenance === incoming.provenance;
-}
-
-function hasSameExactAnchorEvidence(
-  existing: RenewalLedgerLinkRecord,
-  incoming: RenewalLedgerLinkRecord
-) {
-  if (
-    existing.provenance !== "detected" ||
-    incoming.provenance !== "detected" ||
-    existing.anchors.length === 0 ||
-    existing.anchors.length !== incoming.anchors.length
-  ) return false;
-  const existingEvidence = new Set(existing.anchors.map((anchor) => (
-    anchor.transactionId ? `${anchor.transactionId}:${anchor.fingerprint}` : ""
-  )));
-  return !existingEvidence.has("") && incoming.anchors.every((anchor) => (
-    Boolean(anchor.transactionId) && existingEvidence.has(`${anchor.transactionId}:${anchor.fingerprint}`)
-  ));
-}
 
 export function buildRelationshipFromEvidence({
   renewal,
@@ -140,10 +67,10 @@ export function buildRelationshipFromEvidence({
     ...reviewed.map(transactionMerchantEntityId),
   ].filter(Boolean))];
   const expectedCycleCents = Math.max(1, Math.round(suggestion.cycleAmountCents || Number(renewal.amount) * 100));
-  return {
+  const record: RenewalLedgerLinkRecord = {
     renewalId,
     mode: approveFuture ? "confirmed_series" : "manual_only",
-    futureMatchingApproved: approveFuture,
+    futureMatchingApproved: false,
     merchantKeys,
     merchantEntityIds,
     cadence: {
@@ -165,6 +92,21 @@ export function buildRelationshipFromEvidence({
     createdAt: timestamp,
     updatedAt: timestamp,
   };
+  if (!approveFuture) return record;
+  // The reviewed series is the approval evidence: the rule takes effect at the
+  // last confirmed occurrence, never earlier, and may borrow the series'
+  // single stable payment source when the expense has none of its own.
+  return withFutureMatchingApproved(record, {
+    renewal,
+    startDate: latestDate || timestamp.slice(0, 10),
+    now: timestamp,
+    evidenceSourceId: sharedEvidenceSourceId(reviewed),
+  });
+}
+
+function sharedEvidenceSourceId(transactions: RenewalLedgerTransaction[]) {
+  const sources = new Set(transactions.map(transactionPaymentSourceId).filter(Boolean));
+  return sources.size === 1 ? [...sources][0] || "" : "";
 }
 
 export function createRelationship(
@@ -223,22 +165,32 @@ async function acceptDetectedEvidenceForRenewalMutation({
     }
   }
   const previous = byRenewalId[incoming.renewalId];
-  byRenewalId = {
-    ...byRenewalId,
-    [incoming.renewalId]: previous
-      ? {
-          ...previous,
-          mode: approveFuture ? "confirmed_series" : previous.mode,
-          futureMatchingApproved: approveFuture || previous.futureMatchingApproved,
-          merchantKeys: [...new Set([...previous.merchantKeys, ...incoming.merchantKeys])],
-          merchantEntityIds: [...new Set([...previous.merchantEntityIds, ...incoming.merchantEntityIds])],
-          cadence: incoming.cadence,
-          amountPolicy: incoming.amountPolicy,
-          anchors: [...previous.anchors, ...incoming.anchors],
-          updatedAt: timestamp,
-        }
-      : incoming,
-  };
+  let merged: RenewalLedgerLinkRecord;
+  if (!previous) {
+    merged = incoming;
+  } else {
+    merged = {
+      ...previous,
+      mode: approveFuture ? "confirmed_series" : previous.mode,
+      merchantKeys: [...new Set([...previous.merchantKeys, ...incoming.merchantKeys])],
+      merchantEntityIds: [...new Set([...previous.merchantEntityIds, ...incoming.merchantEntityIds])],
+      cadence: incoming.cadence,
+      amountPolicy: incoming.amountPolicy,
+      anchors: [...previous.anchors, ...incoming.anchors],
+      updatedAt: timestamp,
+    };
+    if (approveFuture) {
+      merged = withFutureMatchingApproved(merged, {
+        renewal,
+        startDate: incoming.cadence.anchorDate || timestamp.slice(0, 10),
+        now: timestamp,
+        evidenceSourceId: sharedEvidenceSourceId(
+          transactions.filter((transaction) => reviewedIds.has(transactionId(transaction)))
+        ),
+      });
+    }
+  }
+  byRenewalId = { ...byRenewalId, [incoming.renewalId]: merged };
   return saveRenewalLedgerLinkStore(
     { ...store, byRenewalId, updatedAt: timestamp },
     { renewalId: incoming.renewalId, reason: "detected-evidence-accepted" }
@@ -257,6 +209,42 @@ async function removeRenewalLedgerRelationshipMutation(
     { ...store, byRenewalId, updatedAt: new Date().toISOString() },
     { renewalId, reason: "removed" },
     options
+  );
+}
+
+async function setRenewalFutureMatchingMutation({
+  renewal,
+  approved,
+  evidenceSourceId = "",
+  now,
+}: {
+  renewal: Renewal;
+  approved: boolean;
+  evidenceSourceId?: string;
+  now?: string;
+}) {
+  const renewalId = String(renewal.id || "").trim();
+  if (!renewalId) throw new Error("A stable renewal ID is required");
+  const timestamp = nowTimestamp(now);
+  const store = await loadMutableStore();
+  const previous = store.byRenewalId[renewalId];
+  if (!previous) throw new Error("The linked expense relationship is unavailable");
+  const today = timestamp.slice(0, 10);
+  let record = previous;
+  if (approved) {
+    if (!hasOpenFutureMatchingPeriod(previous)) {
+      record = withFutureMatchingApproved(previous, { renewal, startDate: today, now: timestamp, evidenceSourceId });
+    }
+  } else {
+    const rule = resolveFutureMatchingRule(previous, renewal);
+    if (rule && rule.state === "on") {
+      record = withFutureMatchingClosed(previous, { renewal, endDate: today, closedBy: "user_disabled", now: timestamp });
+    }
+  }
+  if (record === previous) return store;
+  return saveRenewalLedgerLinkStore(
+    { ...store, byRenewalId: { ...store.byRenewalId, [renewalId]: record }, updatedAt: timestamp },
+    { renewalId, reason: approved ? "future-matching-approved" : "future-matching-disabled" }
   );
 }
 
@@ -281,11 +269,10 @@ async function linkTransactionToRenewalMutation({
   const previous = byRenewalId[renewalId];
   const merchantKey = transactionMerchantKey(transaction);
   const merchantEntityId = transactionMerchantEntityId(transaction);
-  const record: RenewalLedgerLinkRecord = previous
+  let record: RenewalLedgerLinkRecord = previous
     ? {
         ...previous,
         mode: futureMatchingApproved ? "confirmed_series" : previous.mode,
-        futureMatchingApproved: futureMatchingApproved || previous.futureMatchingApproved,
         merchantKeys: [...new Set([...previous.merchantKeys, merchantKey].filter(Boolean))],
         merchantEntityIds: [...new Set([...previous.merchantEntityIds, merchantEntityId].filter(Boolean))],
         cadence: {
@@ -298,7 +285,7 @@ async function linkTransactionToRenewalMutation({
     : {
         renewalId,
         mode: futureMatchingApproved ? "confirmed_series" : "manual_only",
-        futureMatchingApproved,
+        futureMatchingApproved: false,
         merchantKeys: [merchantKey].filter(Boolean),
         merchantEntityIds: [merchantEntityId].filter(Boolean),
         cadence: {
@@ -319,6 +306,14 @@ async function linkTransactionToRenewalMutation({
         createdAt: timestamp,
         updatedAt: timestamp,
       };
+  if (futureMatchingApproved && !hasOpenFutureMatchingPeriod(record)) {
+    record = withFutureMatchingApproved(record, {
+      renewal,
+      startDate: transactionDate(transaction) || timestamp.slice(0, 10),
+      now: timestamp,
+      evidenceSourceId: transactionPaymentSourceId(transaction),
+    });
+  }
   byRenewalId[renewalId] = record;
   return saveRenewalLedgerLinkStore(
     { ...store, byRenewalId, updatedAt: timestamp },
@@ -475,6 +470,9 @@ export const acceptDetectedEvidenceForRenewal = (...args: Parameters<typeof acce
 
 export const removeRenewalLedgerRelationship = (...args: Parameters<typeof removeRenewalLedgerRelationshipMutation>) =>
   runRenewalLedgerLinkMutation(() => removeRenewalLedgerRelationshipMutation(...args));
+
+export const setRenewalFutureMatching = (...args: Parameters<typeof setRenewalFutureMatchingMutation>) =>
+  runRenewalLedgerLinkMutation(() => setRenewalFutureMatchingMutation(...args));
 
 export const linkTransactionToRenewal = (...args: Parameters<typeof linkTransactionToRenewalMutation>) =>
   runRenewalLedgerLinkMutation(() => linkTransactionToRenewalMutation(...args));
