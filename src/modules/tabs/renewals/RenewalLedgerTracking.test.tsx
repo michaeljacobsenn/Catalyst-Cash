@@ -28,6 +28,7 @@ const transaction = {
   date: "2026-07-15",
   amount: 22.99,
   merchantName: "Stream Co",
+  linkedCardId: "card-1",
 };
 
 function priceReviewResult(): RenewalLedgerMatchResult {
@@ -265,6 +266,7 @@ function trackedRecord(overrides: Partial<RenewalLedgerLinkRecord> = {}): Renewa
 }
 
 function renderTrackingWithRecord(linkRecord: RenewalLedgerLinkRecord | null, storeHealthy = true) {
+  const onReviewMatches = vi.fn();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -278,11 +280,12 @@ function renderTrackingWithRecord(linkRecord: RenewalLedgerLinkRecord | null, st
       ledgerLoading={false}
       linkRecord={linkRecord}
       storeHealthy={storeHealthy}
-      onReviewMatches={vi.fn()}
+      onReviewMatches={onReviewMatches}
       onViewLedger={vi.fn()}
       onUpdateTrackedPrice={vi.fn()}
     />
   ));
+  return { onReviewMatches };
 }
 
 describe("RenewalLedgerTracking future matching", () => {
@@ -309,7 +312,32 @@ describe("RenewalLedgerTracking future matching", () => {
     expect(document.body.querySelector(".renewal-ledger-tracking__future-state")?.textContent).toBe("Off");
     expect(document.body.textContent).toContain("only suggested for your review");
     await act(async () => buttonNamed("Turn on").click());
-    expect(setRenewalFutureMatching).toHaveBeenCalledWith(expect.objectContaining({ approved: true }));
+    expect(setRenewalFutureMatching).toHaveBeenCalledWith(expect.objectContaining({
+      approved: true,
+      evidenceTransaction: transaction,
+    }));
+  });
+
+  it("routes changed rule details to review instead of silently reapproving", () => {
+    const drifted = trackedRecord();
+    const currentPeriod = drifted.futureMatching?.periods[0];
+    if (!currentPeriod) throw new Error("Expected an open future-matching period");
+    const { onReviewMatches } = renderTrackingWithRecord({
+      ...drifted,
+      futureMatching: {
+        state: "on",
+        periods: [{
+          ...currentPeriod,
+          basis: { ...currentPeriod.basis, paymentSourceId: "card-old" },
+        }],
+      },
+    });
+
+    expect(document.body.querySelector(".renewal-ledger-tracking__future-state")?.textContent).toBe("Review");
+    expect(document.body.textContent).toContain("merchant, payment source, or schedule changed");
+    act(() => buttonNamed("Review automatic matching").click());
+    expect(onReviewMatches).toHaveBeenCalledOnce();
+    expect(setRenewalFutureMatching).not.toHaveBeenCalled();
   });
 
   it("shows Paused for lifecycle-suspended rules without offering false certainty", () => {

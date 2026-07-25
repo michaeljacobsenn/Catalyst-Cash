@@ -443,6 +443,11 @@
   background: var(--renewal-ledger-success-dim);
 }
 
+.renewal-ledger-future__state--review {
+  color: var(--renewal-ledger-warning);
+  background: var(--renewal-ledger-warning-dim);
+}
+
 .renewal-ledger-future__state--off {
   color: var(--renewal-ledger-text-dim);
   background: var(--renewal-ledger-surface);
@@ -452,6 +457,11 @@
   color: var(--renewal-ledger-text-secondary);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.renewal-ledger-future__copy > .renewal-ledger-future__warning {
+  color: var(--renewal-ledger-warning);
+  font-weight: 700;
 }
 
 .renewal-ledger-future__control > input {

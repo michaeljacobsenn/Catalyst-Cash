@@ -156,6 +156,12 @@ export interface DetectedRenewalSuggestion {
   chargedToType: string;
   txDate: string;
   frequency: string;
+  relationshipReview?: {
+    renewalId: string;
+    renewalName: string;
+    state: "review";
+    reasons: string[];
+  };
 }
 
 export type RenewalLedgerMatchReason =

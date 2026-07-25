@@ -269,7 +269,7 @@ describe("renewal Ledger matcher", () => {
     const materiallyNew = transaction("kept-price", { amount: 23.49 });
     const changedResult = run([baseRecord], [materiallyNew]);
     expect(changedResult.byTransactionId.get("kept-price")).toMatchObject({
-      state: "linked",
+      state: "suggested",
       priceReview: true,
       reasons: expect.arrayContaining(["amount_changed"]),
     });

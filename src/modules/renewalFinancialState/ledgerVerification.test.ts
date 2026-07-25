@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { withFutureMatchingClosed } from "../renewalLedgerLinks/futureMatching";
 import type { RenewalLedgerLinkStoreV1 } from "../renewalLedgerLinks/types";
 import { deriveRenewalLedgerVerificationCommands } from "./ledgerVerification";
 import { createEmptyRenewalFinancialState, fingerprintRenewal } from "./normalize";
@@ -63,6 +64,7 @@ function actionState(
     interval: 1,
     intervalUnit: "months",
     nextDue: "2026-07-10",
+    chargedToId: "account-1",
   };
   const initial = { ...createEmptyRenewalFinancialState(ACTION_AT), renewals: [renewal] };
   const command: RenewalFinancialCommand = kind === "negotiated"
@@ -106,6 +108,7 @@ describe("renewal ledger verification", () => {
           amount: 15,
           merchantName: "Streaming",
           itemId: "item-1",
+          accountId: "account-1",
           pending: false,
         } as never],
         linkStore: linkStore("renewal-1"),
@@ -218,6 +221,7 @@ describe("renewal ledger verification", () => {
         amount: 20,
         merchantName: "Streaming",
         itemId: "item-1",
+        accountId: "account-1",
       } as never],
       linkStore: linkStore("renewal-1"),
       linksCompatible: true,
@@ -237,6 +241,27 @@ describe("renewal ledger verification", () => {
       absenceWindowStart: "2026-07-07",
       absenceWindowEnd: "2026-07-17",
     });
+
+    const relationship = baseSnapshot.linkStore.byRenewalId["renewal-1"];
+    if (!relationship) throw new Error("relationship fixture missing");
+    const closedRelationship = withFutureMatchingClosed(relationship, {
+      renewal: state.renewals[0],
+      endDate: "2026-07-01",
+      closedBy: "lifecycle_suspended",
+      now: OBSERVED_AT,
+    });
+    expect(closedRelationship.futureMatchingApproved).toBe(false);
+    expect(deriveRenewalLedgerVerificationCommands({
+      state,
+      snapshot: {
+        ...baseSnapshot,
+        linkStore: {
+          ...baseSnapshot.linkStore,
+          byRenewalId: { "renewal-1": closedRelationship },
+        },
+      },
+      now: Date.parse(OBSERVED_AT),
+    })).toHaveLength(1);
 
     expect(deriveRenewalLedgerVerificationCommands({
       state,
@@ -288,6 +313,7 @@ describe("renewal ledger verification", () => {
         amount: 20,
         merchantName: "Streaming",
         itemId: "item-1",
+        accountId: "account-1",
       } as never],
       linkStore: linkStore("renewal-1"),
       linksCompatible: true,

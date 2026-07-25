@@ -80,6 +80,7 @@ const renewal = {
   interval: 1,
   intervalUnit: "months",
   nextDue: "2026-07-10",
+  chargedToId: "account-1",
 };
 
 function installLedgerEvidence() {
@@ -94,7 +95,7 @@ function installLedgerEvidence() {
         futureMatchingApproved: true,
         merchantKeys: ["streaming"],
         merchantEntityIds: [],
-        cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 4 },
+        cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-06-15", dayWindow: 7 },
         amountPolicy: { expectedCycleCents: 2000, behavior: "fixed", toleranceCents: 100 },
         anchors: [],
         exclusions: [],
@@ -106,7 +107,7 @@ function installLedgerEvidence() {
     },
   });
   mocks.values.set(TRANSACTIONS_STORAGE_KEY, {
-    data: [{ id: "transaction-1", date: "2026-07-15", amount: 15, merchantName: "Streaming", itemId: "item-1" }],
+    data: [{ id: "transaction-1", date: "2026-07-15", amount: 15, merchantName: "Streaming", itemId: "item-1", accountId: "account-1" }],
     fetchedAt: OBSERVED_AT,
     historyRetainedDays: 395,
     transactionSnapshot: { kind: "preview", completeItemIds: ["item-1"], lastSyncedAt: OBSERVED_AT },

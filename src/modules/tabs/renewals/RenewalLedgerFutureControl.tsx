@@ -6,6 +6,7 @@ interface Props {
   checked: boolean;
   status: FutureMatchingStatus;
   scheduledStartDate?: string | undefined;
+  warning?: string | null;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }
@@ -13,6 +14,9 @@ interface Props {
 function statusHint(status: FutureMatchingStatus, checked: boolean, scheduledStartDate?: string) {
   if (status === "paused") {
     return "Paused while this expense is not active. Matching resumes automatically when it restarts with a new due date.";
+  }
+  if (status === "review") {
+    return "The saved merchant, payment source, or schedule changed. New charges wait for review.";
   }
   if (status === "scheduled" && scheduledStartDate) {
     return `Starts ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${scheduledStartDate}T12:00:00Z`))}.`;
@@ -27,21 +31,34 @@ export default function RenewalLedgerFutureControl({
   checked,
   status,
   scheduledStartDate,
+  warning = null,
   disabled = false,
   onChange,
 }: Props) {
   const hintId = useId();
+  const needsReview = checked && (status === "review" || Boolean(warning));
+  const stateLabel = !checked
+    ? "Off"
+    : needsReview
+      ? "Review"
+      : status === "scheduled"
+        ? "Scheduled"
+        : status === "paused"
+          ? "Paused"
+          : "On";
   return (
     <section className="renewal-ledger-future" aria-label="Future matching">
       <label className="renewal-ledger-future__control">
         <span className="renewal-ledger-future__copy">
           <strong>
             Automatically link future matching charges
-            <span className={`renewal-ledger-future__state renewal-ledger-future__state--${checked ? "on" : "off"}`}>
-              {checked ? status === "scheduled" ? "Scheduled" : status === "paused" ? "Paused" : "On" : "Off"}
+            <span className={`renewal-ledger-future__state renewal-ledger-future__state--${needsReview ? "review" : checked ? "on" : "off"}`}>
+              {stateLabel}
             </span>
           </strong>
-          <span id={hintId}>{statusHint(status, checked, scheduledStartDate)}</span>
+          <span id={hintId} className={warning ? "renewal-ledger-future__warning" : undefined} role={warning ? "alert" : undefined}>
+            {warning || statusHint(status, checked, scheduledStartDate)}
+          </span>
         </span>
         <input
           type="checkbox"

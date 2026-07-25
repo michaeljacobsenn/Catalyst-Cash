@@ -67,6 +67,34 @@ describe("detected suggestion presentation", () => {
     });
   });
 
+  it("explains partial ownership instead of hiding the candidate", () => {
+    expect(getDetectedSuggestionPresentation(suggestion({
+      relationshipReview: {
+        renewalId: "renewal-1",
+        renewalName: "Spotify Family",
+        state: "review",
+        reasons: ["partial_evidence_linked"],
+      },
+    }))).toMatchObject({
+      isManualReview: true,
+      explanation: "Some charges already link to Spotify Family; review the remaining evidence",
+    });
+  });
+
+  it("explains conflicting saved decisions without claiming ownership", () => {
+    expect(getDetectedSuggestionPresentation(suggestion({
+      relationshipReview: {
+        renewalId: "",
+        renewalName: "saved Ledger decisions",
+        state: "review",
+        reasons: ["relationship_conflict"],
+      },
+    }))).toMatchObject({
+      isManualReview: true,
+      explanation: "Some charges conflict with saved Ledger decisions; review the evidence",
+    });
+  });
+
   it("does not invent a schedule from a one-charge manual review", () => {
     expect(getDetectedSuggestionPresentation(suggestion({
       occurrenceCount: 1,

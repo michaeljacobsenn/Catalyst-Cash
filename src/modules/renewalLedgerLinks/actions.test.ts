@@ -116,12 +116,35 @@ describe("renewal Ledger relationship actions", () => {
     expect(store.byRenewalId["renewal-2"]?.anchors.map((item) => item.transactionId)).toEqual(["replacement-id"]);
   });
 
-  it("moves an explicit decision from a pending ID to its posted replacement", async () => {
-    await linkTransactionToRenewal({ renewal: renewal("renewal-1"), transaction: transaction("pending-1", { pending: true }) });
+  it("moves a previously persisted pending decision to its posted replacement", async () => {
+    const pending = transaction("pending-1", { pending: true });
+    const pendingRecord = relationship("renewal-1");
+    pendingRecord.anchors = [{
+      transactionId: "pending-1",
+      fingerprint: transactionFingerprint(pending),
+      state: "confirmed",
+      origin: "manual",
+      updatedAt: "2026-07-17T00:00:00Z",
+    }];
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-17T00:00:00Z",
+      byRenewalId: { "renewal-1": pendingRecord },
+    };
+
     await migratePendingTransactionDecision("pending-1", transaction("posted-1", { pendingTransactionId: "pending-1" }));
 
     const store = storage.value as { byRenewalId: Record<string, { anchors: Array<{ transactionId?: string }> }> };
     expect(store.byRenewalId["renewal-1"]?.anchors.map((item) => item.transactionId)).toEqual(["posted-1"]);
+  });
+
+  it("rejects new links to pending charges at the mutation boundary", async () => {
+    await expect(linkTransactionToRenewal({
+      renewal: renewal("renewal-1"),
+      transaction: transaction("pending-1", { pending: true }),
+    })).rejects.toThrow(/Only posted Ledger debits/);
+    expect(storage.set).not.toHaveBeenCalled();
   });
 
   it("keeps the pending decision persisted when a future-versioned store blocks migration", async () => {
@@ -279,6 +302,29 @@ describe("renewal Ledger relationship actions", () => {
 
     const persisted = storage.value as { byRenewalId: Record<string, unknown> };
     expect(Object.keys(persisted.byRenewalId)).toEqual(["renewal-new"]);
+  });
+
+  it("blocks mutation when normalization would discard a relationship", async () => {
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-17T00:00:00Z",
+      byRenewalId: {
+        broken: {
+          renewalId: "broken",
+          mode: "confirmed_series",
+          futureMatchingApproved: true,
+          cadence: { interval: 1, intervalUnit: "" },
+          amountPolicy: { expectedCycleCents: 1999, behavior: "fixed", toleranceCents: 200 },
+        },
+      },
+    };
+
+    await expect(linkTransactionToRenewal({
+      renewal: renewal("renewal-1"),
+      transaction: transaction("transaction-1"),
+    })).rejects.toThrow(/without data loss/);
+    expect(storage.set).not.toHaveBeenCalled();
   });
 
   it("never reconciles from last-known state after a relationship read failure", async () => {

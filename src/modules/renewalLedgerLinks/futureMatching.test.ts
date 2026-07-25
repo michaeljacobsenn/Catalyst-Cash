@@ -130,7 +130,7 @@ describe("evaluateFutureMatching", () => {
     })).toMatchObject({ allowed: false, reason: "not_in_period" });
   });
 
-  it("applies source identity symmetrically: asymmetry fails closed, fully sourceless ledgers still match", () => {
+  it("fails source asymmetry closed and routes sourceless rules to review", () => {
     expect(evaluateFutureMatching({
       record: ruleRecord,
       renewal: renewal(),
@@ -141,12 +141,12 @@ describe("evaluateFutureMatching", () => {
       record: sourcelessBasis,
       renewal: renewal({ chargedToId: "" }),
       candidate: candidate(),
-    })).toMatchObject({ allowed: false, reason: "missing_payment_source" });
+    })).toMatchObject({ allowed: false, reason: "rule_needs_review" });
     expect(evaluateFutureMatching({
       record: sourcelessBasis,
       renewal: renewal({ chargedToId: "" }),
       candidate: candidate({ paymentSourceId: "" }),
-    })).toMatchObject({ allowed: true, reason: "approved" });
+    })).toMatchObject({ allowed: false, reason: "rule_needs_review" });
   });
 
   it("fails closed on merchant, cadence, and amount-outlier mismatches", () => {
@@ -167,7 +167,7 @@ describe("evaluateFutureMatching", () => {
     })).toMatchObject({ allowed: false, reason: "amount_outlier" });
   });
 
-  it("allows variable-amount series to drift without an outlier gate", () => {
+  it("bounds variable-amount series instead of accepting unlimited drift", () => {
     const variable = record({
       futureMatching: {
         state: "on",
@@ -178,7 +178,7 @@ describe("evaluateFutureMatching", () => {
       record: variable,
       renewal: renewal(),
       candidate: candidate({ amountCents: 24500 }),
-    })).toMatchObject({ allowed: true });
+    })).toMatchObject({ allowed: false, reason: "amount_outlier" });
   });
 
   it("never approves for manual-only or user-disabled relationships", () => {
@@ -216,7 +216,7 @@ describe("evaluateFutureMatching", () => {
     expect(evaluateFutureMatching({ record: legacy, renewal: renewal(), candidate: candidate() }))
       .toMatchObject({ allowed: true });
     expect(evaluateFutureMatching({ record: legacy, renewal: renewal({ chargedToId: "" }), candidate: candidate() }))
-      .toMatchObject({ allowed: false, reason: "missing_payment_source" });
+      .toMatchObject({ allowed: false, reason: "rule_needs_review" });
     expect(evaluateFutureMatching({
       record: record({ futureMatchingApproved: false }),
       renewal: renewal(),
@@ -261,6 +261,11 @@ describe("describeFutureMatchingStatus", () => {
       renewal: renewal(),
       today: TODAY,
     })).toMatchObject({ status: "on" });
+    expect(describeFutureMatchingStatus({
+      record: record({ futureMatching: { state: "on", periods: [period()] } }),
+      renewal: renewal({ chargedToId: "card-new" }),
+      today: TODAY,
+    })).toMatchObject({ status: "review" });
     expect(describeFutureMatchingStatus({
       record: record({ futureMatching: { state: "off", periods: [period({ endDate: "2026-07-01", closedBy: "user_disabled" })] } }),
       renewal: renewal(),

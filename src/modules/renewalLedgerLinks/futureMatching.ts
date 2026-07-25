@@ -49,6 +49,100 @@ export function renewalPaymentSourceId(renewal: Renewal | undefined | null) {
   return String(renewal?.chargedToId || renewal?.linkedCardId || "").trim();
 }
 
+function normalizedIntervalUnit(value: unknown) {
+  return String(value || "").trim().toLowerCase();
+}
+
+export function renewalAllowsFutureMatching(renewal: Renewal | undefined | null) {
+  if (!renewal) return false;
+  if (renewal.isCancelled || renewal.status === "cancelled") return false;
+  if (renewal.status === "paused" || renewal.status === "skipped") return false;
+  if (renewal.archivedAt || renewal.isExpired) return false;
+  const interval = Number(renewal.interval);
+  const unit = normalizedIntervalUnit(renewal.intervalUnit).replace(/[\s_-]+/g, "");
+  return Number.isFinite(interval) && interval > 0 && !unit.startsWith("onetime");
+}
+
+function inactiveRenewalDate(renewal: Renewal | undefined | null) {
+  if (!renewal) return "";
+  const raw = renewal.isCancelled || renewal.status === "cancelled"
+    ? renewal.cancelledAt
+    : renewal.status === "paused"
+      ? renewal.pausedAt
+      : renewal.status === "skipped"
+        ? renewal.skippedAt || renewal.skipDate
+        : renewal.archivedAt;
+  const date = String(raw || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(`${date}T12:00:00Z`))
+    ? date
+    : "";
+}
+
+function inactiveRenewalBlocksCandidate(
+  renewal: Renewal | undefined | null,
+  candidateDate: string
+) {
+  if (renewalAllowsFutureMatching(renewal)) return false;
+  const inactiveFrom = inactiveRenewalDate(renewal);
+  return !inactiveFrom || candidateDate >= inactiveFrom;
+}
+
+function normalizedPriceHistory(renewal: Renewal | undefined | null) {
+  return (Array.isArray(renewal?.priceHistory) ? renewal.priceHistory : [])
+    .map((point) => ({
+      effectiveAt: String(point?.effectiveAt || "").slice(0, 10),
+      amountCents: Math.round(Number(point?.amount) * 100),
+    }))
+    .filter((point) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(point.effectiveAt) &&
+      Number.isFinite(Date.parse(`${point.effectiveAt}T12:00:00Z`)) &&
+      Number.isFinite(point.amountCents) &&
+      point.amountCents >= 0
+    )
+    .sort((left, right) => left.effectiveAt.localeCompare(right.effectiveAt));
+}
+
+export function renewalExpectedAmountCentsAt(
+  renewal: Renewal | undefined | null,
+  date: string,
+  fallbackCents: number
+) {
+  const fallback = Math.max(0, Math.round(Number(fallbackCents) || 0));
+  const history = normalizedPriceHistory(renewal);
+  const historical = [...history].reverse().find((point) => point.effectiveAt <= date);
+  if (historical) return historical.amountCents;
+  if (history.length > 0) return fallback;
+  const current = Math.round(Number(renewal?.amount) * 100);
+  return Number.isFinite(current) && current >= 0 ? current : fallback;
+}
+
+function futureMatchingBasisNeedsReview(
+  basis: FutureMatchingBasis,
+  renewal: Renewal | undefined | null
+) {
+  if (!basis.paymentSourceId) return true;
+  if (basis.merchantKeys.length === 0 && basis.merchantEntityIds.length === 0) return true;
+  const currentSource = renewalPaymentSourceId(renewal);
+  if (currentSource && currentSource !== basis.paymentSourceId) return true;
+  if (!renewal) return true;
+  const interval = Math.max(1, Math.round(Number(renewal.interval) || 1));
+  if (interval !== basis.cadence.interval) return true;
+  if (normalizedIntervalUnit(renewal.intervalUnit) !== normalizedIntervalUnit(basis.cadence.intervalUnit)) return true;
+  const nextDue = String(renewal.nextDue || "").slice(0, 10);
+  if (nextDue && !cadencePolicyMatches(basis.cadence, nextDue)) return true;
+  return basis.amountPolicy.expectedCycleCents <= 0 || basis.amountPolicy.toleranceCents <= 0;
+}
+
+export function futureMatchingRuleNeedsReview(
+  record: RenewalLedgerLinkRecord,
+  renewal: Renewal | undefined | null
+) {
+  const rule = resolveFutureMatchingRule(record, renewal);
+  if (!rule || rule.state !== "on" || futureMatchingTimelineCorrupt(rule)) return false;
+  const openPeriod = rule.periods.find((period) => !period.endDate);
+  return Boolean(openPeriod && futureMatchingBasisNeedsReview(openPeriod.basis, renewal));
+}
+
 export function buildFutureMatchingBasis(
   record: Pick<RenewalLedgerLinkRecord, "merchantKeys" | "merchantEntityIds" | "cadence" | "amountPolicy">,
   renewal: Renewal | undefined | null,
@@ -108,6 +202,8 @@ export type FutureMatchingDenial =
   | "user_disabled"
   | "corrupt_timeline"
   | "not_in_period"
+  | "inactive_expense"
+  | "rule_needs_review"
   | "missing_payment_source"
   | "payment_source_changed"
   | "merchant_mismatch"
@@ -151,6 +247,12 @@ export function evaluateFutureMatching({
   // periods keep their approval, but an open period only grants matching
   // while the rule is still on.
   if (!period.endDate && rule.state !== "on") return denial("user_disabled", period);
+  if (!period.endDate && inactiveRenewalBlocksCandidate(renewal, candidate.date)) {
+    return denial("inactive_expense", period);
+  }
+  if (!period.endDate && futureMatchingBasisNeedsReview(period.basis, renewal)) {
+    return denial("rule_needs_review", period);
+  }
   const basis = period.basis;
   const merchantMatches =
     (candidate.merchantKey && basis.merchantKeys.includes(candidate.merchantKey)) ||
@@ -165,25 +267,27 @@ export function evaluateFutureMatching({
     if (basis.paymentSourceId !== candidate.paymentSourceId) return denial("payment_source_changed", period);
   }
   if (!cadencePolicyMatches(basis.cadence, candidate.date)) return denial("cadence_mismatch", period);
-  if (basis.amountPolicy.behavior === "fixed") {
-    // A charge may match either the amount reviewed for this period or the
-    // expense's current reviewed price: historical spend stays confirmed
-    // after a price update, and a user-updated tracked price keeps linking
-    // without silently rewriting old periods.
-    const currentAmount = Number(renewal?.amount);
-    const currentExpectedCents = Number.isFinite(currentAmount) && currentAmount > 0
-      ? Math.round(currentAmount * 100)
-      : basis.amountPolicy.expectedCycleCents;
-    const delta = Math.min(
-      Math.abs(candidate.amountCents - basis.amountPolicy.expectedCycleCents),
-      Math.abs(candidate.amountCents - currentExpectedCents)
-    );
-    if (delta > basis.amountPolicy.toleranceCents * 2) return denial("amount_outlier", period);
+  const expectedAtDate = renewalExpectedAmountCentsAt(
+    renewal,
+    candidate.date,
+    basis.amountPolicy.expectedCycleCents
+  );
+  const amountDeltas = normalizedPriceHistory(renewal).length > 0
+    ? [Math.abs(candidate.amountCents - expectedAtDate)]
+    : [
+        Math.abs(candidate.amountCents - basis.amountPolicy.expectedCycleCents),
+        Math.abs(candidate.amountCents - expectedAtDate),
+      ];
+  const reviewedAmountTolerance = basis.amountPolicy.behavior === "variable"
+    ? Math.max(500, Math.round(Math.max(1, expectedAtDate) * 0.5))
+    : Math.max(200, Math.round(Math.max(1, expectedAtDate) * 0.15));
+  if (Math.min(...amountDeltas) > reviewedAmountTolerance) {
+    return denial("amount_outlier", period);
   }
   return { allowed: true, reason: "approved", period };
 }
 
-export type FutureMatchingStatus = "on" | "off" | "paused" | "scheduled" | "unavailable" | "none";
+export type FutureMatchingStatus = "on" | "off" | "paused" | "review" | "scheduled" | "unavailable" | "none";
 
 export function describeFutureMatchingStatus({
   record,
@@ -202,7 +306,14 @@ export function describeFutureMatchingStatus({
   if (!rule) return { status: record.futureMatching ? "off" : "none" };
   if (rule.state !== "on") return { status: "off" };
   if (futureMatchingTimelineCorrupt(rule)) return { status: "unavailable" };
-  if (periodCovering(rule, today)) return { status: "on" };
+  if (!renewalAllowsFutureMatching(renewal)) return { status: "paused" };
+  const currentPeriod = periodCovering(rule, today);
+  if (currentPeriod) {
+    if (!currentPeriod.endDate && futureMatchingBasisNeedsReview(currentPeriod.basis, renewal)) {
+      return { status: "review" };
+    }
+    return { status: "on" };
+  }
   const upcoming = rule.periods
     .filter((period) => period.startDate > today)
     .sort((left, right) => left.startDate.localeCompare(right.startDate))[0];
@@ -218,12 +329,14 @@ export function withFutureMatchingApproved(
     openedBy = "user_approval",
     now,
     evidenceSourceId = "",
+    basis,
   }: {
     renewal: Renewal | undefined | null;
     startDate: string;
     openedBy?: FutureMatchingPeriodOpenedBy;
     now: string;
     evidenceSourceId?: string;
+    basis?: FutureMatchingBasis;
   }
 ): RenewalLedgerLinkRecord {
   // A legacy boolean approval covered all history; superseding it must not
@@ -254,7 +367,13 @@ export function withFutureMatchingApproved(
   }
   periods.push({
     startDate,
-    basis: buildFutureMatchingBasis(record, renewal, evidenceSourceId),
+    basis: basis ? {
+      ...basis,
+      merchantKeys: [...basis.merchantKeys],
+      merchantEntityIds: [...basis.merchantEntityIds],
+      cadence: { ...basis.cadence },
+      amountPolicy: { ...basis.amountPolicy },
+    } : buildFutureMatchingBasis(record, renewal, evidenceSourceId),
     openedBy,
     updatedAt: now,
   });

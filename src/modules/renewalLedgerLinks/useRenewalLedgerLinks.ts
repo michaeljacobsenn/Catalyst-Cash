@@ -62,7 +62,13 @@ export function useRenewalLedgerLinks(renewals: Renewal[]) {
   }, [refresh]);
 
   useEffect(() => {
-    if (!links.ready || links.stale || Boolean(links.error) || !links.compatible) return;
+    if (
+      !links.ready ||
+      links.stale ||
+      Boolean(links.error) ||
+      !links.compatible ||
+      links.discardedRenewalIds.length > 0
+    ) return;
     const plan = planRenewalLedgerLifecycleSync(links.store, renewals);
     if (!plan) {
       // A clean pass proves the store is consistent again, so a past failure
@@ -87,7 +93,12 @@ export function useRenewalLedgerLinks(renewals: Renewal[]) {
     [links.store, renewals, transactions]
   );
 
-  const storeHealthy = links.ready && !links.stale && !links.error && links.compatible && !lifecycleError;
+  const storeHealthy = links.ready &&
+    !links.stale &&
+    !links.error &&
+    links.compatible &&
+    links.discardedRenewalIds.length === 0 &&
+    !lifecycleError;
 
   return { links, transactions, ledgerState, matches, refresh, lifecycleError, storeHealthy };
 }

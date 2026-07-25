@@ -58,7 +58,7 @@ function renderDrawer(
   root = createRoot(container);
   act(() => root?.render(
     <RenewalLedgerLinkDrawer
-      renewal={{ id: "renewal-target", name: "Target expense", amount: 20, interval: 1, intervalUnit: "months" }}
+      renewal={{ id: "renewal-target", name: "Target expense", amount: 20, interval: 1, intervalUnit: "months", chargedToId: "card-1" }}
       result={result}
       links={links}
       storeHealthy={storeHealthy}
@@ -88,7 +88,8 @@ function searchFor(value: string) {
 }
 
 function resultFor(transaction: Record<string, unknown>, linkedElsewhere = false): RenewalLedgerMatchResult {
-  const id = String(transaction.id);
+  const sourcedTransaction = { linkedCardId: "card-1", ...transaction };
+  const id = String(sourcedTransaction.id);
   const match = {
     transactionId: id,
     renewalId: linkedElsewhere ? "renewal-other" : null,
@@ -100,7 +101,7 @@ function resultFor(transaction: Record<string, unknown>, linkedElsewhere = false
   return {
     byTransactionId: new Map([[id, match]]),
     byRenewalId: new Map([["renewal-target", []]]),
-    transactionsById: new Map([[id, transaction]]),
+    transactionsById: new Map([[id, sourcedTransaction]]),
     fingerprintCollisions: new Set(),
   };
 }
@@ -114,7 +115,10 @@ function resultWithMatches(
     byRenewalId: new Map([["renewal-target", matches.filter((match) => (
       match.renewalId === "renewal-target" || match.competingRenewalIds.includes("renewal-target")
     ))]]),
-    transactionsById: new Map(transactions.map((transaction) => [String(transaction.id), transaction])),
+    transactionsById: new Map(transactions.map((transaction) => [
+      String(transaction.id),
+      { linkedCardId: "card-1", ...transaction },
+    ])),
     fingerprintCollisions: new Set(),
   };
 }
@@ -191,11 +195,14 @@ describe("RenewalLedgerLinkDrawer", () => {
     const checkbox = document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0];
     expect(checkbox).toBeTruthy();
     act(() => checkbox?.click());
-    await act(async () => clickButton("Link 1 charge & turn on tracking"));
+    expect(document.body.textContent).toContain("outside the reviewed range");
+    const futureToggle = document.body.querySelector<HTMLInputElement>('.renewal-ledger-future input[type="checkbox"]');
+    act(() => futureToggle?.click());
+    await act(async () => clickButton("Save changes"));
 
     expect(applyRenewalLedgerSelection).toHaveBeenCalledWith(expect.objectContaining({
       renewal: expect.objectContaining({ id: "renewal-target" }),
-      approveFutureMatching: true,
+      approveFutureMatching: false,
     }));
     const transferInput = applyRenewalLedgerSelection.mock.calls[0]?.[0] as { selectedIds: Set<string> };
     expect([...transferInput.selectedIds]).toEqual(["txn-transfer"]);

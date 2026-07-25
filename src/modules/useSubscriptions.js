@@ -285,12 +285,22 @@ export function buildDetectedSubscriptionCandidates({
   });
   for (const candidate of legacyCandidates) {
     if (isRenewalDeleted(candidate, deletedRenewalKeys)) continue;
-    const remainingTracked = existingBuckets.get(candidate._trackingKey) || 0;
-    if (remainingTracked > 0) {
-      existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
-      continue;
+    const relationship = ownership.classifySuggestion(candidate);
+    if (relationship?.state === "owned") continue;
+    if (!relationship) {
+      const remainingTracked = existingBuckets.get(candidate._trackingKey) || 0;
+      if (remainingTracked > 0) {
+        existingBuckets.set(candidate._trackingKey, remainingTracked - 1);
+        continue;
+      }
+    } else if (relationship.state === "review" || relationship.state === "unresolved") {
+      candidate.relationshipReview = {
+        renewalId: relationship.renewalId,
+        renewalName: relationship.renewalName,
+        state: "review",
+        reasons: relationship.reasons,
+      };
     }
-    if (ownership.suggestionIsOwned(candidate)) continue;
     if (!dismissedIds.has(candidate.dismissalKey) && !dismissedIds.has(candidate.laneDismissalKey)) untrackedCandidates.push(candidate);
   }
 
@@ -342,6 +352,13 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
           return;
         }
 
+        const relationshipStore = (
+          relationshipState.ready &&
+          !relationshipState.stale &&
+          !relationshipState.error &&
+          relationshipState.compatible &&
+          relationshipState.discardedRenewalIds.length === 0
+        ) ? relationshipState.store : null;
         const results = buildDetectedSubscriptionCandidates({
           txns: stored.data,
           existingRenewals,
@@ -349,12 +366,12 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
           bankAccounts,
           dismissedIds,
           deletedRenewalKeys,
-          relationshipStore: relationshipState.store,
+          relationshipStore,
         });
 
         setDetected(results);
         setError(stored.error || relationshipState.error || null);
-        setStale(Boolean(stored.stale || relationshipState.stale));
+        setStale(Boolean(stored.stale || relationshipState.stale || (!isDemo && !relationshipStore)));
       } catch (e) {
         setError(e);
         setStale(true);

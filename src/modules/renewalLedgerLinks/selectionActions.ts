@@ -1,11 +1,13 @@
 import type { Renewal } from "../../types/index.js";
 
 import {
+  futureMatchingRuleNeedsReview,
   hasOpenFutureMatchingPeriod,
   resolveFutureMatchingRule,
   withFutureMatchingApproved,
   withFutureMatchingClosed,
 } from "./futureMatching.js";
+import { assessRenewalFutureMatchingSelection } from "./futureMatchingReview.js";
 import { matchRenewalLedgerTransactions } from "./matcher.js";
 import {
   decisionFor,
@@ -21,7 +23,6 @@ import {
   transactionId,
   transactionMerchantEntityId,
   transactionMerchantKey,
-  transactionPaymentSourceId,
 } from "./normalize.js";
 import {
   runRenewalLedgerLinkMutation,
@@ -129,6 +130,7 @@ async function applyRenewalLedgerSelectionMutation({
   }
 
   let record = byRenewalId[renewalId];
+  const relationshipWasNew = !record;
   if (!record) {
     if (added.length === 0) throw new Error("Select at least one posted charge to start Ledger tracking.");
     record = buildNewRelationship(renewal, added, timestamp);
@@ -159,20 +161,28 @@ async function applyRenewalLedgerSelectionMutation({
   }
 
   if (approveFutureMatching) {
+    const approvalNeeded = !hasOpenFutureMatchingPeriod(record) ||
+      futureMatchingRuleNeedsReview(record, renewal);
     record = { ...record, mode: "confirmed_series" };
-    if (!hasOpenFutureMatchingPeriod(record)) {
-      const selectedSources = new Set(
-        [...selected]
-          .map((id) => transactionsById.get(id))
-          .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction))
-          .map(transactionPaymentSourceId)
-          .filter(Boolean)
-      );
+    if (approvalNeeded) {
+      const selectedTransactions = [...selected]
+        .map((id) => transactionsById.get(id))
+        .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction))
+        .sort((left, right) => transactionDate(right).localeCompare(transactionDate(left)));
+      const evidence = relationshipWasNew
+        ? added
+        : added.length > 0 ? added : selectedTransactions.slice(0, 1);
+      const assessment = assessRenewalFutureMatchingSelection({
+        renewal,
+        transactions: evidence,
+        relationship: record,
+      });
+      if (!assessment.eligible || !assessment.basis) throw new Error(assessment.message);
       record = withFutureMatchingApproved(record, {
         renewal,
         startDate: today,
         now: timestamp,
-        evidenceSourceId: selectedSources.size === 1 ? [...selectedSources][0] || "" : "",
+        basis: assessment.basis,
       });
     }
   } else {

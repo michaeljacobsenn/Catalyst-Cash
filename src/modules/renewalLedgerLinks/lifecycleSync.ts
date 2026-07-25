@@ -66,7 +66,13 @@ function syncRecordWithLifecycle(
     startDate: today,
     openedBy: "lifecycle_restore",
     now,
-    evidenceSourceId: lastPeriod.basis.paymentSourceId,
+    basis: {
+      ...lastPeriod.basis,
+      merchantKeys: [...lastPeriod.basis.merchantKeys],
+      merchantEntityIds: [...lastPeriod.basis.merchantEntityIds],
+      cadence: { ...lastPeriod.basis.cadence, anchorDate: nextDue },
+      amountPolicy: { ...lastPeriod.basis.amountPolicy },
+    },
   });
 }
 

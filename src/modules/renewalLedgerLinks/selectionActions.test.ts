@@ -262,9 +262,9 @@ describe("applyRenewalLedgerSelection", () => {
     expect(record.futureMatching?.periods.at(-1)?.basis.paymentSourceId).toBe("card-1");
   });
 
-  it("leaves the rule basis sourceless when selected charges disagree on source", async () => {
+  it("rejects a future rule when selected charges disagree on source", async () => {
     seedStore([]);
-    await applyRenewalLedgerSelection({
+    await expect(applyRenewalLedgerSelection({
       renewal: renewal("renewal-1"),
       transactions: [
         transaction("charge-a", { date: "2026-05-15", linkedCardId: "card-1" }),
@@ -274,9 +274,8 @@ describe("applyRenewalLedgerSelection", () => {
       reviewedLinkedIds: [],
       approveFutureMatching: true,
       now: NOW,
-    });
-    const record = savedRecord("renewal-1");
-    expect(record.futureMatching?.periods.at(-1)?.basis.paymentSourceId).toBe("");
+    })).rejects.toThrow(/one payment source/);
+    expect(storage.set).not.toHaveBeenCalled();
   });
 
   it("moves a charge anchored to another expense when explicitly selected", async () => {
