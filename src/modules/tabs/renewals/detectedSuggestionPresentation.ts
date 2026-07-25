@@ -59,7 +59,8 @@ export function getDetectedSuggestionPresentation(
   );
   const cadenceLabel = detectedCadenceLabel(suggestion);
   const lastSeenLabel = formatDetectedSuggestionDate(suggestion.lastSeenAt || suggestion.txDate);
-  const isManualReview = suggestion.evidenceLevel === "manual_review";
+  const relationshipReview = suggestion.relationshipReview;
+  const isManualReview = suggestion.evidenceLevel === "manual_review" || Boolean(relationshipReview);
   const tierLabel = suggestion.matchTier === "strong"
     ? "Strong match"
     : suggestion.matchTier === "possible"
@@ -70,7 +71,11 @@ export function getDetectedSuggestionPresentation(
   const compactEvidenceLabel = `${occurrenceCount} posted${lastSeenLabel ? ` · ${lastSeenLabel}` : ""}`;
 
   let explanation = "Recurring billing pattern found";
-  if (isManualReview) {
+  if (relationshipReview?.reasons.includes("relationship_conflict")) {
+    explanation = "Some charges conflict with saved Ledger decisions; review the evidence";
+  } else if (relationshipReview) {
+    explanation = `Some charges already link to ${relationshipReview.renewalName}; review the remaining evidence`;
+  } else if (isManualReview) {
     explanation = "One charge does not establish a schedule";
   } else if (suggestion.matchTier === "strong") {
     explanation = paymentSourceLabel

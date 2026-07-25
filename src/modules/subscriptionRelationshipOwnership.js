@@ -1,11 +1,16 @@
+import { renewalAllowsFutureMatching } from "./renewalLedgerLinks/futureMatching.js";
 import { matchRenewalLedgerTransactions } from "./renewalLedgerLinks/matcher.js";
 
+function transactionIdsFor(candidate) {
+  return [...new Set((Array.isArray(candidate?.transactionIds) ? candidate.transactionIds : [])
+    .map((id) => String(id || "").trim())
+    .filter(Boolean))];
+}
+
 /**
- * Matcher-derived ownership of ledger transactions by existing tracked
- * expenses. Detection suppression must use this — not raw anchor overlap — so
- * that charges confidently claimed by an approved matching rule can never
- * resurface as duplicate "new subscription" suggestions, while uncertain
- * (merely suggested) evidence never hides a genuinely new subscription.
+ * A recurring suggestion is owned only when every supporting transaction is
+ * unambiguously linked to one active expense. Partial, excluded, competing,
+ * stale, or inactive evidence stays visible for review.
  */
 export function buildSubscriptionRelationshipOwnership({
   relationshipStore = null,
@@ -13,26 +18,79 @@ export function buildSubscriptionRelationshipOwnership({
   transactions = [],
 } = {}) {
   const ownedTransactionIds = new Set();
-  if (relationshipStore && Object.keys(relationshipStore.byRenewalId || {}).length > 0) {
-    const result = matchRenewalLedgerTransactions({
-      store: relationshipStore,
-      renewals: existingRenewals || [],
-      transactions: transactions || [],
-    });
-    for (const [transactionId, match] of result.byTransactionId) {
-      if (match.state === "linked" || match.state === "excluded") {
-        ownedTransactionIds.add(String(transactionId));
-      }
+  const relationshipIds = new Set(Object.keys(relationshipStore?.byRenewalId || {}));
+  const activeRenewalById = new Map((existingRenewals || [])
+    .filter(renewalAllowsFutureMatching)
+    .map((renewal) => [String(renewal.id || ""), renewal]));
+  const result = relationshipIds.size > 0
+    ? matchRenewalLedgerTransactions({
+        store: relationshipStore,
+        renewals: existingRenewals || [],
+        transactions: transactions || [],
+      })
+    : null;
+
+  for (const [transactionId, match] of result?.byTransactionId || []) {
+    if (
+      match.state === "linked" &&
+      match.renewalId &&
+      relationshipIds.has(match.renewalId) &&
+      activeRenewalById.has(match.renewalId) &&
+      match.competingRenewalIds.length === 0
+    ) {
+      ownedTransactionIds.add(String(transactionId));
     }
   }
+
+  const classifySuggestion = (candidate) => {
+    const ids = transactionIdsFor(candidate);
+    if (ids.length === 0 || !result) return null;
+    const matches = ids.map((id) => result.byTransactionId.get(id));
+    const linkedOwners = matches.flatMap((match) => (
+      match?.state === "linked" &&
+      match.renewalId &&
+      relationshipIds.has(match.renewalId) &&
+      activeRenewalById.has(match.renewalId) &&
+      match.competingRenewalIds.length === 0
+        ? [match.renewalId]
+        : []
+    ));
+    const ownerIds = new Set(linkedOwners);
+    if (linkedOwners.length === ids.length && ownerIds.size === 1) {
+      const renewalId = linkedOwners[0];
+      return { state: "owned", renewalId, reasons: ["all_evidence_linked"] };
+    }
+    const relationshipTouched = matches.some((match) => [
+      match?.renewalId,
+      ...(match?.competingRenewalIds || []),
+    ].some((renewalId) => Boolean(renewalId && relationshipIds.has(renewalId))));
+    if (!relationshipTouched) return null;
+    if (ownerIds.size === 1) {
+      const renewalId = linkedOwners[0];
+      const renewal = activeRenewalById.get(renewalId);
+      return {
+        state: "review",
+        renewalId,
+        renewalName: String(renewal?.name || "this expense"),
+        reasons: ["partial_evidence_linked"],
+      };
+    }
+    return {
+      state: "unresolved",
+      renewalId: "",
+      renewalName: "saved Ledger decisions",
+      reasons: ["relationship_conflict"],
+    };
+  };
+
   return {
     ownedTransactionIds,
     ownsTransaction(transactionId) {
       return ownedTransactionIds.has(String(transactionId || ""));
     },
+    classifySuggestion,
     suggestionIsOwned(candidate) {
-      const ids = Array.isArray(candidate?.transactionIds) ? candidate.transactionIds : [];
-      return ids.some((id) => ownedTransactionIds.has(String(id || "")));
+      return classifySuggestion(candidate)?.state === "owned";
     },
   };
 }

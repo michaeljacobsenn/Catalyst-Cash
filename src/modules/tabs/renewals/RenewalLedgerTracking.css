@@ -358,6 +358,7 @@
 }
 
 .renewal-ledger-tracking__future-state--paused,
+.renewal-ledger-tracking__future-state--review,
 .renewal-ledger-tracking__future-state--unavailable {
   color: #fbbf24;
 }

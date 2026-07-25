@@ -3,6 +3,7 @@ import type { Renewal } from "../../types/index.js";
 import {
   cadencePolicyMatches,
   evaluateFutureMatching,
+  renewalExpectedAmountCentsAt,
   renewalPaymentSourceId,
 } from "./futureMatching.js";
 import {
@@ -56,10 +57,12 @@ function pushMatch(result: RenewalLedgerMatchResult, match: RenewalLedgerTransac
   }
 }
 
-function currentExpectedCycleCents(record: RenewalLedgerLinkRecord, renewal: Renewal | undefined) {
-  const currentAmount = Number(renewal?.amount);
-  if (Number.isFinite(currentAmount) && currentAmount > 0) return Math.round(currentAmount * 100);
-  return record.amountPolicy.expectedCycleCents;
+function expectedCycleCentsAt(
+  record: RenewalLedgerLinkRecord,
+  renewal: Renewal | undefined,
+  date: string
+) {
+  return renewalExpectedAmountCentsAt(renewal, date, record.amountPolicy.expectedCycleCents);
 }
 
 function fixedPriceReviewThresholdCents(record: RenewalLedgerLinkRecord, expectedCycleCents: number) {
@@ -267,7 +270,11 @@ export function matchRenewalLedgerTransactions({
       } else if (expectedSource && actualSource) {
         reasons.push("payment_source_changed");
       }
-      const expectedCycleCents = currentExpectedCycleCents(record, renewalById.get(renewalId));
+      const expectedCycleCents = expectedCycleCentsAt(
+        record,
+        renewalById.get(renewalId),
+        descriptor.date
+      );
       const amountDelta = Math.abs(descriptor.amountCents - expectedCycleCents);
       const priceReviewThresholdCents = fixedPriceReviewThresholdCents(record, expectedCycleCents);
       const amountChanged = record.amountPolicy.behavior === "fixed" &&

@@ -53,7 +53,7 @@ function storeWith(records) {
 }
 
 describe("buildSubscriptionRelationshipOwnership", () => {
-  it("owns anchored and excluded transactions", () => {
+  it("owns only unambiguous linked evidence and keeps partial or excluded evidence visible", () => {
     const anchored = transaction("anchored-1");
     const excluded = transaction("excluded-1", { date: "2026-05-15" });
     const ownership = buildSubscriptionRelationshipOwnership({
@@ -78,8 +78,16 @@ describe("buildSubscriptionRelationshipOwnership", () => {
     });
 
     expect(ownership.ownsTransaction("anchored-1")).toBe(true);
-    expect(ownership.ownsTransaction("excluded-1")).toBe(true);
-    expect(ownership.suggestionIsOwned({ transactionIds: ["anchored-1", "other"] })).toBe(true);
+    expect(ownership.ownsTransaction("excluded-1")).toBe(false);
+    expect(ownership.suggestionIsOwned({ transactionIds: ["anchored-1", "other"] })).toBe(false);
+    expect(ownership.classifySuggestion({ transactionIds: ["anchored-1", "other"] })).toMatchObject({
+      state: "review",
+      renewalId: "renewal-1",
+      renewalName: "Streamly",
+    });
+    expect(ownership.classifySuggestion({ transactionIds: ["excluded-1"] })).toMatchObject({
+      state: "unresolved",
+    });
   });
 
   it("owns future charges matched by the approved rule even without anchors", () => {
@@ -104,6 +112,26 @@ describe("buildSubscriptionRelationshipOwnership", () => {
 
     expect(ownership.ownsTransaction("drifted-1")).toBe(false);
     expect(ownership.suggestionIsOwned({ transactionIds: ["drifted-1"] })).toBe(false);
+  });
+
+  it("does not let an inactive expense suppress a newly recurring series", () => {
+    const anchored = transaction("inactive-anchor");
+    const ownership = buildSubscriptionRelationshipOwnership({
+      relationshipStore: storeWith([trackedRecord("renewal-1", {
+        anchors: [{
+          transactionId: "inactive-anchor",
+          fingerprint: transactionFingerprint(anchored),
+          state: "confirmed",
+          origin: "manual",
+          updatedAt: "2026-07-15T00:00:00Z",
+        }],
+      })]),
+      existingRenewals: [renewal("renewal-1", { isCancelled: true })],
+      transactions: [anchored],
+    });
+
+    expect(ownership.ownsTransaction("inactive-anchor")).toBe(false);
+    expect(ownership.suggestionIsOwned({ transactionIds: ["inactive-anchor"] })).toBe(false);
   });
 
   it("owns nothing without a relationship store", () => {

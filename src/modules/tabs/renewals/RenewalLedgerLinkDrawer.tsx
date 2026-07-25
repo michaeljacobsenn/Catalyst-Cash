@@ -6,6 +6,11 @@ import { T } from "../../constants.js";
 import { AlertCircle, CheckCircle2, Link2, Search } from "../../icons.js";
 import { removeRenewalLedgerRelationship } from "../../renewalLedgerLinks/actions.js";
 import {
+  futureMatchingRuleNeedsReview,
+  hasOpenFutureMatchingPeriod,
+} from "../../renewalLedgerLinks/futureMatching.js";
+import { assessRenewalFutureMatchingSelection } from "../../renewalLedgerLinks/futureMatchingReview.js";
+import {
   isConfirmedSpendEligible,
   transactionDate,
   transactionId,
@@ -134,10 +139,42 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
     return match?.state === "linked" && Boolean(match.renewalId) && match.renewalId !== renewalId;
   });
   const newLinkCount = addedIds.length - reassignedIds.length;
-  const trackingChange = drawerTrackingIntent(linkRecord, futureMatchingChecked);
+  const ruleNeedsReview = Boolean(
+    linkRecord && futureMatchingRuleNeedsReview(linkRecord, renewal)
+  );
+  const trackingChange = drawerTrackingIntent(linkRecord, futureMatchingChecked) ||
+    (futureMatchingChecked && ruleNeedsReview ? "enable" : null);
   const selectionChanged = removedIds.length > 0 || addedIds.length > 0;
-  const changed = selectionChanged || drawerToggleDirty(linkRecord, futureMatchingChecked);
-  const canSave = changed && (Boolean(linkRecord) || selectedIds.size > 0);
+  const changed = selectionChanged ||
+    drawerToggleDirty(linkRecord, futureMatchingChecked) ||
+    (futureMatchingChecked && ruleNeedsReview);
+  const selectedTransactions = [...selectedIds]
+    .map((id) => result.transactionsById.get(id))
+    .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction))
+    .sort((left, right) => transactionDate(right).localeCompare(transactionDate(left)));
+  const addedTransactions = addedIds
+    .map((id) => result.transactionsById.get(id))
+    .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction));
+  const approvalNeeded = futureMatchingChecked && (
+    !linkRecord ||
+    !hasOpenFutureMatchingPeriod(linkRecord) ||
+    ruleNeedsReview
+  );
+  const assessment = approvalNeeded
+    ? assessRenewalFutureMatchingSelection({
+        renewal,
+        transactions: !linkRecord
+          ? addedTransactions
+          : addedTransactions.length > 0 ? addedTransactions : selectedTransactions.slice(0, 1),
+        relationship: linkRecord || null,
+      })
+    : null;
+  const futureApprovalWarning = assessment &&
+    !assessment.eligible &&
+    (Boolean(linkRecord) || selectedIds.size > 0)
+    ? `${assessment.message} Turn off automatic matching to save exact links.`
+    : null;
+  const canSave = changed && (Boolean(linkRecord) || selectedIds.size > 0) && !futureApprovalWarning;
   const futureStatus = drawerFutureMatchingStatus({ record: linkRecord, renewal, storeHealthy });
   const unavailableLinkedCount = Math.max(0, groups.linked.length - linkedRows.length);
 
@@ -396,6 +433,7 @@ export default function RenewalLedgerLinkDrawer({ renewal, result, links, storeH
             checked={futureMatchingChecked}
             status={futureStatus.status}
             scheduledStartDate={futureStatus.scheduledStartDate}
+            warning={futureApprovalWarning}
             disabled={saving}
             onChange={setFutureMatchingChecked}
           />

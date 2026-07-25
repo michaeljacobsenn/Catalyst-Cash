@@ -205,7 +205,7 @@ function deriveCancellationCommand({
   if (completeItemIds.size === 0) return null;
   const coveredScopes = [...completeItemIds].sort();
   const relationship = snapshot.linkStore.byRenewalId[outcome.renewalId];
-  if (!relationship || relationship.mode !== "confirmed_series" || !relationship.futureMatchingApproved) return null;
+  if (!relationship || relationship.mode !== "confirmed_series") return null;
 
   const matchResult = matchRenewalLedgerTransactions({
     store: snapshot.linkStore,

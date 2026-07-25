@@ -55,6 +55,9 @@ export async function saveRenewalLedgerLinkStore(
 ) {
   const normalized = normalizeRenewalLedgerLinkStore(nextStore);
   if (!normalized.compatible) throw new Error("Unsupported renewal Ledger relationship version");
+  if (normalized.discardedRenewalIds.length > 0) {
+    throw new Error("Renewal Ledger relationship write would discard financial history");
+  }
   const saved = await db.set(RENEWAL_LEDGER_LINKS_STORAGE_KEY, normalized.store);
   if (saved !== true) {
     const error = new Error("Renewal Ledger relationship write failed");
@@ -83,6 +86,9 @@ export function reconcileOrphanRenewalLedgerLinks(
       throw state.error || new Error("Renewal Ledger relationships could not be read safely");
     }
     if (!state.ready || !state.compatible) return state.store;
+    if (state.discardedRenewalIds.length > 0) {
+      throw new Error("Renewal Ledger relationships could not be reconciled without data loss");
+    }
     const activeIds = new Set([...renewalIds].map((id) => String(id || "").trim()).filter(Boolean));
     const hydrationStartedAt = Date.parse(String(options.hydrationStartedAt || ""));
     const changedDuringHydration = (createdAt: string, updatedAt: string) => (

@@ -692,7 +692,7 @@ test("shows the outcomes of keeping and accepting a linked price change", async 
   await page.getByRole("button", { name: "Expand Netflix details" }).click();
   const detail = page.getByLabel("Spend history for Netflix");
   await detail.getByRole("button", { name: "Keep $19.99" }).click();
-  await expect(detail.getByText("Price change to review", { exact: true })).toBeHidden();
+  await expect(detail.getByText("Price Change to Review", { exact: true })).toBeHidden();
   await expect(page.getByText("$19.99", { exact: true }).first()).toBeVisible();
   await capture(page, "24-keep-tracked-price-result-900x900.png");
 
@@ -717,13 +717,13 @@ test("shows the outcomes of keeping and accepting a linked price change", async 
   await expect(page.getByRole("button", { name: "Expand Netflix details" })).toBeVisible();
   await page.getByRole("button", { name: "Expand Netflix details" }).click();
   const updatedDetail = page.getByLabel("Spend history for Netflix");
-  await expect(updatedDetail.getByText("Price change to review", { exact: true })).toHaveCount(0);
+  await expect(updatedDetail.getByText("Price Change to Review", { exact: true })).toHaveCount(0);
   await expect(updatedDetail).toContainText("Detected price change");
   await updatedDetail.getByText(/Detected price change/).scrollIntoViewIfNeeded();
   await capture(page, "24a-updated-price-history-result-900x900.png");
 });
 
-test("retains price-update review after a renewal save failure", async ({ page }) => {
+test("surfaces compatibility repair after a canonical tracked-price save", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 });
   await prepare(page);
   await openBills(page);
@@ -740,11 +740,21 @@ test("retains price-update review after a renewal save failure", async ({ page }
   await detail.getByRole("button", { name: "Update tracked price" }).click();
   const confirmation = page.getByRole("group", { name: "Update the tracked price?" });
   await confirmation.getByRole("button", { name: "Confirm $22.99" }).click();
-  const error = detail.getByRole("alert").filter({ hasText: "Catalyst could not save the tracked price. Try again." });
-  await expect(error).toBeVisible();
-  await expect(confirmation).toBeVisible();
-  await confirmation.getByRole("button", { name: "Confirm $22.99" }).scrollIntoViewIfNeeded();
-  await capture(page, "32-price-update-save-failure-900x900.png");
+
+  const repairNotice = page.getByText("Savings Sync Needs Attention", { exact: true });
+  await expect(repairNotice).toBeVisible();
+  const canonicalState = await readAppStorage(page, "renewal-financial-state-v2") as {
+    revision: number;
+    compatibilityShadowRevision: number;
+    renewals: Array<{ id?: string; amount?: number }>;
+  };
+  expect(canonicalState.renewals.find((renewal) => renewal.id === netflix.id)).toMatchObject({ amount: 22.99 });
+  expect(canonicalState.compatibilityShadowRevision).toBeLessThan(canonicalState.revision);
+
+  const legacyRenewals = await readAppStorage(page, "renewals") as Array<{ id?: string; amount?: number }>;
+  expect(legacyRenewals.find((renewal) => renewal.id === netflix.id)).toMatchObject({ amount: 19.99 });
+  await repairNotice.scrollIntoViewIfNeeded();
+  await capture(page, "32-price-update-compatibility-repair-900x900.png");
 });
 
 test("retains the tracked-price choice after a relationship save failure", async ({ page }) => {
@@ -764,7 +774,7 @@ test("retains the tracked-price choice after a relationship save failure", async
   await detail.getByRole("button", { name: "Keep $19.99" }).click();
   const error = detail.getByRole("alert").filter({ hasText: "Catalyst could not save your price choice. Try again." });
   await expect(error).toBeVisible();
-  await expect(detail.getByText("Price change to review", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Price Change to Review", { exact: true })).toBeVisible();
   await error.scrollIntoViewIfNeeded();
   await capture(page, "32a-price-keep-save-failure-900x900.png");
 });
@@ -804,7 +814,7 @@ test("reviews linked, suggested, excluded, removed, and reassigned Ledger charge
   await expect(drawer.getByLabel("Match summary")).toContainText("3Linked1Suggested1Excluded");
   await capture(page, "25-review-matches-overview-900x900.png");
 
-  await drawer.getByText(/Excluded activity/).click();
+  await drawer.getByText(/Excluded Activity/).click();
   await expect(drawer.getByText("You excluded this activity from this expense.", { exact: true })).toBeVisible();
   await drawer.locator(".renewal-ledger-drawer__scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -933,7 +943,7 @@ test("shows an honest empty structured filter and a cached-offline tracking stat
   await page.getByRole("button", { name: "Expand Cloud Vault details" }).click();
   await page.getByLabel("Spend history for Cloud Vault").getByRole("button", { name: "Review matches" }).click();
   await page.getByRole("dialog", { name: "Review matches for Cloud Vault" }).getByRole("button", { name: "View in Ledger" }).click();
-  await expect(page.getByText("No linked charges available", { exact: true })).toBeVisible();
+  await expect(page.getByText("No Linked Charges Available", { exact: true })).toBeVisible();
   await expect(page.getByText("This expense has no available Ledger charges in the current snapshot. Its saved relationship remains intact.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show all transactions" })).toBeVisible();
   await page.getByText(/Cloud Vault Ledger charges/).evaluate((heading) => {

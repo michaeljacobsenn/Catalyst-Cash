@@ -53,6 +53,9 @@ export async function loadMutableStore() {
   if (!state.ready) throw state.error || new Error("Renewal Ledger relationships are unavailable");
   if (state.stale || state.error) throw state.error || new Error("Renewal Ledger relationships could not be read safely");
   if (!state.compatible) throw new Error("Renewal Ledger relationships require a newer app version");
+  if (state.discardedRenewalIds.length > 0) {
+    throw new Error("Renewal Ledger relationships could not be read without data loss");
+  }
   return state.store;
 }
 

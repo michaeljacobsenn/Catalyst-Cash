@@ -6,10 +6,10 @@ import { AlertCircle } from "../../icons.js";
 import { maskCurrencyText } from "../../privacyDisplay.js";
 import { keepRenewalTrackedPrice, setRenewalFutureMatching } from "../../renewalLedgerLinks/actions.js";
 import { describeFutureMatchingStatus } from "../../renewalLedgerLinks/futureMatching.js";
+import { assessRenewalFutureMatchingSelection } from "../../renewalLedgerLinks/futureMatchingReview.js";
 import {
   transactionAmountCents,
   transactionDate,
-  transactionPaymentSourceId,
 } from "../../renewalLedgerLinks/normalize.js";
 import { selectRenewalLedgerMatches, selectRenewalLedgerTracking } from "../../renewalLedgerLinks/selectors.js";
 import type { RenewalLedgerLinkRecord, RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
@@ -36,6 +36,7 @@ const FUTURE_STATUS_LABELS = {
   on: "On",
   off: "Off",
   paused: "Paused",
+  review: "Review",
   scheduled: "Scheduled",
   unavailable: "Unavailable",
   none: "Off",
@@ -51,6 +52,8 @@ function futureStatusDetail(status: keyof typeof FUTURE_STATUS_LABELS, scheduled
         : "Automatic matching starts soon. Until then, new charges wait for review.";
     case "paused":
       return "Paused while this expense is not active. Matching resumes when it restarts with a new due date.";
+    case "review":
+      return "The saved merchant, payment source, or schedule changed. New charges wait for review.";
     case "unavailable":
       return "Tracking controls are unavailable until saved relationships can be read and written safely.";
     default:
@@ -130,6 +133,15 @@ export default function RenewalLedgerTracking({
     [linkRecord, renewal, storeHealthy]
   );
   const futureToggleTarget = futureStatus.status === "off" || futureStatus.status === "none";
+  const futureEnableAssessment = futureToggleTarget
+    ? assessRenewalFutureMatchingSelection({
+        renewal,
+        transactions: tracking.lastConfirmed ? [tracking.lastConfirmed] : [],
+        relationship: linkRecord,
+      })
+    : null;
+  const futureNeedsReviewAction = futureStatus.status === "review" ||
+    Boolean(futureEnableAssessment && !futureEnableAssessment.eligible);
   const showFutureLine = Boolean(linkRecord);
 
   const toggleFutureMatching = async () => {
@@ -139,7 +151,7 @@ export default function RenewalLedgerTracking({
       await setRenewalFutureMatching({
         renewal,
         approved: futureToggleTarget,
-        evidenceSourceId: tracking.lastConfirmed ? transactionPaymentSourceId(tracking.lastConfirmed) : "",
+        ...(tracking.lastConfirmed ? { evidenceTransaction: tracking.lastConfirmed } : {}),
       });
     } catch {
       setFutureError("Catalyst could not change future matching. Try again.");
@@ -228,9 +240,15 @@ export default function RenewalLedgerTracking({
                 type="button"
                 className="renewal-ledger-tracking__future-toggle"
                 disabled={futureSaving}
-                onClick={() => { void toggleFutureMatching(); }}
+                onClick={() => {
+                  if (futureNeedsReviewAction) {
+                    (needsLedgerConnection ? onViewLedger : onReviewMatches)();
+                  } else {
+                    void toggleFutureMatching();
+                  }
+                }}
               >
-                {futureSaving ? "Saving…" : futureToggleTarget ? "Turn on" : "Turn off"}
+                {futureSaving ? "Saving…" : futureNeedsReviewAction ? "Review automatic matching" : futureToggleTarget ? "Turn on" : "Turn off"}
               </button>
             ) : null}
           </div>

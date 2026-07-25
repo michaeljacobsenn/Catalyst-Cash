@@ -5,6 +5,7 @@ import tsPlugin from "@typescript-eslint/eslint-plugin";
 import unusedImports from "eslint-plugin-unused-imports";
 
 const sharedUnusedImportRules = {
+  "no-useless-assignment": "off",
   "no-unused-vars": "off",
   "@typescript-eslint/no-unused-vars": "off",
   "unused-imports/no-unused-imports": "error",
