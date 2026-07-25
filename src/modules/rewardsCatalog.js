@@ -10,6 +10,7 @@
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { resolveKnownCardProductIdentity } from "./cardProductIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
+import { calculateCappedRewardYield } from "./rewardCapUsage.js";
 import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 import { REWARDS_CATALOG_JULY_2026_ENTRIES } from "./rewardsCatalogJuly2026Entries.js";
 
@@ -2973,25 +2974,21 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       spendAmount,
       referenceDate: options?.referenceDate,
     });
-    if (rewardInfo.cap) {
+    if (rewardInfo.cap != null) {
       const capKeys = [rewardInfo.capKey, resolvedCategory, merchantIdentity?.rewardCategory].filter(Boolean);
       const { used, hasTrackedCap } = readTrackedCapAmount(usedCaps, card.id, capKeys);
-      const availableCap = Math.max(0, rewardInfo.cap - used);
 
       if (capMode === "conservative" && !hasTrackedCap && rewardInfo.cap < HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE) {
         finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-      } else if (spendAmount > 0 && spendAmount > availableCap) {
-        const spendAtHighRate = availableCap;
-        const spendAtBaseRate = spendAmount - availableCap;
-
-        if (spendAtHighRate === 0) {
-          finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-        } else {
-          const blendedReturn = (spendAtHighRate * rewardInfo.multiplier * rewardInfo.cpp / 100) + (spendAtBaseRate * rewardInfo.base * rewardInfo.cpp / 100);
-          finalYield = parseFloat(((blendedReturn / spendAmount) * 100).toFixed(2));
-        }
-      } else if (used >= rewardInfo.cap) {
-        finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
+      } else {
+        finalYield = calculateCappedRewardYield({
+          cap: rewardInfo.cap,
+          used,
+          spend: spendAmount,
+          multiplier: rewardInfo.multiplier,
+          baseMultiplier: rewardInfo.base,
+          cpp: rewardInfo.cpp,
+        }).effectiveYield;
       }
     }
     if (offerBoost.yieldBoost > 0) {

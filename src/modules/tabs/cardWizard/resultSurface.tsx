@@ -11,6 +11,7 @@ import { maskCurrencyText } from "../../privacyDisplay.js";
 import { SECTION_TONES, sectionMetricCellStyle, sectionOpenStyle } from "../../sectionFrame.js";
 import { Badge, Card } from "../../ui.js";
 import { Check, X } from "../../icons";
+import { formatCapPeriodShort } from "./capPresentation.js";
 import { BestCardFace } from "./components.js";
 import {
   formatCompactCurrency,
@@ -85,13 +86,6 @@ function formatExactCurrencyWithCents(value: number | null | undefined) {
   });
 }
 
-function formatCapPeriod(value: string | null | undefined) {
-  if (value === "quarter") return "qtr";
-  if (value === "year") return "yr";
-  if (value === "month") return "mo";
-  return value || "cycle";
-}
-
 export function buildHeroSupport(winner: BestCardResultCard, resolvedCategory: string | null) {
   if (winner.rateAttribution) return winner.rateAttribution;
   const earnDetail = winner.currency === "CASH"
@@ -146,7 +140,7 @@ export function buildContextSlot(winner: BestCardResultCard, privacyMode = false
   }
   if (winner.cap || winner.rotating) {
     const capLabel = winner.cap
-      ? `${formatExactCurrency(winner.cap)}/${formatCapPeriod(winner.capPeriod)} ${winner.rotating ? "rotating" : "category"} cap`
+      ? `${formatExactCurrency(winner.cap)}/${formatCapPeriodShort(winner.capPeriod)} ${winner.rotating ? "rotating" : "category"} cap`
       : "Rotating category";
     const usedLabel = winner.usedCap > 0
       ? `Tracked ${privacyMode ? maskCurrencyText(formatExactCurrency(winner.usedCap)) : formatExactCurrency(winner.usedCap)} used.`

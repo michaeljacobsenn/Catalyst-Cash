@@ -19,6 +19,8 @@ const OTA_ENDPOINTS = {
 const OTA_CATALOG_FAILED_AT_KEY = "ota_catalog_sync_failed_at";
 const OTA_VALUATIONS_METADATA_KEY = "ota_valuations_metadata";
 const SUPPORTED_CATALOG_SCHEMA_VERSION = 2;
+const MAX_REWARD_CAP_AMOUNT = 500_000;
+const REWARD_CAP_PERIOD_VALUES = new Set(["month", "quarter", "statement", "year"]);
 const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
 const ROTATING_STATUS_VALUES = new Set(["tba"]);
 const SIGNED_CATALOG_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -476,11 +478,34 @@ export function validateCatalogPayload(catalog) {
       log.warn("ota", `Invalid caps for card "${cardName}". Rejecting payload.`);
       return false;
     }
+    if (rules.capPeriods && (typeof rules.capPeriods !== "object" || Array.isArray(rules.capPeriods))) {
+      log.warn("ota", `Invalid capPeriods for card "${cardName}". Rejecting payload.`);
+      return false;
+    }
     if (rules.caps) {
       for (const [capKey, capValue] of Object.entries(rules.caps)) {
-        const amount = typeof capValue === "object" && capValue !== null ? Number(capValue.amount) : Number(capValue);
-        if (typeof capKey !== "string" || !Number.isFinite(amount) || amount < 0 || amount > 250000) {
+        const isStructured = typeof capValue === "object" && capValue !== null && !Array.isArray(capValue);
+        const amount = isStructured ? capValue.amount : capValue;
+        const period = isStructured ? capValue.period : rules.capPeriods?.[capKey];
+
+        if (
+          typeof capKey !== "string"
+          || !capKey.trim()
+          || typeof amount !== "number"
+          || !Number.isFinite(amount)
+          || amount < 0
+          || amount > MAX_REWARD_CAP_AMOUNT
+          || (period != null && !REWARD_CAP_PERIOD_VALUES.has(period))
+        ) {
           log.warn("ota", `Invalid cap for card "${cardName}" at ${capKey}.`);
+          return false;
+        }
+      }
+    }
+    if (rules.capPeriods) {
+      for (const [capKey, period] of Object.entries(rules.capPeriods)) {
+        if (typeof capKey !== "string" || !capKey.trim() || !REWARD_CAP_PERIOD_VALUES.has(period)) {
+          log.warn("ota", `Invalid cap period for card "${cardName}" at ${capKey}.`);
           return false;
         }
       }

@@ -55,13 +55,15 @@
   } from "../icons";
   import { getCardMultiplier,getRewardsCatalogMetadata,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
-  import { Badge,Card,InlineTooltip,Skeleton } from "../ui.js";
+  import { Badge,Card,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
   import { useTrackedCardIncentives } from "../useTrackedCardIncentives.js";
   import { getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
+import { applyTrackedRewardCap } from "./cardWizard/capUsage.js";
 import { RewardsTrackerHeader } from "./cardWizard/components.js";
+import { RewardCapUsagePanel } from "./cardWizard/RewardCapUsagePanel.js";
 import type { RewardsEntryRequest, RewardsEntrySelection } from "./RewardsActionPanel.js";
 import { QUICK_CATEGORIES } from "./cardWizard/constants.js";
 import {
@@ -768,10 +770,15 @@ export default function CardWizardTab({
               card,
               usedCaps: { [String(card.id)]: statementCycleSpend[String(card.id)] || {} },
             }) as RewardInfo;
+            const capUsage = applyTrackedRewardCap(
+              rewardInfo,
+              statementCycleSpend[String(card.id)]?.[rewardInfo.capKey || category.id] || 0,
+              0
+            );
             return {
               card,
-              effectiveYield: rewardInfo.effectiveYield,
-              rateLabel: formatRewardRateShort(rewardInfo.multiplier, rewardInfo.currency),
+              effectiveYield: capUsage.effectiveYield,
+              rateLabel: formatRewardRateShort(capUsage.currentMultiplier, rewardInfo.currency),
             };
           })
           .sort((left, right) => right.effectiveYield - left.effectiveYield);
@@ -1127,9 +1134,6 @@ export default function CardWizardTab({
       const limit = Number(card.limit) || 0;
       const utilization = card.type !== "business" && limit > 0 ? balance / limit : 0;
 
-      let finalYield = rewardInfo.effectiveYield;
-      let blendedMsg: string | null = null;
-      let isCappedOut = false;
       const spend = parseFloat(spendAmount) || 0;
       const offerBoost = getBestRewardOfferBoost({
         offers: trackedActiveOffers,
@@ -1143,29 +1147,15 @@ export default function CardWizardTab({
       const usedCapValue = usedCaps[card.id] === "" || usedCaps[card.id] == null
         ? autoTrackedCap
         : parseFloat(String(usedCaps[card.id] ?? 0)) || 0;
+      const capUsage = applyTrackedRewardCap(rewardInfo, usedCapValue, spend);
+      let finalYield = capUsage.effectiveYield;
+      const isCappedOut = capUsage.isCappedOut;
+      let blendedMsg: string | null = null;
 
-      if (rewardInfo.cap) {
-        const used = usedCapValue;
-        const availableCap = Math.max(0, rewardInfo.cap - used);
-        
-        if (spend > 0 && spend > availableCap) {
-          const spendAtHighRate = availableCap;
-          const spendAtBaseRate = spend - availableCap;
-          
-          if (spendAtHighRate === 0) {
-            isCappedOut = true;
-            finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-            blendedMsg = `Cap exhausted. Base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
-          } else {
-            const blendedReturn = (spendAtHighRate * rewardInfo.multiplier * rewardInfo.cpp / 100) + (spendAtBaseRate * rewardInfo.base * rewardInfo.cpp / 100);
-            finalYield = parseFloat(((blendedReturn / spend) * 100).toFixed(2));
-            blendedMsg = `Blended: $${spendAtHighRate} at ${formatRewardRate(rewardInfo.multiplier, rewardInfo.currency)} + $${spendAtBaseRate} at ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
-          }
-        } else if (used >= rewardInfo.cap) {
-          isCappedOut = true;
-          finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-          blendedMsg = `Cap exhausted. Base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
-        }
+      if (rewardInfo.cap != null && isCappedOut) {
+        blendedMsg = `Cap exhausted. Base ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
+      } else if (rewardInfo.cap != null && capUsage.spendAtBaseRate > 0) {
+        blendedMsg = `Blended: $${capUsage.spendAtHighRate} at ${formatRewardRate(rewardInfo.multiplier, rewardInfo.currency)} + $${capUsage.spendAtBaseRate} at ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
       }
       if (offerBoost.yieldBoost > 0) {
         finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
@@ -1195,7 +1185,7 @@ export default function CardWizardTab({
       const recommendation: Recommendation = {
         ...card,
         multiplier: rewardInfo.multiplier,
-        currentMultiplier: isCappedOut ? rewardInfo.base : rewardInfo.multiplier,
+        currentMultiplier: capUsage.currentMultiplier,
         effectiveYield: yieldSemantics.effectiveYield,
         isFlexible: rewardInfo.isFlexible,
         potentialMax: rewardInfo.potentialMax,
@@ -2519,40 +2509,15 @@ export default function CardWizardTab({
                       {rateReportSavedAt ? "Saved for review" : "Report rate"}
                     </button>
                   </div>
-                  {winner.cap && !winner.isCappedOut && (
-                    <div className="fade-in" style={{ padding: "11px 0", borderRadius: 0, background: "transparent", borderTop: `1px solid ${T.status.blue}28`, borderBottom: `1px solid ${T.status.blue}28`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", animationDelay: "0.4s" }}>
-                      <div style={{ display: "flex", alignItems: "flex-start", gap: 9, minWidth: 0, flex: "1 1 180px" }}>
-                        <Info size={16} color={T.status.blue} style={{ marginTop: 2, flexShrink: 0 }} />
-                        <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: T.status.blue }}>Spending Cap: High multiplier limited to <InlineTooltip term={"Spending Cap"}>${winner.cap.toLocaleString()}</InlineTooltip> per cycle.</p>
-                      </div>
-                      <div style={{ minHeight: 30, display: "flex", alignItems: "center", gap: 6, padding: "3px 8px", borderRadius: 999, border: `1px solid ${T.status.blue}2E`, background: T.bg.surface }}>
-                        <span style={{ fontSize: 10, color: T.text.dim, fontWeight: 850, textTransform: "uppercase", letterSpacing: "0.04em" }}>Used</span>
-                        <span style={{ fontSize: 11, color: T.status.blue, fontWeight: 850 }}>$</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          pattern="[0-9]*[.]?[0-9]*"
-                          placeholder="0"
-                          value={usedCaps[winner.id] || ""}
-                          onChange={(e) => handleUpdateUsedCap(winner.id, e)}
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            borderBottom: `1px solid ${T.status.blue}30`,
-                            borderRadius: 0,
-                            padding: 0,
-                            width: 48,
-                            minHeight: 22,
-                            fontSize: 12,
-                            color: T.text.primary,
-                            fontWeight: 850,
-                            boxShadow: "none",
-                          }}
-                        />
-                        <span style={{ fontSize: 10.5, color: T.text.dim, fontWeight: 750 }}>/ ${winner.cap.toLocaleString()}</span>
-                      </div>
-                    </div>
-                  )}
+                  <RewardCapUsagePanel
+                    cap={winner.cap}
+                    capPeriod={winner.capPeriod}
+                    cardName={winner.name}
+                    isCappedOut={winner.isCappedOut}
+                    manualValue={usedCaps[winner.id]}
+                    onChange={(event) => handleUpdateUsedCap(winner.id, event)}
+                    trackedUsed={winner.usedCap}
+                  />
                   {winner.isFlexible && (
                     <div className="fade-in" style={{ padding: 12, borderRadius: 12, background: T.status.amberDim, border: `1px solid ${T.status.amber}24`, display: "flex", alignItems: "flex-start", gap: 10, animationDelay: "0.5s" }}>
                       <AlertCircle size={16} color={T.status.amber} style={{ marginTop: 2, flexShrink: 0 }} />
@@ -2594,8 +2559,20 @@ export default function CardWizardTab({
                     const info = getCardMultiplier(winner.name, cat, customValuations, {
                       card: winner,
                       usedCaps: { [String(winner.id)]: statementCycleSpend[String(winner.id)] || {} },
-                    });
-                    return { cat, label: formatRewardCategoryLabel(cat), multiplier: info.multiplier, currency: info.currency, yield: info.effectiveYield, active: cat === (winner.effectiveCategory || resolvedCategory) };
+                    }) as RewardInfo;
+                    const capUsage = applyTrackedRewardCap(
+                      info,
+                      statementCycleSpend[String(winner.id)]?.[info.capKey || cat] || 0,
+                      0
+                    );
+                    return {
+                      cat,
+                      label: formatRewardCategoryLabel(cat),
+                      multiplier: capUsage.currentMultiplier,
+                      currency: info.currency,
+                      yield: capUsage.effectiveYield,
+                      active: cat === (winner.effectiveCategory || resolvedCategory),
+                    };
                   });
                   return (
                     <div className="fade-in" style={{ marginTop: 16, animationDelay: "0.5s", ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 10, padding: "12px 0 0" }) }}>
@@ -2689,7 +2666,7 @@ export default function CardWizardTab({
                              {card.blendedMsg && <Badge variant="amber" style={{ fontSize: 9, padding: "2px 6px" }}>Blended rate</Badge>}
                              {card.isFlexible && <Badge variant="amber" style={{ fontSize: 9, padding: "2px 6px" }}>Conditional</Badge>}
                              {card.rotating && <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>Rotating</Badge>}
-                             {card.cap && <Badge variant="blue" style={{ fontSize: 9, padding: "2px 6px" }}>Cap ${Number(usedCaps[card.id] || 0).toLocaleString()} / ${card.cap.toLocaleString()}</Badge>}
+                             {card.cap && <Badge variant="blue" style={{ fontSize: 9, padding: "2px 6px" }}>Cap ${Number(card.usedCap || 0).toLocaleString()} / ${card.cap.toLocaleString()}</Badge>}
                              {card.mobileWallet && <Badge variant="blue" style={{ fontSize: 9, padding: "2px 6px" }}>{formatRewardRateShort(card.mobileWallet, card.currency)} wallet</Badge>}
                              {card.signupBonusProjection ? <Badge variant="purple" style={{ fontSize: 9, padding: "2px 6px" }}>Contingent +{card.signupBonusProjection.projectedBonusYield}% modeled</Badge> : null}
                            </div>

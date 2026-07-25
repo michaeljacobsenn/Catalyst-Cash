@@ -13,6 +13,7 @@ import type {
 } from "../../signupBonuses.js";
 import { reconcileSignupBonusProgressCache } from "../../signupBonusProgressCache.js";
 import { resolveSignupBonusTransactionScopeCompleteness } from "../../signupBonusTransactionScope.js";
+import { REWARDS_RUNTIME_UPDATED_EVENT } from "../../rewardsRuntime.js";
 import { STORED_TRANSACTIONS_UPDATED_EVENT } from "../../storedTransactions.js";
 import { db } from "../../utils.js";
 import { estimateRewardCapUsage } from "../transactionFeed/helpers.js";
@@ -116,7 +117,8 @@ export function useSignupBonusProgress({
           setTransactionSource(stored);
           setStatementCycleSpend(estimateRewardCapUsage(
             activeCreditCards,
-            stored.data as Parameters<typeof estimateRewardCapUsage>[1]
+            stored.data as Parameters<typeof estimateRewardCapUsage>[1],
+            referenceDate
           ));
         })
         .catch(() => {
@@ -129,14 +131,20 @@ export function useSignupBonusProgress({
       ? window.setTimeout(syncRewardTransactions, 250)
       : null;
     if (startupTimer == null) syncRewardTransactions();
-    if (!isDemoRewardsMode && typeof window !== "undefined") {
-      window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+    if (typeof window !== "undefined") {
+      window.addEventListener(REWARDS_RUNTIME_UPDATED_EVENT, syncRewardTransactions);
+      if (!isDemoRewardsMode) {
+        window.addEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+      }
     }
     return () => {
       cancelled = true;
       if (startupTimer != null) window.clearTimeout(startupTimer);
-      if (!isDemoRewardsMode && typeof window !== "undefined") {
-        window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+      if (typeof window !== "undefined") {
+        window.removeEventListener(REWARDS_RUNTIME_UPDATED_EVENT, syncRewardTransactions);
+        if (!isDemoRewardsMode) {
+          window.removeEventListener(STORED_TRANSACTIONS_UPDATED_EVENT, syncRewardTransactions);
+        }
       }
     };
   }, [activeCreditCards, financialConfig, referenceDate]);

@@ -528,9 +528,9 @@ describe("OTA rewards catalog sync", () => {
               "Future Scoped Card": {
                 currency: "CASH",
                 "catch-all": 1,
-                caps: { online_shopping: { amount: 1500, period: "quarter" } },
+                caps: { flight: { amount: 500_000, period: "year" } },
                 bonusRules: [
-                  { merchantBrands: ["amazon"], categories: ["online_shopping"], multiplier: 5 },
+                  { merchantBrands: ["delta", "amex travel"], categories: ["travel"], multiplier: 5, capKey: "flight" },
                 ],
               },
             },
@@ -541,9 +541,9 @@ describe("OTA rewards catalog sync", () => {
     await syncOTAData();
 
     expect(localStorage.getItem("ota_catalog_version")).toBe("2026-07-15.2");
-    expect(JSON.parse(localStorage.getItem("ota_catalog"))["Future Scoped Card"].caps.online_shopping).toEqual({
-      amount: 1500,
-      period: "quarter",
+    expect(JSON.parse(localStorage.getItem("ota_catalog"))["Future Scoped Card"].caps.flight).toEqual({
+      amount: 500_000,
+      period: "year",
     });
     expect(localStorage.getItem("ota_catalog_sync_failed_at")).toBeNull();
   });

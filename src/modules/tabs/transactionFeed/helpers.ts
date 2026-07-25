@@ -741,7 +741,7 @@ export function estimateRewardCapUsage(cards: PortfolioCard[], transactions: Tra
     const rewardCategory = merchantIdentity.rewardCategory || txn.category || "catch-all";
     const rewardInfo = getCardMultiplier(card.name, rewardCategory, {}, { merchantIdentity });
     if (!rewardInfo.cap) return acc;
-    const capUsageKey = rewardInfo.issuerBoostApplied ? rewardInfo.capKey || rewardCategory : rewardCategory;
+    const capUsageKey = rewardInfo.capKey || rewardCategory;
     const periodKey = `${linkedCardId}:${capUsageKey}`;
     if (!cycleStarts.has(periodKey)) {
       const periodStart = getPeriodStart(rewardInfo.capPeriod, card, referenceDate);

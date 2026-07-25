@@ -64,6 +64,14 @@ describe("card wizard persistence", () => {
     expect(store.set).toHaveBeenCalledWith(USED_CAPS_KEY, { "card-1": 300 });
   });
 
+  it("restores an exact $500,000 annual-cap override after a restart-shaped reload", async () => {
+    const store = makeStore();
+
+    saveUsedCaps({ platinum: 500_000 }, store);
+
+    await expect(loadUsedCaps(store)).resolves.toEqual({ platinum: 500_000 });
+  });
+
   it("returns empty caps when persistence fails", async () => {
     const store = {
       get: vi.fn(async () => {

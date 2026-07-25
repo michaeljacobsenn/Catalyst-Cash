@@ -419,7 +419,7 @@ describe("transaction feed helpers", () => {
 
     expect(spendMap).toEqual({
       custom: {
-        dining: 72,
+        "highest-spend": 72,
       },
     });
   });
@@ -468,8 +468,9 @@ describe("transaction feed helpers", () => {
         groceries: 120,
       },
       custom: {
-        dining: 40,
+        "highest-spend": 40,
       },
     });
   });
+
 });
