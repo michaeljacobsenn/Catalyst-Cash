@@ -524,6 +524,7 @@ export default memo(function AIChatTab({
         bankAccounts,
         renewals,
         computedStrategy: chatStrategy,
+        reconnectConnectionIds,
       }) as DecisionRecommendation[];
       const feedbackRevision =
         extraPromptContext && typeof extraPromptContext === "object"

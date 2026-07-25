@@ -1,4 +1,6 @@
 import { getDebtSourceId } from "./assetSourceIds.js";
+import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
+import { getKnownPositiveLimit, isEligibleRevolvingCard } from "./portfolio/creditUtilization.js";
 
 function toNumber(value) {
   const parsed = Number(value);
@@ -274,15 +276,20 @@ export function detectCreditUtilizationSpike(financialState = {}) {
   const cards = Array.isArray(financialState.cards) ? financialState.cards : [];
   const financialConfig = financialState?.financialConfig || {};
   const computedStrategy = financialState?.computedStrategy || {};
+  const reconnectConnectionIds = financialState?.reconnectConnectionIds;
+  // Resolve balances and limits with the same reconnect-aware helpers the
+  // Credit Utilization widget and audit engine use, so every surface quotes the
+  // same revolving utilization for a profile (see cardBalances.ts).
   const modeledCards = cards
+    .filter(card => isEligibleRevolvingCard(card))
     .map(card => {
-      const limit = toNumber(card?.limit);
-      const balance = toNumber(card?.balance);
-      const utilizationPct = limit > 0 ? (balance / limit) * 100 : 0;
+      const limit = getKnownPositiveLimit(card);
+      const balance = Math.max(0, getVisibleCardBalance(card, reconnectConnectionIds));
+      const utilizationPct = limit ? (balance / limit) * 100 : 0;
       return {
         name: card?.name || card?.nickname || "Card",
         balance,
-        limit,
+        limit: limit || 0,
         utilizationPct,
       };
     })

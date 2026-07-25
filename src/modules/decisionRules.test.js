@@ -49,6 +49,45 @@ describe("decisionRules", () => {
     expect(result.severity).toBe("high");
   });
 
+  it("resolves the live Plaid balance and known limit like the utilization widget", () => {
+    const result = detectCreditUtilizationSpike({
+      cards: [{ name: "Linked Card", _plaidBalance: 900, _plaidLimit: 1000 }],
+    });
+    // Uses _plaidBalance (900) / _plaidLimit (1000) = 90%, not the absent
+    // manual balance/limit fields that the old direct read would have seen.
+    expect(result.active).toBe(true);
+    expect(result.severity).toBe("high");
+  });
+
+  it("falls back to the manual balance for a needs-reconnect card", () => {
+    const cards = [{
+      name: "Reconnect Card",
+      _plaidConnectionId: "conn-broken",
+      _plaidBalance: 0, // stale
+      balance: 950, // real
+      _plaidLimit: 1000,
+    }];
+    // Without the reconnect set the stale $0 balance reads as 0% (no spike).
+    expect(detectCreditUtilizationSpike({ cards }).active).toBe(false);
+    // With the reconnect set the manual $950 balance is restored → 95% spike.
+    const reconnected = detectCreditUtilizationSpike({
+      cards,
+      reconnectConnectionIds: new Set(["conn-broken"]),
+    });
+    expect(reconnected.active).toBe(true);
+    expect(reconnected.severity).toBe("high");
+  });
+
+  it("excludes charge and business cards from utilization like every other surface", () => {
+    const result = detectCreditUtilizationSpike({
+      cards: [
+        { name: "Charge Card", cardType: "charge", balance: 5000, limit: 1000 },
+        { name: "Business Card", type: "business", balance: 5000, limit: 1000 },
+      ],
+    });
+    expect(result.active).toBe(false);
+  });
+
   it("escalates utilization risk when elevated balances coincide with weak cash reserves", () => {
     const result = detectCreditUtilizationSpike({
       financialConfig: {

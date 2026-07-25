@@ -21,7 +21,7 @@ export function isEligibleRevolvingCard(card: Card | null | undefined): card is 
   return cardType !== "charge" && accountType !== "charge" && accountType !== "business";
 }
 
-function getKnownPositiveLimit(card: Card): number | null {
+export function getKnownPositiveLimit(card: Card): number | null {
   for (const candidate of [card._plaidLimit, card.limit, card.creditLimit]) {
     const numeric = Number(candidate);
     if (Number.isFinite(numeric) && numeric > 0) return numeric;
