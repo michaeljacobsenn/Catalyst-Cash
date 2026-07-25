@@ -167,7 +167,10 @@ describe("buildCardRetentionReview", () => {
     const csr = findingFor(review, "Chase Sapphire Reserve");
     expect(csr?.spend90Days).toBeNull();
     expect(csr?.blockers).toEqual([]);
-    expect(csr?.reasons.join(" ")).toContain("no usage data for this card");
+    expect(csr?.reasons.join(" ")).toContain("no usage data is attributed to this card");
+    // The old catch-all reason claimed "No ledger retained", which is false when a
+    // ledger exists and only this card lacks attribution.
+    expect(csr?.reasons.join(" ")).not.toContain("No ledger retained");
     // Absent evidence must not produce any action recommendation.
     expect(csr?.verdict).toBe("monitor");
   });
@@ -241,6 +244,70 @@ describe("buildCardRetentionReview", () => {
     const cfu = findingFor(review, "Chase Freedom Unlimited");
     expect(cfu?.minimumRewardValue).toBe(1600);
     expect(cfu?.verdict).toBe("keep");
+  });
+
+  it("never claims active use for a no-fee card with unattributed usage", () => {
+    const review = buildCardRetentionReview(
+      [card({ id: "manual", name: "Chase Freedom Unlimited", limit: 5000, ownedSince: "2019-01-01" })],
+      { referenceDate: REFERENCE_DATE }
+    );
+
+    const manual = findingFor(review, "Chase Freedom Unlimited");
+    expect(manual?.spend90Days).toBeNull();
+    expect(manual?.verdict).toBe("keep");
+    // Unknown usage is not evidence of use.
+    expect(manual?.reasons.join(" ")).not.toContain("in active use");
+    expect(manual?.reasons.join(" ")).toContain("no usage data is attributed");
+  });
+
+  it("ignores a future ownedSince instead of reporting a negative age", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "real", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2015-01-01" }),
+        // Data-entry error: opened date in the future.
+        card({ id: "typo", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2027-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["real", { spend: 1000, count: 20 }],
+          ["typo", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const typo = findingFor(review, "Chase Sapphire Reserve");
+    expect(typo?.accountAgeMonths).toBeNull();
+    expect(typo?.blockers.join(" ")).not.toContain("-");
+    expect(typo?.blockers.join(" ")).not.toContain("month(s) ago");
+  });
+
+  it("keeps money out of reason prose so currency formatting stays consistent", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2012-01-01" }),
+        card({ id: "csr", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2022-01-01" }),
+      ],
+      {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 300, usedValue: 100 }]]),
+        spendByCard: new Map([
+          ["old", { spend: 1000, count: 20 }],
+          ["csr", { spend: 40, count: 1 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    // Amounts belong to the structured fields, which the prompt renderers format
+    // in the user's currency; bare numbers in prose read as unlabeled figures.
+    // Non-money numbers (a "90 days" window) stay allowed.
+    const csr = findingFor(review, "Chase Sapphire Reserve");
+    expect(csr?.netFeeCost).toBe(450);
+    expect(csr?.creditsCaptured).toBe(100);
+    const prose = csr?.reasons.join(" ") ?? "";
+    for (const amount of ["550", "450", "300", "100", "40"]) {
+      expect(prose).not.toContain(amount);
+    }
   });
 
   it("returns null for an empty portfolio", () => {

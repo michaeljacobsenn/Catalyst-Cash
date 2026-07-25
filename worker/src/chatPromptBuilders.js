@@ -1634,8 +1634,15 @@ function buildCardRetentionTool(financialBrief) {
         finding.minimumRewardValue != null ? `rewards floor ${fmt(finding.minimumRewardValue)}/yr` : null,
         finding.spend90Days != null ? `90d spend ${fmt(finding.spend90Days)}` : "90d spend unknown",
         finding.accountAgeMonths != null ? `age ${finding.accountAgeMonths}mo` : null,
+        // Guard the delta separately: this renders client-supplied JSON, so do not
+        // assume it holds whenever utilizationIfClosed does (null >= 0 is true in
+        // JS, which would print "+nullpt").
         finding.utilizationIfClosed != null
-          ? `util if closed ${fmtPercent(finding.utilizationIfClosed)} (${finding.utilizationDelta >= 0 ? "+" : ""}${finding.utilizationDelta}pt)`
+          ? `util if closed ${fmtPercent(finding.utilizationIfClosed)}${
+              finding.utilizationDelta != null && Number.isFinite(Number(finding.utilizationDelta))
+                ? ` (${Number(finding.utilizationDelta) >= 0 ? "+" : ""}${finding.utilizationDelta}pt)`
+                : ""
+            }`
           : null,
       ].filter(Boolean).join(" | ");
       const reasons = Array.isArray(finding.reasons) && finding.reasons.length > 0 ? ` REASONS: ${finding.reasons.join(" ")}` : "";

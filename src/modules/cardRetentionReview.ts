@@ -165,7 +165,9 @@ export function buildCardRetentionReview(
     const blockers: string[] = [];
 
     if (isOldestAccount) blockers.push("Oldest tracked account; closing it shortens credit history.");
-    if (ageMonths != null && ageMonths < YOUNG_ACCOUNT_MONTHS) {
+    // A future ownedSince is a data-entry error, not a young account; guard the
+    // lower bound so a negative age never reaches the prompt as prose.
+    if (ageMonths != null && ageMonths >= 0 && ageMonths < YOUNG_ACCOUNT_MONTHS) {
       blockers.push(`Opened ${ageMonths} month(s) ago; closing early risks welcome-bonus clawback.`);
     }
     if (utilizationDelta != null && utilizationDelta >= MATERIAL_UTILIZATION_DELTA) {
@@ -175,13 +177,17 @@ export function buildCardRetentionReview(
     }
     if (balance > 0) blockers.push("Carries a balance; clear it before changing the account.");
 
+    // Reasons carry the *why* only. Every amount they would quote is already a
+    // structured field on the finding, which the prompt renderers format in the
+    // user's currency — repeating them here produced unlabeled bare numbers
+    // sitting next to the same values formatted.
     let verdict: CardRetentionVerdict = "keep";
     if (feeInEffect) {
       if (netFeeCost != null && netFeeCost <= 0) {
-        reasons.push(`Captured credits of ${creditsCaptured} already cover the ${annualFee} fee.`);
+        reasons.push("Captured credits already cover the annual fee.");
         verdict = "keep";
       } else if (spend90Days === 0) {
-        reasons.push(`Pays a ${annualFee} fee with no spend in the last 90 days.`);
+        reasons.push("Pays an annual fee with no spend in the last 90 days.");
         // A 90-day window cannot distinguish a dead card from a seasonal or
         // annual-use one, so the verdict must carry that limit with it.
         reasons.push(
@@ -192,31 +198,27 @@ export function buildCardRetentionReview(
         // The rewards floor is unknowable without usage, so the fee cannot be
         // judged. Absent evidence must not become an action recommendation.
         reasons.push(
-          `Pays a ${annualFee} fee, but there is no usage data for this card, so whether it pays for itself is unknown.`
+          "Pays an annual fee, but no usage data is attributed to this card, so whether it pays for itself is unknown."
         );
         verdict = "monitor";
       } else if (minimumRewardValue != null && netFeeCost != null && minimumRewardValue >= netFeeCost) {
-        reasons.push(
-          `Baseline rewards of at least ${minimumRewardValue}/yr cover the ${netFeeCost} net fee.`
-        );
+        reasons.push("Baseline rewards on observed spend cover the net fee after credits.");
         verdict = "keep";
       } else if (netFeeCost != null) {
-        reasons.push(
-          `Net fee of ${netFeeCost} after credits is not yet covered by baseline rewards${
-            minimumRewardValue != null ? ` (at least ${minimumRewardValue}/yr)` : ""
-          }.`
-        );
+        reasons.push("Net fee after credits is not covered by baseline rewards on observed spend.");
         verdict = "downgrade_candidate";
       }
       if (credits && credits.totalValue > credits.usedValue) {
-        reasons.push(
-          `${round(credits.totalValue - credits.usedValue)} of credits are unused; using them changes this math.`
-        );
+        reasons.push("Some credits are still unused; capturing them changes this math.");
       }
     } else if (spend90Days === 0) {
       // No fee means closing saves nothing while costing limit and age.
       reasons.push("No annual fee and no recent spend; keeping it open costs nothing and preserves limit and age.");
       verdict = "monitor";
+    } else if (spend90Days == null) {
+      // Unknown usage is not evidence of use, so do not assert the card is active.
+      reasons.push("No annual fee, and no usage data is attributed to this card; there is nothing to save by closing it.");
+      verdict = "keep";
     } else {
       reasons.push("No annual fee and in active use.");
       verdict = "keep";
@@ -232,10 +234,7 @@ export function buildCardRetentionReview(
     if (verdict === "close_candidate" && blockers.length > 0) verdict = "downgrade_candidate";
 
     if (annualFeeWaived && annualFee > 0) {
-      reasons.push(`The ${annualFee} fee is marked waived, so it is not a cost to remove.`);
-    }
-    if (spend90Days == null) {
-      reasons.push("No ledger retained, so recent-use signal is unavailable.");
+      reasons.push("The annual fee is marked waived, so it is not a cost to remove.");
     }
 
     return {

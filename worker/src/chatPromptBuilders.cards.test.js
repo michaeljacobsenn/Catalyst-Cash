@@ -169,6 +169,63 @@ describe("chatPromptBuilders card portfolio and retention", () => {
     expect(prompt).toContain("Never recommend closing the oldest account");
   });
 
+  it("does not print a null utilization delta as +nullpt", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      {},
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        profile: { payFrequency: "bi-weekly", incomeType: "salary" },
+        income: { estimatedMonthly: 5400, cycleNet: 2500, sources: [] },
+        snapshot: { status: "GREEN", mode: "STANDARD", healthScore: 81, netWorth: 56000 },
+        cash: { checking: 4200, vault: 9000 },
+        credit: { totalCardDebt: 0, totalCardLimit: 23000, overallUtilization: 0 },
+        debt: { totalNonCardDebt: 0, totalDebt: 0, nonCardDebts: [] },
+        cards: [{ name: "Chase Sapphire Reserve", balance: 0, limit: 3000, annualFee: 550 }],
+        renewals: { monthlyEstimate: 0, items: [] },
+        trends: [],
+        auditHistory: [],
+        cardReview: {
+          utilizationNow: 0,
+          notes: [],
+          findings: [
+            {
+              cardName: "Chase Sapphire Reserve",
+              verdict: "monitor",
+              reasons: [],
+              blockers: [],
+              annualFee: 550,
+              annualFeeWaived: false,
+              creditsCaptured: null,
+              netFeeCost: 550,
+              minimumRewardValue: null,
+              spend90Days: null,
+              accountAgeMonths: 41,
+              utilizationIfClosed: 9.1,
+              utilizationDelta: null,
+            },
+          ],
+        },
+      },
+      "Should I close any cards?"
+    );
+
+    expect(prompt).toContain("util if closed 9.1%");
+    expect(prompt).not.toContain("nullpt");
+    expect(prompt).not.toContain("+null");
+  });
+
   it("omits the retention block when the question is not about keeping cards", () => {
     const prompt = getChatSystemPrompt(
       null,

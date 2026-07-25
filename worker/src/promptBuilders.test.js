@@ -101,6 +101,38 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("Never recommend closing the oldest account");
   });
 
+  it("does not print a null utilization delta as +nullpt", () => {
+    // The worker renders client-supplied JSON, so a finding can arrive with
+    // utilizationIfClosed set and utilizationDelta missing.
+    const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {
+      cardRetentionReview: {
+        utilizationNow: 4.2,
+        notes: [],
+        findings: [
+          {
+            cardName: "Chase Sapphire Reserve",
+            verdict: "monitor",
+            reasons: [],
+            blockers: [],
+            annualFee: 550,
+            annualFeeWaived: false,
+            creditsCaptured: null,
+            netFeeCost: 550,
+            minimumRewardValue: null,
+            spend90Days: null,
+            accountAgeMonths: 41,
+            utilizationIfClosed: 9.1,
+            utilizationDelta: null,
+          },
+        ],
+      },
+    });
+
+    expect(prompt).toContain("util if closed 9.1%");
+    expect(prompt).not.toContain("nullpt");
+    expect(prompt).not.toContain("+null");
+  });
+
   it("omits the retention section when there is nothing to review", () => {
     const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
 
