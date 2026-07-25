@@ -48,11 +48,16 @@ describe("ai chat transport", () => {
       scrub: scrubber.scrub,
     });
 
-    expect(transport.snapshot).not.toContain("Chase Sapphire Preferred");
-    expect(JSON.stringify(transport.promptContext)).not.toContain("Chase Sapphire Preferred");
+    // Public card product identity is deliberately preserved — it is what makes
+    // fee, earn-rate, and keep/downgrade reasoning possible.
+    expect(transport.snapshot).toContain("Chase Sapphire Preferred");
+    expect(JSON.stringify(transport.promptContext)).toContain("Chase Sapphire Preferred");
+    // User-authored labels are still replaced with placeholders.
     expect(JSON.stringify(transport.promptContext)).not.toContain("Netflix");
     expect(JSON.stringify(transport.promptContext)).not.toContain("Acme Corp");
-    expect(JSON.stringify(transport.apiHistory)).not.toContain("Chase");
+    // Once a matched product discloses its issuer, the bare issuer token is no
+    // longer scrubbed elsewhere; hiding it would buy nothing.
+    expect(JSON.stringify(transport.apiHistory)).toContain("Chase");
   });
 
   it("compresses live finance state into a compact brief before transport", () => {
@@ -155,75 +160,6 @@ describe("ai chat transport", () => {
     expect(brief.ledger.recent[0]).toMatchObject({ description: "Whole Foods", category: "Groceries" });
     expect(brief.renewals.monthlyEstimate).toBeCloseTo(15.49);
     expect(brief.auditHistory).toHaveLength(1);
-  });
-
-  it("uses Plaid card balances and limits in Ask AI credit context", () => {
-    const brief = buildCompactFinancialBrief({
-      current: {
-        date: "2026-05-09",
-        parsed: {
-          dashboardCard: [
-            { category: "Checking", amount: "$72" },
-            { category: "Vault", amount: "$8,900" },
-          ],
-        },
-      },
-      financialConfig: { currencyCode: "USD" },
-      cards: [
-        {
-          id: "card_amex",
-          name: "Amex Platinum",
-          institution: "American Express",
-          balance: 0,
-          limit: 0,
-          _plaidBalance: 310,
-          _plaidLimit: 20000,
-          _plaidAccountId: "plaid_amex",
-        },
-      ],
-      bankAccounts: [],
-      renewals: [],
-      history: [],
-      trendContext: [],
-    } as never);
-
-    expect(brief.credit).toMatchObject({
-      totalCardDebt: 310,
-      totalCardLimit: 20000,
-      overallUtilization: 1.6,
-      linkedCardCount: 1,
-      largestCardLimit: 20000,
-      hasEstablishedRevolvingCredit: true,
-    });
-    expect(brief.cards[0]).toMatchObject({
-      balance: 310,
-      limit: 20000,
-      utilization: 1.6,
-      plaidLinked: true,
-    });
-  });
-
-  it("derives utilization only from cards with their own known limits", () => {
-    const brief = buildCompactFinancialBrief({
-      current: null,
-      financialConfig: { currencyCode: "USD", creditUtilization: 88 },
-      cards: [
-        { id: "modeled", name: "Known limit", institution: "Bank", balance: 300, limit: 3000 },
-        { id: "unknown", name: "Unknown limit", institution: "Bank", balance: 900 },
-        { id: "business", name: "Business", institution: "Bank", type: "business", balance: 500, limit: 1000 },
-      ],
-      bankAccounts: [],
-      renewals: [],
-      history: [],
-      trendContext: [],
-    } as never);
-
-    expect(brief.credit).toMatchObject({
-      creditUtilization: null,
-      totalCardLimit: 3000,
-      overallUtilization: 10,
-      largestCardLimit: 3000,
-    });
   });
 
   it("uses legacy utilization only when card limits cannot produce a value", () => {

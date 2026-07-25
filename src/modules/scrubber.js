@@ -1,5 +1,15 @@
+import { resolveCatalogCardKey } from "./rewardsCatalog.js";
+
+// Card *product* identity (a public catalog name like "Chase Sapphire Preferred"
+// and its issuer) carries no information about who the user is, and the AI cannot
+// reason about fees, earn rates, or downgrade paths without it. So catalog-matched
+// products pass through verbatim while user-authored labels — nicknames, custom
+// card names, goal and account names — keep getting placeholders. Direct
+// identifiers (last4, account numbers, email, SSN) are stripped upstream by
+// safeContextLabel / redactSensitiveFreeText and never reach this layer.
 export function buildScrubber(cards = [], renewals = [], config = {}, form = {}) {
   const map = new Map();
+  const passThrough = new Set();
   let cIdx = 1,
     rIdx = 1,
     dIdx = 1,
@@ -7,6 +17,7 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
     iIdx = 1,
     sgIdx = 1,
     aIdx = 1,
+    nIdx = 1,
     catIdx = 1;
 
   // Helper to safely add mappings (longer names first when sorting later)
@@ -19,10 +30,30 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
     }
   };
 
-  // Credit Cards
+  // Helper for public product identity we deliberately leave intact.
+  const addPassThrough = value => {
+    if (!value || typeof value !== "string") return;
+    const name = value.trim();
+    if (name.length < 3) return;
+    passThrough.add(name);
+  };
+
+  // Credit Cards. A card whose name resolves to a public rewards-catalog product
+  // keeps its name and issuer; anything unmatched is treated as user-authored.
   cards.forEach(c => {
-    addMap(c.name, "Credit Card", () => cIdx++);
-    addMap(c.institution, "Bank", () => bIdx++);
+    const catalogKey = c?.name
+      ? resolveCatalogCardKey(c.name, { institution: c.institution, issuer: c.issuer })
+      : null;
+    if (catalogKey) {
+      addPassThrough(c.name);
+      addPassThrough(c.institution);
+    } else {
+      addMap(c.name, "Credit Card", () => cIdx++);
+      addMap(c.institution, "Bank", () => bIdx++);
+    }
+    // Nicknames are always user-authored ("Mom's card"), and getCardLabel embeds
+    // them in prompt text as "Nickname (Card Name)", so they must be scrubbed.
+    addMap(c.nickname, "Card Nickname", () => nIdx++);
   });
 
   // Subscriptions & Renewals
@@ -74,9 +105,17 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
     addMap(account.bank, "Bank", () => bIdx++);
   });
 
+  // A pass-through product name wins over any placeholder mapping for the same
+  // string, so the two lists stay disjoint. This also means an issuer already
+  // disclosed by a catalog product name ("Chase" inside "Chase Sapphire
+  // Preferred") is not separately scrubbed elsewhere — hiding the standalone
+  // token would buy nothing once the product name is visible.
+  for (const name of passThrough) map.delete(name);
+
   // Sort by length descending to replace the longest matched strings first
   // (e.g. "Chase Sapphire Reserve" before "Chase")
   const scrubList = Array.from(map.entries()).sort((a, b) => b[0].length - a[0].length);
+  const passThroughList = Array.from(passThrough).sort((a, b) => b.length - a.length);
 
   // Unscrub map needs to replace the exact generic token with the real name
   const unscrubList = scrubList.map(([real, fake]) => [fake, real]).sort((a, b) => b[0].length - a[0].length);
@@ -96,12 +135,29 @@ export function buildScrubber(cards = [], renewals = [], config = {}, form = {})
     real,
   }));
 
+  // Pass-through names are masked with a sentinel before any placeholder runs, so
+  // a shorter mapping can never corrupt them from the inside. Without this, an
+  // unmatched card that maps its issuer ("Chase" -> "Bank 1") would rewrite a
+  // matched product name into "Bank 1 Sapphire Preferred". U+0001 cannot appear in
+  // a \b-anchored name regex, so sentinels are inert during the placeholder pass.
+  const passThroughRegexes = passThroughList.map((real, index) => ({
+    regex: new RegExp(`\\b${escapeRegex(real)}\\b`, "gi"),
+    sentinel: `\u0001${index}\u0001`,
+    real,
+  }));
+
   return {
     scrub: text => {
       if (!text) return text;
       let result = text;
+      for (const { regex, sentinel } of passThroughRegexes) {
+        result = result.replace(regex, sentinel);
+      }
       for (const { regex, fake } of scrubRegexes) {
         result = result.replace(regex, fake);
+      }
+      for (const { sentinel, real } of passThroughRegexes) {
+        result = result.split(sentinel).join(real);
       }
       return result;
     },

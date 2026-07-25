@@ -225,6 +225,55 @@ function buildAnnualObligationMap(renewals = [], cSym = "$") {
   return `  Total modeled obligations over next 12 months: ~${cSym}${totalAnnualized.toFixed(2)}\n${detail}`;
 }
 
+/**
+ * Renders the native keep/downgrade/close verdicts for the audit. Input context
+ * only — this adds no keys to the audit's JSON output contract.
+ */
+function buildCardRetentionData(cardRetentionReview = null, cSym = "$") {
+  const findings = Array.isArray(cardRetentionReview?.findings) ? cardRetentionReview.findings : [];
+  if (findings.length === 0) return null;
+
+  const lines = [];
+  const actionable = findings.filter(
+    f => f?.verdict === "close_candidate" || f?.verdict === "downgrade_candidate"
+  );
+  lines.push(
+    `  Overall utilization now: ${cardRetentionReview.utilizationNow != null ? `${cardRetentionReview.utilizationNow}%` : "unknown"} | action candidates: ${actionable.length}`
+  );
+  if (actionable.length === 0) {
+    lines.push("  No card is underwater on its fee. Do not invent a closure or downgrade recommendation.");
+  }
+  for (const finding of findings) {
+    const detail = [
+      finding.annualFee > 0 ? `AF ${cSym}${finding.annualFee}${finding.annualFeeWaived ? " WAIVED" : ""}` : "no AF",
+      finding.creditsCaptured != null ? `credits used ${cSym}${finding.creditsCaptured}` : null,
+      finding.netFeeCost != null ? `net fee ${cSym}${finding.netFeeCost}` : null,
+      finding.minimumRewardValue != null ? `rewards floor ${cSym}${finding.minimumRewardValue}/yr` : null,
+      finding.spend90Days != null ? `90d spend ${cSym}${finding.spend90Days}` : "90d spend unknown",
+      finding.accountAgeMonths != null ? `age ${finding.accountAgeMonths}mo` : null,
+      finding.utilizationIfClosed != null
+        ? `util if closed ${finding.utilizationIfClosed}% (${finding.utilizationDelta >= 0 ? "+" : ""}${finding.utilizationDelta}pt)`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    lines.push(`  - ${finding.cardName} => ${finding.verdict}: ${detail}`);
+    if (Array.isArray(finding.reasons) && finding.reasons.length > 0) {
+      lines.push(`      why: ${finding.reasons.join(" ")}`);
+    }
+    if (Array.isArray(finding.blockers) && finding.blockers.length > 0) {
+      lines.push(`      DO NOT CLOSE: ${finding.blockers.join(" ")}`);
+    }
+  }
+  for (const note of Array.isArray(cardRetentionReview.notes) ? cardRetentionReview.notes : []) {
+    lines.push(`  Note: ${note}`);
+  }
+  lines.push(
+    "  Rules: prefer a product change to a closure whenever a DO NOT CLOSE fact is listed. Never recommend closing the oldest account. The rewards floor is a lower bound, so a card above it is safe to keep. Always state the utilization cost when discussing a closure. Spend is a 90-day window, so zero spend can mean a seasonal or annual-use card rather than a dead one; when a verdict rests on disuse alone, flag that limit instead of presenting it as settled."
+  );
+  return lines.join("\n");
+}
+
 function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
   if (!rewardDecisionContext || typeof rewardDecisionContext !== "object") return null;
   const offers = Array.isArray(rewardDecisionContext.offers) ? rewardDecisionContext.offers : [];
@@ -457,6 +506,7 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const nearTermFundingMap = buildNearTermFundingMap(renewals, cSym);
   const annualObligationMap = buildAnnualObligationMap(renewals, cSym);
   const rewardsDecisionData = buildRewardsDecisionData(context?.rewardDecisionContext, cSym);
+  const cardRetentionData = buildCardRetentionData(context?.cardRetentionReview, cSym);
   const contractorLiveDataSection = buildContractorSection(config, cSym, "liveData");
   const contractorRulesSection = buildContractorSection(config, cSym, "rules");
   const insuranceSection = buildInsuranceSection(config, insuranceData);
@@ -490,8 +540,17 @@ ${rothSection}${k401Section}${hsaSection}`
               parts.push(`PROMO APR ${promoAmt}${promoExp}`);
             }
             if (c.annualFee != null && !isNaN(c.annualFee) && c.annualFee > 0) {
-              parts.push(`AF ${cSym}${c.annualFee}${c.annualFeeDue ? ` due ${c.annualFeeDue}` : ""}`);
+              const waived = c.annualFeeWaived ? " WAIVED" : "";
+              parts.push(`AF ${cSym}${c.annualFee}${waived}${c.annualFeeDue ? ` due ${c.annualFeeDue}` : ""}`);
             }
+            // Account age drives keep/close reasoning (average-age-of-accounts
+            // damage, and welcome-bonus clawback risk inside the first year). Only
+            // the date is stated here; the retention review owns the age math so
+            // the prompt never carries two age figures from different clocks.
+            if (c.ownedSince) {
+              parts.push(`Opened ${c.ownedSince}${c.ownedSinceEstimated ? " (estimated)" : ""}`);
+            }
+            if (c.cardType || c.type) parts.push(`Type ${c.cardType || c.type}`);
             if (c.statementCloseDay != null) parts.push(`Stmt closes day ${c.statementCloseDay}`);
             if (c.paymentDueDay != null) parts.push(`Pmt due day ${c.paymentDueDay}`);
             if (c.minPayment != null && !isNaN(c.minPayment) && c.minPayment > 0) parts.push(`Min pmt ${cSym}${c.minPayment}`);
@@ -591,6 +650,7 @@ HARD RULES:
     nearTermFundingMap ? `14-DAY FUNDING MAP (CRITICAL):\n${nearTermFundingMap}` : "",
     annualObligationMap ? `12-MONTH OBLIGATION HORIZON:\n${annualObligationMap}` : "",
     rewardsDecisionData ? `REWARDS, BONUSES & ACTIVATED OFFERS:\n${rewardsDecisionData}` : "",
+    cardRetentionData ? `CARD KEEP / DOWNGRADE / CLOSE REVIEW (native, authoritative):\n${cardRetentionData}` : "",
     budgetData ? `MONTHLY BUDGET CATEGORIES:\n${budgetData}` : "",
     cyclebudgetData
       ? `PAYCHECK-CYCLE BUDGET (HARD: use this for per-paycheck coaching):\n${cyclebudgetData}\n  NOTE: Audit category totals in parsed.categories must be keyed by budget category display name, with values shaped as { total: monthlyDollarNumber }. The total is MONTHLY dollars spent, not weekly or cycle-based. Divide by paychecksPerMonth (${bc?.paychecksPerMonth ?? "2.17"}) to get per-cycle actual. For each budget line, state: over/under/on-track + exact variance in dollars.`
@@ -707,7 +767,7 @@ A+) EXECUTIVE QUALITY STANDARD (HARD)
 - Distinguish facts, assumptions, and contradictions explicitly. If the inputs are fragile or inconsistent, reduce confidence and say why.
 - Use exact ${cSym} amounts, due dates, card names, and percentages from LIVE APP DATA whenever possible.
 - Reason about named funding sources separately before recommending transfers or debt paydown.
-- Never collapse named liabilities into placeholders like "CREDIT CARD #1" when a real card or account name exists.
+- Refer to every account by the exact label LIVE APP DATA gives it. Never downgrade a specific name to a generic one. Some labels arrive as deliberate placeholders ("Credit Card 1", "Bank 2") because the user named that item themselves; use those verbatim and never invent a product name to replace one.
 - nextAction and the first REQUIRED weekly move must name the exact funding source / account / card / due date that makes the action necessary.
 - Do not label money as "surplus" if a locked escrow gap, checking-only outflow, or hard sinking-fund deadline is still underfunded.
 - Only surface a merchant-level spending callout when it changes the recommendation materially or looks fraud / reimbursement / inventory related.

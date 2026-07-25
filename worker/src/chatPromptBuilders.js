@@ -1028,7 +1028,21 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
   if (creditLine.length > 0) parts.push(creditLine.join(" | "));
 
   if (shouldIncludeBriefSection(chatIntent, "cards") && cards[0]?.name) {
-    parts.push(`Lead Card Context: ${cards[0].name}`);
+    // One line naming the whole wallet, so a card question is never answered from
+    // a single lead card. Per-card detail lives in the card_portfolio tool.
+    const feeCards = cards.filter((card) => Number(card?.annualFee) > 0 && !card?.annualFeeWaived);
+    const dormantCards = cards.filter((card) => card?.transactionCount90Days === 0);
+    parts.push(
+      [
+        `Cards Held (${cards.length}): ${cards.map((card) => card?.name).filter(Boolean).join(", ")}`,
+        feeCards.length > 0
+          ? `fee-charging: ${feeCards.map((card) => `${card.name} ${fmt(card.annualFee)}`).join(", ")}`
+          : null,
+        dormantCards.length > 0
+          ? `no 90-day spend: ${dormantCards.map((card) => card?.name).filter(Boolean).join(", ")}`
+          : null,
+      ].filter(Boolean).join(" | ")
+    );
   }
 
   if (shouldIncludeBriefSection(chatIntent, "rewards") && rewards) {
@@ -1488,6 +1502,38 @@ function buildInvestmentPostureTool(financialBrief) {
   ]);
 }
 
+/**
+ * Renders a card's earn structure compactly: baseline rate, the categories that
+ * beat it, and whether the card needs quarterly activation. Unmatched cards are
+ * labelled so the model does not treat heuristic rates as catalog facts.
+ */
+function formatCardEarnDetail(earn) {
+  if (!earn || typeof earn !== "object") return null;
+  const parts = [];
+  if (earn.catchAllMultiplier != null) parts.push(`base ${earn.catchAllMultiplier}x`);
+  const bonusRates = Array.isArray(earn.bonusRates) ? earn.bonusRates : [];
+  if (bonusRates.length > 0) {
+    parts.push(
+      bonusRates
+        .map((rate) => {
+          const cap = rate?.cap ? ` cap ${fmt(rate.cap)}${rate.capPeriod ? `/${rate.capPeriod}` : ""}` : "";
+          return `${rate.multiplier}x ${rate.category}${cap}`;
+        })
+        .join(", ")
+    );
+  }
+  if (earn.currency && earn.currency !== "CASH") {
+    parts.push(`${earn.currency}${earn.centsPerPoint != null ? ` @ ${earn.centsPerPoint}cpp` : ""}`);
+  }
+  if (Array.isArray(earn.rotatingCategories) && earn.rotatingCategories.length > 0) {
+    parts.push(`rotating now ${earn.rotatingCategories.join("/")}`);
+  } else if (earn.requiresCategorySelection) {
+    parts.push("needs category selection");
+  }
+  if (!earn.catalogMatched) parts.push("rates ESTIMATED (not in catalog)");
+  return parts.length > 0 ? `earns ${parts.join("; ")}` : null;
+}
+
 function buildCardPortfolioTool(financialBrief) {
   const cards = Array.isArray(financialBrief?.cards) ? financialBrief.cards : [];
   const rewards = financialBrief?.rewards || {};
@@ -1506,17 +1552,47 @@ function buildCardPortfolioTool(financialBrief) {
     welcomeBonuses.length > 0 ? `welcome bonuses ${fmtCount(rewards.activeWelcomeBonusCount || welcomeBonuses.length, "bonus")}` : null,
   ].filter(Boolean).join(" | ");
 
+  // The brief arrives sorted by balance, which buries exactly the cards a
+  // keep/close/downgrade question is about: paid-off, unused, fee-charging ones.
+  // Rank by decision relevance instead so the cards that matter survive the cap,
+  // and state the remainder explicitly rather than truncating silently.
+  const CARD_DETAIL_LIMIT = 8;
+  const rankedCards = [...cards].sort((left, right) => {
+    const score = (card) =>
+      (Number(card?.annualFee) > 0 && !card?.annualFeeWaived ? 4 : 0) +
+      (Number(card?.utilization) >= 30 ? 2 : 0) +
+      (card?.transactionCount90Days === 0 ? 1 : 0);
+    const scoreDelta = score(right) - score(left);
+    if (scoreDelta !== 0) return scoreDelta;
+    return (Number(right?.balance) || 0) - (Number(left?.balance) || 0);
+  });
+
   return buildCompactToolBlock("card_portfolio", [
     summary,
     Number(missedRewards?.totalMissedValue) > 0
       ? `Missed rewards ${missedRewards.lookbackDays || 90}d: ${fmt(missedRewards.totalMissedValue)}${topMissed ? `; top ${topMissed.merchantName || "merchant"} -> ${topMissed.optimalCard || "best card"} +${fmt(topMissed.delta)}${topMissed.reasoning ? ` (${topMissed.reasoning})` : ""}` : ""}`
       : null,
-    ...cards.slice(0, 4).map((card) => {
+    rankedCards.length > CARD_DETAIL_LIMIT
+      ? `Showing ${CARD_DETAIL_LIMIT} of ${rankedCards.length} cards, ranked by fee and utilization relevance; ask before assuming the rest are irrelevant.`
+      : null,
+    ...rankedCards.slice(0, CARD_DETAIL_LIMIT).map((card) => {
       const detail = [
         card?.balance != null ? `bal ${fmt(card.balance)}` : null,
         card?.limit != null ? `limit ${fmt(card.limit)}` : null,
         card?.utilization != null ? `util ${fmtPercent(card.utilization)}` : null,
-        card?.annualFee != null && Number(card.annualFee) > 0 ? `fee ${fmt(card.annualFee)}` : null,
+        card?.annualFee != null && Number(card.annualFee) > 0
+          ? `fee ${fmt(card.annualFee)}${card.annualFeeWaived ? " (waived)" : card.annualFeeDaysAway != null ? ` in ${card.annualFeeDaysAway}d` : ""}`
+          : null,
+        card?.accountAgeMonths != null
+          ? `age ${card.accountAgeMonths}mo${card.isOldestAccount ? " (oldest)" : ""}`
+          : null,
+        card?.spend90Days != null ? `90d spend ${fmt(card.spend90Days)} over ${card.transactionCount90Days ?? 0} txns` : null,
+        card?.daysSinceLastUse != null ? `last used ${card.daysSinceLastUse}d ago` : null,
+        card?.cardType ? `type ${card.cardType}` : null,
+        formatCardEarnDetail(card?.earn),
+        card?.benefitCredits
+          ? `credits ${fmt(card.benefitCredits.usedValue)} used of ${fmt(card.benefitCredits.totalValue)}${card.benefitCredits.remainingValue > 0 ? `, ${fmt(card.benefitCredits.remainingValue)} unused` : ""}`
+          : null,
       ].filter(Boolean).join(" | ");
       return `${card?.name || "Card"}${detail ? `: ${detail}` : ""}`;
     }),
@@ -1529,6 +1605,51 @@ function buildCardPortfolioTool(financialBrief) {
       return `Activated offer${detail ? `: ${detail}` : ""}`;
     }),
   ]);
+}
+
+/**
+ * Native keep/downgrade/close verdicts. Presented as settled math so the model
+ * explains and applies it rather than inventing its own framework — the same
+ * treatment the debt and utilization signals get.
+ */
+function buildCardRetentionTool(financialBrief) {
+  const review = financialBrief?.cardReview;
+  const findings = Array.isArray(review?.findings) ? review.findings : [];
+  if (findings.length === 0) return "";
+
+  const actionable = findings.filter(
+    (finding) => finding?.verdict === "close_candidate" || finding?.verdict === "downgrade_candidate"
+  );
+
+  const lines = [
+    `utilization now ${fmtPercent(review.utilizationNow) ?? "n/a"} | ${fmtCount(actionable.length, "action candidate")}`,
+    actionable.length === 0 ? "No card is currently underwater on its fee; do not manufacture a closure." : null,
+    ...findings.map((finding) => {
+      const detail = [
+        finding.annualFee > 0
+          ? `fee ${fmt(finding.annualFee)}${finding.annualFeeWaived ? " (waived)" : ""}`
+          : "no fee",
+        finding.creditsCaptured != null ? `credits captured ${fmt(finding.creditsCaptured)}` : null,
+        finding.netFeeCost != null ? `net fee ${fmt(finding.netFeeCost)}` : null,
+        finding.minimumRewardValue != null ? `rewards floor ${fmt(finding.minimumRewardValue)}/yr` : null,
+        finding.spend90Days != null ? `90d spend ${fmt(finding.spend90Days)}` : "90d spend unknown",
+        finding.accountAgeMonths != null ? `age ${finding.accountAgeMonths}mo` : null,
+        finding.utilizationIfClosed != null
+          ? `util if closed ${fmtPercent(finding.utilizationIfClosed)} (${finding.utilizationDelta >= 0 ? "+" : ""}${finding.utilizationDelta}pt)`
+          : null,
+      ].filter(Boolean).join(" | ");
+      const reasons = Array.isArray(finding.reasons) && finding.reasons.length > 0 ? ` REASONS: ${finding.reasons.join(" ")}` : "";
+      const blockers =
+        Array.isArray(finding.blockers) && finding.blockers.length > 0
+          ? ` DO-NOT-CLOSE: ${finding.blockers.join(" ")}`
+          : "";
+      return `${finding.cardName} -> ${finding.verdict}: ${detail}.${reasons}${blockers}`;
+    }),
+    ...(Array.isArray(review.notes) ? review.notes : []),
+    "Rules: prefer a product change over closing whenever a DO-NOT-CLOSE fact is listed. Never recommend closing the oldest account. The rewards floor is a lower bound, so a card above it is safe to keep. State the utilization cost whenever you discuss closing. Spend is a 90-day window, so zero spend can mean a seasonal or annual-use card rather than a dead one — when a verdict rests on disuse alone, say so and ask before treating it as settled.",
+  ];
+
+  return buildCompactToolBlock("card_retention_review", lines);
 }
 
 function buildLedgerActivityTool(financialBrief) {
@@ -1692,6 +1813,12 @@ function getStructuredToolOrder(chatIntent, latestUserMessage = "", actionPacket
     normalized.includes("reward") ||
     normalized.includes("travel") ||
     normalized.includes("points");
+  // Keep/close/downgrade questions need the native retention verdicts, not just
+  // the portfolio listing.
+  const wantsRetention =
+    /\b(close|closing|cancel|cancelling|canceling|downgrade|product change|keep|worth it|annual fee|too many cards|consolidat)/.test(
+      normalized
+    );
 
   const primaryLane = actionPacket?.primaryLane || "planning_gap";
 
@@ -1699,11 +1826,24 @@ function getStructuredToolOrder(chatIntent, latestUserMessage = "", actionPacket
     return [
       "finance_action_packet",
       "card_portfolio",
+      "card_retention_review",
       "ledger_activity",
       "cash_position",
       "near_term_funding",
       "debt_snapshot",
       ...(actionPacket?.secondaryLanes?.includes("investment_contribution") ? ["investment_posture", "projection_guardrails"] : []),
+      "budget_guardrails",
+    ];
+  }
+  if (wantsRetention && wantsCards) {
+    return [
+      "finance_action_packet",
+      "card_portfolio",
+      "card_retention_review",
+      "ledger_activity",
+      "cash_position",
+      "debt_snapshot",
+      "near_term_funding",
       "budget_guardrails",
     ];
   }
@@ -1751,6 +1891,7 @@ function buildStructuredToolContext(financialBrief = null, chatIntent = null, la
     budget_guardrails: buildBudgetGuardrailsTool,
     investment_posture: buildInvestmentPostureTool,
     card_portfolio: buildCardPortfolioTool,
+    card_retention_review: buildCardRetentionTool,
     ledger_activity: buildLedgerActivityTool,
     projection_guardrails: buildProjectionGuardrailsTool,
     audit_savings_section: buildAuditSavingsSectionTool,

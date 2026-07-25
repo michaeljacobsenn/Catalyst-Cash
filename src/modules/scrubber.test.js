@@ -2,19 +2,56 @@ import { describe, it, expect } from "vitest";
 import { buildScrubber } from "./scrubber.js";
 
 describe("PII Scrubber — buildScrubber", () => {
-  it("scrubs card names and institutions", () => {
-    const cards = [
-      { name: "Chase Sapphire Preferred", institution: "Chase" },
-      { name: "Amex Gold", institution: "Amex" },
-    ];
+  it("keeps catalog-matched card products and their issuer intact", () => {
+    const cards = [{ name: "Chase Sapphire Preferred", institution: "Chase" }];
+    const { scrub } = buildScrubber(cards);
+
+    // Product identity is public and is what makes fee / earn-rate / downgrade
+    // reasoning possible, so it must survive verbatim.
+    const text = "Pay your Chase Sapphire Preferred balance at Chase.";
+    expect(scrub(text)).toBe(text);
+  });
+
+  it("still scrubs user-authored card names and institutions", () => {
+    const cards = [{ name: "My Emergency Backup Card", institution: "Sunrise Credit Union" }];
     const { scrub, hasMappings } = buildScrubber(cards);
 
     expect(hasMappings).toBe(true);
-    const text = "Pay your Chase Sapphire Preferred balance at Chase.";
-    const scrubbed = scrub(text);
+    const scrubbed = scrub("My Emergency Backup Card sits at Sunrise Credit Union.");
 
-    expect(scrubbed).not.toContain("Chase Sapphire Preferred");
+    expect(scrubbed).not.toContain("My Emergency Backup Card");
+    expect(scrubbed).not.toContain("Sunrise Credit Union");
     expect(scrubbed).toContain("Credit Card 1");
+    expect(scrubbed).toContain("Bank 1");
+  });
+
+  it("always scrubs nicknames, including on catalog-matched products", () => {
+    const cards = [
+      { name: "Chase Sapphire Preferred", institution: "Chase", nickname: "Mom shared card" },
+    ];
+    const { scrub } = buildScrubber(cards);
+
+    // getCardLabel renders "Nickname (Card Name)" into prompt text.
+    const scrubbed = scrub("Mom shared card (Chase Sapphire Preferred) is due.");
+
+    expect(scrubbed).not.toContain("Mom shared card");
+    expect(scrubbed).toContain("Card Nickname");
+    expect(scrubbed).toContain("Chase Sapphire Preferred");
+  });
+
+  it("protects a passed-through product name from a shorter mapping inside it", () => {
+    // The unmatched card maps "Chase" -> "Bank 1". Without sentinel masking that
+    // would rewrite the matched product into "Bank 1 Sapphire Preferred".
+    const cards = [
+      { name: "Chase Sapphire Preferred", institution: "Chase" },
+      { name: "My Backup Wallet Card", institution: "Chase" },
+    ];
+    const { scrub } = buildScrubber(cards);
+    const scrubbed = scrub("Chase Sapphire Preferred beats My Backup Wallet Card.");
+
+    expect(scrubbed).toContain("Chase Sapphire Preferred");
+    expect(scrubbed).not.toContain("My Backup Wallet Card");
+    expect(scrubbed).not.toContain("Bank 1 Sapphire");
   });
 
   it("unscrub restores original names", () => {
@@ -124,27 +161,28 @@ describe("PII Scrubber — buildScrubber", () => {
 
   it("replaces longer names before shorter ones", () => {
     const cards = [
-      { name: "Chase Sapphire Reserve", institution: "Chase" },
-      { name: "Chase Freedom", institution: "Chase" },
+      { name: "Reserve Wallet Sleeve", institution: "Bayside Trust" },
+      { name: "Reserve Wallet", institution: "Bayside Trust" },
     ];
     const { scrub } = buildScrubber(cards);
 
-    const text = "Chase Sapphire Reserve is better than Chase Freedom.";
+    const text = "Reserve Wallet Sleeve is better than Reserve Wallet.";
     const scrubbed = scrub(text);
 
-    // Both should be replaced, and "Chase Sapphire Reserve" should not be partially replaced
-    expect(scrubbed).not.toContain("Chase Sapphire Reserve");
-    expect(scrubbed).not.toContain("Chase Freedom");
+    // Both should be replaced, and the longer name must not be partially replaced
+    // (which would leave a stray "Sleeve" behind).
+    expect(scrubbed).not.toContain("Reserve Wallet");
+    expect(scrubbed).not.toContain("Sleeve");
   });
 
   it("is case-insensitive when scrubbing", () => {
-    const cards = [{ name: "Capital One Venture" }];
+    const cards = [{ name: "Vacation Fund Card" }];
     const { scrub } = buildScrubber(cards);
 
-    const text = "CAPITAL ONE VENTURE is great.";
+    const text = "VACATION FUND CARD is great.";
     const scrubbed = scrub(text);
 
-    expect(scrubbed).not.toContain("CAPITAL ONE VENTURE");
+    expect(scrubbed).not.toContain("VACATION FUND CARD");
   });
 
   it("handles empty inputs gracefully", () => {

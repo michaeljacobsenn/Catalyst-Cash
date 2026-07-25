@@ -1,0 +1,250 @@
+import { describe, it, expect } from "vitest";
+import { buildCardRetentionReview } from "./cardRetentionReview.js";
+
+import type { Card } from "../types/index.js";
+
+const REFERENCE_DATE = new Date("2026-07-24T12:00:00Z");
+
+const card = (overrides: Partial<Card>): Card =>
+  ({ id: "card_1", institution: "Chase", name: "Chase Freedom Unlimited", limit: 10000, balance: 0, ...overrides }) as Card;
+
+const findingFor = (review: ReturnType<typeof buildCardRetentionReview>, name: string) =>
+  review?.findings.find((finding) => finding.cardName === name);
+
+describe("buildCardRetentionReview", () => {
+  it("flags a dormant fee card as a close candidate when nothing blocks it", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "keeper", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2015-01-01" }),
+        card({ id: "csr", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2023-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["keeper", { spend: 3000, count: 40 }],
+          ["csr", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const csr = findingFor(review, "Chase Sapphire Reserve");
+    expect(csr?.verdict).toBe("close_candidate");
+    expect(csr?.reasons.join(" ")).toContain("no spend in the last 90 days");
+    expect(csr?.blockers).toEqual([]);
+  });
+
+  it("downgrades rather than closes when losing the limit would hurt utilization", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "small", name: "Chase Freedom Unlimited", limit: 2000, balance: 1500, ownedSince: "2015-01-01" }),
+        // Closing this large limit would spike utilization on the remaining $2k.
+        card({ id: "csr", name: "Chase Sapphire Reserve", limit: 20000, annualFee: 550, ownedSince: "2023-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["small", { spend: 500, count: 8 }],
+          ["csr", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const csr = findingFor(review, "Chase Sapphire Reserve");
+    expect(csr?.verdict).toBe("downgrade_candidate");
+    expect(csr?.blockers.join(" ")).toContain("raises overall utilization");
+    expect(csr?.utilizationDelta).toBeGreaterThan(5);
+  });
+
+  it("never returns close_candidate for the oldest account", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "oldest", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2010-01-01" }),
+        card({ id: "newer", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2024-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["oldest", { spend: 0, count: 0 }],
+          ["newer", { spend: 2000, count: 30 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const oldest = findingFor(review, "Chase Sapphire Reserve");
+    expect(oldest?.verdict).toBe("downgrade_candidate");
+    expect(oldest?.blockers.join(" ")).toContain("Oldest tracked account");
+  });
+
+  it("blocks closing an account opened inside the last year", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2012-01-01" }),
+        card({ id: "new", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2026-03-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["old", { spend: 1000, count: 20 }],
+          ["new", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const younger = findingFor(review, "Chase Sapphire Reserve");
+    expect(younger?.verdict).toBe("downgrade_candidate");
+    expect(younger?.blockers.join(" ")).toContain("clawback");
+  });
+
+  it("keeps a fee card whose captured credits already cover the fee", () => {
+    const review = buildCardRetentionReview(
+      [card({ id: "csr", name: "Chase Sapphire Reserve", limit: 20000, annualFee: 550, ownedSince: "2022-01-01" })],
+      {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 600, usedValue: 600 }]]),
+        spendByCard: new Map([["csr", { spend: 0, count: 0 }]]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const csr = findingFor(review, "Chase Sapphire Reserve");
+    expect(csr?.verdict).toBe("keep");
+    expect(csr?.netFeeCost).toBeLessThanOrEqual(0);
+  });
+
+  it("treats a waived fee as no cost to remove", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({
+          id: "csp",
+          name: "Chase Sapphire Preferred",
+          limit: 9000,
+          annualFee: 95,
+          annualFeeWaived: true,
+          ownedSince: "2022-01-01",
+        }),
+      ],
+      { spendByCard: new Map([["csp", { spend: 0, count: 0 }]]), referenceDate: REFERENCE_DATE }
+    );
+
+    const csp = findingFor(review, "Chase Sapphire Preferred");
+    expect(csp?.verdict).toBe("monitor");
+    expect(csp?.netFeeCost).toBeNull();
+  });
+
+  it("never suggests closing a no-fee card just because it is unused", () => {
+    const review = buildCardRetentionReview(
+      [card({ id: "free", name: "Chase Freedom Unlimited", limit: 5000, ownedSince: "2020-01-01" })],
+      { spendByCard: new Map([["free", { spend: 0, count: 0 }]]), referenceDate: REFERENCE_DATE }
+    );
+
+    const free = findingFor(review, "Chase Freedom Unlimited");
+    expect(free?.verdict).toBe("monitor");
+    expect(free?.reasons.join(" ")).toContain("costs nothing");
+  });
+
+  it("keeps a fee card whose baseline rewards clear the net fee", () => {
+    const review = buildCardRetentionReview(
+      // 1.5x baseline on $6k/quarter annualizes to $24k -> $360 floor vs a $95 fee.
+      [card({ id: "cfu", name: "Chase Freedom Unlimited", limit: 20000, annualFee: 95, ownedSince: "2020-01-01" })],
+      { spendByCard: new Map([["cfu", { spend: 6000, count: 90 }]]), referenceDate: REFERENCE_DATE }
+    );
+
+    const cfu = findingFor(review, "Chase Freedom Unlimited");
+    expect(cfu?.verdict).toBe("keep");
+    expect(cfu?.minimumRewardValue).toBeGreaterThan(95);
+  });
+
+  it("says so when no ledger is available instead of assuming disuse", () => {
+    // Two cards, and the fee card is neither the oldest nor limit-significant, so
+    // nothing incidental blocks a closure — only the missing usage data does.
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2010-01-01" }),
+        card({ id: "csr", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2022-01-01" }),
+      ],
+      { referenceDate: REFERENCE_DATE }
+    );
+
+    const csr = findingFor(review, "Chase Sapphire Reserve");
+    expect(csr?.spend90Days).toBeNull();
+    expect(csr?.blockers).toEqual([]);
+    expect(csr?.reasons.join(" ")).toContain("no usage data for this card");
+    // Absent evidence must not produce any action recommendation.
+    expect(csr?.verdict).toBe("monitor");
+  });
+
+  it("sorts actionable candidates ahead of keepers", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "keeper", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2015-01-01" }),
+        card({ id: "csr", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2023-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["keeper", { spend: 3000, count: 40 }],
+          ["csr", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    expect(review?.findings[0]?.cardName).toBe("Chase Sapphire Reserve");
+  });
+
+  it("carries the 90-day-window limit on any disuse-driven verdict", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2012-01-01" }),
+        card({ id: "csr", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2022-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["old", { spend: 1000, count: 20 }],
+          ["csr", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    // A travel card used once a year looks identical to a dead one in 90 days, so
+    // the caveat must travel with the verdict rather than living only in the prompt.
+    const csr = findingFor(review, "Chase Sapphire Reserve");
+    expect(csr?.reasons.join(" ")).toContain("seasonal or once-a-year card");
+  });
+
+  it("uses a supplied earn profile instead of recomputing it", () => {
+    // Deliberately implausible baseline: if the engine recomputed rates from the
+    // catalog it would find ~1.5x, not 40x, and would not clear the fee.
+    const review = buildCardRetentionReview(
+      [card({ id: "cfu", name: "Chase Freedom Unlimited", limit: 20000, annualFee: 550, ownedSince: "2020-01-01" })],
+      {
+        spendByCard: new Map([["cfu", { spend: 1000, count: 10 }]]),
+        earnProfiles: new Map([
+          [
+            "cfu",
+            {
+              catalogKey: "Chase Freedom Unlimited",
+              catalogMatched: true,
+              currency: "CASH",
+              centsPerPoint: 1,
+              catchAllMultiplier: 40,
+              catchAllYield: 40,
+              bonusRates: [],
+              rotatingCategories: [],
+              requiresCategorySelection: false,
+            },
+          ],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const cfu = findingFor(review, "Chase Freedom Unlimited");
+    expect(cfu?.minimumRewardValue).toBe(1600);
+    expect(cfu?.verdict).toBe("keep");
+  });
+
+  it("returns null for an empty portfolio", () => {
+    expect(buildCardRetentionReview([])).toBeNull();
+    expect(buildCardRetentionReview(null)).toBeNull();
+  });
+});

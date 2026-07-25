@@ -31,6 +31,82 @@ describe("promptBuilders", () => {
     expect(section).not.toContain("$9000.00");
   });
 
+  it("sends card age, waived fees, and type in the audit card portfolio", () => {
+    const prompt = getSystemPromptCore(
+      { currencyCode: "USD" },
+      [
+        {
+          name: "Chase Sapphire Preferred",
+          institution: "Chase",
+          limit: 12000,
+          apr: 24.99,
+          annualFee: 95,
+          annualFeeWaived: true,
+          annualFeeDue: "2026-09-01",
+          ownedSince: "2021-03-15",
+          cardType: "revolving",
+        },
+      ],
+      [],
+      "",
+      null,
+      {}
+    );
+
+    expect(prompt).toContain("Chase Sapphire Preferred");
+    expect(prompt).toContain("AF $95 WAIVED");
+    expect(prompt).toContain("Opened 2021-03-15");
+    expect(prompt).toContain("Type revolving");
+  });
+
+  it("lets the model use placeholder account labels verbatim", () => {
+    const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
+
+    // The old instruction forbade the very placeholders the scrubber injects for
+    // user-authored names, which pushed the model toward inventing product names.
+    expect(prompt).not.toContain('Never collapse named liabilities into placeholders');
+    expect(prompt).toContain("use those verbatim and never invent a product name");
+  });
+
+  it("injects the native card retention review as authoritative context", () => {
+    const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {
+      cardRetentionReview: {
+        utilizationNow: 4.2,
+        notes: ["1 card(s) have no known limit, so utilization-if-closed is unavailable for them."],
+        findings: [
+          {
+            cardName: "Chase Sapphire Reserve",
+            verdict: "downgrade_candidate",
+            reasons: ["Pays a 550 fee with no spend in the last 90 days."],
+            blockers: ["Oldest tracked account; closing it shortens credit history."],
+            annualFee: 550,
+            annualFeeWaived: false,
+            creditsCaptured: 100,
+            netFeeCost: 450,
+            minimumRewardValue: null,
+            spend90Days: null,
+            accountAgeMonths: 55,
+            utilizationIfClosed: 9.1,
+            utilizationDelta: 4.9,
+          },
+        ],
+      },
+    });
+
+    expect(prompt).toContain("CARD KEEP / DOWNGRADE / CLOSE REVIEW (native, authoritative)");
+    expect(prompt).toContain("Chase Sapphire Reserve => downgrade_candidate");
+    expect(prompt).toContain("net fee $450");
+    expect(prompt).toContain("90d spend unknown");
+    expect(prompt).toContain("DO NOT CLOSE: Oldest tracked account");
+    expect(prompt).toContain("Never recommend closing the oldest account");
+  });
+
+  it("omits the retention section when there is nothing to review", () => {
+    const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
+
+    expect(prompt).not.toContain("CARD KEEP / DOWNGRADE / CLOSE REVIEW");
+  });
+
   it("includes the executive quality standard in the audit prompt", () => {
     const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
 

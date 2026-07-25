@@ -9,11 +9,25 @@ import {
   rolloverRenewalForToday,
 } from "../../renewalSchedule";
 import { extractDashboardMetrics } from "../../utils.js";
-import { getVisibleCardBalance } from "../../portfolio/cardBalances.js";
 import { computeCreditUtilizationSummary } from "../../portfolio/creditUtilization.js";
 import { detectRecurringCharges, toRecurringTransportCandidate } from "../../../../shared/recurringDetection/index.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
 import { getPrimaryIntent } from "../../onboarding/intents.js";
+import { buildCardRetentionReview, type CardRetentionReview } from "../../cardRetentionReview.js";
+import { aggregateCardBenefitCreditsByCard } from "../../cardBenefits.js";
+import {
+  buildCardEarnProfiles,
+  summarizeCardSpend,
+  summarizeCards,
+  type CardEarnProfile,
+} from "./cardBrief.js";
+import {
+  cardBalanceValue,
+  normalizeTransactionDate,
+  roundMoney,
+  safeContextLabel,
+  toNumber,
+} from "./briefPrimitives.js";
 
 import type {
   AuditRecord,
@@ -104,10 +118,28 @@ export interface CompactFinancialBrief {
     minPayment: number | null;
     annualFee: number | null;
     annualFeeDue: string | null;
+    annualFeeWaived: boolean;
+    annualFeeDaysAway: number | null;
+    ownedSince: string | null;
+    ownedSinceEstimated: boolean;
+    accountAgeMonths: number | null;
+    isOldestAccount: boolean;
+    cardType: string;
     statementCloseDay: number | null;
     paymentDueDay: number | null;
     last4: string | null;
     plaidLinked: boolean;
+    spend90Days: number | null;
+    transactionCount90Days: number | null;
+    lastUsedDate: string | null;
+    daysSinceLastUse: number | null;
+    earn: CardEarnProfile | null;
+    benefitCredits: {
+      totalValue: number;
+      usedValue: number;
+      remainingValue: number;
+      items: Array<{ name: string; amount: number; usedAmount: number; cadence: string }>;
+    } | null;
   }>;
   portfolio: {
     totalTrackedInvestments: number;
@@ -240,45 +272,10 @@ export interface CompactFinancialBrief {
     totalDebt: number | null;
   }>;
   auditHistory: ReturnType<typeof compactChatAuditHistory>;
+  /** Native keep/downgrade/close verdicts; authoritative, not for the model to redo. */
+  cardReview: CardRetentionReview | null;
 }
 
-function toNumber(value: unknown): number | null {
-  if (value == null || (typeof value === "string" && value.trim() === "")) return null;
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-function roundMoney(value: unknown): number {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return 0;
-  return Math.round(numeric * 100) / 100;
-}
-
-function cardBalanceValue(card: Card | null | undefined): number {
-  return card ? roundMoney(getVisibleCardBalance(card)) : 0;
-}
-
-function cardLimitValue(card: Card | null | undefined): number {
-  for (const candidate of [card?._plaidLimit, card?.limit, card?.creditLimit]) {
-    const numeric = Number(candidate);
-    if (Number.isFinite(numeric) && numeric > 0) return roundMoney(numeric);
-  }
-  return 0;
-}
-
-function safeContextLabel(value: unknown, fallback = ""): string {
-  const sanitized = String(value ?? "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/\[.*?\]/g, "")
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email]")
-    .replace(/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/g, "[ssn]")
-    .replace(/\b(?:\d[ -]?){13,19}\b/g, "[card/account]")
-    .replace(/\b\d{9,17}\b/g, "[account]")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
-  return sanitized || fallback;
-}
 
 function getMonthlyPayPeriods(payFrequency: string | null | undefined): number {
   const normalized = String(payFrequency || "bi-weekly").trim().toLowerCase();
@@ -367,38 +364,6 @@ function stackParentForRenewal(renewal: Renewal): string {
   return STACK_PARENT_MERCHANTS.has(name) ? name : "";
 }
 
-function summarizeCards(cards: Card[] | null | undefined) {
-  if (!Array.isArray(cards) || cards.length === 0) return [];
-  return [...cards]
-    .filter(Boolean)
-    .sort((left, right) => {
-      const rightBalance = cardBalanceValue(right);
-      const leftBalance = cardBalanceValue(left);
-      if (rightBalance !== leftBalance) return rightBalance - leftBalance;
-      return cardLimitValue(right) - cardLimitValue(left);
-    })
-    .slice(0, 12)
-    .map((card, index) => {
-      const balance = cardBalanceValue(card);
-      const limit = cardLimitValue(card);
-      return {
-        id: `card-${index + 1}`,
-        name: safeContextLabel(card?.name, `Credit card ${index + 1}`),
-        institution: safeContextLabel(card?.institution || card?.issuer, ""),
-        balance,
-        limit,
-        utilization: limit > 0 ? Math.round((balance / limit) * 1000) / 10 : null,
-        apr: toNumber(card?.apr),
-        minPayment: toNumber(card?.minPayment),
-        annualFee: toNumber(card?.annualFee),
-        annualFeeDue: card?.annualFeeDue ? String(card.annualFeeDue) : null,
-        statementCloseDay: toNumber(card?.statementCloseDay),
-        paymentDueDay: toNumber(card?.paymentDueDay ?? card?.dueDay),
-        last4: null,
-        plaidLinked: Boolean(card?._plaidAccountId || card?._plaidConnectionId),
-      };
-    });
-}
 
 function summarizeNonCardDebts(financialConfig: CatalystCashConfig | null | undefined) {
   if (!financialConfig || !Array.isArray(financialConfig.nonCardDebts)) return [];
@@ -650,10 +615,6 @@ function summarizePortfolio(financialConfig: CatalystCashConfig | null | undefin
   };
 }
 
-function normalizeTransactionDate(value: unknown): string | null {
-  const normalized = String(value || "").slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
-}
 
 function summarizeLedger(
   transactions: TransactionRecord[] | null | undefined,
@@ -789,6 +750,7 @@ export function buildCompactFinancialBrief({
   transactions,
   transactionsFetchedAt,
   reconnectConnectionIds,
+  cardBenefits,
 }: {
   current: AuditRecord | null | undefined;
   financialConfig: CatalystCashConfig | null | undefined;
@@ -800,17 +762,34 @@ export function buildCompactFinancialBrief({
   transactions?: TransactionRecord[] | null | undefined;
   transactionsFetchedAt?: string | null | undefined;
   reconnectConnectionIds?: ReadonlySet<string> | undefined;
+  cardBenefits?: unknown;
 }): CompactFinancialBrief {
   const parsed = current?.parsed || null;
   const metrics = extractDashboardMetrics(parsed);
   const snapshotDate = current?.date || new Date().toISOString().slice(0, 10);
-  const summarizedCards = summarizeCards(cards);
+  const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
+  const cardSpendRollup = summarizeCardSpend(transactions, snapshotDate, cardList);
+  const snapshotReference = new Date(`${snapshotDate}T12:00:00Z`);
+  const cardReferenceDate = Number.isFinite(snapshotReference.getTime()) ? snapshotReference : new Date();
+  // Resolved once and shared with the retention engine below; rate resolution is
+  // the costliest part of assembling the brief.
+  const cardEarnProfiles = buildCardEarnProfiles(
+    cardList,
+    financialConfig?.customValuations || {},
+    cardReferenceDate
+  );
+  const summarizedCards = summarizeCards(
+    cards,
+    snapshotDate,
+    cardSpendRollup,
+    cardEarnProfiles,
+    cardBenefits
+  );
   const summarizedBankAccounts = summarizeBankAccounts(bankAccounts);
   const summarizedRenewals = summarizeRenewals(renewals, snapshotDate);
   const summarizedDetectedSubscriptions = summarizeDetectedSubscriptions(transactions);
   const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
-  const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
   const utilizationSummary = computeCreditUtilizationSummary(cardList, reconnectConnectionIds);
   const totalCardDebt = roundMoney(cardList.reduce((sum, card) => sum + cardBalanceValue(card), 0));
   const totalCardLimit = utilizationSummary.hasKnownLimit
@@ -908,6 +887,13 @@ export function buildCompactFinancialBrief({
     nearTerm: nearTermFunding,
     trends: summarizeTrends(trendContext),
     auditHistory: compactChatAuditHistory(history),
+    cardReview: buildCardRetentionReview(cardList, {
+      benefitCreditsByCard: aggregateCardBenefitCreditsByCard(cardBenefits),
+      spendByCard: cardSpendRollup,
+      earnProfiles: cardEarnProfiles,
+      reconnectConnectionIds,
+      referenceDate: cardReferenceDate,
+    }),
   };
 }
 

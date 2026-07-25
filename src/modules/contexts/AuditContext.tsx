@@ -466,6 +466,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let availabilityFallbackModel: string | null = null;
       let rewardDecisionPromptContext: unknown = null;
       let rewardDecisionContext: Awaited<ReturnType<typeof import("../rewardsDecisionContext.js").loadRewardDecisionContext>> | null = null;
+      let cardRetentionReview: ReturnType<typeof import("../cardRetentionReview.js").buildCardRetentionReview> | null = null;
       let auditMissedRewardsHelpers: Awaited<typeof import("../auditMissedRewards.js")> | null = null;
       const loadAuditMissedRewardsHelpers = async () => {
         auditMissedRewardsHelpers = auditMissedRewardsHelpers || await import("../auditMissedRewards.js");
@@ -532,6 +533,26 @@ export function AuditProvider({ children }: AuditProviderProps) {
             ? buildRewardDecisionPromptContext(rewardDecisionContext)
             : null;
 
+          // Native keep/downgrade/close verdicts. The audit has no ledger access
+          // here, so recent-use is unknown and the engine will not escalate to a
+          // close recommendation on absent evidence.
+          const [{ buildCardRetentionReview }, { CARD_BENEFITS_KEY, aggregateCardBenefitCreditsByCard }] = await Promise.all([
+            import("../cardRetentionReview.js"),
+            import("../cardBenefits.js"),
+          ]);
+          const storedCardBenefits = await db.get(CARD_BENEFITS_KEY).catch((error) => {
+            log.warn("audit", "Failed to load card benefit credits", { error });
+            return null;
+          });
+          // No reconnect set is threaded here yet, so a card behind a stale Plaid
+          // connection uses its live balance; that only shifts the utilization-if-closed
+          // denominator, never a keep/close verdict.
+          cardRetentionReview = buildCardRetentionReview(strategyCards, {
+            benefitCreditsByCard: aggregateCardBenefitCreditsByCard(storedCardBenefits),
+            customValuations: financialConfig?.customValuations || {},
+            referenceDate: formData?.date ? new Date(`${formData.date}T12:00:00Z`) : new Date(),
+          });
+
           const activeScrubber = scrubber;
           const historyKey = `api-history-${aiProvider || "gemini"}`;
           const hashKey = `api-history-hash-${aiProvider || "gemini"}`;
@@ -554,6 +575,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 chatContext,
                 memoryBlock: memBlock,
                 rewardDecisionContext: rewardDecisionPromptContext,
+                cardRetentionReview,
                 aiConsent,
                 // ── Paycheck CFO Budget ──────────────────────────────
                 // Budget lines from the user's paycheck-cycle budget.
@@ -715,6 +737,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   computedStrategy: deterministicComputedStrategy,
                   formData,
                   rewardDecisionContext: rewardDecisionPromptContext,
+                  cardRetentionReview,
                   aiConsent,
                 },
                 scrubber.scrub

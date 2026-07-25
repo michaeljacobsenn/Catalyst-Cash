@@ -89,6 +89,39 @@ export function normalizeCardBenefitCredits(value: unknown): CardBenefitCredit[]
   });
 }
 
+export interface CardBenefitAggregate {
+  totalValue: number;
+  usedValue: number;
+  remainingValue: number;
+  benefits: CardBenefitCredit[];
+}
+
+/**
+ * Groups benefit credits per card, keyed by both card id and lowercased card name
+ * so callers can match whichever they hold. Credits are what offset an annual fee,
+ * so chat and audits must aggregate them identically or the same card can produce
+ * different keep/close verdicts on each surface.
+ *
+ * Expired credits are excluded: they cannot offset an upcoming fee.
+ */
+export function aggregateCardBenefitCreditsByCard(value: unknown): Map<string, CardBenefitAggregate> {
+  const byKey = new Map<string, CardBenefitAggregate>();
+  for (const benefit of normalizeCardBenefitCredits(value)) {
+    if (benefit.status === "expired") continue;
+    const keys = [benefit.cardId ? String(benefit.cardId) : "", String(benefit.cardName || "").toLowerCase()];
+    for (const key of keys) {
+      if (!key) continue;
+      const current = byKey.get(key) || { totalValue: 0, usedValue: 0, remainingValue: 0, benefits: [] };
+      current.totalValue = Math.round((current.totalValue + benefit.amount) * 100) / 100;
+      current.usedValue = Math.round((current.usedValue + benefit.usedAmount) * 100) / 100;
+      current.remainingValue = Math.round(Math.max(0, current.totalValue - current.usedValue) * 100) / 100;
+      current.benefits.push(benefit);
+      byKey.set(key, current);
+    }
+  }
+  return byKey;
+}
+
 export function summarizeCardBenefitCredits(value: unknown, referenceDate = new Date()) {
   const benefits = normalizeCardBenefitCredits(value);
   const today = referenceDate.toISOString().slice(0, 10);

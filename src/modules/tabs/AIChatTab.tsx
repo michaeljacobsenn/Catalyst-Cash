@@ -52,6 +52,7 @@ import {
   Zap,
 } from "../icons";
 import { log } from "../logger.js";
+import { CARD_BENEFITS_KEY } from "../cardBenefits.js";
 import { extractMemoryTags, extractUserMemoryFacts } from "../memory.js";
 import { isLikelyNetworkError, isLikelyProviderAvailabilityError, toUserFacingRequestError } from "../networkErrors.js";
 import { useOnlineStatus } from "../onlineStatus.js";
@@ -590,7 +591,7 @@ export default memo(function AIChatTab({
 
       const memBlock = getMemoryBlock();
       const scrubber = buildScrubber(cards, renewals, financialConfig, current?.form || {});
-      const [rewardDecisionContext, storedTransactions] = await Promise.all([
+      const [rewardDecisionContext, storedTransactions, storedCardBenefits] = await Promise.all([
         loadRewardDecisionContext({
           cards,
           customValuations: financialConfig?.customValuations || {},
@@ -608,6 +609,14 @@ export default memo(function AIChatTab({
           });
           return null;
         }),
+        // Statement credits that offset annual fees; without them a fee card reads
+        // as pure cost when the user asks whether to keep it.
+        db.get(CARD_BENEFITS_KEY).catch((loadError) => {
+          log.warn("chat", "Failed to load card benefit credits", {
+            error: loadError instanceof Error ? loadError.message : String(loadError),
+          });
+          return null;
+        }),
       ]);
       const financialBrief = buildCompactFinancialBrief({
         current,
@@ -620,6 +629,7 @@ export default memo(function AIChatTab({
         reconnectConnectionIds,
         transactions: Array.isArray(storedTransactions?.data) ? storedTransactions.data : [],
         transactionsFetchedAt: storedTransactions?.fetchedAt || null,
+        cardBenefits: storedCardBenefits,
       });
       const promptContext = {
         variant: extraPromptContext?.variant || "default",
