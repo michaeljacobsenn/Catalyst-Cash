@@ -12,7 +12,7 @@ const budgets = {
   cardPortfolio: 94400, // +reconnect-aware credit-utilization hook import, confirmed at 94125 B (2026-07-24)
   cardWizard: 100800, // +issuer-boost attribution atop redesigned result, confirmed at 100404 B merged (2026-07-10)
   inputForm: 134600, // +audit setup row/nav polish, confirmed by perf check (2026-06-19)
-  settingsTab: 68000, // +card-art gallery on setup Cards page shifted shared chunks, confirmed at 67628 B (2026-07-17)
+  settingsTab: 68300, // +utilization helper import edge + postcss 8.5.23 security patch shifted shared chunks, confirmed at 68045 B (2026-07-24)
   setupWizard: 45000,
   welcomePrimitives: 5200, // eager welcome controls, confirmed at 4646 B (2026-07-17)
   wizardPrimitives: 23500, // form-heavy controls deferred past Welcome, confirmed at 22856 B (2026-07-17)
