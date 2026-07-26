@@ -55,9 +55,10 @@ describe("ai chat transport", () => {
     // User-authored labels are still replaced with placeholders.
     expect(JSON.stringify(transport.promptContext)).not.toContain("Netflix");
     expect(JSON.stringify(transport.promptContext)).not.toContain("Acme Corp");
-    // Once a matched product discloses its issuer, the bare issuer token is no
-    // longer scrubbed elsewhere; hiding it would buy nothing.
-    expect(JSON.stringify(transport.apiHistory)).toContain("Chase");
+    // The canonical product supplies analytical identity; a separately authored
+    // institution label remains private and is replaced everywhere else.
+    expect(JSON.stringify(transport.apiHistory)).toContain("Bank 1");
+    expect(JSON.stringify(transport.apiHistory)).not.toContain("Chase");
   });
 
   it("compresses live finance state into a compact brief before transport", () => {
