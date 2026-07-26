@@ -101,6 +101,8 @@ function filterButtonStyle(accent: string, active: boolean): CSSProperties {
     fontSize: 11,
     fontWeight: 900,
     cursor: "pointer",
+    justifyContent: "flex-start",
+    textAlign: "left",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",

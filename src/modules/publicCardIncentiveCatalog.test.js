@@ -175,3 +175,75 @@ describe("public card incentive catalog", () => {
     expect(getActivePublicCardIncentives()).toHaveLength(7);
   });
 });
+
+describe("public card incentive matcher compatibility", () => {
+  it("preserves validated display casing verbatim", () => {
+    const incentive = {
+      ...EARNINGS_MATCH,
+      issuer: "BECU",
+      cardName: "BECU Visa",
+      title: "ChatGPT Business Reward",
+      cardMatchers: [{ issuer: "BECU", exactNames: ["BECU Visa"] }],
+    };
+    expect(injectOTAPublicCardIncentives([incentive])).toBe(true);
+    expect(getActivePublicCardIncentives()[0]).toMatchObject({
+      issuer: "BECU",
+      cardName: "BECU Visa",
+      title: "ChatGPT Business Reward",
+    });
+  });
+
+  it("uses shared exact, exclusion, and fail-closed audience semantics", () => {
+    const incentives = [
+      {
+        ...EARNINGS_MATCH,
+        id: "incentive:test-premium-rewards",
+        issuer: "Bank of America",
+        cardName: "Bank of America Premium Rewards",
+        title: "Premium Rewards match",
+        cardMatchers: [{
+          issuer: "Bank of America",
+          names: ["Premium Rewards"],
+          excludedTokens: ["elite"],
+        }],
+      },
+      {
+        ...EARNINGS_MATCH,
+        id: "incentive:test-amex-gold",
+        issuer: "American Express",
+        cardName: "American Express Gold Card",
+        title: "Gold match",
+        cardMatchers: [{
+          issuer: "American Express",
+          exactNames: ["American Express Gold Card"],
+          audience: "personal",
+        }],
+      },
+    ];
+    expect(injectOTAPublicCardIncentives(incentives)).toBe(true);
+
+    const matches = getBrowseablePublicCardIncentivesForCards([
+      { id: "premium", institution: "Bank of America", name: "Bank of America Premium Rewards" },
+      { id: "premium-elite", institution: "Bank of America", name: "Bank of America Premium Rewards Elite" },
+      { id: "gold-personal", institution: "American Express", name: "American Express Gold Card", type: "personal" },
+      { id: "gold-business", institution: "American Express", name: "American Express Business Gold Card", type: "business" },
+      { id: "gold-unknown", institution: "American Express", name: "American Express Gold Card" },
+    ]);
+
+    expect(matches.map((incentive) => [incentive.id, incentive.matchedCardId])).toEqual([
+      ["incentive:test-amex-gold", "gold-personal"],
+      ["incentive:test-premium-rewards", "premium"],
+    ]);
+  });
+
+  it("rejects unknown audiences and malformed exclusions", () => {
+    expect(validatePublicCardIncentiveDefinition({
+      ...EARNINGS_MATCH,
+      cardMatchers: [{ issuer: "Issuer", audience: "consumer" }],
+    })).toBe(false);
+    expect(validatePublicCardIncentiveDefinition({
+      ...EARNINGS_MATCH,
+      cardMatchers: [{ issuer: "Issuer", excludedTokens: ["small business"] }],
+    })).toBe(false);
+  });
+});
