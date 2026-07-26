@@ -896,7 +896,10 @@ export function buildCatalogCoverageRecordsFromRepository({
   try {
     baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
   } catch (error) {
-    throw new TypeError("Catalog source baseline unreadable: " + String(error?.message || error));
+    throw new TypeError(
+      "Catalog source baseline unreadable: " + String(error?.message || error),
+      { cause: error },
+    );
   }
   const mirrored = discoverMirroredPayloads(root);
   const audit = auditCatalogSourceCoverage({
