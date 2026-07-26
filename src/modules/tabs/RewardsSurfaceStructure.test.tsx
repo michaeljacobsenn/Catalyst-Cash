@@ -365,7 +365,7 @@ describe("Rewards surface structure", () => {
     expect(deadline?.textContent).toContain("Select date");
   });
 
-  it("keeps manual welcome-bonus entry free while linked progress and catalog browse stay Pro", async () => {
+  it("routes free manual welcome-bonus entry through the native path selector while catalog browse stays Pro", async () => {
     const onUpgrade = vi.fn();
     await render(
       <SignupBonusPanel
@@ -386,10 +386,17 @@ describe("Rewards surface structure", () => {
     expect(browseDialog?.querySelector("[data-rewards-bonus-browse='catalog']")).toBeNull();
     expect(onUpgrade).not.toHaveBeenCalled();
 
-    const addManually = browseDialog?.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]');
-    expect(addManually?.disabled).toBe(false);
+    const entryPath = browseDialog?.querySelector<HTMLSelectElement>(
+      'select[data-rewards-entry-path-select="true"]',
+    );
+    const manualOption = entryPath?.querySelector<HTMLOptionElement>('option[value="manual"]');
+    expect(browseDialog?.querySelector('[data-rewards-add-manually="true"]')).toBeNull();
+    expect(entryPath?.value).toBe("browse");
+    expect(manualOption?.disabled).toBe(false);
     await act(async () => {
-      addManually?.click();
+      if (!entryPath) return;
+      entryPath.value = "manual";
+      entryPath.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(document.body.querySelector('[role="dialog"][aria-label="Add Welcome Bonus"]')).toBeTruthy();
     expect(document.body.querySelectorAll('[role="dialog"][aria-modal="true"]')).toHaveLength(1);

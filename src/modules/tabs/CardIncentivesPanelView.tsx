@@ -14,6 +14,7 @@ import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { Gift } from "../icons";
 import type { RewardOffer } from "../rewardOffers.js";
+import { titleCaseHeading } from "../textCase.js";
 import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentiveBrowsePanel from "./CardIncentiveBrowsePanel.js";
 import CardIncentiveEditorSheet from "./CardIncentiveEditorSheet.js";
@@ -229,7 +230,7 @@ export default function CardIncentivesPanelView({
               const received = status === "received" && incentive.confirmedPayout;
               const title = isManual
                 ? incentive.title || "Manual card incentive"
-                : definition?.title || "Card incentive";
+                : titleCaseHeading(definition?.title || "Card incentive");
               const canConfirmHold = Boolean(
                 timeline?.enrolledAt &&
                 timeline.holdEndsAt &&

@@ -18,12 +18,17 @@
  *   read getActivePublicOffers() so OTA updates take effect without changes.
  */
 
+import {
+  publicCatalogCardMatcherMatches,
+  validatePublicCatalogCardMatchers,
+} from "./publicCatalogCardMatcher.js";
 import { PUBLIC_OFFERS_JULY_2026_EXPANSION } from "./publicOffersJuly2026Data.js";
 
 /**
  * @typedef {Object} PublicOffer
  * @property {string} id Stable catalog id (e.g. "pub:amazon-prime-day-2026").
- * @property {string} title Human-readable offer title.
+ * @property {string} title Human-readable legacy title.
+ * @property {string} [displayTitle] Optional validated display title whose casing is preserved verbatim.
  * @property {string} [merchantName] Merchant the offer applies to.
  * @property {string} [category] One of the RewardOffersPanel category ids.
  * @property {string} [cardName] Optional card the offer is tied to.
@@ -36,7 +41,7 @@ import { PUBLIC_OFFERS_JULY_2026_EXPANSION } from "./publicOffersJuly2026Data.js
  * @property {"once"|"weekly"|"monthly"|"quarterly"|"semiannual"|"annual"} [period] Benefit reset cadence.
  * @property {number} [periodLimit] Reward cap inside the current reset window.
  * @property {string} [notes] Short user-facing note.
- * @property {Array<{issuer?: string, names?: string[], requiresProductMatch?: boolean}>} [cardMatchers]
+ * @property {Array<{issuer?: string, names?: string[], exactNames?: string[], excludedNames?: string[], excludedTokens?: string[], audience?: "personal"|"business", requiresProductMatch?: boolean}>} [cardMatchers]
  *   Conservative card eligibility rules. Names match local card names/nicknames;
  *   issuer-only matches are allowed only when requiresProductMatch is false.
  */
@@ -65,15 +70,6 @@ const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_OFFERS_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000; // 180 days
 const PUBLIC_OFFERS_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const MAX_PUBLIC_OFFERS = 250;
-
-const ISSUER_ALIASES = {
-  "american express": ["amex", "american express"],
-  chase: ["chase", "jpmorgan chase", "jp morgan chase", "j.p. morgan"],
-  "capital one": ["capital one", "capitalone"],
-  citi: ["citi", "citibank", "citi bank"],
-  "bank of america": ["bank of america", "bofa", "boa"],
-  "us bank": ["us bank", "u s bank", "u.s. bank"],
-};
 
 const TITLE_CASE_OVERRIDES = new Map([
   ["aadvantage", "AAdvantage"],
@@ -1034,17 +1030,6 @@ function normalizeText(value) {
     .trim();
 }
 
-function normalizeIssuer(value) {
-  const normalized = normalizeText(value);
-  if (!normalized) return "";
-  for (const [issuer, aliases] of Object.entries(ISSUER_ALIASES)) {
-    if (aliases.some((alias) => normalized === normalizeText(alias) || normalized.includes(normalizeText(alias)))) {
-      return issuer;
-    }
-  }
-  return normalized;
-}
-
 function titleCaseWord(word) {
   const lower = word.toLowerCase();
   const clean = lower.replace(/[^a-z0-9+]/g, "");
@@ -1127,67 +1112,6 @@ function inferPublicOfferPeriod(offer) {
   return "once";
 }
 
-function isValidCardMatcher(matcher) {
-  if (!isPlainObject(matcher)) return false;
-  if (matcher.issuer != null && !isSafeOfferText(matcher.issuer, 80)) return false;
-  if (matcher.requiresProductMatch != null && typeof matcher.requiresProductMatch !== "boolean") return false;
-  if (matcher.names != null) {
-    if (!Array.isArray(matcher.names) || matcher.names.length === 0 || matcher.names.length > 16) return false;
-    if (!matcher.names.every((name) => isSafeOfferText(name, 120))) return false;
-  }
-  return Boolean(matcher.issuer || matcher.names?.length);
-}
-
-function isValidCardMatchers(value) {
-  if (value == null) return true;
-  if (!Array.isArray(value) || value.length === 0 || value.length > 12) return false;
-  return value.every(isValidCardMatcher);
-}
-
-function isGenericPlaidCardName(value) {
-  const text = normalizeText(value);
-  return !text || /^card(?:\s+[x0-9*]+)?$/.test(text) || /^credit card(?:\s+[x0-9*]+)?$/.test(text);
-}
-
-function getCardProductText(card) {
-  return [card?.name, card?.nickname].map((value) => normalizeText(value)).filter(Boolean).join(" ");
-}
-
-function containsNormalizedPhrase(text, phrase) {
-  const textTokens = normalizeText(text).split(/\s+/).filter(Boolean);
-  const phraseTokens = normalizeText(phrase).split(/\s+/).filter(Boolean);
-  if (!textTokens.length || !phraseTokens.length || phraseTokens.length > textTokens.length) return false;
-  for (let index = 0; index <= textTokens.length - phraseTokens.length; index += 1) {
-    if (phraseTokens.every((token, offset) => textTokens[index + offset] === token)) return true;
-  }
-  return false;
-}
-
-function cardIssuerMatches(card, issuer) {
-  const expectedIssuer = normalizeIssuer(issuer);
-  if (!expectedIssuer) return true;
-  const candidates = [card?.issuer, card?.institution, card?.name, card?.nickname].map(normalizeIssuer).filter(Boolean);
-  return candidates.some((candidate) => candidate === expectedIssuer || candidate.includes(expectedIssuer) || expectedIssuer.includes(candidate));
-}
-
-function cardProductMatches(card, names = []) {
-  const productText = getCardProductText(card);
-  if (!productText || isGenericPlaidCardName(card?.name)) return false;
-  return names.some((name) => {
-    const key = normalizeText(name);
-    return Boolean(key && containsNormalizedPhrase(productText, key));
-  });
-}
-
-function offerCardMatcherMatches(card, matcher) {
-  if (!card || !isPlainObject(matcher)) return false;
-  if (!cardIssuerMatches(card, matcher.issuer)) return false;
-  const names = Array.isArray(matcher.names) ? matcher.names : [];
-  const requiresProductMatch = matcher.requiresProductMatch !== false && names.length > 0;
-  if (!requiresProductMatch) return true;
-  return cardProductMatches(card, names);
-}
-
 /**
  * @param {PublicOffer[]} [offers]
  * @returns {PublicOffer[]}
@@ -1200,7 +1124,7 @@ function copyPublicOffers(offers = BUNDLED_PUBLIC_OFFERS) {
       : offer.periodLimit;
     return {
       ...offer,
-      title: formatPublicOfferTitle(offer.title),
+      title: offer.displayTitle ?? formatPublicOfferTitle(offer.title),
       period,
       periodLimit,
     };
@@ -1217,6 +1141,7 @@ function isValidPublicOffer(offer) {
   if (!isPlainObject(offer)) return false;
   if (!isSafeOfferText(offer.id, 120) || !offer.id.startsWith("pub:")) return false;
   if (!isSafeOfferText(offer.title, 120)) return false;
+  if (offer.displayTitle != null && !isSafeOfferText(offer.displayTitle, 120)) return false;
 
   const hasMerchant = offer.merchantName == null ? false : isSafeOfferText(offer.merchantName, 120);
   if (offer.merchantName != null && !hasMerchant) return false;
@@ -1228,7 +1153,11 @@ function isValidPublicOffer(offer) {
 
   if (offer.cardName != null && !isSafeOfferText(offer.cardName, 120)) return false;
   if (offer.notes != null && !isSafeOfferText(offer.notes, 240)) return false;
-  if (!isValidCardMatchers(offer.cardMatchers)) return false;
+  if (!validatePublicCatalogCardMatchers(offer.cardMatchers, {
+    maxMatchers: 12,
+    maxIssuerLength: 80,
+    maxNameLength: 120,
+  })) return false;
 
   if (!isNonNegativeNumberOrNull(offer.percentBack)) return false;
   if (!isNonNegativeNumberOrNull(offer.fixedValue)) return false;
@@ -1284,7 +1213,7 @@ export function isPublicOfferActive(offer, referenceDate = new Date()) {
 export function getPublicOfferVaultMatches(offer, cards = []) {
   const matchers = Array.isArray(offer?.cardMatchers) ? offer.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
-  return cards.filter((card) => matchers.some((matcher) => offerCardMatcherMatches(card, matcher)));
+  return cards.filter((card) => matchers.some((matcher) => publicCatalogCardMatcherMatches(card, matcher)));
 }
 
 export function getBrowseablePublicOffersForCards(cards = [], referenceDate = new Date()) {

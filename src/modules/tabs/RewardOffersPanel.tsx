@@ -10,7 +10,7 @@ import DatePickerField from "../DatePickerField.js";
 import { trackFirstRewardOfferCreated } from "../funnelAnalytics.js";
 import { haptic } from "../haptics.js";
 import { Check, Edit3, Plus, Target, Trash2 } from "../icons";
-import { formatPublicOfferTitle, getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
+import { getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
 import { PRIVATE_CURRENCY_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { shouldShowGating } from "../subscription.js";
 import {
@@ -1073,7 +1073,7 @@ function CatalogOfferRow({
         <div style={rewardsCatalogRowIdentityStyle}>
           <BrandMark identifier={target} kind="merchant" size="sm" fallback={target} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{formatPublicOfferTitle(catalogOffer.title) || target}</div>
+            <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>{catalogOffer.displayTitle || catalogOffer.title || target}</div>
             <div style={{ fontSize: 10.5, fontWeight: 850, color: T.status.green, marginTop: 2 }}>
               {benefit} · {formatCategoryLabel(catalogOffer.category)}
             </div>
