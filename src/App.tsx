@@ -34,7 +34,6 @@
     withDemoPersistenceBypass,
   } from "./modules/demoReset.js";
   import { DEMO_SCENARIO_ORDER, getDefaultDemoScenarioId, getDemoFeatureOutline, getDemoScenarioMeta, getNextDemoScenarioId } from "./modules/demoScenarioMeta.js";
-  import { applyManualMoveCompletion, restoreManualMoveCompletion } from "./modules/manualMoveCompletion.js";
   import { getMoveAssignmentOptions } from "./modules/moveSemantics.js";
   import { allowsNumericInsertion, isNumericInput, sanitizeNumericValue } from "./modules/numericInputGuard.js";
   import { useAudit } from "./modules/contexts/AuditContext.js";
@@ -61,7 +60,7 @@
   import { useToast } from "./modules/Toast.js";
   import { GlobalStyles } from "./modules/ui.js";
   import { db } from "./modules/utils.js";
-  import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,NonCardDebt,ParsedAudit,ParsedMoveItem,PlaidInvestmentAccount,Renewal } from "./types/index.js";
+  import type { AuditRecord,BankAccount,Card as CardType,CatalystCashConfig,MoveOutcome,NonCardDebt,ParsedAudit,ParsedMoveItem,PlaidInvestmentAccount,Renewal } from "./types/index.js";
 // Payday reminder scheduling is handled in SettingsContext
 installGlobalHandlers();
 const SetupWizard = lazy(() => import("./modules/tabs/SetupWizard.js"));
@@ -557,19 +556,26 @@ function CatalystCashShell() {
     setHeaderHidden,
     lastScrollY,
   });
-  const toggleMove = async (i: string | number, displayedMove?: ParsedMoveItem) => {
+  const toggleMove = async (i: string | number, displayedMove?: ParsedMoveItem, uncheckedOutcome: MoveOutcome["status"] = "pending") => {
     haptic.light();
+    const { recordMoveOutcome } = await import("./modules/auditMoveOutcomes.js");
     const moveIndex = Number(i);
     const moveKey = String(i);
     if (viewing) {
       const nextChecked = !getMoveCheckedState(viewing.moveChecks || {}, moveKey, displayedMove);
       const updatedChecks = { ...(viewing.moveChecks || {}), [moveKey]: nextChecked };
-      const updatedViewing = normalizeAuditRecordNextAction({ ...viewing, moveChecks: updatedChecks }) as AuditRecord;
+      const updatedViewing = recordMoveOutcome(
+        { ...viewing, moveChecks: updatedChecks },
+        moveKey,
+        nextChecked ? "completed" : uncheckedOutcome,
+        { move: displayedMove || null }
+      );
       setViewing(updatedViewing);
       const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === viewing.ts ? updatedViewing : a))) as AuditRecord[];
       setHistory(nh);
       await db.set("audit-history", nh);
     } else {
+      const { applyManualMoveCompletion, restoreManualMoveCompletion } = await import("./modules/manualMoveCompletion.js");
       const currentMove = Number.isInteger(moveIndex) ? current?.parsed?.moveItems?.[moveIndex] : null;
       const move = displayedMove || currentMove || null;
       const isCurrentlyChecked = getMoveCheckedState(moveChecks, moveKey, move);
@@ -597,11 +603,11 @@ function CatalystCashShell() {
         setMoveChecks(n);
         await db.set("move-states", n);
         if (current) {
-          const updatedCurrent = normalizeAuditRecordNextAction({
+          const updatedCurrent = recordMoveOutcome({
             ...current,
             moveChecks: n,
             appliedMoveEffects: nextAppliedMoveEffects,
-          }) as AuditRecord;
+          }, moveKey, uncheckedOutcome, { move });
           setCurrent(updatedCurrent);
           await db.set("current-audit", updatedCurrent);
           const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? updatedCurrent : a))) as AuditRecord[];
@@ -670,11 +676,11 @@ function CatalystCashShell() {
                 const restoredMoveChecks = { ...moveChecks, [moveKey]: false };
                 setMoveChecks(restoredMoveChecks);
                 void db.set("move-states", restoredMoveChecks);
-                const restoredCurrent = normalizeAuditRecordNextAction({
+                const restoredCurrent = recordMoveOutcome({
                   ...current,
                   moveChecks: restoredMoveChecks,
                   appliedMoveEffects: restoredAppliedMoveEffects,
-                }) as AuditRecord;
+                }, moveKey, "pending", { move });
                 setCurrent(restoredCurrent);
                 void db.set("current-audit", restoredCurrent);
                 const restoredHistory = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? restoredCurrent : a))) as AuditRecord[];
@@ -691,11 +697,11 @@ function CatalystCashShell() {
       setMoveChecks(n);
       db.set("move-states", n);
       if (current) {
-        const updatedCurrent = normalizeAuditRecordNextAction({
+        const updatedCurrent = recordMoveOutcome({
           ...current,
           moveChecks: n,
           appliedMoveEffects: nextAppliedMoveEffects,
-        }) as AuditRecord;
+        }, moveKey, nextChecked ? "completed" : uncheckedOutcome, { move });
         setCurrent(updatedCurrent);
         db.set("current-audit", updatedCurrent);
         const nh = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? updatedCurrent : a))) as AuditRecord[];
@@ -703,27 +709,6 @@ function CatalystCashShell() {
         db.set("audit-history", nh);
       }
     }
-  };
-
-  const updateMoveAssignment = async (index, patch) => {
-    if (!current || current.isTest) return;
-    const moveKey = String(index);
-    const nextAssignments = { ...(current.moveAssignments || {}) };
-    const nextValue = {
-      ...(nextAssignments[moveKey] || {}),
-      ...patch,
-    };
-    if (!nextValue.sourceAccountId) delete nextValue.sourceAccountId;
-    if (!nextValue.targetAccountId) delete nextValue.targetAccountId;
-    if (Object.keys(nextValue).length === 0) delete nextAssignments[moveKey];
-    else nextAssignments[moveKey] = nextValue;
-
-    const updatedCurrent = normalizeAuditRecordNextAction({ ...current, moveAssignments: nextAssignments }) as AuditRecord;
-    setCurrent(updatedCurrent);
-    await db.set("current-audit", updatedCurrent);
-    const nextHistory = normalizeAuditHistoryNextAction(history.map(a => (a.ts === current.ts ? updatedCurrent : a))) as AuditRecord[];
-    setHistory(nextHistory);
-    await db.set("audit-history", nextHistory);
   };
 
   // GUIDED FIRST AUDIT — pre-loaded sample data so users see the full value prop
@@ -1119,6 +1104,11 @@ function CatalystCashShell() {
         renewals={renewals}
         cardAnnualFees={cardAnnualFees}
         current={current}
+        viewing={viewing}
+        setViewing={setViewing}
+        setCurrent={setCurrent}
+        history={history}
+        setHistory={setHistory}
         financialConfig={financialConfig}
         personalRules={personalRules}
         setPersonalRules={setPersonalRules}
@@ -1133,7 +1123,6 @@ function CatalystCashShell() {
             dismissRecoverableAuditDraft={dismissRecoverableAuditDraft}
             navTo={navTo}
             toggleMove={toggleMove}
-            updateMoveAssignment={updateMoveAssignment}
             toast={toast}
             clearAll={clearAll}
             factoryReset={factoryReset}

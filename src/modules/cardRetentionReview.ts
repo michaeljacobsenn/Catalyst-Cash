@@ -9,7 +9,7 @@
 // Deliberately conservative: it prefers a product change to a closure review and
 // never turns missing benefits, usage, age, or limit data into permission to close.
 
-import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
+import { getKnownVisibleCardBalance } from "./portfolio/cardBalances.js";
 import { getKnownPositiveLimit, isEligibleRevolvingCard } from "./portfolio/creditUtilization.js";
 import { buildCardEarnProfile, type CardEarnProfile } from "./cardEarnProfile.js";
 
@@ -64,7 +64,7 @@ interface CardMetrics {
   name: string;
   isRevolving: boolean;
   limit: number | null;
-  balance: number;
+  balance: number | null;
 }
 
 function collectMetrics(cards: Card[], reconnectConnectionIds?: ReadonlySet<string>): CardMetrics[] {
@@ -77,7 +77,10 @@ function collectMetrics(cards: Card[], reconnectConnectionIds?: ReadonlySet<stri
         name: String(card.name || "Card"),
         isRevolving,
         limit: isRevolving ? getKnownPositiveLimit(card) : null,
-        balance: Math.max(0, getVisibleCardBalance(card, reconnectConnectionIds)),
+        balance: (() => {
+          const knownBalance = getKnownVisibleCardBalance(card, reconnectConnectionIds);
+          return knownBalance == null ? null : Math.max(0, knownBalance);
+        })(),
       };
     });
 }
@@ -109,9 +112,12 @@ export function buildCardRetentionReview(
   const referenceDate = options.referenceDate || new Date();
   const metrics = collectMetrics(cardList, options.reconnectConnectionIds);
   const modeled = metrics.filter((entry) => entry.limit != null);
-  const totalBalance = modeled.reduce((sum, entry) => sum + entry.balance, 0);
+  const unknownModeledBalanceCount = modeled.filter((entry) => entry.balance == null).length;
+  const totalBalance = modeled.reduce((sum, entry) => sum + (entry.balance ?? 0), 0);
   const totalLimit = modeled.reduce((sum, entry) => sum + (entry.limit || 0), 0);
-  const utilizationNow = totalLimit > 0 ? (totalBalance / totalLimit) * 100 : null;
+  const utilizationNow = totalLimit > 0 && unknownModeledBalanceCount === 0
+    ? (totalBalance / totalLimit) * 100
+    : null;
 
   const ownedSinceDates = cardList
     .map((card) => (card.ownedSince ? String(card.ownedSince).slice(0, 10) : ""))
@@ -126,6 +132,11 @@ export function buildCardRetentionReview(
   if (revolvingWithoutKnownLimit > 0) {
     notes.push(
       `${revolvingWithoutKnownLimit} revolving card(s) have no known limit, so utilization-if-closed is unavailable for them.`
+    );
+  }
+  if (unknownModeledBalanceCount > 0) {
+    notes.push(
+      `${unknownModeledBalanceCount} card(s) with a known limit have no usable balance, so portfolio utilization and closure impact are unavailable.`
     );
   }
 
@@ -174,7 +185,9 @@ export function buildCardRetentionReview(
     // Closing removes this card's limit from the denominator; the debt itself does
     // not disappear, so the numerator is unchanged.
     const utilizationIfClosed =
-      limit != null && totalLimit - limit > 0 ? round((totalBalance / (totalLimit - limit)) * 100, 1) : null;
+      utilizationNow != null && limit != null && totalLimit - limit > 0
+        ? round((totalBalance / (totalLimit - limit)) * 100, 1)
+        : null;
     const utilizationDelta =
       utilizationIfClosed != null && utilizationNow != null
         ? round(utilizationIfClosed - utilizationNow, 1)
@@ -227,7 +240,9 @@ export function buildCardRetentionReview(
         `Closing raises overall utilization by ${utilizationDelta} points (to ${utilizationIfClosed}%).`
       );
     }
-    if (balance > 0) {
+    if (balance == null) {
+      blockers.push("Balance is unknown; confirm the current balance before any closure decision.");
+    } else if (balance > 0) {
       blockers.push("Carries a balance; closing does not erase the debt, so confirm payment and transfer terms.");
     }
 

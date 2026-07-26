@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   coerceNextAction,
   formatNextActionText,
+  normalizeDecisionEvidence,
   normalizeNextAction,
   summarizeNextActionForExport,
 } from "./auditModel.js";
@@ -56,6 +57,63 @@ describe("next action model helpers", () => {
       contributionKey: "rothContributedYTD",
       transactional: true,
       dueDate: "2026-05-22",
+    });
+  });
+
+  it("normalizes decision evidence and preserves it on the next action", () => {
+    const evidence = {
+      evidenceRefs: [" cash.checking ", "", "promoCliff:card-1", "cash.checking", "unsupported:admin"],
+      confidence: "medium",
+      expectedImpact: "Avoids $300 of projected interest",
+      keyAssumption: "Balance remains $1,200",
+      blocker: "",
+      alternative: "Pay $200 now and recheck next week",
+      expiresAt: "2026-09-25",
+      confirmationRequired: true,
+    };
+
+    expect(normalizeDecisionEvidence(evidence)).toEqual({
+      evidenceRefs: ["snapshot:cash.checking", "scenario:promoCliffs.card-1"],
+      confidence: "medium",
+      expectedImpact: "Avoids $300 of projected interest",
+      keyAssumption: "Balance remains $1,200",
+      blocker: null,
+      alternative: "Pay $200 now and recheck next week",
+      expiresAt: "2026-09-25",
+      confirmationRequired: true,
+    });
+
+    expect(coerceNextAction({
+      title: "Pay promo balance",
+      detail: "Pay the promo balance before expiration",
+      amount: "$1,200.00",
+      decisionEvidence: evidence,
+    })).toMatchObject({
+      title: "Pay promo balance.",
+      decisionEvidence: {
+        evidenceRefs: ["snapshot:cash.checking", "scenario:promoCliffs.card-1"],
+        confidence: "medium",
+        confirmationRequired: true,
+      },
+    });
+  });
+
+  it("rejects malformed evidence references and expiry dates", () => {
+    expect(normalizeDecisionEvidence({
+      evidenceRefs: ["unsupported:root", "snapshot:cash.checking"],
+      confidence: "high",
+      expiresAt: "not-a-date",
+    })).toMatchObject({
+      evidenceRefs: ["snapshot:cash.checking"],
+      expiresAt: null,
+      confirmationRequired: false,
+    });
+    expect(normalizeDecisionEvidence({
+      evidenceRefs: ["unsupported:root"],
+      confidence: "high",
+    })).toMatchObject({
+      evidenceRefs: [],
+      confirmationRequired: true,
     });
   });
 

@@ -1,5 +1,6 @@
 import { getCardLabel } from "./cards.js";
 import { getDebtSourceId } from "./assetSourceIds.js";
+import { normalizeDecisionEvidence } from "./utils/auditModel.js";
 
 function toFiniteAmount(value) {
   if (value == null || value === "") return null;
@@ -87,6 +88,8 @@ function normalizeMoveItemShape(item) {
   if (typeof item.targetKey === "string" && item.targetKey.trim()) normalized.targetKey = item.targetKey.trim();
   if (typeof item.contributionKey === "string" && item.contributionKey.trim()) normalized.contributionKey = item.contributionKey.trim();
   if (typeof item.transactional === "boolean") normalized.transactional = item.transactional;
+  const decisionEvidence = normalizeDecisionEvidence(item.decisionEvidence);
+  if (decisionEvidence) normalized.decisionEvidence = decisionEvidence;
   return normalized;
 }
 

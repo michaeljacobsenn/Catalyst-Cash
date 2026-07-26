@@ -25,6 +25,7 @@ import {
   normalizeAlertEntries,
   normalizeAuditStatus,
   normalizeDashboardCard,
+  normalizeDecisionEvidence,
   normalizeHealthScore,
   normalizeHeaderCard,
   normalizeInvestmentsSummary,
@@ -1428,11 +1429,20 @@ export function parseJSON(raw) {
     detail: item.detail || item.title,
     amount: item.amount ?? null,
     priority: item.priority || "optional",
+    decisionEvidence: item.decisionEvidence || null,
   }));
-  const structuredMoveItems = normalizeMoveItems(
-    Array.isArray(j.moveItems) && j.moveItems.length > 0 ? j.moveItems : normalizedWeeklyMoves.moveItems,
-    weeklyMoves
-  );
+  const rawMoveItems = Array.isArray(j.moveItems) && j.moveItems.length > 0
+    ? j.moveItems.map((item, index) => {
+        const weeklyEvidence = normalizedWeeklyMoves.moveCards[index]?.decisionEvidence || null;
+        if (typeof item === "string") return { text: item, decisionEvidence: weeklyEvidence };
+        if (!item || typeof item !== "object") return item;
+        return {
+          ...item,
+          decisionEvidence: item.decisionEvidence || weeklyEvidence,
+        };
+      })
+    : normalizedWeeklyMoves.moveItems;
+  const structuredMoveItems = normalizeMoveItems(rawMoveItems, weeklyMoves);
   const blockedGateAuditText = enforceBlockedGateAuditText({
     compactState,
     healthScore: normalizedHealthScore.value,
@@ -1631,6 +1641,195 @@ function inferAuditStatusFromSignals(score, riskFlags = []) {
   return "GREEN";
 }
 
+function addAllowedEvidenceRef(refs, value) {
+  const normalized = normalizeDecisionEvidence({
+    evidenceRefs: [value],
+    confidence: "low",
+    confirmationRequired: true,
+  })?.evidenceRefs?.[0];
+  if (normalized) refs.add(normalized);
+}
+
+function buildDecisionEvidenceContext(decisionSnapshot, deterministicScenarios) {
+  const snapshot = decisionSnapshot && typeof decisionSnapshot === "object" ? decisionSnapshot : null;
+  const scenarios = deterministicScenarios && typeof deterministicScenarios === "object" ? deterministicScenarios : null;
+  const allowedRefs = new Set(["native:allocationPlan"]);
+  const confirmationRefs = new Set();
+  const staleKeys = new Set(Array.isArray(snapshot?.staleKeys) ? snapshot.staleKeys : []);
+  const conflictKeys = new Set(
+    (Array.isArray(snapshot?.conflicts) ? snapshot.conflicts : [])
+      .map((item) => String(item?.key || "").trim())
+      .filter(Boolean)
+  );
+
+  for (const item of Array.isArray(snapshot?.values) ? snapshot.values : []) {
+    if (item?.key) addAllowedEvidenceRef(allowedRefs, `snapshot:${item.key}`);
+  }
+  for (const item of Array.isArray(scenarios?.cashCheckpoints) ? scenarios.cashCheckpoints : []) {
+    if (item?.days != null) addAllowedEvidenceRef(allowedRefs, `scenario:cashCheckpoints.${item.days}d`);
+  }
+  if (scenarios?.estimatedFloorBreachDays) addAllowedEvidenceRef(allowedRefs, "scenario:estimatedFloorBreachDays");
+  if (scenarios?.liquidityGuardrail) addAllowedEvidenceRef(allowedRefs, "scenario:liquidityGuardrail");
+  for (const item of Array.isArray(scenarios?.promoCliffs) ? scenarios.promoCliffs : []) {
+    if (item?.cardId) addAllowedEvidenceRef(allowedRefs, `scenario:promoCliffs.${item.cardId}`);
+  }
+  for (const item of Array.isArray(scenarios?.debtPayoff) ? scenarios.debtPayoff : []) {
+    if (item?.id) addAllowedEvidenceRef(allowedRefs, `scenario:debtPayoff.${item.id}`);
+  }
+  if (Array.isArray(scenarios?.avalancheOrder) && scenarios.avalancheOrder.length > 0) {
+    addAllowedEvidenceRef(allowedRefs, "scenario:avalancheOrder");
+  }
+  if (Array.isArray(scenarios?.snowballOrder) && scenarios.snowballOrder.length > 0) {
+    addAllowedEvidenceRef(allowedRefs, "scenario:snowballOrder");
+  }
+  for (const item of Array.isArray(scenarios?.contributionRooms) ? scenarios.contributionRooms : []) {
+    if (!item?.account) continue;
+    const ref = `scenario:contributionRooms.${item.account}`;
+    addAllowedEvidenceRef(allowedRefs, ref);
+    if (item.confirmationRequired === true) confirmationRefs.add(ref);
+  }
+
+  return {
+    snapshot,
+    scenarios,
+    allowedRefs,
+    confirmationRefs,
+    staleKeys,
+    conflictKeys,
+    hasContext: Boolean(snapshot || scenarios),
+  };
+}
+
+function evidenceExpiryDate(context) {
+  const rawAsOf = context.scenarios?.asOf || context.snapshot?.asOf || null;
+  if (!rawAsOf) return null;
+  const parsed = new Date(rawAsOf);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  parsed.setUTCDate(parsed.getUTCDate() + 7);
+  return parsed.toISOString().slice(0, 10);
+}
+
+function chooseNativeEvidenceRefs(move, context) {
+  const refs = ["native:allocationPlan"];
+  const text = `${move?.title || ""} ${move?.detail || ""} ${move?.targetLabel || ""}`.toLowerCase();
+  const addIfAllowed = (ref) => {
+    if (context.allowedRefs.has(ref) && !refs.includes(ref)) refs.push(ref);
+  };
+
+  if (/debt|card|loan|payoff|payment/.test(text) || move?.semanticKind === "debt-payment") {
+    const debt = (Array.isArray(context.scenarios?.debtPayoff) ? context.scenarios.debtPayoff : [])
+      .find((item) => item?.id && text.includes(String(item.name || "").toLowerCase()));
+    if (debt?.id) addIfAllowed(`scenario:debtPayoff.${debt.id}`);
+    addIfAllowed("scenario:avalancheOrder");
+  } else if (/401|ira|roth|hsa|invest|brokerage/.test(text) || move?.semanticKind === "investment-contribution") {
+    const account = /401/.test(text) ? "401k" : /hsa/.test(text) ? "hsa" : "ira_shared_limit";
+    addIfAllowed(`scenario:contributionRooms.${account}`);
+  } else {
+    addIfAllowed("scenario:liquidityGuardrail");
+    if (context.allowedRefs.has("snapshot:cash.operationalSurplus")) {
+      addIfAllowed("snapshot:cash.operationalSurplus");
+    } else {
+      addIfAllowed("snapshot:cash.checking");
+    }
+  }
+
+  return refs.slice(0, 4);
+}
+
+function reconcileMoveDecisionEvidence(move, context) {
+  const candidate = normalizeDecisionEvidence(move?.decisionEvidence);
+  const candidateRefs = candidate?.evidenceRefs || [];
+  const validCandidateRefs = context.hasContext
+    ? candidateRefs.filter((ref) => context.allowedRefs.has(ref))
+    : candidateRefs;
+  const droppedRefCount = candidateRefs.length - validCandidateRefs.length;
+  const evidenceRefs = validCandidateRefs.length > 0
+    ? validCandidateRefs
+    : chooseNativeEvidenceRefs(move, context);
+  const referencedSnapshotKeys = evidenceRefs
+    .filter((ref) => ref.startsWith("snapshot:"))
+    .map((ref) => ref.slice("snapshot:".length));
+  const hasStaleOrConflict = referencedSnapshotKeys.some(
+    (key) => context.staleKeys.has(key) || context.conflictKeys.has(key)
+  );
+  const scenarioNeedsConfirmation = evidenceRefs.some((ref) => context.confirmationRefs.has(ref));
+  const incompleteProvenance = Boolean(context.snapshot && context.snapshot.provenanceComplete !== true);
+  const weakScenario = evidenceRefs.some((ref) => ref.startsWith("scenario:"))
+    && context.scenarios
+    && context.scenarios.confidence !== "high";
+  const confirmationRequired = Boolean(
+    candidate?.confirmationRequired
+    || droppedRefCount > 0
+    || hasStaleOrConflict
+    || scenarioNeedsConfirmation
+    || incompleteProvenance
+    || weakScenario
+    || !context.hasContext
+  );
+  const confidence = confirmationRequired
+    ? "low"
+    : candidate?.confidence || (context.snapshot?.provenanceComplete === true ? "high" : "medium");
+  const reconciled = normalizeDecisionEvidence({
+    evidenceRefs,
+    confidence,
+    expectedImpact: candidate?.expectedImpact || null,
+    keyAssumption: candidate?.keyAssumption || "Balances, deadlines, and eligibility inputs remain current for this audit week.",
+    blocker: candidate?.blocker || (confirmationRequired ? "Confirm flagged inputs before executing an irreversible or high-impact move." : null),
+    alternative: candidate?.alternative || null,
+    confirmationRequired,
+    expiresAt: candidate?.expiresAt || evidenceExpiryDate(context),
+  });
+  return { evidence: reconciled, droppedRefCount };
+}
+
+function attachAuditDecisionEvidence(parsed, decisionSnapshot, deterministicScenarios, consistency) {
+  if (!parsed?.structured || !Array.isArray(parsed.structured.weeklyMoves)) return { droppedRefCount: 0 };
+  const context = buildDecisionEvidenceContext(decisionSnapshot, deterministicScenarios);
+  let droppedRefCount = 0;
+  parsed.structured.weeklyMoves = parsed.structured.weeklyMoves.map((move) => {
+    if (!move || typeof move !== "object") return move;
+    const reconciled = reconcileMoveDecisionEvidence(move, context);
+    droppedRefCount += reconciled.droppedRefCount;
+    return { ...move, decisionEvidence: reconciled.evidence };
+  });
+
+  const firstMove = parsed.structured.weeklyMoves[0] || null;
+  if (parsed.structured.nextAction && typeof parsed.structured.nextAction === "object") {
+    const nextText = normalizeLooseText(
+      `${parsed.structured.nextAction.title || ""} ${parsed.structured.nextAction.detail || ""}`
+    );
+    const firstText = normalizeLooseText(`${firstMove?.title || ""} ${firstMove?.detail || ""}`);
+    const sharesFirstMove = Boolean(
+      firstMove
+      && (
+        consistency.nextActionBackfilled
+        || consistency.deterministicPlanReanchored
+        || nextText.includes(normalizeLooseText(firstMove.title || ""))
+        || firstText.includes(normalizeLooseText(parsed.structured.nextAction.title || ""))
+      )
+    );
+    if (sharesFirstMove && firstMove?.decisionEvidence) {
+      parsed.structured.nextAction = {
+        ...parsed.structured.nextAction,
+        decisionEvidence: firstMove.decisionEvidence,
+      };
+    } else {
+      const reconciled = reconcileMoveDecisionEvidence(parsed.structured.nextAction, context);
+      droppedRefCount += reconciled.droppedRefCount;
+      parsed.structured.nextAction = {
+        ...parsed.structured.nextAction,
+        decisionEvidence: reconciled.evidence,
+      };
+    }
+  }
+
+  const normalizedMoves = normalizeWeeklyMoveEntries(parsed.structured.weeklyMoves);
+  parsed.weeklyMoves = normalizedMoves.weeklyMoves;
+  parsed.moveItems = normalizeMoveItems(normalizedMoves.moveItems, parsed.weeklyMoves);
+  parsed.structured.moveItems = parsed.moveItems;
+  return { droppedRefCount };
+}
+
 /**
  * @param {import("../types/index.js").ParsedAudit | null} parsed
  * @param {{
@@ -1644,6 +1843,8 @@ function inferAuditStatusFromSignals(score, riskFlags = []) {
  *   formData?: import("../types/index.js").AuditFormData | null;
  *   financialConfig?: import("../types/index.js").CatalystCashConfig | null;
  *   computedStrategy?: Record<string, unknown> | null;
+ *   decisionSnapshot?: Record<string, unknown> | null;
+ *   deterministicScenarios?: Record<string, unknown> | null;
  *   personalRules?: string;
  * }} [options]
  * @returns {import("../types/index.js").ParsedAudit | null}
@@ -1662,6 +1863,8 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
     formData = null,
     financialConfig = null,
     computedStrategy = null,
+    decisionSnapshot = null,
+    deterministicScenarios = null,
     personalRules = "",
   } = options;
 
@@ -2277,6 +2480,22 @@ export function validateParsedAuditConsistency(parsed, options = {}) {
         message: "Primary native risk flags were appended to the visible alert copy.",
       });
     }
+  }
+
+  const evidenceResult = attachAuditDecisionEvidence(
+    parsed,
+    decisionSnapshot,
+    deterministicScenarios,
+    consistency
+  );
+  if (evidenceResult.droppedRefCount > 0) {
+    consistency.invalidDecisionEvidenceRefsDropped = evidenceResult.droppedRefCount;
+    auditFlags.push({
+      code: "invalid-decision-evidence-refs-dropped",
+      severity: "medium",
+      message: "Unsupported decision-evidence references were removed and replaced with native evidence.",
+      meta: { count: evidenceResult.droppedRefCount },
+    });
   }
 
   return {

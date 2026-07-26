@@ -125,6 +125,32 @@ describe("auditOutputContract", () => {
     ]);
   });
 
+  it("requires complete decision evidence for moves and the copied next action", () => {
+    const schema = getAuditJsonSchema();
+    const weeklyEvidence = schema.properties.weeklyMoves.items.properties.decisionEvidence;
+    const nextEvidence = schema.properties.nextAction.properties.decisionEvidence;
+    const requiredEvidence = [
+      "evidenceRefs",
+      "confidence",
+      "expectedImpact",
+      "keyAssumption",
+      "blocker",
+      "alternative",
+      "expiresAt",
+      "confirmationRequired",
+    ];
+
+    expect(schema.properties.weeklyMoves.items.required).toContain("decisionEvidence");
+    expect(schema.properties.nextAction.required).toContain("decisionEvidence");
+    expect(weeklyEvidence.required).toEqual(requiredEvidence);
+    expect(nextEvidence.required).toEqual(requiredEvidence);
+
+    const wrapper = getJsonWrapper("openai", "$");
+    expect(wrapper).toContain("using only printed [snapshot:...] or [scenario:...] refs");
+    expect(wrapper).toContain("require confirmation for stale, conflicting, incomplete, irreversible, or external actions");
+    expect(wrapper).toContain("including decisionEvidence");
+  });
+
   it("keeps the nextAction literal-copy rule and gateStatus labels", () => {
     const wrapper = getJsonWrapper("openai", "$");
 

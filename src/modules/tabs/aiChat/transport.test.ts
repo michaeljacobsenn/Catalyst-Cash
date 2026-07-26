@@ -27,6 +27,7 @@ describe("ai chat transport", () => {
         netWorth: 0,
         healthScore: { score: 90, grade: "A" },
       },
+      outcomes: [],
     });
   });
 
@@ -343,5 +344,144 @@ describe("ai chat transport", () => {
       childCount: 3,
       flags: ["skipped"],
     });
+  });
+
+  it("preserves valued manual assets, promo timing, bank balance semantics, and ledger exclusions", () => {
+    const brief = buildCompactFinancialBrief({
+      current: {
+        date: "2026-07-25",
+        parsed: { dashboardCard: [] },
+      },
+      financialConfig: {
+        currencyCode: "USD",
+        holdings: {
+          retirement: [
+            { symbol: "ABC", shares: 2, lastKnownPrice: 50 },
+            { symbol: "XYZ", manualValue: 250 },
+            { symbol: "NOP", shares: 5 },
+          ],
+        },
+        savingsGoals: [{ name: "Home repair", currentAmount: 400, targetAmount: 1000, targetDate: "2026-12-01" }],
+        otherAssets: [{ name: "Treasury bill", value: 500, liquid: true }],
+      },
+      cards: [{
+        id: "promo",
+        name: "Promo Card",
+        institution: "Bank",
+        balance: 1200,
+        limit: 5000,
+        apr: 22,
+        hasPromoApr: true,
+        promoAprAmount: 0,
+        promoAprExp: "2026-09-25",
+      }],
+      bankAccounts: [{
+        id: "checking",
+        name: "Checking",
+        bank: "Bank",
+        accountType: "checking",
+        balance: 800,
+        _plaidAvailable: 900,
+        _plaidBalance: 1200,
+        _plaidConnectionId: "connection-1",
+        _plaidAccountId: "account-1",
+        _plaidBalanceObservedAt: "2026-07-25T10:00:00.000Z",
+      }],
+      renewals: [],
+      transactions: [
+        { date: "2026-07-25", amount: 50, description: "Groceries", category: "Groceries" },
+        { date: "2026-07-24", amount: 1000, description: "Payroll", category: "Income", isCredit: true },
+        { date: "2026-07-23", amount: 20, description: "Store refund", category: "Shopping", isCredit: true },
+        { date: "2026-07-22", amount: 300, description: "Savings transfer", category: "Transfer", isCredit: true },
+        { date: "2026-07-21", amount: 100, description: "Card payment", category: "Payments" },
+        { date: "2026-07-20", amount: 60, description: "Pending meal", category: "Dining", pending: true },
+      ],
+      transactionsFetchedAt: "2026-07-25T10:00:00.000Z",
+      reconnectConnectionIds: new Set(["connection-1"]),
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.portfolio).toMatchObject({
+      totalTrackedInvestments: 350,
+      manualHoldingCount: 3,
+      unpricedHoldingCount: 1,
+    });
+    expect(brief.portfolio.holdings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ symbol: "ABC", value: 100, valuationSource: "last known price" }),
+      expect.objectContaining({ symbol: "XYZ", value: 250, valuationSource: "manual value" }),
+      expect.objectContaining({ symbol: "NOP", value: null, valuationSource: null }),
+    ]));
+    expect(brief.portfolio.savingsGoals[0]).toMatchObject({
+      name: "Home repair",
+      currentAmount: 400,
+      targetAmount: 1000,
+      remainingAmount: 600,
+      earmarked: true,
+    });
+    expect(brief.portfolio.otherAssets[0]).toEqual({ name: "Treasury bill", value: 500, liquid: true });
+
+    expect(brief.cards[0]).toMatchObject({
+      hasPromoApr: true,
+      promoApr: 0,
+      promoAprExp: "2026-09-25",
+      promoMonthlyPayoffNeeded: 400,
+    });
+    expect(brief.bankAccounts[0]).toMatchObject({
+      balance: 800,
+      currentBalance: null,
+      availableBalance: null,
+      balanceKind: "manual",
+      observedAt: null,
+      reconnectRequired: true,
+    });
+    expect(brief.ledger).toMatchObject({
+      totalSpent: 50,
+      totalReceived: 1000,
+      totalRefunded: 20,
+      totalTransfers: 400,
+      excludedCount: 4,
+      retainedCount: 6,
+    });
+  });
+
+  it("removes auxiliary financial context when intent classification needs clarification", () => {
+    const brief = buildCompactFinancialBrief({
+      current: { date: "2026-07-25", parsed: { dashboardCard: [] } },
+      financialConfig: { currencyCode: "USD", emergencyFloor: 1500 },
+      cards: [],
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+    } as never);
+    const transport = prepareScrubbedChatTransport({
+      latestUserMessage: "Can you help with zorbles?",
+      promptContext: {
+        financialBrief: brief,
+        rewardDecisionContext: { secretRewardFact: 1 },
+        decisionRecommendations: [{ recommendation: "Sensitive recommendation" }],
+        memoryBlock: "Sensitive financial memory",
+        nativeActionPacket: { action: "Sensitive action" },
+        budgetContext: { target: 9999 },
+      },
+      apiHistory: [],
+      scrub: (value) => value,
+    });
+
+    expect((transport.promptContext.financialBrief as typeof brief).dataUse).toMatchObject({
+      intent: "unknown",
+      requiresClarification: true,
+      includedSections: [],
+    });
+    expect(transport.promptContext).toMatchObject({
+      rewardDecisionContext: null,
+      decisionRecommendations: [],
+      memoryBlock: "",
+      nativeActionPacket: null,
+      budgetContext: null,
+    });
+    expect(JSON.stringify(transport.promptContext)).not.toContain("Sensitive");
+    expect(JSON.stringify(transport.promptContext)).not.toContain("9999");
   });
 });

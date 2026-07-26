@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   recordMoveEvidence: vi.fn(),
   dismissMoveSuggestion: vi.fn(),
   toggleMove: vi.fn(),
+  updateMoveOutcome: vi.fn(),
 }));
 
 vi.mock("../contexts/AuditContext.js", () => ({
@@ -143,7 +144,7 @@ function makeSuggestion(): MoveCompletionSuggestion {
   };
 }
 
-async function renderResults(audit: AuditRecord) {
+async function renderResults(audit: AuditRecord, moveChecks: Record<string, boolean> = {}) {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -151,9 +152,10 @@ async function renderResults(audit: AuditRecord) {
     root?.render(
       <ResultsView
         audit={audit}
-        moveChecks={{}}
+        moveChecks={moveChecks}
         onToggleMove={mocks.toggleMove}
         onUpdateMoveAssignment={vi.fn()}
+        onUpdateMoveOutcome={mocks.updateMoveOutcome}
       />,
     );
   });
@@ -175,6 +177,7 @@ beforeEach(() => {
   mocks.dismissMoveSuggestion.mockReset();
   mocks.dismissMoveSuggestion.mockResolvedValue(undefined);
   mocks.toggleMove.mockReset();
+  mocks.updateMoveOutcome.mockReset();
 });
 
 afterEach(() => {
@@ -211,6 +214,30 @@ describe("ResultsView move auto-detection integration", () => {
     });
     expect(mocks.dismissMoveSuggestion).toHaveBeenCalledWith(suggestion);
     expect(mocks.toggleMove).not.toHaveBeenCalled();
+  });
+
+  it("atomically clears completion when a completed move is deferred", async () => {
+    const audit = makeAudit({
+      moveChecks: { 0: true },
+      moveOutcomes: { 0: { status: "completed", updatedAt: "2026-07-19T12:00:00.000Z" } },
+    });
+
+    await renderResults(audit, { 0: true });
+
+    const outcomeSelect = document.querySelector('select[aria-label="Outcome for move 1"]') as HTMLSelectElement | null;
+    expect(outcomeSelect?.value).toBe("completed");
+    await act(async () => {
+      if (!outcomeSelect) return;
+      outcomeSelect.value = "deferred";
+      outcomeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(mocks.toggleMove).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining(audit.parsed.moveItems?.[0] || {}),
+      "deferred",
+    );
+    expect(mocks.updateMoveOutcome).not.toHaveBeenCalled();
   });
 
   it("does not mark complete when evidence persistence fails", async () => {

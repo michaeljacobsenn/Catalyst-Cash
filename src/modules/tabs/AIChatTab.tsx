@@ -666,7 +666,17 @@ export default memo(function AIChatTab({
       abortRef.current = abort;
 
       let accumulated = "";
-      const assistantMsg: ChatHistoryMessage = { role: "assistant", content: "", ts: Date.now() };
+      const assistantDataUse = (transport.promptContext.financialBrief as { dataUse?: ChatHistoryMessage["dataUse"] } | undefined)?.dataUse;
+      const assistantMsg: ChatHistoryMessage = {
+        role: "assistant",
+        content: "",
+        ts: Date.now(),
+        ...(assistantDataUse ? { dataUse: assistantDataUse } : {}),
+      };
+      const createContextualAssistantMessage = (content: string): ChatHistoryMessage => ({
+        ...createChatMessage("assistant", content),
+        ...(assistantDataUse ? { dataUse: assistantDataUse } : {}),
+      });
       const preferNonStreamingChat = /gemini/i.test(String(effectiveChatModel || ""));
 
       const finalizeAssistantResponse = async (
@@ -841,7 +851,7 @@ export default memo(function AIChatTab({
                 decisionRecommendations,
                 error: "empty-or-malformed-chat-output",
               });
-              const finalMsgs = [...newMsgs, createChatMessage("assistant", fallbackText)];
+              const finalMsgs = [...newMsgs, createContextualAssistantMessage(fallbackText)];
               setMessages(finalMsgs);
               void persistMessages(finalMsgs);
               setError("AI response was incomplete. Showing native fallback guidance instead.");
@@ -856,7 +866,7 @@ export default memo(function AIChatTab({
             decisionRecommendations,
             error: "empty-chat-output",
           });
-          const finalMsgs = [...newMsgs, createChatMessage("assistant", fallbackText)];
+          const finalMsgs = [...newMsgs, createContextualAssistantMessage(fallbackText)];
           setMessages(finalMsgs);
           void persistMessages(finalMsgs);
           setError("AI response was empty. Showing native fallback guidance instead.");
@@ -871,7 +881,7 @@ export default memo(function AIChatTab({
             setMessages(finalMsgs);
             void persistMessages(finalMsgs);
           } else {
-            const finalMsgs = [...newMsgs, createChatMessage("assistant", "Response stopped.")];
+            const finalMsgs = [...newMsgs, createContextualAssistantMessage("Response stopped.")];
             setMessages(finalMsgs);
             void persistMessages(finalMsgs);
           }
@@ -893,7 +903,7 @@ export default memo(function AIChatTab({
             decisionRecommendations,
             error: failure.userMessage,
           });
-          const finalMsgs = [...newMsgs, createChatMessage("assistant", fallbackText)];
+          const finalMsgs = [...newMsgs, createContextualAssistantMessage(fallbackText)];
           setError(`${failure.userMessage} Showing native fallback guidance.`);
           setMessages(finalMsgs);
           void persistMessages(finalMsgs);
@@ -1427,6 +1437,30 @@ export default memo(function AIChatTab({
                       </div>
                     )}
                   </div>
+                  {!isUser && !isLatestAssistant && msg.dataUse && (
+                    <details
+                      style={{
+                        marginTop: 7,
+                        marginLeft: 6,
+                        maxWidth: "88%",
+                        color: T.text.dim,
+                        fontSize: 10.5,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      <summary style={{ cursor: "pointer", fontWeight: 750, listStylePosition: "inside" }}>
+                        Data used: {msg.dataUse.includedSections
+                          .filter((section) => !["profile", "snapshot"].includes(section))
+                          .slice(0, 8)
+                          .map((section) => section.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase()))
+                          .join(", ") || "financial snapshot"}
+                      </summary>
+                      <div style={{ marginTop: 4 }}>
+                        {msg.dataUse.disclosure}
+                        {msg.dataUse.omittedSections.length > 0 ? ` Unrelated sections omitted: ${msg.dataUse.omittedSections.length}.` : ""}
+                      </div>
+                    </details>
+                  )}
                   {shouldShowFeedback && feedbackMessageId && (
                     <div
                       style={{

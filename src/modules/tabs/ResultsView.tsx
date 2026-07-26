@@ -53,8 +53,9 @@ import { getIntentDefinitions } from "../onboarding/intents.js";
 interface ResultsViewProps {
   audit: AuditRecord | null;
   moveChecks: MoveCheckState;
-  onToggleMove: (index: number, item?: ParsedMoveItem) => void;
+  onToggleMove: (index: number, item?: ParsedMoveItem, uncheckedOutcome?: MoveOutcome["status"]) => void;
   onUpdateMoveAssignment?: ((index: number, patch: { sourceAccountId?: string | null; targetAccountId?: string | null }) => void) | null;
+  onUpdateMoveOutcome?: ((index: number, status: "pending" | "accepted" | "completed" | "deferred" | "rejected", patch?: { reason?: string | null; observedResult?: string | null }) => void) | null;
   streak?: number;
   themeTick?: number;
   onBack?: (() => void) | null;
@@ -196,6 +197,142 @@ function maskMoveItemForPrivacy(item: ParsedMoveItem): ParsedMoveItem {
     maskedItem.amount = maskCurrencyText(fmtMoney(item.amount)) as unknown as number;
   }
   return maskedItem;
+}
+
+type MoveOutcome = NonNullable<AuditRecord["moveOutcomes"]>[string];
+
+function MoveDecisionMeta({
+  item,
+  index,
+  checked,
+  outcome,
+  privacyMode,
+  disabled,
+  onToggle,
+  onUpdate,
+}: {
+  item: ParsedMoveItem;
+  index: number;
+  checked: boolean;
+  outcome?: MoveOutcome | undefined;
+  privacyMode: boolean;
+  disabled: boolean;
+  onToggle: (uncheckedOutcome?: MoveOutcome["status"]) => void;
+  onUpdate?: ResultsViewProps["onUpdateMoveOutcome"];
+}) {
+  const evidence = item.decisionEvidence;
+  const status = checked ? "completed" : outcome?.status || "pending";
+  const [reasonDraft, setReasonDraft] = useState(outcome?.reason || "");
+  const [observedResultDraft, setObservedResultDraft] = useState(outcome?.observedResult || "");
+  const needsReason = status === "deferred" || status === "rejected";
+  const canRecordResult = status === "completed";
+  if (!evidence && (!onUpdate || disabled)) return null;
+  return (
+    <div
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+      style={{ margin: "-6px 12px 4px 42px", display: "grid", gap: 7 }}
+    >
+      {evidence ? (
+        <details style={{ color: T.text.dim, fontSize: 10.5, lineHeight: 1.45 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 800 }}>
+            Why this move · {evidence.confidence} confidence{evidence.confirmationRequired ? " · confirm first" : ""}
+          </summary>
+          <div style={{ marginTop: 5, display: "grid", gap: 3 }}>
+            {evidence.expectedImpact ? <span><strong>Expected:</strong> {formatAuditDisplayText(evidence.expectedImpact, privacyMode)}</span> : null}
+            {evidence.keyAssumption ? <span><strong>Assumes:</strong> {formatAuditDisplayText(evidence.keyAssumption, privacyMode)}</span> : null}
+            {evidence.blocker ? <span><strong>Blocked by:</strong> {formatAuditDisplayText(evidence.blocker, privacyMode)}</span> : null}
+            {evidence.alternative ? <span><strong>Alternative:</strong> {formatAuditDisplayText(evidence.alternative, privacyMode)}</span> : null}
+            {evidence.evidenceRefs.length > 0 ? <span><strong>Evidence:</strong> {evidence.evidenceRefs.join(", ")}</span> : null}
+            {evidence.expiresAt ? <span><strong>Valid until:</strong> {formatAuditDisplayText(evidence.expiresAt, privacyMode)}</span> : null}
+          </div>
+        </details>
+      ) : null}
+      {onUpdate && !disabled ? (
+        <label style={{ display: "flex", alignItems: "center", gap: 7, color: T.text.dim, fontSize: 10.5, fontWeight: 750 }}>
+          Outcome
+          <select
+            aria-label={`Outcome for move ${index + 1}`}
+            value={status}
+            onChange={(event) => {
+              const nextStatus = event.target.value as MoveOutcome["status"];
+              if (nextStatus === "completed" && !checked) {
+                onToggle();
+                return;
+              }
+              if (nextStatus !== "completed" && checked) {
+                onToggle(nextStatus);
+                return;
+              }
+              onUpdate(index, nextStatus);
+            }}
+            style={{
+              padding: "5px 8px",
+              borderRadius: 8,
+              border: `1px solid ${T.border.subtle}`,
+              background: T.bg.card,
+              color: T.text.secondary,
+              fontSize: 10.5,
+              fontWeight: 750,
+            }}
+          >
+            <option value="pending">Pending</option>
+            <option value="accepted">Accepted</option>
+            <option value="completed">Completed</option>
+            <option value="deferred">Deferred</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          {outcome?.reason ? <span>{formatAuditDisplayText(outcome.reason, privacyMode)}</span> : null}
+        </label>
+      ) : null}
+      {onUpdate && !disabled && (needsReason || canRecordResult) ? (
+        <div style={{ display: "grid", gap: 6, gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "end" }}>
+          <label style={{ display: "grid", gap: 3, color: T.text.dim, fontSize: 10.5, fontWeight: 750 }}>
+            {needsReason ? (status === "deferred" ? "Why deferred" : "Why rejected") : "Observed result"}
+            <input
+              aria-label={needsReason ? `Reason for move ${index + 1}` : `Observed result for move ${index + 1}`}
+              value={needsReason ? reasonDraft : observedResultDraft}
+              maxLength={400}
+              onChange={(event) => {
+                if (needsReason) setReasonDraft(event.target.value);
+                else setObservedResultDraft(event.target.value);
+              }}
+              placeholder={needsReason ? "Add the decision reason" : "What actually happened?"}
+              style={{
+                width: "100%",
+                minWidth: 0,
+                padding: "7px 8px",
+                borderRadius: 8,
+                border: `1px solid ${T.border.subtle}`,
+                background: T.bg.card,
+                color: T.text.secondary,
+                fontSize: 10.5,
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => onUpdate(index, status, {
+              ...(needsReason ? { reason: reasonDraft.trim() || null } : {}),
+              ...(canRecordResult ? { observedResult: observedResultDraft.trim() || null } : {}),
+            })}
+            style={{
+              padding: "7px 9px",
+              borderRadius: 8,
+              border: `1px solid ${T.border.subtle}`,
+              background: T.bg.elevated,
+              color: T.text.secondary,
+              fontSize: 10.5,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            Save
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function cleanReportText(text: string | null | undefined, privacyMode = false) {
@@ -548,6 +685,7 @@ export default memo(function ResultsView({
   moveChecks,
   onToggleMove,
   onUpdateMoveAssignment = null,
+  onUpdateMoveOutcome = null,
   streak = 0,
   themeTick: _themeTick = 0,
   onBack = null,
@@ -1390,12 +1528,13 @@ export default memo(function ResultsView({
             <div style={{ display: "grid", gap: 12 }}>
               {displayMoveItems.map((moveItem: ParsedMoveItem, index: number) => {
                 const displayMoveItem = privacyMode ? maskMoveItemForPrivacy(moveItem) : moveItem;
+                const moveChecked = getMoveChecked(moveChecks, index, moveItem);
                 return (
+                  <div key={index}>
                   <MoveRow
-                    key={index}
                     item={displayMoveItem}
                     index={index}
-                    checked={getMoveChecked(moveChecks, index, moveItem)}
+                    checked={moveChecked}
                     onToggle={() => onToggleMove(index, moveItem)}
                     detail={
                       (() => {
@@ -1503,6 +1642,17 @@ export default memo(function ResultsView({
                       })()
                     }
                   />
+                  <MoveDecisionMeta
+                    item={moveItem}
+                    index={index}
+                    checked={moveChecked}
+                    outcome={audit.moveOutcomes?.[String(index)]}
+                    privacyMode={privacyMode}
+                    disabled={audit.isTest}
+                    onToggle={(uncheckedOutcome) => onToggleMove(index, moveItem, uncheckedOutcome)}
+                    onUpdate={onUpdateMoveOutcome}
+                  />
+                  </div>
                 );
               })}
             </div>

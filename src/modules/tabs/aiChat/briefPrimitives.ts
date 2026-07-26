@@ -3,7 +3,8 @@
 // Extracted from transport.ts so the card-side summarizers can live in their own
 // module without duplicating number, label, and date coercion.
 
-import { getVisibleCardBalance } from "../../portfolio/cardBalances.js";
+import { sanitizeUntrustedFinancialText } from "../../../../shared/untrustedFinancialData.js";
+import { getKnownVisibleCardBalance, getVisibleCardBalance } from "../../portfolio/cardBalances.js";
 
 import type { Card } from "../../../types/index.js";
 
@@ -19,6 +20,15 @@ export function roundMoney(value: unknown): number {
   return Math.round(numeric * 100) / 100;
 }
 
+export function knownCardBalanceValue(
+  card: Card | null | undefined,
+  reconnectConnectionIds?: ReadonlySet<string>
+): number | null {
+  if (!card) return null;
+  const value = getKnownVisibleCardBalance(card, reconnectConnectionIds);
+  return value == null ? null : roundMoney(value);
+}
+
 export function cardBalanceValue(
   card: Card | null | undefined,
   reconnectConnectionIds?: ReadonlySet<string>
@@ -26,12 +36,17 @@ export function cardBalanceValue(
   return card ? roundMoney(getVisibleCardBalance(card, reconnectConnectionIds)) : 0;
 }
 
-export function cardLimitValue(card: Card | null | undefined): number {
+export function knownCardLimitValue(card: Card | null | undefined): number | null {
   for (const candidate of [card?._plaidLimit, card?.limit, card?.creditLimit]) {
+    if (candidate == null) continue;
     const numeric = Number(candidate);
     if (Number.isFinite(numeric) && numeric > 0) return roundMoney(numeric);
   }
-  return 0;
+  return null;
+}
+
+export function cardLimitValue(card: Card | null | undefined): number {
+  return knownCardLimitValue(card) ?? 0;
 }
 
 /**
@@ -40,15 +55,5 @@ export function cardLimitValue(card: Card | null | undefined): number {
  * identity is handled separately by the scrubber.
  */
 export function safeContextLabel(value: unknown, fallback = ""): string {
-  const sanitized = String(value ?? "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/\[.*?\]/g, "")
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email]")
-    .replace(/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/g, "[ssn]")
-    .replace(/\b(?:\d[ -]?){13,19}\b/g, "[card/account]")
-    .replace(/\b\d{9,17}\b/g, "[account]")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
-  return sanitized || fallback;
+  return sanitizeUntrustedFinancialText(value, { fallback, maxLength: 80 });
 }

@@ -14,19 +14,29 @@ export type BalanceCarrier = {
  * card is link-managed, the manual balance when the card is manual, opted back
  * to manual, or its connection needs reconnecting (stale Plaid data).
  */
-export function getVisibleCardBalance(
+export function getKnownVisibleCardBalance(
   card: BalanceCarrier,
   reconnectConnectionIds?: ReadonlySet<string>,
-): number {
+): number | null {
   const needsReconnect = !!(
     card._plaidConnectionId && reconnectConnectionIds?.has(card._plaidConnectionId)
   );
   const usesManualFallback = !!card._plaidManualFallback || needsReconnect;
-  if (!usesManualFallback && card._plaidBalance != null) {
-    return Number(card._plaidBalance) || 0;
+  const rawBalance = !usesManualFallback && card._plaidBalance != null
+    ? card._plaidBalance
+    : card.balance;
+  if (rawBalance == null || (typeof rawBalance === "string" && rawBalance.trim() === "")) {
+    return null;
   }
-  const manual = typeof card.balance === "string" ? parseFloat(card.balance) : card.balance ?? 0;
-  return Number.isFinite(Number(manual)) ? Number(manual) || 0 : 0;
+  const parsed = Number(rawBalance);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function getVisibleCardBalance(
+  card: BalanceCarrier,
+  reconnectConnectionIds?: ReadonlySet<string>,
+): number {
+  return getKnownVisibleCardBalance(card, reconnectConnectionIds) ?? 0;
 }
 
 export function sumVisibleCardBalances(

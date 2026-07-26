@@ -1,5 +1,8 @@
+import type { ChatHistoryMessage, GeminiHistoryMessage } from "./aiTransport.js";
+import type { DecisionEvidencePacket, MoveOutcome } from "./auditEvidence.js";
 import type { PlaidLinkedBalanceEvidence } from "./plaidEvidence.js";
-
+export type { ChatHistoryMessage, GeminiHistoryMessage, GeminiHistoryPart } from "./aiTransport.js";
+export type { AskAiDataUse, DecisionEvidencePacket, MoveOutcome } from "./auditEvidence.js";
 export type BackendProvider = "openai" | "gemini" | "backend";
 export type ResponseFormat = "json" | "text";
 export type SubscriptionTier = "free" | "pro";
@@ -20,7 +23,6 @@ export type MerchantCategory =
   | "utilities"
   | "shipping"
   | "catch-all";
-
 export interface RateLimitUpdate {
   remaining: number;
   limit: number | null;
@@ -44,12 +46,6 @@ export interface BackendHeaders {
   "X-RC-App-User-ID"?: string;
 }
 
-export interface ChatHistoryMessage {
-  role: "user" | "assistant" | "system";
-  content: string;
-  ts?: number;
-}
-
 export interface AskAiNegotiationPayload {
   merchant: string;
   amount: number;
@@ -70,15 +66,6 @@ export interface AiMemoryMilestone {
 export interface AiMemory {
   facts: AiMemoryFact[];
   milestones: AiMemoryMilestone[];
-}
-
-export interface GeminiHistoryPart {
-  text: string;
-}
-
-export interface GeminiHistoryMessage {
-  role: "user" | "model";
-  parts: [GeminiHistoryPart, ...GeminiHistoryPart[]];
 }
 
 export interface AuditRequestBody {
@@ -161,6 +148,7 @@ export interface WeeklyMoveCardItem {
   detail: string;
   amount: string | null;
   priority: "required" | "deadline" | "promo" | "optional" | string;
+  decisionEvidence?: DecisionEvidencePacket | null;
 }
 
 export interface StructuredNextAction {
@@ -177,6 +165,7 @@ export interface StructuredNextAction {
   contributionKey?: string | null;
   transactional?: boolean;
   dueDate?: string | null;
+  decisionEvidence?: DecisionEvidencePacket | null;
 }
 
 export interface NextActionCard extends StructuredNextAction {}
@@ -224,6 +213,7 @@ export interface AuditConsistencyInfo {
   remainingCheckingPool?: number;
   remainingVaultPool?: number;
   protectedGapNow?: number;
+  invalidDecisionEvidenceRefsDropped?: number;
 }
 
 export interface DegradedSafetyState {
@@ -309,6 +299,7 @@ export interface ParsedMoveItem {
   targetKey?: string | null;
   contributionKey?: string | null;
   transactional?: boolean;
+  decisionEvidence?: DecisionEvidencePacket | null;
 }
 
 export interface ParsedAuditDashboardData {
@@ -439,6 +430,7 @@ export interface AuditRecord {
   demoScenarioName?: string;
   moveChecks: MoveCheckState;
   moveAssignments?: Record<string, { sourceAccountId?: string; targetAccountId?: string }>;
+  moveOutcomes?: Record<string, MoveOutcome>;
   appliedMoveEffects?: Record<string, boolean | {
     applied: true;
     appliedAt?: string;
@@ -873,6 +865,7 @@ export interface CatalystCashConfigCore {
   overrideRothValue: boolean;
   override401kValue: boolean;
   trackHSA: boolean;
+  hsaEligible?: boolean; hsaCoverageType?: "self_only" | "family" | "";
   hsaBalance: number;
   hsaContributedYTD: number;
   hsaAnnualLimit: number;

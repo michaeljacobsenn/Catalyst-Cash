@@ -81,9 +81,9 @@ export async function generateBackupSpreadsheet(passphrase = null) {
           "Track Roth IRA? (true/false)",
           asBoolString(financialConfig.trackRothContributions),
         ],
-        ["rothAnnualLimit", "Roth Annual Limit ($)", financialConfig.rothAnnualLimit || 7000],
+        ["rothAnnualLimit", "Roth Annual Limit ($, optional override)", financialConfig.rothAnnualLimit || ""],
         ["track401k", "Track 401k? (true/false)", asBoolString(financialConfig.track401k)],
-        ["k401AnnualLimit", "401k Annual Limit ($)", financialConfig.k401AnnualLimit || 23000],
+        ["k401AnnualLimit", "401k Annual Limit ($, optional override)", financialConfig.k401AnnualLimit || ""],
         ["k401EmployerMatchPct", "Employer Match %", financialConfig.k401EmployerMatchPct || ""],
         ["k401EmployerMatchLimit", "Match Ceiling % of salary", financialConfig.k401EmployerMatchLimit || ""],
         // ─── Newly added fields ───────────────────────────
@@ -97,7 +97,9 @@ export async function generateBackupSpreadsheet(passphrase = null) {
         ["vehicleValue", "Vehicle Value ($)", financialConfig.vehicleValue || ""],
         ["otherAssetsLabel", "Other Assets Description", financialConfig.otherAssetsLabel || ""],
         ["trackHSA", "Track HSA? (true/false)", asBoolString(financialConfig.trackHSA)],
-        ["hsaAnnualLimit", "HSA Annual Limit ($)", financialConfig.hsaAnnualLimit || 4300],
+        ["hsaEligible", "HSA Eligible? (true/false)", financialConfig.hsaEligible == null ? "" : asBoolString(financialConfig.hsaEligible)],
+        ["hsaCoverageType", "HSA Coverage (self_only/family)", financialConfig.hsaCoverageType || ""],
+        ["hsaAnnualLimit", "HSA Annual Limit ($, optional override)", financialConfig.hsaAnnualLimit || ""],
         ["creditScore", "Credit Score (300-850)", financialConfig.creditScore || ""],
       ]
     ),
