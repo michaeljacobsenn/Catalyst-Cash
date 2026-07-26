@@ -471,6 +471,8 @@ export function AuditProvider({ children }: AuditProviderProps) {
       let rewardDecisionPromptContext: unknown = null;
       let rewardDecisionContext: Awaited<ReturnType<typeof import("../rewardsDecisionContext.js").loadRewardDecisionContext>> | null = null;
       let cardRetentionReview: ReturnType<typeof import("../cardRetentionReview.js").buildCardRetentionReview> | null = null;
+      let auditDecisionContext: ReturnType<typeof import("./auditDecisionContext.js").buildAuditDecisionContext> | null = null;
+      const auditDecisionPayload = () => ({ decisionSnapshot: auditDecisionContext?.decisionSnapshot ?? null, deterministicScenarios: auditDecisionContext?.deterministicScenarios ?? null });
       let auditMissedRewardsHelpers: Awaited<typeof import("../auditMissedRewards.js")> | null = null;
       const loadAuditMissedRewardsHelpers = async () => {
         auditMissedRewardsHelpers = auditMissedRewardsHelpers || await import("../auditMissedRewards.js");
@@ -552,6 +554,18 @@ export function AuditProvider({ children }: AuditProviderProps) {
             return null;
           });
 
+          const { buildAuditDecisionContext } = await import("./auditDecisionContext.js");
+          auditDecisionContext = buildAuditDecisionContext({
+            formData,
+            financialConfig,
+            cards: strategyCards,
+            bankAccounts,
+            renewals: promptRenewals,
+            computedStrategy,
+            reconnectConnectionIds,
+            generatedAt: auditSessionTs,
+          });
+
           const activeScrubber = scrubber;
           const historyKey = `api-history-${aiProvider || "gemini"}`;
           const hashKey = `api-history-hash-${aiProvider || "gemini"}`;
@@ -575,6 +589,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                 memoryBlock: memBlock,
                 rewardDecisionContext: rewardDecisionPromptContext,
                 cardRetentionReview,
+                ...auditDecisionPayload(),
                 aiConsent,
                 // ── Paycheck CFO Budget ──────────────────────────────
                 // Budget lines from the user's paycheck-cycle budget.
@@ -737,6 +752,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   formData,
                   rewardDecisionContext: rewardDecisionPromptContext,
                   cardRetentionReview,
+                  ...auditDecisionPayload(),
                   aiConsent,
                 },
                 scrubber.scrub
@@ -842,6 +858,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
           renewals: promptRenewals,
           formData,
           computedStrategy,
+          ...auditDecisionPayload(),
           personalRules,
           investmentAnchors: investmentAnchorBalance > 0
             ? {
@@ -876,6 +893,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
               renewals: promptRenewals,
               formData,
               computedStrategy,
+              ...auditDecisionPayload(),
               personalRules,
               investmentAnchors: investmentAnchorBalance > 0
                 ? {
@@ -1190,6 +1208,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
                   renewals: promptRenewals,
                   formData,
                   computedStrategy,
+                  ...auditDecisionPayload(),
                   personalRules,
                   investmentAnchors: investmentAnchorBalance > 0
                     ? {

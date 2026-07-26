@@ -2,6 +2,7 @@ import type { Card as PortfolioCard } from "../../types/index.js";
 import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { Gift } from "../icons";
+import { titleCaseHeading } from "../textCase.js";
 import {
   rewardsCatalogRowHeaderStyle,
   rewardsCatalogRowIdentityStyle,
@@ -46,7 +47,7 @@ export default function CardIncentiveBrowsePanel({
             gap: 6,
           }}
         >
-          <Gift size={14} /> Available card incentives
+          <Gift size={14} /> Available Card Incentives
         </div>
         <div
           style={{
@@ -71,6 +72,7 @@ export default function CardIncentiveBrowsePanel({
           {browseable.map((definition) => {
             const issuerLabel =
               definition.issuer || definition.matchedCardName || definition.cardName;
+            const definitionTitle = titleCaseHeading(definition.title);
             return (
               <div
                 key={`${definition.id}:${definition.matchedCardId}`}
@@ -105,7 +107,7 @@ export default function CardIncentiveBrowsePanel({
                           overflowWrap: "anywhere",
                         }}
                       >
-                        {definition.title}
+                        {definitionTitle}
                       </div>
                       <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
                         {definition.matchedCardName || definition.cardName} · verified{" "}
@@ -116,7 +118,7 @@ export default function CardIncentiveBrowsePanel({
                   <button
                     type="button"
                     onClick={() => openTrack(definition)}
-                    aria-label={`Track ${definition.title} for ${
+                    aria-label={`Track ${definitionTitle} for ${
                       definition.matchedCardName || definition.cardName
                     }`}
                     style={rewardsCompactTrackButtonStyle(T.status.purple, false)}

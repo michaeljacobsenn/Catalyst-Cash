@@ -7,6 +7,10 @@
  * can edit terms before relying on an offer.
  */
 
+import {
+  publicCatalogCardMatcherMatches,
+  validatePublicCatalogCardMatchers,
+} from "./publicCatalogCardMatcher.js";
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
@@ -18,17 +22,6 @@ const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
 const PUBLIC_WELCOME_BONUSES_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const MAX_PUBLIC_WELCOME_BONUSES = 300;
-
-const ISSUER_ALIASES = {
-  "american express": ["amex", "american express"],
-  chase: ["chase", "jpmorgan chase", "jp morgan chase", "j.p. morgan"],
-  "capital one": ["capital one", "capitalone"],
-  citi: ["citi", "citibank", "citi bank"],
-  "bank of america": ["bank of america", "bofa", "boa"],
-  "us bank": ["us bank", "u s bank", "u.s. bank"],
-  "wells fargo": ["wells fargo"],
-  discover: ["discover"],
-};
 
 const TITLE_CASE_OVERRIDES = new Map([
   ["aaa", "AAA"],
@@ -54,9 +47,11 @@ const TITLE_CASE_OVERRIDES = new Map([
 /**
  * @typedef {Object} PublicWelcomeBonus
  * @property {string} id Stable catalog id, prefixed with `bonus:`.
- * @property {string} issuer Institution issuing the offer.
+ * @property {string} issuer Legacy institution name.
+ * @property {string} [displayIssuer] Optional validated institution display name whose casing is preserved verbatim.
  * @property {string} cardName Card product the offer applies to.
- * @property {string} title Display title.
+ * @property {string} title Legacy display title.
+ * @property {string} [displayTitle] Optional validated display title whose casing is preserved verbatim.
  * @property {number} rewardAmount Numeric reward amount.
  * @property {string} rewardCurrency Rewards currency key used by signupBonuses.ts.
  * @property {number} spendRequired Required net purchases.
@@ -69,7 +64,7 @@ const TITLE_CASE_OVERRIDES = new Map([
  * @property {string} [verifiedAt] ISO date when manually reviewed.
  * @property {string} [source] Public source page.
  * @property {string} [notes] Short user-facing caveat.
- * @property {Array<{issuer?: string, names?: string[], requiresProductMatch?: boolean}>} [cardMatchers]
+ * @property {Array<{issuer?: string, names?: string[], exactNames?: string[], excludedNames?: string[], excludedTokens?: string[], audience?: "personal"|"business", requiresProductMatch?: boolean}>} [cardMatchers]
  */
 
 /** @type {PublicWelcomeBonus[]} */
@@ -1060,17 +1055,6 @@ function normalizeText(value) {
     .trim();
 }
 
-function normalizeIssuer(value) {
-  const normalized = normalizeText(value);
-  if (!normalized) return "";
-  for (const [issuer, aliases] of Object.entries(ISSUER_ALIASES)) {
-    if (aliases.some((alias) => normalized === normalizeText(alias) || normalized.includes(normalizeText(alias)))) {
-      return issuer;
-    }
-  }
-  return normalized;
-}
-
 function titleCaseWord(word) {
   const lower = word.toLowerCase();
   const clean = lower.replace(/[^a-z0-9.]+/g, "");
@@ -1130,72 +1114,11 @@ function isSafeUrlOrNull(value) {
   }
 }
 
-function isValidCardMatcher(matcher) {
-  if (!isPlainObject(matcher)) return false;
-  if (matcher.issuer != null && !isSafeOfferText(matcher.issuer, 80)) return false;
-  if (matcher.requiresProductMatch != null && typeof matcher.requiresProductMatch !== "boolean") return false;
-  if (matcher.names != null) {
-    if (!Array.isArray(matcher.names) || matcher.names.length === 0 || matcher.names.length > 16) return false;
-    if (!matcher.names.every((name) => isSafeOfferText(name, 120))) return false;
-  }
-  return Boolean(matcher.issuer || matcher.names?.length);
-}
-
-function isValidCardMatchers(value) {
-  if (value == null) return true;
-  if (!Array.isArray(value) || value.length === 0 || value.length > 12) return false;
-  return value.every(isValidCardMatcher);
-}
-
-function isGenericPlaidCardName(value) {
-  const text = normalizeText(value);
-  return !text || /^card(?:\s+[x0-9*]+)?$/.test(text) || /^credit card(?:\s+[x0-9*]+)?$/.test(text);
-}
-
-function getCardProductText(card) {
-  return [card?.name, card?.nickname].map((value) => normalizeText(value)).filter(Boolean).join(" ");
-}
-
-function containsNormalizedPhrase(text, phrase) {
-  const textTokens = normalizeText(text).split(/\s+/).filter(Boolean);
-  const phraseTokens = normalizeText(phrase).split(/\s+/).filter(Boolean);
-  if (!textTokens.length || !phraseTokens.length || phraseTokens.length > textTokens.length) return false;
-  for (let index = 0; index <= textTokens.length - phraseTokens.length; index += 1) {
-    if (phraseTokens.every((token, offset) => textTokens[index + offset] === token)) return true;
-  }
-  return false;
-}
-
-function cardIssuerMatches(card, issuer) {
-  const expectedIssuer = normalizeIssuer(issuer);
-  if (!expectedIssuer) return true;
-  const candidates = [card?.issuer, card?.institution, card?.name, card?.nickname].map(normalizeIssuer).filter(Boolean);
-  return candidates.some((candidate) => candidate === expectedIssuer || candidate.includes(expectedIssuer) || expectedIssuer.includes(candidate));
-}
-
-function cardProductMatches(card, names = []) {
-  const productText = getCardProductText(card);
-  if (!productText || isGenericPlaidCardName(card?.name)) return false;
-  return names.some((name) => {
-    const key = normalizeText(name);
-    return Boolean(key && containsNormalizedPhrase(productText, key));
-  });
-}
-
-function bonusCardMatcherMatches(card, matcher) {
-  if (!card || !isPlainObject(matcher)) return false;
-  if (!cardIssuerMatches(card, matcher.issuer)) return false;
-  const names = Array.isArray(matcher.names) ? matcher.names : [];
-  const requiresProductMatch = matcher.requiresProductMatch !== false && names.length > 0;
-  if (!requiresProductMatch) return true;
-  return cardProductMatches(card, names);
-}
-
 function copyPublicWelcomeBonuses(bonuses = BUNDLED_PUBLIC_WELCOME_BONUSES) {
   return bonuses.map((bonus) => ({
     ...bonus,
-    title: formatPublicWelcomeBonusTitle(bonus.title),
-    issuer: formatPublicWelcomeBonusTitle(bonus.issuer),
+    title: bonus.displayTitle ?? formatPublicWelcomeBonusTitle(bonus.title),
+    issuer: bonus.displayIssuer ?? formatPublicWelcomeBonusTitle(bonus.issuer),
   }));
 }
 
@@ -1203,12 +1126,18 @@ function isValidPublicWelcomeBonus(bonus) {
   if (!isPlainObject(bonus)) return false;
   if (!isSafeOfferText(bonus.id, 140) || !bonus.id.startsWith("bonus:")) return false;
   if (!isSafeOfferText(bonus.title, 140)) return false;
+  if (bonus.displayTitle != null && !isSafeOfferText(bonus.displayTitle, 140)) return false;
   if (!isSafeOfferText(bonus.issuer, 100)) return false;
+  if (bonus.displayIssuer != null && !isSafeOfferText(bonus.displayIssuer, 100)) return false;
   if (!isSafeOfferText(bonus.cardName, 140)) return false;
   if (!isSafeOfferText(bonus.rewardCurrency, 60)) return false;
   if (bonus.notes != null && !isSafeOfferText(bonus.notes, 320)) return false;
   if (!isSafeUrlOrNull(bonus.source)) return false;
-  if (!isValidCardMatchers(bonus.cardMatchers)) return false;
+  if (!validatePublicCatalogCardMatchers(bonus.cardMatchers, {
+    maxMatchers: 12,
+    maxIssuerLength: 80,
+    maxNameLength: 120,
+  })) return false;
   if (!isNonNegativeNumberOrNull(bonus.rewardAmount) || Number(bonus.rewardAmount) <= 0) return false;
   if (!isNonNegativeNumberOrNull(bonus.spendRequired)) return false;
   if (!isNonNegativeNumberOrNull(bonus.spendWindowDays) || Number(bonus.spendWindowDays) > 730) return false;
@@ -1267,7 +1196,7 @@ export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
 export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {
   const matchers = Array.isArray(bonus?.cardMatchers) ? bonus.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
-  return cards.filter((card) => matchers.some((matcher) => bonusCardMatcherMatches(card, matcher)));
+  return cards.filter((card) => matchers.some((matcher) => publicCatalogCardMatcherMatches(card, matcher)));
 }
 
 export function getBrowseablePublicWelcomeBonusesForCards(cards = [], referenceDate = new Date()) {

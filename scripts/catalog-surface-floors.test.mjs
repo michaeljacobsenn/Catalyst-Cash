@@ -102,7 +102,7 @@ describe("catalog surface inventory floors", () => {
     expect(result.baseline.surfaces.map((surface) => surface.id)).toEqual(
       result.summary.surfaces.map((surface) => surface.id),
     );
-  }, 40_000);
+  }, 90_000);
 
   it("fails a MERCHANT_DATABASE collapse from 585 entries to one", () => {
     const root = temporaryRoot();

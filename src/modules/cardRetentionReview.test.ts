@@ -411,6 +411,29 @@ describe("buildCardRetentionReview", () => {
     expect(fee?.blockers.join(" ")).toContain("Only modeled revolving credit limit");
   });
 
+  it("blocks closure and suppresses utilization math when a card balance is unknown", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "keeper", name: "Chase Freedom Unlimited", limit: 20000, balance: 0, ownedSince: "2015-01-01" }),
+        card({ id: "fee", name: "Chase Sapphire Reserve", limit: 3000, balance: undefined, annualFee: 550, ownedSince: "2023-01-01" }),
+      ],
+      {
+        benefitCreditsByCard: new Map([["fee", { totalValue: 0, usedValue: 0 }]]),
+        spendByCard: new Map([
+          ["keeper", { spend: 3000, count: 40 }],
+          ["fee", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const finding = findingFor(review, "Chase Sapphire Reserve");
+    expect(review?.utilizationNow).toBeNull();
+    expect(finding?.utilizationIfClosed).toBeNull();
+    expect(finding?.verdict).toBe("downgrade_candidate");
+    expect(finding?.blockers.join(" ")).toContain("Balance is unknown");
+  });
+
   it("treats a missing annual fee as unknown rather than zero", () => {
     const review = buildCardRetentionReview([
       card({ id: "unknown-fee", annualFee: undefined, ownedSince: "2020-01-01" }),

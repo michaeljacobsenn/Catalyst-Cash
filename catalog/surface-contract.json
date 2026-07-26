@@ -1900,7 +1900,13 @@
         "table:src/modules/valueProof/uncountedRows.tsx#UNCOUNTED_REASON_COPY",
         "table:src/modules/valueProof/useValueProof.ts#VALUE_PROOF_COMPONENTS",
         "table:worker/src/lib/auditDecisionRules.js#SEVERE_RISK_FLAGS",
-        "table:worker/src/prompts/financialDoctrine.js#COMPACT_STATE_SCHEMA"
+        "table:worker/src/prompts/financialDoctrine.js#COMPACT_STATE_SCHEMA",
+        "table:shared/financialPolicy.js#CREDIT_UTILIZATION_POLICY",
+        "claim:shared/financialScenarios.js#NESTED_CLAIM_068525A8F6E07BF7F18B",
+        "claim:shared/financialScenarios.js#NESTED_CLAIM_5232E9DB518A08492FD0",
+        "claim:shared/financialScenarios.js#NESTED_CLAIM_63564CA23E1E9AD7D844",
+        "claim:shared/financialScenarios.js#NESTED_CLAIM_AC161EF1D986B416AEA0",
+        "claim:shared/financialScenarios.js#NESTED_CLAIM_C023AF919061AA257BA3"
       ],
       "execution": {
         "upkeepExecutor": "human-approval",
@@ -1967,7 +1973,24 @@
         "table:src/modules/guides/guideData.js#PRIVACY_TOPICS",
         "table:src/modules/tabs/setupWizard/PageTrialOffer.tsx#TRIAL_DETAIL_BY_GROUP",
         "table:src/modules/trust/TrustSummarySheet.tsx#SURFACE_COPY",
-        "table:src/modules/trust/TrustSummarySheet.tsx#TRUST_SUMMARY_CLAIMS"
+        "table:src/modules/trust/TrustSummarySheet.tsx#TRUST_SUMMARY_CLAIMS",
+        "claim:src/modules/tabs/aiChat/transport.ts#NESTED_CLAIM_098E65D1CC5E74E87C0B",
+        "claim:src/modules/tabs/aiChat/transport.ts#NESTED_CLAIM_2A455FEBD2628961DB1C",
+        "claim:src/modules/tabs/aiChat/transport.ts#NESTED_CLAIM_2DDD25D6DB9F81830549",
+        "claim:src/modules/tabs/RewardsBrowseSheet.tsx#NESTED_CLAIM_C0E9BB968FE560C1BF96",
+        "claim:worker/src/chatPromptBuilders.js#NESTED_CLAIM_1B2B5778F0432124BED4",
+        "claim:worker/src/chatPromptBuilders.js#NESTED_CLAIM_5AF49B76C67474572D4F",
+        "claim:worker/src/chatPromptBuilders.js#NESTED_CLAIM_9AB6A0CB8143756E6F11",
+        "claim:worker/src/chatPromptBuilders.js#NESTED_CLAIM_9E97AB041BD3E8B1D517",
+        "claim:worker/src/chatPromptBuilders.js#NESTED_CLAIM_D43E4526F19BBCDBD261",
+        "claim:worker/src/chatPromptBuilders.js#NESTED_CLAIM_F2DBF2BF50796DA7E77B",
+        "claim:worker/src/lib/auditPrompting.js#NESTED_CLAIM_EE6120B9CC4E32890715",
+        "claim:worker/src/promptBuilders.js#NESTED_CLAIM_DAA32CDBF71B4BEF7BFA",
+        "claim:worker/src/prompts/auditContextBlocks.js#NESTED_CLAIM_06491F7186356B852C2C",
+        "claim:worker/src/prompts/auditSections.js#NESTED_CLAIM_0415BEB1E0DA5F6BDE9C",
+        "claim:worker/src/prompts/auditSections.js#NESTED_CLAIM_5ACA5AB3DA676FE7BE27",
+        "claim:worker/src/prompts/auditSections.js#NESTED_CLAIM_A09A360BA328F999F882",
+        "claim:worker/src/prompts/auditSections.js#NESTED_CLAIM_A55277ED587AB5CEB2F9"
       ],
       "execution": {
         "upkeepExecutor": "deterministic-runtime-parity",
@@ -2409,8 +2432,7 @@
         "table:src/modules/plaid/inventory.js#INSTITUTION_ALIASES",
         "table:src/modules/plaid/matching.js#INSTITUTION_ALIASES",
         "table:src/modules/plaid/syncBalances.js#INSTITUTION_ALIASES",
-        "table:src/modules/publicOffersCatalog.js#ISSUER_ALIASES",
-        "table:src/modules/publicWelcomeBonusCatalog.js#ISSUER_ALIASES"
+        "table:src/modules/publicCatalogCardMatcher.js#ISSUER_ALIASES"
       ],
       "execution": {
         "upkeepExecutor": "deterministic-runtime-parity",
@@ -4233,7 +4255,9 @@
         "table:src/modules/secureDataDeletion.js#SECURE_ITEM_KEYS_FOR_DELETION",
         "table:src/modules/securityKeys.js#EXACT_SECURITY_KEYS",
         "table:worker/src/lib/observability.js#REDACTED_KEYS",
-        "table:worker/src/lib/observability.js#STRING_REDACTIONS"
+        "table:worker/src/lib/observability.js#STRING_REDACTIONS",
+        "table:src/modules/tabs/aiChat/dataProjection.ts#SECTION_RULES",
+        "table:worker/src/chatPromptBuilders.js#PROJECTED_TOOL_SECTIONS"
       ],
       "execution": {
         "upkeepExecutor": "human-approval",
@@ -6586,7 +6610,9 @@
       "signals": [
         "table:src/modules/fire.js#FEDERAL_BRACKETS_2026",
         "table:src/modules/fire.js#STANDARD_DEDUCTION_2026",
-        "table:src/modules/fire.js#STATE_TAX_RATES"
+        "table:src/modules/fire.js#STATE_TAX_RATES",
+        "table:shared/financialPolicy.js#FINANCIAL_POLICY_CATALOG",
+        "collection:shared/financialPolicy.js#FINANCIAL_POLICY_CATALOG"
       ],
       "execution": {
         "upkeepExecutor": "ai-external-research",

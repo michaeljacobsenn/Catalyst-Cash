@@ -5,6 +5,7 @@ import {
 } from "../promptBuilders.js";
 import { getChatSystemPrompt } from "../chatPromptBuilders.js";
 import { buildHeaders } from "./http.js";
+import { sanitizeUntrustedFinancialData, sanitizeUntrustedFinancialText } from "../../../shared/untrustedFinancialData.js";
 
 export const MAX_BODY_SIZE = 512_000; // 512KB max request body (rich audit prompt is now ~60KB before snapshot/history)
 function buildPersonaProfile(persona) {
@@ -30,7 +31,13 @@ export function buildCriticalRetryPrompt(context = {}) {
   const formData = context.formData || {};
   const nativeScore = computedStrategy?.auditSignals?.nativeScore?.score ?? "N/A";
   const nativeGrade = computedStrategy?.auditSignals?.nativeScore?.grade ?? "N/A";
-  const operationalSurplus = Number(computedStrategy?.operationalSurplus || 0).toFixed(2);
+  const rawOperationalSurplus = computedStrategy?.operationalSurplus;
+  const numericOperationalSurplus = rawOperationalSurplus == null || String(rawOperationalSurplus).trim() === ""
+    ? null
+    : Number(rawOperationalSurplus);
+  const operationalSurplus = Number.isFinite(numericOperationalSurplus)
+    ? `$${numericOperationalSurplus.toFixed(2)}`
+    : "unknown";
   const riskFlags = Array.isArray(computedStrategy?.auditSignals?.riskFlags)
     ? computedStrategy.auditSignals.riskFlags.join(", ")
     : "none";
@@ -53,7 +60,7 @@ Constraints:
 
 Native anchors:
 - Native score anchor: ${nativeScore}/100 (${nativeGrade})
-- Operational surplus anchor: $${operationalSurplus}
+- Operational surplus anchor: ${operationalSurplus}
 - Native risk flags: ${riskFlags}
 - Snapshot date: ${formData.date || "unknown"}
 
@@ -171,13 +178,16 @@ const ALLOWED_AUDIT_CONTEXT_KEYS = new Set([
   "computedStrategy",
   "current",
   "decisionRecommendations",
+  "decisionSnapshot",
   "detectedSubscriptions",
+  "deterministicScenarios",
   "feedbackRevisionRequest",
   "financialBrief",
   "financialConfig",
   "formData",
   "history",
   "inputIdentifier",
+  "aiConsent",
   "manualRenewals",
   "manualTransactions",
   "memoryBlock",
@@ -229,7 +239,22 @@ export function normalizeAuditContext(rawContext, resolvedType) {
   const context = {};
   for (const [key, value] of Object.entries(rawContext)) {
     if (ALLOWED_AUDIT_CONTEXT_KEYS.has(key)) {
-      context[key] = value;
+      if (key === "personalRules" || key === "memoryBlock") {
+        context[key] = sanitizeUntrustedFinancialText(value, {
+          maxLength: key === "memoryBlock" ? 6000 : 4500,
+          preserveNewlines: true,
+        });
+      } else if (key === "aiConsent") {
+        context[key] = value === true;
+      } else if (["providerId", "variant", "persona"].includes(key)) {
+        context[key] = value;
+      } else {
+        context[key] = sanitizeUntrustedFinancialData(value, {
+          maxStringLength: 700,
+          maxArrayLength: 120,
+          maxObjectKeys: 140,
+        });
+      }
     }
   }
 
@@ -310,4 +335,3 @@ export function buildTextStreamResponse({ cors, tierHeaders, rateResult, message
     }),
   });
 }
-

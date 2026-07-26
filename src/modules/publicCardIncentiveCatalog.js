@@ -4,6 +4,11 @@
  * progress and payout confirmations live under cw-card-incentives.
  */
 
+import {
+  publicCatalogCardMatcherMatches,
+  validatePublicCatalogCardMatchers,
+} from "./publicCatalogCardMatcher.js";
+
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.4";
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T22:09:28.000Z";
@@ -181,18 +186,11 @@ function isNonNegativeNumberOrNull(value, maximum = Number.MAX_SAFE_INTEGER) {
 }
 
 function isValidCardMatchers(matchers) {
-  if (!Array.isArray(matchers) || matchers.length === 0 || matchers.length > 16) return false;
-  return matchers.every((matcher) => {
-    if (!isPlainObject(matcher)) return false;
-    const hasIssuer = isSafeText(matcher.issuer, 100);
-    const hasNames =
-      Array.isArray(matcher.names) &&
-      matcher.names.length > 0 &&
-      matcher.names.length <= 16 &&
-      matcher.names.every((name) => isSafeText(name, 140));
-    if (!hasIssuer && !hasNames) return false;
-    if (matcher.requiresProductMatch != null && typeof matcher.requiresProductMatch !== "boolean") return false;
-    return true;
+  return validatePublicCatalogCardMatchers(matchers, {
+    required: true,
+    maxMatchers: 16,
+    maxIssuerLength: 100,
+    maxNameLength: 140,
   });
 }
 
@@ -338,49 +336,11 @@ export function getActivePublicCardIncentives() {
   return copyIncentives(RUNTIME_PUBLIC_CARD_INCENTIVES);
 }
 
-function normalizeMatcherText(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function cardMatchesIncentiveMatcher(card, matcher) {
-  if (!isPlainObject(card) || !isPlainObject(matcher)) return false;
-  const issuerKey = normalizeMatcherText(matcher.issuer);
-  const issuerCandidates = [card.issuer, card.institution, card.name, card.nickname]
-    .map(normalizeMatcherText)
-    .filter(Boolean);
-  if (
-    issuerKey &&
-    !issuerCandidates.some(
-      (candidate) =>
-        candidate === issuerKey ||
-        candidate.includes(issuerKey) ||
-        issuerKey.includes(candidate)
-    )
-  ) return false;
-
-  const names = Array.isArray(matcher.names) ? matcher.names : [];
-  if (names.length === 0 || matcher.requiresProductMatch === false) return true;
-  const productText = normalizeMatcherText(`${card.name || ""} ${card.nickname || ""}`);
-  return names.some((name) => {
-    const nameKey = normalizeMatcherText(name);
-    return Boolean(
-      nameKey &&
-        (productText === nameKey ||
-          productText.includes(nameKey) ||
-          nameKey.includes(productText))
-    );
-  });
-}
-
 export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {
   const matchers = Array.isArray(incentive?.cardMatchers) ? incentive.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
   return cards.filter((card) =>
-    matchers.some((matcher) => cardMatchesIncentiveMatcher(card, matcher))
+    matchers.some((matcher) => publicCatalogCardMatcherMatches(card, matcher))
   );
 }
 

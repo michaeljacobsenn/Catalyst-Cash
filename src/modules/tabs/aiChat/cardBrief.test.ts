@@ -392,8 +392,10 @@ describe("ai chat card brief", () => {
           name: "Stale linked card",
           institution: "Bank",
           balance: 40,
+          balanceObservedAt: "2026-07-23T09:00:00.000Z",
           limit: 20000,
           _plaidBalance: 310,
+          _plaidBalanceObservedAt: "2026-07-24T09:00:00.000Z",
           _plaidLimit: 20000,
           _plaidConnectionId: "conn-stale",
         },
@@ -410,6 +412,8 @@ describe("ai chat card brief", () => {
     expect(brief.cards[0]).toMatchObject({
       balance: 40,
       utilization: 0.2,
+      balanceObservedAt: "2026-07-23T09:00:00.000Z",
+      reconnectRequired: true,
     });
   });
 

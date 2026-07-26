@@ -1,4 +1,5 @@
 import { getCurrency } from "../promptSupport.js";
+import { resolveFinancialPolicy, resolveHsaAnnualLimit } from "../../../shared/financialPolicy.js";
 import { renderAuditDoctrineSection } from "./financialDoctrine.js";
 
 const isRothTrackingEnabled = config => Boolean(config?.trackRoth === true || config?.trackRothContributions === true);
@@ -41,12 +42,18 @@ export function sanitizePersonalRules(rules, maxChars = 4000) {
 
 export function buildContractorSection(config, cSym = "$", placement = "all") {
   if (!config?.isContractor) return "";
+  const taxYear = new Date().getFullYear();
+  const policy = resolveFinancialPolicy({
+    currencyCode: config?.currencyCode,
+    stateCode: config?.stateCode,
+    taxYear,
+  });
 
   const liveData = `
 TAX / SELF-EMPLOYMENT:
   - Withholding Rate: ${config.taxWithholdingRate || 0}%
   - Quarterly Estimate: ${cSym}${(config.quarterlyTaxEstimate || 0).toFixed(2)}
-  - Due Dates: Apr 15, Jun 15, Sep 15, Jan 15
+  - Estimated-tax dates: verify current federal/state schedules; dates can shift (${policy.status} ${policy.taxYear || "unknown"}${policy.verifiedAt ? `, checked ${policy.verifiedAt}` : ""})
 `;
 
   const rules = `
@@ -122,10 +129,13 @@ S) INVESTMENTS & CRYPTO (REFERENCE — DO NOT DELETE)
 
 export function buildRothSection(config, cSym = "$", totalCheckingFloor = 0) {
   if (!isRothTrackingEnabled(config)) return "";
+  const policy = resolveFinancialPolicy({ currencyCode: config?.currencyCode, stateCode: config?.stateCode, taxYear: new Date().getFullYear() });
+  const explicitLimit = Number(config?.rothAnnualLimit);
+  const annualLimit = Number.isFinite(explicitLimit) && explicitLimit > 0 ? explicitLimit : policy.policy?.retirement?.iraLimit ?? null;
 
   return `State:
 - Roth YTD Contributions: ${cSym}${Number.isFinite(config?.rothContributedYTD) ? config.rothContributedYTD.toFixed(2) : "0.00"}
-- Roth Annual Limit: ${cSym}${Number.isFinite(config?.rothAnnualLimit) ? config.rothAnnualLimit.toFixed(2) : "0.00"}
+- Roth Annual Limit: ${annualLimit != null ? `${cSym}${annualLimit.toFixed(2)}` : "unknown"} (${explicitLimit > 0 ? "user override" : `${policy.status} ${policy.taxYear || ""}`}${policy.verifiedAt ? `, checked ${policy.verifiedAt}` : ""})
 - Debt-first default: while revolving debt remains, Roth weekly contribution defaults to ${cSym}0.00 unless explicitly overridden.
 - Activate Roth only when hard-deadline items are on pace and projected checking stays above the protected floor.
 - WeeklyRothTarget = (AnnualRothLimit - RothYTD) / PaychecksRemainingInYear.
@@ -135,12 +145,15 @@ export function buildRothSection(config, cSym = "$", totalCheckingFloor = 0) {
 
 export function build401kSection(config, cSym = "$") {
   if (!is401kTrackingEnabled(config)) return "";
+  const policy = resolveFinancialPolicy({ currencyCode: config?.currencyCode, stateCode: config?.stateCode, taxYear: new Date().getFullYear() });
+  const explicitLimit = Number(config?.k401AnnualLimit);
+  const annualLimit = Number.isFinite(explicitLimit) && explicitLimit > 0 ? explicitLimit : policy.policy?.retirement?.employee401kLimit ?? null;
 
   return `
 401k Tracking:
 - 401k Balance: ${cSym}${Number.isFinite(config?.k401Balance) ? config.k401Balance.toFixed(2) : "0.00"}
 - 401k YTD Contributions: ${cSym}${Number.isFinite(config?.k401ContributedYTD) ? config.k401ContributedYTD.toFixed(2) : "0.00"}
-- 401k Annual Limit: ${cSym}${Number.isFinite(config?.k401AnnualLimit) ? config.k401AnnualLimit.toFixed(2) : "0.00"}${
+- 401k Annual Limit: ${annualLimit != null ? `${cSym}${annualLimit.toFixed(2)}` : "unknown"} (${explicitLimit > 0 ? "user override" : `${policy.status} ${policy.taxYear || ""}`}${policy.verifiedAt ? `, checked ${policy.verifiedAt}` : ""})${
   config?.k401EmployerMatchPct > 0 || config?.k401EmployerMatchLimit > 0
     ? `
 - Employer Match: ${config.k401EmployerMatchPct || 0}% on up to ${config.k401EmployerMatchLimit || 0}% of salary (vesting: ${config.k401VestingPct ?? 100}%)
@@ -152,13 +165,21 @@ export function build401kSection(config, cSym = "$") {
 
 export function buildHSASection(config, cSym = "$") {
   if (!isHSATrackingEnabled(config)) return "";
+  const resolvedLimit = resolveHsaAnnualLimit({
+    coverageType: config?.hsaCoverageType,
+    configuredLimit: config?.hsaAnnualLimit,
+    currencyCode: config?.currencyCode,
+    stateCode: config?.stateCode,
+    taxYear: new Date().getFullYear(),
+  });
+  const limitLine = resolvedLimit.amount != null
+    ? `${cSym}${resolvedLimit.amount.toFixed(2)} (${resolvedLimit.source}${resolvedLimit.verifiedAt ? `, verified ${resolvedLimit.verifiedAt}` : ""})`
+    : "unknown — collect HSA eligibility and self-only/family coverage before calculating contribution room";
 
   return `
 HSA Tracking:
-- HSA Balance: ${cSym}${Number.isFinite(config?.hsaBalance) ? config.hsaBalance.toFixed(2) : "0.00"}
-- HSA YTD Contributions: ${cSym}${Number.isFinite(config?.hsaContributedYTD) ? config.hsaContributedYTD.toFixed(2) : "0.00"}
-- HSA Annual Limit: ${cSym}${Number.isFinite(config?.hsaAnnualLimit) ? config.hsaAnnualLimit.toFixed(2) : "4300.00"}
-- HSA TRIPLE-TAX ADVANTAGE RULE (SOFT): after employer match, HSA usually beats Roth when medical exposure exists.
+- Balance ${cSym}${Number.isFinite(config?.hsaBalance) ? config.hsaBalance.toFixed(2) : "0.00"} | YTD ${cSym}${Number.isFinite(config?.hsaContributedYTD) ? config.hsaContributedYTD.toFixed(2) : "0.00"} | eligibility ${typeof config?.hsaEligible === "boolean" ? (config.hsaEligible ? "yes" : "no") : "unknown"} | coverage ${config?.hsaCoverageType || "unknown"} | annual limit ${limitLine}
+- Tax priority: after match, HSA can outrank Roth only when eligibility, room, and relevance are verified.
 `;
 }
 

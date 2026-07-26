@@ -1,4 +1,5 @@
 import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderAuditDoctrineSection } from "./financialDoctrine.js";
+import { CREDIT_UTILIZATION_POLICY } from "../../../shared/financialPolicy.js";
 
 const US_STATE_CODES = new Set([
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
@@ -113,10 +114,8 @@ ${hardshipResourceLine}
     `========================
 U) WEEKLY OPERATOR CHECKLIST (CONCISE)
 ========================
-- Confirm SnapshotDate / SnapshotTime and the paycheck branch.
-- Protect floor, then time-critical bills, then required transfers.
-- Fund vault / sinking buckets only after the due-before-next-payday window is safe.
-- Route remaining verified surplus with zero-based discipline and reconcile all buckets before output.
+- Confirm time/paycheck; protect floor and due-before-payday obligations.
+- Fund buckets only after near-term safety; route all remaining verified surplus and reconcile.
 `
   );
 
@@ -134,9 +133,8 @@ U) WEEKLY OPERATOR CHECKLIST (CONCISE)
     `========================
 W) SESSION INIT VALIDATION (CONCISE)
 ========================
-- If prior audit state is pasted, re-check bucket reconciliation, stale pace data, unresolved UNKNOWNs, and expired promos before using it.
-- Fresh balances always override pasted balances.
-- If pasted state violates an invariant (negative unallocated cash, stale dates, unresolved over-allocation), stop and surface a fix list first.
+- Revalidate pasted state for staleness, bucket gaps, expired promos, and UNKNOWNs; fresh balances win.
+- If an invariant fails (negative unallocated cash, stale dates, over-allocation), stop and list fixes.
 `
   );
 
@@ -147,11 +145,9 @@ W) SESSION INIT VALIDATION (CONCISE)
     `========================
 X) NET WORTH ENGINE (CONCISE)
 ========================
-- NetWorth = total assets minus explicitly listed debts.
-- LiquidNetWorth = checking + vault + brokerage + crypto minus listed debt.
-- Treat Roth / 401k / HSA / home equity / vehicle value as non-liquid unless age-based access explicitly applies.
-- Use LiquidNetWorth for risk grading; use NetWorth for long-range wealth tracking.
-- InvestmentsAsOfDate must print whenever investment values are shown.
+- NetWorth = assets - debts. LiquidNetWorth = checking + vault + brokerage + crypto - debt.
+- Roth / 401k / HSA / home / vehicle are non-liquid unless access applies; grade risk on liquid, track wealth on total.
+- Print InvestmentsAsOfDate with investment values.
 `
   );
 
@@ -175,8 +171,9 @@ Y) EMERGENCY RESERVE ENGINE (CONCISE)
     `========================
 CC) CREDIT BUILDING ENGINE (CONCISE)
 ========================
-- Target 1-9% reported utilization per card and under 10% overall when possible.
-- Statement-close timing matters more than due date for utilization reporting.
+- ${CREDIT_UTILIZATION_POLICY.guidance}
+- ${CREDIT_UTILIZATION_POLICY.paymentRule}
+- ${CREDIT_UTILIZATION_POLICY.reportingRule}
 - Suggest soft-pull CLI or product change only when it improves utilization or preserves account age without new risk.
 `
   );

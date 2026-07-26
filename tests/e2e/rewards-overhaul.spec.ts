@@ -102,7 +102,8 @@ test.describe("Rewards universal category flow", () => {
     const offerBrowser = page.getByRole("dialog", { name: "Browse Offers" });
     await expect(offerBrowser).toBeVisible();
     await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(1);
-    await expect(offerBrowser.locator('[data-rewards-add-manually="true"]')).toBeEnabled();
+    await expect(offerBrowser.getByLabel("Browse Offers entry path")).toHaveValue("browse");
+    await expect(offerBrowser.locator('[data-rewards-add-manually="true"]')).toHaveCount(0);
     await expect(offerBrowser.locator('[data-rewards-offer-browse="catalog"]')).toBeVisible();
     await expect(
       page.locator(
@@ -116,9 +117,10 @@ test.describe("Rewards universal category flow", () => {
     await chooser.locator('[data-rewards-category-choice="offer"]').click();
     await expect(offerBrowser).toBeVisible();
 
-    await expect(offerBrowser.locator('[data-rewards-card-filter-option="all"]')).toHaveAttribute("aria-selected", "true");
-    await offerBrowser.getByRole("tab", { name: /Reserve/ }).click();
-    await expect(offerBrowser.getByRole("tab", { name: /Reserve/ })).toHaveAttribute("aria-selected", "true");
+    const cardFilter = offerBrowser.getByLabel("Filter public offers by card");
+    await expect(cardFilter).toHaveValue("all");
+    await cardFilter.selectOption("rewards-reserve");
+    await expect(cardFilter).toHaveValue("rewards-reserve");
 
     const rows = offerBrowser.locator('[data-rewards-list-row="catalog-offer"]');
     await expect(rows.first()).toBeVisible();
@@ -165,7 +167,8 @@ test.describe("Rewards universal category flow", () => {
       const browser = page.getByRole("dialog", { name: category.dialog });
       await expect(browser.locator('[data-rewards-browse-pro-gate="true"]')).toBeVisible();
       await expect(browser.locator(category.catalog)).toHaveCount(0);
-      await expect(browser.locator('[data-rewards-add-manually="true"]')).toBeEnabled();
+      await expect(browser.getByLabel(`${category.dialog} entry path`)).toHaveValue("browse");
+      await expect(browser.locator('[data-rewards-add-manually="true"]')).toHaveCount(0);
       await browser.getByRole("button", { name: "Back to reward categories" }).click();
       const returnedChooser = page.getByRole("dialog", { name: "Add or browse rewards" });
       await expect(returnedChooser).toBeVisible();
@@ -175,7 +178,7 @@ test.describe("Rewards universal category flow", () => {
     let chooser = await openChooser(page);
     await chooser.locator('[data-rewards-category-choice="offer"]').click();
     let browser = page.getByRole("dialog", { name: "Browse Offers" });
-    await browser.locator('[data-rewards-add-manually="true"]').click();
+    await browser.locator('[data-rewards-entry-path-select="true"]').selectOption("manual");
     await expect(page.getByRole("dialog", { name: "Add activated offer" })).toBeVisible();
     await expect(page.getByLabel("Offer merchant")).toBeVisible();
     await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(1);
@@ -192,7 +195,7 @@ test.describe("Rewards universal category flow", () => {
     chooser = page.getByRole("dialog", { name: "Add or browse rewards" });
     await chooser.locator('[data-rewards-category-choice="incentive"]').click();
     browser = page.getByRole("dialog", { name: "Browse Incentives" });
-    await browser.locator('[data-rewards-add-manually="true"]').click();
+    await browser.locator('[data-rewards-entry-path-select="true"]').selectOption("manual");
     await expect(page.getByRole("dialog", { name: "Add card incentive" })).toBeVisible();
     await page.getByRole("button", { name: "Back to browse incentives" }).click();
     await expect(browser).toBeVisible();
@@ -201,7 +204,7 @@ test.describe("Rewards universal category flow", () => {
     chooser = page.getByRole("dialog", { name: "Add or browse rewards" });
     await chooser.locator('[data-rewards-category-choice="bonus"]').click();
     browser = page.getByRole("dialog", { name: "Browse Bonuses" });
-    await browser.locator('[data-rewards-add-manually="true"]').click();
+    await browser.locator('[data-rewards-entry-path-select="true"]').selectOption("manual");
     await expect(page.getByRole("dialog", { name: "Add Welcome Bonus" })).toBeVisible();
     await page.getByRole("button", { name: "Back to browse bonuses" }).click();
     await expect(browser).toBeVisible();
@@ -249,7 +252,7 @@ test.describe("Rewards universal category flow", () => {
     await nextChooser.locator('[data-rewards-category-choice="offer"]').click();
     const offerBrowser = page.getByRole("dialog", { name: "Browse Offers" });
     await expect(offerBrowser.locator('[data-rewards-browse-pro-gate="true"]')).toBeVisible();
-    await offerBrowser.locator('[data-rewards-add-manually="true"]').click();
+    await offerBrowser.getByLabel("Browse Offers entry path").selectOption("manual");
     await expect(page.getByRole("dialog", { name: "Add activated offer" })).toBeVisible();
     await expect(page.getByLabel("Offer merchant")).toBeVisible();
     await page.getByRole("button", { name: "Close rewards editor" }).click();

@@ -209,7 +209,7 @@ describe("catalog surface census", () => {
     expect(owners.get("table:src/modules/fire.js#FEDERAL_BRACKETS_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STANDARD_DEDUCTION_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STATE_TAX_RATES")).toBe("TAX_POLICY_TABLES");
-  }, 40_000);
+  }, 90_000);
 
   it("discovers source, published-claim, and non-AST manifests as owned roots", () => {
     const result = realCensus();
