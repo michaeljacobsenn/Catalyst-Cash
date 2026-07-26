@@ -30,6 +30,36 @@ const CARD_CATALOG_ALIASES = {
   "amazon business american express": "Amazon Business Card",
   "amazon business amex": "Amazon Business Card",
   "chase apple card": "Apple Card",
+  // "Amex" is how users type these, but it never matches "American Express", and
+  // the shorthand is usually under the 8-character floor the partial matcher
+  // requires. Unmatched cards fall back to a 1x heuristic, so an Amex Gold holder
+  // was being modeled at 1x on categories that actually earn 4x.
+  "amex gold": "American Express Gold Credit Card",
+  "amex gold card": "American Express Gold Credit Card",
+  "american express gold": "American Express Gold Credit Card",
+  "amex business gold": "American Express Business Gold Card",
+  "amex platinum": "The Platinum Card from American Express",
+  "amex platinum card": "The Platinum Card from American Express",
+  "american express platinum": "The Platinum Card from American Express",
+  "amex business platinum": "The Business Platinum Card from American Express",
+  "amex green": "American Express Green Card",
+  "amex blue cash preferred": "American Express Blue Cash Preferred Card",
+  "amex blue cash everyday": "American Express Blue Cash Everyday Card",
+  // Capital One catalog keys omit the issuer prefix, so "Capital One <product>"
+  // matches nothing. Venture X and VentureOne are distinct products and are
+  // mapped separately rather than collapsed into Venture.
+  "capital one venture": "Venture Rewards",
+  "capital one venture rewards": "Venture Rewards",
+  "capital one venture x": "Venture X Rewards",
+  "capital one ventureone": "VentureOne Rewards",
+  // "Capital One Savor" is intentionally unresolved: the current no-fee Savor
+  // and the grandfathered 4% Savor Cash Rewards have materially different terms.
+  // A generic label cannot safely identify which product the user holds.
+  "capital one savorone": "SavorOne Cash Rewards",
+  "capital one quicksilver": "Quicksilver Cash Rewards",
+  "capital one quicksilverone": "QuicksilverOne Cash Rewards",
+  // Citi Premier was renamed Strata Premier; holders still type the old name.
+  "citi premier": "Citi Strata Premier Card",
 };
 const AMBIGUOUS_PARTIAL_CATALOG_NAMES = new Set(["cash rewards", "platinum rewards", "rewards mastercard", "rewards visa", "travel rewards", "travel rewards plus"]);
 const CARD_FAMILY_VARIANT_TOKENS = new Set(["business", "elite", "flex", "infinite", "plus", "preferred", "premium", "reserve", "secured", "student", "unlimited"]);

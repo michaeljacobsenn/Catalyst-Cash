@@ -45,6 +45,7 @@ import { scheduleOverrunNotification } from "../notifications.js";
 import { useToast, type ToastApi } from "../Toast.js";
 import { useNavigation } from "./NavigationContext.js";
 import { usePortfolio } from "./PortfolioContext.js";
+import { usePlaidReconnectConnectionIds } from "../portfolio/usePlaidReconnectConnectionIds.js";
 import { useBudget } from "./BudgetContext.js";
 import { useSettings } from "./SettingsContext.js";
 import { keepIdentityIfEqual } from "./stateIdentity.js";
@@ -190,6 +191,9 @@ export function AuditProvider({ children }: AuditProviderProps) {
   } = useSettings();
 
   const { cards, renewals, cardAnnualFees, bankAccounts, setBadges } = usePortfolio();
+  // Same reconnect-aware balance basis the Credit Utilization widget and the chat
+  // brief use, so the audit's utilization-if-closed math matches every other surface.
+  const reconnectConnectionIds = usePlaidReconnectConnectionIds(cards);
   const { lines: budgetLines, cycleIncome } = useBudget();
   const { navTo, onboardingComplete } = useNavigation();
 
@@ -533,24 +537,19 @@ export function AuditProvider({ children }: AuditProviderProps) {
             ? buildRewardDecisionPromptContext(rewardDecisionContext)
             : null;
 
-          // Native keep/downgrade/close verdicts. The audit has no ledger access
-          // here, so recent-use is unknown and the engine will not escalate to a
-          // close recommendation on absent evidence.
-          const [{ buildCardRetentionReview }, { CARD_BENEFITS_KEY, aggregateCardBenefitCreditsByCard }] = await Promise.all([
-            import("../cardRetentionReview.js"),
-            import("../cardBenefits.js"),
-          ]);
-          const storedCardBenefits = await db.get(CARD_BENEFITS_KEY).catch((error) => {
-            log.warn("audit", "Failed to load card benefit credits", { error });
-            return null;
-          });
-          // No reconnect set is threaded here yet, so a card behind a stale Plaid
-          // connection uses its live balance; that only shifts the utilization-if-closed
-          // denominator, never a keep/close verdict.
-          cardRetentionReview = buildCardRetentionReview(strategyCards, {
-            benefitCreditsByCard: aggregateCardBenefitCreditsByCard(storedCardBenefits),
+          // Native keep/downgrade/close verdicts, now including ledger-derived
+          // recent use so a dormant fee card is distinguishable from a used one.
+          // Imported lazily: this only runs on an audit submit, and a static import
+          // pulls it into the shell boot chunk.
+          const { buildAuditCardRetentionReview } = await import("./auditCardRetention.js");
+          cardRetentionReview = await buildAuditCardRetentionReview({
+            cards: strategyCards,
             customValuations: financialConfig?.customValuations || {},
-            referenceDate: formData?.date ? new Date(`${formData.date}T12:00:00Z`) : new Date(),
+            reconnectConnectionIds,
+            snapshotDate: formData?.date,
+          }).catch((error) => {
+            log.warn("audit", "Failed to build card retention review", { error });
+            return null;
           });
 
           const activeScrubber = scrubber;
@@ -1281,6 +1280,10 @@ export function AuditProvider({ children }: AuditProviderProps) {
       persona,
       personalRules,
       persistAuditDraft,
+      // The reconnect set starts empty and fills asynchronously, so without this
+      // dependency the first audit of a session closes over an empty set and quotes
+      // stale live balances (same bug 1437ef27 fixed for AskAI).
+      reconnectConnectionIds,
       renewals,
       setBadges,
       setFinancialConfig,

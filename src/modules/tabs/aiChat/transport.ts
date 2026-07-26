@@ -21,9 +21,9 @@ import {
   summarizeCards,
   type CardEarnProfile,
 } from "./cardBrief.js";
+import { normalizeTransactionDate } from "../../cardSpendWindow.js";
 import {
   cardBalanceValue,
-  normalizeTransactionDate,
   roundMoney,
   safeContextLabel,
   toNumber,
@@ -272,7 +272,7 @@ export interface CompactFinancialBrief {
     totalDebt: number | null;
   }>;
   auditHistory: ReturnType<typeof compactChatAuditHistory>;
-  /** Native keep/downgrade/close verdicts; authoritative, not for the model to redo. */
+  /** Deterministic retention screening; the model must preserve its evidence limits. */
   cardReview: CardRetentionReview | null;
 }
 
@@ -768,7 +768,10 @@ export function buildCompactFinancialBrief({
   const metrics = extractDashboardMetrics(parsed);
   const snapshotDate = current?.date || new Date().toISOString().slice(0, 10);
   const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
-  const cardSpendRollup = summarizeCardSpend(transactions, snapshotDate, cardList);
+  const cardSpendRollup = summarizeCardSpend(transactions, snapshotDate, cardList, {
+    observedAt: transactionsFetchedAt,
+    reconnectConnectionIds,
+  });
   const snapshotReference = new Date(`${snapshotDate}T12:00:00Z`);
   const cardReferenceDate = Number.isFinite(snapshotReference.getTime()) ? snapshotReference : new Date();
   // Resolved once and shared with the retention engine below; rate resolution is
@@ -783,7 +786,8 @@ export function buildCompactFinancialBrief({
     snapshotDate,
     cardSpendRollup,
     cardEarnProfiles,
-    cardBenefits
+    cardBenefits,
+    reconnectConnectionIds
   );
   const summarizedBankAccounts = summarizeBankAccounts(bankAccounts);
   const summarizedRenewals = summarizeRenewals(renewals, snapshotDate);
@@ -791,7 +795,9 @@ export function buildCompactFinancialBrief({
   const nearTermFunding = summarizeNearTermFunding(renewals, snapshotDate);
   const summarizedNonCardDebts = summarizeNonCardDebts(financialConfig);
   const utilizationSummary = computeCreditUtilizationSummary(cardList, reconnectConnectionIds);
-  const totalCardDebt = roundMoney(cardList.reduce((sum, card) => sum + cardBalanceValue(card), 0));
+  const totalCardDebt = roundMoney(
+    cardList.reduce((sum, card) => sum + cardBalanceValue(card, reconnectConnectionIds), 0)
+  );
   const totalCardLimit = utilizationSummary.hasKnownLimit
     ? roundMoney(utilizationSummary.totalCreditLimit)
     : null;

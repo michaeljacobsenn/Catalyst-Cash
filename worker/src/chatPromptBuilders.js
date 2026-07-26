@@ -1608,30 +1608,40 @@ function buildCardPortfolioTool(financialBrief) {
 }
 
 /**
- * Native keep/downgrade/close verdicts. Presented as settled math so the model
- * explains and applies it rather than inventing its own framework — the same
- * treatment the debt and utilization signals get.
+ * Native keep/downgrade/close screening. The deterministic layer supplies the
+ * arithmetic and evidence gaps; the model must preserve those limits and verify
+ * issuer-specific facts instead of turning the screen into settled advice.
  */
 function buildCardRetentionTool(financialBrief) {
   const review = financialBrief?.cardReview;
   const findings = Array.isArray(review?.findings) ? review.findings : [];
   if (findings.length === 0) return "";
 
-  const actionable = findings.filter(
+  const reviewCandidates = findings.filter(
     (finding) => finding?.verdict === "close_candidate" || finding?.verdict === "downgrade_candidate"
   );
 
   const lines = [
-    `utilization now ${fmtPercent(review.utilizationNow) ?? "n/a"} | ${fmtCount(actionable.length, "action candidate")}`,
-    actionable.length === 0 ? "No card is currently underwater on its fee; do not manufacture a closure." : null,
+    `utilization now ${fmtPercent(review.utilizationNow) ?? "n/a"} | ${fmtCount(reviewCandidates.length, "review candidate")}`,
+    reviewCandidates.length === 0
+      ? "No card has enough evidence for a downgrade or closure review; do not invent one."
+      : null,
     ...findings.map((finding) => {
       const detail = [
-        finding.annualFee > 0
-          ? `fee ${fmt(finding.annualFee)}${finding.annualFeeWaived ? " (waived)" : ""}`
-          : "no fee",
-        finding.creditsCaptured != null ? `credits captured ${fmt(finding.creditsCaptured)}` : null,
+        finding.annualFeeKnown === false
+          ? "fee unknown"
+          : finding.annualFee > 0
+            ? `fee ${fmt(finding.annualFee)}${finding.annualFeeWaived ? " (waived)" : ""}`
+            : "no fee",
+        finding.creditsTracked === false
+          ? "benefits untracked"
+          : finding.creditsCaptured != null
+            ? `credits captured ${fmt(finding.creditsCaptured)}`
+            : null,
         finding.netFeeCost != null ? `net fee ${fmt(finding.netFeeCost)}` : null,
-        finding.minimumRewardValue != null ? `rewards floor ${fmt(finding.minimumRewardValue)}/yr` : null,
+        finding.minimumRewardValue != null
+          ? `annualized baseline estimate ${fmt(finding.minimumRewardValue)}/yr`
+          : null,
         finding.spend90Days != null ? `90d spend ${fmt(finding.spend90Days)}` : "90d spend unknown",
         finding.accountAgeMonths != null ? `age ${finding.accountAgeMonths}mo` : null,
         // Guard the delta separately: this renders client-supplied JSON, so do not
@@ -1648,12 +1658,12 @@ function buildCardRetentionTool(financialBrief) {
       const reasons = Array.isArray(finding.reasons) && finding.reasons.length > 0 ? ` REASONS: ${finding.reasons.join(" ")}` : "";
       const blockers =
         Array.isArray(finding.blockers) && finding.blockers.length > 0
-          ? ` DO-NOT-CLOSE: ${finding.blockers.join(" ")}`
+          ? ` CLOSURE-CAUTIONS: ${finding.blockers.join(" ")}`
           : "";
       return `${finding.cardName} -> ${finding.verdict}: ${detail}.${reasons}${blockers}`;
     }),
     ...(Array.isArray(review.notes) ? review.notes : []),
-    "Rules: prefer a product change over closing whenever a DO-NOT-CLOSE fact is listed. Never recommend closing the oldest account. The rewards floor is a lower bound, so a card above it is safe to keep. State the utilization cost whenever you discuss closing. Spend is a 90-day window, so zero spend can mean a seasonal or annual-use card rather than a dead one — when a verdict rests on disuse alone, say so and ask before treating it as settled.",
+    "Rules: treat each verdict as deterministic screening, not issuer-specific truth. Never turn missing fee, benefit, usage, age, or limit data into an action recommendation. A close_candidate means review the option; it is not an instruction to close. Resolve every CLOSURE-CAUTION and prefer an eligible product change before closure. Verify current issuer benefits, product-change eligibility, the cardholder agreement, welcome-offer terms, and annual-fee timing; do not claim a clawback without issuer-specific terms. The annualized baseline estimate extrapolates a 90-day spend pace and is neither a guaranteed floor nor an exact annual total. State known utilization impact, flag seasonal-use uncertainty, and never execute or imply an account change.",
   ];
 
   return buildCompactToolBlock("card_retention_review", lines);

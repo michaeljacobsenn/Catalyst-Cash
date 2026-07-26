@@ -77,7 +77,7 @@ export default function AiConsentModal({ open, onCancel, onConfirm }: AiConsentM
     {
       icon: Bot,
       title: "Sent only after consent",
-      body: "Your question plus minimized balances, merchants, bills, renewals, goals, preferences, and recent audit context.",
+      body: "Your question plus minimized context: card product names, balances, merchants, bills, renewals, goals, preferences, and recent audit details.",
       tone: T.accent.emerald,
     },
     {

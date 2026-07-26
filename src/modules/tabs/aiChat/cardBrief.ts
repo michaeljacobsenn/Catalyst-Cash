@@ -7,19 +7,23 @@
 import { buildCardEarnProfile, type CardEarnProfile } from "../../cardEarnProfile.js";
 import { aggregateCardBenefitCreditsByCard, type CardBenefitAggregate } from "../../cardBenefits.js";
 import {
+  daysBetween,
+  hasTransactionFeed,
+  summarizeCardSpend,
+  type CardSpendRollup,
+} from "../../cardSpendWindow.js";
+import {
   cardBalanceValue,
   cardLimitValue,
-  daysBetween,
-  normalizeTransactionDate,
   roundMoney,
   safeContextLabel,
   toNumber,
 } from "./briefPrimitives.js";
 
 import type { Card } from "../../../types/index.js";
-import type { TransactionRecord } from "../transactionFeed/types";
 
-export type { CardEarnProfile };
+export type { CardEarnProfile, CardSpendRollup };
+export { summarizeCardSpend };
 
 /**
  * Resolves the next occurrence of a stored annual-fee date. The stored value can
@@ -38,71 +42,6 @@ function annualFeeDaysAway(annualFeeDue: unknown, todayStr: string): number | nu
     if (days != null && days >= 0) return days;
   }
   return null;
-}
-
-export interface CardSpendRollup {
-  spend: number;
-  count: number;
-  lastUsedDate: string | null;
-}
-
-const CARD_SPEND_LOOKBACK_DAYS = 90;
-
-function hasTransactionFeed(card: Card | null | undefined): boolean {
-  return Boolean(card?._plaidAccountId || card?._plaidConnectionId);
-}
-
-/**
- * Rolls retained transactions up per card. Transactions already carry
- * linkedCardId; without this rollup the ledger only reached the AI as anonymous
- * category totals, so "which cards do I actually use" was unanswerable.
- * Refunds and statement credits are excluded so a big refund cannot read as use.
- *
- * A card is present in the result only when its spend is *knowable*: it has
- * in-window activity, or a ledger exists and the card has a feed that would have
- * reported activity. Absent means genuinely unknown, never "unused" — a manual
- * card the user swipes without importing transactions must not look dormant.
- */
-export function summarizeCardSpend(
-  transactions: TransactionRecord[] | null | undefined,
-  todayStr: string,
-  cards: Card[] | null | undefined = []
-): Map<string, CardSpendRollup> {
-  const ledger = Array.isArray(transactions) ? transactions : [];
-  const rollup = new Map<string, CardSpendRollup>();
-  const everAttributed = new Set<string>();
-
-  for (const transaction of ledger) {
-    const cardId = transaction?.linkedCardId ? String(transaction.linkedCardId) : "";
-    if (!cardId) continue;
-    everAttributed.add(cardId);
-    const date = normalizeTransactionDate(transaction?.date);
-    if (!date) continue;
-    const age = daysBetween(date, todayStr);
-    if (age == null || age < 0 || age > CARD_SPEND_LOOKBACK_DAYS) continue;
-    const current = rollup.get(cardId) || { spend: 0, count: 0, lastUsedDate: null };
-    if (!transaction?.isCredit) {
-      current.spend += Math.abs(Number(transaction?.amount) || 0);
-      current.count += 1;
-      if (!current.lastUsedDate || date > current.lastUsedDate) current.lastUsedDate = date;
-    }
-    rollup.set(cardId, current);
-  }
-
-  // Seed explicit zeros for dormant-but-observable cards. Without this the exact
-  // cards a keep/close question is about are indistinguishable from unknowns, and
-  // the retention engine would never flag one.
-  if (ledger.length > 0) {
-    for (const card of Array.isArray(cards) ? cards : []) {
-      const cardId = card?.id ? String(card.id) : "";
-      if (!cardId || rollup.has(cardId)) continue;
-      if (hasTransactionFeed(card) || everAttributed.has(cardId)) {
-        rollup.set(cardId, { spend: 0, count: 0, lastUsedDate: null });
-      }
-    }
-  }
-
-  return rollup;
 }
 
 /**
@@ -155,7 +94,8 @@ export function summarizeCards(
   todayStr = new Date().toISOString().slice(0, 10),
   cardSpend: Map<string, CardSpendRollup> = new Map(),
   earnProfiles: Map<string, CardEarnProfile | null> = new Map(),
-  cardBenefits: unknown = null
+  cardBenefits: unknown = null,
+  reconnectConnectionIds?: ReadonlySet<string>
 ) {
   if (!Array.isArray(cards) || cards.length === 0) return [];
   const benefitsByKey = aggregateCardBenefitCreditsByCard(cardBenefits);
@@ -169,24 +109,28 @@ export function summarizeCards(
   return [...cards]
     .filter(Boolean)
     .sort((left, right) => {
-      const rightBalance = cardBalanceValue(right);
-      const leftBalance = cardBalanceValue(left);
+      const rightBalance = cardBalanceValue(right, reconnectConnectionIds);
+      const leftBalance = cardBalanceValue(left, reconnectConnectionIds);
       if (rightBalance !== leftBalance) return rightBalance - leftBalance;
       return cardLimitValue(right) - cardLimitValue(left);
     })
-    .slice(0, 12)
     .map((card, index) => {
-      const balance = cardBalanceValue(card);
+      const balance = cardBalanceValue(card, reconnectConnectionIds);
       const limit = cardLimitValue(card);
       const ownedSince = card?.ownedSince ? String(card.ownedSince).slice(0, 10) : null;
       const ageDays = ownedSince ? daysBetween(ownedSince, todayStr) : null;
       const annualFee = toNumber(card?.annualFee);
+      const earn = (card?.id ? earnProfiles.get(String(card.id)) : null) ?? null;
+      const publicProductName =
+        earn?.catalogMatched && earn.catalogKey ? earn.catalogKey : null;
       // Look up by the real card id; the id exposed in the brief is positional.
       // A missing entry means spend is unknowable for this card, not zero.
       const spend = card?.id ? cardSpend.get(String(card.id)) : undefined;
       return {
         id: `card-${index + 1}`,
-        name: safeContextLabel(card?.name, `Credit card ${index + 1}`),
+        // A catalog match emits only the canonical public product, not an alias
+        // decorated with user-authored text or prompt-like instructions.
+        name: safeContextLabel(publicProductName || card?.name, `Credit card ${index + 1}`),
         institution: safeContextLabel(card?.institution || card?.issuer, ""),
         balance,
         limit,
@@ -200,8 +144,9 @@ export function summarizeCards(
         annualFeeDaysAway: annualFee != null && annualFee > 0 && !card?.annualFeeWaived
           ? annualFeeDaysAway(card?.annualFeeDue, todayStr)
           : null,
-        // Account age drives close decisions (average-age-of-accounts damage, and
-        // welcome-bonus clawback risk under a year) but was never sent before.
+        // Account age is a closure-review input, but its effect is not immediate
+        // deletion: positive closed accounts can remain on reports for years.
+        // First-year cards also require issuer-specific terms review.
         ownedSince,
         ownedSinceEstimated: Boolean(card?.ownedSinceEstimated),
         accountAgeMonths: ageDays != null && ageDays >= 0 ? Math.floor(ageDays / 30.436875) : null,
@@ -219,7 +164,7 @@ export function summarizeCards(
         lastUsedDate: spend?.lastUsedDate || null,
         daysSinceLastUse: spend?.lastUsedDate ? daysBetween(spend.lastUsedDate, todayStr) : null,
         // What the card earns, and the credits that offset its fee.
-        earn: (card?.id ? earnProfiles.get(String(card.id)) : null) ?? null,
+        earn,
         benefitCredits: summarizeBenefitCreditsForCard(card, benefitsByKey),
       };
     });

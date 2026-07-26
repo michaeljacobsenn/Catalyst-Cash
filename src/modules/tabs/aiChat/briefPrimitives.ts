@@ -19,8 +19,11 @@ export function roundMoney(value: unknown): number {
   return Math.round(numeric * 100) / 100;
 }
 
-export function cardBalanceValue(card: Card | null | undefined): number {
-  return card ? roundMoney(getVisibleCardBalance(card)) : 0;
+export function cardBalanceValue(
+  card: Card | null | undefined,
+  reconnectConnectionIds?: ReadonlySet<string>
+): number {
+  return card ? roundMoney(getVisibleCardBalance(card, reconnectConnectionIds)) : 0;
 }
 
 export function cardLimitValue(card: Card | null | undefined): number {
@@ -48,17 +51,4 @@ export function safeContextLabel(value: unknown, fallback = ""): string {
     .trim()
     .slice(0, 80);
   return sanitized || fallback;
-}
-
-export function normalizeTransactionDate(value: unknown): string | null {
-  const normalized = String(value || "").slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
-}
-
-/** Whole days from one YYYY-MM-DD date to another; null when either is unparseable. */
-export function daysBetween(fromStr: string, toStr: string): number | null {
-  const from = new Date(`${String(fromStr).slice(0, 10)}T12:00:00Z`);
-  const to = new Date(`${String(toStr).slice(0, 10)}T12:00:00Z`);
-  if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime())) return null;
-  return Math.round((to.getTime() - from.getTime()) / 86400000);
 }

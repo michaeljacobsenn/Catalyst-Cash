@@ -602,7 +602,7 @@ HARD RULES:
     nearTermFundingMap ? `14-DAY FUNDING MAP (CRITICAL):\n${nearTermFundingMap}` : "",
     annualObligationMap ? `12-MONTH OBLIGATION HORIZON:\n${annualObligationMap}` : "",
     rewardsDecisionData ? `REWARDS, BONUSES & ACTIVATED OFFERS:\n${rewardsDecisionData}` : "",
-    cardRetentionData ? `CARD KEEP / DOWNGRADE / CLOSE REVIEW (native, authoritative):\n${cardRetentionData}` : "",
+    cardRetentionData ? `CARD RETENTION SCREENING (deterministic; verify issuer-specific facts):\n${cardRetentionData}` : "",
     budgetData ? `MONTHLY BUDGET CATEGORIES:\n${budgetData}` : "",
     cyclebudgetData
       ? `PAYCHECK-CYCLE BUDGET (HARD: use this for per-paycheck coaching):\n${cyclebudgetData}\n  NOTE: Audit category totals in parsed.categories must be keyed by budget category display name, with values shaped as { total: monthlyDollarNumber }. The total is MONTHLY dollars spent, not weekly or cycle-based. Divide by paychecksPerMonth (${bc?.paychecksPerMonth ?? "2.17"}) to get per-cycle actual. For each budget line, state: over/under/on-track + exact variance in dollars.`
