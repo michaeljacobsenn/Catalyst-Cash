@@ -1858,7 +1858,7 @@
         "claim:src/modules/signupBonusPlannedSpend.ts#PLANNED_SPEND_CONFIRMATION_MAX_AGE_DAYS",
         "claim:src/modules/signupBonusSpendGuidance.ts#MAX_PLANNED_SPEND_AGE_DAYS",
         "claim:src/modules/tabs/SignupBonusPanel.tsx#MAX_TRACKED_SIGNUP_BONUSES",
-        "claim:src/modules/tabs/aiChat/cardBrief.ts#CARD_SPEND_LOOKBACK_DAYS",
+        "claim:src/modules/cardSpendWindow.ts#CARD_SPEND_LOOKBACK_DAYS",
         "claim:src/modules/valueProof/model.ts#MERCHANT_REWARD_BREAKDOWN_LIMIT",
         "claim:worker/src/prompts/financialDoctrine.js#CASH_PRIORITY_DOCTRINE",
         "claim:worker/src/prompts/financialDoctrine.js#COACHING_VOICE",

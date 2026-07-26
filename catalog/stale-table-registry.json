@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "reviewedAt": "2026-07-25",
+  "reviewedAt": "2026-07-26",
   "policy": "Every AST-discovered semantic declaration and nested factual claim has exactly one maintained owner or a narrow, independently reviewed, time-bounded exemption. High-risk financial facts, published or external claims, and any declaration named by a surface-contract signal cannot be exempt. Active exemptions remain visible debt.",
   "candidateRule": "TypeScript AST discovery covers top-level collections, enums, default exports, semantic wrapper calls, aliases, conditional and spread-derived collections, template and binary scalar claims, semantic boolean flags, JSX copy, nested quantitative properties, factual call arguments, privacy and product assertions, and other nested factual text. Stable AST claim identities do not use line or byte offsets; ambiguous identities fail closed.",
   "entries": [
@@ -1417,6 +1417,17 @@
     },
     {
       "path": "src/modules/cardRetentionReview.ts",
+      "binding": "NESTED_CLAIM_35E5C9B1E06DC2E88B4A",
+      "kind": "claim",
+      "locator": "\"This screening does not predict a credit-score change. Closing can reduce available credit promptly, while a positive closed account may remain on credit reports for years.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "reason": "Credit-card closure and credit-report guidance is a user-facing financial policy claim; changes require explicit guidance-policy and delivery review.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/cardRetentionReview.ts",
       "binding": "YOUNG_ACCOUNT_MONTHS",
       "kind": "claim",
       "scope": "auto",
@@ -1434,6 +1445,38 @@
       "reason": "Institution, issuer, and card-product aliases require telemetry-backed maintenance as provider naming changes.",
       "reviewedAt": "2026-07-25",
       "kind": "table"
+    },
+    {
+      "path": "src/modules/cardSpendWindow.ts",
+      "binding": "CARD_SPEND_LOOKBACK_DAYS",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "reason": "CARD_SPEND_LOOKBACK_DAYS is an upkeep-bearing product, policy, taxonomy, delivery, freshness, security, or cost-control fact owned by FINANCIAL_GUIDANCE_POLICY.",
+      "reviewedAt": "2026-07-26",
+      "surface": "FINANCIAL_GUIDANCE_POLICY"
+    },
+    {
+      "path": "src/modules/cardSpendWindow.ts",
+      "binding": "NESTED_CLAIM_493511BF06C821AE6B03",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "rollup.set(cardId, { spend: 0, count: 0, lastUsedDate: null })",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/cardSpendWindow.ts",
+      "binding": "NESTED_CLAIM_A6F24695DF4FA477A8CC",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "rollup.get(cardId) || { spend: 0, count: 0, lastUsedDate: null }",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/chatSafety.js",
@@ -7041,9 +7084,41 @@
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "{\n  const renewalId = String(renewal.id || \"\").trim();\n  if (!renewalId) throw new Error(\"A stable renewal ID is required\");\n  const timestamp = nowTimestamp(now);\n  const store = await loadMutableStore();\n  const previous = store.byRenewalId[renewalId];\n  if (!previous) throw new Error(\"The linked expense relationship is unavailable\");\n  const today = timestamp.slice(0, 10);\n  let record = previous;\n  if (approved) {\n    if (!hasOpenFutureMatchingPeriod(previous)) {\n      record = withFutureMatchingApproved(previous, { renewal, startDate: today, now: timestamp, evidenceSourceId });\n    }\n  } else {\n    const rule = resolveFutureMatchingRule(previous, renewal);\n    if (rule && rule.state === \"on\") {\n      record = withFutureMatchingClosed(previous, { renewal, endDate: today, closedBy: \"user_disabled\", now: timestamp });\n    }\n  }\n  if (record === previous) return store;\n  return saveRenewalLedgerLinkStore(\n    { ...store, byRenewalId: { ...store.byRenewalId, [renewalId]: record }, updatedAt: timestamp },\n    { renewalId, reason: approved ? \"future-matching-approved\" : \"future-matching-disabled\" }\n  );\n}",
+      "locator": "{\n  const renewalId = String(renewal.id || \"\").trim();\n  if (!renewalId) throw new Error(\"A stable renewal ID is required\");\n  const timestamp = nowTimestamp(now);\n  const store = await loadMutableStore();\n  const previous = store.byRenewalId[renewalId];\n  if (!previous) throw new Error(\"The linked expense relationship is unavailable\");\n  const today = timestamp.slice(0, 10);\n  let record = previous;\n  if (approved) {\n    const approvalNeeded = !hasOpenFutureMatchingPeriod(previous) ||\n      futureMatchingRuleNeedsReview(previous, renewal);\n    if (approvalNeeded) {\n      const assessment = assessRenewalFutureMatchingSelection({\n        renewal,\n        transactions: evidenceTransaction ? [evidenceTransaction] : [],\n        relationship: previous,\n      });\n      if (!assessment.eligible || !assessment.basis) throw new Error(assessment.message);\n      record = withFutureMatchingApproved(previous, {\n        renewal,\n        startDate: today,\n        now: timestamp,\n        basis: assessment.basis,\n      });\n    }\n  } else {\n    const rule = resolveFutureMatchingRule(previous, renewal);\n    if (rule && rule.state === \"on\") {\n      record = withFutureMatchingClosed(previous, { renewal, endDate: today, closedBy: \"user_disabled\", now: timestamp });\n    }\n  }\n  if (record === previous) return store;\n  return saveRenewalLedgerLinkStore(\n    { ...store, byRenewalId: { ...store.byRenewalId, [renewalId]: record }, updatedAt: timestamp },\n    { renewalId, reason: approved ? \"future-matching-approved\" : \"future-matching-disabled\" }\n  );\n}",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/renewalLedgerLinks/futureMatchingReview.ts",
+      "binding": "NESTED_CLAIM_24D10329F1C826D858E4",
+      "kind": "claim",
+      "locator": "true",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "RECURRING_DETECTION_POLICY",
+      "reason": "Future-charge eligibility outcomes are deterministic recurring-match policy and must stay synchronized with the reviewed matching engine and UI behavior.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/renewalLedgerLinks/futureMatchingReview.ts",
+      "binding": "NESTED_CLAIM_9AB8E957C87BE2C9C3A7",
+      "kind": "claim",
+      "locator": "false",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "RECURRING_DETECTION_POLICY",
+      "reason": "Future-charge rejection outcomes are deterministic recurring-match policy and must stay synchronized with the reviewed matching engine and UI behavior.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/renewalLedgerLinks/futureMatchingReview.ts",
+      "binding": "REVIEW_MESSAGES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "RECURRING_DETECTION_POLICY",
+      "reason": "Future-matching review reasons are deterministic recurring-match policy and user-facing safety copy; changes require behavior and parity review.",
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/renewalLedgerLinks/matcher.ts",
@@ -9472,38 +9547,6 @@
       "reviewedAt": "2026-07-25"
     },
     {
-      "path": "src/modules/tabs/aiChat/cardBrief.ts",
-      "binding": "CARD_SPEND_LOOKBACK_DAYS",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "reason": "CARD_SPEND_LOOKBACK_DAYS is an upkeep-bearing product, policy, taxonomy, delivery, freshness, security, or cost-control fact owned by FINANCIAL_GUIDANCE_POLICY.",
-      "reviewedAt": "2026-07-25",
-      "surface": "FINANCIAL_GUIDANCE_POLICY"
-    },
-    {
-      "path": "src/modules/tabs/aiChat/cardBrief.ts",
-      "binding": "NESTED_CLAIM_B35E6EE4D1F94CF7CA39",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "rollup.set(cardId, { spend: 0, count: 0, lastUsedDate: null })",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/aiChat/cardBrief.ts",
-      "binding": "NESTED_CLAIM_B7A2AC5DC7CDB83E6974",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "rollup.get(cardId) || { spend: 0, count: 0, lastUsedDate: null }",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
       "path": "src/modules/tabs/aiChat/helpers.tsx",
       "binding": "CHAT_SUMMARY_KEY",
       "kind": "claim",
@@ -11463,91 +11506,124 @@
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerFutureControl.tsx",
-      "binding": "NESTED_CLAIM_3BFA69A0EFBF0A234799",
+      "binding": "NESTED_CLAIM_92AC8CA0B9CFEC203E7B",
+      "kind": "claim",
+      "locator": "\"The saved merchant, payment source, or schedule changed. New charges wait for review.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/tabs/renewals/RenewalLedgerFutureControl.tsx",
+      "binding": "NESTED_CLAIM_AA54E2377B2AC9317139",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "\"Same merchant, payment source, and billing pattern. Anything uncertain will require review.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
-      "binding": "NESTED_CLAIM_163E2D92D9E969E16AF2",
+      "binding": "NESTED_CLAIM_84D2ACC24F74721CD8D2",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "\"No eligible posted Ledger activity matches this search.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
-      "binding": "NESTED_CLAIM_A648AC881A720C2661A3",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"This removes the saved activity decisions and approved matching rule. The expense will return to schedule estimates.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
-      "binding": "NESTED_CLAIM_BFDA43E111972FED2091",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Included in confirmed Lifetime Cost.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
-      "binding": "NESTED_CLAIM_CA42615A9210A606603D",
+      "binding": "NESTED_CLAIM_BD97F6D5ADE9CFAEC2EA",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "\"Review these before adding them to Lifetime Cost.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
-      "binding": "NESTED_CLAIM_E673D77D63B81D42903A",
+      "binding": "NESTED_CLAIM_C9DE50876991FA33B198",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "unavailable in this Ledger snapshot. The saved relationship is preserved.",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
+      "binding": "NESTED_CLAIM_F00E0CF08539D6DA1769",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "\"Included in confirmed Lifetime Cost.\"",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/tabs/renewals/RenewalLedgerLinkDrawer.tsx",
+      "binding": "NESTED_CLAIM_F0D993EA26CCFE1997BF",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "\"This removes the saved activity decisions and approved matching rule. The expense will return to schedule estimates.\"",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
-      "binding": "NESTED_CLAIM_0E77DBAC0709DFE1F445",
+      "binding": "NESTED_CLAIM_0B98259A00D1B6B87EAB",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "\"Tracking controls are unavailable until saved relationships can be read and written safely.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
-      "binding": "NESTED_CLAIM_20D4C838D17BC20328FF",
+      "binding": "NESTED_CLAIM_0DF92D86A53718F1BCE8",
+      "kind": "claim",
+      "locator": "\"The saved merchant, payment source, or schedule changed. New charges wait for review.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
+      "binding": "NESTED_CLAIM_3E79AA79F1291E154CEB",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "Keep dismisses this charge only; a later change may prompt again.\n          ",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
+      "binding": "NESTED_CLAIM_40C7F6EEFDAD13CFEA69",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "Catalyst will add this detected change to price history. Existing linked charges will not change.",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
@@ -11562,25 +11638,14 @@
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
-      "binding": "NESTED_CLAIM_6A8F147680453E7FC2DE",
+      "binding": "NESTED_CLAIM_9122822FF5445B797BF9",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "Charge stays linked; tracked price is unchanged.\n          ",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
-      "binding": "NESTED_CLAIM_91C2C0F76C59B7385BB5",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "Keep dismisses this charge only; a later change may prompt again.\n          ",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/tabs/renewals/RenewalLedgerTracking.tsx",
@@ -15272,17 +15337,6 @@
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_1FD246D049A96212777D",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"No card is currently underwater on its fee; do not manufacture a closure.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
       "binding": "NESTED_CLAIM_21BB2F02BADAAD69E647",
       "kind": "claim",
       "scope": "auto",
@@ -15382,6 +15436,17 @@
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
+      "binding": "NESTED_CLAIM_65834D1B6DD99DFC4E80",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "\"no fee\"",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "worker/src/chatPromptBuilders.js",
       "binding": "NESTED_CLAIM_6A95E4CD2D3E19D70F1C",
       "kind": "claim",
       "scope": "auto",
@@ -15453,9 +15518,9 @@
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Rules: prefer a product change over closing whenever a DO-NOT-CLOSE fact is listed. Never recommend closing the oldest account. The rewards floor is a lower bound, so a card above it is safe to keep. State the utilization cost whenever you discuss closing. Spend is a 90-day window, so zero spend can mean a seasonal or annual-use card rather than a dead one — when a verdict rests on disuse alone, say so and ask before treating it as settled.\"",
+      "locator": "\"Rules: treat each verdict as deterministic screening, not issuer-specific truth. Never turn missing fee, benefit, usage, age, or limit data into an action recommendation. A close_candidate means review the option; it is not an instruction to close. Resolve every CLOSURE-CAUTION and prefer an eligible product change before closure. Verify current issuer benefits, product-change eligibility, the cardholder agreement, welcome-offer terms, and annual-fee timing; do not claim a clawback without issuer-specific terms. The annualized baseline estimate extrapolates a 90-day spend pace and is neither a guaranteed floor nor an exact annual total. State known utilization impact, flag seasonal-use uncertainty, and never execute or imply an account change.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
@@ -15465,17 +15530,6 @@
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "`Activated offer${detail ? `: ${detail}` : \"\"}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_B9BA6E53786A61E25B7A",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"no fee\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
     },
@@ -17577,17 +17631,6 @@
     },
     {
       "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_B3A347F8A12DFDE9ECB4",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`CARD KEEP / DOWNGRADE / CLOSE REVIEW (native, authoritative):\\n${cardRetentionData}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
       "binding": "NESTED_CLAIM_CA0B13A3C87736CC85D0",
       "kind": "claim",
       "scope": "auto",
@@ -18245,6 +18288,21 @@
       "reviewedAt": "2026-07-25"
     },
     {
+      "path": "worker/src/routes/catalogControlTestSupport.js",
+      "binding": "BINDING_ENV",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "exempt",
+      "exemptionClass": "test-demo-fixture",
+      "reason": "BINDING_ENV is isolated test-support fixture data with zero production imports and is never consumed as catalog-control runtime or catalog truth.",
+      "reviewedAt": "2026-07-25",
+      "owner": "product-operations",
+      "reviewedBy": "product-operations-reviewer",
+      "approvedBy": "product-operations-approver",
+      "approvedAt": "2026-07-25",
+      "expiresAt": "2026-10-23"
+    },
+    {
       "path": "worker/src/routes/catalogRoutes.js",
       "binding": "CATALOG_ROUTE_PATHS",
       "kind": "table",
@@ -18263,21 +18321,6 @@
       "reason": "PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS is an upkeep-bearing product, policy, taxonomy, delivery, freshness, security, or cost-control fact owned by PUBLIC_WELCOME_BONUSES.",
       "reviewedAt": "2026-07-25",
       "surface": "PUBLIC_WELCOME_BONUSES"
-    },
-    {
-      "path": "worker/src/routes/catalogControlTestSupport.js",
-      "binding": "BINDING_ENV",
-      "kind": "table",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "test-demo-fixture",
-      "reason": "BINDING_ENV is isolated test-support fixture data with zero production imports and is never consumed as catalog-control runtime or catalog truth.",
-      "reviewedAt": "2026-07-25",
-      "owner": "product-operations",
-      "reviewedBy": "product-operations-reviewer",
-      "approvedBy": "product-operations-approver",
-      "approvedAt": "2026-07-25",
-      "expiresAt": "2026-10-23"
     },
     {
       "path": "worker/src/routes/marketRoutes.js",
