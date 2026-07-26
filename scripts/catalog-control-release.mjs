@@ -1069,6 +1069,32 @@ function gitText(root, args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
+export function assertCatalogControlReleaseLineage({
+  root,
+  appSnapshotCommit,
+  mainRef = "origin/main",
+  runGit = gitText,
+}) {
+  let currentMainCommit;
+  try {
+    currentMainCommit = runGit(root, ["rev-parse", "--verify", mainRef + "^{commit}"]);
+  } catch {
+    throw new Error(
+      "governed catalog release requires a resolvable " + mainRef
+      + "; fetch the current main branch before generating a release",
+    );
+  }
+  try {
+    runGit(root, ["merge-base", "--is-ancestor", currentMainCommit, appSnapshotCommit]);
+  } catch {
+    throw new Error(
+      "governed catalog release snapshot does not contain current " + mainRef
+      + "; rebase or merge current main and re-verify before generating a release",
+    );
+  }
+  return currentMainCommit;
+}
+
 export async function generateCatalogControlRelease({
   root = ROOT,
   outputDirectory,
@@ -1078,6 +1104,7 @@ export async function generateCatalogControlRelease({
 }) {
   if (!outputDirectory) throw new TypeError("outputDirectory is required");
   const appSnapshotCommit = gitText(root, ["rev-parse", "HEAD"]);
+  assertCatalogControlReleaseLineage({ root, appSnapshotCommit });
   if (requireClean) {
     const status = gitText(root, ["status", "--porcelain", "--untracked-files=all"]);
     if (status) throw new Error("governed catalog release requires a clean app snapshot");

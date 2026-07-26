@@ -33,8 +33,11 @@ import {
   OPTIMIZE_STAGE_DOCTRINE,
   renderAuditDoctrineSection,
 } from "./prompts/financialDoctrine.js";
+import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
 
 export { estimatePromptTokens, sanitizePersonalRules } from "./prompts/auditSections.js";
+
+const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
 const US_STATE_CODES = new Set([
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
@@ -357,15 +360,15 @@ export const getSystemPromptCore = (config, cards = [], renewals = [], personalR
   const housingData = buildHousingData(config, cSym);
   const taxRegionData = buildTaxRegionData(config);
   const useInternationalResources = usesInternationalResourceCopy(config);
-  const crisisResourceLine = useInternationalResources
-    ? "- For crisis / self-harm language, point to your local crisis line / emergency support alongside 988 / Crisis Text Line when US resources may apply."
-    : "- For crisis / self-harm language, give 988 / Crisis Text Line immediately.";
-  const hardshipResourceLine = useInternationalResources
-    ? "- For housing / medication / hardship danger, point to your local consumer support / housing counseling resources alongside HUD / NFCC when US resources may apply."
-    : "- For housing / medication / hardship danger, recommend HUD / NFCC style professional support.";
-  const gamblingResourceLine = useInternationalResources
-    ? "- For gambling / compulsive spending, do not optimize the behavior; point to your local problem-gambling support line alongside 1-800-522-4700 when US resources may apply."
-    : "- For gambling / compulsive spending, do not optimize the behavior; direct the user to 1-800-522-4700.";
+  const crisisResourceLine = `- For crisis / self-harm language, ${useInternationalResources
+    ? US_SAFETY_COPY.crisisPromptInternational
+    : US_SAFETY_COPY.crisisPrompt}.`;
+  const hardshipResourceLine = `- For housing / medication / hardship danger, ${useInternationalResources
+    ? US_SAFETY_COPY.hardshipPromptInternational
+    : US_SAFETY_COPY.hardshipPrompt}.`;
+  const gamblingResourceLine = `- For gambling / compulsive spending, do not optimize the behavior; ${useInternationalResources
+    ? US_SAFETY_COPY.gamblingPromptInternational
+    : US_SAFETY_COPY.gamblingPrompt}.`;
   const sanitizedPersonalRules = sanitizePersonalRules(personalRules, 3000);
   const sanitizedSnapshotNotes = sanitizePersonalRules(config?.notes || config?.snapshotNotes || "", 700);
   const preferredName = normalizePreferredName(config?.preferredName);

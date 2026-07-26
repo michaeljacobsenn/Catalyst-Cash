@@ -196,7 +196,10 @@ describe("catalog control Worker route", () => {
         integrityValid: false,
       },
       pendingAlertCount: 0,
-      expectedBinding: { surfaceCount: 39, componentCount: 343 },
+      expectedBinding: {
+        surfaceCount: Number(BINDING_ENV.CATALOG_CONTROL_SURFACE_COUNT),
+        componentCount: 343,
+      },
     });
     expect(JSON.stringify(payload)).not.toContain("payload_json");
     expect(JSON.stringify(payload)).not.toContain("surface_contract_hash");

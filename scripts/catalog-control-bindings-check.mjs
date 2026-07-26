@@ -21,7 +21,6 @@ import {
   summarizeCatalogSurfaceCensus,
 } from "./catalog-surface-census.mjs";
 import {
-  EXPECTED_SURFACE_COUNT,
   REQUIRED_SOURCE_SURFACE_IDS,
 } from "../worker/src/routes/catalogControlSchema.js";
 
@@ -146,8 +145,8 @@ export function compareRequiredSourceSurfaceIds(
 
 export function validateReceiptForWorker(receipt, now = new Date()) {
   const errors = validateCatalogControlReleaseBindingReceipt(receipt);
-  if (receipt.surfaceCount !== EXPECTED_SURFACE_COUNT) {
-    errors.push("receipt:SURFACE_COUNT_NOT_EXACTLY_" + EXPECTED_SURFACE_COUNT);
+  if (!Number.isSafeInteger(receipt.surfaceCount) || receipt.surfaceCount < 1) {
+    errors.push("receipt:SURFACE_COUNT_INVALID");
   }
   if (!Number.isSafeInteger(receipt.componentCount) || receipt.componentCount < 1) {
     errors.push("receipt:COMPONENT_COUNT_INVALID");
@@ -155,7 +154,7 @@ export function validateReceiptForWorker(receipt, now = new Date()) {
   if (
     receipt.status !== "FULL_PASS" ||
     receipt.current !== true ||
-    receipt.statusCounts?.FULL_PASS !== EXPECTED_SURFACE_COUNT ||
+    receipt.statusCounts?.FULL_PASS !== receipt.surfaceCount ||
     receipt.statusCounts?.BLOCKED !== 0 ||
     receipt.statusCounts?.MIGRATION_REQUIRED !== 0 ||
     receipt.statusCounts?.REVIEW_READY !== 0
@@ -229,8 +228,8 @@ function verifyUnconfiguredRepository(root) {
     );
   }
   const summary = summarizeCatalogSurfaceCensus(census.contract, census.discovery, census.graph);
-  if (summary.surfaceCount !== EXPECTED_SURFACE_COUNT) {
-    errors.push("unconfigured catalog surfaceCount is not exactly " + EXPECTED_SURFACE_COUNT);
+  if (!Number.isSafeInteger(summary.surfaceCount) || summary.surfaceCount < 1) {
+    errors.push("unconfigured catalog surfaceCount is invalid");
   }
   return { errors, summary };
 }

@@ -10,7 +10,6 @@ import {
   CURRENTNESS_REASON_VALUES,
   DEFAULT_MAX_ATTEMPTS_PER_EPOCH,
   EPOCH_PATTERN,
-  EXPECTED_SURFACE_COUNT,
   HASH_KEYS,
   HASH_PATTERN,
   MAX_BODY_BYTES,
@@ -63,7 +62,6 @@ export {
   CURRENTNESS_KEYS,
   CURRENTNESS_REASON_VALUES,
   DEFAULT_MAX_ATTEMPTS_PER_EPOCH,
-  EXPECTED_SURFACE_COUNT,
   HASH_KEYS,
   HASH_PATTERN,
   PRODUCER,
@@ -188,18 +186,20 @@ export function validateExpectedCatalogControlBinding(binding) {
   for (const [field] of BOUND_HASH_ENV) {
     if (!HASH_PATTERN.test(String(binding[field] || ""))) errors.push(field + "_invalid");
   }
-  if (binding.surfaceCount !== EXPECTED_SURFACE_COUNT) errors.push("surface_count_invalid");
+  if (!Number.isSafeInteger(binding.surfaceCount) || binding.surfaceCount < 1) {
+    errors.push("surface_count_invalid");
+  }
   if (!Number.isInteger(binding.componentCount) || binding.componentCount < 1) {
     errors.push("component_count_invalid");
   }
-  if (!isValidAdapterStatusCounts(binding.adapterStatusCounts, EXPECTED_SURFACE_COUNT)) {
+  if (!isValidAdapterStatusCounts(binding.adapterStatusCounts, binding.surfaceCount)) {
     errors.push("adapter_status_counts_invalid");
   } else {
     const derivedStatus = adapterStatusFromCounts(binding.adapterStatusCounts);
     if (
       binding.adapterStatus !== derivedStatus ||
       binding.adapterStatus !== "FULL_PASS" ||
-      binding.adapterStatusCounts.FULL_PASS !== EXPECTED_SURFACE_COUNT ||
+      binding.adapterStatusCounts.FULL_PASS !== binding.surfaceCount ||
       binding.adapterStatusCounts.BLOCKED !== 0 ||
       binding.adapterStatusCounts.MIGRATION_REQUIRED !== 0 ||
       binding.adapterStatusCounts.REVIEW_READY !== 0
@@ -311,7 +311,6 @@ export function normalizeHeartbeat(payload, now = new Date(), expectedBinding = 
     (
       payload.counts.sourcesTotal === 0 ||
       payload.counts.sourcesProcessed !== payload.counts.sourcesTotal ||
-      payload.counts.surfacesDiscovered !== EXPECTED_SURFACE_COUNT ||
       payload.counts.surfacesDiscovered !== expectedBinding.surfaceCount ||
       payload.counts.componentsDiscovered !== expectedBinding.componentCount ||
       payload.counts.stateCorrupt > 0 ||
@@ -321,7 +320,7 @@ export function normalizeHeartbeat(payload, now = new Date(), expectedBinding = 
       payload.counts.fetchError > 0 ||
       payload.counts.securityReview > 0 ||
       payload.counts.bindingMiss > 0 ||
-      adapterResolution.statusCounts.FULL_PASS !== EXPECTED_SURFACE_COUNT ||
+      adapterResolution.statusCounts.FULL_PASS !== expectedBinding.surfaceCount ||
       adapterResolution.statusCounts.MIGRATION_REQUIRED !== 0 ||
       adapterResolution.currentnessBlockerCount !== 0
     )

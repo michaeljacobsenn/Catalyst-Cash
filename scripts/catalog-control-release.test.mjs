@@ -15,6 +15,7 @@ import {
   validateCatalogCoverageRecord,
 } from "./catalog-coverage-export.mjs";
 import {
+  assertCatalogControlReleaseLineage,
   buildCatalogControlReleaseArtifacts,
   buildCatalogControlReleaseBindingReceipt,
   readCatalogControlReleaseDirectory,
@@ -202,6 +203,43 @@ function writeJson(filePath, value) {
 }
 
 describe("governed catalog release artifact pipeline", () => {
+  it("requires the release snapshot to contain the fetched origin/main commit", () => {
+    const calls = [];
+    const currentMainCommit = "b".repeat(40);
+    const runGit = (_root, args) => {
+      calls.push(args);
+      if (args[0] === "rev-parse") return currentMainCommit;
+      return "";
+    };
+
+    expect(assertCatalogControlReleaseLineage({
+      root: "/fixture",
+      appSnapshotCommit: COMMIT,
+      runGit,
+    })).toBe(currentMainCommit);
+    expect(calls).toEqual([
+      ["rev-parse", "--verify", "origin/main^{commit}"],
+      ["merge-base", "--is-ancestor", currentMainCommit, COMMIT],
+    ]);
+
+    expect(() => assertCatalogControlReleaseLineage({
+      root: "/fixture",
+      appSnapshotCommit: COMMIT,
+      runGit: () => {
+        throw new Error("missing");
+      },
+    })).toThrow(/resolvable origin\/main/);
+
+    expect(() => assertCatalogControlReleaseLineage({
+      root: "/fixture",
+      appSnapshotCommit: COMMIT,
+      runGit: (_root, args) => {
+        if (args[0] === "rev-parse") return currentMainCommit;
+        throw new Error("not an ancestor");
+      },
+    })).toThrow(/does not contain current origin\/main/);
+  });
+
   it("builds, replays, atomically writes, and re-reads one fail-closed bundle", async () => {
     const built = await builtFixture();
     const verified = await verifyCatalogControlReleaseArtifacts(built.files);

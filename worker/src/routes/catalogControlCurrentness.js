@@ -6,7 +6,6 @@ import {
   CURRENTNESS_KEYS,
   CURRENTNESS_REASON_SET,
   CURRENTNESS_REASON_VALUES,
-  EXPECTED_SURFACE_COUNT,
   HASH_PATTERN,
   REQUIRED_SOURCE_SURFACE_IDS,
   REQUIRED_SOURCE_SURFACE_SET,
@@ -27,8 +26,10 @@ export function adapterStatusFromCounts(statusCounts) {
   return "FULL_PASS";
 }
 
-export function isValidAdapterStatusCounts(statusCounts, surfaceCount = EXPECTED_SURFACE_COUNT) {
+export function isValidAdapterStatusCounts(statusCounts, surfaceCount) {
   return Boolean(
+    Number.isSafeInteger(surfaceCount) &&
+    surfaceCount > 0 &&
     hasExactKeys(statusCounts, ADAPTER_STATUS_COUNT_KEYS) &&
     ADAPTER_STATUS_COUNT_KEYS.every((key) => isValidCounter(statusCounts[key])) &&
     ADAPTER_STATUS_COUNT_KEYS.reduce((total, key) => total + statusCounts[key], 0) === surfaceCount
@@ -39,7 +40,8 @@ export function isValidAdapterResolutionCore(value, expectedBinding = null) {
   if (
     !hasExactKeys(value, ADAPTER_RESOLUTION_KEYS) ||
     !isValidAdapterStatusCounts(value.statusCounts, value.surfaceCount) ||
-    value.surfaceCount !== EXPECTED_SURFACE_COUNT ||
+    !Number.isSafeInteger(value.surfaceCount) ||
+    value.surfaceCount < 1 ||
     !ADAPTER_STATUS_VALUES.has(value.status) ||
     typeof value.current !== "boolean" ||
     !isValidCounter(value.currentnessBlockerCount)

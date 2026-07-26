@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
 import { getSystemPrompt, getSystemPromptCore } from "./promptBuilders.js";
 import { buildRothSection } from "./prompts/auditSections.js";
 import {
@@ -17,6 +18,8 @@ import {
   SURPLUS_ALLOCATION,
   WEALTH_LADDER_DOCTRINE,
 } from "./prompts/financialDoctrine.js";
+
+const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
 describe("promptBuilders", () => {
   it("uses the protected floor instead of a deprecated healthy-target input for Roth gating", () => {
@@ -332,15 +335,15 @@ describe("promptBuilders", () => {
 
     expect(internationalPrompt).toContain("REGION / CURRENCY CONTEXT");
     expect(internationalPrompt).toContain("avoid US-specific tax-modeling framing");
-    expect(internationalPrompt).toContain("your local crisis line / emergency support alongside 988 / Crisis Text Line");
-    expect(internationalPrompt).toContain("your local consumer support / housing counseling resources alongside HUD / NFCC");
+    expect(internationalPrompt).toContain(US_SAFETY_COPY.crisisPromptInternational);
+    expect(internationalPrompt).toContain(US_SAFETY_COPY.hardshipPromptInternational);
     expect(internationalPrompt).not.toContain("US STATE (FOR TAX MODELING)");
 
     expect(usPrompt).toContain("US STATE (FOR TAX MODELING)");
     expect(usPrompt).toContain("State: CA");
-    expect(usPrompt).toContain("give 988 / Crisis Text Line immediately");
-    expect(usPrompt).toContain("recommend HUD / NFCC style professional support");
-    expect(usPrompt).not.toContain("your local crisis line");
+    expect(usPrompt).toContain(US_SAFETY_COPY.crisisPrompt);
+    expect(usPrompt).toContain(US_SAFETY_COPY.hardshipPrompt);
+    expect(usPrompt).not.toContain(US_SAFETY_COPY.crisisPromptInternational);
   });
 
   it("injects optimize doctrine only for optimize-stage audit context", () => {

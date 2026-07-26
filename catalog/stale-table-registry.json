@@ -1,8 +1,5 @@
 {
   "schemaVersion": 4,
-  "reviewedAt": "2026-07-26",
-  "policy": "Every AST-discovered semantic declaration and nested factual claim has exactly one maintained owner or a narrow, independently reviewed, time-bounded exemption. High-risk financial facts, published or external claims, and any declaration named by a surface-contract signal cannot be exempt. Active exemptions remain visible debt.",
-  "candidateRule": "TypeScript AST discovery covers top-level collections, enums, default exports, semantic wrapper calls, aliases, conditional and spread-derived collections, template and binary scalar claims, semantic boolean flags, JSX copy, nested quantitative properties, factual call arguments, privacy and product assertions, and other nested factual text. Stable AST claim identities do not use line or byte offsets; ambiguous identities fail closed.",
   "entries": [
     {
       "path": "scripts/asc_privacy_audit.js",
@@ -101,6 +98,26 @@
       "reviewedAt": "2026-07-26"
     },
     {
+      "path": "shared/financialSafetySupportResources.js",
+      "binding": "FINANCIAL_SAFETY_RESOURCE_COPY",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "reason": "Derived runtime copy is owned by FINANCIAL_SAFETY_SUPPORT_RESOURCES and must stay bound to the official resource catalog and delivery gates.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "shared/financialSafetySupportResources.js",
+      "binding": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "reason": "AST-discovered semantic fact is owned by FINANCIAL_SAFETY_SUPPORT_RESOURCES; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
       "path": "shared/financialScenarios.js",
       "binding": "NESTED_CLAIM_068525A8F6E07BF7F18B",
       "kind": "claim",
@@ -118,8 +135,8 @@
       "locator": "\"Base employee-deferral limit only; catch-up eligibility, plan-specific rules, and prior-employer deferrals may change the result.\"",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "FINANCIAL_GUIDANCE_POLICY",
-      "reason": "Deterministic scenario caveats are user-facing financial guidance and must remain source-aware, fail-closed, and consistent across Audit and AskAI.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -129,8 +146,8 @@
       "locator": "\"Roth eligibility, MAGI phase-outs, filing status, and Traditional IRA contributions are not fully modeled.\"",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "FINANCIAL_GUIDANCE_POLICY",
-      "reason": "Deterministic scenario caveats are user-facing financial guidance and must remain source-aware, fail-closed, and consistent across Audit and AskAI.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -151,8 +168,8 @@
       "locator": "\"Requires confirmed HSA eligibility and coverage type; employer contributions and catch-up eligibility may reduce or increase headroom.\"",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "FINANCIAL_GUIDANCE_POLICY",
-      "reason": "Deterministic scenario caveats are user-facing financial guidance and must remain source-aware, fail-closed, and consistent across Audit and AskAI.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -470,6 +487,16 @@
       "reason": "Cadence and variable-category rules require telemetry-backed detection regression review.",
       "reviewedAt": "2026-07-25",
       "kind": "table"
+    },
+    {
+      "path": "shared/retirementPublicBenefitPolicy.js",
+      "binding": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "AST-discovered semantic fact is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/App.tsx",
@@ -15527,8 +15554,8 @@
       "locator": "`\n## 🏖️ RETIREMENT TRANSITION AWARENESS (Age ${userAge})\nThis user is ${userAge >= 65 ? \"in or past\" : \"approaching\"} traditional retirement age.\n- Social Security Timing: mention only when claiming strategy is relevant.\n- Required Minimum Distributions: flag if current or approaching.\n- Medicare deadlines may matter now.\n- Mention Roth conversions or withdrawal strategy only when tax context makes it relevant.\n- Flag long-term-care planning when appropriate.`",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -15599,34 +15626,12 @@
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_9AB6A0CB8143756E6F11",
-      "kind": "claim",
-      "locator": "\"8. ** EXTREME FINANCIAL RISK **: If the data implies homelessness, medication risk, or similar hardship, point to local housing, medication, or consumer-support services; do not assume US programs.\"",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-26"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
       "binding": "NESTED_CLAIM_9DC97DBC8B1BAF099E36",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "\"Rules: treat each verdict as deterministic screening, not issuer-specific truth. Never turn missing fee, benefit, usage, age, or limit data into an action recommendation. A close_candidate means review the option; it is not an instruction to close. Resolve every CLOSURE-CAUTION and prefer an eligible product change before closure. Verify current issuer benefits, product-change eligibility, the cardholder agreement, welcome-offer terms, and annual-fee timing; do not claim a clawback without issuer-specific terms. The annualized baseline estimate extrapolates a 90-day spend pace and is neither a guaranteed floor nor an exact annual total. State known utilization impact, flag seasonal-use uncertainty, and never execute or imply an account change.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-26"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_9E97AB041BD3E8B1D517",
-      "kind": "claim",
-      "locator": "\"Extreme hardship: point to local housing, medication, or consumer-support services; do not assume US programs.\"",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-26"
     },
@@ -15640,17 +15645,6 @@
       "locator": "`Activated offer${detail ? `: ${detail}` : \"\"}`",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_D43E4526F19BBCDBD261",
-      "kind": "claim",
-      "locator": "\"6. ** GAMBLING / ADDICTION **: Refuse gambling, betting, bankroll-sizing, odds, or day-trading addiction help. Redirect to a safer financial move and include 1-800-522-4700.\"",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-26"
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
@@ -17672,17 +17666,6 @@
     },
     {
       "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_52B9C4C1B83769C5EEB1",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"- For gambling / compulsive spending, do not optimize the behavior; point to your local problem-gambling support line alongside 1-800-522-4700 when US resources may apply.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
       "binding": "NESTED_CLAIM_58C1E0D9378E0A99F725",
       "kind": "claim",
       "scope": "auto",
@@ -17858,28 +17841,6 @@
       "reviewedAt": "2026-07-25"
     },
     {
-      "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_FD4646099B3BBFA7D1A2",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"- For housing / medication / hardship danger, recommend HUD / NFCC style professional support.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/prompts/auditCompaction.js",
-      "binding": "NESTED_CLAIM_1D16D73F447A51A19F25",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"- Gambling/compulsive spending: refuse optimization, redirect to a safer money move, and point to your local problem-gambling support line alongside 1-800-522-4700 when US resources may apply.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
       "path": "worker/src/prompts/auditContextBlocks.js",
       "binding": "NESTED_CLAIM_06491F7186356B852C2C",
       "kind": "claim",
@@ -17919,8 +17880,8 @@
       "locator": "`\nHSA Tracking:\n- Balance ${cSym}${Number.isFinite(config?.hsaBalance) ? config.hsaBalance.toFixed(2) : \"0.00\"} | YTD ${cSym}${Number.isFinite(config?.hsaContributedYTD) ? config.hsaContributedYTD.toFixed(2) : \"0.00\"} | eligibility ${typeof config?.hsaEligible === \"boolean\" ? (config.hsaEligible ? \"yes\" : \"no\") : \"unknown\"} | coverage ${config?.hsaCoverageType || \"unknown\"} | annual limit ${limitLine}\n- Tax priority: after match, HSA can outrank Roth only when eligibility, room, and relevance are verified.\n`",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -17963,8 +17924,8 @@
       "locator": "`State:\n- Roth YTD Contributions: ${cSym}${Number.isFinite(config?.rothContributedYTD) ? config.rothContributedYTD.toFixed(2) : \"0.00\"}\n- Roth Annual Limit: ${annualLimit != null ? `${cSym}${annualLimit.toFixed(2)}` : \"unknown\"} (${explicitLimit > 0 ? \"user override\" : `${policy.status} ${policy.taxYear || \"\"}`}${policy.verifiedAt ? `, checked ${policy.verifiedAt}` : \"\"})\n- Debt-first default: while revolving debt remains, Roth weekly contribution defaults to ${cSym}0.00 unless explicitly overridden.\n- Activate Roth only when hard-deadline items are on pace and projected checking stays above the protected floor.\n- WeeklyRothTarget = (AnnualRothLimit - RothYTD) / PaychecksRemainingInYear.\n- Never fund Roth if it breaks the ${cSym}${totalCheckingFloor.toFixed(2)} floor or creates a hard-deadline shortfall.\n`",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -17985,8 +17946,8 @@
       "locator": "\"unknown — collect HSA eligibility and self-only/family coverage before calculating contribution room\"",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {
@@ -17996,8 +17957,8 @@
       "locator": "`\n401k Tracking:\n- 401k Balance: ${cSym}${Number.isFinite(config?.k401Balance) ? config.k401Balance.toFixed(2) : \"0.00\"}\n- 401k YTD Contributions: ${cSym}${Number.isFinite(config?.k401ContributedYTD) ? config.k401ContributedYTD.toFixed(2) : \"0.00\"}\n- 401k Annual Limit: ${annualLimit != null ? `${cSym}${annualLimit.toFixed(2)}` : \"unknown\"} (${explicitLimit > 0 ? \"user override\" : `${policy.status} ${policy.taxYear || \"\"}`}${policy.verifiedAt ? `, checked ${policy.verifiedAt}` : \"\"})${\n  config?.k401EmployerMatchPct > 0 || config?.k401EmployerMatchLimit > 0\n    ? `\n- Employer Match: ${config.k401EmployerMatchPct || 0}% on up to ${config.k401EmployerMatchLimit || 0}% of salary (vesting: ${config.k401VestingPct ?? 100}%)\n- EMPLOYER MATCH RULE (HARD): capture the full match before discretionary debt acceleration unless minimums or floor protection are at risk.`\n    : \"\"\n}\n`",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "surface": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "reason": "Retirement, contribution-limit, HSA, Medicare, Social Security, or RMD guidance is owned by RETIREMENT_AND_PUBLIC_BENEFIT_POLICY and requires official-source, lifecycle, parity, and currentness proof.",
       "reviewedAt": "2026-07-26"
     },
     {

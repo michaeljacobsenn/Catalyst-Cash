@@ -59,11 +59,11 @@ export const EXPECTED = {
   bundleManifestBytesHash: "f".repeat(64),
   artifactIndexCanonicalHash: "2".repeat(64),
   releaseBindingReceiptCanonicalHash: "3".repeat(64),
-  surfaceCount: 39,
+  surfaceCount: 7,
   componentCount: 343,
   adapterStatusCounts: {
     BLOCKED: 0,
-    FULL_PASS: 39,
+    FULL_PASS: 7,
     MIGRATION_REQUIRED: 0,
     REVIEW_READY: 0,
   },

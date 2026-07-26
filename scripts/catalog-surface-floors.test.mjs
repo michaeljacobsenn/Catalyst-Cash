@@ -86,7 +86,7 @@ describe("catalog surface inventory floors", () => {
     expect(result.errors).toEqual([]);
     expect(result.ratchets).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.baseline.surfaces).toHaveLength(39);
+    expect(result.baseline.surfaces).toHaveLength(41);
     expect(result.summary.inventoryMetricVersion).toBe(SURFACE_INVENTORY_METRIC_VERSION);
     expect(result.summary.inventoryComponents.length).toBeGreaterThan(0);
     expect(result.baseline.reachability.paths).toEqual(

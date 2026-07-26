@@ -38,7 +38,7 @@ function errorsContaining(result, fragment) {
 }
 
 describe("contract-driven catalog source audit", () => {
-  it("classifies all 39 surfaces and explicitly freezes every published evidence debt row", () => {
+  it("classifies all 41 surfaces and explicitly freezes every published evidence debt row", () => {
     const fixture = realFixture();
     const result = audit(fixture);
     const classCounts = Object.values(fixture.baseline.surfaces).reduce((counts, rule) => {
@@ -48,11 +48,11 @@ describe("contract-driven catalog source audit", () => {
 
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.surfaceCount).toBe(39);
+    expect(result.surfaceCount).toBe(41);
     expect(result.publishedSectionCount).toBe(11);
     expect(result.compatibilityGatedSectionCount).toBe(4);
     expect(classCounts).toEqual({
-      "external-source": 23,
+      "external-source": 25,
       "durable-internal-approval-or-telemetry": 6,
       derived: 10,
     });
