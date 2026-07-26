@@ -14,7 +14,6 @@ CREATE TABLE IF NOT EXISTS catalog_control_runs (
   queue_watermark TEXT NOT NULL,
   attempt_manifest_hash TEXT NOT NULL,
   counts_json TEXT NOT NULL,
-  currentness_json TEXT NOT NULL,
   payload_json TEXT NOT NULL
 );
 

@@ -16,7 +16,7 @@ import {
   validateExpectedCatalogControlBinding,
 } from "./catalogControlSchema.js";
 
-const REQUIRED_STORAGE_COLUMNS = Object.freeze({
+export const REQUIRED_STORAGE_COLUMNS = Object.freeze({
   catalog_control_runs: Object.freeze([
     "attempt_id",
     "producer",
