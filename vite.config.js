@@ -110,8 +110,11 @@ export default defineConfig({
           if (id.includes("/modules/rewardsCatalog.js")) {
             return "rewards-catalog";
           }
-          // Reward offer matching/tracking is shared by rewards catalog and offer panels
-          if (id.includes("/modules/rewardOffers.")) {
+          // Reward offer and public catalog matching stay in one cold shared chunk.
+          if (
+            id.includes("/modules/rewardOffers.") ||
+            id.includes("/modules/publicCatalogCardMatcher.js")
+          ) {
             return "reward-offers";
           }
           // Merchant database — large static data
