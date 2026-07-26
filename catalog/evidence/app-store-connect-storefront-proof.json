@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "storefront": "USA",
+  "status": "missing-authenticated-receipt",
+  "capturedAt": null,
+  "expiresAt": null,
+  "claims": []
+}

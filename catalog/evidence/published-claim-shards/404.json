@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/404.html",
+  "productClaims": [
+    {
+      "claimId": "product:5978a0d22d42b03bf78626c7614061b1",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/404.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:dbfc35d16b9b149067c59206e25293e731be42e4fb3de6439bf7e861ef772e3c:0",
+        "occurrence": 0,
+        "contextHash": "dbfc35d16b9b149067c59206e25293e731be42e4fb3de6439bf7e861ef772e3c"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "404"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/404.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "dbfc35d16b9b149067c59206e25293e731be42e4fb3de6439bf7e861ef772e3c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "404",
+        "valueHash": "6b3c238ebcf1f3c07cf0e556faa82c6b8fe96840ff4b6b7e9962a2d855843a0b",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "404",
+      "canonicalValueHash": "6b3c238ebcf1f3c07cf0e556faa82c6b8fe96840ff4b6b7e9962a2d855843a0b",
+      "renderedValueHash": "6b3c238ebcf1f3c07cf0e556faa82c6b8fe96840ff4b6b7e9962a2d855843a0b",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "9541d8a1fae0f09909ea9f612cfc6ec820f7d21f2bd92953e9b6995eb673d384",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/404.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/404.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": []
+}

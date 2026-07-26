@@ -1,0 +1,1932 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/simple-safe-to-spend-replacement.html",
+  "productClaims": [
+    {
+      "claimId": "product:0001d90b3d1f38e046df9fd721f1a6da",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1:0",
+        "occurrence": 0,
+        "contextHash": "afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0a94a374f56d8cbe12669f1874ffb237",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:b6c8364231a5332d3ad6969e14b3e346973a438a5f883b0ba8dd7c1c9f054fc1:0",
+        "occurrence": 0,
+        "contextHash": "b6c8364231a5332d3ad6969e14b3e346973a438a5f883b0ba8dd7c1c9f054fc1"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b6c8364231a5332d3ad6969e14b3e346973a438a5f883b0ba8dd7c1c9f054fc1",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0e56aa93b3621ee8a2f5e5beb1655086",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:49baae43a0a919dc7dd3cee95e11ee010cae652c90b916fd64e7c02b38ee6fb6:0",
+        "occurrence": 0,
+        "contextHash": "49baae43a0a919dc7dd3cee95e11ee010cae652c90b916fd64e7c02b38ee6fb6"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "49baae43a0a919dc7dd3cee95e11ee010cae652c90b916fd64e7c02b38ee6fb6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1a55124a13ace0eace1d1bd6d9f22daf",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a:0",
+        "occurrence": 0,
+        "contextHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "daily"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "daily",
+        "valueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "daily",
+      "canonicalValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1fb075df2bc4fc3482cc2cdfb71ce3f9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:b4f522f76efabe5c541ea19aa00b5535d34ac66f20a6c22355ad7c8aad255217:0",
+        "occurrence": 0,
+        "contextHash": "b4f522f76efabe5c541ea19aa00b5535d34ac66f20a6c22355ad7c8aad255217"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b4f522f76efabe5c541ea19aa00b5535d34ac66f20a6c22355ad7c8aad255217",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2562b13e3e5b81b1cd842bbf2805ac73",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:48a3639e13f6b4b6db376a7fe0f3b48b712c672b84b75bc7e572682317117d04:0",
+        "occurrence": 0,
+        "contextHash": "48a3639e13f6b4b6db376a7fe0f3b48b712c672b84b75bc7e572682317117d04"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "48a3639e13f6b4b6db376a7fe0f3b48b712c672b84b75bc7e572682317117d04",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:282a0872555668c40047608339ba3de5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1:0",
+        "occurrence": 0,
+        "contextHash": "afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:292936fc6f637e20cba13ec50574e3b5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7c8f58e6639a1c828f88d499cc7481ebb692244984512ad5077c6620eef66510:0",
+        "occurrence": 0,
+        "contextHash": "7c8f58e6639a1c828f88d499cc7481ebb692244984512ad5077c6620eef66510"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7c8f58e6639a1c828f88d499cc7481ebb692244984512ad5077c6620eef66510",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2ba20fef7353df32731a1d82f3595f67",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:323511f4edfb6234ba4c65c241b7a97c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:5905e8867660bce8ab17149a74296750830a85f3cf333ae89a3804e70ae1da8f:0",
+        "occurrence": 0,
+        "contextHash": "5905e8867660bce8ab17149a74296750830a85f3cf333ae89a3804e70ae1da8f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "5905e8867660bce8ab17149a74296750830a85f3cf333ae89a3804e70ae1da8f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:37af93c1d4f7d270b629ec5367d22148",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a:1",
+        "occurrence": 0,
+        "contextHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3debea3e9be6e403e8af4191276bbe62",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:45923b181d99cba687d78aa0e4a271f2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:b4f522f76efabe5c541ea19aa00b5535d34ac66f20a6c22355ad7c8aad255217:0",
+        "occurrence": 0,
+        "contextHash": "b4f522f76efabe5c541ea19aa00b5535d34ac66f20a6c22355ad7c8aad255217"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Daily"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b4f522f76efabe5c541ea19aa00b5535d34ac66f20a6c22355ad7c8aad255217",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Daily",
+        "valueHash": "b36c2611dcdfa190ede846948d9aba8f39581de0177cbd98586506019f979b75",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Daily",
+      "canonicalValueHash": "b36c2611dcdfa190ede846948d9aba8f39581de0177cbd98586506019f979b75",
+      "renderedValueHash": "b36c2611dcdfa190ede846948d9aba8f39581de0177cbd98586506019f979b75",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:48309ad18274fc5147c9d16ead5cec80",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4a89440b0c20f40550b5d2e0164582be",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:e4eec8daf481e43dd51cf36f1c5e01b525ae31c1b5886cad53201d086ad796b0:0",
+        "occurrence": 0,
+        "contextHash": "e4eec8daf481e43dd51cf36f1c5e01b525ae31c1b5886cad53201d086ad796b0"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "e4eec8daf481e43dd51cf36f1c5e01b525ae31c1b5886cad53201d086ad796b0",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4fcd099cb5fdc5f710c7c5b966d18449",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry first-class",
+        "valueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry first-class",
+      "canonicalValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "renderedValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:57d621960ecc72a424fc77f86d90834c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "h2:2c09fd9e8624e5e48e0fe9df44d5a862ac088f68b318a2aae7c5c7ea5c4b2405:0",
+        "occurrence": 0,
+        "contextHash": "2c09fd9e8624e5e48e0fe9df44d5a862ac088f68b318a2aae7c5c7ea5c4b2405"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "2c09fd9e8624e5e48e0fe9df44d5a862ac088f68b318a2aae7c5c7ea5c4b2405",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Local-first",
+        "valueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Local-first",
+      "canonicalValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "renderedValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:67581aa9dd93beb57160e73c8a4fab2e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb:0",
+        "occurrence": 0,
+        "contextHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:68725230307ade869863074bb5427b72",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sell spending data"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "sell spending data",
+        "valueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "sell spending data",
+      "canonicalValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "renderedValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:753af50f6e1e9a21ec0d20670c4babec",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:7ff49f5ca71305f5fcc1e8862eb74c8b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a:1",
+        "occurrence": 0,
+        "contextHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "daily"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "daily",
+        "valueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "daily",
+      "canonicalValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:890b5beab9b66797c288de6059a4aa53",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:5905e8867660bce8ab17149a74296750830a85f3cf333ae89a3804e70ae1da8f:0",
+        "occurrence": 0,
+        "contextHash": "5905e8867660bce8ab17149a74296750830a85f3cf333ae89a3804e70ae1da8f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "available"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "5905e8867660bce8ab17149a74296750830a85f3cf333ae89a3804e70ae1da8f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "available",
+        "valueHash": "ddd9818abacfde7afed60c93129175401439367a77e69ea93e0ddb3bb38e0bd9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "available",
+      "canonicalValueHash": "ddd9818abacfde7afed60c93129175401439367a77e69ea93e0ddb3bb38e0bd9",
+      "renderedValueHash": "ddd9818abacfde7afed60c93129175401439367a77e69ea93e0ddb3bb38e0bd9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:9640d3ad5b3ea8eccc3df0f56a060bc2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:db76f2ed1d576bc2b5aa7a079767fcbf910d3c2995bdbd40dff4d2d9844df1ad:0",
+        "occurrence": 0,
+        "contextHash": "db76f2ed1d576bc2b5aa7a079767fcbf910d3c2995bdbd40dff4d2d9844df1ad"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "db76f2ed1d576bc2b5aa7a079767fcbf910d3c2995bdbd40dff4d2d9844df1ad",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:a92583d9e192e89603f3c2560791987c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c249202c32c1eda8fee67296d219bb7d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1:0",
+        "occurrence": 0,
+        "contextHash": "afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "afdb3c9baab3ce60a6d41c124bf10920ab9ae849288488bb155d50dec136bfe1",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c323078138d73e4c847205c743de35e2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d3d834ba7960495861af65de09b77378",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:ffc8049080232666e03be1bb8f27350680232581b66fd4d7e36fa660aa30f9d0:0",
+        "occurrence": 0,
+        "contextHash": "ffc8049080232666e03be1bb8f27350680232581b66fd4d7e36fa660aa30f9d0"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "encrypted"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "ffc8049080232666e03be1bb8f27350680232581b66fd4d7e36fa660aa30f9d0",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "encrypted",
+        "valueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "encrypted",
+      "canonicalValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
+      "renderedValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:dce288bf532cadd4c7448d03e400b38c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:deb53dfbbb8b38f16c50944e0723aa75",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:1b94586032d594b81311ec77db80e7ca4c6dc177e1c4fa805e7761b57ab7c2f5:0",
+        "occurrence": 0,
+        "contextHash": "1b94586032d594b81311ec77db80e7ca4c6dc177e1c4fa805e7761b57ab7c2f5"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "daily"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1b94586032d594b81311ec77db80e7ca4c6dc177e1c4fa805e7761b57ab7c2f5",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "daily",
+        "valueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "daily",
+      "canonicalValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:dfefb2fd1deeebbb1d4855f609d572ed",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "canonicalValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "renderedValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e0d54eac065e713d3b8b758ed5f03eed",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a:0",
+        "occurrence": 0,
+        "contextHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "6ed39124ba567506801c06c5d84a2ae15a22e1d5cee2c38ae791b647ab85210a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e607207ea9986287ac791dbd5b243848",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ec8ec37a1ea3c391a276025b156df35d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:8f832a458a01d29fccc3689028d94380c830d2fbde1d7a57b6b5366ff948de2f:0",
+        "occurrence": 0,
+        "contextHash": "8f832a458a01d29fccc3689028d94380c830d2fbde1d7a57b6b5366ff948de2f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "strong",
+        "textHash": "8f832a458a01d29fccc3689028d94380c830d2fbde1d7a57b6b5366ff948de2f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Weekly",
+        "valueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Weekly",
+      "canonicalValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "renderedValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f7598478db5d3a44b2bbe21dcd828f35",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:fa87c4ec282bb6898bec9cbf1d879e2b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/simple-safe-to-spend-replacement.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/simple-safe-to-spend-replacement.html",
+      "mirrorPaths": [
+        "site/simple-safe-to-spend-replacement/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/simple-safe-to-spend-replacement.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/simple-safe-to-spend-replacement.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": []
+}

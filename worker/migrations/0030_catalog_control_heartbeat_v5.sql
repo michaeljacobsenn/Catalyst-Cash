@@ -1,0 +1,34 @@
+ALTER TABLE catalog_control_runs ADD COLUMN schema_version TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN contract_version TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN app_snapshot_commit TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN release_id TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN release_verified_at TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN artifact_count INTEGER;
+ALTER TABLE catalog_control_runs ADD COLUMN promotion_manifest_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN promoted_manifest_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN contract_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN contract_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN census_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN census_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN compact_census_projection_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN compact_census_projection_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN compact_census_receipt_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN compact_census_receipt_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN coverage_export_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN coverage_export_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN ledger_resolution_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN ledger_resolution_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_resolution_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_resolution_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN bundle_manifest_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN bundle_manifest_bytes_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN artifact_index_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN release_binding_receipt_canonical_hash TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_surface_count INTEGER;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_status TEXT;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_current INTEGER;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_currentness_blocker_count INTEGER;
+ALTER TABLE catalog_control_runs ADD COLUMN adapter_status_counts_json TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_catalog_control_runs_release_completed_at
+  ON catalog_control_runs(release_id, completed_at DESC);

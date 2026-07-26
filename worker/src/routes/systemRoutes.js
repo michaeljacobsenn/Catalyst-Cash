@@ -175,6 +175,7 @@ export async function handleSystemRoute({
   buildHeaders,
   DEFAULTS,
   getWorkerGatingMode,
+  getCatalogControlReadiness = async () => ({ ready: true, errors: [] }),
   resolveAuthenticatedActor,
   resolveVerifiedRevenueCatAppUserId,
   createIdentityChallenge,
@@ -190,18 +191,27 @@ export async function handleSystemRoute({
 
   if (url.pathname === "/health") {
     const requiredSecretsConfigured = getMissingRequiredWorkerSecrets(env).length === 0;
+    let catalogControlReadiness;
+    try {
+      catalogControlReadiness = await getCatalogControlReadiness(env);
+    } catch {
+      catalogControlReadiness = { ready: false, errors: ["readiness_check_failed"] };
+    }
+    const ready = requiredSecretsConfigured && catalogControlReadiness.ready;
     return new Response(
       JSON.stringify({
-        status: requiredSecretsConfigured ? "ok" : "degraded",
+        status: ready ? "ok" : "degraded",
         version: "1.1",
         providers: ["openai"],
         defaultProvider: "openai",
         defaultModel: DEFAULTS.openai,
         plaid: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
         requiredSecretsConfigured,
+        catalogControlReady: catalogControlReadiness.ready,
+        catalogControlStatus: catalogControlReadiness.ready ? "ready" : "unavailable",
       }),
       {
-        status: requiredSecretsConfigured ? 200 : 503,
+        status: ready ? 200 : 503,
         headers: jsonHeaders,
       }
     );
