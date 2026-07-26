@@ -42,7 +42,7 @@ function sortedRows(value, field, idKey, errors) {
   }
   let previous = "";
   const seen = new Set();
-  value.forEach((row, index) => {
+  value.forEach((row) => {
     const id = row?.[idKey];
     if (!isNonBlankString(id) || id <= previous) {
       errors.push(field + " must have non-blank " + idKey + " values sorted lexicographically");

@@ -78,17 +78,6 @@ function validateSurfaceArtifact(artifact, field, surfaceId, errors) {
   }
 }
 
-function validateStringArray(values, field, errors, { nonEmpty = true } = {}) {
-  if (!Array.isArray(values) || (nonEmpty && values.length === 0)) {
-    errors.push(`${field}:NON_EMPTY_ARRAY_REQUIRED`);
-    return [];
-  }
-  if (values.some((value) => !isNonBlank(value, 192))) errors.push(`${field}:INVALID_VALUE`);
-  const normalized = uniqueStrings(values);
-  if (normalized.length !== values.length) errors.push(`${field}:DUPLICATE_VALUE`);
-  return normalized;
-}
-
 function coverageChecks(surface, evidence, asOf) {
   const coverageGroup = CATALOG_MAINTENANCE_ADAPTER_GROUPS.COVERAGE_UNIT_PROOF;
   const sourceGroup = CATALOG_MAINTENANCE_ADAPTER_GROUPS.EXTERNAL_SOURCE_LIFECYCLE;

@@ -30,11 +30,6 @@ const RESOLUTION_KEYS = [
   "evidenceBySurface", "currentnessBySurface", "artifacts",
 ];
 const ARTIFACT_RECORD_KEYS = [...ARTIFACT_KEYS, "byteLength"];
-const SURFACE_BINDING_KEYS = [
-  "surfaceId", "adapter", "adapterVersion", "upkeepExecutor",
-  "expansionExecutor", "aiResearchPolicy", "closurePolicy", "activationPolicy",
-  "coverageUnitCount", "coverageUnitHash", "coverageUnitIds",
-];
 const REF_ENVELOPE_KEYS = new Set([
   "sourceSnapshot", "approvalSnapshot", "derivedSnapshot", "expansionSnapshot",
   "assetSnapshot", "deliverySnapshot", "billingSnapshot",

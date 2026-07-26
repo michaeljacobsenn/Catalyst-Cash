@@ -154,6 +154,30 @@ function canonicalBytes(value) {
   return Buffer.from(canonicalJson(value) + "\n");
 }
 
+function compareCodePoints(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function renameArtifactFiles(files, renames) {
+  const next = cloneFiles(files);
+  const manifest = JSON.parse(next.get("manifest.json").toString("utf8"));
+  for (const [from, to] of renames) {
+    const bytes = next.get(from);
+    const entry = manifest.artifacts.find((artifact) => artifact.name === from);
+    if (!bytes || !entry || next.has(to)) throw new Error("artifact rename fixture is invalid");
+    next.delete(from);
+    next.set(to, bytes);
+    entry.name = to;
+  }
+  manifest.artifacts.sort((left, right) => compareCodePoints(left.name, right.name));
+  manifest.bundleCanonicalHash = "";
+  const withoutHash = { ...manifest };
+  delete withoutHash.bundleCanonicalHash;
+  manifest.bundleCanonicalHash = sha256Canonical(withoutHash);
+  next.set("manifest.json", canonicalBytes(manifest));
+  return next;
+}
+
 function reindexFile(files, name, bytes, manifestChanges = {}) {
   const next = cloneFiles(files);
   next.set(name, Buffer.from(bytes));
@@ -190,6 +214,8 @@ describe("governed catalog release artifact pipeline", () => {
     expect(built.manifest.statusCounts.MIGRATION_REQUIRED).toBe(1);
     expect(built.manifest.artifacts.some((artifact) => artifact.name === "census.full.json")).toBe(true);
     expect(built.manifest.artifacts.filter((artifact) => artifact.ledgerRef !== null)).toHaveLength(2);
+    const artifactNames = built.manifest.artifacts.map((artifact) => artifact.name);
+    expect(artifactNames).toEqual([...artifactNames].sort(compareCodePoints));
     const binding = await buildCatalogControlReleaseBindingReceipt(built.files, { verifiedAt: NOW });
     expect(validateCatalogControlReleaseBindingReceipt(binding.receipt)).toEqual([]);
     expect(binding.receipt).toMatchObject({
@@ -211,6 +237,23 @@ describe("governed catalog release artifact pipeline", () => {
       readCatalogControlReleaseDirectory(output),
     )).resolves.toMatchObject({ ok: true, releaseId: "fixture-release-v1" });
     expect(() => writeCatalogControlReleaseAtomically(output, built.files)).toThrow(/already exists/);
+  });
+
+  it("verifies code-point-sorted artifact indexes regardless of host locale", async () => {
+    const built = await builtFixture();
+    const expansionEntries = built.manifest.artifacts
+      .filter((artifact) => artifact.ledgerRef !== null);
+    expect(expansionEntries).toHaveLength(2);
+    const renamed = renameArtifactFiles(built.files, expansionEntries.map((entry, index) => [
+      entry.name,
+      "ledger/expansion/" + (index === 0 ? "A.B" : "A_B")
+        + (entry.kind === "expansion-frontier-seed" ? ".seed.json" : ".receipt.json"),
+    ]));
+    const manifest = JSON.parse(renamed.get("manifest.json").toString("utf8"));
+    const names = manifest.artifacts.map((artifact) => artifact.name);
+    expect(names).not.toEqual([...names].sort((left, right) => left.localeCompare(right)));
+    await expect(verifyCatalogControlReleaseArtifacts(renamed))
+      .resolves.toMatchObject({ ok: true, releaseId: "fixture-release-v1" });
   });
 
   it("rejects tampered export bytes before semantic resolution", async () => {

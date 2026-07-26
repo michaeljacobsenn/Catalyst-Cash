@@ -105,6 +105,10 @@ function withoutField(value, field) {
   return copy;
 }
 
+function compareCodePoints(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function canonicalBytes(value) {
   return Buffer.from(canonicalJson(value) + "\n", "utf8");
 }
@@ -413,7 +417,7 @@ function validateManifestShape(manifest) {
       refs.add(artifact.ledgerRef);
     }
   }
-  const sorted = [...manifest.artifacts].sort((left, right) => left.name.localeCompare(right.name));
+  const sorted = [...manifest.artifacts].sort((left, right) => compareCodePoints(left.name, right.name));
   if (canonicalJson(sorted) !== canonicalJson(manifest.artifacts)) throw new TypeError("manifest artifacts must be sorted");
   if (manifest.bundleCanonicalHash !== sha256Canonical(withoutField(manifest, "bundleCanonicalHash"))) {
     throw new TypeError("release bundle manifest canonical hash mismatch");
@@ -570,7 +574,7 @@ export async function buildCatalogControlReleaseArtifacts({
     || migrationCounts.coverageUnits > migrationCounts.mapped) {
     throw new TypeError("migration descriptor counts are invalid");
   }
-  const artifacts = files.map(manifestArtifact).sort((left, right) => left.name.localeCompare(right.name));
+  const artifacts = files.map(manifestArtifact).sort((left, right) => compareCodePoints(left.name, right.name));
   const manifest = {
     schemaVersion: CATALOG_CONTROL_RELEASE_SCHEMA_VERSION,
     type: "catalog-control-release-bundle",
@@ -1016,7 +1020,7 @@ export function writeCatalogControlReleaseAtomically(outputDirectory, files) {
   if (fs.existsSync(finalPath)) throw new Error("release output already exists: " + finalPath);
   const temporaryPath = fs.mkdtempSync(path.join(parent, "." + base + ".tmp-"));
   try {
-    for (const [name, bytes] of [...files.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+    for (const [name, bytes] of [...files.entries()].sort(([left], [right]) => compareCodePoints(left, right))) {
       if (!safeArtifactName(name)) throw new TypeError("unsafe release artifact name: " + String(name));
       const target = path.join(temporaryPath, ...name.split("/"));
       const directory = path.dirname(target);
