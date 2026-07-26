@@ -1,0 +1,3521 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/compare/rocket-money.html",
+  "productClaims": [
+    {
+      "claimId": "product:0660b49f60095242021c37b1895476d3",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0fdeaa8a40b2923aba60ecfa774cf6ff",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:52055c843c8d2c3fa443bf28791c1b5600e6a8060f9ee487ec4ed34272d6c46e:0",
+        "occurrence": 0,
+        "contextHash": "52055c843c8d2c3fa443bf28791c1b5600e6a8060f9ee487ec4ed34272d6c46e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "52055c843c8d2c3fa443bf28791c1b5600e6a8060f9ee487ec4ed34272d6c46e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:11434884092f3ee085b769becfe9c673",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "canonicalValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "renderedValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:19cb3cbfa3852e15421439951b04ed3f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:09b8c9be17a27bc785068dc81d5697af99fd6a5dd7c4c433de616fabf4e6ae8f:0",
+        "occurrence": 0,
+        "contextHash": "09b8c9be17a27bc785068dc81d5697af99fd6a5dd7c4c433de616fabf4e6ae8f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "09b8c9be17a27bc785068dc81d5697af99fd6a5dd7c4c433de616fabf4e6ae8f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2f1c7f9e691042935d97c32b0102e8e6",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:81786546d1f89938d4fe8282a303e7f84d93e23bc7a0a4705a7389a0d19a72f0:0",
+        "occurrence": 0,
+        "contextHash": "81786546d1f89938d4fe8282a303e7f84d93e23bc7a0a4705a7389a0d19a72f0"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "/9744474"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "81786546d1f89938d4fe8282a303e7f84d93e23bc7a0a4705a7389a0d19a72f0",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "/9744474",
+        "valueHash": "7ca233a85b5afe63f08cb79a0f16e396957f26d0cd1edafdf066d6d89026bb0a",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "/9744474",
+      "canonicalValueHash": "7ca233a85b5afe63f08cb79a0f16e396957f26d0cd1edafdf066d6d89026bb0a",
+      "renderedValueHash": "7ca233a85b5afe63f08cb79a0f16e396957f26d0cd1edafdf066d6d89026bb0a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:311f84db16979830df054741ebddeb81",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3b551f61b67d22d012e05c383467e047",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:c440a960b9d4874378d70775434b9f0d1b0e90dee01c504dc960cb32bb0d7566:0",
+        "occurrence": 0,
+        "contextHash": "c440a960b9d4874378d70775434b9f0d1b0e90dee01c504dc960cb32bb0d7566"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "percentage"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "c440a960b9d4874378d70775434b9f0d1b0e90dee01c504dc960cb32bb0d7566",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "percentage",
+        "valueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "percentage",
+      "canonicalValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "renderedValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4403310a71b3e55992a5ba7a5a13dcee",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4b6381d7949bbc092c555cdec4750acc",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:40f9815cd0fb728218deafbe106d1ae277b0075548342cf187e108d990439e11:0",
+        "occurrence": 0,
+        "contextHash": "40f9815cd0fb728218deafbe106d1ae277b0075548342cf187e108d990439e11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "-236043013"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "40f9815cd0fb728218deafbe106d1ae277b0075548342cf187e108d990439e11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "-236043013",
+        "valueHash": "09b4aa667cb3771d77380ff6892a52b8c01e55c8d066f62cac298f8967e29ab4",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "-236043013",
+      "canonicalValueHash": "09b4aa667cb3771d77380ff6892a52b8c01e55c8d066f62cac298f8967e29ab4",
+      "renderedValueHash": "09b4aa667cb3771d77380ff6892a52b8c01e55c8d066f62cac298f8967e29ab4",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6030eb6f5436de552ed0bff838b351db",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry first-class",
+        "valueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry first-class",
+      "canonicalValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "renderedValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:604b756379631bc9e9bf613c7ce46a04",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:caa6480dc0b131370c6a62039cb77ec744a0c77603c6b0a65bf3a28d78030558:0",
+        "occurrence": 0,
+        "contextHash": "caa6480dc0b131370c6a62039cb77ec744a0c77603c6b0a65bf3a28d78030558"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "caa6480dc0b131370c6a62039cb77ec744a0c77603c6b0a65bf3a28d78030558",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6c32441e77624497fb2294317c11e187",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6e60cb425fbf1b4942e824b4ad3151dd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:743753fee6120cae529e14bc1113da4111ee27146afa394f147a5f35152e6cfd:0",
+        "occurrence": 0,
+        "contextHash": "743753fee6120cae529e14bc1113da4111ee27146afa394f147a5f35152e6cfd"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "unlimited"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "743753fee6120cae529e14bc1113da4111ee27146afa394f147a5f35152e6cfd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "unlimited",
+        "valueHash": "2044fbdb55f9238637ff4adbdd07a491f8225a62b4db057bca43b73de9b3abad",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "unlimited",
+      "canonicalValueHash": "2044fbdb55f9238637ff4adbdd07a491f8225a62b4db057bca43b73de9b3abad",
+      "renderedValueHash": "2044fbdb55f9238637ff4adbdd07a491f8225a62b4db057bca43b73de9b3abad",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:84556cf350c21c6d6f3de3fc41171c41",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8f15cc0603bff2167f729293efb3a98b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:f1a7186e4c7d730b87fdf2bec164e9fed235926d62c2b511286c893bff813a62:0",
+        "occurrence": 0,
+        "contextHash": "f1a7186e4c7d730b87fdf2bec164e9fed235926d62c2b511286c893bff813a62"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "percentage"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "f1a7186e4c7d730b87fdf2bec164e9fed235926d62c2b511286c893bff813a62",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "percentage",
+        "valueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "percentage",
+      "canonicalValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "renderedValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8f1c6ace3b0929b19eab29bf774a6ca4",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:e999eb3be0cd357b69de1b2c7a68f91f55d13848f7d80e4689679e82079bf6eb:0",
+        "occurrence": 0,
+        "contextHash": "e999eb3be0cd357b69de1b2c7a68f91f55d13848f7d80e4689679e82079bf6eb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "35%"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "e999eb3be0cd357b69de1b2c7a68f91f55d13848f7d80e4689679e82079bf6eb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "35%",
+        "valueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "35%",
+      "canonicalValueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+      "renderedValueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:9bb69511383302e75e683f1e8b808dee",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:e999eb3be0cd357b69de1b2c7a68f91f55d13848f7d80e4689679e82079bf6eb:0",
+        "occurrence": 0,
+        "contextHash": "e999eb3be0cd357b69de1b2c7a68f91f55d13848f7d80e4689679e82079bf6eb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "60%"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "e999eb3be0cd357b69de1b2c7a68f91f55d13848f7d80e4689679e82079bf6eb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "60%",
+        "valueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "60%",
+      "canonicalValueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+      "renderedValueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:9f0813cd2e36cf2548e00cc732a112be",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:743753fee6120cae529e14bc1113da4111ee27146afa394f147a5f35152e6cfd:0",
+        "occurrence": 0,
+        "contextHash": "743753fee6120cae529e14bc1113da4111ee27146afa394f147a5f35152e6cfd"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "743753fee6120cae529e14bc1113da4111ee27146afa394f147a5f35152e6cfd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b2eaa1fcd6598f4e3391c3ccd200a11c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb:0",
+        "occurrence": 0,
+        "contextHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c98b7bd6b88f34dffafa778aa12e1c2d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ceed095d5f65d492356fa5277ab84147",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sell spending data"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "sell spending data",
+        "valueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "sell spending data",
+      "canonicalValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "renderedValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d370309aa5e587ad565a5a64e908c8e4",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d3fb92fb300ebc716fb7812ea33d438f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d620c75c3e4ae34ffe9a51b4e37f24ed",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:40f9815cd0fb728218deafbe106d1ae277b0075548342cf187e108d990439e11:0",
+        "occurrence": 0,
+        "contextHash": "40f9815cd0fb728218deafbe106d1ae277b0075548342cf187e108d990439e11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "-0241"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "40f9815cd0fb728218deafbe106d1ae277b0075548342cf187e108d990439e11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "-0241",
+        "valueHash": "cc91d03517b29aa10bb1e288b82695daf308307304c51a63aa581b94de2c3b27",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "-0241",
+      "canonicalValueHash": "cc91d03517b29aa10bb1e288b82695daf308307304c51a63aa581b94de2c3b27",
+      "renderedValueHash": "cc91d03517b29aa10bb1e288b82695daf308307304c51a63aa581b94de2c3b27",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:db4ee3b3b41645ab5355cab49a1af0c8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:52055c843c8d2c3fa443bf28791c1b5600e6a8060f9ee487ec4ed34272d6c46e:0",
+        "occurrence": 0,
+        "contextHash": "52055c843c8d2c3fa443bf28791c1b5600e6a8060f9ee487ec4ed34272d6c46e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "52055c843c8d2c3fa443bf28791c1b5600e6a8060f9ee487ec4ed34272d6c46e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Local-first",
+        "valueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Local-first",
+      "canonicalValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "renderedValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f89e714e6afdf8c094c79d8f3be6afa2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:fd0a925d02cf45447c2c63cdd729893d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/rocket-money.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/rocket-money.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": [
+    {
+      "claimId": "competitor:054a0e09a15db908b0c5b57839d91c57",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "9c9a7a3bc3c243b9e7e4cd186f02f6d32f368ccde36d4f656bad18a742d60433",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:9c9a7a3bc3c243b9e7e4cd186f02f6d32f368ccde36d4f656bad18a742d60433:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:054a0e09a15db908b0c5b57839d91c57",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:0af1608266f17eb02e229e33507a5beb",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dc284fed5ab902a526381a11d7cf701dd978a327c7d2710be67a6d4ec8a01cae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "35%",
+        "valueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "35%",
+      "claimValueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:dc284fed5ab902a526381a11d7cf701dd978a327c7d2710be67a6d4ec8a01cae:0|percent:42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:0af1608266f17eb02e229e33507a5beb",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:16792c11b1bcb8904d2117be69b82400",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "7817d0f2690b79dfceb2d1efeea7143255a0d42f525afe40d8856592fad5debd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:7817d0f2690b79dfceb2d1efeea7143255a0d42f525afe40d8856592fad5debd:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:16792c11b1bcb8904d2117be69b82400",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:1e6e8944dad8cafb4548ee3b1cbac61b",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "th",
+        "textHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|th:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:1e6e8944dad8cafb4548ee3b1cbac61b",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:276f766a85a776c1bebb352ecd1ecff9",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dcff90d028e9ff4eb48e78cc8c66965803ae7c1ba3b516e02b452c8c5abd688d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:dcff90d028e9ff4eb48e78cc8c66965803ae7c1ba3b516e02b452c8c5abd688d:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:276f766a85a776c1bebb352ecd1ecff9",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2ad2e67abde11ef6d680e2288e2de5a7",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "abcf954dd96a70085099caaf5f0758b7e9ff437fe3461f8224bd41ab7379f124",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 1
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|title:abcf954dd96a70085099caaf5f0758b7e9ff437fe3461f8224bd41ab7379f124:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:1",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2ad2e67abde11ef6d680e2288e2de5a7",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:317f3743450121910c9aae8dad5c74ce",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "percentage",
+        "valueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "percentage",
+      "claimValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35:0|percent:8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:317f3743450121910c9aae8dad5c74ce",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:3d3d7a8220154f174100172f948933bf",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "5c8433b803c696163654bf0dadf2ae8ced71aa792d62e5faa7c5592b05eefc88",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "35%",
+        "valueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "35%",
+      "claimValueHash": "42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:5c8433b803c696163654bf0dadf2ae8ced71aa792d62e5faa7c5592b05eefc88:0|percent:42a5b57352687c45eed8a1802ab9c349d899372065ff340c90d1c137cb9564e6:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:3d3d7a8220154f174100172f948933bf",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:413f4430f9bbc65f7171c6713919686d",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1c859cfb13b9e53ca17b705a0bec2bb6d4ae4300ae9c1821721d9b04c4c79449",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|p:1c859cfb13b9e53ca17b705a0bec2bb6d4ae4300ae9c1821721d9b04c4c79449:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:413f4430f9bbc65f7171c6713919686d",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:4dbfaf39226b13ed12a9d46cddc6aff8",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "span",
+        "textHash": "7fd664564343c9ed5de0cdb47a7c353bf0cd35b72e2a99176407338c168a9b90",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|span:7fd664564343c9ed5de0cdb47a7c353bf0cd35b72e2a99176407338c168a9b90:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:4dbfaf39226b13ed12a9d46cddc6aff8",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:56b5f864cc2259fb4dacdb717a543ff4",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "abd1f4a57e817dd4143522660d5b35c20d8e68ed384dd33188a0640206789fde",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:abd1f4a57e817dd4143522660d5b35c20d8e68ed384dd33188a0640206789fde:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:56b5f864cc2259fb4dacdb717a543ff4",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:60e074530935400026067839d9891e56",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "5c8433b803c696163654bf0dadf2ae8ced71aa792d62e5faa7c5592b05eefc88",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "60%",
+        "valueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "60%",
+      "claimValueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:5c8433b803c696163654bf0dadf2ae8ced71aa792d62e5faa7c5592b05eefc88:0|percent:f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:60e074530935400026067839d9891e56",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:6185191acbb8192f279dae603f536ca3",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "claimValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35:1|privacy-security:f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:6185191acbb8192f279dae603f536ca3",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:68ac85cba09c6e789bd8881f8ee0ef72",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dc284fed5ab902a526381a11d7cf701dd978a327c7d2710be67a6d4ec8a01cae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "60%",
+        "valueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "60%",
+      "claimValueHash": "f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:dc284fed5ab902a526381a11d7cf701dd978a327c7d2710be67a6d4ec8a01cae:0|percent:f3586438923090c61a133d885dc5ae63c33bdbeeeab5c7efe1a63b7ff6db1156:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:68ac85cba09c6e789bd8881f8ee0ef72",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:69665444c198bfa54f3acd5d0dff72c6",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "bd3966dc5dd816efd2d8dadbb28807ab065625622a3426996b8b016664b65d9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:bd3966dc5dd816efd2d8dadbb28807ab065625622a3426996b8b016664b65d9a:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:69665444c198bfa54f3acd5d0dff72c6",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:70596b194614ef990689ec5b9371d445",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "7817d0f2690b79dfceb2d1efeea7143255a0d42f525afe40d8856592fad5debd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "exports",
+        "valueHash": "4b4e49dd2de5eae9881688638d7453803ea88b3721146b8f97a5508b5b5c6aa5",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "exports",
+      "claimValueHash": "4b4e49dd2de5eae9881688638d7453803ea88b3721146b8f97a5508b5b5c6aa5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:7817d0f2690b79dfceb2d1efeea7143255a0d42f525afe40d8856592fad5debd:0|categorical-product-claim:4b4e49dd2de5eae9881688638d7453803ea88b3721146b8f97a5508b5b5c6aa5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:70596b194614ef990689ec5b9371d445",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:70ec7c3f28ef38a971bb99208b4d608c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:70ec7c3f28ef38a971bb99208b4d608c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:776e9700dfc45440f63573d92c16f6c0",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dcff90d028e9ff4eb48e78cc8c66965803ae7c1ba3b516e02b452c8c5abd688d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:dcff90d028e9ff4eb48e78cc8c66965803ae7c1ba3b516e02b452c8c5abd688d:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:776e9700dfc45440f63573d92c16f6c0",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:886e130cfbe9b2a4f495cce1748c08de",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "bd3966dc5dd816efd2d8dadbb28807ab065625622a3426996b8b016664b65d9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:bd3966dc5dd816efd2d8dadbb28807ab065625622a3426996b8b016664b65d9a:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:886e130cfbe9b2a4f495cce1748c08de",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:88ccb9da69db8f4e53d058682bc08fc6",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "414668e46a44483f2dfd1b02cb12e08313026d518a45a9b58fa3410e87398ee5",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:414668e46a44483f2dfd1b02cb12e08313026d518a45a9b58fa3410e87398ee5:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:88ccb9da69db8f4e53d058682bc08fc6",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:8a771dd8d058cf6524bdda3454ef9163",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1c859cfb13b9e53ca17b705a0bec2bb6d4ae4300ae9c1821721d9b04c4c79449",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "percentage",
+        "valueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "percentage",
+      "claimValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|p:1c859cfb13b9e53ca17b705a0bec2bb6d4ae4300ae9c1821721d9b04c4c79449:0|percent:8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:8a771dd8d058cf6524bdda3454ef9163",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:9bb1600e9024b8a7fe02dee133bff196",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "a900a66c14c3cf42a547a45839f7d2124bdaa0ab63f30fa1a53f419c91f4a48e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:a900a66c14c3cf42a547a45839f7d2124bdaa0ab63f30fa1a53f419c91f4a48e:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:9bb1600e9024b8a7fe02dee133bff196",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:af65670051cf5c0188e6e71a192a2996",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "4102270ddfed6b68f07cd7fd5817e01f5a712fd864943e4aad80fa665dfedc13",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|h2:4102270ddfed6b68f07cd7fd5817e01f5a712fd864943e4aad80fa665dfedc13:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:af65670051cf5c0188e6e71a192a2996",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b06a63dab6903d2311f5b9ba3166a2c4",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "0c501e4060f6470220cdb65c572e673f8283e7e436c75a0ba78ad8be9bcfdf76",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|p:0c501e4060f6470220cdb65c572e673f8283e7e436c75a0ba78ad8be9bcfdf76:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b06a63dab6903d2311f5b9ba3166a2c4",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b6f2149554ae0887fd109b3634a7a8df",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "ff8498ef467bc4e8ab68fa331f555be5054ffb853ad1195f216f4cd887176c38",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:ff8498ef467bc4e8ab68fa331f555be5054ffb853ad1195f216f4cd887176c38:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b6f2149554ae0887fd109b3634a7a8df",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c31d87751cbd7bba87d4f2e83932c462",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "5c8433b803c696163654bf0dadf2ae8ced71aa792d62e5faa7c5592b05eefc88",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:5c8433b803c696163654bf0dadf2ae8ced71aa792d62e5faa7c5592b05eefc88:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c31d87751cbd7bba87d4f2e83932c462",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:ca124d9c9178350923a2ed4a9a769084",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dc284fed5ab902a526381a11d7cf701dd978a327c7d2710be67a6d4ec8a01cae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:dc284fed5ab902a526381a11d7cf701dd978a327c7d2710be67a6d4ec8a01cae:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:ca124d9c9178350923a2ed4a9a769084",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:cea1f66a8acc90b51865fe4221491ae5",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "ff8498ef467bc4e8ab68fa331f555be5054ffb853ad1195f216f4cd887176c38",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:ff8498ef467bc4e8ab68fa331f555be5054ffb853ad1195f216f4cd887176c38:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:cea1f66a8acc90b51865fe4221491ae5",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d0ba627c6833b6d11b468db294c0bbbc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "0c501e4060f6470220cdb65c572e673f8283e7e436c75a0ba78ad8be9bcfdf76",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 1
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|p:0c501e4060f6470220cdb65c572e673f8283e7e436c75a0ba78ad8be9bcfdf76:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:1",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d0ba627c6833b6d11b468db294c0bbbc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d4aef05a4303350db42788d45ea3ec41",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "abd1f4a57e817dd4143522660d5b35c20d8e68ed384dd33188a0640206789fde",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:abd1f4a57e817dd4143522660d5b35c20d8e68ed384dd33188a0640206789fde:1|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d4aef05a4303350db42788d45ea3ec41",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e46d8dbeec9b1ea3c67279a017486b93",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "a900a66c14c3cf42a547a45839f7d2124bdaa0ab63f30fa1a53f419c91f4a48e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:a900a66c14c3cf42a547a45839f7d2124bdaa0ab63f30fa1a53f419c91f4a48e:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e46d8dbeec9b1ea3c67279a017486b93",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e836db9faac8d22394262b3aa80e1462",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35:1|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e836db9faac8d22394262b3aa80e1462",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:ec01fc6062c353b43af7c7cac5769a63",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "claimValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35:0|privacy-security:f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:ec01fc6062c353b43af7c7cac5769a63",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f34a8d0e9f25c8755f01e2082ebcd992",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1c859cfb13b9e53ca17b705a0bec2bb6d4ae4300ae9c1821721d9b04c4c79449",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|p:1c859cfb13b9e53ca17b705a0bec2bb6d4ae4300ae9c1821721d9b04c4c79449:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f34a8d0e9f25c8755f01e2082ebcd992",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f4e63f5cc76277988254484904cf7c5c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "percentage",
+        "valueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "percentage",
+      "claimValueHash": "8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:8e2040d7502bcae6c0c1246ac4830888316014b5641dadd7173a80d2406fbd35:1|percent:8975c9b4ea061e5476c799fb8d73c74d29cf079720ecc4b921f1dc47776f4d17:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f4e63f5cc76277988254484904cf7c5c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f81dd7c24081bc6dd68aed84ea96456f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "abcf954dd96a70085099caaf5f0758b7e9ff437fe3461f8224bd41ab7379f124",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|title:abcf954dd96a70085099caaf5f0758b7e9ff437fe3461f8224bd41ab7379f124:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f81dd7c24081bc6dd68aed84ea96456f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f8adcd37502bcbbd38ad2da0108a15b2",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "414668e46a44483f2dfd1b02cb12e08313026d518a45a9b58fa3410e87398ee5",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:414668e46a44483f2dfd1b02cb12e08313026d518a45a9b58fa3410e87398ee5:1|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f8adcd37502bcbbd38ad2da0108a15b2",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f8cb5a6a30243173523d6fb42a8df4a7",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "7817d0f2690b79dfceb2d1efeea7143255a0d42f525afe40d8856592fad5debd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "unlimited",
+        "valueHash": "2044fbdb55f9238637ff4adbdd07a491f8225a62b4db057bca43b73de9b3abad",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "unlimited",
+      "claimValueHash": "2044fbdb55f9238637ff4adbdd07a491f8225a62b4db057bca43b73de9b3abad",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|td:7817d0f2690b79dfceb2d1efeea7143255a0d42f525afe40d8856592fad5debd:0|categorical-product-claim:2044fbdb55f9238637ff4adbdd07a491f8225a62b4db057bca43b73de9b3abad:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f8cb5a6a30243173523d6fb42a8df4a7",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:fa08c17bd120db5a675c960efa39e894",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/rocket-money.html",
+      "mirrorPaths": [
+        "site/compare/rocket-money/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "ca9ae4be4f029af009d43ab8193c13e08510f5cb7ef4317cb7c13da1b119a435",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/rocket-money.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/rocket-money.html|meta:ca9ae4be4f029af009d43ab8193c13e08510f5cb7ef4317cb7c13da1b119a435:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:fa08c17bd120db5a675c960efa39e894",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    }
+  ]
+}

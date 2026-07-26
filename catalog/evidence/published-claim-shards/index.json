@@ -1,0 +1,4027 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/index.html",
+  "productClaims": [
+    {
+      "claimId": "product:022469ced81d049a3996d5b2a0aa7a45",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ba445cff3898a3f24f415f90fbef1c8169ea21949a40680c5e1c5975843d1b5e:0",
+        "occurrence": 0,
+        "contextHash": "ba445cff3898a3f24f415f90fbef1c8169ea21949a40680c5e1c5975843d1b5e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "a",
+        "textHash": "ba445cff3898a3f24f415f90fbef1c8169ea21949a40680c5e1c5975843d1b5e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:05ab229d3ccd75111b58547b38776a4d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e4a79510f3b2b293c6109f4ac792075288a8551f9a25bda27f5e74039b2f1aea:0",
+        "occurrence": 0,
+        "contextHash": "e4a79510f3b2b293c6109f4ac792075288a8551f9a25bda27f5e74039b2f1aea"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "20 AskAI"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "e4a79510f3b2b293c6109f4ac792075288a8551f9a25bda27f5e74039b2f1aea",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "20 AskAI",
+        "valueHash": "8d14423187bd10f38644f0c9417c2a6d9803ee1d99c60de367ca828da4c4da30",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "20 AskAI",
+      "canonicalValueHash": "8d14423187bd10f38644f0c9417c2a6d9803ee1d99c60de367ca828da4c4da30",
+      "renderedValueHash": "8d14423187bd10f38644f0c9417c2a6d9803ee1d99c60de367ca828da4c4da30",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:062e16b94ed7c4c217518878f1fd2f5c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:a2361922e5594e7129e6295358a7430930b3f3f9982356fc13756e55d6444fc3:0",
+        "occurrence": 0,
+        "contextHash": "a2361922e5594e7129e6295358a7430930b3f3f9982356fc13756e55d6444fc3"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "0"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "a2361922e5594e7129e6295358a7430930b3f3f9982356fc13756e55d6444fc3",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "0",
+        "valueHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "0",
+      "canonicalValueHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "renderedValueHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:09fa27c3e07c77691baf81fd5054dbc0",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:dd3d99429a8303bced5de1962e448565ff2f114a48213f93ded7b88fa689dda4:0",
+        "occurrence": 0,
+        "contextHash": "dd3d99429a8303bced5de1962e448565ff2f114a48213f93ded7b88fa689dda4"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Encrypted"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "dd3d99429a8303bced5de1962e448565ff2f114a48213f93ded7b88fa689dda4",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Encrypted",
+        "valueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Encrypted",
+      "canonicalValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "renderedValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0e03b6c0280153e8eeb4888f0246ff33",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:3bc0a6f1896eb2b49475756b0adf0b66ded564094074f31fae90e7f4e05a12f4:0",
+        "occurrence": 0,
+        "contextHash": "3bc0a6f1896eb2b49475756b0adf0b66ded564094074f31fae90e7f4e05a12f4"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "No ads"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "3bc0a6f1896eb2b49475756b0adf0b66ded564094074f31fae90e7f4e05a12f4",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "No ads",
+        "valueHash": "8fe7a5b853594bb5789864932e3315855066134c12e9c8c523e2c9d4af5d4124",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "No ads",
+      "canonicalValueHash": "8fe7a5b853594bb5789864932e3315855066134c12e9c8c523e2c9d4af5d4124",
+      "renderedValueHash": "8fe7a5b853594bb5789864932e3315855066134c12e9c8c523e2c9d4af5d4124",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0e372bd3251838d15594fbaf5b25bf89",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:0e6b09c31f1efa2e5cdc6d4c1ba87da49060a3bb66ddf0fe1923874304106517:0",
+        "occurrence": 0,
+        "contextHash": "0e6b09c31f1efa2e5cdc6d4c1ba87da49060a3bb66ddf0fe1923874304106517"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Encrypted"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "strong",
+        "textHash": "0e6b09c31f1efa2e5cdc6d4c1ba87da49060a3bb66ddf0fe1923874304106517",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Encrypted",
+        "valueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Encrypted",
+      "canonicalValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "renderedValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1248e173c2d6297e07256977940e63eb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:191cf9edc20ef56ac7f870842aed75e2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:315180d8d00f5a30b24a0fbe76f14280dbe43360a4832c071ea21c5885c95e8b:0",
+        "occurrence": 0,
+        "contextHash": "315180d8d00f5a30b24a0fbe76f14280dbe43360a4832c071ea21c5885c95e8b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "315180d8d00f5a30b24a0fbe76f14280dbe43360a4832c071ea21c5885c95e8b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1bf9586f5cc5e52d5b46113adcca00d5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1e964e089d5c6b0f9c1aa5dd6021bf76",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89:0",
+        "occurrence": 0,
+        "contextHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "Manual entry",
+        "valueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "Manual entry",
+      "canonicalValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "renderedValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:214638716bf0daf5849ea9fc56dd7dee",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89:0",
+        "occurrence": 0,
+        "contextHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sync"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "canonicalValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2e56e72379bb79fc9f29e4c687dfd5fb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:0fbe9c6c1d28a0abaa4dfbbd0ea92020d1995813f2bf6f4c0791734d0fe4ef35:0",
+        "occurrence": 0,
+        "contextHash": "0fbe9c6c1d28a0abaa4dfbbd0ea92020d1995813f2bf6f4c0791734d0fe4ef35"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "0fbe9c6c1d28a0abaa4dfbbd0ea92020d1995813f2bf6f4c0791734d0fe4ef35",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3248bd03e42b48e6962e19d5943a7e43",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3a7f59c613daf5e928b6db79803b289e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:2e404d07f1e6247f00179f60abd12302600c752e64960399b8b9c4530c797895:0",
+        "occurrence": 0,
+        "contextHash": "2e404d07f1e6247f00179f60abd12302600c752e64960399b8b9c4530c797895"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Annual"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "strong",
+        "textHash": "2e404d07f1e6247f00179f60abd12302600c752e64960399b8b9c4530c797895",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Annual",
+        "valueHash": "2c5e81714652558fe11969ae6152aee6f95b48a2d4605740a628906f69bbf692",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Annual",
+      "canonicalValueHash": "2c5e81714652558fe11969ae6152aee6f95b48a2d4605740a628906f69bbf692",
+      "renderedValueHash": "2c5e81714652558fe11969ae6152aee6f95b48a2d4605740a628906f69bbf692",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3dacba46bd9b8323bf5d7cdaf40b79e8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "div:231e8f62dcf8e9d70e68b650118c602644bd96455c4b4c9fab69c81271d0d713:0",
+        "occurrence": 0,
+        "contextHash": "231e8f62dcf8e9d70e68b650118c602644bd96455c4b4c9fab69c81271d0d713"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "div",
+        "textHash": "231e8f62dcf8e9d70e68b650118c602644bd96455c4b4c9fab69c81271d0d713",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:43865e03db0e2b7a568aef0f45716972",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89:0",
+        "occurrence": 0,
+        "contextHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4cadf13e6435bd6cbe45a2d15f86d9b5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b:0",
+        "occurrence": 0,
+        "contextHash": "4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "annual"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "annual",
+        "valueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "annual",
+      "canonicalValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "renderedValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:52e013a25039407fa27047ea8dcca972",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89:0",
+        "occurrence": 0,
+        "contextHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry is first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "bcaa180f2c0560f0e67c80efec000f7c2bc77b59c4e763653b5a4c9b2675df89",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Manual entry is first-class",
+        "valueHash": "0d19be5efecda85630f73df9c5d5ffa6aafbdd75c5dfc2141a8bd7f14d2207e0",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Manual entry is first-class",
+      "canonicalValueHash": "0d19be5efecda85630f73df9c5d5ffa6aafbdd75c5dfc2141a8bd7f14d2207e0",
+      "renderedValueHash": "0d19be5efecda85630f73df9c5d5ffa6aafbdd75c5dfc2141a8bd7f14d2207e0",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:55cce5af9522e45b0408a1edf3e18dc7",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:cd6c1eaa99c34b9d4be45031c7c9456f7fa5969adf4ec96e83d4ef3cf0cf7777:0",
+        "occurrence": 0,
+        "contextHash": "cd6c1eaa99c34b9d4be45031c7c9456f7fa5969adf4ec96e83d4ef3cf0cf7777"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Encrypted"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "cd6c1eaa99c34b9d4be45031c7c9456f7fa5969adf4ec96e83d4ef3cf0cf7777",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Encrypted",
+        "valueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Encrypted",
+      "canonicalValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "renderedValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:55e967249d943d239ab52852cc921309",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:2e404d07f1e6247f00179f60abd12302600c752e64960399b8b9c4530c797895:0",
+        "occurrence": 0,
+        "contextHash": "2e404d07f1e6247f00179f60abd12302600c752e64960399b8b9c4530c797895"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Monthly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "strong",
+        "textHash": "2e404d07f1e6247f00179f60abd12302600c752e64960399b8b9c4530c797895",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Monthly",
+        "valueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Monthly",
+      "canonicalValueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+      "renderedValueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6fc34d13b22ebaefb1edf0cd0d6723de",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "jsonld:826503677c7eedd524b81aa3a71b447a432f1d064e65b4fe9d88c7ecde2e9697:0",
+        "occurrence": 0,
+        "contextHash": "826503677c7eedd524b81aa3a71b447a432f1d064e65b4fe9d88c7ecde2e9697"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "jsonld",
+        "textHash": "826503677c7eedd524b81aa3a71b447a432f1d064e65b4fe9d88c7ecde2e9697",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Local-first",
+        "valueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Local-first",
+      "canonicalValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "renderedValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:71f9896b1a6d960d1300bc1f9f46b388",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e:0",
+        "occurrence": 0,
+        "contextHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "iOS paywall"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "iOS paywall",
+        "valueHash": "58c16f0eca6fb4f70374159271f6bcff2684b66f45db1ef2ea7372628ec3f117",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "iOS paywall",
+      "canonicalValueHash": "58c16f0eca6fb4f70374159271f6bcff2684b66f45db1ef2ea7372628ec3f117",
+      "renderedValueHash": "58c16f0eca6fb4f70374159271f6bcff2684b66f45db1ef2ea7372628ec3f117",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:73ccecf2157b69f514d163c50d65bf2d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:c9aa699a44b79b3323a03f2001386f63e95344a47af19ae5dc8424ba2ad4df0d:0",
+        "occurrence": 0,
+        "contextHash": "c9aa699a44b79b3323a03f2001386f63e95344a47af19ae5dc8424ba2ad4df0d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "c9aa699a44b79b3323a03f2001386f63e95344a47af19ae5dc8424ba2ad4df0d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:7560ea1f9c12ac8c9b8786e1c1270b2d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:164384f4ea9d92194c549546636a76a8258029bbc1e18731123927fc1a382661:0",
+        "occurrence": 0,
+        "contextHash": "164384f4ea9d92194c549546636a76a8258029bbc1e18731123927fc1a382661"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1 Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "164384f4ea9d92194c549546636a76a8258029bbc1e18731123927fc1a382661",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "1 Plaid",
+        "valueHash": "ae4f1d3ae35d3c2104145091834343a9de645eee51f620cf5f075d4509536795",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "1 Plaid",
+      "canonicalValueHash": "ae4f1d3ae35d3c2104145091834343a9de645eee51f620cf5f075d4509536795",
+      "renderedValueHash": "ae4f1d3ae35d3c2104145091834343a9de645eee51f620cf5f075d4509536795",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:7d95de3cdd4f5bb8630588ee8aea9d05",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:aa0ace9eb341ac458351e7194471500fc2c98e9834ac8d25b951f7fbfdf500ef:0",
+        "occurrence": 0,
+        "contextHash": "aa0ace9eb341ac458351e7194471500fc2c98e9834ac8d25b951f7fbfdf500ef"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "aa0ace9eb341ac458351e7194471500fc2c98e9834ac8d25b951f7fbfdf500ef",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Weekly",
+        "valueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Weekly",
+      "canonicalValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "renderedValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:80a18b8ac594790be2cdb56095a958b1",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:164384f4ea9d92194c549546636a76a8258029bbc1e18731123927fc1a382661:0",
+        "occurrence": 0,
+        "contextHash": "164384f4ea9d92194c549546636a76a8258029bbc1e18731123927fc1a382661"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "164384f4ea9d92194c549546636a76a8258029bbc1e18731123927fc1a382661",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8348a88b43a8db3842e81719e332b870",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "jsonld:6d0c9096c8c40160147afa1c72844246862fb3f27edfbc9bf3e97b1301278721:0",
+        "occurrence": 0,
+        "contextHash": "6d0c9096c8c40160147afa1c72844246862fb3f27edfbc9bf3e97b1301278721"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Encrypted"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "jsonld",
+        "textHash": "6d0c9096c8c40160147afa1c72844246862fb3f27edfbc9bf3e97b1301278721",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Encrypted",
+        "valueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Encrypted",
+      "canonicalValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "renderedValueHash": "f45aef6e0f7eca1b9d7123510eba06f1e9cb6905405a4d3615d0cc428aaa77d8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:884417b2b14eaed085fedca8d5824fcd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af:0",
+        "occurrence": 0,
+        "contextHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:88ff8d121be7f6652248e0580a26b2dd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e:0",
+        "occurrence": 0,
+        "contextHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Eligible"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "Eligible",
+        "valueHash": "1889cf7628004753b631f31cd752a9feb13732d5b9ee834ff252e42cfc35cc0a",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "Eligible",
+      "canonicalValueHash": "1889cf7628004753b631f31cd752a9feb13732d5b9ee834ff252e42cfc35cc0a",
+      "renderedValueHash": "1889cf7628004753b631f31cd752a9feb13732d5b9ee834ff252e42cfc35cc0a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8e4b12c9e2d5007cce489c3a0e6131dd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b:0",
+        "occurrence": 0,
+        "contextHash": "4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Monthly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Monthly",
+        "valueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Monthly",
+      "canonicalValueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+      "renderedValueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:99b806e78c9f7175bad3f9e84ffe0ad4",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:2e14f9076a7fb3423c696be018136307a250bb99d85b6fff100a4e9f72d55ecc:0",
+        "occurrence": 0,
+        "contextHash": "2e14f9076a7fb3423c696be018136307a250bb99d85b6fff100a4e9f72d55ecc"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "2e14f9076a7fb3423c696be018136307a250bb99d85b6fff100a4e9f72d55ecc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:a12dee86be2d2c074f05de9d784e1179",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e:0",
+        "occurrence": 0,
+        "contextHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Paid plan prices"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "Paid plan prices",
+        "valueHash": "f45e616fe6ddeda4523adce3cc2a8e3fe934fd56864527e38d560738beb92160",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "Paid plan prices",
+      "canonicalValueHash": "f45e616fe6ddeda4523adce3cc2a8e3fe934fd56864527e38d560738beb92160",
+      "renderedValueHash": "f45e616fe6ddeda4523adce3cc2a8e3fe934fd56864527e38d560738beb92160",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:a5d46f8664bece9022764a261a7b8fe3",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:274e2002ec2e0fd73a8bd9d0f48f6cd07d26ec556bae62094fabb55ceaaf57ae:0",
+        "occurrence": 0,
+        "contextHash": "274e2002ec2e0fd73a8bd9d0f48f6cd07d26ec556bae62094fabb55ceaaf57ae"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "274e2002ec2e0fd73a8bd9d0f48f6cd07d26ec556bae62094fabb55ceaaf57ae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:aac232c9e27e3cf37f70474191a7aa37",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:315180d8d00f5a30b24a0fbe76f14280dbe43360a4832c071ea21c5885c95e8b:0",
+        "occurrence": 0,
+        "contextHash": "315180d8d00f5a30b24a0fbe76f14280dbe43360a4832c071ea21c5885c95e8b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "315180d8d00f5a30b24a0fbe76f14280dbe43360a4832c071ea21c5885c95e8b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:aac88b81c95b666eac5641c71023935b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "REWARDS_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:0ca74924a31bb7b8f7534c80bd7cdf8da54ac14c92bb394e3ba856a27d8c594b:0",
+        "occurrence": 0,
+        "contextHash": "0ca74924a31bb7b8f7534c80bd7cdf8da54ac14c92bb394e3ba856a27d8c594b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2%"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "0ca74924a31bb7b8f7534c80bd7cdf8da54ac14c92bb394e3ba856a27d8c594b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "2%",
+        "valueHash": "3342b7db5f17734b65d90e15e472a4cdc628e803a1347da132a320dbba907bd9",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "2%",
+      "canonicalValueHash": "3342b7db5f17734b65d90e15e472a4cdc628e803a1347da132a320dbba907bd9",
+      "renderedValueHash": "3342b7db5f17734b65d90e15e472a4cdc628e803a1347da132a320dbba907bd9",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ab1e4f869bf55b2940eff4e6a04a6f7e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:a2361922e5594e7129e6295358a7430930b3f3f9982356fc13756e55d6444fc3:0",
+        "occurrence": 0,
+        "contextHash": "a2361922e5594e7129e6295358a7430930b3f3f9982356fc13756e55d6444fc3"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "100"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "a2361922e5594e7129e6295358a7430930b3f3f9982356fc13756e55d6444fc3",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "100",
+        "valueHash": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "100",
+      "canonicalValueHash": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+      "renderedValueHash": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:acd2e9a50399be9bfee0ffe8e1553b20",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:05365706d0a3fcf15e1712da1cce587a50fbca56e84fc26e4e3e7d944a8e4962:0",
+        "occurrence": 0,
+        "contextHash": "05365706d0a3fcf15e1712da1cce587a50fbca56e84fc26e4e3e7d944a8e4962"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "No ad"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "05365706d0a3fcf15e1712da1cce587a50fbca56e84fc26e4e3e7d944a8e4962",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "No ad",
+        "valueHash": "4bc655df2d096cb3d1bd3a1aef327514a9034b0b69add11afd416896a657b8d6",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "No ad",
+      "canonicalValueHash": "4bc655df2d096cb3d1bd3a1aef327514a9034b0b69add11afd416896a657b8d6",
+      "renderedValueHash": "4bc655df2d096cb3d1bd3a1aef327514a9034b0b69add11afd416896a657b8d6",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b0c4cc6e44221cc241f63d04bf8abca5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9:0",
+        "occurrence": 0,
+        "contextHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry is a first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Manual entry is a first-class",
+        "valueHash": "a864898b1357ab0c879c59e46677cd1b45643649efd078707ddb4d54a78f58d1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Manual entry is a first-class",
+      "canonicalValueHash": "a864898b1357ab0c879c59e46677cd1b45643649efd078707ddb4d54a78f58d1",
+      "renderedValueHash": "a864898b1357ab0c879c59e46677cd1b45643649efd078707ddb4d54a78f58d1",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b2418f66d6c7d4b02638245ab81a2648",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:71d753290abc3f20c4211a8cbd1aed99c119ec9e427ad5209d82f6993bc8a9c2:0",
+        "occurrence": 0,
+        "contextHash": "71d753290abc3f20c4211a8cbd1aed99c119ec9e427ad5209d82f6993bc8a9c2"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "71d753290abc3f20c4211a8cbd1aed99c119ec9e427ad5209d82f6993bc8a9c2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b276aef60ac6007c89e4c9535831251f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:de89da8002e6434c1e37d260cc010da1e73cdf129521d6bab52c6350c76ab30f:0",
+        "occurrence": 0,
+        "contextHash": "de89da8002e6434c1e37d260cc010da1e73cdf129521d6bab52c6350c76ab30f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "de89da8002e6434c1e37d260cc010da1e73cdf129521d6bab52c6350c76ab30f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b4f5103ceec755f49d4cd8a5ef4e1844",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:d98255a0538cfe2497ab02053917280f7ab6339abe210f0009eab68c704676de:0",
+        "occurrence": 0,
+        "contextHash": "d98255a0538cfe2497ab02053917280f7ab6339abe210f0009eab68c704676de"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "0"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "d98255a0538cfe2497ab02053917280f7ab6339abe210f0009eab68c704676de",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "0",
+        "valueHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "0",
+      "canonicalValueHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "renderedValueHash": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b624d8c25910b24a45242be525d780db",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:0fbe9c6c1d28a0abaa4dfbbd0ea92020d1995813f2bf6f4c0791734d0fe4ef35:0",
+        "occurrence": 0,
+        "contextHash": "0fbe9c6c1d28a0abaa4dfbbd0ea92020d1995813f2bf6f4c0791734d0fe4ef35"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Up to 8"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "0fbe9c6c1d28a0abaa4dfbbd0ea92020d1995813f2bf6f4c0791734d0fe4ef35",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "Up to 8",
+        "valueHash": "84895542d8e7dc7dbbf39a19e9b0a9208e1fc82de316cb7ffbba40ef385de721",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "Up to 8",
+      "canonicalValueHash": "84895542d8e7dc7dbbf39a19e9b0a9208e1fc82de316cb7ffbba40ef385de721",
+      "renderedValueHash": "84895542d8e7dc7dbbf39a19e9b0a9208e1fc82de316cb7ffbba40ef385de721",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b76e1479cd810aae826c2f5ecdefd762",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:65254497215ef64cf030ba7423b6243bd4fbd98815f9db17664cdeca5341a2ed:0",
+        "occurrence": 0,
+        "contextHash": "65254497215ef64cf030ba7423b6243bd4fbd98815f9db17664cdeca5341a2ed"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "six months"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "65254497215ef64cf030ba7423b6243bd4fbd98815f9db17664cdeca5341a2ed",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "six months",
+        "valueHash": "ce8268dc060082159ce84d754883cb6f8f0b63dc3efbbee791d392c13e31d15f",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "six months",
+      "canonicalValueHash": "ce8268dc060082159ce84d754883cb6f8f0b63dc3efbbee791d392c13e31d15f",
+      "renderedValueHash": "ce8268dc060082159ce84d754883cb6f8f0b63dc3efbbee791d392c13e31d15f",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b89a3c56f176401dd214ffd8048420e4",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8:0",
+        "occurrence": 0,
+        "contextHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "strong",
+        "textHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Local-first",
+        "valueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Local-first",
+      "canonicalValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "renderedValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b992c5689ae119392ecad9ac21838a0e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9:0",
+        "occurrence": 0,
+        "contextHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:bb39d41765b7a1522b41e88289ce7ffd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "AI_PROVIDER_AND_PRICING_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b:0",
+        "occurrence": 0,
+        "contextHash": "4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Apple"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "4849889d8a7178c6cddbbf6f33559fae955a6e6c2390f85865e023607f629a4b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Apple",
+        "valueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Apple",
+      "canonicalValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
+      "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c0d4585fdea7db798003e6e55a4a0406",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:31593db078d4f01c110fa493576bd8820d6a805561d086f121006f48c817863b:0",
+        "occurrence": 0,
+        "contextHash": "31593db078d4f01c110fa493576bd8820d6a805561d086f121006f48c817863b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "5 AskAI"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "31593db078d4f01c110fa493576bd8820d6a805561d086f121006f48c817863b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "5 AskAI",
+        "valueHash": "892ccf18d0fa82efdc75a9f0d3fee3f0039b43d24f7fff19b247aa782383c200",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "5 AskAI",
+      "canonicalValueHash": "892ccf18d0fa82efdc75a9f0d3fee3f0039b43d24f7fff19b247aa782383c200",
+      "renderedValueHash": "892ccf18d0fa82efdc75a9f0d3fee3f0039b43d24f7fff19b247aa782383c200",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c1067c4186165131b243650c2975441f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "jsonld:81fcede2aaf0fcde955647c618d391818fa89d7a107f92c715b268b656578d67:0",
+        "occurrence": 0,
+        "contextHash": "81fcede2aaf0fcde955647c618d391818fa89d7a107f92c715b268b656578d67"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "jsonld",
+        "textHash": "81fcede2aaf0fcde955647c618d391818fa89d7a107f92c715b268b656578d67",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c34cf9f3fdfa18e16526bcac8ab8fcb3",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3b26ff1fc8f2367021d100c02953df4a2ed3794106a4beba2e73b3c1ecc7f23e:0",
+        "occurrence": 0,
+        "contextHash": "3b26ff1fc8f2367021d100c02953df4a2ed3794106a4beba2e73b3c1ecc7f23e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "3b26ff1fc8f2367021d100c02953df4a2ed3794106a4beba2e73b3c1ecc7f23e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c372d26703c447670d9dbb9fdecd6031",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:dd3d99429a8303bced5de1962e448565ff2f114a48213f93ded7b88fa689dda4:0",
+        "occurrence": 0,
+        "contextHash": "dd3d99429a8303bced5de1962e448565ff2f114a48213f93ded7b88fa689dda4"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "dd3d99429a8303bced5de1962e448565ff2f114a48213f93ded7b88fa689dda4",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c5cf7e741e87ef1af54ba5e18f8dc473",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:73ef7eda58b9e43b6763dc29099e0f32bf8c6f2a77d4ddce1018b4c34435dc64:0",
+        "occurrence": 0,
+        "contextHash": "73ef7eda58b9e43b6763dc29099e0f32bf8c6f2a77d4ddce1018b4c34435dc64"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "daily"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "73ef7eda58b9e43b6763dc29099e0f32bf8c6f2a77d4ddce1018b4c34435dc64",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "daily",
+        "valueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "daily",
+      "canonicalValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "renderedValueHash": "6f31304cdfd0a3a6362bffbc6dc4f33ecb20221b84f79cf0137b7dc0f5d3a616",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c60bce7c91c3073ca0432154042be3dd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e4a79510f3b2b293c6109f4ac792075288a8551f9a25bda27f5e74039b2f1aea:0",
+        "occurrence": 0,
+        "contextHash": "e4a79510f3b2b293c6109f4ac792075288a8551f9a25bda27f5e74039b2f1aea"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "30 audits"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "e4a79510f3b2b293c6109f4ac792075288a8551f9a25bda27f5e74039b2f1aea",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "30 audits",
+        "valueHash": "61ed76379f3a9063e478fb387b155f20bdfa39e176371d1205d81889778bc98b",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "30 audits",
+      "canonicalValueHash": "61ed76379f3a9063e478fb387b155f20bdfa39e176371d1205d81889778bc98b",
+      "renderedValueHash": "61ed76379f3a9063e478fb387b155f20bdfa39e176371d1205d81889778bc98b",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c867bf9852b2661afe1a83d6d92424f9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "jsonld:81fcede2aaf0fcde955647c618d391818fa89d7a107f92c715b268b656578d67:0",
+        "occurrence": 0,
+        "contextHash": "81fcede2aaf0fcde955647c618d391818fa89d7a107f92c715b268b656578d67"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "jsonld",
+        "textHash": "81fcede2aaf0fcde955647c618d391818fa89d7a107f92c715b268b656578d67",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:caa7761dfc9cf8af5794a8621166ed49",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e:0",
+        "occurrence": 0,
+        "contextHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "7 days"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "7 days",
+        "valueHash": "7f920bb639c9307589b65e5f639391d65dcb86b0611ac47f58f7c769215326ee",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "7 days",
+      "canonicalValueHash": "7f920bb639c9307589b65e5f639391d65dcb86b0611ac47f58f7c769215326ee",
+      "renderedValueHash": "7f920bb639c9307589b65e5f639391d65dcb86b0611ac47f58f7c769215326ee",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:cb76d7a80efadce507e41fc5ade0c5f0",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "REWARDS_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:0ca74924a31bb7b8f7534c80bd7cdf8da54ac14c92bb394e3ba856a27d8c594b:0",
+        "occurrence": 0,
+        "contextHash": "0ca74924a31bb7b8f7534c80bd7cdf8da54ac14c92bb394e3ba856a27d8c594b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2.25%"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "0ca74924a31bb7b8f7534c80bd7cdf8da54ac14c92bb394e3ba856a27d8c594b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "percent",
+        "value": "2.25%",
+        "valueHash": "0a6b6a549e412422e17acfbecee01eaf4887b8e9a7b44a6aaa6d02ac79711a74",
+        "occurrence": 0
+      },
+      "claimType": "percent",
+      "claimValue": "2.25%",
+      "canonicalValueHash": "0a6b6a549e412422e17acfbecee01eaf4887b8e9a7b44a6aaa6d02ac79711a74",
+      "renderedValueHash": "0a6b6a549e412422e17acfbecee01eaf4887b8e9a7b44a6aaa6d02ac79711a74",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d7725bda4efbb49a7a28b42985773dda",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:d98255a0538cfe2497ab02053917280f7ab6339abe210f0009eab68c704676de:0",
+        "occurrence": 0,
+        "contextHash": "d98255a0538cfe2497ab02053917280f7ab6339abe210f0009eab68c704676de"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "100"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "d98255a0538cfe2497ab02053917280f7ab6339abe210f0009eab68c704676de",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "100",
+        "valueHash": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "100",
+      "canonicalValueHash": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+      "renderedValueHash": "ad57366865126e55649ecb23ae1d48887544976efea46a48eb5d85a6eeb4d306",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d9ded0b250690fba4b48efac8cca646c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e:0",
+        "occurrence": 0,
+        "contextHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "no auto-renew"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "7ef19de7c7e8e3cbf699d5cca5556521132a316006fb606609fcbdbe9771729e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "no auto-renew",
+        "valueHash": "2ba8cca242daf0ec74bc055c4224e2b6263557c846fe9a8d28ea651e3705aed5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "no auto-renew",
+      "canonicalValueHash": "2ba8cca242daf0ec74bc055c4224e2b6263557c846fe9a8d28ea651e3705aed5",
+      "renderedValueHash": "2ba8cca242daf0ec74bc055c4224e2b6263557c846fe9a8d28ea651e3705aed5",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:da73646fcba34ddf74ec1d4eb9fdb452",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:0fa76427e23705d1b07c2457191f2f6d412e1f1128400341f9621a592c2a0905:0",
+        "occurrence": 0,
+        "contextHash": "0fa76427e23705d1b07c2457191f2f6d412e1f1128400341f9621a592c2a0905"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "0fa76427e23705d1b07c2457191f2f6d412e1f1128400341f9621a592c2a0905",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:dab418046595b2add0a834462a4e7a53",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "jsonld:153c86bd85e2bc7e6aca79e2569f6307208d7a7693888205ca1a04f39677942d:0",
+        "occurrence": 0,
+        "contextHash": "153c86bd85e2bc7e6aca79e2569f6307208d7a7693888205ca1a04f39677942d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "jsonld",
+        "textHash": "153c86bd85e2bc7e6aca79e2569f6307208d7a7693888205ca1a04f39677942d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Weekly",
+        "valueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Weekly",
+      "canonicalValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "renderedValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:dd85fb1f96db253e8c4eef000eae06f3",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:ce66470e18f3579ac7665d2a660da03089cd89698b57c5e900e8ba608bb394ee:0",
+        "occurrence": 0,
+        "contextHash": "ce66470e18f3579ac7665d2a660da03089cd89698b57c5e900e8ba608bb394ee"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "$0"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "strong",
+        "textHash": "ce66470e18f3579ac7665d2a660da03089cd89698b57c5e900e8ba608bb394ee",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "currency",
+        "value": "$0",
+        "valueHash": "ce66470e18f3579ac7665d2a660da03089cd89698b57c5e900e8ba608bb394ee",
+        "occurrence": 0
+      },
+      "claimType": "currency",
+      "claimValue": "$0",
+      "canonicalValueHash": "ce66470e18f3579ac7665d2a660da03089cd89698b57c5e900e8ba608bb394ee",
+      "renderedValueHash": "ce66470e18f3579ac7665d2a660da03089cd89698b57c5e900e8ba608bb394ee",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:df827a35929ebee1ef937d009fdbaf45",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af:0",
+        "occurrence": 0,
+        "contextHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Monthly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Monthly",
+        "valueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Monthly",
+      "canonicalValueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+      "renderedValueHash": "9b11f6b707d2a03e0265465f32520bc1bc213de121de958539662d0ec1453fcb",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e30f64065e6819d7ee473a77c74c115f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:0fa76427e23705d1b07c2457191f2f6d412e1f1128400341f9621a592c2a0905:0",
+        "occurrence": 0,
+        "contextHash": "0fa76427e23705d1b07c2457191f2f6d412e1f1128400341f9621a592c2a0905"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "keeps the record on your phone and focuses on what to do next: today"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "0fa76427e23705d1b07c2457191f2f6d412e1f1128400341f9621a592c2a0905",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "retention",
+        "value": "keeps the record on your phone and focuses on what to do next: today",
+        "valueHash": "4693d5e2ad2462239d0912bd662774bcbb97c5ea638b33b883598921a1938daa",
+        "occurrence": 0
+      },
+      "claimType": "retention",
+      "claimValue": "keeps the record on your phone and focuses on what to do next: today",
+      "canonicalValueHash": "4693d5e2ad2462239d0912bd662774bcbb97c5ea638b33b883598921a1938daa",
+      "renderedValueHash": "4693d5e2ad2462239d0912bd662774bcbb97c5ea638b33b883598921a1938daa",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e469d51749da26e752dc685ff2d2bc7c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:0bf6414c82be5f9397f5338cb318004e3ef09636692c6f5820aafe11dd2c1d4e:0",
+        "occurrence": 0,
+        "contextHash": "0bf6414c82be5f9397f5338cb318004e3ef09636692c6f5820aafe11dd2c1d4e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2 audits"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "0bf6414c82be5f9397f5338cb318004e3ef09636692c6f5820aafe11dd2c1d4e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-limit",
+        "value": "2 audits",
+        "valueHash": "f19cb2d9a5b83224d5e28d8594eb1a7f4406f21a6b4d4f467cfac6a9be443593",
+        "occurrence": 0
+      },
+      "claimType": "product-limit",
+      "claimValue": "2 audits",
+      "canonicalValueHash": "f19cb2d9a5b83224d5e28d8594eb1a7f4406f21a6b4d4f467cfac6a9be443593",
+      "renderedValueHash": "f19cb2d9a5b83224d5e28d8594eb1a7f4406f21a6b4d4f467cfac6a9be443593",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e4c547962f6ab3f9e5b7a934aaee9cfc",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9:0",
+        "occurrence": 0,
+        "contextHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "Manual entry",
+        "valueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "Manual entry",
+      "canonicalValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "renderedValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e4fbaaf438f9ddb6ee995b2e1581517c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:73ef7eda58b9e43b6763dc29099e0f32bf8c6f2a77d4ddce1018b4c34435dc64:0",
+        "occurrence": 0,
+        "contextHash": "73ef7eda58b9e43b6763dc29099e0f32bf8c6f2a77d4ddce1018b4c34435dc64"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "73ef7eda58b9e43b6763dc29099e0f32bf8c6f2a77d4ddce1018b4c34435dc64",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e830a1db5267911f3c1f40260caab26f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e8ee2f9cf2951a78c476ace46e9dfab6",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:9d12249a40db1debea28b27b5b1b433dcf55e31d4e98c35f2c8111f1bf0bb206:0",
+        "occurrence": 0,
+        "contextHash": "9d12249a40db1debea28b27b5b1b433dcf55e31d4e98c35f2c8111f1bf0bb206"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "$2,275"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "9d12249a40db1debea28b27b5b1b433dcf55e31d4e98c35f2c8111f1bf0bb206",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "currency",
+        "value": "$2,275",
+        "valueHash": "34a596beffc04c2982667a0eaeadebaa4638259b7d04b7552dd4d998a890fb18",
+        "occurrence": 0
+      },
+      "claimType": "currency",
+      "claimValue": "$2,275",
+      "canonicalValueHash": "34a596beffc04c2982667a0eaeadebaa4638259b7d04b7552dd4d998a890fb18",
+      "renderedValueHash": "34a596beffc04c2982667a0eaeadebaa4638259b7d04b7552dd4d998a890fb18",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ead35f38ab59b5bbf2370e2613770de5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9:0",
+        "occurrence": 0,
+        "contextHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "refreshed"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "2f4bb12200b9dd2e895fcad844b96810b702e72a26f559ef165b9406182dbef9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "refreshed",
+        "valueHash": "58cec2c9e31bea6205f2d043be3e568a57d03fb2975f41e86b6dcf76424220e8",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "refreshed",
+      "canonicalValueHash": "58cec2c9e31bea6205f2d043be3e568a57d03fb2975f41e86b6dcf76424220e8",
+      "renderedValueHash": "58cec2c9e31bea6205f2d043be3e568a57d03fb2975f41e86b6dcf76424220e8",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ef8683303dfe095346d311b814234d68",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af:0",
+        "occurrence": 0,
+        "contextHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "annual"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "d790a1c31276a5a9a3c43116f9a5660738ccd02c17a7e5f8cdff7fa98392d8af",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "annual",
+        "valueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "annual",
+      "canonicalValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "renderedValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f39cbfe405543f846cc128ce5c61d7a7",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "span:54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5:0",
+        "occurrence": 0,
+        "contextHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "span",
+        "textHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f47f7f1b3845fbf251516c78a700d473",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:71d753290abc3f20c4211a8cbd1aed99c119ec9e427ad5209d82f6993bc8a9c2:0",
+        "occurrence": 0,
+        "contextHash": "71d753290abc3f20c4211a8cbd1aed99c119ec9e427ad5209d82f6993bc8a9c2"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "encrypted"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "71d753290abc3f20c4211a8cbd1aed99c119ec9e427ad5209d82f6993bc8a9c2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "encrypted",
+        "valueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "encrypted",
+      "canonicalValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
+      "renderedValueHash": "954d1bb83d80bb6f6e746b28f0de3ec4c4ed980cfe67ed23a9159cd464ff339a",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f4feb989c12b219db914533bd78f4a13",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:f60b2f67320f87224d9ce351bf20f7f841b4b0c7f962fbce39e71739f80d4709:0",
+        "occurrence": 0,
+        "contextHash": "f60b2f67320f87224d9ce351bf20f7f841b4b0c7f962fbce39e71739f80d4709"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "li",
+        "textHash": "f60b2f67320f87224d9ce351bf20f7f841b4b0c7f962fbce39e71739f80d4709",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:fd883d4b87e8a6d548be46cf8d9a1eb5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/index.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:cd6c1eaa99c34b9d4be45031c7c9456f7fa5969adf4ec96e83d4ef3cf0cf7777:0",
+        "occurrence": 0,
+        "contextHash": "cd6c1eaa99c34b9d4be45031c7c9456f7fa5969adf4ec96e83d4ef3cf0cf7777"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "p",
+        "textHash": "cd6c1eaa99c34b9d4be45031c7c9456f7fa5969adf4ec96e83d4ef3cf0cf7777",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/index.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": [
+    {
+      "claimId": "competitor:3161409e5e512c590ac093659c3e9910",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "summary",
+        "textHash": "9c4eb513f8a000c44a6073950293ff0a95a9f1dab5d0c4e2db28d313a2326275",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Copilot",
+        "valueHash": "49f5b0e488cfa66c69e6981896474e446daad70848f21cdd555e8c9d17ddae83",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Copilot",
+      "claimValueHash": "49f5b0e488cfa66c69e6981896474e446daad70848f21cdd555e8c9d17ddae83",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://copilot.money/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/index.html|summary:9c4eb513f8a000c44a6073950293ff0a95a9f1dab5d0c4e2db28d313a2326275:0|competitor:49f5b0e488cfa66c69e6981896474e446daad70848f21cdd555e8c9d17ddae83:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:3161409e5e512c590ac093659c3e9910",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://copilot.money/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:85ade82ea71ab8e50e43fd09e5f82ce9",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "summary",
+        "textHash": "9c4eb513f8a000c44a6073950293ff0a95a9f1dab5d0c4e2db28d313a2326275",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Rocket Money",
+        "valueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Rocket Money",
+      "claimValueHash": "f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.rocketmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/index.html|summary:9c4eb513f8a000c44a6073950293ff0a95a9f1dab5d0c4e2db28d313a2326275:0|competitor:f4b050b4241d169c122168461a0d4416b97e6323b9804bb5fe9e458c5c9857f7:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:85ade82ea71ab8e50e43fd09e5f82ce9",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.rocketmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f95c1d724203845ce6d88cb3e5c1f36a",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/index.html",
+      "mirrorPaths": [],
+      "locator": {
+        "tag": "summary",
+        "textHash": "9c4eb513f8a000c44a6073950293ff0a95a9f1dab5d0c4e2db28d313a2326275",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Monarch",
+        "valueHash": "62ef506c2725cf4ee4c5df15e722f0d56f6863a6833ece669cb05a252295be75",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Monarch",
+      "claimValueHash": "62ef506c2725cf4ee4c5df15e722f0d56f6863a6833ece669cb05a252295be75",
+      "deliveryProof": {
+        "mode": "canonical-page-hash",
+        "pageSha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.monarchmoney.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/index.html|summary:9c4eb513f8a000c44a6073950293ff0a95a9f1dab5d0c4e2db28d313a2326275:0|competitor:62ef506c2725cf4ee4c5df15e722f0d56f6863a6833ece669cb05a252295be75:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f95c1d724203845ce6d88cb3e5c1f36a",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.monarchmoney.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    }
+  ]
+}

@@ -1,0 +1,3463 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/compare/ynab.html",
+  "productClaims": [
+    {
+      "claimId": "product:092d36ccc9a979313be5b583c88920bb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:572f8ba5cb51658f7d74baaca32ce23e8c4d0769b7d7f8d42f40e91cd1ea187d:0",
+        "occurrence": 0,
+        "contextHash": "572f8ba5cb51658f7d74baaca32ce23e8c4d0769b7d7f8d42f40e91cd1ea187d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "572f8ba5cb51658f7d74baaca32ce23e8c4d0769b7d7f8d42f40e91cd1ea187d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0f5f94b20f1b2d1f8e2634b509ebbedf",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1fc771b5a11ab8cb9ef8044b0e5b571e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:0af2b94bc7009172a96c038e4535d14ea1161d06120ef32c2ab9017bbd9a4ed9:0",
+        "occurrence": 0,
+        "contextHash": "0af2b94bc7009172a96c038e4535d14ea1161d06120ef32c2ab9017bbd9a4ed9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "annual"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0af2b94bc7009172a96c038e4535d14ea1161d06120ef32c2ab9017bbd9a4ed9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "annual",
+        "valueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "annual",
+      "canonicalValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "renderedValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:25eb74562c09ecad1332f5568c817d8b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:262bcaef6405a207dfe8e14824d7c536",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:f891211311600e1d86a11d16e92f7ad5e655afdc02a096300c5d8567a1bc0888:0",
+        "occurrence": 0,
+        "contextHash": "f891211311600e1d86a11d16e92f7ad5e655afdc02a096300c5d8567a1bc0888"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "f891211311600e1d86a11d16e92f7ad5e655afdc02a096300c5d8567a1bc0888",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:315165a7cb477761b76bc761965449fd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:34831efd537d89aea4abd67f8fb3e7f8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb:0",
+        "occurrence": 0,
+        "contextHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:365d6db14c00ad9c7df4c1ea97e2fcd7",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:0af2b94bc7009172a96c038e4535d14ea1161d06120ef32c2ab9017bbd9a4ed9:0",
+        "occurrence": 0,
+        "contextHash": "0af2b94bc7009172a96c038e4535d14ea1161d06120ef32c2ab9017bbd9a4ed9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "monthly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0af2b94bc7009172a96c038e4535d14ea1161d06120ef32c2ab9017bbd9a4ed9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "monthly",
+        "valueHash": "9169e3ca73eeb47d29e92532bcc0ffd1f22178bc26e73bf6e466f0aefadb8b50",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "monthly",
+      "canonicalValueHash": "9169e3ca73eeb47d29e92532bcc0ffd1f22178bc26e73bf6e466f0aefadb8b50",
+      "renderedValueHash": "9169e3ca73eeb47d29e92532bcc0ffd1f22178bc26e73bf6e466f0aefadb8b50",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:43008bcd40aa570fe2df938f0825dee4",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:5943c2f87ad52327a7f12ec1f80a6740",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:5fb880826a13c86167e385e222eace707ee0514f356e4f61952c33e9c0a5323f:0",
+        "occurrence": 0,
+        "contextHash": "5fb880826a13c86167e385e222eace707ee0514f356e4f61952c33e9c0a5323f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "5fb880826a13c86167e385e222eace707ee0514f356e4f61952c33e9c0a5323f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:7016980141a0f821ea13d3d57adc9a7d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:8a8846922f5c39138770d5c4bf01c3bdde4c4155de4d74250781203b391ba004:0",
+        "occurrence": 0,
+        "contextHash": "8a8846922f5c39138770d5c4bf01c3bdde4c4155de4d74250781203b391ba004"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "8a8846922f5c39138770d5c4bf01c3bdde4c4155de4d74250781203b391ba004",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:70e1c90a732b478c25ac26c2277ee471",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "canonicalValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "renderedValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:80dea0dacf5766dd89757a51592c8e36",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:43f1d8032d10607859403a7025c1fffb6679089a054a76bfc2ea6e7f7b70a808:0",
+        "occurrence": 0,
+        "contextHash": "43f1d8032d10607859403a7025c1fffb6679089a054a76bfc2ea6e7f7b70a808"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "43f1d8032d10607859403a7025c1fffb6679089a054a76bfc2ea6e7f7b70a808",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8a5bfab701f3b9198fff1adc9f053b7d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:87918eb7e7eb67807c89282816e89638ee877b5ff6d66f90dce1a78e7f3baa61:0",
+        "occurrence": 0,
+        "contextHash": "87918eb7e7eb67807c89282816e89638ee877b5ff6d66f90dce1a78e7f3baa61"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "strong",
+        "textHash": "87918eb7e7eb67807c89282816e89638ee877b5ff6d66f90dce1a78e7f3baa61",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Weekly",
+        "valueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Weekly",
+      "canonicalValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "renderedValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:aa8af034ff7c4db62ff120ba2dccc2e1",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c69a0fdf915f929a01b95071b021af6c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sell spending data"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "sell spending data",
+        "valueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "sell spending data",
+      "canonicalValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "renderedValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:cb3b308f8923956f7ac7261befdd9d44",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d04e1501cfc8471a103b9f6a5fbacf6a",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:5fb880826a13c86167e385e222eace707ee0514f356e4f61952c33e9c0a5323f:0",
+        "occurrence": 0,
+        "contextHash": "5fb880826a13c86167e385e222eace707ee0514f356e4f61952c33e9c0a5323f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid is optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "5fb880826a13c86167e385e222eace707ee0514f356e4f61952c33e9c0a5323f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid is optional",
+        "valueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid is optional",
+      "canonicalValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "renderedValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:de8bf902edca3e3ec8f9c72624a86b1c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:eb0fdc7ab96cfb077da9983ec8b1d3d9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:1197119e18d9ce5770cc43a0bf7f92e4a6296c837e94369bedf4e32650d11681:0",
+        "occurrence": 0,
+        "contextHash": "1197119e18d9ce5770cc43a0bf7f92e4a6296c837e94369bedf4e32650d11681"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1197119e18d9ce5770cc43a0bf7f92e4a6296c837e94369bedf4e32650d11681",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f4462d1b541bd969b7dedc6680607494",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f52ce5c45f1a621f39d1948ca9295a6a",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry first-class",
+        "valueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry first-class",
+      "canonicalValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "renderedValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f659eedaac85cdf386af3dbb54e3702a",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:fd18a18ea5328baa08615d4b53acde30",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:fe7fc74ab1fc1cef2eda35234dbaeff9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/ynab.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "h2:54275135a4ae6f23ec0cc6b8e525d21e60a6a292003181e04cf2e9541f72ee68:0",
+        "occurrence": 0,
+        "contextHash": "54275135a4ae6f23ec0cc6b8e525d21e60a6a292003181e04cf2e9541f72ee68"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sync"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "54275135a4ae6f23ec0cc6b8e525d21e60a6a292003181e04cf2e9541f72ee68",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "canonicalValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/ynab.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": [
+    {
+      "claimId": "competitor:0143511149debd451c520bcd9f2fe95e",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "02b31a480a6188085d1ba3844fc4c74d54604e3a99fb1d49d1c27de1c599b183",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "05",
+        "valueHash": "c97550ce8213ef5cf6ed4ba48790c137df3ef6a5da20b48961001a634b6cead2",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "05",
+      "claimValueHash": "c97550ce8213ef5cf6ed4ba48790c137df3ef6a5da20b48961001a634b6cead2",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:02b31a480a6188085d1ba3844fc4c74d54604e3a99fb1d49d1c27de1c599b183:0|numeric:c97550ce8213ef5cf6ed4ba48790c137df3ef6a5da20b48961001a634b6cead2:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:0143511149debd451c520bcd9f2fe95e",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:0c5f7bd25dc599ab584c87677f3e6699",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "6a07393550e9e079a45f948186d38768f94e6a3c30fc81e8ef68c8e9a73f9548",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|h2:6a07393550e9e079a45f948186d38768f94e6a3c30fc81e8ef68c8e9a73f9548:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:0c5f7bd25dc599ab584c87677f3e6699",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:0d858e5af50ab82e52b5f2fee0f43524",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "53e7aebc63660bb58b6d5b70aacc516d0d64d36e0b7295ecf498f357395085e4",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:53e7aebc63660bb58b6d5b70aacc516d0d64d36e0b7295ecf498f357395085e4:1|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:0d858e5af50ab82e52b5f2fee0f43524",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:16d8f6f44ccb7a9e0817ffe37a6faa3c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "eec1d6b457973467727a268edde0ea71f95b471169fd3976bcaa6fa74b1fa2ed",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|p:eec1d6b457973467727a268edde0ea71f95b471169fd3976bcaa6fa74b1fa2ed:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:16d8f6f44ccb7a9e0817ffe37a6faa3c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:16e1ef801658aa974fdaf905bf7235ec",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "c92fd6064fb2cc67faba1af253e3b86ead3e7a968a8d3047e59b1d85329a8143",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:c92fd6064fb2cc67faba1af253e3b86ead3e7a968a8d3047e59b1d85329a8143:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:16e1ef801658aa974fdaf905bf7235ec",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:26c3dcb31c6b2f9d9944037e4c22e4bd",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917:1|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:26c3dcb31c6b2f9d9944037e4c22e4bd",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2c13c65eac563180d69e7a7b0879003a",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "998668acd27bb472b7437850e348a89491967132b1e5b392a6d0329a32ca2abc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:998668acd27bb472b7437850e348a89491967132b1e5b392a6d0329a32ca2abc:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2c13c65eac563180d69e7a7b0879003a",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2c4669160caf0c9ee2e309b1b6e66cc8",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "eec1d6b457973467727a268edde0ea71f95b471169fd3976bcaa6fa74b1fa2ed",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|p:eec1d6b457973467727a268edde0ea71f95b471169fd3976bcaa6fa74b1fa2ed:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2c4669160caf0c9ee2e309b1b6e66cc8",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:3dbae8ecf12797faea0492658a0b38bc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "711a84cf873fe5e772fad209d071969e97c42d60a218d2572b4e5bcdd1026db9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:711a84cf873fe5e772fad209d071969e97c42d60a218d2572b4e5bcdd1026db9:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:3dbae8ecf12797faea0492658a0b38bc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:3ddf658d8933ae65a5a317518e8c96c8",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "70330c11ee1bd9c24934debad6431b645bd669dc16318ddec68f5400d43a81c8",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:70330c11ee1bd9c24934debad6431b645bd669dc16318ddec68f5400d43a81c8:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:3ddf658d8933ae65a5a317518e8c96c8",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:58f52322f88fa48be418d56b17a05cbd",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6a92a12494f9873b30db4d1086930590c49e3f67845fcc9ad214939c03ada57c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "currency",
+        "value": "$109",
+        "valueHash": "d3665bbda20677c8fb6e8a113928ab3a09d2b02e36f1ce928b45c4162cbbf676",
+        "occurrence": 0
+      },
+      "claimType": "currency",
+      "claimValue": "$109",
+      "claimValueHash": "d3665bbda20677c8fb6e8a113928ab3a09d2b02e36f1ce928b45c4162cbbf676",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:6a92a12494f9873b30db4d1086930590c49e3f67845fcc9ad214939c03ada57c:0|currency:d3665bbda20677c8fb6e8a113928ab3a09d2b02e36f1ce928b45c4162cbbf676:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:58f52322f88fa48be418d56b17a05cbd",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:5b5397320573090b15013fb834e79841",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "02b31a480a6188085d1ba3844fc4c74d54604e3a99fb1d49d1c27de1c599b183",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "ynab",
+        "valueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "ynab",
+      "claimValueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:02b31a480a6188085d1ba3844fc4c74d54604e3a99fb1d49d1c27de1c599b183:0|competitor:9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:5b5397320573090b15013fb834e79841",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:5d34045cd68340e31418e9540d019c6c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:5d34045cd68340e31418e9540d019c6c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:62e64392ad64153ca11c4159e29fc3cf",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "a1d3a99bb5c2b573353a76ae5c53ef23e496f14280893a5d8b8317edbb3bcbe7",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|title:a1d3a99bb5c2b573353a76ae5c53ef23e496f14280893a5d8b8317edbb3bcbe7:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:62e64392ad64153ca11c4159e29fc3cf",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:68c1d1a194d42d8c8819523ecfc9e2cc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "d54fb2d02ea892b61a1b367542de964b7e776a3b7acb4565be5a5ba344a6329b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "ynab",
+        "valueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "ynab",
+      "claimValueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:d54fb2d02ea892b61a1b367542de964b7e776a3b7acb4565be5a5ba344a6329b:0|competitor:9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:68c1d1a194d42d8c8819523ecfc9e2cc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:6a320d10957f029401d90b195c725155",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "span",
+        "textHash": "4b4916a1c2acc30a6fd41fd7e4c51e085a9ece67d2d6980acae34ad7833877b9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|span:4b4916a1c2acc30a6fd41fd7e4c51e085a9ece67d2d6980acae34ad7833877b9:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:6a320d10957f029401d90b195c725155",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:6aa7b1b0429059ab49c9601ab6613ae0",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "19b44b47b1b7ef735d7f597a857b55237cc7451b3a79f04286ba7b80ef3f2c56",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|p:19b44b47b1b7ef735d7f597a857b55237cc7451b3a79f04286ba7b80ef3f2c56:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:6aa7b1b0429059ab49c9601ab6613ae0",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:6d7cb9f93561cdb929492712aab53dd1",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b2eae66482b88dfa4ebab2d17f46617ea73a4833c7117ae897fe12c4749bdc6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:b2eae66482b88dfa4ebab2d17f46617ea73a4833c7117ae897fe12c4749bdc6f:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:6d7cb9f93561cdb929492712aab53dd1",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:78b56fa29ff4e3af1c3a3e02ddc03439",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "f382ac9dc2accc01b072c06819aecd7b3ec01dce0d796cbf28d7004ef5b4c796",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:f382ac9dc2accc01b072c06819aecd7b3ec01dce0d796cbf28d7004ef5b4c796:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:78b56fa29ff4e3af1c3a3e02ddc03439",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:7effdffbbb7fa3b6ce81e7f583c0e609",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "3114b5beadb984f53782e6cba31d068d1d90a9c01b545c386c39932a86575200",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:3114b5beadb984f53782e6cba31d068d1d90a9c01b545c386c39932a86575200:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:7effdffbbb7fa3b6ce81e7f583c0e609",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:826967e3133b5dc0e6a60f2f928376ca",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "1c16b44f8ed80a67f322f57ff467e7f5d92a808b3e443bf07c07be34fc1b59bf",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|li:1c16b44f8ed80a67f322f57ff467e7f5d92a808b3e443bf07c07be34fc1b59bf:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:826967e3133b5dc0e6a60f2f928376ca",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:9014e68e2b9d49d00f7b6136f0460531",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b2eae66482b88dfa4ebab2d17f46617ea73a4833c7117ae897fe12c4749bdc6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:b2eae66482b88dfa4ebab2d17f46617ea73a4833c7117ae897fe12c4749bdc6f:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:9014e68e2b9d49d00f7b6136f0460531",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:9112a7882c1ed3c18cad048a96c0d139",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "1d742a9092811d0333a7a19937bb2a56d755c53a7deda6ebb92b45840291c272",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:1d742a9092811d0333a7a19937bb2a56d755c53a7deda6ebb92b45840291c272:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:9112a7882c1ed3c18cad048a96c0d139",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:934d7660014011d91a0e9e681aee27e1",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "53e7aebc63660bb58b6d5b70aacc516d0d64d36e0b7295ecf498f357395085e4",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:53e7aebc63660bb58b6d5b70aacc516d0d64d36e0b7295ecf498f357395085e4:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:934d7660014011d91a0e9e681aee27e1",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a1ee38abb7ff679b85d0128cee94e623",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "ac8aea611bbd90f284ba72467b832590de8276c9dcb83ee82b79e82153575ac9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:ac8aea611bbd90f284ba72467b832590de8276c9dcb83ee82b79e82153575ac9:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a1ee38abb7ff679b85d0128cee94e623",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a54dc9fa8f9b6d9b79bffa10bf5f537a",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "ac8aea611bbd90f284ba72467b832590de8276c9dcb83ee82b79e82153575ac9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:ac8aea611bbd90f284ba72467b832590de8276c9dcb83ee82b79e82153575ac9:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a54dc9fa8f9b6d9b79bffa10bf5f537a",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a6622a19de5e28c202555ef973969f04",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "70330c11ee1bd9c24934debad6431b645bd669dc16318ddec68f5400d43a81c8",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:70330c11ee1bd9c24934debad6431b645bd669dc16318ddec68f5400d43a81c8:1|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a6622a19de5e28c202555ef973969f04",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b92e6f457db2c4c751ca23eb802ea389",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "1c16b44f8ed80a67f322f57ff467e7f5d92a808b3e443bf07c07be34fc1b59bf",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|li:1c16b44f8ed80a67f322f57ff467e7f5d92a808b3e443bf07c07be34fc1b59bf:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b92e6f457db2c4c751ca23eb802ea389",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:bacaf65aae4e21305838096788b6367f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "7c1aa6044fc820e994fda2fa5bc56ed19847ee7c7aa516a5e6c41e37511aadb3",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "ynab",
+        "valueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "ynab",
+      "claimValueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:7c1aa6044fc820e994fda2fa5bc56ed19847ee7c7aa516a5e6c41e37511aadb3:0|competitor:9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:bacaf65aae4e21305838096788b6367f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:bad66dddf4f5225ebbf36c7a7ec9a812",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "th",
+        "textHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|th:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:bad66dddf4f5225ebbf36c7a7ec9a812",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c734611c20df1a4df28186243de49df0",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "3114b5beadb984f53782e6cba31d068d1d90a9c01b545c386c39932a86575200",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:3114b5beadb984f53782e6cba31d068d1d90a9c01b545c386c39932a86575200:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c734611c20df1a4df28186243de49df0",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c7e240add570d282c38fd2e740b1e0e0",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6a92a12494f9873b30db4d1086930590c49e3f67845fcc9ad214939c03ada57c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:6a92a12494f9873b30db4d1086930590c49e3f67845fcc9ad214939c03ada57c:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c7e240add570d282c38fd2e740b1e0e0",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d1a3c90ceca1cab97ee7ef6924560497",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "a1d3a99bb5c2b573353a76ae5c53ef23e496f14280893a5d8b8317edbb3bcbe7",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "YNAB",
+        "valueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+        "occurrence": 1
+      },
+      "claimType": "competitor",
+      "claimValue": "YNAB",
+      "claimValueHash": "2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|title:a1d3a99bb5c2b573353a76ae5c53ef23e496f14280893a5d8b8317edbb3bcbe7:0|competitor:2e682f87530c0783d1afdb022a4e7d8cfe6fb7ad3f943fdd33fcb3bb523c1481:1",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d1a3c90ceca1cab97ee7ef6924560497",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d37c7525e1e6138ac92c65ab2da506f9",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "6a07393550e9e079a45f948186d38768f94e6a3c30fc81e8ef68c8e9a73f9548",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|h2:6a07393550e9e079a45f948186d38768f94e6a3c30fc81e8ef68c8e9a73f9548:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d37c7525e1e6138ac92c65ab2da506f9",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e19384db4ea6d81de206cbe30a3b09af",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "711a84cf873fe5e772fad209d071969e97c42d60a218d2572b4e5bcdd1026db9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:711a84cf873fe5e772fad209d071969e97c42d60a218d2572b4e5bcdd1026db9:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e19384db4ea6d81de206cbe30a3b09af",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e6a0d808b5c349005cd9f1d303640572",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e6a0d808b5c349005cd9f1d303640572",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e991a7f862aab72479121e2291ca83c6",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6a92a12494f9873b30db4d1086930590c49e3f67845fcc9ad214939c03ada57c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "currency",
+        "value": "$14.99",
+        "valueHash": "bac91e6c7a26a122c66042729b4ede203572bfe648ed2ed9749f55e9ab85ff5d",
+        "occurrence": 0
+      },
+      "claimType": "currency",
+      "claimValue": "$14.99",
+      "claimValueHash": "bac91e6c7a26a122c66042729b4ede203572bfe648ed2ed9749f55e9ab85ff5d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:6a92a12494f9873b30db4d1086930590c49e3f67845fcc9ad214939c03ada57c:0|currency:bac91e6c7a26a122c66042729b4ede203572bfe648ed2ed9749f55e9ab85ff5d:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e991a7f862aab72479121e2291ca83c6",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f57c05f00dfcac022311053b30e9c0d4",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "f609a9c0ddee77027b3999e7466de7d9c5cf5d7da254491b8d7dc781f0993944",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "ynab",
+        "valueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "ynab",
+      "claimValueHash": "9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:f609a9c0ddee77027b3999e7466de7d9c5cf5d7da254491b8d7dc781f0993944:0|competitor:9053e6535da1f293bd3042a1c0065557e34160c331e00b0e933634474afa414c:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f57c05f00dfcac022311053b30e9c0d4",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f72e016d70ea977c6abb06af0d20e953",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|meta:b38905a7ffe044189a13f8415b61f3d6557cba6537af60df018ad4ee10da0917:1|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f72e016d70ea977c6abb06af0d20e953",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:fe95fe64965d9d13dcc64f50a372ff5d",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/ynab.html",
+      "mirrorPaths": [
+        "site/compare/ynab/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "c92fd6064fb2cc67faba1af253e3b86ead3e7a968a8d3047e59b1d85329a8143",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/ynab.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.ynab.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/ynab.html|td:c92fd6064fb2cc67faba1af253e3b86ead3e7a968a8d3047e59b1d85329a8143:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:fe95fe64965d9d13dcc64f50a372ff5d",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.ynab.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    }
+  ]
+}

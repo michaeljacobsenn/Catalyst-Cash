@@ -43,6 +43,18 @@ jobs:
       - name: Doctrine guard
         run: npm run doctrine:check
 
+      - name: Catalog truth gates
+        run: |
+          npm run rewards:catalog:check
+          npm run rewards:catalog:coverage
+          npm run catalog:welcome-bonuses:check
+          npm run catalog:negotiation-templates:check
+          npm run catalog:sources:check
+          npm run catalog:published-claims:check
+          npm run catalog:surfaces:check
+          npm run catalog:surfaces:floors:check
+          npm run catalog:control:bindings:check
+
       - name: Typecheck
         run: npm run typecheck
 

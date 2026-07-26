@@ -25,6 +25,12 @@ import {
   UTILITY_CHATS_PER_DAY,
   canonicalizeModelId,
 } from "./lib/quota.js";
+import {
+  BINDING_ENV,
+  CatalogControlD1,
+  callRoute as callCatalogControlRoute,
+  makeHeartbeat as makeCatalogControlHeartbeat,
+} from "./routes/catalogControlTestSupport.js";
 
 function toBase64Url(bytes) {
   return Buffer.from(bytes)
@@ -221,6 +227,39 @@ class FakeD1 {
   }
 
   #executeSelect(sql, params) {
+    if (sql.startsWith("PRAGMA table_info(")) {
+      const tableName = sql.match(/^PRAGMA table_info\(([^)]+)\)$/)?.[1];
+      const columns = {
+        catalog_control_runs: [
+          "attempt_id", "producer", "epoch", "status", "started_at", "completed_at",
+          "received_at", "surface_contract_hash", "component_census_hash", "registry_hash",
+          "inventory_hash", "state_hash", "queue_watermark", "attempt_manifest_hash",
+          "schema_version", "contract_version", "app_snapshot_commit", "release_id",
+          "release_verified_at", "artifact_count", "promotion_manifest_canonical_hash",
+          "promoted_manifest_bytes_hash", "contract_canonical_hash", "contract_bytes_hash",
+          "census_canonical_hash", "census_bytes_hash",
+          "compact_census_projection_canonical_hash", "compact_census_projection_bytes_hash",
+          "compact_census_receipt_canonical_hash", "compact_census_receipt_bytes_hash",
+          "coverage_export_canonical_hash", "coverage_export_bytes_hash",
+          "ledger_resolution_canonical_hash", "ledger_resolution_bytes_hash",
+          "adapter_resolution_canonical_hash", "adapter_resolution_bytes_hash",
+          "bundle_manifest_canonical_hash", "bundle_manifest_bytes_hash",
+          "artifact_index_canonical_hash", "release_binding_receipt_canonical_hash",
+          "adapter_surface_count", "adapter_status", "adapter_current",
+          "adapter_currentness_blocker_count", "adapter_status_counts_json",
+          "counts_json", "currentness_json", "payload_json",
+        ],
+        catalog_control_monitor: [
+          "monitor_id", "last_healthy_at", "last_alert_fingerprint", "last_alerted_at", "updated_at",
+        ],
+        catalog_control_alert_outbox: [
+          "fingerprint", "alert_kind", "message", "status", "attempt_count", "next_attempt_at",
+          "lease_until", "last_error", "created_at", "updated_at", "sent_at",
+        ],
+      };
+      return (columns[tableName] || []).map((name) => ({ name }));
+    }
+
     if (sql.includes("FROM telemetry_events")) {
       const sinceValue = params[0];
       const sinceMatch = String(sinceValue || "").match(/-([0-9]+)\s+days/);
@@ -1099,10 +1138,14 @@ class FakeD1 {
       const [relativeWindow] = params;
       const dayMatch = String(relativeWindow).match(/-(\d+)\s+days/);
       const retentionDays = dayMatch ? parseInt(dayMatch[1], 10) : 30;
-      const now = new Date("2026-03-26T12:00:00Z").getTime();
+      const now = Date.now();
       const cutoff = now - (retentionDays * 24 * 60 * 60 * 1000);
       this.auditLog = this.auditLog.filter((row) => {
-        const createdAt = new Date(String(row.created_at).replace(" ", "T") + "Z").getTime();
+        const rawCreatedAt = String(row.created_at);
+        const normalizedCreatedAt = rawCreatedAt.includes("T")
+          ? rawCreatedAt
+          : rawCreatedAt.replace(" ", "T") + "Z";
+        const createdAt = new Date(normalizedCreatedAt).getTime();
         return Number.isNaN(createdAt) || createdAt >= cutoff;
       });
       return;
@@ -1393,6 +1436,15 @@ function makeEnv(overrides = {}) {
     REVENUECAT_SECRET_KEY: "revenuecat-secret-key",
     RC_API_KEY: "revenuecat-v1-secret-key",
     REVENUECAT_WEBHOOK_AUTH_TOKEN: "revenuecat-webhook-token",
+    CATALOG_CONTROL_HEARTBEAT_TOKEN: "t".repeat(48),
+    CATALOG_CONTROL_STATUS_TOKEN: "s".repeat(48),
+    DISCORD_CATALOG_CONTROL_WEBHOOK_URL: [
+      "https://discord.com/api",
+      "webhooks",
+      "123456789012345678",
+      "not-a-real-token",
+    ].join("/"),
+    ...BINDING_ENV,
     PLAID_CLIENT_ID: "plaid-client-id",
     PLAID_SECRET: "plaid-secret",
     DB: new FakeD1(),
@@ -1706,6 +1758,7 @@ describe("worker CORS config origins", () => {
     await expect(response.json()).resolves.toMatchObject({
       status: "ok",
       requiredSecretsConfigured: true,
+      catalogControlReady: true,
     });
   });
 
@@ -3093,30 +3146,95 @@ describe("AI provider routing and gating", () => {
     expect(updateResponse.status).toBe(403);
   });
 
-  it("purges expired audit log previews on the scheduled retention job", async () => {
+  it("keeps purges best-effort while propagating scheduled catalog publication failure", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const referenceTime = Date.now();
     const env = makeEnv({
       DB: new FakeD1({
         auditLog: [
           {
             id: "expired-log",
-            created_at: "2026-02-01 10:00:00",
+            created_at: new Date(referenceTime - 45 * 24 * 60 * 60 * 1000).toISOString(),
             user_id: "device-1",
           },
           {
             id: "fresh-log",
-            created_at: "2026-03-20 10:00:00",
+            created_at: new Date(referenceTime - 24 * 60 * 60 * 1000).toISOString(),
             user_id: "device-1",
           },
         ],
       }),
       AUDIT_LOG_RETENTION_DAYS: "30",
+      PUBLIC_CATALOG_JSON: "{",
     });
 
     const ctx = makeCtx();
-    await worker.scheduled({ cron: "0 4 * * *", scheduledTime: Date.now() }, env, ctx);
-    await ctx.flush();
+    await worker.scheduled({ cron: "0 4 * * *", scheduledTime: referenceTime }, env, ctx);
+    await expect(ctx.flush()).rejects.toBeInstanceOf(SyntaxError);
 
     expect(env.DB.auditLog.map((row) => row.id)).toEqual(["fresh-log"]);
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("[catalog] Scheduled public catalog publication failed."),
+      expect.objectContaining({ error: expect.any(Object) })
+    );
+    errorSpy.mockRestore();
+  });
+
+  it("fails the scheduled task when any post-flush alert backlog remains", async () => {
+    const db = new CatalogControlD1();
+    const accepted = await callCatalogControlRoute({
+      db,
+      body: makeCatalogControlHeartbeat(),
+    });
+    expect(accepted.response.status).toBe(201);
+    const nextAttemptAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    db.outbox.set("future-alert", {
+      fingerprint: "future-alert",
+      alert_kind: "test",
+      message: "future retry",
+      status: "pending",
+      attempt_count: 1,
+      next_attempt_at: nextAttemptAt,
+      lease_until: null,
+      last_error: "transient",
+      created_at: nextAttemptAt,
+      sent_at: null,
+    });
+    const ctx = makeCtx();
+
+    await worker.scheduled(
+      { cron: "17 * * * *", scheduledTime: Date.now() },
+      makeEnv({ DB: db }),
+      ctx
+    );
+    await expect(ctx.flush()).rejects.toThrow(
+      "catalog_control_alert_delivery_pending:1"
+    );
+  });
+
+  it("propagates catalog-control monitor failures through scheduled waitUntil", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const env = makeEnv({
+      DB: {
+        prepare() {
+          throw new Error("catalog control schema unavailable");
+        },
+      },
+    });
+    const ctx = makeCtx();
+
+    await worker.scheduled({ cron: "17 * * * *", scheduledTime: Date.now() }, env, ctx);
+    await expect(ctx.flush()).rejects.toThrow("catalog control schema unavailable");
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("[catalog-control] Catalog control dead-man failed."),
+      expect.objectContaining({
+        error: expect.objectContaining({
+          name: "Error",
+          message: "catalog control schema unavailable",
+        }),
+      })
+    );
+    errorSpy.mockRestore();
   });
 
   it("persists telemetry events and exposes a founder-only summary", async () => {
