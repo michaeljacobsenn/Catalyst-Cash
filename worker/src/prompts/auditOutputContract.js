@@ -79,6 +79,22 @@ export function getAuditJsonSchema() {
     required: ["category", "amount", "status"],
   };
 
+  const decisionEvidenceSchema = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      evidenceRefs: { type: "array", items: { type: "string" }, maxItems: 8 },
+      confidence: { type: "string", enum: ["high", "medium", "low"] },
+      expectedImpact: nullableString,
+      keyAssumption: nullableString,
+      blocker: nullableString,
+      alternative: nullableString,
+      expiresAt: nullableString,
+      confirmationRequired: { type: "boolean" },
+    },
+    required: ["evidenceRefs", "confidence", "expectedImpact", "keyAssumption", "blocker", "alternative", "expiresAt", "confirmationRequired"],
+  };
+
   const weeklyMoveSchema = {
     type: "object",
     additionalProperties: false,
@@ -87,8 +103,9 @@ export function getAuditJsonSchema() {
       detail: { type: "string" },
       amount: nullableMoneyString,
       priority: { type: "string", enum: ["required", "deadline", "promo", "optional"] },
+      decisionEvidence: decisionEvidenceSchema,
     },
-    required: ["title", "detail", "amount", "priority"],
+    required: ["title", "detail", "amount", "priority", "decisionEvidence"],
   };
 
   const moveItemSchema = {
@@ -150,6 +167,7 @@ export function getAuditJsonSchema() {
       contributionKey: nullableString,
       transactional: { type: "boolean" },
       dueDate: nullableString,
+      decisionEvidence: decisionEvidenceSchema,
     },
     required: [
       "title",
@@ -165,6 +183,7 @@ export function getAuditJsonSchema() {
       "contributionKey",
       "transactional",
       "dueDate",
+      "decisionEvidence",
     ],
   };
 
@@ -355,17 +374,16 @@ Core object:
 - weeklyMoves, moveItems, radar, nextAction, investments
 - assumptions, spendingAnalysis may be null, categories
 
-FIELD VISIBILITY (where to spend effort):
-- USER-VISIBLE (polished prose): headerCard, alertsCard, healthScore.summary/narrative, weeklyMoves[].title/detail, nextAction.title/detail.
-- INTERNAL STATE (terse + accurate, not prose): compactState, financialStage, incomeStability, debtMethod.
-- DERIVED ANCHORS (factual numbers): dashboardCard, investments, netWorth, netWorthDelta, categories, paceData.
+FIELD EFFORT:
+- Polish header/alerts/healthScore/weeklyMoves/nextAction; keep classifications/state terse and anchor numbers factual.
 Spend output effort proportionally. Polish user-visible copy; keep internal state bone.
 
 Execution rules:
 - Reconcile to native anchors; never zero-fill unless truly zero.
 - healthScore.summary is one short headline. healthScore.narrative is 2-4 short sentences naming actual dollars, accounts, and operator next move. If too thin, return null.
 - weeklyMoves are ordered. Generate weeklyMoves[0] first.
-- nextAction MUST equal weeklyMoves[0] exactly: same title, detail, amount, priority, semanticKind, sourceLabel, targetLabel, routeLabel, fundingLabel, targetKey, contributionKey, transactional. Treat nextAction as a literal copy of weeklyMoves[0] plus any nextAction-only fields (e.g., dueDate). Do not paraphrase.
+- Each weekly move needs decisionEvidence using only printed [snapshot:...] or [scenario:...] refs; include impact/assumption; require confirmation for stale, conflicting, incomplete, irreversible, or external actions.
+- nextAction MUST equal weeklyMoves[0] exactly, including decisionEvidence and shared action fields; only nextAction-only fields (for example dueDate) may differ.
 - moveItems are one action each.
 - categories is an array; each entry is { name, total } where name is the budget category display name and total is the monthly dollar total spent in that category, not weekly or cycle-based.
 - Set financialStage, incomeStability, and debtMethod from doctrine classifications; use null if unknown/no debt.

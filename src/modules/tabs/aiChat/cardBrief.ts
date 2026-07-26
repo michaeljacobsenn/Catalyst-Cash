@@ -15,6 +15,8 @@ import {
 import {
   cardBalanceValue,
   cardLimitValue,
+  knownCardBalanceValue,
+  knownCardLimitValue,
   roundMoney,
   safeContextLabel,
   toNumber,
@@ -115,8 +117,8 @@ export function summarizeCards(
       return cardLimitValue(right) - cardLimitValue(left);
     })
     .map((card, index) => {
-      const balance = cardBalanceValue(card, reconnectConnectionIds);
-      const limit = cardLimitValue(card);
+      const balance = knownCardBalanceValue(card, reconnectConnectionIds);
+      const limit = knownCardLimitValue(card);
       const ownedSince = card?.ownedSince ? String(card.ownedSince).slice(0, 10) : null;
       const ageDays = ownedSince ? daysBetween(ownedSince, todayStr) : null;
       const annualFee = toNumber(card?.annualFee);
@@ -126,6 +128,15 @@ export function summarizeCards(
       // Look up by the real card id; the id exposed in the brief is positional.
       // A missing entry means spend is unknowable for this card, not zero.
       const spend = card?.id ? cardSpend.get(String(card.id)) : undefined;
+      const promoAprExp = card?.hasPromoApr && card?.promoAprExp ? String(card.promoAprExp).slice(0, 10) : null;
+      const promoAprDaysAway = promoAprExp ? daysBetween(todayStr, promoAprExp) : null;
+      const promoMonthsRemaining = promoAprDaysAway != null && promoAprDaysAway >= 0
+        ? Math.max(1, Math.ceil(promoAprDaysAway / 30.436875))
+        : null;
+      const reconnectRequired = Boolean(
+        card?._plaidManualFallback ||
+        (card?._plaidConnectionId && reconnectConnectionIds?.has(String(card._plaidConnectionId)))
+      );
       return {
         id: `card-${index + 1}`,
         // A catalog match emits only the canonical public product, not an alias
@@ -134,8 +145,15 @@ export function summarizeCards(
         institution: safeContextLabel(card?.institution || card?.issuer, ""),
         balance,
         limit,
-        utilization: limit > 0 ? Math.round((balance / limit) * 1000) / 10 : null,
+        utilization: balance != null && limit != null ? Math.round((Math.max(0, balance) / limit) * 1000) / 10 : null,
         apr: toNumber(card?.apr),
+        hasPromoApr: Boolean(card?.hasPromoApr),
+        promoApr: card?.hasPromoApr ? toNumber(card?.promoAprAmount) : null,
+        promoAprExp,
+        promoAprDaysAway,
+        promoMonthlyPayoffNeeded: promoMonthsRemaining != null && balance != null && balance > 0
+          ? roundMoney(balance / promoMonthsRemaining)
+          : null,
         minPayment: toNumber(card?.minPayment),
         annualFee,
         annualFeeDue: card?.annualFeeDue ? String(card.annualFeeDue) : null,
@@ -157,6 +175,10 @@ export function summarizeCards(
         paymentDueDay: toNumber(card?.paymentDueDay ?? card?.dueDay),
         last4: null,
         plaidLinked: hasTransactionFeed(card),
+        reconnectRequired,
+        balanceObservedAt: reconnectRequired
+          ? card?.balanceObservedAt || null
+          : card?._plaidBalanceObservedAt || card?._plaidLastSync || card?.balanceObservedAt || null,
         // Null (not 0) when no ledger is retained at all, so "no data" never reads
         // as "never used" — the difference decides a close recommendation.
         spend90Days: spend ? roundMoney(spend.spend) : null,

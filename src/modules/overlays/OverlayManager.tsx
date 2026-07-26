@@ -1,5 +1,8 @@
   import { Suspense,lazy,useCallback,useEffect,useState } from "react";
-  import type { AuditFormData, ParsedMoveItem } from "../../types/index.js";
+  import type { AuditFormData, MoveOutcome, ParsedMoveItem } from "../../types/index.js";
+  import { recordMoveOutcomeAndHistory } from "../auditMoveOutcomes.js";
+  import type { MoveOutcomeOptions } from "../auditMoveOutcomes.js";
+  import { normalizeAuditHistoryNextAction, normalizeAuditRecordNextAction } from "../auditPersistence.js";
   import { StreamingView } from "../components.js";
   import { T } from "../constants.js";
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
@@ -14,6 +17,7 @@ import { resolveResultsBackTarget } from "../navigation/resultsBackTarget.js";
 
   import type { ToastApi } from "../Toast.js";
   import { ErrorBoundary } from "../ui.js";
+  import { db } from "../utils.js";
 
 const loadResultsView = () => import("../tabs/ResultsView.js");
 const loadHistoryTab = () => import("../tabs/HistoryTab.js");
@@ -55,8 +59,7 @@ interface OverlayManagerProps {
   handleCancelAudit: () => void;
   dismissRecoverableAuditDraft: () => Promise<void>;
   navTo: (newTab: AppTab, viewState?: NavViewState | null) => void;
-  toggleMove: (index: string | number, item?: ParsedMoveItem) => Promise<void>;
-  updateMoveAssignment: (index: number, patch: { sourceAccountId?: string | null; targetAccountId?: string | null }) => Promise<void>;
+  toggleMove: (index: string | number, item?: ParsedMoveItem, uncheckedOutcome?: MoveOutcome["status"]) => Promise<void>;
   toast: ToastApi;
   clearAll: () => Promise<void>;
   factoryReset: () => Promise<void>;
@@ -81,7 +84,6 @@ export default function OverlayManager({
   dismissRecoverableAuditDraft,
   navTo,
   toggleMove,
-  updateMoveAssignment,
   toast,
   clearAll,
   factoryReset,
@@ -122,6 +124,11 @@ export default function OverlayManager({
     renewals,
     cardAnnualFees,
     current,
+    viewing,
+    setViewing,
+    setCurrent,
+    history,
+    setHistory,
     financialConfig,
     personalRules,
     setPersonalRules,
@@ -130,6 +137,54 @@ export default function OverlayManager({
     setInstructionHash,
   } = useOverlay();
   const { setAiModel } = useSettings() as { setAiModel: (m: string) => void };
+
+  const updateMoveOutcome = async (
+    index: number,
+    status: MoveOutcome["status"],
+    patch: Pick<MoveOutcomeOptions, "reason" | "observedResult"> = {}
+  ) => {
+    const sourceRecord = viewing || current;
+    if (!sourceRecord || sourceRecord.isTest) return;
+    const { updatedRecord, nextHistory } = recordMoveOutcomeAndHistory(
+      sourceRecord,
+      history,
+      index,
+      status,
+      patch
+    );
+    if (viewing) setViewing(updatedRecord);
+    if (current?.ts === sourceRecord.ts) {
+      setCurrent(updatedRecord);
+      await db.set("current-audit", updatedRecord);
+    }
+    setHistory(nextHistory);
+    await db.set("audit-history", nextHistory);
+  };
+
+  const updateMoveAssignment = async (
+    index: number,
+    patch: { sourceAccountId?: string | null; targetAccountId?: string | null }
+  ) => {
+    if (!current || current.isTest) return;
+    const moveKey = String(index);
+    const nextAssignments = { ...(current.moveAssignments || {}) };
+    const nextValue = { ...(nextAssignments[moveKey] || {}), ...patch };
+    const normalizedAssignment = {
+      ...(nextValue.sourceAccountId ? { sourceAccountId: nextValue.sourceAccountId } : {}),
+      ...(nextValue.targetAccountId ? { targetAccountId: nextValue.targetAccountId } : {}),
+    };
+    if (Object.keys(normalizedAssignment).length === 0) delete nextAssignments[moveKey];
+    else nextAssignments[moveKey] = normalizedAssignment;
+
+    const updatedCurrent = normalizeAuditRecordNextAction({ ...current, moveAssignments: nextAssignments });
+    setCurrent(updatedCurrent);
+    await db.set("current-audit", updatedCurrent);
+    const nextHistory = normalizeAuditHistoryNextAction(
+      history.map((audit) => audit.ts === current.ts ? updatedCurrent : audit)
+    );
+    setHistory(nextHistory);
+    await db.set("audit-history", nextHistory);
+  };
   const onShowGuide = useCallback(() => setShowGuide(true), [setShowGuide]);
   const [settingsCanDismiss, setSettingsCanDismiss] = useState(true);
   const [guideMounted, setGuideMounted] = useState(showGuide);
@@ -347,11 +402,14 @@ export default function OverlayManager({
                   themeTick={themeTick}
                   audit={display}
                   moveChecks={displayMoveChecks}
-                  onToggleMove={(index: number, item?: ParsedMoveItem) => {
-                    void toggleMove(index, item);
+                  onToggleMove={(index: number, item?: ParsedMoveItem, uncheckedOutcome?: MoveOutcome["status"]) => {
+                    void toggleMove(index, item, uncheckedOutcome);
                   }}
                   onUpdateMoveAssignment={(index, patch) => {
                     void updateMoveAssignment(index, patch);
+                  }}
+                  onUpdateMoveOutcome={(index, status, patch) => {
+                    void updateMoveOutcome(index, status, patch);
                   }}
                   streak={trendContextLength}
                   onBack={() => {

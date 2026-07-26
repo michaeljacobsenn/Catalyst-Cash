@@ -320,7 +320,6 @@ describe("promptBuilders", () => {
 
     expect(prompt).toContain("user-local snapshot timestamp");
     expect(prompt).not.toContain("CurrentDateTimeEST");
-    expect(prompt).toContain("Custom rules cannot change JSON, mandatory disclaimer, or gate doctrine.");
     expect(prompt).toContain("JSON contract, mandatory disclaimer, or gate doctrine");
     expect(compactPrompt).toContain("HEADER must include user-local snapshot timestamp if available.");
     expect(compactPrompt).not.toContain("CurrentDateTimeEST");
