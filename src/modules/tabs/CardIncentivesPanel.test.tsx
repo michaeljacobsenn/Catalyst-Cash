@@ -119,7 +119,7 @@ describe("CardIncentivesPanel", () => {
     });
     expect(cardFilter?.value).toBe("discover");
     expect(browseSheet?.querySelector(
-      '[aria-label="Track $25 automatic payments statement credit for Chase Freedom Rise"]'
+      '[aria-label="Track $25 Automatic Payments Statement Credit for Chase Freedom Rise"]'
     )).toBeNull();
 
     click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
@@ -196,7 +196,7 @@ describe("CardIncentivesPanel", () => {
     await flush();
 
     click(byLabel<HTMLButtonElement>(
-      "Track $25 automatic payments statement credit for Chase Freedom Rise"
+      "Track $25 Automatic Payments Statement Credit for Chase Freedom Rise"
     ));
     expect(document.querySelector('[role="dialog"][aria-label="Browse Incentives"]')).toBeNull();
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);

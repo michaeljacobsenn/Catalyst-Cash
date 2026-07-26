@@ -64,7 +64,7 @@ describe("RewardsCardFilter", () => {
     expect(select?.style.webkitAppearance).toBe("menulist");
     expect(select?.value).toBe("all");
     expect(Array.from(select?.options || []).map((option) => option.textContent?.trim())).toEqual([
-      "All cards",
+      "All Cards",
       "Apple Cash",
       "Zulu Rewards",
       "Everyday",

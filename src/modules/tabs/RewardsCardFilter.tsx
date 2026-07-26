@@ -60,7 +60,7 @@ export default function RewardsCardFilter({
         data-align="left"
         style={filterSelectStyle(accent, selectedValue !== "all")}
       >
-        <option value="all">All cards</option>
+        <option value="all">All Cards</option>
         {groups.map((group) => (
           <optgroup key={group.label} label={group.label}>
             {group.cards.map((card) => (
