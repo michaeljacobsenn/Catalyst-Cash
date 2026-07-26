@@ -385,6 +385,16 @@ function clickMenuItem(label: string) {
   });
 }
 
+function changeNativeSelect(rootNode: ParentNode | null, value: string) {
+  const select = rootNode?.querySelector<HTMLSelectElement>('select[data-native-select="true"]');
+  expect(select).toBeTruthy();
+  act(() => {
+    if (!select) return;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 function clickButtonContaining(label: string) {
   const button = Array.from(document.body.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
   expect(button).toBeTruthy();
@@ -1093,15 +1103,10 @@ describe("RenewalsTab redesign", () => {
     expect(document.body.querySelector("[data-stack-assignment-sheet='true']")).toBeTruthy();
     expect(document.body.textContent).toContain("Stack Assignment");
 
-    const select = document.body.querySelector("[data-stack-assignment-sheet='true'] button[aria-haspopup='listbox']");
-    act(() => {
-      select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(document.body.textContent).toContain("Create New Stack");
-    const createOption = Array.from(document.body.querySelectorAll("[role='option']")).find((button) => button.textContent?.includes("Create New Stack"));
-    act(() => {
-      createOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    changeNativeSelect(
+      document.body.querySelector("[data-stack-assignment-sheet='true']"),
+      "__create_stack__"
+    );
 
     expect(document.body.querySelector("[data-create-stack-modal='true']")).toBeTruthy();
     const input = document.body.querySelector("[data-create-stack-modal='true'] input") as HTMLInputElement | null;
@@ -1125,16 +1130,7 @@ describe("RenewalsTab redesign", () => {
     expect(sheet).toBeTruthy();
     expect(sheet?.textContent).toContain("Updates 2 subscriptions");
 
-    const select = sheet?.querySelector("button[aria-haspopup='listbox']");
-    act(() => {
-      select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    const primeOption = Array.from(document.body.querySelectorAll("[role='option']")).find((option) =>
-      option.textContent?.includes("Prime Visa")
-    );
-    act(() => {
-      primeOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    changeNativeSelect(sheet, "card:prime");
 
     const apply = Array.from(sheet?.querySelectorAll("button") || []).find((button) => button.textContent === "Apply To All");
     act(() => {
@@ -1173,12 +1169,7 @@ describe("RenewalsTab redesign", () => {
 
     const sheet = document.body.querySelector("[data-stack-assignment-sheet='true']");
     expect(sheet).toBeTruthy();
-    act(() => {
-      sheet?.querySelector<HTMLButtonElement>("button[aria-haspopup='listbox']")?.click();
-    });
-    const standalone = Array.from(document.body.querySelectorAll<HTMLElement>("[role='option']"))
-      .find((option) => option.textContent?.includes("No stack (standalone)"));
-    act(() => standalone?.click());
+    changeNativeSelect(sheet, "");
     const saveStack = Array.from(document.body.querySelectorAll<HTMLButtonElement>("[data-stack-assignment-sheet='true'] button"))
       .find((button) => button.textContent === "Save Stack");
     act(() => saveStack?.click());

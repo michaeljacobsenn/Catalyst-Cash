@@ -234,4 +234,50 @@ describe("audit setup narrow item rows", () => {
     expect(document.body.textContent).toContain("Blue Biz Plus");
     expectInlineNarrowDeleteRow("Remove Brokerage from this audit", 3);
   });
+
+  it.each([
+    ["narrow phone", { isNarrowPhone: true, isTablet: false }],
+    ["tablet", { isNarrowPhone: false, isTablet: true }],
+  ])("keeps a blank debt card picker and amount inline on %s", async (_label, layout) => {
+    mocks.layout = layout;
+    await render(
+      <DebtBalancesSection
+        debts={[{ cardId: "", name: "", balance: "" }]}
+        hasAvailableCards={true}
+        addableDebtCards={[]}
+        cardOptions={[{ label: "Chase", options: [{ value: "card-1", label: "Freedom" }] }]}
+        liveDebtBalanceByCardId={new Map()}
+        debtOverrides={{}}
+        totalBalance={0}
+        onAddDebtCard={vi.fn()}
+        onRemoveDebtRow={vi.fn()}
+        onSelectDebtCard={vi.fn()}
+        onEnableDebtOverride={vi.fn()}
+        onResetDebtOverride={vi.fn()}
+        onChangeDebtBalance={vi.fn()}
+      />,
+    );
+
+    const select = document.body.querySelector<HTMLSelectElement>('select[aria-label="Debt card 1"]');
+    const amount = document.body.querySelector<HTMLInputElement>('input[aria-label="Debt balance 1"]');
+    const remove = buttonByLabel("Remove Card 1 from this audit");
+    const row = remove.parentElement as HTMLElement | null;
+    expect(select).toBeTruthy();
+    expect(amount).toBeTruthy();
+    expect(row).toBeTruthy();
+    if (!select || !amount || !row) throw new Error("Blank debt row controls missing");
+    expect(row.children).toHaveLength(3);
+    expect(row.children[0]?.contains(select)).toBe(true);
+    expect(row.children[1]?.contains(amount)).toBe(true);
+    expect(row.children[0]?.getAttribute("style")).not.toContain("grid-column");
+    expect(row.children[1]?.getAttribute("style")).not.toContain("grid-column");
+    expect(row.style.alignItems).toBe("center");
+    expect(row.style.paddingTop).toBe("30px");
+    expect(select.style.minHeight).toBe("44px");
+    const pickerShell = select.parentElement?.parentElement as HTMLElement | undefined;
+    const pickerLabel = pickerShell?.firstElementChild as HTMLElement | undefined;
+    expect(pickerShell?.style.position).toBe("relative");
+    expect(pickerLabel?.style.position).toBe("absolute");
+    expect(pickerLabel?.style.bottom).toBe("calc(100% + 6px)");
+  });
 });

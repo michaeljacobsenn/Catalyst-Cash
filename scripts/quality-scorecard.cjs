@@ -19,7 +19,7 @@ const THRESHOLDS = {
   // wave passed alone; the union grew appConfig, valueProof, funnelAnalytics,
   // ota, CreditCardsSection, and RenewalsTab tests). maxFilesOver1500 stays
   // fixed - ledger preview telemetry was extracted from TransactionFeed.
-  maxFilesOver500: 129,
+  maxFilesOver500: 128,
   maxFilesOver800: 61,
   maxFilesOver1000: 43,
   maxFilesOver1500: 15,

@@ -69,10 +69,8 @@ describe("PageCards progressive card setup", () => {
     render(<CardsHarness onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /Add Manually/i }));
 
-    fireEvent.click(screen.getByLabelText("Select Issuer"));
-    fireEvent.click(screen.getByRole("option", { name: "Chase" }));
-    fireEvent.click(screen.getByLabelText("Select Card"));
-    fireEvent.click(screen.getByRole("option", { name: "Sapphire Preferred" }));
+    fireEvent.change(screen.getByLabelText("Select Issuer"), { target: { value: "Chase" } });
+    fireEvent.change(screen.getByLabelText("Select Card"), { target: { value: "Chase Sapphire Preferred" } });
     fireEvent.click(screen.getByRole("button", { name: "Add Card" }));
 
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -93,12 +91,12 @@ describe("PageCards progressive card setup", () => {
     render(<CardsHarness onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /Add Manually/i }));
 
-    fireEvent.click(screen.getByLabelText("Select Issuer"));
-    fireEvent.click(screen.getByRole("option", { name: "American Express" }));
-    fireEvent.click(screen.getByLabelText("Select Card"));
-    const goldOption = screen.getByRole("option", { name: "Gold" });
+    fireEvent.change(screen.getByLabelText("Select Issuer"), { target: { value: "American Express" } });
+    expect(screen.getByRole("option", { name: "Gold" })).not.toBeNull();
     expect(screen.queryByRole("option", { name: "American Express Gold Credit Card" })).toBeNull();
-    fireEvent.click(goldOption);
+    fireEvent.change(screen.getByLabelText("Select Card"), {
+      target: { value: "American Express Gold Credit Card" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Add Card" }));
 
     expect(onChange.mock.calls[0]?.[0]?.[0]).toEqual(expect.objectContaining({

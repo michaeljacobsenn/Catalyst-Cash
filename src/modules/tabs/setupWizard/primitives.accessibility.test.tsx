@@ -82,10 +82,11 @@ describe("setup wizard primitive accessibility", () => {
     const nativeSelect = getByRole(view, "combobox", { name: "Pay frequency" });
     expect(describedText(nativeSelect)).toEqual(["Choose how often income arrives."]);
 
-    const searchableTrigger = getByRole(view, "button", { name: "Currency" });
-    expect(searchableTrigger.classList.contains("searchable-select-trigger")).toBe(true);
-    expect(searchableTrigger.classList.contains("wiz-input")).toBe(true);
-    expect(describedText(searchableTrigger)).toEqual(["Used to format every amount."]);
+    const largeNativeSelect = getByRole(view, "combobox", { name: "Currency" });
+    expect(largeNativeSelect.classList.contains("searchable-select-trigger")).toBe(true);
+    expect(largeNativeSelect.classList.contains("wiz-input")).toBe(true);
+    expect((largeNativeSelect as HTMLElement).dataset.nativeSelect).toBe("true");
+    expect(describedText(largeNativeSelect)).toEqual(["Used to format every amount."]);
   });
 
   it("lets an explicit accessible name override the generated field label", () => {

@@ -32,8 +32,15 @@ function render(element: React.ReactNode) {
   });
 }
 
+function changeSelect(select: HTMLSelectElement, value: string) {
+  act(() => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 describe("SearchableSelect", () => {
-  it("forwards an accessible name and description to its trigger", () => {
+  it("uses a native select and forwards its accessible name and description", () => {
     render(
       <>
         <div id="issuer-label">Card issuer</div>
@@ -48,73 +55,71 @@ describe("SearchableSelect", () => {
       </>
     );
 
-    const trigger = container?.querySelector<HTMLButtonElement>(".searchable-select-trigger");
-    expect(trigger?.getAttribute("aria-labelledby")).toBe("issuer-label");
-    expect(trigger?.getAttribute("aria-describedby")).toBe("issuer-help");
-    expect(trigger?.style.outline).toBe("");
+    const select = container?.querySelector<HTMLSelectElement>("select.searchable-select-trigger");
+    expect(select?.tagName).toBe("SELECT");
+    expect(select?.dataset.nativeSelect).toBe("true");
+    expect(select?.getAttribute("aria-labelledby")).toBe("issuer-label");
+    expect(select?.getAttribute("aria-describedby")).toBe("issuer-help");
+    expect(select?.style.appearance).toBe("auto");
+    expect(select?.style.webkitAppearance).toBe("menulist");
   });
 
-  it("exposes listbox state and closes cleanly on Escape", () => {
-    render(
-      <SearchableSelect
-        options={[
-          { value: "chase", label: "Chase" },
-          { value: "amex", label: "American Express" },
-        ]}
-        value={null}
-        onChange={vi.fn()}
-        placeholder="Select account…"
-      />
-    );
-
-    const trigger = container?.querySelector("button");
-    expect(trigger).toBeTruthy();
-    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
-
-    act(() => {
-      trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-
-    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
-    expect(document.body.querySelector('[role="listbox"]')).toBeTruthy();
-    expect((document.body.querySelector("[data-ss-portal]") as HTMLElement | null)?.style.zIndex).toBe("100010");
-
-    const searchInput = document.body.querySelector('input[aria-label="Filter options"]');
-    expect(searchInput).toBeTruthy();
-
-    act(() => {
-      searchInput?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    });
-
-    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
-    expect(trigger?.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("emits an empty value when the standalone option is selected", () => {
+  it("preserves option groups and emits native selection changes", () => {
     const onChange = vi.fn();
     render(
       <SearchableSelect
         options={[
           { value: "", label: "No stack (standalone)", group: "Assignment" },
           { value: "apple", label: "Apple stack", group: "Billing merchants" },
+          { value: "zulu", label: "Zulu stack", group: "Billing merchants" },
         ]}
-        value="apple"
+        value=""
         onChange={onChange}
         placeholder="Choose stack"
       />
     );
 
-    const trigger = container?.querySelector("button");
-    act(() => {
-      trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    const standaloneOption = Array.from(document.body.querySelectorAll("[role='option']")).find((option) =>
-      option.textContent?.includes("No stack")
-    );
-    act(() => {
-      standaloneOption?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    const select = container?.querySelector<HTMLSelectElement>('select[data-native-select="true"]');
+    expect(select?.getAttribute("aria-label")).toBe("Choose stack");
+    expect(Array.from(select?.querySelectorAll("optgroup") || []).map((group) => group.label)).toEqual([
+      "Assignment",
+      "Billing merchants",
+    ]);
+    expect(Array.from(select?.options || []).map((option) => option.textContent?.trim())).toEqual([
+      "No stack (standalone)",
+      "Apple stack",
+      "Zulu stack",
+    ]);
 
+    changeSelect(select as HTMLSelectElement, "apple");
+    expect(onChange).toHaveBeenCalledWith("apple");
+  });
+
+  it("keeps custom values available through a companion text field", () => {
+    const onChange = vi.fn();
+    render(
+      <SearchableSelect
+        options={[{ value: "chase", label: "Chase" }]}
+        value=""
+        onChange={onChange}
+        allowCustom
+        aria-label="Card issuer"
+      />
+    );
+
+    const select = container?.querySelector<HTMLSelectElement>('select[aria-label="Card issuer"]');
+    const customOption = Array.from(select?.options || []).find((option) => option.textContent === "Other…");
+    changeSelect(select as HTMLSelectElement, customOption?.value || "");
+
+    const input = container?.querySelector<HTMLInputElement>('[data-native-select-custom-input="true"]');
     expect(onChange).toHaveBeenCalledWith("");
+    expect(input).toBeTruthy();
+
+    act(() => {
+      const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      valueSetter?.call(input, "Local Credit Union");
+      input?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith("Local Credit Union");
   });
 });

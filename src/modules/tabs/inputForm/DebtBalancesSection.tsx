@@ -63,6 +63,8 @@ const DEBT_ROW_GRID = "minmax(0, 1fr) minmax(76px, 112px) 34px";
 const AUDIT_SECTION_HEADER_PADDING = `${T.spacing.sm}px ${T.spacing.md}px`;
 const AUDIT_ACTION_HEIGHT = 24;
 const AUDIT_ADD_BUTTON_WIDTH = 96;
+const DEBT_PICKER_LABEL_GAP = 6;
+const DEBT_PICKER_LABEL_SPACE = 18;
 
 export function DebtBalancesSection({
   debts,
@@ -329,7 +331,9 @@ export function DebtBalancesSection({
                   gridTemplateColumns: debtRowGrid,
                   alignItems: "center",
                   gap: 10,
-                  padding: childRowPadding,
+                  padding: isCardSelected
+                    ? childRowPadding
+                    : `${T.spacing.md + DEBT_PICKER_LABEL_SPACE}px ${T.spacing.md}px ${T.spacing.md}px`,
                   borderRadius: 0,
                   background: isOverridden ? vaultColorAlpha(sectionAccent, "08") : "transparent",
                   boxShadow: "none",
@@ -337,19 +341,7 @@ export function DebtBalancesSection({
                   animationDelay: `${index * 0.06}s`,
                 }}
               >
-                <div
-                  style={
-                    isCardSelected
-                      ? {
-                          minWidth: 0,
-                          gridColumn: isNarrowPhone ? "1 / 2" : undefined,
-                        }
-                      : {
-                          minWidth: 0,
-                          gridColumn: isNarrowPhone ? "1 / 2" : "1 / 3",
-                        }
-                  }
-                >
+                <div style={{ minWidth: 0 }}>
                   {debt.cardId ? (
                     <div style={{ display: "flex", alignItems: "flex-start", gap: 7, minWidth: 0 }}>
                       <div style={{ width: 6, height: 6, borderRadius: 3, background: sectionAccent, flexShrink: 0, marginTop: 4 }} />
@@ -374,14 +366,18 @@ export function DebtBalancesSection({
                       </div>
                     </div>
                   ) : (
-                    <div style={{ display: "grid", gap: 6 }}>
+                    <div style={{ position: "relative" }}>
                       <div
                         style={{
+                          position: "absolute",
+                          left: 0,
+                          bottom: `calc(100% + ${DEBT_PICKER_LABEL_GAP}px)`,
                           fontSize: 10,
                           fontWeight: 800,
                           color: T.text.dim,
                           fontFamily: T.font.mono,
                           letterSpacing: "0.05em",
+                          lineHeight: 1.2,
                           textTransform: "uppercase",
                         }}
                       >
@@ -501,8 +497,6 @@ export function DebtBalancesSection({
                             }
                           : {
                               minWidth: 0,
-                              gridColumn: isNarrowPhone ? "1 / -1" : "1 / 3",
-                              gridRow: isNarrowPhone ? "2 / 3" : undefined,
                             }
                       }
                     >
