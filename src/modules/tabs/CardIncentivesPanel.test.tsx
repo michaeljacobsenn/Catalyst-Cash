@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { dbStore, toast } = vi.hoisted(() => ({
@@ -105,14 +106,18 @@ describe("CardIncentivesPanel", () => {
     const browseSheet = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Browse Incentives"]'
     );
-    const discoverFilter = browseSheet?.querySelector<HTMLButtonElement>(
-      '[data-rewards-card-filter-option="discover"]'
+    const cardFilter = browseSheet?.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filter available card incentives by card"]'
     );
     expect(browseSheet).toBeTruthy();
     expect(container?.querySelector("[data-card-incentive-browse]")).toBeNull();
-    expect(discoverFilter).toBeTruthy();
-    click(discoverFilter as HTMLButtonElement);
-    expect(discoverFilter?.getAttribute("aria-selected")).toBe("true");
+    expect(cardFilter?.value).toBe("all");
+    act(() => {
+      if (!cardFilter) return;
+      cardFilter.value = "discover";
+      cardFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(cardFilter?.value).toBe("discover");
     expect(browseSheet?.querySelector(
       '[aria-label="Track $25 automatic payments statement credit for Chase Freedom Rise"]'
     )).toBeNull();

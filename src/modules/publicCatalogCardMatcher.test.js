@@ -125,7 +125,11 @@ describe("public catalog display labels", () => {
     expect(offerPanel).not.toContain("formatPublicOfferTitle(catalogOffer.title)");
     expect(bonusPanel).toContain("{catalogBonus.displayTitle || catalogBonus.title || catalogBonus.cardName || \"Welcome bonus\"}");
     expect(bonusPanel).not.toContain("formatPublicWelcomeBonusTitle(catalogBonus.title)");
-    expect(filter).toContain('justifyContent: "flex-start"');
-    expect(filter).toContain('textAlign: "left"');
+    expect(filter).toContain("buildCardSelectionGroups");
+    expect(filter).toContain("<select");
+    expect(filter).toContain('data-rewards-card-filter-select="true"');
+    expect(filter).toContain("<optgroup");
+    expect(filter).not.toContain("<SearchableSelect");
+    expect(filter).not.toContain('role="tablist"');
   });
 });

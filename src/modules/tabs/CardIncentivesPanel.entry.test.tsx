@@ -90,16 +90,16 @@ describe("CardIncentivesPanel entry flows", () => {
     const browseEmpty = browseSheet?.querySelector<HTMLElement>(
       '[data-card-incentive-browse-empty="true"]'
     );
-    const cardFilter = browseSheet?.querySelector<HTMLElement>(
-      '[role="tablist"][aria-label="Filter available card incentives by card"]'
+    const cardFilter = browseSheet?.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filter available card incentives by card"]'
     );
     expect(browseSheet).toBeTruthy();
     expect(browseSheet?.querySelector('[data-rewards-add-manually="true"]')).toBeTruthy();
     expect(browseEmpty).toBeTruthy();
     expect(browseEmpty?.textContent).toContain("No verified Card Incentive matches yet");
     expect(browseEmpty?.textContent).toContain("Welcome bonuses stay in Track Bonuses");
-    expect(cardFilter).toBeTruthy();
-    expect(buttonByText("All cards", cardFilter as HTMLElement).getAttribute("aria-selected")).toBe("true");
+    expect(cardFilter?.dataset.rewardsCardFilterSelect).toBe("true");
+    expect(cardFilter?.value).toBe("all");
     expect(container?.querySelector("[data-card-incentive-browse]")).toBeNull();
     expect(container?.querySelector('[data-rewards-tracker-section-header="card-incentives"]')).toBeNull();
   });
