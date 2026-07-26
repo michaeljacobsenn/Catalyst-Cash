@@ -3,7 +3,6 @@ import {
   ADAPTER_STATUS_COUNT_KEYS,
   CONTRACT_VERSION,
   COUNT_KEYS,
-  EXPECTED_SURFACE_COUNT,
   HASH_PATTERN,
   PRODUCER,
   SCHEMA_VERSION,
@@ -336,16 +335,18 @@ export function publicRunSummary(row) {
   return summary;
 }
 
-function isAuthoritativeFullCurrent(summary) {
+function isAuthoritativeFullCurrent(summary, expectedBinding) {
   const currentness = summary?.currentness;
   const counts = summary?.counts || {};
   const adapter = summary?.adapterResolution;
   return Boolean(
+    Number.isSafeInteger(expectedBinding?.surfaceCount) &&
+    expectedBinding.surfaceCount > 0 &&
     summary?.integrityValid === true &&
     adapter?.current === true &&
     adapter.status === "FULL_PASS" &&
-    adapter.surfaceCount === EXPECTED_SURFACE_COUNT &&
-    adapter.statusCounts.FULL_PASS === EXPECTED_SURFACE_COUNT &&
+    adapter.surfaceCount === expectedBinding.surfaceCount &&
+    adapter.statusCounts.FULL_PASS === expectedBinding.surfaceCount &&
     adapter.statusCounts.MIGRATION_REQUIRED === 0 &&
     adapter.currentnessBlockerCount === 0 &&
     currentness?.fullyCurrent === true &&
@@ -362,7 +363,7 @@ function isAuthoritativeFullCurrent(summary) {
     currentness.oldestPendingAt === null &&
     currentness.expectedSurfaceCount === currentness.observedSurfaceCount &&
     currentness.expectedComponentCount === currentness.observedComponentCount &&
-    currentness.observedSurfaceCount === EXPECTED_SURFACE_COUNT &&
+    currentness.observedSurfaceCount === expectedBinding.surfaceCount &&
     currentness.observedSurfaceCount === counts.surfacesDiscovered &&
     currentness.observedComponentCount === counts.componentsDiscovered &&
     ACTIONABLE_COUNT_KEYS.every((key) => Number(counts[key] || 0) === 0)
@@ -444,7 +445,7 @@ export function evaluateControlStatus(status, now, staleHours, expectedBinding =
     livenessHealthy &&
     latestLivenessAccepted?.status === "completed" &&
     releaseBindingCurrent &&
-    isAuthoritativeFullCurrent(latestLivenessAccepted)
+    isAuthoritativeFullCurrent(latestLivenessAccepted, expectedBinding)
   );
   const reason = latestUnacceptedActive
     ? "latest_attempt_" + latest.status +

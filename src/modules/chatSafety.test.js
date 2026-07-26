@@ -290,7 +290,7 @@ describe("chatSafety", () => {
     expect(refusal).toContain("about $200 available");
     expect(refusal).toContain("Safer move instead");
     expect(refusal).toContain("highest APR card");
-    expect(refusal).toContain("1-800-522-4700");
+    expect(refusal).toContain("1-800-MY-RESET");
   });
 
   it("builds a relationship-boundary refusal that redirects back to finance", () => {

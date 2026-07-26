@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 
 export const CATALOG_MAINTENANCE_ADAPTER_SCHEMA_VERSION = 4;
-export const CATALOG_MAINTENANCE_ADAPTER_COUNT = 39;
 
 export const CATALOG_MAINTENANCE_STATUSES = Object.freeze({
   MIGRATION_REQUIRED: "MIGRATION_REQUIRED",

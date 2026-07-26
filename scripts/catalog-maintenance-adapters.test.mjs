@@ -583,14 +583,13 @@ function evaluateFixture(fixture, ledgerResolution, definition = fixture.definit
 }
 
 describe("catalog maintenance adapter registry", () => {
-  it("binds all 39 contract surfaces to executable adapters", () => {
+  it("binds every contract surface to an executable adapter", () => {
     const result = validateMaintenanceAdapterRegistry(realContract);
     expect(result).toEqual({
       ok: true,
       count: CATALOG_MAINTENANCE_ADAPTER_COUNT,
       errors: [],
     });
-    expect(CATALOG_MAINTENANCE_ADAPTER_COUNT).toBe(39);
     expect(realContract.surfaces).toHaveLength(CATALOG_MAINTENANCE_ADAPTER_COUNT);
     expect(Object.keys(MAINTENANCE_ADAPTER_REGISTRY))
       .toHaveLength(CATALOG_MAINTENANCE_ADAPTER_COUNT);

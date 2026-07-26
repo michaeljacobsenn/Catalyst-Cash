@@ -180,7 +180,7 @@ describe("catalog surface census", () => {
     const result = realCensus();
     expect(result.errors).toEqual([]);
     expect(result.contract.schemaVersion).toBe(3);
-    expect(result.contract.surfaces).toHaveLength(39);
+    expect(result.contract.surfaces).toHaveLength(41);
     const summary = summarizeCatalogSurfaceCensus(result.contract, result.discovery, result.graph);
     expect(summary.inventoryMetricVersion).toBe(SURFACE_INVENTORY_METRIC_VERSION);
     expect(summary.discoveredSignalCount).toBe(result.discovery.signals.size);
