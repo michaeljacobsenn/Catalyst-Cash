@@ -12,10 +12,11 @@ const IGNORED_DIRS = new Set([
   "dist",
   "node_modules",
   "Pods",
-  "site",
 ]);
 
-const DUPLICATE_COPY_PATTERN = /(?:^| )\d+(?=\.[^.]+$|$)/;
+// Finder appends a space plus a copy number (for example, "report 2.pdf").
+// Requiring the space keeps legitimate numeric routes such as site/404.html.
+const DUPLICATE_COPY_PATTERN = / \d+(?=\.[^.]+$|$)/;
 
 function shouldIgnoreDir(dirPath) {
   const name = path.basename(dirPath);
