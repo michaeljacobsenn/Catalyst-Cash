@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
   buildExpectedCatalogControlBindings,
+  buildUnconfiguredCatalogControlBindings,
   compareRequiredSourceSurfaceIds,
+  compareUnconfiguredWranglerBindings,
   compareWranglerBindings,
   renderWranglerBindings,
   runCatalogControlBindingsCheck,
@@ -90,6 +92,23 @@ describe("catalog control immutable release binding", () => {
     expect(bindings.CATALOG_CONTROL_ADAPTER_MIGRATION_REQUIRED_COUNT).toBe("0");
     expect(bindings.CATALOG_CONTROL_ADAPTER_STATUS).toBe("FULL_PASS");
     expect(bindings.CATALOG_CONTROL_ADAPTER_CURRENT).toBe("true");
+  });
+
+  it("accepts only the complete explicit fail-closed sentinel set before promotion", () => {
+    const expected = buildUnconfiguredCatalogControlBindings();
+    const wrangler = Object.entries(expected)
+      .map(([key, value]) => key + ' = "' + value + '"')
+      .join("\n") + "\n";
+
+    expect(compareUnconfiguredWranglerBindings(wrangler).ok).toBe(true);
+    expect(expected.CATALOG_CONTROL_ARTIFACT_COUNT).toBe("-1");
+    expect(expected.CATALOG_CONTROL_ADAPTER_CURRENT).toBe("false");
+
+    const partial = wrangler.replace(
+      'CATALOG_CONTROL_RELEASE_ID = "UNSET"',
+      'CATALOG_CONTROL_RELEASE_ID = "partially-configured"',
+    );
+    expect(compareUnconfiguredWranglerBindings(partial).ok).toBe(false);
   });
 
   it("renders and then exactly compares all Wrangler pins", () => {

@@ -4,9 +4,9 @@
   "policy": "semantic-entity-and-value-acceptance-v2",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-07-25.19",
-  "acceptedInventoryHash": "1936f98dc8c541900a50ef4d3e0714927f7660e7d2d1bc8f083ce1cffba72754",
+  "acceptedInventoryHash": "a73eda34a4efb96531ca3c5f2093ecc0582a92f7d42e1ae4b06579a55190e5e6",
   "reachability": {
-    "acceptedPathHash": "4db935ce4fd6b73bc43a84c09e5bffe7334137db1835b72164859bd08b2addba",
+    "acceptedPathHash": "ebf67a6481a9dde1c782808e8f8da69954783733f474dd9c80767c83ce91e85d",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -1575,8 +1575,11 @@
       "worker/src/promptSupport.js",
       "worker/src/routes/aiRoutes.js",
       "worker/src/routes/catalogControlContract.js",
+      "worker/src/routes/catalogControlCurrentness.js",
       "worker/src/routes/catalogControlReadiness.js",
       "worker/src/routes/catalogControlSchema.js",
+      "worker/src/routes/catalogControlSecurity.js",
+      "worker/src/routes/catalogControlValidation.js",
       "worker/src/routes/catalogRoutes.js",
       "worker/src/routes/marketRoutes.js",
       "worker/src/routes/plaidConnectionRoutes.js",
@@ -15347,7 +15350,7 @@
     },
     {
       "id": "CATALOG_SOURCE_COVERAGE_BASELINE",
-      "minimumEntityCount": 21876,
+      "minimumEntityCount": 21878,
       "minimumSignalCount": 15,
       "signals": [
         {
@@ -37248,13 +37251,14 @@
         },
         {
           "signal": "table:worker/src/routes/catalogControlContract.js#REQUIRED_SOURCE_SURFACE_IDS",
-          "minimumEntityCount": 22,
+          "minimumEntityCount": 24,
           "origins": [
             {
               "origin": "worker/src/routes/catalogControlContract.js",
               "path": "worker/src/routes/catalogControlContract.js",
-              "minimumEntityCount": 22,
+              "minimumEntityCount": 24,
               "requiredEntityIds": [
+                "_r3C03kUc4I95G8Z",
                 "-a0Q2m7hfRsghu95",
                 "0Q4jsqwTGkwuy1WW",
                 "1XYTTuQQygDlkuh1",
@@ -37272,13 +37276,14 @@
                 "IrAKiUN12RZjQEba",
                 "k1LTyg8J3jXDHTkJ",
                 "Mj96NeXR6pY77oOh",
+                "nu37PkFMkeJByMAN",
                 "pGLQolBYjHVsKftQ",
                 "uEmcyVMkhO3E-YWE",
                 "V6QzIBtwYXbGBoG-",
                 "WWCaexOqsjAf9Aqi",
                 "Z0YLBW-967MpyD0g"
               ],
-              "acceptedValueHash": "daf1df43384b2dc638e7475fc511169ce8241b37309da1350468b9fbded2a904"
+              "acceptedValueHash": "9d6debe5edd64b0e6ae03a7b8e831211cfd81e562f615c8442669f15ff927833"
             }
           ]
         },

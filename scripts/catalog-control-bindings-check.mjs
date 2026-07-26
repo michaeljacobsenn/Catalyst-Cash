@@ -65,6 +65,15 @@ const BINDING_FIELDS = Object.freeze([
   ["CATALOG_CONTROL_ADAPTER_STATUS", (receipt) => receipt.status],
   ["CATALOG_CONTROL_ADAPTER_CURRENT", (receipt) => String(receipt.current)],
 ]);
+const UNCONFIGURED_NUMERIC_BINDING_KEYS = new Set([
+  "CATALOG_CONTROL_ARTIFACT_COUNT",
+  "CATALOG_CONTROL_SURFACE_COUNT",
+  "CATALOG_CONTROL_COMPONENT_COUNT",
+  "CATALOG_CONTROL_ADAPTER_BLOCKED_COUNT",
+  "CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT",
+  "CATALOG_CONTROL_ADAPTER_MIGRATION_REQUIRED_COUNT",
+  "CATALOG_CONTROL_ADAPTER_REVIEW_READY_COUNT",
+]);
 
 function isRegularNonSymlink(filePath) {
   const stat = fs.lstatSync(filePath);
@@ -79,6 +88,42 @@ function readTomlValues(source, key) {
 
 export function buildExpectedCatalogControlBindings(receipt) {
   return Object.fromEntries(BINDING_FIELDS.map(([key, read]) => [key, String(read(receipt))]));
+}
+
+export function buildUnconfiguredCatalogControlBindings() {
+  return Object.fromEntries(BINDING_FIELDS.map(([key]) => [
+    key,
+    key === "CATALOG_CONTROL_ADAPTER_CURRENT"
+      ? "false"
+      : UNCONFIGURED_NUMERIC_BINDING_KEYS.has(key)
+        ? "-1"
+        : "UNSET",
+  ]));
+}
+
+function compareWranglerValues(wranglerSource, expected) {
+  const errors = [];
+  for (const legacyKey of LEGACY_BINDING_KEYS) {
+    if (readTomlValues(wranglerSource, legacyKey).length > 0) {
+      errors.push(legacyKey + " is obsolete and must be removed");
+    }
+  }
+  for (const [key, value] of Object.entries(expected)) {
+    const configured = readTomlValues(wranglerSource, key);
+    if (configured.length !== 1) {
+      errors.push(key + " must appear exactly once; found " + configured.length);
+    } else if (configured[0] !== value) {
+      errors.push(key + " expected " + value + " but has " + configured[0]);
+    }
+  }
+  return { ok: errors.length === 0, errors, expected };
+}
+
+export function compareUnconfiguredWranglerBindings(wranglerSource) {
+  return compareWranglerValues(
+    wranglerSource,
+    buildUnconfiguredCatalogControlBindings(),
+  );
 }
 
 export function compareRequiredSourceSurfaceIds(
@@ -125,22 +170,10 @@ export function validateReceiptForWorker(receipt, now = new Date()) {
 }
 
 export function compareWranglerBindings(wranglerSource, receipt) {
-  const errors = [];
-  const expected = buildExpectedCatalogControlBindings(receipt);
-  for (const legacyKey of LEGACY_BINDING_KEYS) {
-    if (readTomlValues(wranglerSource, legacyKey).length > 0) {
-      errors.push(legacyKey + " is obsolete and must be removed");
-    }
-  }
-  for (const [key, value] of Object.entries(expected)) {
-    const configured = readTomlValues(wranglerSource, key);
-    if (configured.length !== 1) {
-      errors.push(key + " must appear exactly once; found " + configured.length);
-    } else if (configured[0] !== value) {
-      errors.push(key + " expected " + value + " but has " + configured[0]);
-    }
-  }
-  return { ok: errors.length === 0, errors, expected };
+  return compareWranglerValues(
+    wranglerSource,
+    buildExpectedCatalogControlBindings(receipt),
+  );
 }
 
 export function renderWranglerBindings(wranglerSource, receipt) {
@@ -179,6 +212,27 @@ function readTrackedReceipt(root) {
   } catch {
     throw new Error("Tracked catalog-control release binding receipt is invalid JSON");
   }
+}
+
+function verifyUnconfiguredRepository(root) {
+  const errors = [];
+  const census = buildCatalogSurfaceCensus({ root });
+  if (census.errors.length > 0) {
+    errors.push(...census.errors.map((error) => "census:" + error));
+    return { errors, summary: null };
+  }
+  const requiredSources = compareRequiredSourceSurfaceIds(census.contract);
+  if (!requiredSources.ok) {
+    errors.push(
+      "REQUIRED_SOURCE_SURFACE_IDS expected " + requiredSources.expected.join(",") +
+      " but Worker exports " + (requiredSources.configured.join(",") || "MISSING")
+    );
+  }
+  const summary = summarizeCatalogSurfaceCensus(census.contract, census.discovery, census.graph);
+  if (summary.surfaceCount !== EXPECTED_SURFACE_COUNT) {
+    errors.push("unconfigured catalog surfaceCount is not exactly " + EXPECTED_SURFACE_COUNT);
+  }
+  return { errors, summary };
 }
 
 function verifyReceiptAgainstCurrentRepository(root, receipt) {
@@ -349,6 +403,44 @@ export async function runCatalogControlBindingsCheck({
   output = console,
 } = {}) {
   try {
+    const receiptPath = path.join(root, DEFAULT_RECEIPT_PATH);
+    if (!releaseDirectory && !fs.existsSync(receiptPath)) {
+      const wranglerPath = path.join(root, "worker/wrangler.toml");
+      if (!fs.existsSync(wranglerPath) || !isRegularNonSymlink(wranglerPath)) {
+        throw new Error(
+          "Tracked catalog-control release binding receipt is missing and " +
+          "Worker fail-closed sentinel configuration is unavailable"
+        );
+      }
+      const wrangler = fs.readFileSync(wranglerPath, "utf8");
+      const comparison = compareUnconfiguredWranglerBindings(wrangler);
+      if (!comparison.ok) {
+        throw new Error(
+          "Tracked catalog-control release binding receipt is missing and " +
+          "Worker fail-closed sentinel configuration is invalid: " +
+          comparison.errors.join("; ")
+        );
+      }
+      const repository = verifyUnconfiguredRepository(root);
+      if (repository.errors.length > 0) {
+        throw new Error(
+          "Unconfigured catalog-control repository check failed closed: " +
+          repository.errors.join("; ")
+        );
+      }
+      output.log(
+        "Catalog control release binding is explicitly UNCONFIGURED and fail-closed: " +
+        repository.summary.surfaceCount + " surfaces, " +
+        repository.summary.componentCount + " components."
+      );
+      return {
+        ok: true,
+        mode: "UNCONFIGURED_FAIL_CLOSED",
+        expected: comparison.expected,
+        summary: repository.summary,
+      };
+    }
+
     let receipt;
     let verification = null;
     if (releaseDirectory) {
