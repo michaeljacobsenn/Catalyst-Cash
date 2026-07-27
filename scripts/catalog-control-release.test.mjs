@@ -620,6 +620,138 @@ describe("governed catalog release artifact pipeline", () => {
     expect(record.sources[0].watcher.boundFacts[0].verifiedAt).toBe("2026-07-24");
   });
 
+  it("maps nested rewards evidence rows to their canonical reward catalog units", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "catalog-rewards-evidence-bridge-"));
+    const url = "https://www.examplebank.com/cards/proof";
+    const payload = {
+      REWARDS_CATALOG: {
+        "Proof Card": { currency: "CASH" },
+      },
+      REWARDS_EVIDENCE: {
+        rows: {
+          "Proof Card": { sourceUrl: url, observedAt: "2026-07-24" },
+        },
+      },
+    };
+    writeJson(path.join(root, "public/data/catalog.json"), payload);
+    writeJson(path.join(root, "site/data/catalog.json"), payload);
+    const surface = {
+      id: "REWARDS_CATALOG",
+      classification: "external",
+      sources: { minimumPrimarySources: 1 },
+      signals: [
+        "collection:src/modules/rewardsCatalog.js#REWARDS_CATALOG",
+        "payload:REWARDS_CATALOG",
+        "payload:REWARDS_EVIDENCE",
+      ],
+    };
+    const contract = { contractVersion: "fixture-v1", surfaces: [surface] };
+    writeJson(path.join(root, "catalog/evidence/source-coverage-baseline.json"), {
+      schemaVersion: 3,
+      contractVersion: contract.contractVersion,
+      establishedAt: "2026-07-25",
+      policy: "fixture policy",
+      migrationDebt: { mode: "enumerated", forceRuntimeCurrentnessFalse: true },
+      surfaces: {
+        REWARDS_CATALOG: {
+          maintenanceClass: "external-source",
+          publishedSections: ["REWARDS_CATALOG", "REWARDS_EVIDENCE"],
+          compatibilityGatedSections: [],
+        },
+      },
+      sections: {
+        REWARDS_CATALOG: {
+          surfaceId: "REWARDS_CATALOG",
+          publication: "published",
+          payloadFile: "catalog.json",
+          rowAdapter: "object-entries",
+          rowIdField: null,
+          evidence: {
+            source: { mode: "row-field", field: "source" },
+            verificationDate: { mode: "row-field", field: "verifiedAt" },
+          },
+          evidenceExemptRowIds: [],
+          rowIds: ["Proof Card"],
+          debt: {
+            missingSourceRowIds: ["Proof Card"],
+            invalidSourceRowIds: [],
+            missingVerificationDateRowIds: ["Proof Card"],
+            invalidVerificationDateRowIds: [],
+          },
+        },
+        REWARDS_EVIDENCE: {
+          surfaceId: "REWARDS_CATALOG",
+          publication: "published",
+          payloadFile: "catalog.json",
+          rowAdapter: "rewards-evidence-rows",
+          rowIdField: null,
+          evidence: {
+            source: { mode: "row-field", field: "sourceUrl" },
+            verificationDate: { mode: "row-field", field: "observedAt" },
+          },
+          evidenceExemptRowIds: [],
+          rowIds: ["Proof Card"],
+          debt: {
+            missingSourceRowIds: [],
+            invalidSourceRowIds: [],
+            missingVerificationDateRowIds: [],
+            invalidVerificationDateRowIds: [],
+          },
+        },
+      },
+    });
+    const entityPath = "$/Proof Card";
+    const canonicalSignal = "collection:src/modules/rewardsCatalog.js#REWARDS_CATALOG";
+    const census = {
+      surfaces: [{
+        id: "REWARDS_CATALOG",
+        inventoryMetric: {
+          coverageUnits: [
+            {
+              id: "cu:" + "c".repeat(64),
+              signal: "payload:REWARDS_CATALOG",
+              origin: "public/data/catalog.json#REWARDS_CATALOG",
+              entityPath,
+              role: "DERIVED",
+              canonicalUnitId: null,
+              semanticIdentityHash: sha256Canonical(["payload:REWARDS_CATALOG", entityPath]),
+              valueHash: sha256Canonical({ published: true }),
+            },
+            {
+              id: COVERAGE_UNIT_ID,
+              signal: canonicalSignal,
+              origin: "src/modules/rewardsCatalog.js",
+              entityPath,
+              role: "CANONICAL_FACT",
+              canonicalUnitId: COVERAGE_UNIT_ID,
+              semanticIdentityHash: sha256Canonical([canonicalSignal, entityPath]),
+              valueHash: sha256Canonical({ modeled: true }),
+            },
+          ],
+        },
+      }],
+    };
+    const generated = buildCatalogCoverageRecordsFromRepository({
+      root,
+      contract,
+      census,
+      generatedAt: NOW,
+    });
+    expect(generated).toMatchObject({
+      candidateDescriptorCount: 1,
+      mappedDescriptorCount: 1,
+      coverageUnitWithDescriptorCount: 1,
+    });
+    expect(generated.recordsBySurface.REWARDS_CATALOG[0]).toMatchObject({
+      coverageUnitId: COVERAGE_UNIT_ID,
+      state: "migration-debt",
+      sources: [{
+        url,
+        watcher: { boundFacts: [{ verifiedAt: "2026-07-24" }] },
+      }],
+    });
+  });
+
   it("preserves cancellation URLs as deterministic observation-only watcher sources", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "catalog-link-observation-"));
     const url = "https://www.examplebank.com/close-account";

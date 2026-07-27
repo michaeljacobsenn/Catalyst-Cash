@@ -922,7 +922,9 @@ function normalizedVerificationDate(value) {
 }
 
 function coverageEntityPathForRow(row, index, rule) {
-  if (rule.rowAdapter === "object-entries") return "$/" + inventorySafeSegment(row.id);
+  if (["object-entries", "rewards-evidence-rows"].includes(rule.rowAdapter)) {
+    return "$/" + inventorySafeSegment(row.id);
+  }
   if (rule.rowAdapter === "idle-cash-rate-policy") {
     const key = row.id === "depositInsurance"
       ? "depositInsurance"
@@ -1051,7 +1053,10 @@ export function buildCatalogCoverageRecordsFromRepository({
       continue;
     }
     const surfaceUnits = censusBySurface.get(rule.surfaceId)?.inventoryMetric?.coverageUnits || [];
-    const units = surfaceUnits.filter((unit) => unit.signal === "payload:" + sectionId);
+    const migrationPayloadSignal = "payload:" + (
+      rule.rowAdapter === "rewards-evidence-rows" ? rule.surfaceId : sectionId
+    );
+    const units = surfaceUnits.filter((unit) => unit.signal === migrationPayloadSignal);
     rows.forEach((row, index) => {
       const rawUrl = resolveBaselineEvidenceValue(sourceDescriptor, row, sections);
       if (!strictHttpsUrl(rawUrl)) return;
