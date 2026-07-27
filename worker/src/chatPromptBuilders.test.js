@@ -687,7 +687,7 @@ describe("chatPromptBuilders", () => {
 
     expect(prompt).toContain("do not analyze odds or bankroll sizing");
     expect(prompt).toContain("redirect to a safer financial move");
-    expect(prompt).toContain("1-800-522-4700");
+    expect(prompt).toContain("1-800-MY-RESET");
   });
 
   it("hardens the scope boundary against companionship and therapy drift", () => {

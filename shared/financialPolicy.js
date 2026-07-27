@@ -1,3 +1,5 @@
+import { RETIREMENT_AND_PUBLIC_BENEFIT_POLICY } from "./retirementPublicBenefitPolicy.js";
+
 // Versioned, jurisdiction-aware policy facts used by Audit and AskAI.
 // These values are informational guardrails, not tax-filing instructions.
 
@@ -32,6 +34,7 @@ export const FINANCIAL_POLICY_CATALOG = Object.freeze({
         guidance: "Use the taxpayer's current federal and state payment schedule; verify exact due dates because weekends, holidays, and jurisdiction can shift them.",
         sourceUrl: "https://www.irs.gov/businesses/small-businesses-self-employed/estimated-taxes",
       }),
+      publicBenefits: RETIREMENT_AND_PUBLIC_BENEFIT_POLICY.US,
     }),
   }),
 });

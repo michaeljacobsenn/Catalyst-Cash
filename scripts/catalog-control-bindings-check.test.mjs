@@ -16,6 +16,10 @@ import {
   validateReceiptForWorker,
 } from "./catalog-control-bindings-check.mjs";
 
+const CURRENT_SURFACE_COUNT = JSON.parse(
+  fs.readFileSync(new URL("../catalog/surface-contract.json", import.meta.url), "utf8")
+).surfaces.length;
+
 const HASH_FIELDS = [
   "promotionManifestCanonicalHash",
   "promotedManifestBytesHash",
@@ -49,11 +53,11 @@ function makeReceipt(overrides = {}) {
       ((index % 15) + 1).toString(16).repeat(64),
     ])),
     artifactCount: 86,
-    surfaceCount: 39,
+    surfaceCount: CURRENT_SURFACE_COUNT,
     componentCount: 343,
     statusCounts: {
       BLOCKED: 0,
-      FULL_PASS: 39,
+      FULL_PASS: CURRENT_SURFACE_COUNT,
       MIGRATION_REQUIRED: 0,
       REVIEW_READY: 0,
     },
@@ -87,8 +91,8 @@ describe("catalog control immutable release binding", () => {
       .toBe(receipt.bundleManifestCanonicalHash);
     expect(bindings.CATALOG_CONTROL_ARTIFACT_INDEX_CANONICAL_HASH)
       .toBe(receipt.artifactIndexCanonicalHash);
-    expect(bindings.CATALOG_CONTROL_SURFACE_COUNT).toBe("39");
-    expect(bindings.CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT).toBe("39");
+    expect(bindings.CATALOG_CONTROL_SURFACE_COUNT).toBe(String(CURRENT_SURFACE_COUNT));
+    expect(bindings.CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT).toBe(String(CURRENT_SURFACE_COUNT));
     expect(bindings.CATALOG_CONTROL_ADAPTER_MIGRATION_REQUIRED_COUNT).toBe("0");
     expect(bindings.CATALOG_CONTROL_ADAPTER_STATUS).toBe("FULL_PASS");
     expect(bindings.CATALOG_CONTROL_ADAPTER_CURRENT).toBe("true");
@@ -128,8 +132,9 @@ describe("catalog control immutable release binding", () => {
     const stale = rendered
       .replace(/CATALOG_CONTROL_COMPONENT_COUNT = "343"\n/, "")
       .replace(
-        /CATALOG_CONTROL_SURFACE_COUNT = "39"/,
-        'CATALOG_CONTROL_SURFACE_COUNT = "39"\nCATALOG_CONTROL_SURFACE_COUNT = "39"'
+        'CATALOG_CONTROL_SURFACE_COUNT = "' + CURRENT_SURFACE_COUNT + '"',
+        'CATALOG_CONTROL_SURFACE_COUNT = "' + CURRENT_SURFACE_COUNT +
+          '"\nCATALOG_CONTROL_SURFACE_COUNT = "' + CURRENT_SURFACE_COUNT + '"'
       ) + ["CATALOG_CONTROL", "SURFACE_CONTRACT_HASH"].join("_") + ' = "legacy"\n';
 
     const comparison = compareWranglerBindings(stale, receipt);
@@ -150,7 +155,7 @@ describe("catalog control immutable release binding", () => {
     const migration = makeReceipt({
       statusCounts: {
         BLOCKED: 0,
-        FULL_PASS: 38,
+        FULL_PASS: CURRENT_SURFACE_COUNT - 1,
         MIGRATION_REQUIRED: 1,
         REVIEW_READY: 0,
       },

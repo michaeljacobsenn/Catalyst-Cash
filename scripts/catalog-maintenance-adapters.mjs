@@ -1,6 +1,5 @@
 import {
   ARTIFACT_KEYS,
-  CATALOG_MAINTENANCE_ADAPTER_COUNT,
   CATALOG_MAINTENANCE_ADAPTER_GROUPS,
   CATALOG_MAINTENANCE_ADAPTER_SCHEMA_VERSION,
   CATALOG_MAINTENANCE_STATUSES,
@@ -24,7 +23,6 @@ import {
 } from "./catalog-maintenance-ledger-resolution.mjs";
 
 export {
-  CATALOG_MAINTENANCE_ADAPTER_COUNT,
   CATALOG_MAINTENANCE_ADAPTER_GROUPS,
   CATALOG_MAINTENANCE_ADAPTER_SCHEMA_VERSION,
   CATALOG_MAINTENANCE_STATUSES,
@@ -99,6 +97,7 @@ const ADAPTER_SPECS = [
   ["COMPETITOR_REFERENCE_CLAIMS", "competitor-reference-claim-source-and-delivery", ["external-source-lifecycle", "delivery-parity"]],
   ["CURRENCY_REFERENCE_DATA", "iso-currency-and-cross-runtime-parity", ["external-source-lifecycle", "delivery-parity"]],
   ["FINANCIAL_GUIDANCE_POLICY", "approved-threshold-and-taxonomy-regression", ["business-parity-approval", "delivery-parity"]],
+  ["FINANCIAL_SAFETY_SUPPORT_RESOURCES", "official-support-resource-lifecycle-and-delivery", ["external-source-lifecycle", "delivery-parity"]],
   ["HARDCODED_APP_FACTUAL_CLAIMS", "hardcoded-app-factual-claims-parity", ["delivery-parity"]],
   ["IDLE_CASH_RATE_POLICY", "rate-balance-fdic-relational-terms", ["external-source-lifecycle", "delivery-parity"]],
   ["INSTITUTION_IDENTITY_ALIASES", "alias-collision-telemetry-and-parity", ["derived-telemetry-fixtures", "delivery-parity"], { telemetryRequired: true }],
@@ -119,6 +118,7 @@ const ADAPTER_SPECS = [
   ["PUBLIC_OFFERS", "offer-terms-and-lifecycle", ["external-source-lifecycle", "delivery-parity"]],
   ["PUBLIC_WELCOME_BONUSES", "welcome-bonus-relational-terms", ["external-source-lifecycle", "delivery-parity"]],
   ["RECURRING_DETECTION_POLICY", "telemetry-backed-cadence-regression", ["derived-telemetry-fixtures", "delivery-parity"], { telemetryRequired: true }],
+  ["RETIREMENT_AND_PUBLIC_BENEFIT_POLICY", "retirement-public-benefit-effective-date-validation", ["external-source-lifecycle", "delivery-parity"]],
   ["REWARDS_CATALOG", "scoped-financial-terms", ["external-source-lifecycle", "delivery-parity"]],
   ["ROTATING_CATEGORIES", "quarter-lifecycle-state-machine", ["external-source-lifecycle", "delivery-parity"]],
   ["SETUP_DEFAULT_REGISTRY", "default-provenance-and-safety-review", ["business-parity-approval", "delivery-parity"]],
@@ -127,6 +127,8 @@ const ADAPTER_SPECS = [
   ["VALUATIONS", "valuation-methodology-review", ["external-source-lifecycle", "business-parity-approval", "delivery-parity"]],
   ["VALUATIONS_METADATA", "valuation-metadata-parity", ["derived-telemetry-fixtures", "delivery-parity"]],
 ];
+
+export const CATALOG_MAINTENANCE_ADAPTER_COUNT = ADAPTER_SPECS.length;
 
 function freezeDefinition([surfaceId, adapter, groups, requirements = {}]) {
   const definition = {

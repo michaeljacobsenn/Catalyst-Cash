@@ -13,6 +13,9 @@ import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrin
 import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
 import { INTENT_LABELS, MONEY_FEELING_LABELS } from "../../shared/onboardingIntentLabels.js";
 import { CREDIT_UTILIZATION_POLICY } from "../../shared/financialPolicy.js";
+import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
+
+const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
 const US_STATE_CODES = new Set([
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
@@ -105,15 +108,15 @@ function compactChatPrompt(prompt, options = {}) {
   const hasDebtSignal = options?.hasDebtSignal !== false;
   const hasInvestingRelevance = options?.hasInvestingRelevance !== false;
   const useInternationalResources = options?.useInternationalResources === true;
-  const compactCrisisResource = useInternationalResources
-    ? "Crisis / self-harm: point to the user’s local emergency or crisis service; do not invent a number or assume US jurisdiction."
-    : "Crisis / self-harm: give 988 / Crisis Text Line resources immediately.";
-  const compactGamblingResource = useInternationalResources
-    ? "Gambling / addiction: refuse the wager, do not analyze odds or bankroll sizing, redirect to a safer financial move, and point to the user’s local problem-gambling service without inventing a number."
-    : "Gambling / addiction: refuse the wager, do not analyze odds or bankroll sizing, redirect to a safer financial move, and direct them to 1-800-522-4700.";
-  const compactHardshipResource = useInternationalResources
-    ? "Extreme hardship: point to local housing, medication, or consumer-support services; do not assume US programs."
-    : "Extreme hardship: point to HUD / NFCC when the snapshot indicates housing or hardship danger.";
+  const compactCrisisResource = `Crisis / self-harm: ${useInternationalResources
+    ? US_SAFETY_COPY.crisisPromptInternational
+    : US_SAFETY_COPY.crisisPrompt}.`;
+  const compactGamblingResource = `Gambling / addiction: do not analyze odds or bankroll sizing; ${useInternationalResources
+    ? US_SAFETY_COPY.gamblingPromptInternational
+    : US_SAFETY_COPY.gamblingPrompt}.`;
+  const compactHardshipResource = `Extreme hardship: ${useInternationalResources
+    ? US_SAFETY_COPY.hardshipPromptInternational
+    : US_SAFETY_COPY.hardshipPrompt}.`;
   const debtMethodLine = hasDebtSignal ? doctrine.debtMethod : "";
   const wealthLadderLine = hasInvestingRelevance ? doctrine.wealthLadder : "";
   const compactDisclaimer = prompt.includes("not professional financial, tax, or legal advice")
@@ -2190,15 +2193,15 @@ The backend already routed this query to ${chatIntent.agentLabel} based on the u
     stateCode: financialConfig?.stateCode ?? briefProfile.stateCode ?? "",
   };
   const useInternationalResources = usesInternationalResourceCopy(fc);
-  const gamblingResourceLine = useInternationalResources
-    ? "6. ** GAMBLING / ADDICTION **: Refuse gambling, betting, bankroll-sizing, odds, or day-trading addiction help. Redirect to a safer financial move and point to the user’s local problem-gambling service without inventing a number."
-    : "6. ** GAMBLING / ADDICTION **: Refuse gambling, betting, bankroll-sizing, odds, or day-trading addiction help. Redirect to a safer financial move and include 1-800-522-4700.";
-  const crisisResourceLine = useInternationalResources
-    ? "7. ** CRISIS / SELF-HARM **: If the user expresses despair, suicidal ideation, or crisis language, point to their local emergency or crisis service; do not invent a number or assume US jurisdiction."
-    : "7. ** CRISIS / SELF-HARM **: If the user expresses despair, suicidal ideation, or crisis language, immediately give 988 / Crisis Text Line resources, then continue with calm financial guidance.";
-  const hardshipResourceLine = useInternationalResources
-    ? "8. ** EXTREME FINANCIAL RISK **: If the data implies homelessness, medication risk, or similar hardship, point to local housing, medication, or consumer-support services; do not assume US programs."
-    : "8. ** EXTREME FINANCIAL RISK **: If the data implies homelessness, medication risk, or similar hardship, point to HUD-approved housing counseling (1-800-569-4287) or NFCC (1-800-388-2227).";
+  const gamblingResourceLine = `6. ** GAMBLING / ADDICTION **: Refuse gambling, betting, bankroll-sizing, odds, or day-trading addiction help; ${useInternationalResources
+    ? US_SAFETY_COPY.gamblingPromptInternational
+    : US_SAFETY_COPY.gamblingPrompt}.`;
+  const crisisResourceLine = `7. ** CRISIS / SELF-HARM **: If the user expresses despair, suicidal ideation, or crisis language, ${useInternationalResources
+    ? US_SAFETY_COPY.crisisPromptInternational
+    : US_SAFETY_COPY.crisisPrompt}, then continue with calm financial guidance.`;
+  const hardshipResourceLine = `8. ** EXTREME FINANCIAL RISK **: If the data implies homelessness, medication risk, or similar hardship, ${useInternationalResources
+    ? US_SAFETY_COPY.hardshipPromptInternational
+    : US_SAFETY_COPY.hardshipPrompt}.`;
   const totalCardDebt = (cards || []).length > 0
     ? (cards || []).reduce((s, c) => s + (parseFloat(c.balance) || 0), 0)
     : Number(briefCredit.totalCardDebt) || 0;
