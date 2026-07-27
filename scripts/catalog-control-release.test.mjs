@@ -631,11 +631,7 @@ describe("governed catalog release artifact pipeline", () => {
       classification: "external",
       risk: "medium",
       sources: { minimumPrimarySources: 1 },
-      signals: [
-        "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
-        "input:scripts/cancellation/sources.json",
-        "payload:CANCELLATION_LINKS",
-      ],
+      signals: ["payload:CANCELLATION_LINKS"],
     };
     const contract = { contractVersion: "fixture-v1", surfaces: [surface] };
     writeJson(path.join(root, "catalog/evidence/source-coverage-baseline.json"), {

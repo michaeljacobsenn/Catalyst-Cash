@@ -1073,15 +1073,20 @@ export function buildCatalogCoverageRecordsFromRepository({
         const contractSignals = contractSignalsBySurface.get(rule.surfaceId) || new Set();
         const contractCanonicalCandidates = canonicalCandidates.filter((candidate) =>
           contractSignals.has(candidate.signal));
-        const contractIdentityCandidates = surfaceUnits.filter((candidate) =>
+        const canonicalIdentityCandidates = surfaceUnits.filter((candidate) =>
           ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(candidate.role)
-          && candidate.entityPath === unit.entityPath
-          && contractSignals.has(candidate.signal));
+          && candidate.entityPath === unit.entityPath);
+        const contractIdentityCandidates = canonicalIdentityCandidates.filter((candidate) =>
+          contractSignals.has(candidate.signal));
         const eligibleCanonicalCandidates = contractCanonicalCandidates.length > 0
           ? contractCanonicalCandidates
           : canonicalCandidates.length > 0
             ? canonicalCandidates
-            : preferredMigrationIdentityCandidates(contractIdentityCandidates);
+            : preferredMigrationIdentityCandidates(
+                contractIdentityCandidates.length > 0
+                  ? contractIdentityCandidates
+                  : canonicalIdentityCandidates,
+              );
         const targetUnitId = ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(unit.role)
           ? unit.id
           : unit.role === "REPLICA"
