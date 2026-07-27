@@ -25,7 +25,7 @@ describe("publicWelcomeBonusCatalog July 19, 2026 expansion", () => {
       ["bonus:bofa-atmos-business-70000-4000-90", 70000, "ALASKA_MILES", 4000, 90],
       ["bonus:barclays-emirates-premium-70000-3000-90", 70000, "EMIRATES_SKYWARDS", 3000, 90],
       ["bonus:barclays-emirates-rewards-40000-3000-90", 40000, "EMIRATES_SKYWARDS", 3000, 90],
-      ["bonus:barclays-princess-20000-1000-90", 200, "CASH", 1000, 90],
+      ["bonus:barclays-princess-20000-princess-points-1000-90", 20000, "PRINCESS_POINTS", 1000, 90, "2026-07-26"],
       ["bonus:barclays-holland-america-20000-1000-90", 200, "CASH", 1000, 90],
       ["bonus:barclays-jetblue-10000-1000-90", 10000, "JETBLUE_POINTS", 1000, 90],
       ["bonus:aaa-daily-advantage-100-1000-90", 100, "CASH", 1000, 90],
@@ -34,18 +34,28 @@ describe("publicWelcomeBonusCatalog July 19, 2026 expansion", () => {
       ["bonus:verizon-visa-150-1500-90", 150, "CASH", 1500, 90],
     ];
 
-    for (const [id, rewardAmount, rewardCurrency, spendRequired, spendWindowDays] of expected) {
+    for (const [id, rewardAmount, rewardCurrency, spendRequired, spendWindowDays, verifiedAt = "2026-07-19"] of expected) {
       expect(byId.get(id)).toMatchObject({
         rewardAmount,
         rewardCurrency,
         spendRequired,
         spendWindowDays,
-        verifiedAt: "2026-07-19",
+        verifiedAt,
       });
       expect(byId.get(id)?.source).toMatch(/^https:\/\//);
     }
 
     expect(byId.get("bonus:bofa-atmos-business-70000-4000-90")).not.toHaveProperty("isVariableOffer");
+    expect(byId.get("bonus:barclays-princess-20000-princess-points-1000-90")).toMatchObject({
+      supersedesId: "bonus:barclays-princess-20000-1000-90",
+      redemptionValue: {
+        amountUsd: 200,
+        kind: "method_specific",
+        methods: ["princess_onboard_credit"],
+      },
+      supportingSources: ["https://www.princess.com/faq/additional-faq/princess-visa-card"],
+    });
+    expect(byId.has("bonus:barclays-princess-20000-1000-90")).toBe(false);
   });
 
   it("preserves Merrill matching for both priority cards", () => {
@@ -59,14 +69,21 @@ describe("publicWelcomeBonusCatalog July 19, 2026 expansion", () => {
       expect.objectContaining({
         id: "bonus:bofa-customized-cash-200-1000-90",
         matchedCardId: "merrill-customized",
-        verifiedAt: "2026-07-19",
+        catalogReviewedAt: "2026-07-19",
+        termsEvidenceStatus: "unverified",
+        trackingOnly: true,
+        decisionEligible: false,
       }),
       expect.objectContaining({
         id: "bonus:bofa-unlimited-cash-200-1000-90",
         matchedCardId: "merrill-unlimited",
-        verifiedAt: "2026-07-19",
+        catalogReviewedAt: "2026-07-19",
+        termsEvidenceStatus: "unverified",
+        trackingOnly: true,
+        decisionEligible: false,
       }),
     ]));
+    expect(matches.every((match) => !Object.hasOwn(match, "verifiedAt"))).toBe(true);
   });
 
   it("keeps schema-dependent offers parked instead of converting their terms", () => {

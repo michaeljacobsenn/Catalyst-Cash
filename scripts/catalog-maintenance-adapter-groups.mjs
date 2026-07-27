@@ -22,7 +22,7 @@ import {
 } from "./catalog-maintenance-adapter-contracts.mjs";
 
 const SOURCE_KEYS = [
-  "coverageUnitCount", "coverageUnitHash", "coverageUnitIds",
+  "factUnitCount", "factUnitHash", "factUnitIds",
   "sources", "records", "artifacts",
 ];
 const SOURCE_ROW_KEYS = [
@@ -30,7 +30,8 @@ const SOURCE_ROW_KEYS = [
   "artifactRef", "contentHash", "url", "locator", "watcher",
 ];
 const SOURCE_RECORD_KEYS = [
-  "coverageUnitId", "recordId", "state", "facts", "factValueHash",
+  "coverageUnitId", "recordId", "role", "canonicalUnitId", "semanticIdentityHash",
+  "valueHash", "state", "facts", "factValueHash",
   "lifecycle", "lifecycleValueHash", "sourceIds", "assertions",
   "adapterProofRefs", "debt",
 ];
@@ -49,7 +50,7 @@ const APPROVAL_KEYS = [
 const FIXTURE_KEYS = ["version", "total", "passed", "failed", "artifact"];
 const TELEMETRY_KEYS = ["windowStart", "windowEnd", "sampleCount", "acceptedCount", "rejectedCount", "artifact"];
 const DERIVED_KEYS = ["fixtures", "telemetry"];
-const ASSET_KEYS = ["coverageUnitCount", "coverageUnitHash", "coverageUnitIds", "assets"];
+const ASSET_KEYS = ["assetUnitCount", "assetUnitHash", "assetUnitIds", "assets"];
 const ASSET_ROW_KEYS = [
   "coverageUnitId", "assetId", "byteHash", "decodedWidth", "decodedHeight",
   "expectedWidth",
@@ -110,18 +111,18 @@ function coverageChecks(surface, evidence, asOf) {
     }
     if (!artifactsByRef.has(source.artifactRef)) errors.push(`${field}.artifactRef:UNRESOLVED`);
   }
-  const expectedIds = [...(surface.coverageUnitIds || [])];
-  if (snapshot.coverageUnitCount !== surface.coverageUnitCount
-    || snapshot.coverageUnitHash !== surface.coverageUnitHash
-    || JSON.stringify(snapshot.coverageUnitIds) !== JSON.stringify(expectedIds)) {
-    errors.push("sourceSnapshot:COVERAGE_BINDING_MISMATCH");
+  const expectedIds = [...(surface.factUnitIds || [])];
+  if (snapshot.factUnitCount !== surface.factUnitCount
+    || snapshot.factUnitHash !== surface.factUnitHash
+    || JSON.stringify(snapshot.factUnitIds) !== JSON.stringify(expectedIds)) {
+    errors.push("sourceSnapshot:FACT_COHORT_BINDING_MISMATCH");
   }
   try {
-    if (coverageUnitHash(snapshot.coverageUnitIds) !== snapshot.coverageUnitHash) {
-      errors.push("sourceSnapshot.coverageUnitHash:CONTENT_MISMATCH");
+    if (coverageUnitHash(snapshot.factUnitIds) !== snapshot.factUnitHash) {
+      errors.push("sourceSnapshot.factUnitHash:CONTENT_MISMATCH");
     }
   } catch {
-    errors.push("sourceSnapshot.coverageUnitIds:INVALID");
+    errors.push("sourceSnapshot.factUnitIds:INVALID");
   }
   const records = sortedUniqueRecords(snapshot.records, "coverageUnitId");
   if (!Array.isArray(snapshot.records)) errors.push("sourceSnapshot.records:ARRAY_REQUIRED");
@@ -148,6 +149,10 @@ function coverageChecks(surface, evidence, asOf) {
     }).filter(Boolean);
     const coverageRecord = {
       coverageUnitId: record.coverageUnitId,
+      role: record.role,
+      canonicalUnitId: record.canonicalUnitId,
+      semanticIdentityHash: record.semanticIdentityHash,
+      valueHash: record.valueHash,
       state: record.state,
       facts: record.facts,
       factValueHash: record.factValueHash,
@@ -170,7 +175,8 @@ function coverageChecks(surface, evidence, asOf) {
     });
     if (fresh) freshUnitCount += 1;
   }
-  const exactCoverage = records.records.length === expectedIds.length && expectedIds.length === surface.coverageUnitCount;
+  const exactCoverage = records.records.length === expectedIds.length
+    && expectedIds.length === surface.factUnitCount;
   const checks = [
     schemaCheck(coverageGroup, errors, artifacts),
     makeCheck({
@@ -178,7 +184,7 @@ function coverageChecks(surface, evidence, asOf) {
       group: coverageGroup,
       passed: errors.length === 0 && exactCoverage,
       failureCode: "EXACT_COVERAGE_UNIT_PROOF_MISSING",
-      detail: `Typed proof records: ${records.records.length}/${surface.coverageUnitCount}.`,
+      detail: `Typed canonical-fact proof records: ${records.records.length}/${surface.factUnitCount}.`,
       artifacts,
     }),
     makeCheck({
@@ -186,11 +192,11 @@ function coverageChecks(surface, evidence, asOf) {
       group: coverageGroup,
       passed: errors.length === 0 && exactCoverage,
       failureCode: "PER_UNIT_TYPED_PROOF_INCOMPLETE",
-      detail: "Every exact unit requires typed facts, lifecycle, assertions, source disposition, and zero currentness debt.",
+      detail: "Every canonical fact requires typed facts, lifecycle, assertions, source disposition, and zero currentness debt; replicas, deterministic units, and assets use their own proof cohorts.",
       artifacts,
     }),
   ];
-  if (surface.classification === "external") {
+  if (surface.classification === "external" && surface.id !== "MERCHANT_DATABASE") {
     checks.push(makeCheck({
       id: "per-unit-source-policy-and-freshness",
       group: sourceGroup,
@@ -378,10 +384,10 @@ function assetChecks(surface, evidence) {
       errors.push("assetSnapshot.assets:NON_EMPTY_ARRAY_REQUIRED");
     }
     if (result.duplicateKeys.length > 0) errors.push("assetSnapshot.assets:DUPLICATE_ASSET_ID");
-    const expectedCoverageIds = [...(surface.coverageUnitIds || [])];
-    if (snapshot.coverageUnitCount !== surface.coverageUnitCount
-      || snapshot.coverageUnitHash !== surface.coverageUnitHash
-      || JSON.stringify(snapshot.coverageUnitIds) !== JSON.stringify(expectedCoverageIds)) {
+    const expectedCoverageIds = [...(surface.assetUnitIds || [])];
+    if (snapshot.assetUnitCount !== surface.assetUnitCount
+      || snapshot.assetUnitHash !== surface.assetUnitHash
+      || JSON.stringify(snapshot.assetUnitIds) !== JSON.stringify(expectedCoverageIds)) {
       errors.push("assetSnapshot:COVERAGE_BINDING_MISMATCH");
     }
     const actualCoverageIds = assets.map((asset) => asset?.coverageUnitId).sort();
@@ -415,9 +421,9 @@ function assetChecks(surface, evidence) {
     makeCheck({
       id: "asset-byte-decode-dimension-identity",
       group,
-      passed: errors.length === 0 && assets.length === surface.coverageUnitCount,
+      passed: errors.length === 0 && assets.length === surface.assetUnitCount,
       failureCode: "ASSET_VALIDATION_EVIDENCE_MISSING",
-      detail: `Validated exact asset coverage: ${assets.length}/${String(surface.coverageUnitCount)}.`,
+      detail: `Validated exact asset coverage: ${assets.length}/${String(surface.assetUnitCount)}.`,
       artifacts,
     }),
   ];

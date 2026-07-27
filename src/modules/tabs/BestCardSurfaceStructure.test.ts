@@ -262,17 +262,21 @@ describe("Best Card surface structure", () => {
     expect(source).not.toContain("Unlock All Rankers");
   });
 
-  it("keeps every allowed or grandfathered reward offer in Best Card ranking", async () => {
+  it("keeps tracked offers visible but excludes them from automatic Best Card ranking", async () => {
     const source = await readBestCardSource();
     const offersStart = source.indexOf("const trackedActiveOffers = useMemo");
     const offersEnd = source.indexOf("\n\n  useEffect", offersStart);
-    const rankingStart = source.indexOf("const offerBoost = getBestRewardOfferBoost", offersEnd);
-    const rankingEnd = source.indexOf("const signupProgress", rankingStart);
+    const rankingStart = source.indexOf("const recommendations = useMemo", offersEnd);
+    const rankingEnd = source.indexOf("const dollarReturn", rankingStart);
 
     expect(source.slice(offersStart, offersEnd)).toContain("hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions");
     expect(source.slice(offersStart, offersEnd)).not.toContain("FREE_REWARD_OFFER_LIMIT");
     expect(source.slice(offersStart, offersEnd)).not.toContain(".slice(");
-    expect(source.slice(rankingStart, rankingEnd)).toContain("offers: trackedActiveOffers");
+    const rankingSource = source.slice(rankingStart, rankingEnd);
+    expect(rankingSource).toContain("Automatic Best Card guidance is base-receipt only");
+    expect(rankingSource).toContain("rewardOffer: null");
+    expect(rankingSource).toContain("rewardOfferValue: 0");
+    expect(rankingSource).not.toContain("getBestRewardOfferBoost");
   });
 
   it("keeps Start New Search in a results footer action row", async () => {

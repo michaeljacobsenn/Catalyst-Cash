@@ -83,6 +83,40 @@ describe("catalog source baseline writer", () => {
     ).toEqual([]);
   });
 
+  it("adds the rewards receipt section only through its reviewed source-and-observation template", () => {
+    const value = fixture();
+    delete value.previousBaseline.sections.REWARDS_EVIDENCE;
+    value.previousBaseline.surfaces.REWARDS_CATALOG.publishedSections =
+      value.previousBaseline.surfaces.REWARDS_CATALOG.publishedSections
+        .filter((sectionId) => sectionId !== "REWARDS_EVIDENCE");
+
+    const plan = build(value);
+
+    expect(plan.ok).toBe(true);
+    expect(plan.requiredApprovals).toEqual(expect.arrayContaining([
+      "section-membership-change",
+      "surface-section-map-change",
+    ]));
+    expect(plan.candidate.sections.REWARDS_EVIDENCE).toMatchObject({
+      surfaceId: "REWARDS_CATALOG",
+      publication: "published",
+      rowAdapter: "rewards-evidence-rows",
+      evidence: {
+        source: { mode: "row-field", field: "sourceUrl" },
+        verificationDate: { mode: "row-field", field: "observedAt" },
+      },
+      debt: {
+        missingSourceRowIds: [],
+        invalidSourceRowIds: [],
+        missingVerificationDateRowIds: [],
+        invalidVerificationDateRowIds: [],
+      },
+    });
+    expect(plan.candidate.sections.REWARDS_EVIDENCE.rowIds).toHaveLength(
+      Object.keys(value.payloads["catalog.json"].REWARDS_EVIDENCE.rows).length,
+    );
+  });
+
   it("requires exact digest-bound approval for every material baseline change", () => {
     const plan = planWithValidAddedOffer();
     expect(plan.requiredApprovals).toContain("row-membership-change");

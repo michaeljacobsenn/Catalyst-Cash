@@ -211,6 +211,25 @@ describe("catalog surface census", () => {
     expect(owners.get("table:src/modules/fire.js#STATE_TAX_RATES")).toBe("TAX_POLICY_TABLES");
   }, 90_000);
 
+  it("uses one authoritative document per fact without inferring a blanket floor from risk", () => {
+    const { contract } = realCensus();
+    expect(contract.surfaces.filter((surface) =>
+      Number(surface.sources.minimumPrimarySources) > 1)).toEqual([]);
+    expect(contract.surfaces.filter((surface) =>
+      surface.sources.minimumPrimarySources === 1
+      && surface.sources.singleSourcePolicy !== "documented-tight-fallback")).toEqual([]);
+    expect(contract.surfaces.filter((surface) =>
+      surface.sources.minimumPrimarySources === 1
+      && surface.sources.singleSourcePolicy === "documented-tight-fallback").length).toBeGreaterThan(0);
+    for (const risk of ["critical", "high"]) {
+      expect(new Set(
+        contract.surfaces
+          .filter((surface) => surface.risk === risk)
+          .map((surface) => surface.sources.minimumPrimarySources),
+      )).toEqual(new Set([0, 1]));
+    }
+  });
+
   it("discovers source, published-claim, and non-AST manifests as owned roots", () => {
     const result = realCensus();
     expect([...result.discovery.signals.keys()]).toEqual(expect.arrayContaining([

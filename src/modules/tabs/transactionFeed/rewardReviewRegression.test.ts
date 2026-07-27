@@ -18,7 +18,7 @@ describe("reward review regression coverage", () => {
       [{ id: "venture-x", name: "Capital One Venture X Rewards Credit Card" }] as never[],
       undefined,
       [],
-      { dateFrom: "2026-05-01", dateTo: "2026-05-31", referenceDate: "2026-05-31" }
+      { dateFrom: "2026-05-01", dateTo: "2026-05-31", referenceDate: "2026-05-31", evidenceMode: "manual-preview" }
     );
 
     expect(transactions.find((transaction) => transaction.id === "loan-other")?.rewardComparison).toBeUndefined();
@@ -46,6 +46,9 @@ describe("reward review regression coverage", () => {
           incrementalRewardValue: 9,
           usedCardMatched: false,
           usedCardMatchConfidence: "bank",
+          usedCardEvidenceQualified: true,
+          homeEvidenceQualified: true,
+          evidenceMode: "verified",
         },
       },
       {
@@ -64,6 +67,9 @@ describe("reward review regression coverage", () => {
           incrementalRewardValue: 2,
           usedCardMatched: false,
           usedCardMatchConfidence: "bank",
+          usedCardEvidenceQualified: true,
+          homeEvidenceQualified: true,
+          evidenceMode: "verified",
         },
       },
     ] as never[]);
@@ -100,17 +106,18 @@ describe("reward review regression coverage", () => {
     const transactionsInput = [
         {
           id: "bookshop",
-          date: "2026-07-20",
+          date: "2026-07-27",
           amount: 4000,
           category: "dining",
           merchantName: "Bookshop",
-          accountName: "Regions Cash Rewards Visa Signature",
-          linkedCardId: "card-regions-cash",
+          description: "Bookshop",
+          accountName: "Alliant Cashback Visa Signature Credit Card",
+          linkedCardId: "card-alliant",
         },
       ];
     const cards = [
-        { id: "card-regions-cash", name: "Regions Cash Rewards Visa Signature", institution: "Regions" },
-        { id: "card-regions", name: "Regions Prestige Visa Signature", institution: "Regions" },
+        { id: "card-alliant", name: "Alliant Cashback Visa Signature Credit Card", institution: "Alliant" },
+        { id: "card-costco", name: "Costco Anywhere Visa Card by Citi", institution: "Citi" },
       ];
     const analyze = (merchantCategoryRules = []) => {
       const analysis = analyzeTransactionRewards(
@@ -120,8 +127,8 @@ describe("reward review regression coverage", () => {
         [],
         {
           dateFrom: "2026-07-01",
-          dateTo: "2026-07-22",
-          referenceDate: "2026-07-22",
+          dateTo: "2026-07-27",
+          referenceDate: "2026-07-27T20:00:00Z",
           merchantCategoryRules,
         }
       );
@@ -138,8 +145,8 @@ describe("reward review regression coverage", () => {
           ruleEvidenceVerified: transaction.rewardComparison?.homeEvidenceQualified === true,
         })),
         sourceStale: false,
-        sourceFetchedAt: "2026-07-22T12:00:00.000Z",
-        referenceTime: "2026-07-22T12:00:00.000Z",
+        sourceFetchedAt: "2026-07-27T19:00:00.000Z",
+        referenceTime: "2026-07-27T20:00:00.000Z",
       });
       const potential = buildPotentialOpportunities({
         missedRewards: {
@@ -150,7 +157,7 @@ describe("reward review regression coverage", () => {
           lookbackDays: 90,
         },
         isPro: true,
-        referenceDate: "2026-07-22",
+        referenceDate: "2026-07-27",
       });
       return { ...analysis, reviewTransactions, potential };
     };

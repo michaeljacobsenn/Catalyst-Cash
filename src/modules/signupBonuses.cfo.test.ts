@@ -68,7 +68,7 @@ function evidencedPlan({
 }
 
 describe("signup bonus CFO safeguards", () => {
-  it("fails non-cash values closed without a current supported valuation", () => {
+  it("fails non-cash values closed and never treats a custom CPP as verified", () => {
     const bonus = {
       id: "points",
       cardId: "card-1",
@@ -86,13 +86,19 @@ describe("signup bonus CFO safeguards", () => {
     expect(getSignupBonusRewardValueEvidence(
       { ...bonus, rewardCurrency: "FLYING_BLUE" },
       {},
-      new Date("2026-07-21T12:00:00Z")
-    )).toMatchObject({ verified: true, source: "catalog", reviewedAt: "2026-07-10" });
+      new Date("2026-07-27T12:00:00Z")
+    )).toMatchObject({ verified: true, source: "catalog", reviewedAt: "2026-07-26" });
     expect(getSignupBonusRewardValueEvidence(
-      { ...bonus, rewardCurrency: "CHASE_UR" },
-      { CHASE_UR: 1.8 },
-      new Date("2026-07-21T12:00:00Z")
-    )).toMatchObject({ value: 1800, verified: true, source: "custom" });
+      bonus,
+      { UNKNOWN_POINTS: 1.8 },
+      new Date("2026-07-27T12:00:00Z")
+    )).toMatchObject({ value: 1000, verified: false, source: "unverified" });
+    expect(getSignupBonusRewardValueEvidence(
+      bonus,
+      { UNKNOWN_POINTS: 1.8 },
+      new Date("2026-07-27T12:00:00Z"),
+      { evidenceMode: "manual-preview" }
+    )).toMatchObject({ value: 1800, verified: false, source: "custom" });
     expect(getSignupBonusRewardValueEvidence(
       { ...bonus, rewardAmount: 300, rewardCurrency: "USD" },
       {},

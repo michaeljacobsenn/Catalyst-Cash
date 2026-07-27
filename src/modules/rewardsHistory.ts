@@ -9,6 +9,7 @@ import {
   normalizeSignupBonusSourceUrl,
 } from "./signupBonusEvidence.js";
 import { normalizeSignupBonusPayoutEvidence } from "./signupBonusPayoutEvidence.js";
+import { isSignupBonusRewardValueEvidenceVerified } from "./signupBonusRewardValue.js";
 import type { SignupBonusRewardValueSource } from "./signupBonusRewardValue.js";
 import { db } from "./utils.js";
 
@@ -90,17 +91,20 @@ export function normalizeSignupBonusHistory(value: unknown): SignupBonusHistoryE
     const rawRewardValueSource = rawRewardValueSourceText as SignupBonusRewardValueSource;
     const rewardValueSourceUrl = normalizeSignupBonusSourceUrl(raw.rewardValueSourceUrl);
     const rewardValueReviewedAt = normalizeSignupBonusEvidenceDate(raw.rewardValueReviewedAt);
-    const supportedSource = cashReward
-      ? rawRewardValueSourceText === "" || rawRewardValueSource === "cash"
-      : rawRewardValueSource === "custom" || (
-          rawRewardValueSource === "catalog" &&
-          Boolean(rewardValueSourceUrl) &&
-          Boolean(rewardValueReviewedAt)
-        );
-    const rewardValueEvidenceVerified = supportedSource && (cashReward || raw.rewardValueEvidenceVerified === true);
+    const rawRewardValue = Math.max(0, finiteNumber(raw.rewardValue));
+    const customManualEstimate = !cashReward && rawRewardValueSource === "custom" && rawRewardValue > 0;
+    const rewardValueEvidenceVerified = isSignupBonusRewardValueEvidenceVerified({
+      rewardAmount,
+      rewardCurrency,
+      rewardValue: rawRewardValue,
+      rewardValueEvidenceVerified: raw.rewardValueEvidenceVerified,
+      rewardValueSource: rawRewardValueSourceText,
+      rewardValueSourceUrl,
+      rewardValueReviewedAt,
+    }, new Date(archivedAt));
     const rewardValueSource: SignupBonusRewardValueSource = rewardValueEvidenceVerified
-      ? cashReward ? "cash" : rawRewardValueSource
-      : "unverified";
+      ? cashReward ? "cash" : "catalog"
+      : customManualEstimate ? "custom" : "unverified";
     const startDate = dateKey(raw.startDate);
     const payoutEvidence = normalizeSignupBonusPayoutEvidence(raw.payoutEvidence, {
       bonusId,
@@ -115,7 +119,7 @@ export function normalizeSignupBonusHistory(value: unknown): SignupBonusHistoryE
       cardName: String(raw.cardName || "Card bonus").trim() || "Card bonus",
       rewardAmount,
       rewardCurrency,
-      rewardValue: rewardValueEvidenceVerified ? Math.max(0, finiteNumber(raw.rewardValue)) : 0,
+      rewardValue: rewardValueEvidenceVerified || customManualEstimate ? rawRewardValue : 0,
       rewardValueEvidenceVerified,
       rewardValueSource,
       rewardValueSourceUrl: rewardValueSource === "catalog" ? rewardValueSourceUrl : null,
@@ -149,6 +153,21 @@ export function buildSignupBonusHistoryEntry({
   const normalizedArchivedAt = timestamp(archivedAt);
   if (!normalizedArchivedAt) return null;
   const status = progress.status;
+  const progressRewardValue = Math.max(0, finiteNumber(progress.rewardValue));
+  const rewardCurrency = String(progress.bonus.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
+  const customManualEstimate = rewardCurrency !== "CASH" &&
+    rewardCurrency !== "USD" &&
+    progress.rewardValueSource === "custom" &&
+    progressRewardValue > 0;
+  const rewardValueEvidenceVerified = isSignupBonusRewardValueEvidenceVerified({
+    rewardAmount: progress.bonus.rewardAmount,
+    rewardCurrency,
+    rewardValue: progressRewardValue,
+    rewardValueEvidenceVerified: progress.rewardValueEvidenceVerified,
+    rewardValueSource: progress.rewardValueSource,
+    rewardValueSourceUrl: progress.rewardValueSourceUrl,
+    rewardValueReviewedAt: progress.rewardValueReviewedAt,
+  }, new Date(normalizedArchivedAt));
   const payoutEvidence = normalizeSignupBonusPayoutEvidence(progress.bonus.payoutEvidence, {
     bonusId: progress.bonus.id,
     cardId: progress.bonus.cardId,
@@ -162,12 +181,14 @@ export function buildSignupBonusHistoryEntry({
     cardId: progress.bonus.cardId,
     cardName: String(cardName || progress.bonus.cardName || "Card bonus").trim() || "Card bonus",
     rewardAmount: Math.max(0, finiteNumber(progress.bonus.rewardAmount)),
-    rewardCurrency: String(progress.bonus.rewardCurrency || "CASH").trim().toUpperCase() || "CASH",
-    rewardValue: progress.rewardValueEvidenceVerified ? Math.max(0, finiteNumber(progress.rewardValue)) : 0,
-    rewardValueEvidenceVerified: progress.rewardValueEvidenceVerified,
-    rewardValueSource: progress.rewardValueEvidenceVerified ? progress.rewardValueSource : "unverified",
-    rewardValueSourceUrl: progress.rewardValueEvidenceVerified ? progress.rewardValueSourceUrl : null,
-    rewardValueReviewedAt: progress.rewardValueEvidenceVerified ? progress.rewardValueReviewedAt : null,
+    rewardCurrency,
+    rewardValue: rewardValueEvidenceVerified || customManualEstimate ? progressRewardValue : 0,
+    rewardValueEvidenceVerified,
+    rewardValueSource: rewardValueEvidenceVerified
+      ? rewardCurrency === "CASH" || rewardCurrency === "USD" ? "cash" : "catalog"
+      : customManualEstimate ? "custom" : "unverified",
+    rewardValueSourceUrl: rewardValueEvidenceVerified ? progress.rewardValueSourceUrl : null,
+    rewardValueReviewedAt: rewardValueEvidenceVerified ? progress.rewardValueReviewedAt : null,
     spendRequired: Math.max(0, finiteNumber(progress.bonus.spendRequired)),
     totalSpend: Math.max(0, finiteNumber(progress.totalSpend)),
     remainingSpend: Math.max(0, finiteNumber(progress.remainingSpend)),

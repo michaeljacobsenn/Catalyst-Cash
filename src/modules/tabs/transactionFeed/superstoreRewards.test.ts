@@ -29,7 +29,8 @@ describe("superstore rewards math", () => {
         { id: "grocery", name: "American Express Blue Cash Preferred Card" },
         { id: "flat", name: "Apple Card" },
       ] as never[],
-      undefined
+      undefined,
+      { evidenceMode: "manual-preview" }
     );
 
     expect(comparison?.bestCard?.id).toBe("flat");
@@ -55,13 +56,16 @@ describe("superstore rewards math", () => {
         { id: "grocery", name: "American Express Blue Cash Preferred Card" },
         { id: "flat", name: "Apple Card" },
       ] as never[],
-      undefined
+      undefined,
+      [],
+      { evidenceMode: "manual-preview" }
     );
 
     expect(transactions[0]?.optimalCard?.id).toBe("flat");
     expect(transactions[0]?.rewardComparison?.actualYield).toBe(1);
     expect(transactions[0]?.rewardComparison?.optimalYield).toBe(2);
     expect(transactions[0]?.rewardComparison?.incrementalRewardValue).toBeCloseTo(1);
-    expect(summary.totalMissedValue).toBeCloseTo(1);
+    expect(transactions[0]?.rewardComparison?.homeEvidenceQualified).toBe(false);
+    expect(summary.totalMissedValue).toBe(0);
   });
 });

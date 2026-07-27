@@ -495,6 +495,10 @@ export default function RewardOffersPanel({
       periodLimit: catalogOffer.periodLimit ?? null,
       verifiedAt: catalogFreshness.verifiedAt ?? null,
       reviewedAt: catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? null,
+      evidenceStatus: catalogFreshness.evidenceStatus ?? null,
+      evidenceScope: catalogFreshness.evidenceScope ?? null,
+      source: catalogFreshness.source ?? null,
+      secondarySource: catalogFreshness.secondarySource ?? null,
       notes: catalogOffer.notes ?? null,
     }])[0];
     if (!normalized) return;

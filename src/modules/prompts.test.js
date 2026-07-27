@@ -266,7 +266,9 @@ describe("getSystemPrompt", () => {
     expect(prompt).toContain("REWARDS, BONUSES & ACTIVATED OFFERS");
     expect(prompt).toContain("Grocery Market");
     expect(prompt).toContain("Sapphire Preferred");
-    expect(prompt).toContain("never recommend unnecessary spending to chase rewards");
+    expect(prompt).toContain("tracking only; terms and monetary value excluded");
+    expect(prompt).toContain("reward terms, value, and spend excluded");
+    expect(prompt).toContain("must not alter card ranking, purchase yield, spend targets, or spending recommendations");
   });
 });
 
@@ -562,7 +564,8 @@ describe("getChatSystemPrompt — expanded coverage", () => {
     expect(prompt).toContain("Monthly Budget Target: $900.00");
     expect(prompt).toContain("Tracked Investments: $4,800.00");
     expect(prompt).toContain("Ledger Snapshot: 14 retained transactions");
-    expect(prompt).toContain("Activated offers: 1");
+    expect(prompt).toContain("Reward tracking (server-qualified): 1 activated offer tracker(s)");
+    expect(prompt).toContain("offer, welcome-bonus, and projected incentive terms/values excluded");
     expect(prompt).toContain("Ledger Category: Groceries");
   });
 });

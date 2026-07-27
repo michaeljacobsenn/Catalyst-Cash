@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { REWARDS_CATALOG, getCardMultiplier, rankOptimalCards } from "./rewardsCatalog.js";
+import { REWARDS_CATALOG, getCardMultiplier, rankOptimalCardsForManualPreview } from "./rewardsCatalog.js";
 
 describe("July 2026 American Express catalog verification", () => {
   it("applies the current portal, hotel, and shared-cap rules", () => {
@@ -16,7 +16,7 @@ describe("July 2026 American Express catalog verification", () => {
 
     expect(getCardMultiplier("Marriott Bonvoy Bevy American Express Card", "dining")).toMatchObject({ multiplier: 4, base: 2, cap: 15000, capPeriod: "year", capKey: "bevy-dining-grocery" });
     expect(getCardMultiplier("Marriott Bonvoy Bevy American Express Card", "groceries")).toMatchObject({ multiplier: 4, base: 2, capKey: "bevy-dining-grocery" });
-    expect(rankOptimalCards(
+    expect(rankOptimalCardsForManualPreview(
       [{ id: "bevy", name: "Marriott Bonvoy Bevy American Express Card" }],
       "dining",
       {},

@@ -108,14 +108,36 @@ function fixtureFor(surfaceId, {
   const coverageUnitId = "cu:" + hash(surfaceId);
   const coverageUnitIds = [coverageUnitId];
   const coverageUnitHash = sha256Canonical(coverageUnitIds);
+  const emptyUnitHash = sha256Canonical([]);
+  const semanticIdentityHash = hash(surfaceId + "/semantic-identity");
+  const valueHash = hash(surfaceId + "/value");
   const inventoryMetric = {
-    metricVersion: "catalog-semantic-entities-v5",
+    metricVersion: "catalog-semantic-entities-v6",
     entityCount: 1,
     entityHash: hash(surfaceId + "/entity"),
     identityCollisionHash: sha256Canonical(
       identityCollisionCount === 0 ? [] : [surfaceId + "/collision"],
     ),
-    valueHash: hash(surfaceId + "/value"),
+    coverageUnitCount: 1,
+    coverageUnitHash,
+    coverageUnitIds,
+    factUnitCount: 1,
+    factUnitHash: coverageUnitHash,
+    factUnitIds: coverageUnitIds,
+    assetUnitCount: 0,
+    assetUnitHash: emptyUnitHash,
+    assetUnitIds: [],
+    coverageUnits: [{
+      id: coverageUnitId,
+      signal: "input:fixture",
+      origin: "fixture.json",
+      entityPath: "$/fixture",
+      role: "CANONICAL_FACT",
+      canonicalUnitId: coverageUnitId,
+      semanticIdentityHash,
+      valueHash,
+    }],
+    valueHash,
     signalCount: 1,
   };
   if (!omitIdentityCollisionMetric) {
@@ -128,6 +150,12 @@ function fixtureFor(surfaceId, {
     coverageUnitCount: 1,
     coverageUnitHash,
     coverageUnitIds,
+    factUnitCount: 1,
+    factUnitHash: coverageUnitHash,
+    factUnitIds: coverageUnitIds,
+    assetUnitCount: 0,
+    assetUnitHash: emptyUnitHash,
+    assetUnitIds: [],
     inventoryMetric,
   };
   const contract = {
@@ -140,6 +168,10 @@ function fixtureFor(surfaceId, {
     reachabilityHash: hash(surface.id + "/reachability"),
     coverageUnitCount: 1,
     coverageUnitHash,
+    factUnitCount: 1,
+    factUnitHash: coverageUnitHash,
+    assetUnitCount: 0,
+    assetUnitHash: emptyUnitHash,
     surfaces: [censusSurface],
   };
   const contractBytes = Buffer.from(JSON.stringify(contract, null, 2) + "\n");
@@ -379,6 +411,10 @@ function sourceEvidence(fixture, ledger) {
   const record = {
     coverageUnitId: fixture.coverageUnitId,
     recordId: fixture.coverageUnitId,
+    role: "CANONICAL_FACT",
+    canonicalUnitId: fixture.coverageUnitId,
+    semanticIdentityHash: fixture.censusSurface.inventoryMetric.coverageUnits[0].semanticIdentityHash,
+    valueHash: fixture.censusSurface.inventoryMetric.coverageUnits[0].valueHash,
     state: "watchable",
     facts,
     factValueHash: sha256Canonical(facts),
@@ -421,8 +457,8 @@ function sourceEvidence(fixture, ledger) {
       schemaVersion: 1,
       type: "source-index",
       surfaceId: fixture.surface.id,
-      coverageUnitCount: 1,
-      coverageUnitHash: fixture.censusSurface.coverageUnitHash,
+      factUnitCount: 1,
+      factUnitHash: fixture.censusSurface.factUnitHash,
       sources: [{
         sourceId,
         role: "secondary",

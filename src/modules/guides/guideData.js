@@ -166,7 +166,7 @@ export const GUIDE_PATHS = [
       {
         title: "Keep reward progress current",
         body:
-          "Track welcome bonuses, offers, incentives, and points. Free supports manual tracking; Pro adds verified browsing and deeper guidance.",
+          "Track welcome bonuses, offers, incentives, and points. Free supports manual tracking; Pro adds catalog browsing with in-context evidence status and deeper guidance.",
         action: "open_portfolio",
         actionLabel: "Review rewards",
       },
@@ -340,7 +340,7 @@ export const PLAN_FEATURES = [
   { label: "Plaid institutions", free: String(INSTITUTION_LIMITS.free), pro: "Up to " + INSTITUTION_LIMITS.pro },
   { label: "Audit history", free: "Latest " + FREE_HISTORY_LIMIT + " visible", pro: "Up to " + AUDIT_HISTORY_RETENTION_LIMIT },
   { label: "Ledger", free: "Recent activity preview", pro: "Search and export" },
-  { label: "Rewards", free: "Manual tracking", pro: "Verified browsing and deeper guidance" },
+  { label: "Rewards", free: "Manual tracking", pro: "Catalog browsing with evidence status and deeper guidance" },
   { label: "Bills", free: "Manual tracking", pro: "Detection, cancellation, and negotiation help" },
 ];
 
@@ -415,7 +415,7 @@ export const COMMON_QUESTIONS = [
   {
     question: "What changes when I upgrade?",
     answer:
-      "Pro raises usage limits, expands connected institutions, shows the deeper retained archive, unlocks ledger search and export, and adds verified rewards browsing plus deeper bill guidance.",
+      "Pro raises usage limits, expands connected institutions, shows the deeper retained archive, unlocks ledger search and export, and adds rewards catalog browsing with in-context evidence status plus deeper bill guidance.",
     keywords: "upgrade pro free plan limits",
   },
   {

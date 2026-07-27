@@ -13,6 +13,7 @@ import {
   bindCatalogCoverageExportBytes,
   buildCatalogCoverageRecordsFromRepository,
   validateCatalogCoverageRecord,
+  validateCatalogCoverageExport,
 } from "./catalog-coverage-export.mjs";
 import {
   assertCatalogControlReleaseLineage,
@@ -31,6 +32,9 @@ const COVERAGE_UNIT_ID = "cu:" + "b".repeat(64);
 
 function releaseFixture() {
   const coverageUnitHash = sha256Canonical([COVERAGE_UNIT_ID]);
+  const emptyUnitHash = sha256Canonical([]);
+  const semanticIdentityHash = sha256Canonical(["input:fixture", "$/fixture"]);
+  const valueHash = sha256Canonical({ fixture: true });
   const surface = {
     id: "BANK_CATALOG",
     name: "Bank catalog",
@@ -73,25 +77,39 @@ function releaseFixture() {
     coverageUnitCount: 1,
     coverageUnitHash,
     coverageUnitIds: [COVERAGE_UNIT_ID],
+    factUnitCount: 1,
+    factUnitHash: coverageUnitHash,
+    factUnitIds: [COVERAGE_UNIT_ID],
+    assetUnitCount: 0,
+    assetUnitHash: emptyUnitHash,
+    assetUnitIds: [],
     coverageUnits: [{
       id: COVERAGE_UNIT_ID,
       signal: "input:fixture",
       origin: "fixture.json",
       entityPath: "$/fixture",
+      role: "CANONICAL_FACT",
+      canonicalUnitId: COVERAGE_UNIT_ID,
+      semanticIdentityHash,
+      valueHash,
     }],
-    valueHash: sha256Canonical({ fixture: true }),
+    valueHash,
     signalCount: 1,
     componentCount: 1,
     componentPaths: ["fixture.json"],
     signals: [{ signal: "input:fixture" }],
   };
   const census = {
-    censusSchemaVersion: 8,
+    censusSchemaVersion: 9,
     inventoryMetricVersion: inventoryMetric.metricVersion,
     inventoryFormula: "fixture",
     inventoryHash: sha256Canonical({ inventory: "fixture" }),
     coverageUnitCount: 1,
     coverageUnitHash,
+    factUnitCount: 1,
+    factUnitHash: coverageUnitHash,
+    assetUnitCount: 0,
+    assetUnitHash: emptyUnitHash,
     identityCollisionCount: 0,
     identityCollisionHash: inventoryMetric.identityCollisionHash,
     reachabilityHash: sha256Canonical({ graph: "fixture" }),
@@ -122,6 +140,12 @@ function releaseFixture() {
       coverageUnitCount: 1,
       coverageUnitHash,
       coverageUnitIds: [COVERAGE_UNIT_ID],
+      factUnitCount: 1,
+      factUnitHash: coverageUnitHash,
+      factUnitIds: [COVERAGE_UNIT_ID],
+      assetUnitCount: 0,
+      assetUnitHash: emptyUnitHash,
+      assetUnitIds: [],
       inventoryMetric,
     }],
     inventoryComponents: [],
@@ -136,6 +160,33 @@ function releaseFixture() {
     census,
     fullCensusBytes: Buffer.from(JSON.stringify(census, null, 2) + "\n"),
   };
+}
+
+function releaseFixtureWithReplica() {
+  const fixture = releaseFixture();
+  const replicaId = "cu:" + "c".repeat(64);
+  const surface = fixture.census.surfaces[0];
+  const canonical = surface.inventoryMetric.coverageUnits[0];
+  const replica = {
+    ...canonical,
+    id: replicaId,
+    origin: "public/data/catalog.json#BANK_CATALOG",
+    role: "REPLICA",
+    canonicalUnitId: canonical.id,
+  };
+  const coverageUnitIds = [canonical.id, replica.id];
+  const nextCoverageHash = sha256Canonical(coverageUnitIds);
+  surface.inventoryMetric.coverageUnits = [canonical, replica];
+  surface.inventoryMetric.coverageUnitCount = 2;
+  surface.inventoryMetric.coverageUnitHash = nextCoverageHash;
+  surface.inventoryMetric.coverageUnitIds = coverageUnitIds;
+  surface.coverageUnitCount = 2;
+  surface.coverageUnitHash = nextCoverageHash;
+  surface.coverageUnitIds = coverageUnitIds;
+  fixture.census.coverageUnitCount = 2;
+  fixture.census.coverageUnitHash = nextCoverageHash;
+  fixture.fullCensusBytes = Buffer.from(JSON.stringify(fixture.census, null, 2) + "\n");
+  return fixture;
 }
 
 async function builtFixture() {
@@ -294,6 +345,51 @@ describe("governed catalog release artifact pipeline", () => {
       .resolves.toMatchObject({ ok: true, releaseId: "fixture-release-v1" });
   });
 
+  it("accepts an immutable exact evidence bundle instead of forcing generated expansion debt", async () => {
+    const fixture = releaseFixture();
+    const first = await builtFixture();
+    const manifest = JSON.parse(first.files.get("manifest.json").toString("utf8"));
+    const resolution = JSON.parse(first.files.get("maintenance.resolution.json").toString("utf8"));
+    const artifactsByRef = new Map(resolution.artifacts.map((artifact) => [
+      artifact.ref,
+      {
+        kind: artifact.kind,
+        ref: artifact.ref,
+        subject: artifact.subject,
+        sha256: artifact.sha256,
+        observedAt: artifact.observedAt,
+      },
+    ]));
+    const ledgerFiles = manifest.artifacts
+      .filter((artifact) => artifact.ledgerRef !== null)
+      .map((artifact) => {
+        const bytes = first.files.get(artifact.name);
+        return {
+          name: artifact.name,
+          kind: artifact.kind,
+          ledgerRef: artifact.ledgerRef,
+          document: JSON.parse(bytes.toString("utf8")),
+          bytes,
+        };
+      });
+    const receipt = ledgerFiles.find((file) => file.kind === "expansion-frontier-receipt");
+    const supplied = await buildCatalogControlReleaseArtifacts({
+      ...fixture,
+      ledgerEvidence: {
+        files: ledgerFiles,
+        artifactRefsBySurface: {
+          BANK_CATALOG: { expansionSnapshot: artifactsByRef.get(receipt.ledgerRef) },
+        },
+        currentnessRefsBySurface: {},
+      },
+      releaseId: "fixture-release-v1",
+      appSnapshotCommit: COMMIT,
+      generatedAt: NOW,
+    });
+    await expect(verifyCatalogControlReleaseArtifacts(supplied.files))
+      .resolves.toMatchObject({ ok: true, status: "MIGRATION_REQUIRED" });
+  });
+
   it("rejects tampered export bytes before semantic resolution", async () => {
     const built = await builtFixture();
     const tampered = cloneFiles(built.files);
@@ -367,6 +463,11 @@ describe("governed catalog release artifact pipeline", () => {
     const surface = fixture.contract.surfaces[0];
     const record = {
       coverageUnitId: COVERAGE_UNIT_ID,
+      role: "CANONICAL_FACT",
+      canonicalUnitId: COVERAGE_UNIT_ID,
+      semanticIdentityHash: fixture.census.surfaces[0].inventoryMetric
+        .coverageUnits[0].semanticIdentityHash,
+      valueHash: fixture.census.surfaces[0].inventoryMetric.coverageUnits[0].valueHash,
       state: "migration-debt",
       facts: null,
       factValueHash: null,
@@ -402,6 +503,33 @@ describe("governed catalog release artifact pipeline", () => {
     };
     expect(validateCatalogCoverageRecord({ surface, record, asOf: NOW })).toContain(
       "BANK_CATALOG.unit.sources[0].watcher.urls:DOMAIN_POLICY_HOST_BYPASS",
+    );
+  });
+
+  it("rejects a replica whose per-entity value hash diverges from its canonical unit", async () => {
+    const fixture = releaseFixtureWithReplica();
+    const built = await buildCatalogControlReleaseArtifacts({
+      ...fixture,
+      releaseId: "fixture-release-with-replica",
+      appSnapshotCommit: COMMIT,
+      generatedAt: NOW,
+    });
+    const artifact = JSON.parse(built.files.get("coverage.export.json").toString("utf8"));
+    const replica = artifact.surfaces[0].units.find((unit) => unit.role === "REPLICA");
+    replica.valueHash = sha256Canonical({ changed: true });
+    artifact.exportCanonicalHash = "";
+    const withoutHash = { ...artifact };
+    delete withoutHash.exportCanonicalHash;
+    artifact.exportCanonicalHash = sha256Canonical(withoutHash);
+    expect(validateCatalogCoverageExport({
+      contract: fixture.contract,
+      contractBytes: fixture.contractBytes,
+      census: fixture.census,
+      censusBytes: fixture.fullCensusBytes,
+      artifact,
+      trustedNow: NOW,
+    })).toContain(
+      "export.surfaces[0].units[1]:REPLICA_VALUE_MISMATCH",
     );
   });
 
@@ -465,6 +593,10 @@ describe("governed catalog release artifact pipeline", () => {
             signal: "payload:BANK_CATALOG",
             origin: "public/data/catalog.json#BANK_CATALOG",
             entityPath: "$/@id=bank-1",
+            role: "CANONICAL_FACT",
+            canonicalUnitId: COVERAGE_UNIT_ID,
+            semanticIdentityHash: sha256Canonical(["payload:BANK_CATALOG", "$/@id=bank-1"]),
+            valueHash: sha256Canonical(payload.BANK_CATALOG[0]),
           }],
         },
       }],
@@ -486,5 +618,99 @@ describe("governed catalog release artifact pipeline", () => {
       },
     });
     expect(record.sources[0].watcher.boundFacts[0].verifiedAt).toBe("2026-07-24");
+  });
+
+  it("preserves cancellation URLs as deterministic observation-only watcher sources", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "catalog-link-observation-"));
+    const url = "https://www.examplebank.com/close-account";
+    const payload = { CANCELLATION_LINKS: { "Example Bank": url } };
+    writeJson(path.join(root, "public/data/catalog.json"), payload);
+    writeJson(path.join(root, "site/data/catalog.json"), payload);
+    const surface = {
+      id: "CANCELLATION_LINKS",
+      classification: "external",
+      risk: "medium",
+      sources: { minimumPrimarySources: 1 },
+      signals: ["payload:CANCELLATION_LINKS"],
+    };
+    const contract = { contractVersion: "fixture-v1", surfaces: [surface] };
+    writeJson(path.join(root, "catalog/evidence/source-coverage-baseline.json"), {
+      schemaVersion: 3,
+      contractVersion: contract.contractVersion,
+      establishedAt: "2026-07-25",
+      policy: "fixture policy",
+      migrationDebt: { mode: "none", forceRuntimeCurrentnessFalse: false },
+      surfaces: {
+        CANCELLATION_LINKS: {
+          maintenanceClass: "link-health-and-semantic-audit",
+          publishedSections: ["CANCELLATION_LINKS"],
+          compatibilityGatedSections: [],
+        },
+      },
+      sections: {
+        CANCELLATION_LINKS: {
+          surfaceId: "CANCELLATION_LINKS",
+          publication: "published",
+          payloadFile: "catalog.json",
+          rowAdapter: "object-entries",
+          rowIdField: null,
+          evidence: null,
+          evidenceExemptRowIds: [],
+          rowIds: ["Example Bank"],
+          debt: {
+            missingSourceRowIds: [],
+            invalidSourceRowIds: [],
+            missingVerificationDateRowIds: [],
+            invalidVerificationDateRowIds: [],
+          },
+        },
+      },
+    });
+    const semanticIdentityHash = sha256Canonical([
+      "payload:CANCELLATION_LINKS",
+      "$/Example Bank",
+    ]);
+    const census = {
+      surfaces: [{
+        id: "CANCELLATION_LINKS",
+        inventoryMetric: {
+          coverageUnits: [{
+            id: COVERAGE_UNIT_ID,
+            signal: "payload:CANCELLATION_LINKS",
+            origin: "public/data/catalog.json#CANCELLATION_LINKS",
+            entityPath: "$/Example Bank",
+            role: "CANONICAL_DETERMINISTIC",
+            canonicalUnitId: COVERAGE_UNIT_ID,
+            semanticIdentityHash,
+            valueHash: sha256Canonical(url),
+          }],
+        },
+      }],
+    };
+    const generated = buildCatalogCoverageRecordsFromRepository({
+      root,
+      contract,
+      census,
+      generatedAt: NOW,
+    });
+    const record = generated.recordsBySurface.CANCELLATION_LINKS[0];
+    expect(record).toMatchObject({
+      state: "deterministic",
+      role: "CANONICAL_DETERMINISTIC",
+      facts: null,
+      lifecycle: null,
+      assertions: [],
+      debt: [],
+    });
+    expect(record.sources[0]).toMatchObject({
+      role: "secondary",
+      url,
+      watcher: {
+        domainPolicy: "exact-host:www.examplebank.com",
+        urls: [url],
+        boundFacts: [{ verifiedAt: null }],
+      },
+    });
+    expect(validateCatalogCoverageRecord({ surface, record, asOf: NOW })).toEqual([]);
   });
 });

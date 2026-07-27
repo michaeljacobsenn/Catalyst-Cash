@@ -12,6 +12,7 @@ import {
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.4";
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T22:09:28.000Z";
+export const PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS = 1;
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const MAX_PUBLIC_CARD_INCENTIVES = 100;
@@ -336,6 +337,63 @@ export function getActivePublicCardIncentives() {
   return copyIncentives(RUNTIME_PUBLIC_CARD_INCENTIVES);
 }
 
+function toTrackingReference(incentive) {
+  const { verifiedAt: catalogReviewedAt, ...trackingReference } = incentive;
+  return {
+    ...trackingReference,
+    catalogReviewedAt,
+    termsEvidenceStatus: "unverified",
+    evidenceDebtReason: "content_bound_surface_receipt_missing",
+    trackingOnly: true,
+    decisionEligible: false,
+  };
+}
+
+/**
+ * PUBLIC_CARD_INCENTIVES does not yet ship a content-bound terms receipt.
+ * URL reachability and a review date must never unlock financial decisions.
+ */
+export function hasContentBoundPublicCardIncentiveEvidence(_incentive) {
+  return false;
+}
+
+export function getDecisionEligiblePublicCardIncentives() {
+  return getActivePublicCardIncentives()
+    .filter(hasContentBoundPublicCardIncentiveEvidence)
+    .map((incentive) => ({
+      ...incentive,
+      termsEvidenceStatus: "verified",
+      decisionEligible: true,
+    }));
+}
+
+export function getPublicCardIncentiveTrackingReferenceById(incentiveId) {
+  const incentive = getActivePublicCardIncentives().find(
+    (candidate) => candidate.id === incentiveId
+  );
+  return incentive ? toTrackingReference(incentive) : null;
+}
+
+export function isPublicCardIncentiveReviewCurrent(incentive, referenceDate = new Date()) {
+  const reviewedAt = String(incentive?.verifiedAt || incentive?.catalogReviewedAt || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reviewedAt) || !Number.isFinite(referenceDate.getTime())) return false;
+  const [year, month, day] = reviewedAt.split("-").map(Number);
+  const reviewedDay = Date.UTC(year, month - 1, day);
+  const parsed = new Date(reviewedDay);
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) return false;
+  const referenceDay = Date.UTC(
+    referenceDate.getUTCFullYear(),
+    referenceDate.getUTCMonth(),
+    referenceDate.getUTCDate()
+  );
+  const ageDays = Math.floor((referenceDay - reviewedDay) / (24 * 60 * 60 * 1000));
+  return ageDays >= 0 && ageDays <= PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS;
+}
+
 export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {
   const matchers = Array.isArray(incentive?.cardMatchers) ? incentive.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
@@ -346,13 +404,16 @@ export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {
 
 export function getBrowseablePublicCardIncentivesForCards(cards = [], referenceDate = new Date()) {
   return getActivePublicCardIncentives()
-    .filter((incentive) => isPublicCardIncentiveActive(incentive, referenceDate))
+    .filter((incentive) =>
+      isPublicCardIncentiveActive(incentive, referenceDate) &&
+      isPublicCardIncentiveReviewCurrent(incentive, referenceDate)
+    )
     .flatMap((incentive) => {
       const matches = getPublicCardIncentiveVaultMatches(incentive, cards);
       if (!matches.length) return [];
       const primary = matches[0];
       return [{
-        ...incentive,
+        ...toTrackingReference(incentive),
         matchedCardId: primary?.id == null ? null : String(primary.id),
         matchedCardName: primary?.nickname || primary?.name || incentive.cardName || null,
         matchedCardCount: matches.length,

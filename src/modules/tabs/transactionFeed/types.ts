@@ -4,22 +4,24 @@ import type { CardIncentivePurchaseProjection } from "../../cardIncentiveRecomme
 export interface TransactionRewardComparison {
   usedDisplayName: string;
   bestCardNotes?: string | null;
-  actualYield: number;
-  optimalYield: number;
-  actualRewardValue: number;
-  optimalRewardValue: number;
-  incrementalRewardValue: number;
-  projectedOptimalMatchValue?: number;
-  projectedActualMatchValue?: number;
-  projectedGuidanceIncrementalValue?: number;
-  optimalGuidanceYield?: number;
-  actualGuidanceYield?: number;
+  actualYield: number | null;
+  optimalYield: number | null;
+  actualRewardValue: number | null;
+  optimalRewardValue: number | null;
+  incrementalRewardValue: number | null;
+  projectedOptimalMatchValue?: number | null;
+  projectedActualMatchValue?: number | null;
+  projectedGuidanceIncrementalValue?: number | null;
+  optimalGuidanceYield?: number | null;
+  actualGuidanceYield?: number | null;
   incentiveProjection?: CardIncentivePurchaseProjection | null;
   recommendationReasoning?: string | null;
   usedCardMatched: boolean;
   usedCardMatchConfidence?: "high" | "medium" | "low" | "none" | "bank";
   usedCardMatchSource?: string;
+  usedCardEvidenceQualified?: boolean;
   homeEvidenceQualified?: boolean;
+  evidenceMode?: "verified" | "manual-preview";
   potentialExcluded?: boolean;
 }
 

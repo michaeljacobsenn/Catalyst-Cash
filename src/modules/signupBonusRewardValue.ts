@@ -8,8 +8,9 @@ import {
 } from "./signupBonusEvidence.js";
 import type { SignupBonus } from "./signupBonusTypes.js";
 
-export const SIGNUP_BONUS_VALUATION_MAX_AGE_DAYS = 45;
+export const SIGNUP_BONUS_VALUATION_MAX_AGE_DAYS = 7;
 
+export type SignupBonusRewardValueMode = "verified" | "manual-preview";
 export type SignupBonusRewardValueSource = "cash" | "custom" | "catalog" | "unverified";
 
 export interface SignupBonusRewardValueEvidence {
@@ -22,8 +23,23 @@ export interface SignupBonusRewardValueEvidence {
   reviewedAt: string | null;
 }
 
+export interface SignupBonusRewardValueClaim {
+  rewardAmount?: unknown;
+  rewardCurrency?: unknown;
+  rewardValue?: unknown;
+  rewardValueEvidenceVerified?: unknown;
+  rewardValueSource?: unknown;
+  rewardValueSourceUrl?: unknown;
+  rewardValueReviewedAt?: unknown;
+}
+
 function positiveNumber(value: unknown) {
   const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function strictPositiveNumber(value: unknown) {
+  const number = typeof value === "string" ? Number(value.trim()) : Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
 
@@ -45,10 +61,39 @@ function currentCatalogEvidence(currency: string, referenceDate: Date) {
   return ageDays <= SIGNUP_BONUS_VALUATION_MAX_AGE_DAYS ? { sourceUrl, reviewedAt } : null;
 }
 
+export function isSignupBonusRewardValueEvidenceVerified(
+  claim: SignupBonusRewardValueClaim,
+  referenceDate = new Date()
+) {
+  const amount = strictPositiveNumber(claim?.rewardAmount);
+  const value = strictPositiveNumber(claim?.rewardValue);
+  const currency = String(claim?.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
+  const source = String(claim?.rewardValueSource || "").trim();
+  if (!(amount > 0) || !(value > 0)) return false;
+
+  if (currency === "CASH" || currency === "USD") {
+    return claim.rewardValueEvidenceVerified === true &&
+      source === "cash" &&
+      value === amount;
+  }
+
+  if (claim.rewardValueEvidenceVerified !== true || source !== "catalog") return false;
+  const currentEvidence = currentCatalogEvidence(currency, referenceDate);
+  const centsPerPoint = positiveNumber(VALUATIONS[currency]);
+  return Boolean(
+    currentEvidence &&
+    centsPerPoint > 0 &&
+    normalizeSignupBonusSourceUrl(claim.rewardValueSourceUrl) === currentEvidence.sourceUrl &&
+    normalizeSignupBonusEvidenceDate(claim.rewardValueReviewedAt) === currentEvidence.reviewedAt &&
+    value === rewardValue(amount, centsPerPoint)
+  );
+}
+
 export function getSignupBonusRewardValueEvidence(
   bonus: SignupBonus,
   customValuations: CustomValuations = {},
-  referenceDate = new Date()
+  referenceDate = new Date(),
+  options: { evidenceMode?: SignupBonusRewardValueMode } = {}
 ): SignupBonusRewardValueEvidence {
   const amount = Math.max(0, positiveNumber(bonus?.rewardAmount));
   const currency = String(bonus?.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
@@ -65,12 +110,12 @@ export function getSignupBonusRewardValueEvidence(
   }
 
   const customCentsPerPoint = positiveNumber(customValuations[currency]);
-  if (customCentsPerPoint > 0) {
+  if (customCentsPerPoint > 0 && options.evidenceMode === "manual-preview") {
     return {
       value: rewardValue(amount, customCentsPerPoint),
       currency,
       centsPerPoint: customCentsPerPoint,
-      verified: true,
+      verified: false,
       source: "custom",
       sourceUrl: null,
       reviewedAt: null,
@@ -95,7 +140,8 @@ export function getSignupBonusRewardValueEvidence(
 export function getSignupBonusRewardValue(
   bonus: SignupBonus,
   customValuations: CustomValuations = {},
-  referenceDate = new Date()
+  referenceDate = new Date(),
+  options: { evidenceMode?: SignupBonusRewardValueMode } = {}
 ) {
-  return getSignupBonusRewardValueEvidence(bonus, customValuations, referenceDate).value;
+  return getSignupBonusRewardValueEvidence(bonus, customValuations, referenceDate, options).value;
 }

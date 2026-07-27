@@ -49,8 +49,8 @@ describe("signup bonus tracking", () => {
     ]);
   });
 
-  it("does not treat inferred catalog windows as user-confirmed deadlines", () => {
-    expect(normalizeSignupBonuses([{
+  it("does not treat inferred catalog windows or legacy review dates as verified terms", () => {
+    const normalized = normalizeSignupBonuses([{
       id: "catalog-bonus",
       cardId: "card-1",
       rewardAmount: 200,
@@ -59,10 +59,13 @@ describe("signup bonus tracking", () => {
       startDate: "2026-07-21",
       endDate: "2026-10-18",
       verifiedAt: "2026-07-20",
-    }])[0]).toMatchObject({
+    }])[0];
+    expect(normalized).toMatchObject({
       sourceKind: "catalog",
       deadlineSource: "unknown",
+      reviewedAt: "2026-07-20",
     });
+    expect(normalized).not.toHaveProperty("verifiedAt");
   });
 
   it("counts only linked card purchases inside the bonus window", () => {

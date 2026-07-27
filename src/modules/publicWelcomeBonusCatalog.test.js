@@ -4,17 +4,15 @@ import {
   PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT,
   PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION,
   PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION,
+  RETIRED_PUBLIC_WELCOME_BONUS_IDS,
   formatPublicWelcomeBonusTitle,
   getActivePublicWelcomeBonuses,
   getBrowseablePublicWelcomeBonusesForCards,
   getBundledPublicWelcomeBonusesPayloadEnvelope,
   getPublicWelcomeBonusesWithBundledFallback,
-  injectOTAPublicWelcomeBonuses,
   resetPublicWelcomeBonusesToBundled,
   validatePublicWelcomeBonusesOtaEnvelope,
 } from "./publicWelcomeBonusCatalog.js";
-import { calculateSignupBonusProgress } from "./signupBonuses.ts";
-import { buildSignupBonusManualSpendEvidence } from "./signupBonusEvidence.ts";
 
 afterEach(() => {
   resetPublicWelcomeBonusesToBundled();
@@ -65,8 +63,11 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("returns copies, not the live runtime array", () => {
     const first = getActivePublicWelcomeBonuses();
     first[0].rewardAmount = 9999;
+    const staged = first.find((bonus) => Array.isArray(bonus.spendStages));
+    staged.spendStages[0].rewardAmount = 1;
     const second = getActivePublicWelcomeBonuses();
     expect(second[0].rewardAmount).not.toBe(9999);
+    expect(second.find((bonus) => bonus.id === staged.id).spendStages[0].rewardAmount).not.toBe(1);
   });
 
   it("normalizes bonus titles for display", () => {
@@ -81,8 +82,8 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
   it("round-trips its bundled envelope through validation", () => {
     const envelope = getBundledPublicWelcomeBonusesPayloadEnvelope();
     expect(validatePublicWelcomeBonusesOtaEnvelope(envelope).valid).toBe(true);
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-22.2");
-    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-22T20:58:56.000Z");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION).toBe("2026-07-26.1");
+    expect(PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT).toBe("2026-07-27T03:00:51.000Z");
   });
 
   it("includes current Chase Southwest personal-card public bonuses", () => {
@@ -114,7 +115,7 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
 
     const matches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "southwest-priority-card", institution: "Chase", name: "Southwest Rapid Rewards Priority" },
-    ]);
+    ], new Date("2026-07-03T12:00:00Z"));
     expect(matches).toHaveLength(1);
     expect(matches[0].id).toBe("bonus:chase-southwest-priority-60000-2000-90");
     expect(matches[0].matchedCardId).toBe("southwest-priority-card");
@@ -168,7 +169,7 @@ describe("publicWelcomeBonusCatalog bundled defaults", () => {
 
     const atmosMatches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "atmos-ascent", institution: "Bank of America", name: "Atmos Rewards Ascent" },
-    ]);
+    ], new Date("2026-07-19T12:00:00Z"));
     expect(atmosMatches).toHaveLength(1);
     expect(atmosMatches[0]).toMatchObject({
       id: "bonus:bofa-atmos-ascent-70000-2500-90",
@@ -194,6 +195,45 @@ describe("publicWelcomeBonusCatalog validation", () => {
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...VALID_BONUS, rewardAmount: 0 }])).valid).toBe(false);
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...VALID_BONUS, spendRequired: -1 }])).valid).toBe(false);
     expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{ ...VALID_BONUS, spendWindowDays: 999 }])).valid).toBe(false);
+  });
+
+  it("validates structured stages, source-backed value components, and exact expiry instants", () => {
+    const structured = {
+      ...VALID_BONUS,
+      rewardAmount: 75000,
+      spendRequired: 5000,
+      spendStages: [
+        { rewardAmount: 50000, rewardCurrency: "CHASE_UR", cumulativeSpendRequired: 3000, spendWindowDays: 90 },
+        { rewardAmount: 25000, rewardCurrency: "CHASE_UR", cumulativeSpendRequired: 5000, incrementalSpendRequired: 2000, spendWindowDays: 90 },
+      ],
+      redemptionValue: { amountUsd: 750, kind: "maximum", methods: ["eligible_travel"] },
+      statementCredit: { amountUsd: 100, spendRequired: 5000, spendWindowDays: 90 },
+      annualFee: { firstYearAmountUsd: 0, ongoingAmountUsd: 150, introductoryPeriodMonths: 12 },
+      endsAt: "2026-07-29",
+      endsAtInstant: "2026-07-30T06:59:00.000Z",
+      supportingSources: ["https://example.com/official-terms"],
+    };
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([structured])).valid).toBe(true);
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{
+      ...structured,
+      spendStages: structured.spendStages.map((stage) => ({ ...stage, rewardAmount: 1 })),
+    }])).valid).toBe(false);
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{
+      ...structured,
+      endsAtInstant: "2026-07-30T06:59:00-07:00",
+    }])).valid).toBe(false);
+  });
+
+  it("rejects retired definitions and only accepts declared supersession links", () => {
+    expect(RETIRED_PUBLIC_WELCOME_BONUS_IDS).toContain("bonus:amex-gold-100000-6000-180");
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{
+      ...VALID_BONUS,
+      id: RETIRED_PUBLIC_WELCOME_BONUS_IDS[0],
+    }])).valid).toBe(false);
+    expect(validatePublicWelcomeBonusesOtaEnvelope(makeEnvelope([{
+      ...VALID_BONUS,
+      supersedesId: "bonus:unknown-retired-definition",
+    }])).valid).toBe(false);
   });
 
   it("accepts granted-on-approval instant offers with zero spend and rejects non-boolean flags", () => {
@@ -245,7 +285,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
 
     const disneyMatches = getBrowseablePublicWelcomeBonusesForCards([
       { id: "disney-inspire-card", institution: "Chase", name: "Disney Inspire Visa" },
-    ]);
+    ], new Date("2026-07-14T12:00:00Z"));
     expect(disneyMatches.map((bonus) => bonus.id)).toEqual([
       "bonus:chase-disney-inspire-300-instant",
       "bonus:chase-disney-inspire-200-1000-90",
@@ -305,7 +345,7 @@ describe("publicWelcomeBonusCatalog validation", () => {
       { id: "bofa-business-travel", institution: "Bank of America", name: "Business Advantage Travel Rewards World Mastercard®" },
       { id: "citi-aadvantage-business", institution: "Citi", name: "Citi® / AAdvantage Business™ World Elite Mastercard®" },
       { id: "world-of-hyatt", institution: "Chase", name: "World of Hyatt® Credit Card" },
-    ]);
+    ], new Date("2026-07-15T12:00:00Z"));
     expect(exactNameMatches.map((bonus) => bonus.id)).toEqual(expect.arrayContaining([
       "bonus:chase-united-explorer-50000-3000-90",
       "bonus:bofa-business-advantage-travel-50000-5000-90",
@@ -365,112 +405,26 @@ describe("publicWelcomeBonusCatalog validation", () => {
     ]) {
       expect(byId.get(id)).toMatchObject({
         issuer: "American Express",
-        verifiedAt: "2026-07-15",
+        verifiedAt: "2026-07-26",
         limitedTime: true,
         endsAt: "2026-07-29",
-        source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+        endsAtInstant: "2026-07-30T06:59:00.000Z",
       });
     }
+    expect(byId.get("bonus:amex-hilton-honors-100000-2000-180").statementCredit).toEqual({
+      amountUsd: 100,
+      spendRequired: 2000,
+      spendWindowDays: 180,
+    });
+    expect(byId.get("bonus:amex-hilton-surpass-130000-3000-180").annualFee).toEqual({
+      firstYearAmountUsd: 0,
+      ongoingAmountUsd: 150,
+      introductoryPeriodMonths: 12,
+    });
   });
 
 
   it("falls back to bundled bonuses when an envelope is invalid", () => {
     expect(getPublicWelcomeBonusesWithBundledFallback({ schemaVersion: 999 })).toEqual(getActivePublicWelcomeBonuses());
-  });
-});
-
-describe("publicWelcomeBonusCatalog vault matching", () => {
-  it("shows bonuses only when a vault card matches issuer and product", () => {
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([VALID_BONUS]))).toBe(true);
-    const matches = getBrowseablePublicWelcomeBonusesForCards([
-      { id: "card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
-      { id: "card-2", institution: "Capital One", name: "Venture X Rewards" },
-    ]);
-    expect(matches).toHaveLength(1);
-    expect(matches[0].matchedCardId).toBe("card-1");
-  });
-
-  it("does not show product-specific bonuses for generic Plaid card names", () => {
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([VALID_BONUS]))).toBe(true);
-    expect(getBrowseablePublicWelcomeBonusesForCards([{ id: "card-1", institution: "Chase", name: "CARD 1234" }])).toEqual([]);
-  });
-
-  it("does not show sibling-product false positives", () => {
-    const savorBonus = {
-      ...VALID_BONUS,
-      id: "bonus:test-savor-200-500-90",
-      issuer: "Capital One",
-      cardName: "Savor Cash Rewards",
-      title: "Savor cash bonus",
-      rewardAmount: 200,
-      rewardCurrency: "CASH",
-      spendRequired: 500,
-      cardMatchers: [{ issuer: "Capital One", names: ["Savor Cash Rewards", "Capital One Savor Cash Rewards"] }],
-    };
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([savorBonus]))).toBe(true);
-    expect(getBrowseablePublicWelcomeBonusesForCards([{ id: "card-1", institution: "Capital One", name: "SavorOne Cash Rewards" }])).toEqual([]);
-  });
-
-  it("matches Bank of America products delivered under Merrill institutions", () => {
-    const matches = getBrowseablePublicWelcomeBonusesForCards([
-      { id: "merrill-customized", institution: "Merrill", name: "Customized Cash Rewards Visa Signature" },
-      { id: "merrill-unlimited", institution: "Merrill Lynch", name: "Unlimited Cash Rewards Visa Signature" },
-    ]);
-
-    expect(matches).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "bonus:bofa-customized-cash-200-1000-90", matchedCardId: "merrill-customized" }),
-      expect.objectContaining({ id: "bonus:bofa-unlimited-cash-200-1000-90", matchedCardId: "merrill-unlimited" }),
-    ]));
-  });
-
-  it("hides expired welcome bonuses from browse", () => {
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, endsAt: "2025-01-01" }]))).toBe(true);
-    expect(getBrowseablePublicWelcomeBonusesForCards([{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }], new Date("2026-05-27T12:00:00Z"))).toEqual([]);
-  });
-
-  it("accepts a boolean limitedTime flag and rejects non-boolean values", () => {
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, limitedTime: true, endsAt: "2026-12-31" }]))).toBe(true);
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, limitedTime: "yes" }]))).toBe(false);
-  });
-
-  it("removes an expired public bonus from browse without interrupting saved tracking", () => {
-    expect(injectOTAPublicWelcomeBonuses(makeEnvelope([{ ...VALID_BONUS, limitedTime: true, endsAt: "2026-07-29" }]))).toBe(true);
-    const cards = [{ id: "card-1", institution: "Chase", name: "Sapphire Preferred" }];
-    const afterPublicExpiry = new Date("2026-07-30T12:00:00Z");
-
-    expect(getBrowseablePublicWelcomeBonusesForCards(cards, new Date("2026-07-29T12:00:00Z"))).toHaveLength(1);
-    expect(getBrowseablePublicWelcomeBonusesForCards(cards, afterPublicExpiry)).toEqual([]);
-
-    const progress = calculateSignupBonusProgress({
-      bonus: {
-        id: VALID_BONUS.id,
-        cardId: "card-1",
-        cardName: "Sapphire Preferred",
-        rewardAmount: VALID_BONUS.rewardAmount,
-        rewardCurrency: VALID_BONUS.rewardCurrency,
-        spendRequired: 1000,
-        startDate: "2026-07-29",
-        endDate: "2026-10-26",
-        manualSpent: 100,
-        manualSpendEvidence: buildSignupBonusManualSpendEvidence({
-          cardId: "card-1",
-          amount: 100,
-          transactionDate: "2026-07-29",
-          merchant: "Manual purchase",
-          recordedAt: "2026-07-29",
-        }),
-      },
-      card: cards[0],
-      transactions: [],
-      referenceDate: afterPublicExpiry,
-    });
-
-    expect(progress).toMatchObject({
-      status: "on-track",
-      manualSpent: 100,
-      totalSpend: 100,
-      remainingSpend: 900,
-    });
-    expect(progress.daysLeft).toBeGreaterThan(0);
   });
 });

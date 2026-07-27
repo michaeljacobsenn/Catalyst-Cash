@@ -17,14 +17,15 @@ import {
   validateCatalogCoverageRecord,
 } from "./catalog-coverage-export.mjs";
 
-export const CATALOG_MAINTENANCE_LEDGER_SCHEMA_VERSION = 3;
-export const CATALOG_MAINTENANCE_ADAPTER_VERSION = "catalog-maintenance-adapters-v5";
+export const CATALOG_MAINTENANCE_LEDGER_SCHEMA_VERSION = 4;
+export const CATALOG_MAINTENANCE_ADAPTER_VERSION = "catalog-maintenance-adapters-v6";
 
 const RESOLUTION_KEYS = [
   "schemaVersion", "resolutionId", "resolutionCanonicalHash", "contractVersion",
   "contractCanonicalHash", "contractBytesHash", "censusCanonicalHash", "censusBytesHash",
   "inventoryHash", "inventoryCount",
   "coverageUnitCount", "coverageUnitHash", "censusGraphHash",
+  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash",
   "appSnapshotCommit", "promotedManifestBytesHash", "coverageExportBytesHash",
   "releaseId", "resolvedAt", "trustedClockAt", "surfaceBindings",
   "evidenceBySurface", "currentnessBySurface", "artifacts",
@@ -45,7 +46,7 @@ const EXPANSION_RECEIPT_KEYS = [
 ];
 const EXPANSION_DEBT_KEYS = ["code", "reason", "owner", "openedAt"];
 const SOURCE_INDEX_KEYS = [
-  "schemaVersion", "type", "surfaceId", "coverageUnitCount", "coverageUnitHash",
+  "schemaVersion", "type", "surfaceId", "factUnitCount", "factUnitHash",
   "sources", "records",
 ];
 const SOURCE_REF_KEYS = [
@@ -60,7 +61,8 @@ const SOURCE_OBSERVATION_KEYS = [
   "observationId", "url", "locator", "contentArtifact",
 ];
 const SOURCE_RECORD_KEYS = [
-  "coverageUnitId", "recordId", "state", "facts", "factValueHash",
+  "coverageUnitId", "recordId", "role", "canonicalUnitId", "semanticIdentityHash",
+  "valueHash", "state", "facts", "factValueHash",
   "lifecycle", "lifecycleValueHash", "sourceIds", "assertions",
   "adapterProofRefs", "debt",
 ];
@@ -74,7 +76,7 @@ const FIXTURE_CASE_KEYS = ["caseId", "inputHash", "expectedHash", "actualHash"];
 const TELEMETRY_KEYS = ["windowStart", "windowEnd", "samples"];
 const TELEMETRY_SAMPLE_KEYS = ["sampleId", "outcome"];
 const ASSET_INDEX_KEYS = [
-  "schemaVersion", "type", "surfaceId", "coverageUnitCount", "coverageUnitHash", "assets",
+  "schemaVersion", "type", "surfaceId", "assetUnitCount", "assetUnitHash", "assets",
 ];
 const ASSET_KEYS = [
   "coverageUnitId", "assetId", "byteArtifact", "decodedWidth", "decodedHeight",
@@ -242,6 +244,12 @@ function surfaceBindings(contract, census) {
       coverageUnitCount: censusSurface?.coverageUnitCount,
       coverageUnitHash: censusSurface?.coverageUnitHash,
       coverageUnitIds: censusSurface?.coverageUnitIds,
+      factUnitCount: censusSurface?.factUnitCount,
+      factUnitHash: censusSurface?.factUnitHash,
+      factUnitIds: censusSurface?.factUnitIds,
+      assetUnitCount: censusSurface?.assetUnitCount,
+      assetUnitHash: censusSurface?.assetUnitHash,
+      assetUnitIds: censusSurface?.assetUnitIds,
     });
     });
 }
@@ -354,18 +362,21 @@ function locatorBoundAtom(content, assertion) {
 async function resolveSource(surface, descriptor, reader, errors, asOf) {
   const index = await reader.read(descriptor, "source-index", surface.id + ".sourceSnapshot");
   if (!requirePayloadHeader(index, SOURCE_INDEX_KEYS, surface.id + ".sourceSnapshot", surface.id, "source-index", errors)) return null;
-  const sourcesRequired = surface.classification === "external" || Number(surface.sources?.minimumPrimarySources || 0) > 0;
+  const sourcesRequired = surface.classification === "external" && surface.id !== "MERCHANT_DATABASE";
   if (!Array.isArray(index.sources)) push(errors, surface.id + ".sourceSnapshot.sources", "ARRAY_REQUIRED");
   else if (sourcesRequired && index.sources.length < 1) push(errors, surface.id + ".sourceSnapshot.sources", "NON_EMPTY_ARRAY_REQUIRED");
-  if (!Array.isArray(index.records) || index.records.length < 1) push(errors, surface.id + ".sourceSnapshot.records", "NON_EMPTY_ARRAY_REQUIRED");
-  const expectedCoverageIds = [...(surface.coverageUnitIds || [])].sort();
-  if (index.coverageUnitCount !== expectedCoverageIds.length
-    || index.coverageUnitHash !== surface.coverageUnitHash) {
-    push(errors, surface.id + ".sourceSnapshot", "DECLARED_COVERAGE_MISMATCH");
+  if (!Array.isArray(index.records)
+    || (surface.factUnitCount > 0 && index.records.length < 1)) {
+    push(errors, surface.id + ".sourceSnapshot.records", "EXACT_FACT_ARRAY_REQUIRED");
+  }
+  const expectedCoverageIds = [...(surface.factUnitIds || [])].sort();
+  if (index.factUnitCount !== expectedCoverageIds.length
+    || index.factUnitHash !== surface.factUnitHash) {
+    push(errors, surface.id + ".sourceSnapshot", "DECLARED_FACT_COHORT_MISMATCH");
   }
   try {
-    if (coverageUnitHash(expectedCoverageIds) !== surface.coverageUnitHash) {
-      push(errors, surface.id + ".coverageUnitHash", "CENSUS_CONTENT_MISMATCH");
+    if (coverageUnitHash(expectedCoverageIds) !== surface.factUnitHash) {
+      push(errors, surface.id + ".factUnitHash", "CENSUS_CONTENT_MISMATCH");
     }
   } catch {
     push(errors, surface.id + ".coverageUnitIds", "INVALID_CENSUS_SET");
@@ -497,6 +508,10 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
     }).filter(Boolean);
     const coverageRecord = {
       coverageUnitId: row.coverageUnitId,
+      role: row.role,
+      canonicalUnitId: row.canonicalUnitId,
+      semanticIdentityHash: row.semanticIdentityHash,
+      valueHash: row.valueHash,
       state: row.state,
       facts: row.facts,
       factValueHash: row.factValueHash,
@@ -559,19 +574,19 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
   }
   try {
     const actualHash = coverageUnitHash(actualCoverageIds);
-    if (actualHash !== index.coverageUnitHash || actualHash !== surface.coverageUnitHash) {
-      push(errors, surface.id + ".sourceSnapshot.coverageUnitHash", "CONTENT_MISMATCH");
+    if (actualHash !== index.factUnitHash || actualHash !== surface.factUnitHash) {
+      push(errors, surface.id + ".sourceSnapshot.factUnitHash", "CONTENT_MISMATCH");
     }
   } catch {
     push(errors, surface.id + ".sourceSnapshot.records", "INVALID_COVERAGE_IDS");
   }
-  if (index.coverageUnitCount !== records.length || records.length !== expectedCoverageIds.length) {
-    push(errors, surface.id + ".sourceSnapshot.coverageUnitCount", "EXACT_COUNT_REQUIRED");
+  if (index.factUnitCount !== records.length || records.length !== expectedCoverageIds.length) {
+    push(errors, surface.id + ".sourceSnapshot.factUnitCount", "EXACT_COUNT_REQUIRED");
   }
   return {
-    coverageUnitCount: expectedCoverageIds.length,
-    coverageUnitHash: surface.coverageUnitHash,
-    coverageUnitIds: expectedCoverageIds,
+    factUnitCount: expectedCoverageIds.length,
+    factUnitHash: surface.factUnitHash,
+    factUnitIds: expectedCoverageIds,
     sources,
     records,
     artifacts,
@@ -645,8 +660,8 @@ async function resolveAssets(surface, descriptor, reader, errors) {
   const payload = await reader.read(descriptor, "asset-index", surface.id + ".assetSnapshot");
   if (!requirePayloadHeader(payload, ASSET_INDEX_KEYS, surface.id + ".assetSnapshot", surface.id, "asset-index", errors)) return null;
   if (!Array.isArray(payload.assets) || payload.assets.length < 1) push(errors, surface.id + ".assetSnapshot.assets", "NON_EMPTY_ARRAY_REQUIRED");
-  const expectedCoverageIds = [...(surface.coverageUnitIds || [])].sort();
-  if (payload.coverageUnitCount !== expectedCoverageIds.length || payload.coverageUnitHash !== surface.coverageUnitHash) {
+  const expectedCoverageIds = [...(surface.assetUnitIds || [])].sort();
+  if (payload.assetUnitCount !== expectedCoverageIds.length || payload.assetUnitHash !== surface.assetUnitHash) {
     push(errors, surface.id + ".assetSnapshot", "COVERAGE_BINDING_MISMATCH");
   }
   const ids = new Set();
@@ -676,9 +691,9 @@ async function resolveAssets(surface, descriptor, reader, errors) {
     push(errors, surface.id + ".assetSnapshot.assets", "EXACT_COVERAGE_SET_REQUIRED");
   }
   return {
-    coverageUnitCount: expectedCoverageIds.length,
-    coverageUnitHash: surface.coverageUnitHash,
-    coverageUnitIds: expectedCoverageIds,
+    assetUnitCount: expectedCoverageIds.length,
+    assetUnitHash: surface.assetUnitHash,
+    assetUnitIds: expectedCoverageIds,
     assets,
   };
 }
@@ -1103,6 +1118,12 @@ export async function resolveCatalogMaintenanceLedgerEvidence({
       coverageUnitCount: censusSurface?.coverageUnitCount,
       coverageUnitHash: censusSurface?.coverageUnitHash,
       coverageUnitIds: censusSurface?.coverageUnitIds,
+      factUnitCount: censusSurface?.factUnitCount,
+      factUnitHash: censusSurface?.factUnitHash,
+      factUnitIds: censusSurface?.factUnitIds,
+      assetUnitCount: censusSurface?.assetUnitCount,
+      assetUnitHash: censusSurface?.assetUnitHash,
+      assetUnitIds: censusSurface?.assetUnitIds,
     };
     const evidence = {};
     if (surface.execution?.activationPolicy === "active" && !refs.expansionSnapshot) {
@@ -1193,6 +1214,10 @@ export async function resolveCatalogMaintenanceLedgerEvidence({
     inventoryCount: inventoryCount(census),
     coverageUnitCount: census.coverageUnitCount,
     coverageUnitHash: census.coverageUnitHash,
+    factUnitCount: census.factUnitCount,
+    factUnitHash: census.factUnitHash,
+    assetUnitCount: census.assetUnitCount,
+    assetUnitHash: census.assetUnitHash,
     censusGraphHash: census.reachabilityHash,
     appSnapshotCommit: promotedRelease.appSnapshotCommit,
     promotedManifestBytesHash: promotedRelease.promotedManifestBytesHash,

@@ -89,7 +89,7 @@ const ADAPTER_SPECS = [
   ["APP_RUNTIME_CONFIG", "client-worker-config-schema-and-copy-parity", ["business-parity-approval", "delivery-parity"]],
   ["BANK_CATALOG", "official-bank-product-inventory", ["external-source-lifecycle", "delivery-parity"]],
   ["BRAND_ASSET_REGISTRY", "brand-domain-icon-and-alias-validation", ["external-source-lifecycle", "assets", "delivery-parity"]],
-  ["CANCELLATION_LINKS", "redirect-brand-action-validation", ["external-source-lifecycle", "delivery-parity"]],
+  ["CANCELLATION_LINKS", "redirect-brand-action-validation", ["derived-telemetry-fixtures", "delivery-parity"]],
   ["CARD_ART", "asset-byte-dimension-and-identity", ["external-source-lifecycle", "assets", "delivery-parity"]],
   ["CARD_PRODUCT_VISUAL_THEMES", "theme-identity-and-contrast-review", ["business-parity-approval", "assets", "delivery-parity"]],
   ["CATALOG_ENDPOINT_ALLOWLIST", "surface-contract-and-delivery-parity", ["delivery-parity"]],
@@ -107,9 +107,9 @@ const ADAPTER_SPECS = [
   ["LOYALTY_PROGRAM_LOGO_ASSETS", "asset-byte-and-identity-parity", ["external-source-lifecycle", "assets", "delivery-parity"]],
   ["LOYALTY_PROGRAMS", "program-transfer-expiry-terms", ["external-source-lifecycle", "delivery-parity"]],
   ["MARKET_QUICK_ADD_UNIVERSE", "listing-symbol-name-and-lifecycle", ["external-source-lifecycle", "delivery-parity"]],
-  ["MERCHANT_DATABASE", "merchant-domain-and-availability", ["external-source-lifecycle", "delivery-parity"]],
+  ["MERCHANT_DATABASE", "merchant-domain-and-availability", ["derived-telemetry-fixtures", "delivery-parity"], { telemetryRequired: true }],
   ["MERCHANT_IDENTITY_RULES", "identity-collision-regression", ["derived-telemetry-fixtures", "delivery-parity"], { telemetryRequired: true }],
-  ["NEGOTIATION_TEMPLATES", "cited-claim-and-copy-review", ["external-source-lifecycle", "business-parity-approval", "delivery-parity"]],
+  ["NEGOTIATION_TEMPLATES", "cited-claim-and-copy-review", ["business-parity-approval", "delivery-parity"]],
   ["PLAID_COST_AND_ACCESS_POLICY", "vendor-price-limit-and-refresh-parity", ["external-source-lifecycle", "delivery-parity"]],
   ["PLAN_CATALOG", "approved-business-config-parity", ["business-parity-approval", "delivery-parity"], { billingParity: true }],
   ["PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY", "approved-privacy-policy-implementation-and-delivery-parity", ["business-parity-approval", "delivery-parity"]],
@@ -124,7 +124,7 @@ const ADAPTER_SPECS = [
   ["SETUP_DEFAULT_REGISTRY", "default-provenance-and-safety-review", ["business-parity-approval", "delivery-parity"]],
   ["SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG", "provider-claim-evidence-and-lifecycle", ["external-source-lifecycle", "derived-telemetry-fixtures", "delivery-parity"]],
   ["TAX_POLICY_TABLES", "tax-year-jurisdiction-and-effective-date-validation", ["external-source-lifecycle", "delivery-parity"]],
-  ["VALUATIONS", "valuation-methodology-review", ["external-source-lifecycle", "business-parity-approval", "delivery-parity"]],
+  ["VALUATIONS", "valuation-methodology-review", ["business-parity-approval", "delivery-parity"]],
   ["VALUATIONS_METADATA", "valuation-metadata-parity", ["derived-telemetry-fixtures", "delivery-parity"]],
 ];
 
@@ -371,6 +371,12 @@ export function evaluateCatalogMaintenanceSurface({
     || binding?.coverageUnitHash !== censusSurface?.coverageUnitHash
     || JSON.stringify(binding?.coverageUnitIds) !== JSON.stringify(censusSurface?.coverageUnitIds)
     || sha256Canonical(binding?.coverageUnitIds) !== binding?.coverageUnitHash
+    || binding?.factUnitCount !== censusSurface?.factUnitCount
+    || binding?.factUnitHash !== censusSurface?.factUnitHash
+    || JSON.stringify(binding?.factUnitIds) !== JSON.stringify(censusSurface?.factUnitIds)
+    || binding?.assetUnitCount !== censusSurface?.assetUnitCount
+    || binding?.assetUnitHash !== censusSurface?.assetUnitHash
+    || JSON.stringify(binding?.assetUnitIds) !== JSON.stringify(censusSurface?.assetUnitIds)
     || ledgerResolution.coverageExportBytesHash !== expectedPromotedRelease?.coverageExportBytesHash
     || ledgerResolution.appSnapshotCommit !== expectedPromotedRelease?.appSnapshotCommit
     || ledgerResolution.promotedManifestBytesHash !== expectedPromotedRelease?.promotedManifestBytesHash
@@ -388,6 +394,12 @@ export function evaluateCatalogMaintenanceSurface({
     coverageUnitCount: censusSurface?.coverageUnitCount,
     coverageUnitHash: censusSurface?.coverageUnitHash,
     coverageUnitIds: censusSurface?.coverageUnitIds,
+    factUnitCount: censusSurface?.factUnitCount,
+    factUnitHash: censusSurface?.factUnitHash,
+    factUnitIds: censusSurface?.factUnitIds,
+    assetUnitCount: censusSurface?.assetUnitCount,
+    assetUnitHash: censusSurface?.assetUnitHash,
+    assetUnitIds: censusSurface?.assetUnitIds,
     promotedRelease: {
       contractCanonicalHash: ledgerResolution.contractCanonicalHash,
       contractBytesHash: ledgerResolution.contractBytesHash,
