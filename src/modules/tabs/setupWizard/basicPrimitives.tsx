@@ -51,7 +51,7 @@ export const WizBtn = ({
     cursor: disabled ? "not-allowed" : "pointer",
     border: "none",
     transition: "background .18s ease, border-color .18s ease, color .18s ease, opacity .18s ease, transform .18s ease",
-    opacity: disabled ? 0.5 : 1,
+    opacity: 1,
     fontFamily: T.font.sans,
     whiteSpace: "nowrap",
     WebkitTapHighlightColor: "transparent",
@@ -72,13 +72,21 @@ export const WizBtn = ({
     ghost: { background: "transparent", color: T.accent.primary, border: "none" },
     skip: { background: "transparent", color: T.text.secondary, border: "none", fontSize: 12, padding: "8px 10px", minHeight: 44 },
   };
+  const disabledStyle = disabled
+    ? {
+        background: T.bg.elevated,
+        color: T.text.secondary,
+        border: `1px solid ${T.border.subtle}`,
+        boxShadow: "none",
+      }
+    : {};
   return (
     <button
       className="wiz-btn"
       type={type}
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
-      style={{ ...base, ...variants[variant], ...style }}
+      style={{ ...base, ...variants[variant], ...style, ...disabledStyle }}
     >
       {resolvedIconStart ? <span style={{ display: "inline-flex", lineHeight: 0 }}>{resolvedIconStart}</span> : null}
       {label}

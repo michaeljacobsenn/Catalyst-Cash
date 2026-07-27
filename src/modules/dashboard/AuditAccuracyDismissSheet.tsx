@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
+import { Button } from "../components/Button.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { Clock, EyeOff, X } from "../icons.js";
 
 interface AuditAccuracyDismissSheetProps {
@@ -12,12 +13,6 @@ interface AuditAccuracyDismissSheetProps {
   onNeverShowAgain: () => void;
 }
 
-const FOCUSABLE_SELECTOR = [
-  "button:not([disabled])",
-  "[href]",
-  '[tabindex]:not([tabindex="-1"])',
-].join(",");
-
 export default function AuditAccuracyDismissSheet({
   open,
   busy = false,
@@ -25,49 +20,11 @@ export default function AuditAccuracyDismissSheet({
   onRemindLater,
   onNeverShowAgain,
 }: AuditAccuracyDismissSheetProps) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open || typeof document === "undefined") return undefined;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const focusHandle = window.setTimeout(() => {
-      dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
-    }, 0);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!busy) onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusHandle);
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [busy, open]);
+  const dialogRef = useDialogFocus<HTMLDivElement>({
+    open,
+    onClose,
+    closeOnEscape: !busy,
+  });
 
   if (!open || typeof document === "undefined") return null;
 
@@ -121,6 +78,7 @@ export default function AuditAccuracyDismissSheet({
         aria-modal="true"
         aria-label="Audit Accuracy Display Options"
         tabIndex={-1}
+        data-dialog-surface="dialog"
         style={{
           width: "min(100%, 400px)",
           maxHeight: "min(82dvh, 560px)",
@@ -141,15 +99,14 @@ export default function AuditAccuracyDismissSheet({
               Choose when this optional checklist should return.
             </div>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="icon"
+            size="small"
             aria-label="Close Audit Accuracy Options"
             disabled={busy}
             onClick={onClose}
-            style={{ width: 38, height: 38, borderRadius: 10, border: "none", background: T.bg.surface, color: T.text.secondary, display: "grid", placeItems: "center", cursor: busy ? "wait" : "pointer" }}
-          >
-            <X size={17} />
-          </button>
+            icon={<X size={17} />}
+          />
         </div>
 
         <div style={{ display: "grid", gap: 9 }}>

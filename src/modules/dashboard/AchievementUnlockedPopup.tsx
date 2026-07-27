@@ -110,7 +110,7 @@ export default function AchievementUnlockedPopup() {
             animation: prefersReducedMotion
               ? "none"
               : phase === "exiting"
-                ? `achievementUnlockOut ${EXIT_MS}ms ease-in both`
+                ? `achievementUnlockOut ${EXIT_MS}ms ${T.motion.easeOut} both`
                 : "achievementUnlockIn 540ms cubic-bezier(0.16, 1.18, 0.3, 1) both",
           }}
         >

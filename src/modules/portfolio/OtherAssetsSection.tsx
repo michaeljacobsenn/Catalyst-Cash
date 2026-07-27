@@ -558,8 +558,11 @@ export default function OtherAssetsSection({
                                                                                     pct === 100
                                                                                         ? T.status.green
                                                                                         : `linear-gradient(90deg, ${color}, ${T.accent.primary})`,
-                                                                                width: `${pct}%`,
-                                                                                transition: "width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1)",
+                                                                                width: "100%",
+                                                                                transform: `scaleX(${pct / 100})`,
+                                                                                transformOrigin: "left center",
+                                                                                transition: `transform ${T.motion.presentationMs}ms ${T.motion.easeOut}`,
+                                                                                willChange: "transform",
                                                                             }}
                                                                         />
                                                                     </div>

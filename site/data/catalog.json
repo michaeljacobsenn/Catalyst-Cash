@@ -3854,7 +3854,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 10000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-06-11",
+      "verifiedAt": "2026-07-26",
       "source": "https://www.capitalone.com/small-business/credit-cards/venture-business/",
       "cardMatchers": [
         {
@@ -3876,7 +3876,7 @@
       "rewardCurrency": "CAPITAL_ONE",
       "spendRequired": 4500,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-06-11",
+      "verifiedAt": "2026-07-26",
       "source": "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
       "cardMatchers": [
         {
@@ -3898,7 +3898,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 10000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-06-11",
+      "verifiedAt": "2026-07-26",
       "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash/",
       "cardMatchers": [
         {
@@ -3920,7 +3920,7 @@
       "rewardCurrency": "CASH",
       "spendRequired": 6000,
       "spendWindowDays": 90,
-      "verifiedAt": "2026-06-11",
+      "verifiedAt": "2026-07-26",
       "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
       "cardMatchers": [
         {

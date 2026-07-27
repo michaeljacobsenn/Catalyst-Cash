@@ -459,6 +459,37 @@ function uniqueLocatorNode(node, sourceFile) {
   return null;
 }
 
+function nestedClaimLocatorKey(relative, locator) {
+  return toPosix(relative) + "\u0000" + locator;
+}
+
+function registryNestedClaimBindings(registry) {
+  const bindings = new Map();
+  const collisions = new Set();
+  if (!Array.isArray(registry?.entries)) return bindings;
+  for (const entry of registry.entries) {
+    if (
+      !isPlainObject(entry)
+      || (entry.kind || "table") !== "claim"
+      || entry.scope !== "auto"
+      || !nonBlank(entry.path)
+      || !nonBlank(entry.binding)
+      || !entry.binding.startsWith(NESTED_CLAIM_BINDING_PREFIX)
+      || !nonEmptyLocator(entry.locator)
+    ) continue;
+    const key = nestedClaimLocatorKey(entry.path, entry.locator);
+    if (collisions.has(key)) continue;
+    const prior = bindings.get(key);
+    if (prior && prior !== entry.binding) {
+      bindings.delete(key);
+      collisions.add(key);
+      continue;
+    }
+    bindings.set(key, entry.binding);
+  }
+  return bindings;
+}
+
 function stableObjectIdentity(objectLiteral, sourceFile) {
   if (!ts.isObjectLiteralExpression(objectLiteral)) return "";
   const identityNames = /^(?:id|key|code|slug|name|title|type|kind|category|provider|issuer|symbol)$/i;
@@ -580,7 +611,7 @@ function protectDeclarationDependencies(initializer, declarations, protectedInit
   visit(initializer);
 }
 
-function automaticNestedFactualClaims(filePath, sourceFile, protectedInitializers) {
+function automaticNestedFactualClaims(filePath, sourceFile, protectedInitializers, stableBindings = new Map()) {
   const relativeIdentity = toPosix(filePath);
   const claims = [];
   const errors = [];
@@ -599,7 +630,9 @@ function automaticNestedFactualClaims(filePath, sourceFile, protectedInitializer
         .digest("hex")
         .slice(0, 20)
         .toUpperCase();
-      const binding = NESTED_CLAIM_BINDING_PREFIX + digest;
+      const generatedBinding = NESTED_CLAIM_BINDING_PREFIX + digest;
+      const binding = stableBindings.get(nestedClaimLocatorKey(relativeIdentity, located.locator))
+        || generatedBinding;
       const prior = bindings.get(binding);
       if (prior && prior !== located.locator) {
         errors.push("NESTED_FACTUAL_CLAIM_ID_COLLISION " + binding);
@@ -625,7 +658,7 @@ function automaticNestedFactualClaims(filePath, sourceFile, protectedInitializer
   return { claims: [...unique.values()], errors };
 }
 
-function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath) {
+function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath, stableBindings = new Map()) {
   const sourceFile = parseSource(filePath);
   const declarations = topLevelDeclarations(sourceFile);
   const candidates = [];
@@ -668,7 +701,7 @@ function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath) {
       protectDeclarationDependencies(initializer, declarations, protectedInitializers);
     }
   }
-  const nested = automaticNestedFactualClaims(stablePath, sourceFile, protectedInitializers);
+  const nested = automaticNestedFactualClaims(stablePath, sourceFile, protectedInitializers, stableBindings);
   candidates.push(...nested.claims);
   return { declarations: [...declarations.keys()], candidates, errors: nested.errors };
 }
@@ -742,14 +775,14 @@ function readRegistry(root, errors) {
   }
 }
 
-function discoverDeclarations(root, errors) {
+function discoverDeclarations(root, errors, stableBindings = new Map()) {
   const declarations = new Map();
   const automaticCandidates = new Map();
   for (const absolute of sourceFiles(root)) {
     const relative = relativePath(root, absolute);
     let discovered;
     try {
-      discovered = automaticSemanticDeclarationsInFile(absolute, relative);
+      discovered = automaticSemanticDeclarationsInFile(absolute, relative, stableBindings);
     } catch (error) {
       errors.push(`SEMANTIC_AST_PARSE_ERROR ${relative}: ${error.message}`);
       continue;
@@ -912,9 +945,10 @@ function validateEntry(entry, index, declarations, autoCandidates, root, errors,
 export function discoverSemanticTables(root, { asOf = new Date().toISOString().slice(0, 10) } = {}) {
   const errors = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) errors.push("semantic registry asOf must be an ISO date");
-  const { declarations, automaticCandidates: autoCandidates } = discoverDeclarations(root, errors);
   const registry = readRegistry(root, errors);
   if (!registry) return { errors, tables: [] };
+  const stableBindings = registryNestedClaimBindings(registry);
+  const { declarations, automaticCandidates: autoCandidates } = discoverDeclarations(root, errors, stableBindings);
   if (registry.schemaVersion !== 4) errors.push("stale-table-registry schemaVersion must be 4");
   if (!Array.isArray(registry.entries)) {
     errors.push("stale-table-registry entries must be an array");

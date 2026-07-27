@@ -234,7 +234,7 @@ export function BestCardResultSurface({
                 <div style={eyebrowStyle()}>
                   Best card for
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "auto 26px", alignItems: "start", justifyContent: "end", gap: 6, flexShrink: 0 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "auto 44px", alignItems: "start", justifyContent: "end", gap: 6, flexShrink: 0 }}>
                   <div style={{ display: "grid", justifyItems: "end", gap: 4 }}>
                     <span style={{ minHeight: 22, padding: "0 6px", borderRadius: 999, border: `1px solid ${T.accent.primary}24`, color: T.accent.primary, display: "inline-flex", alignItems: "center", fontSize: 8.5, fontWeight: 900, whiteSpace: "nowrap" }}>
                       {formatMatchSourceLabel(matchSource)}
@@ -246,13 +246,13 @@ export function BestCardResultSurface({
                     aria-label="Dismiss best card result"
                     onClick={onDismiss}
                     style={{
-                      width: 26,
-                      minWidth: 26,
-                      height: 26,
-                      minHeight: 26,
-                      border: "none",
-                      borderTop: `1px solid ${T.border.subtle}`,
-                      borderBottom: `1px solid ${T.border.subtle}`,
+                      width: 44,
+                      minWidth: 44,
+                      height: 44,
+                      minHeight: 44,
+                      borderColor: T.border.subtle,
+                      borderStyle: "solid",
+                      borderWidth: "1px 0",
                       borderRadius: 0,
                       background: "transparent",
                       color: T.text.secondary,
@@ -378,8 +378,9 @@ export function BestCardResultSurface({
             style={{
               ...sectionMetricCellStyle(winnerReturnValue != null ? SECTION_TONES.primary : SECTION_TONES.neutral),
               appearance: "none",
-              border: "none",
-              borderTop: `1px solid ${winnerReturnValue != null ? T.accent.primary : T.border.subtle}`,
+              borderColor: winnerReturnValue != null ? T.accent.primary : T.border.subtle,
+              borderStyle: "solid",
+              borderWidth: "1px 0 0",
               background: "transparent",
               color: "inherit",
               cursor: "pointer",

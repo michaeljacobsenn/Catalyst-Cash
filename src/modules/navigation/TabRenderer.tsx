@@ -1,5 +1,4 @@
   import { Suspense,lazy,useEffect,useState } from "react";
-  import { useReducedMotion } from "framer-motion";
   import { T } from "../constants.js";
   import type { AppTab,NavViewState } from "../contexts/NavigationContext.js";
   import type { ToastApi } from "../Toast.js";
@@ -82,7 +81,6 @@ export default function TabRenderer({
   setChatInitialPrompt,
   onPageScroll,
 }: TabRendererProps) {
-  const prefersReducedMotion = useReducedMotion();
   const [mountedTabs, setMountedTabs] = useState<Set<AppTab>>(() => new Set(["dashboard", activeTab]));
 
   useEffect(() => {
@@ -143,10 +141,7 @@ export default function TabRenderer({
           <div
             style={{
               minHeight: "100%",
-              opacity: isActive ? 1 : 0,
-              transform: "translateY(0)",
-              transition: prefersReducedMotion ? "none" : "opacity 120ms ease-out, transform 120ms ease-out",
-              willChange: prefersReducedMotion ? undefined : "opacity, transform",
+              transition: "none",
             }}
           >
             <ErrorBoundary name="Dashboard">

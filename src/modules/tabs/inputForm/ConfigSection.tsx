@@ -220,7 +220,7 @@ export function ConfigSection<TConfig extends InputFormConfigSectionState>({
         <div
           style={{
             transform: `rotate(${showConfig ? 180 : 0}deg)`,
-            transition: "transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
+            transition: "transform var(--motion-state) var(--motion-ease-in-out)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

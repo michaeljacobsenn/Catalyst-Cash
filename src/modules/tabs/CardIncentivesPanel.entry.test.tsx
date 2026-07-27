@@ -191,6 +191,9 @@ describe("CardIncentivesPanel entry flows", () => {
     expect(toast.warning).toHaveBeenCalledWith(
       "Choose a card and enter the issuer program name."
     );
+    const incentiveType = byLabel<HTMLSelectElement>("Card incentive type");
+    expect(incentiveType.tagName).toBe("SELECT");
+    expect(incentiveType.dataset.nativeSelect).toBe("true");
 
     change(byLabel<HTMLInputElement>("Manual incentive name"), "Annual Travel Credit");
     change(byLabel<HTMLInputElement>("Manual incentive estimated value"), "300");

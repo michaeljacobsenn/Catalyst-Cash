@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
+import { Button } from "../components/Button.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 import { ArrowLeft, Sparkles, X } from "../icons";
 
 export interface ManualEntryDialogProps {
@@ -20,15 +22,6 @@ export interface ManualEntryDialogProps {
   scope?: "manual" | "rewards";
 }
 
-const FOCUSABLE_SELECTOR = [
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[href]",
-  '[tabindex]:not([tabindex="-1"])',
-].join(",");
-
 export default function ManualEntryDialog({
   children,
   open,
@@ -44,53 +37,9 @@ export default function ManualEntryDialog({
   contentStyle,
   scope = "manual",
 }: ManualEntryDialogProps) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open || typeof document === "undefined") return undefined;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const focusHandle = window.setTimeout(() => {
-      const preferred = dialogRef.current?.querySelector<HTMLElement>("[autofocus]");
-      const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (preferred || firstFocusable || dialogRef.current)?.focus();
-    }, 0);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusHandle);
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [open]);
+  const dialogRef = useDialogFocus<HTMLDivElement>({ open, onClose });
 
   if (!open || typeof document === "undefined") return null;
   const rewardScope = scope === "rewards";
@@ -126,6 +75,7 @@ export default function ManualEntryDialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         data-manual-entry-dialog="true"
+        data-dialog-surface="dialog"
         {...(rewardScope ? { "data-rewards-entry-sheet": "true" } : {})}
         style={{
           width: "min(100%, 720px)",
@@ -143,15 +93,15 @@ export default function ManualEntryDialog({
       >
         <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto", alignItems: "start", gap: 11, padding: "16px 16px 14px", borderBottom: `1px solid ${T.border.subtle}` }}>
           {onBack ? (
-            <button
-              type="button"
+            <Button
+              variant="icon"
+              size="small"
               data-popup-back="true"
               aria-label={backLabel}
               onClick={onBack}
-              style={{ width: 34, height: 34, minWidth: 34, padding: 0, borderRadius: 10, border: `1px solid ${accent}2C`, background: `${accent}0E`, color: accent, display: "grid", placeItems: "center", cursor: "pointer" }}
-            >
-              <ArrowLeft size={16} strokeWidth={2.2} />
-            </button>
+              icon={<ArrowLeft size={16} strokeWidth={2.2} />}
+              style={{ borderColor: `${accent}2C`, background: `${accent}0E`, color: accent }}
+            />
           ) : (
             <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 12, display: "grid", placeItems: "center", color: accent, border: `1px solid ${accent}32`, background: `${accent}12` }}>
               <Sparkles size={15} strokeWidth={2.2} />
@@ -162,14 +112,14 @@ export default function ManualEntryDialog({
             <div id={titleId} style={{ color: T.text.primary, fontSize: 17, fontWeight: 900, lineHeight: 1.16, letterSpacing: "-0.018em" }}>{title}</div>
             {description ? <div id={descriptionId} style={{ color: T.text.secondary, fontSize: 11.5, fontWeight: 600, lineHeight: 1.42, marginTop: 4, maxWidth: 560 }}>{description}</div> : null}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="icon"
+            size="small"
             aria-label={closeLabel}
             onClick={onClose}
-            style={{ width: 44, height: 44, minWidth: 44, padding: 0, margin: -5, borderRadius: 8, border: "none", background: "transparent", color: T.text.secondary, display: "grid", placeItems: "center", cursor: "pointer" }}
-          >
-            <X size={16} />
-          </button>
+            icon={<X size={16} />}
+            style={{ margin: -5, border: "none", background: "transparent" }}
+          />
         </div>
         <div
           data-manual-entry-dialog-scroll="true"

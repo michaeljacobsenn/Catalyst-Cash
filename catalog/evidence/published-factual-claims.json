@@ -28,75 +28,75 @@
     {
       "canonicalPath": "site/404.html",
       "mirrorPaths": [],
-      "sha256": "9541d8a1fae0f09909ea9f612cfc6ec820f7d21f2bd92953e9b6995eb673d384"
+      "sha256": "f2d6a660078f47da40b27a3008daf00c6255a22a119d6173b93dba4f8fe99830"
     },
     {
       "canonicalPath": "site/about.html",
       "mirrorPaths": [
         "site/about/index.html"
       ],
-      "sha256": "072c3f66a53206405ba2cad640694b32cf3096a528e0bced21ab068725ead99c"
+      "sha256": "863e17dcde91c857ae45b4a76f96575d16976e917b345baec09de5eb350f9dd3"
     },
     {
       "canonicalPath": "site/budget-without-linking-your-bank.html",
       "mirrorPaths": [
         "site/budget-without-linking-your-bank/index.html"
       ],
-      "sha256": "04758ba499cd743fee416aba1079b39b771c628d71a92aaa0dd3043f9d32d198"
+      "sha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb"
     },
     {
       "canonicalPath": "site/compare.html",
       "mirrorPaths": [
         "site/compare/index.html"
       ],
-      "sha256": "29162c8887c78b8fc7a401af85c92b0372d3841d7e076589c27cd2957e38c180"
+      "sha256": "d5796afcef551dc711cc39fe1b3b60380ad20776a14c1ca09e30d292c0e82fac"
     },
     {
       "canonicalPath": "site/compare/cardpointers.html",
       "mirrorPaths": [
         "site/compare/cardpointers/index.html"
       ],
-      "sha256": "ae71bf1f7f9d7174110ebad533efc8cd99ce8e6ddb8067818734f0a3be0d7f5b"
+      "sha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1"
     },
     {
       "canonicalPath": "site/compare/maxrewards.html",
       "mirrorPaths": [
         "site/compare/maxrewards/index.html"
       ],
-      "sha256": "d40ae7917dd0fdd7af8e1df781e25c16e2519741a3bc9daeb7faaac26f4a92c7"
+      "sha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641"
     },
     {
       "canonicalPath": "site/compare/rocket-money.html",
       "mirrorPaths": [
         "site/compare/rocket-money/index.html"
       ],
-      "sha256": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553"
+      "sha256": "0a36fc8315c3c072c7ca4f36d133ef6a13ddd72d0c85d33ef0a454d1ec74f0d8"
     },
     {
       "canonicalPath": "site/compare/ynab.html",
       "mirrorPaths": [
         "site/compare/ynab/index.html"
       ],
-      "sha256": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc"
+      "sha256": "74fc70330a8d23cdc390aa5f16e3214992941565f85682b9701dae9ab6d53165"
     },
     {
       "canonicalPath": "site/faq.html",
       "mirrorPaths": [
         "site/faq/index.html"
       ],
-      "sha256": "356e5a425c321c459d3b5f007f8f41cd4304a126c4c4a6dd989a841ff91c1154"
+      "sha256": "175b4b31007b55a3a0a0a1c524a56a54e930351a02417be2a4bdf2a9bafa5bd0"
     },
     {
       "canonicalPath": "site/guide.html",
       "mirrorPaths": [
         "site/guide/index.html"
       ],
-      "sha256": "f20e4e24673185212844b3eb672c37ad3d725eaa55a50d19b2559bf82e0f6a02"
+      "sha256": "b160078fc19671838a5cad6de52e7ca7a60262f17a4c17eacb99bbc5abcd3608"
     },
     {
       "canonicalPath": "site/index.html",
       "mirrorPaths": [],
-      "sha256": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d"
+      "sha256": "703a5a167e9fe8297c882014e4982b1e2c1ee111b4f8a2c3d036215d303e1312"
     },
     {
       "canonicalPath": "site/plaid-oauth/index.html",
@@ -108,99 +108,99 @@
       "mirrorPaths": [
         "site/privacy/index.html"
       ],
-      "sha256": "d2a7958f3292416558bf586145cf5cd6cc52a4b3a9fff2f31dc9a873038aa192"
+      "sha256": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a"
     },
     {
       "canonicalPath": "site/ref.html",
       "mirrorPaths": [
         "site/ref/index.html"
       ],
-      "sha256": "8a10621f5f43ff38cd297dc18afb9b4f9758d79e03d22a4dcdb150d7c80ad61d"
+      "sha256": "f2cb65f47ef6d32c51df1af55dab707512e89dcc1f24ac2d02c8dc7d494ec9ae"
     },
     {
       "canonicalPath": "site/security.html",
       "mirrorPaths": [
         "site/security/index.html"
       ],
-      "sha256": "d810d572bab86d19a85919d3ec1dc683eb9f828638685014586d6d8d17acaa0f"
+      "sha256": "6e2eb32097ba20f769d04f4563edcf28d3ae75bfa5d82f56c949b15ba1d1b848"
     },
     {
       "canonicalPath": "site/simple-safe-to-spend-replacement.html",
       "mirrorPaths": [
         "site/simple-safe-to-spend-replacement/index.html"
       ],
-      "sha256": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67"
+      "sha256": "243521fa4bf8f88577947a37fe829dcfddcbf3f5c9b463a64424d59947519930"
     },
     {
       "canonicalPath": "site/terms.html",
       "mirrorPaths": [
         "site/terms/index.html"
       ],
-      "sha256": "acbef1b04f0dcead474978817dd5f0cb3a52bab39dec979dad75055c2e6b9ddb"
+      "sha256": "3d96d35c923fe2bd1976cbb1465a7c4e5be3b7bfd8e4af5e42f74eb73fa0abe1"
     },
     {
       "canonicalPath": "site/trust.html",
       "mirrorPaths": [
         "site/trust/index.html"
       ],
-      "sha256": "83c8e493b0eab810986568117f96fe58c26a2d4f5a6338b1384d481feef7e716"
+      "sha256": "a17e045fd9d2d2c598a12a8f1dbe92cbd87bf09619fba05358409261fa63faa3"
     }
   ],
   "claimShards": [
     {
       "canonicalPath": "site/404.html",
       "path": "catalog/evidence/published-claim-shards/404.json",
-      "sha256": "13b7325f3e2de7ab776e2f1a3f56954303fd6212cbc14f5e756fc580bf234ea4"
+      "sha256": "a8327a93748d11da8c712679a7fd94ecf7a9c3a252c951a3799dd7625b74d54a"
     },
     {
       "canonicalPath": "site/about.html",
       "path": "catalog/evidence/published-claim-shards/about.json",
-      "sha256": "802fcd86e81d752d4b9f8c3423b765e09390bb761fae8d97e0b7b84cd409fa49"
+      "sha256": "de538ba3524a9b56e8b32935ce7c5d0edb9106c1078d73d7beab026cc0b7f746"
     },
     {
       "canonicalPath": "site/budget-without-linking-your-bank.html",
       "path": "catalog/evidence/published-claim-shards/budget-without-linking-your-bank.json",
-      "sha256": "728015b6e7805689ec4685fd5f0d0c7abe4f1c9325d852928701304a95bcacd2"
+      "sha256": "4ecf4b50365c2d90e97b111d6f094fa8ec1d0c5516afa68a5846b911785551d1"
     },
     {
       "canonicalPath": "site/compare.html",
       "path": "catalog/evidence/published-claim-shards/compare.json",
-      "sha256": "71d2aa852a396b054bf346f35f22aa8a3b28acd243c901daf00aa2dee748af0b"
+      "sha256": "af8d3c81fc853962e260a42ab5ccfabba77146c47c3b3c702ee4800fc988776b"
     },
     {
       "canonicalPath": "site/compare/cardpointers.html",
       "path": "catalog/evidence/published-claim-shards/compare/cardpointers.json",
-      "sha256": "ae8f98cd71b1dffa5dfa543cdb790e841fceb1c4d2ad88127c7e809320cc4e78"
+      "sha256": "1df3179b9a55f91d811ba682142dc5da3ff0cf5bd9cc66477b3a11f151eff099"
     },
     {
       "canonicalPath": "site/compare/maxrewards.html",
       "path": "catalog/evidence/published-claim-shards/compare/maxrewards.json",
-      "sha256": "9dba41e3fe0bdd392121103f9c4a1c42d1c84c0212e05f914c01d0e4dad182d3"
+      "sha256": "428aff2710b2d1add3c462e1029deeb3b655a941faf666cb4ae08a985e33664c"
     },
     {
       "canonicalPath": "site/compare/rocket-money.html",
       "path": "catalog/evidence/published-claim-shards/compare/rocket-money.json",
-      "sha256": "f7c4693829e24edd0630d82eeaf9df5fd06572fa775835145a6f1dbd40952313"
+      "sha256": "0d41ed39a5976aca11e0a10b9d9518261685f42deb17de144be55dce5e05e0c4"
     },
     {
       "canonicalPath": "site/compare/ynab.html",
       "path": "catalog/evidence/published-claim-shards/compare/ynab.json",
-      "sha256": "7103b4fd50a7c6c3ac1e6a7513a2c20e637d82bc60af4a1eb5fc26811f4a26bd"
+      "sha256": "b7bc843c73c7b1ee5aa519691c6f534360699b6b5c44614e3b15455e33ae6440"
     },
     {
       "canonicalPath": "site/faq.html",
       "path": "catalog/evidence/published-claim-shards/faq.json",
-      "sha256": "f4d2e9c5e726654dffc672b7d7c1dec1932df6ccdaeeca13908f8e26e40e4ac1"
+      "sha256": "a0df868772b69fd7bc8428f5fd5cfb20812899cf2161519e74c29571060631b2"
     },
     {
       "canonicalPath": "site/guide.html",
       "path": "catalog/evidence/published-claim-shards/guide.json",
-      "sha256": "a464a9cf824f10db4f6e07070c4985ec52e8eaea636e7fe56ff455159a27aad8"
+      "sha256": "4b762a66642731d14eb1d88c38d2be9d0273f5b942dd36c0daad31c11dcc8342"
     },
     {
       "canonicalPath": "site/index.html",
       "path": "catalog/evidence/published-claim-shards/index.json",
-      "sha256": "e819697a834232425140254715122aab68c941840baf74fff3a9972dee0a99f4"
+      "sha256": "4f7e9584fac83c48bb5f197fc53a52825ae9e6c54975c59115d7d59bd9f47a2c"
     },
     {
       "canonicalPath": "site/plaid-oauth/index.html",
@@ -210,32 +210,32 @@
     {
       "canonicalPath": "site/privacy.html",
       "path": "catalog/evidence/published-claim-shards/privacy.json",
-      "sha256": "664457be516e1ce89656af87ad8d11e4a3b0fab88758f1a2ddad317feb4a3fe4"
+      "sha256": "2e207b1042dd768c5cf1e05569d53c79d46d9a1c049c490c43d5dbc137ebfc29"
     },
     {
       "canonicalPath": "site/ref.html",
       "path": "catalog/evidence/published-claim-shards/ref.json",
-      "sha256": "8dcafdcbe90127fd853d1520d3f6ae3791afc7f50cb6ac332d768c4f5c26451e"
+      "sha256": "c71eb95a934575e621bbb8b1626d862cefd81d684c72f7a6f626e430dbaf64da"
     },
     {
       "canonicalPath": "site/security.html",
       "path": "catalog/evidence/published-claim-shards/security.json",
-      "sha256": "e99d57aea7374c824f793b690dd95d01beb78056a8399331c17fba72114da551"
+      "sha256": "4d1969f710f4c0bb34ad075dc0600064e9f9b3c698b87bcd8bb220a18e07bb3e"
     },
     {
       "canonicalPath": "site/simple-safe-to-spend-replacement.html",
       "path": "catalog/evidence/published-claim-shards/simple-safe-to-spend-replacement.json",
-      "sha256": "1956eb9c5acfe238847f1124b6642a258cda6cd04c40960b102c0d459ac82df9"
+      "sha256": "2b8d9148b7cf0c266e00103d5d6403fffd2e8a0e06cc157be9ce45bb021a3293"
     },
     {
       "canonicalPath": "site/terms.html",
       "path": "catalog/evidence/published-claim-shards/terms.json",
-      "sha256": "023a4509b73cf622af189b1b8c7bccabb183c8ac01ae0ad12b544e3142b67d45"
+      "sha256": "a0fbe52b009c15a9cfe08983f6e55adcaba537ab7e4c420cf98f661f9589d404"
     },
     {
       "canonicalPath": "site/trust.html",
       "path": "catalog/evidence/published-claim-shards/trust.json",
-      "sha256": "dda770e4df2560108277b3d8a93ad53db40b1e3afb7d06db647f2a308d24db6d"
+      "sha256": "ed2df97a4b59cc573039a523dc273b7c8d62a61a2a46e329678614180b53bf9b"
     }
   ],
   "appStoreClaims": [

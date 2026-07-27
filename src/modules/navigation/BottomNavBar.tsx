@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { T } from "../constants.js";
+import { motionTransition } from "../components/motion.js";
 import { PRIMARY_TAB_ORDER } from "../contexts/NavigationContext.js";
 import type { AppTab, NavViewState } from "../contexts/NavigationContext.js";
 import { haptic } from "../haptics.js";
@@ -81,11 +82,11 @@ export default function BottomNavBar({
           boxSizing: "border-box",
           flexShrink: 0,
           padding: "8px 16px calc(env(safe-area-inset-bottom, 16px) + 8px)",
-          zIndex: navCovered ? 20 : 200,
+          zIndex: navCovered ? 20 : T.zIndex.dropdown,
           display: navHidden ? "none" : undefined,
           pointerEvents: loading || navCovered ? "none" : "auto",
           opacity: loading ? 0.45 : 1,
-          transition: "opacity .3s ease",
+          transition: motionTransition(["opacity"], T.motion.baseMs),
         }}
       >
       {loading && (
@@ -144,7 +145,7 @@ export default function BottomNavBar({
             border: `1px solid ${T.border.subtle}`,
             boxShadow: "none",
             transform: `translateX(${activeIndex * 100}%)`,
-            transition: "transform .42s cubic-bezier(0.16, 1, 0.3, 1), width .3s ease, opacity .25s ease",
+            transition: motionTransition(["transform", "opacity"], T.motion.baseMs),
             opacity: 1,
             pointerEvents: "none",
           }}
@@ -163,6 +164,7 @@ export default function BottomNavBar({
               onPointerDown={() => preloadNavTarget(n.id)}
               onFocus={() => preloadNavTarget(n.id)}
               aria-label={n.label}
+              data-nav-item-state={active ? "active" : "inactive"}
               onClick={() => {
                 if (tab === n.id) {
                   if (transactionFeedTab === n.id) {
@@ -179,14 +181,14 @@ export default function BottomNavBar({
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 3,
+                gap: 2,
                 background: "none",
                 border: "none",
                 cursor: "pointer",
                 color: active ? T.text.primary : T.text.dim,
                 padding: "4px 0",
-                height: 56,
-                transition: "color .2s ease, gap .3s cubic-bezier(0.16, 1, 0.3, 1)",
+                height: 60,
+                transition: motionTransition(["color"], T.motion.fastMs),
                 position: "relative",
                 zIndex: 1,
                 userSelect: "none",
@@ -218,57 +220,39 @@ export default function BottomNavBar({
                   justifyContent: "center",
                   background: "transparent",
                   border: "1px solid transparent",
-                  transform: active ? "translateY(-1px)" : "translateY(0)",
-                  opacity: active ? 1 : 0.74,
-                  transition: "transform .3s cubic-bezier(0.16, 1, 0.3, 1), opacity .25s ease",
+                  transform: active ? "scale(1.04)" : "scale(1)",
+                  opacity: active ? 1 : 0.76,
+                  transition: motionTransition(["transform", "opacity"], T.motion.fastMs),
                 }}
               >
                 <Icon
                   size={22}
                   strokeWidth={active ? 2.1 : 1.9}
-                  color={active ? T.accent.primary : T.text.dim}
+                  color="currentColor"
                 />
               </div>
 
               <div
                 style={{
-                    height: active ? 18 : 0,
-                    overflow: "hidden",
-                    transition: "height .3s cubic-bezier(0.16, 1, 0.3, 1)",
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "flex-start",
+                  height: 16,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: active ? 850 : 700,
+                    letterSpacing: "0.01em",
+                    opacity: active ? 1 : 0.78,
+                    transition: motionTransition(["opacity", "color"], T.motion.fastMs),
+                    whiteSpace: "nowrap",
                   }}
                 >
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 800,
-                      letterSpacing: "0.02em",
-                      opacity: active ? 1 : 0,
-                      transform: active ? "translateY(0)" : "translateY(4px)",
-                      transition: "opacity .2s ease, transform .3s cubic-bezier(0.16, 1, 0.3, 1)",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {n.label}
-                  </span>
+                  {n.label}
+                </span>
               </div>
-
-              {active && (
-                <div
-                  style={{
-                    position: "absolute",
-                    bottom: -2,
-                    width: 14,
-                    height: 3,
-                    borderRadius: 999,
-                    background: T.accent.emerald,
-                    opacity: 0.92,
-                  }}
-                />
-              )}
             </button>
           );
         })}

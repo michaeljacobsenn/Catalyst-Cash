@@ -42,7 +42,7 @@ const BootFallback = () => (
       background: BOOT_BG,
       overflow: "hidden",
       padding: 32,
-      fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
       width: "100%",
       boxSizing: "border-box",
     }}
@@ -97,11 +97,11 @@ const BootFallback = () => (
       <div style={{ textAlign: "center" }}>
         <div
           style={{
-            fontSize: 18,
+            fontSize: 26,
             fontWeight: 900,
             letterSpacing: 0,
             color: BOOT_TEXT,
-            lineHeight: 1.1,
+            lineHeight: 1.18,
           }}
         >
           Catalyst Cash
@@ -109,7 +109,7 @@ const BootFallback = () => (
         <div
           style={{
             marginTop: 6,
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: 700,
             color: BOOT_SECONDARY,
             lineHeight: 1.35,

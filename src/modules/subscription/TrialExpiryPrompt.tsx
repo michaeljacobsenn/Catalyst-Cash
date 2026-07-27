@@ -2,6 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { T } from "../constants.js";
+import { Button } from "../components/Button.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
+import { X } from "../icons.js";
 import { refreshRevenueCatCustomerInfo } from "../subscription/revenueCatCustomerInfo.js";
 import { markTrialExpiryPromptShown, syncTrialLifecycle } from "../subscription/trial.js";
 import { FALLBACK_PRO_PLAN_CHOICES, type ProPlanChoice } from "../tabs/proPaywall/PlanOptionGrid.js";
@@ -9,15 +12,6 @@ import { buildProPricingPresentation, type ProPlanKey, type ResolvedProPurchaseO
 
 const LazyProPaywall = lazy(() => import("../tabs/ProPaywall.js"));
 const loadRevenueCat = () => import("../revenuecat.js");
-
-const FOCUSABLE_SELECTOR = [
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[href]",
-  '[tabindex]:not([tabindex="-1"])',
-].join(",");
 
 const PLAN_COPY: Record<ProPlanKey, { name: string; cadence: string }> = {
   monthly: { name: "Monthly", cadence: "Billed monthly" },
@@ -42,6 +36,8 @@ function FlatPlanList({ plans, onSelect }: { plans: ProPlanChoice[]; onSelect: (
         return (
           <button
             type="button"
+            className="hover-btn"
+            data-ui-control="list-action"
             key={pricing.plan}
             aria-label={`${copy.name} plan`}
             onClick={() => onSelect(pricing.plan)}
@@ -116,8 +112,12 @@ export default function TrialExpiryPrompt() {
   const [paywallPlan, setPaywallPlan] = useState<ProPlanKey | null>(null);
   const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const promptMarked = useRef(false);
-  const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useDialogFocus<HTMLElement>({
+    open,
+    onClose: () => setOpen(false),
+    initialFocusRef: closeButtonRef,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -160,50 +160,6 @@ export default function TrialExpiryPrompt() {
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open || typeof document === "undefined") return undefined;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const focusHandle = window.setTimeout(() => {
-      (closeButtonRef.current || dialogRef.current)?.focus();
-    }, 0);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpen(false);
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const activeElement = document.activeElement;
-      if (!dialogRef.current.contains(activeElement)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      } else if (event.shiftKey && activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusHandle);
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [open]);
-
   const planChoices = useMemo(() => {
     const live = buildProPricingPresentation(purchaseOptions).byPlan;
     return FALLBACK_PRO_PLAN_CHOICES.map((fallback) => live[fallback.plan] || fallback);
@@ -241,6 +197,8 @@ export default function TrialExpiryPrompt() {
         aria-labelledby="trial-expiry-title"
         aria-describedby="trial-expiry-description"
         tabIndex={-1}
+        data-dialog-surface="dialog"
+        className="scale-in"
         style={{
           width: "100%",
           maxWidth: 420,
@@ -255,28 +213,15 @@ export default function TrialExpiryPrompt() {
           outline: "none",
         }}
       >
-        <button
+        <Button
           ref={closeButtonRef}
-          type="button"
+          variant="icon"
+          size="small"
           aria-label="Close trial expiry offer"
           onClick={() => setOpen(false)}
-          style={{
-            position: "absolute",
-            top: 8,
-            right: 8,
-            width: 44,
-            height: 44,
-            border: "none",
-            borderRadius: "50%",
-            background: "transparent",
-            color: T.text.secondary,
-            fontSize: 24,
-            lineHeight: 1,
-            cursor: "pointer",
-          }}
-        >
-          &times;
-        </button>
+          icon={<X size={19} />}
+          style={{ position: "absolute", top: 8, right: 8, border: "none", borderRadius: "50%", background: "transparent" }}
+        />
 
         <div style={{ paddingRight: 42 }}>
           <h2

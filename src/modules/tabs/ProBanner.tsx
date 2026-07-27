@@ -1,6 +1,5 @@
 import { T } from "../constants.js";
 import { buildPromoLine } from "../planCatalog.js";
-import { haptic } from "../haptics.js";
 import { Activity, ArrowRight, Database, MessageCircle, Sparkles } from "../icons.js";
 import { requestProPaywall, type ProPaywallSource } from "../paywallRequest.js";
 import useComplimentaryTrialOffer from "../subscription/useComplimentaryTrialOffer.js";
@@ -74,7 +73,6 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false,
   const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    haptic.medium();
     if (!requestProPaywall(paywallSource)) onUpgrade?.();
   };
 
@@ -83,6 +81,8 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false,
   if (compact) {
     return (
       <button type="button"
+        className="hover-btn"
+        data-ui-control="upgrade-banner"
         role="banner"
         aria-label={isTrialOffer ? "Claim complimentary Pro trial" : "Upgrade to Pro"}
         data-upgrade-opportunity={isTrialOffer ? "trial" : "pro"}
@@ -207,18 +207,10 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false,
         }
       }
 
-      @keyframes catalystProGoldGlow {
-        0%, 100% { opacity: 0.42; transform: translate3d(-12%, -8%, 0) scale(0.96); }
-        50% { opacity: 0.82; transform: translate3d(5%, 5%, 0) scale(1.05); }
-      }
-
-      @keyframes catalystProGoldSheen {
-        0% { transform: translateX(-135%); opacity: 0; }
-        35% { opacity: 0.28; }
-        70%, 100% { transform: translateX(135%); opacity: 0; }
-      }
     `}</style>
     <button type="button"
+      className="hover-btn"
+      data-ui-control="upgrade-banner"
       role="banner"
       aria-label={isTrialOffer ? "Claim complimentary Pro trial" : "Upgrade to Catalyst Cash Pro"}
       data-upgrade-opportunity={isTrialOffer ? "trial" : "pro"}
@@ -244,29 +236,6 @@ export default function ProBanner({ onUpgrade, label, sublabel, compact = false,
         overflow: "hidden",
       }}
     >
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          inset: "-35% -20%",
-          background: "radial-gradient(circle at 50% 50%, rgba(244,198,96,0.18), transparent 40%)",
-          animation: "catalystProGoldGlow 4.8s ease-in-out infinite",
-          pointerEvents: "none",
-        }}
-      />
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: "34%",
-          background: "linear-gradient(90deg, transparent, rgba(244,198,96,0.20), transparent)",
-          animation: "catalystProGoldSheen 5.8s ease-in-out infinite",
-          pointerEvents: "none",
-        }}
-      />
       <div className="pro-banner-full__header">
         <span
           aria-hidden="true"

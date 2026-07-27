@@ -35,7 +35,7 @@ function render(element: React.ReactNode) {
 }
 
 describe("Button", () => {
-  it("snapshots every variant and size", () => {
+  it("renders every variant and size through the shared control contract", () => {
     const variants: ButtonVariant[] = ["primary", "secondary", "tertiary", "destructive", "icon"];
     const sizes: ButtonSize[] = ["small", "medium", "large"];
 
@@ -51,7 +51,11 @@ describe("Button", () => {
       </div>
     );
 
-    expect(container?.innerHTML).toMatchSnapshot();
+    const buttons = Array.from(container?.querySelectorAll<HTMLButtonElement>("button") || []);
+    expect(buttons).toHaveLength(variants.length * sizes.length);
+    expect(buttons.every((button) => button.dataset.uiControl === "button")).toBe(true);
+    expect(Math.min(...buttons.map((button) => Number.parseFloat(button.style.minHeight)))).toBeGreaterThanOrEqual(44);
+    expect(buttons.filter((button) => button.dataset.variant === "icon").every((button) => Boolean(button.getAttribute("aria-label")))).toBe(true);
   });
 
   it("renders variants with distinct visual treatment", () => {
@@ -151,12 +155,14 @@ describe("Button", () => {
     expect(button?.style.transform).toBe("translateY(1px)");
   });
 
-  it("disables motion transitions when reduced motion is preferred", () => {
+  it("removes spatial motion but keeps brief state feedback when reduced motion is preferred", () => {
     const original = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as typeof window.matchMedia;
     render(<Button variant="secondary">Manage</Button>);
 
-    expect((container?.querySelector("button") as HTMLButtonElement | null)?.style.transition).toBe("none");
+    const transition = (container?.querySelector("button") as HTMLButtonElement | null)?.style.transition || "";
+    expect(transition).not.toContain("transform");
+    expect(transition).toContain("background 90ms");
     window.matchMedia = original;
   });
 

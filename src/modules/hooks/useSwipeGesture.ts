@@ -1,7 +1,6 @@
 import { useDrag } from "@use-gesture/react";
-import { animate,useMotionValue,useMotionValueEvent,useTransform,type MotionValue } from "framer-motion";
+import { animate,useMotionValue,useMotionValueEvent,useReducedMotion,useTransform,type MotionValue } from "framer-motion";
 import { useCallback,useEffect,useLayoutEffect,useMemo,useRef } from "react";
-import { haptic } from "../haptics.js";
 import { clamp } from "../mathHelpers.js";
 
 type SwipeAxis = "x" | "y";
@@ -12,14 +11,13 @@ export interface SwipeGestureHandlers {
   axis: SwipeAxis;
   edgeOnly: boolean;
   edgeSize: number;
+  motionValue: MotionValue<number>;
   motionStyle: {
-    x?: MotionValue<number>;
-    y?: MotionValue<number>;
+    transform: MotionValue<string>;
   };
   progress: MotionValue<number>;
   underlayStyle?: {
-    x: MotionValue<number>;
-    scale: MotionValue<number>;
+    transform: MotionValue<string>;
     opacity: MotionValue<number>;
   };
   backdropStyle: {
@@ -54,9 +52,17 @@ const DISMISS_SPRING = {
 };
 const DISMISS_THRESHOLD = 0.3;
 const VELOCITY_THRESHOLD = 0.55;
+const RELEASE_PROJECTION_MS = 180;
+const RUBBER_BAND_LIMIT = 28;
 const EDGE_SIZE_DEFAULT = 36;
 
 const easeOutCubic = (value: number) => 1 - Math.pow(1 - clamp(value), 3);
+
+function rubberBand(value: number, min: number, max: number) {
+  if (value < min) return min - Math.min(RUBBER_BAND_LIMIT, (min - value) * 0.18);
+  if (value > max) return max + Math.min(RUBBER_BAND_LIMIT, (value - max) * 0.12);
+  return value;
+}
 
 function setGesturePerformanceMode(active: boolean) {
   if (typeof document === "undefined") return;
@@ -113,7 +119,9 @@ function useInteractiveSwipe({
 }: InteractiveSwipeOptions): SwipeGestureHandlers {
   const paneRef = useRef<HTMLDivElement | null>(null);
   const motion = useMotionValue(0);
+  const reduceMotion = useReducedMotion();
   const dismissingRef = useRef(false);
+  const gestureOriginRef = useRef(0);
   const animationRef = useRef<ReturnType<typeof animate> | null>(null);
   const parallaxActiveRef = useRef(false);
   const gesturePerformanceModeRef = useRef(false);
@@ -131,11 +139,17 @@ function useInteractiveSwipe({
     return 1 - latest * 0.9;
   });
 
-  const underlayX = useTransform(progress, (latest) => {
+  const paneTransform = useTransform(motion, (latest) =>
+    axis === "x"
+      ? `translate3d(${latest.toFixed(2)}px, 0, 0)`
+      : `translate3d(0, ${latest.toFixed(2)}px, 0)`
+  );
+  const underlayTransform = useTransform(progress, (latest) => {
     const eased = easeOutCubic(latest);
-    return -22 + eased * 22;
+    const x = -22 + eased * 22;
+    const scale = 0.976 + eased * 0.024;
+    return `translate3d(${x.toFixed(2)}px, 0, 0) scale(${scale.toFixed(4)})`;
   });
-  const underlayScale = useTransform(progress, (latest) => 0.976 + easeOutCubic(latest) * 0.024);
   const underlayOpacity = useTransform(progress, (latest) => 0.88 + easeOutCubic(latest) * 0.12);
   const edgeShadowOpacity = useTransform(progress, (latest) => 0.22 * (1 - easeOutCubic(latest)));
 
@@ -145,7 +159,7 @@ function useInteractiveSwipe({
       gesturePerformanceModeRef.current = shouldUseGestureMode;
       setGesturePerformanceMode(shouldUseGestureMode);
     }
-    if (!enabled || !applyBaseParallax || latest <= 0.001) {
+    if (!enabled || reduceMotion || !applyBaseParallax || latest <= 0.001) {
       if (parallaxActiveRef.current) {
         parallaxActiveRef.current = false;
         resetUnderlyingParallax();
@@ -159,7 +173,6 @@ function useInteractiveSwipe({
   const completeDismiss = useCallback(() => {
     if (dismissingRef.current) return;
     dismissingRef.current = true;
-    haptic.light();
     onDismiss();
     // Reset dismissingRef after a tick so the next gesture on re-mount is clean
     Promise.resolve().then(() => { dismissingRef.current = false; });
@@ -174,6 +187,7 @@ function useInteractiveSwipe({
       parallaxActiveRef.current = false;
       resetUnderlyingParallax();
     }
+    gestureOriginRef.current = 0;
     motion.set(0);
   }, [motion]);
 
@@ -192,6 +206,14 @@ function useInteractiveSwipe({
     (target: number, velocity = 0, onComplete?: () => void) => {
       animationRef.current?.stop();
       const gen = ++animationGenRef.current;
+      if (reduceMotion) {
+        motion.set(target === 0 ? 0 : target);
+        if (target === 0) resetGestureState();
+        queueMicrotask(() => {
+          if (animationGenRef.current === gen) onComplete?.();
+        });
+        return null;
+      }
       animationRef.current = animate(motion, target, {
         ...(target === 0 ? SNAP_SPRING : DISMISS_SPRING),
         velocity,
@@ -206,7 +228,7 @@ function useInteractiveSwipe({
       });
       return animationRef.current;
     },
-    [motion, resetGestureState],
+    [motion, reduceMotion, resetGestureState],
   );
 
   const bind = useDrag(
@@ -218,34 +240,38 @@ function useInteractiveSwipe({
       if (!size) { cancel?.(); return; }
 
       if (first) {
-        // Stop in-flight springs AND immediately reset position so a
-        // previously-queued rAF frame from the stopped animation cannot
-        // fire after this point and override the drag value.
+        // Continue from the live presentation value when a spring is re-grabbed.
+        // Resetting to zero here creates a visible jump and breaks direct manipulation.
         animationRef.current?.stop();
         ++animationGenRef.current;
-        motion.set(0);
+        const liveValue = motion.get();
+        gestureOriginRef.current = Number.isFinite(liveValue) ? liveValue : 0;
       }
 
-      const raw = axis === "x" ? mx : my;
+      const movement = axis === "x" ? mx : my;
       const vel = axis === "x" ? vx : vy;
       const dir = axis === "x" ? dx : dy;
-      // Clamp: don't let the pane move backward
-      const val = Math.max(0, raw);
+      const maxTravel = size + Math.min(64, size * 0.12);
+      const raw = gestureOriginRef.current + movement;
+      const val = rubberBand(raw, 0, maxTravel);
 
       if (down) {
         motion.set(val);
         return;
       }
 
-      // Released — decide dismiss or snap back
+      // Project the release briefly so a decisive flick can complete while a
+      // hesitant drag returns. Framer Motion expects velocity in units/second.
+      const directedVelocity = dir * vel;
+      const projected = val + directedVelocity * RELEASE_PROJECTION_MS;
       const shouldDismiss =
-        val >= size * DISMISS_THRESHOLD ||
+        projected >= size * DISMISS_THRESHOLD ||
         (dir > 0 && vel >= VELOCITY_THRESHOLD);
 
       if (shouldDismiss) {
-        animateTo(size + Math.min(64, size * 0.12), vel * size, completeDismiss);
+        animateTo(size + Math.min(64, size * 0.12), directedVelocity * 1000, completeDismiss);
       } else {
-        animateTo(0, vel * size);
+        animateTo(0, directedVelocity * 1000);
       }
     },
     {
@@ -299,8 +325,8 @@ function useInteractiveSwipe({
   }, [clearGestureRuntimeState]);
 
   const motionStyle = useMemo(
-    () => (axis === "x" ? { x: motion } : { y: motion }),
-    [axis, motion],
+    () => ({ transform: paneTransform }),
+    [paneTransform],
   );
 
   return {
@@ -309,12 +335,13 @@ function useInteractiveSwipe({
     axis,
     edgeOnly,
     edgeSize,
+    motionValue: motion,
     motionStyle,
     progress,
     backdropStyle: { opacity: backdropOpacity },
     dismiss,
     ...(axis === "x" ? {
-      underlayStyle: { x: underlayX, scale: underlayScale, opacity: underlayOpacity },
+      underlayStyle: { transform: underlayTransform, opacity: underlayOpacity },
       edgeShadowStyle: { opacity: edgeShadowOpacity },
     } : {}),
   } as SwipeGestureHandlers;

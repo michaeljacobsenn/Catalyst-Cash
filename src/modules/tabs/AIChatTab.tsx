@@ -1765,11 +1765,14 @@ export default memo(function AIChatTab({
               <div style={{ marginTop: compactEmbedded ? 4 : 5, width: "100%", height: 4, background: T.border.subtle, borderRadius: 999, overflow: "hidden" }}>
                 <div
                   style={{
+                    width: "100%",
                     height: "100%",
-                    width: `${Math.max(0, Math.min(100, (chatQuota.remaining / Math.max(chatQuota.limit, 1)) * 100))}%`,
-                    background: chatQuotaTone,
                     borderRadius: 999,
-                    transition: "width 0.5s var(--spring-elastic), background 0.3s ease",
+                    backgroundColor: chatQuotaTone,
+                    transform: `scaleX(${Math.max(0, Math.min(1, chatQuota.remaining / Math.max(chatQuota.limit, 1)))})`,
+                    transformOrigin: "left center",
+                    transition: "transform var(--motion-presentation) var(--motion-ease-in-out), background-color var(--motion-state) var(--motion-ease-out)",
+                    willChange: "transform",
                   }}
                 />
               </div>
@@ -1851,8 +1854,6 @@ export default memo(function AIChatTab({
                 onClick={cancelStream}
                 aria-label="Stop generating response"
                 title="Stop generating response"
-                onMouseOver={e => e.currentTarget.style.transform = "scale(0.95)"}
-                onMouseOut={e => e.currentTarget.style.transform = "scale(1)"}
                 style={{
                 width: compactEmbedded ? 32 : 34,
                 minWidth: compactEmbedded ? 32 : 34,
@@ -1866,7 +1867,7 @@ export default memo(function AIChatTab({
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: "pointer",
-                  transition: "transform .3s var(--spring-elastic), opacity .3s var(--spring-elastic), background-color .3s var(--spring-elastic), border-color .3s var(--spring-elastic), color .3s var(--spring-elastic), box-shadow .3s var(--spring-elastic)",
+                  transition: "opacity var(--motion-feedback) var(--motion-ease-out), background-color var(--motion-feedback) var(--motion-ease-out), border-color var(--motion-feedback) var(--motion-ease-out)",
                 }}
               >
                 <div
@@ -1898,8 +1899,7 @@ export default memo(function AIChatTab({
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: input.trim() && online ? "pointer" : "default",
-                  transition: "transform .4s var(--spring-elastic), opacity .4s var(--spring-elastic), background-color .4s var(--spring-elastic), border-color .4s var(--spring-elastic), color .4s var(--spring-elastic), box-shadow .4s var(--spring-elastic)",
-                  transform: input.trim() && online ? "scale(1)" : "scale(0.9)",
+                  transition: "opacity var(--motion-feedback) var(--motion-ease-out), background-color var(--motion-feedback) var(--motion-ease-out), border-color var(--motion-feedback) var(--motion-ease-out)",
                   opacity: input.trim() && online ? 1 : 0.5,
                 }}
               >

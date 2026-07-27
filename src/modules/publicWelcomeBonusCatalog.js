@@ -14,8 +14,8 @@ import {
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-22.2";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-22T20:58:56.000Z";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-27.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-27T02:35:00.000Z";
 export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 60;
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -319,7 +319,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CAPITAL_ONE",
     spendRequired: 10000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-26",
     source: "https://www.capitalone.com/small-business/credit-cards/venture-business/",
     cardMatchers: [{ issuer: "Capital One", names: ["Venture Business", "Capital One Venture Business"] }],
     notes: "Public Capital One page showed 100,000 bonus miles after $10,000 in the first 3 months. Purchase APR shown on the source page was 24.49% variable. Business-card eligibility applies.",
@@ -333,7 +333,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CAPITAL_ONE",
     spendRequired: 4500,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-26",
     source: "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
     cardMatchers: [{ issuer: "Capital One", names: ["VentureOne Business", "Capital One VentureOne Business"] }],
     notes: "Public Capital One page showed 50,000 miles after $4,500 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",
@@ -347,7 +347,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 10000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-26",
     source: "https://www.capitalone.com/small-business/credit-cards/spark-cash/",
     cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash", "Capital One Spark Cash"] }],
     notes: "Public Capital One page showed a $1,000 cash bonus after $10,000 in the first 3 months. Purchase APR shown on the source page was 24.49% variable. Business-card eligibility applies.",
@@ -361,7 +361,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 6000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-26",
     source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
     cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash Select", "Capital One Spark Cash Select"] }],
     notes: "Public Capital One page showed a $750 cash bonus after $6,000 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",

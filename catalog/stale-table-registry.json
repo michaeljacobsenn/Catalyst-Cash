@@ -19158,6 +19158,32 @@
       "locator": "{ ok: true, eligible: false, started: true, trialEndsAt: expiresAt }",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/hooks/useSwipeGesture.ts",
+      "binding": "RUBBER_BAND_LIMIT",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "exempt",
+      "exemptionClass": "algorithmic-runtime",
+      "reason": "RUBBER_BAND_LIMIT is an explicit local gesture algorithm control; it does not assert a current external, financial, merchant, or product fact.",
+      "reviewedAt": "2026-07-26",
+      "owner": "application-platform",
+      "reviewedBy": "application-platform-reviewer",
+      "approvedBy": "application-platform-approver",
+      "approvedAt": "2026-07-26",
+      "expiresAt": "2026-08-25"
+    },
+    {
+      "path": "src/modules/tabs/RewardOffersPanel.tsx",
+      "binding": "NESTED_CLAIM_203CC3B551B44E139A71",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "locator": "\"Offer reset period\"",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-26"
     }
   ]
 }

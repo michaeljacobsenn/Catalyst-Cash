@@ -25,7 +25,7 @@ export const DARK_TOKENS = {
     primary: "#F1F7FF",
     secondary: "#AEBBD1",
     dim: "#7F8DA6",
-    muted: "#536077",
+    muted: "#6F7C94",
     prominent: "#F8FBFF",
   },
   accent: {
@@ -87,8 +87,8 @@ export const LIGHT_TOKENS = {
   text: {
     primary: "#161C26",
     secondary: "#556275",
-    dim: "#778398",
-    muted: "#9CA7B8",
+    dim: "#5F6C80",
+    muted: "#667286",
     prominent: "#223043",
   },
   accent: {
@@ -176,15 +176,20 @@ export const SHARED_TOKENS = {
     heroLg: { fontSize: 44, lineHeight: 0.98 },
     heroXl: { fontSize: 58, lineHeight: 0.9 },
   },
-  buttonHeight: { sm: 36, md: 44, lg: 52 },
+  buttonHeight: { sm: 44, md: 44, lg: 52 },
   ringSize: { sm: 48, md: 72, lg: 110, xl: 160 },
-  zIndex: { dropdown: 100, overlay: 200, modal: 300, tooltip: 400 },
+  zIndex: { dropdown: 1000, overlay: 100000, modal: 100100, tooltip: 100200 },
   focusRing: { width: 3, offset: 2 },
   motion: {
+    instantMs: 90,
     fastMs: 120,
     baseMs: 180,
+    presentationMs: 240,
     slowMs: 320,
+    easeIn: "cubic-bezier(0.4, 0, 1, 1)",
     easeOut: "cubic-bezier(0.16, 1, 0.3, 1)",
+    easeInOut: "cubic-bezier(0.4, 0, 0.2, 1)",
+    drawer: "cubic-bezier(0.32, 0.72, 0, 1)",
   },
   font: {
     display: "'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, sans-serif",

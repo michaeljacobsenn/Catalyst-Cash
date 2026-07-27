@@ -1,17 +1,5 @@
 /* TransactionFeed — Animations & Utilities */
 
-@keyframes txnFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes txnSlideDown {
   from {
     opacity: 0;
@@ -46,7 +34,6 @@
 }
 
 .txn-row {
-  animation: txnFadeIn 0.3s ease-out both;
   transition:
     background 0.15s ease,
     transform 0.15s ease;
@@ -63,7 +50,6 @@
   z-index: 5;
   backdrop-filter: blur(12px) saturate(1.1);
   -webkit-backdrop-filter: blur(12px) saturate(1.1);
-  animation: txnSlideDown 0.25s ease-out both;
 }
 
 .txn-filter-pill {
