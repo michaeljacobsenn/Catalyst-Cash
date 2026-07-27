@@ -187,7 +187,7 @@ describe("GuideModal", () => {
 
     const guideHtml = await readFile("public/CatalystCash-Guide-Free.html", "utf8");
     expect(guideIframe()?.getAttribute("src")).toBe("/CatalystCash-Guide-Free.html?theme=dark");
-    expect(guideHtml).toContain("Free supports manual tracking; Pro adds verified browsing and deeper guidance.");
+    expect(guideHtml).toContain("Free supports manual tracking; Pro adds catalog browsing with in-context evidence status and deeper guidance.");
     expect(guideHtml).toContain("Eligible fresh users can try Pro for 7 days with no card and no auto-renewal.");
     expect(guideHtml).not.toContain("Free tracks one active offer");
   });

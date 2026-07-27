@@ -47,7 +47,7 @@ const CATEGORY_CHOICES: CategoryChoice[] = [
   {
     target: "bonus",
     label: "Add Bonuses",
-    description: "Browse verified welcome bonuses or enter one manually.",
+    description: "Browse issuer references or enter approved terms manually.",
     icon: Gift,
     color: T.status.green,
     requiresCard: true,
@@ -62,7 +62,7 @@ const CATEGORY_CHOICES: CategoryChoice[] = [
   {
     target: "incentive",
     label: "Add Incentives",
-    description: "Browse verified issuer programs or add confirmed details.",
+    description: "Browse issuer references or add confirmed details manually.",
     icon: Landmark,
     color: T.status.green,
     requiresCard: true,
@@ -154,7 +154,7 @@ export default function RewardsActionPanel({
         onClose={() => setOpen(false)}
         eyebrow="Rewards Wallet"
         title="What Do You Want to Track?"
-        description="Choose a category. Browse verified matches with Pro, or add the details manually with Free."
+        description="Choose a category. Browse catalog matches with Pro, or add exact details manually with Free."
         accent={T.accent.primary}
         ariaLabel="Add or browse rewards"
         contentStyle={{ gap: 14 }}
@@ -191,7 +191,7 @@ export default function RewardsActionPanel({
           <div style={{ display: "grid", gap: 3 }}>
             <div style={groupEyebrowStyle}>Choose a Category</div>
             <div style={{ color: T.text.secondary, fontSize: 11, fontWeight: 650, lineHeight: 1.4 }}>
-              Each category keeps manual entry and verified browsing together.
+              Each category keeps manual entry and catalog browsing together; evidence status is shown in context.
             </div>
           </div>
           <div

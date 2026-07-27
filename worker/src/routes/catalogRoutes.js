@@ -25,7 +25,9 @@ function toIsoDate(value) {
   return strictIdleCashDateKey(value);
 }
 
-function isExpiredByDate(value, now) {
+function isExpiredByDate(value, now, exactInstantValue = null) {
+  const exactInstant = Date.parse(String(exactInstantValue || ""));
+  if (Number.isFinite(exactInstant)) return exactInstant < now.getTime();
   const day = toIsoDate(value);
   if (!day) return false;
   const expiresAt = new Date(`${day}T23:59:59.999Z`);
@@ -39,7 +41,7 @@ function isNotStartedByDate(value, now) {
   return Number.isFinite(startsAt.getTime()) && startsAt.getTime() > now.getTime();
 }
 
-function pruneRowsByActiveWindow(rows, { startField, endField }, now) {
+function pruneRowsByActiveWindow(rows, { startField, endField, endInstantField }, now) {
   if (!Array.isArray(rows)) {
     return { kept: null, removedExpired: 0, removedNotStarted: 0, before: 0, after: 0 };
   }
@@ -47,7 +49,7 @@ function pruneRowsByActiveWindow(rows, { startField, endField }, now) {
   let removedExpired = 0;
   let removedNotStarted = 0;
   for (const row of rows) {
-    if (endField && isExpiredByDate(row?.[endField], now)) {
+    if (endField && isExpiredByDate(row?.[endField], now, endInstantField ? row?.[endInstantField] : null)) {
       removedExpired += 1;
       continue;
     }
@@ -106,7 +108,7 @@ function catalogHasOutOfWindowRows(catalog, now) {
   );
   return (
     (Array.isArray(catalog?.PUBLIC_OFFERS) && catalog.PUBLIC_OFFERS.some((offer) => isExpiredByDate(offer?.expiresAt, now) || isNotStartedByDate(offer?.startsAt, now))) ||
-    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now) || isNotStartedByDate(bonus?.startsAt, now))) ||
+    (Array.isArray(catalog?.PUBLIC_WELCOME_BONUSES) && catalog.PUBLIC_WELCOME_BONUSES.some((bonus) => isExpiredByDate(bonus?.endsAt, now, bonus?.endsAtInstant) || isNotStartedByDate(bonus?.startsAt, now))) ||
     (Array.isArray(catalog?.PUBLIC_CARD_INCENTIVES) && catalog.PUBLIC_CARD_INCENTIVES.some((incentive) => isExpiredByDate(incentive?.endsAt, now) || isNotStartedByDate(incentive?.startsAt, now))) ||
     idleCashReview.needsReview > 0
   );
@@ -151,7 +153,11 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
   const dateKey = now.toISOString().slice(0, 10);
   const catalogVersion = normalizeVersion(`${sourceVersion}.server-${dateKey}`, sourceVersion);
   const publicOffers = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_OFFERS, { startField: "startsAt", endField: "expiresAt" }, now);
-  const publicWelcomeBonuses = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_WELCOME_BONUSES, { startField: "startsAt", endField: "endsAt" }, now);
+  const publicWelcomeBonuses = pruneRowsByActiveWindow(
+    sourceCatalog.PUBLIC_WELCOME_BONUSES,
+    { startField: "startsAt", endField: "endsAt", endInstantField: "endsAtInstant" },
+    now
+  );
   const publicCardIncentives = pruneRowsByActiveWindow(sourceCatalog.PUBLIC_CARD_INCENTIVES, { startField: "startsAt", endField: "endsAt" }, now);
   const generatedAt = now.toISOString();
 

@@ -38,7 +38,7 @@ import {
   validateCatalogControlCensusProjection,
 } from "./catalog-surface-census.mjs";
 
-export const CATALOG_CONTROL_RELEASE_SCHEMA_VERSION = 1;
+export const CATALOG_CONTROL_RELEASE_SCHEMA_VERSION = 2;
 export const CATALOG_ADAPTER_RESOLUTION_SCHEMA_VERSION = 1;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -47,6 +47,7 @@ const PROMOTION_KEYS = [
   "schemaVersion", "type", "releaseId", "appSnapshotCommit", "generatedAt",
   "contractCanonicalHash", "contractBytesHash", "censusCanonicalHash",
   "censusBytesHash", "inventoryHash", "coverageUnitCount", "coverageUnitHash",
+  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash",
   "surfaceCount",
 ];
 const ADAPTER_KEYS = [
@@ -71,6 +72,7 @@ const MANIFEST_KEYS = [
   "coverageExportBytesHash", "ledgerResolutionCanonicalHash",
   "ledgerResolutionBytesHash", "adapterResolutionCanonicalHash",
   "adapterResolutionBytesHash", "surfaceCount", "statusCounts", "status",
+  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash",
   "current", "migrationDescriptorCounts", "artifacts", "bundleCanonicalHash",
 ];
 const MANIFEST_ARTIFACT_KEYS = [
@@ -87,7 +89,8 @@ const RELEASE_BINDING_KEYS = [
   "ledgerResolutionBytesHash", "adapterResolutionCanonicalHash",
   "adapterResolutionBytesHash", "bundleManifestCanonicalHash",
   "bundleManifestBytesHash", "artifactIndexCanonicalHash", "artifactCount",
-  "surfaceCount", "componentCount", "statusCounts", "status", "current",
+  "surfaceCount", "factUnitCount", "factUnitHash", "assetUnitCount",
+  "assetUnitHash", "componentCount", "statusCounts", "status", "current",
   "verifiedAt", "receiptCanonicalHash",
 ];
 const MIGRATION_COUNT_KEYS = ["candidate", "mapped", "coverageUnits"];
@@ -277,6 +280,57 @@ function buildExpansionDebtLedger({
   };
 }
 
+function normalizeSuppliedLedgerEvidence(ledgerEvidence) {
+  if (!ledgerEvidence || typeof ledgerEvidence !== "object" || Array.isArray(ledgerEvidence)
+    || !exactKeys(ledgerEvidence, ["files", "artifactRefsBySurface", "currentnessRefsBySurface"])) {
+    throw new TypeError(
+      "ledgerEvidence must contain exact files, artifactRefsBySurface, and currentnessRefsBySurface keys",
+    );
+  }
+  if (!Array.isArray(ledgerEvidence.files)
+    || !ledgerEvidence.artifactRefsBySurface
+    || typeof ledgerEvidence.artifactRefsBySurface !== "object"
+    || Array.isArray(ledgerEvidence.artifactRefsBySurface)
+    || !ledgerEvidence.currentnessRefsBySurface
+    || typeof ledgerEvidence.currentnessRefsBySurface !== "object"
+    || Array.isArray(ledgerEvidence.currentnessRefsBySurface)) {
+    throw new TypeError("ledgerEvidence collections are invalid");
+  }
+  const files = [];
+  const bytesByRef = new Map();
+  const names = new Set();
+  for (const [index, file] of ledgerEvidence.files.entries()) {
+    if (!file || typeof file !== "object" || Array.isArray(file)
+      || !exactKeys(file, ["name", "kind", "ledgerRef", "document", "bytes"])) {
+      throw new TypeError("ledgerEvidence.files[" + index + "] exact keys required");
+    }
+    if (!safeArtifactName(file.name) || !file.name.startsWith("ledger/")
+      || names.has(file.name) || !isNonBlank(file.kind, 96)
+      || !/^ledger:\/\/[A-Za-z0-9][A-Za-z0-9_.:/-]{0,479}$/.test(file.ledgerRef || "")
+      || bytesByRef.has(file.ledgerRef)) {
+      throw new TypeError("ledgerEvidence.files[" + index + "] identity is invalid or duplicate");
+    }
+    const binding = bindSuppliedDocument(
+      file.document,
+      file.bytes,
+      "ledgerEvidence.files[" + index + "]",
+    );
+    names.add(file.name);
+    bytesByRef.set(file.ledgerRef, binding.bytes);
+    files.push({ ...file, bytes: binding.bytes });
+  }
+  return {
+    files,
+    artifactRefsBySurface: ledgerEvidence.artifactRefsBySurface,
+    currentnessRefsBySurface: ledgerEvidence.currentnessRefsBySurface,
+    readArtifact(descriptor) {
+      const bytes = bytesByRef.get(descriptor?.ref);
+      if (!bytes) throw new Error("supplied release ledger artifact is not present: " + String(descriptor?.ref));
+      return Buffer.from(bytes);
+    },
+  };
+}
+
 function buildAdapterResolutionDocument({
   evaluation,
   releaseBinding,
@@ -366,6 +420,10 @@ function validateManifestShape(manifest) {
     || Object.values(statusCounts).reduce((total, count) => total + count, 0) !== manifest.surfaceCount) {
     throw new TypeError("manifest surface and status counts mismatch");
   }
+  if (![manifest.factUnitCount, manifest.assetUnitCount].every((count) =>
+    Number.isSafeInteger(count) && count >= 0)) {
+    throw new TypeError("manifest role denominator counts are invalid");
+  }
   const expectedStatus = statusCounts.MIGRATION_REQUIRED > 0
     ? "MIGRATION_REQUIRED"
     : statusCounts.BLOCKED > 0
@@ -383,7 +441,8 @@ function validateManifestShape(manifest) {
     "compactCensusReceiptBytesHash", "coverageExportCanonicalHash",
     "coverageExportBytesHash", "ledgerResolutionCanonicalHash",
     "ledgerResolutionBytesHash", "adapterResolutionCanonicalHash",
-    "adapterResolutionBytesHash", "bundleCanonicalHash",
+    "adapterResolutionBytesHash", "factUnitHash", "assetUnitHash",
+    "bundleCanonicalHash",
   ];
   if (commonHashFields.some((field) => !isHash(manifest[field]))) {
     throw new TypeError("manifest common hash binding invalid");
@@ -430,6 +489,7 @@ export async function buildCatalogControlReleaseArtifacts({
   census,
   fullCensusBytes,
   recordsBySurface = {},
+  ledgerEvidence = null,
   migrationDescriptorCounts = { candidate: 0, mapped: 0, coverageUnits: 0 },
   releaseId,
   appSnapshotCommit,
@@ -455,6 +515,10 @@ export async function buildCatalogControlReleaseArtifacts({
     inventoryHash: census.inventoryHash,
     coverageUnitCount: census.coverageUnitCount,
     coverageUnitHash: census.coverageUnitHash,
+    factUnitCount: census.factUnitCount,
+    factUnitHash: census.factUnitHash,
+    assetUnitCount: census.assetUnitCount,
+    assetUnitHash: census.assetUnitHash,
     surfaceCount: census.surfaceCount,
   };
   if (!exactKeys(promotionManifest, PROMOTION_KEYS)) throw new TypeError("promotion manifest schema mismatch");
@@ -496,14 +560,16 @@ export async function buildCatalogControlReleaseArtifacts({
     bytes: coverageExportBytes,
     trustedNow,
   });
-  const expansionLedger = buildExpansionDebtLedger({
-    contract,
-    census,
-    contractCanonicalHash: contractBinding.canonicalHash,
-    contractBytesHash: contractBinding.bytesHash,
-    releaseId,
-    generatedAt,
-  });
+  const evidenceLedger = ledgerEvidence
+    ? normalizeSuppliedLedgerEvidence(ledgerEvidence)
+    : buildExpansionDebtLedger({
+      contract,
+      census,
+      contractCanonicalHash: contractBinding.canonicalHash,
+      contractBytesHash: contractBinding.bytesHash,
+      releaseId,
+      generatedAt,
+    });
   const promotedRelease = {
     appSnapshotCommit,
     coverageExportBytesHash: coverageBinding.bytesHash,
@@ -515,17 +581,22 @@ export async function buildCatalogControlReleaseArtifacts({
     contractBytes: contractBinding.bytes,
     census,
     censusBytes: censusBinding.bytes,
-    artifactRefsBySurface: expansionLedger.artifactRefsBySurface,
-    currentnessRefsBySurface: {},
+    artifactRefsBySurface: evidenceLedger.artifactRefsBySurface,
+    currentnessRefsBySurface: evidenceLedger.currentnessRefsBySurface || {},
     promotedRelease,
     resolvedAt: generatedAt,
     trustedNow,
-    readArtifact: expansionLedger.readArtifact,
+    readArtifact: evidenceLedger.readArtifact,
   });
   if (!resolved.ok) {
     throw new TypeError("Catalog maintenance resolution failed: " + resolved.errors.slice(0, 12).join("; "));
   }
   const ledgerResolution = resolved.resolution;
+  const suppliedLedgerRefs = evidenceLedger.files.map((file) => file.ledgerRef).sort();
+  const resolvedLedgerRefs = ledgerResolution.artifacts.map((artifact) => artifact.ref).sort();
+  if (canonicalJson(suppliedLedgerRefs) !== canonicalJson(resolvedLedgerRefs)) {
+    throw new TypeError("release ledger files must exactly match recursively resolved evidence artifacts");
+  }
   const ledgerResolutionBytes = Buffer.from(serializeCatalogMaintenanceResolution(ledgerResolution), "utf8");
   const evaluation = evaluateCatalogMaintenanceAdapters({
     contract,
@@ -561,7 +632,7 @@ export async function buildCatalogControlReleaseArtifacts({
     { name: "coverage.export.json", kind: "coverage-export", document: coverageExport, bytes: coverageExportBytes },
     { name: "maintenance.resolution.json", kind: "maintenance-resolution", document: ledgerResolution, bytes: ledgerResolutionBytes },
     { name: "maintenance.adapters.json", kind: "maintenance-adapters", document: adapterResolution, bytes: adapterResolutionBytes },
-    ...expansionLedger.files,
+    ...evidenceLedger.files,
   ];
   const migrationCounts = {
     candidate: migrationDescriptorCounts.candidate,
@@ -595,6 +666,10 @@ export async function buildCatalogControlReleaseArtifacts({
     adapterResolutionCanonicalHash: adapterResolution.adapterResolutionCanonicalHash,
     adapterResolutionBytesHash: sha256Bytes(adapterResolutionBytes),
     surfaceCount: adapterResolution.surfaceCount,
+    factUnitCount: census.factUnitCount,
+    factUnitHash: census.factUnitHash,
+    assetUnitCount: census.assetUnitCount,
+    assetUnitHash: census.assetUnitHash,
     statusCounts: adapterResolution.statusCounts,
     status: adapterResolution.status,
     current: adapterResolution.current,
@@ -673,7 +748,15 @@ export async function verifyCatalogControlReleaseArtifacts(files) {
     || promotion.document.contractCanonicalHash !== contract.canonicalHash
     || promotion.document.contractBytesHash !== contract.bytesHash
     || promotion.document.censusCanonicalHash !== census.canonicalHash
-    || promotion.document.censusBytesHash !== census.bytesHash) {
+    || promotion.document.censusBytesHash !== census.bytesHash
+    || promotion.document.factUnitCount !== census.document.factUnitCount
+    || promotion.document.factUnitHash !== census.document.factUnitHash
+    || promotion.document.assetUnitCount !== census.document.assetUnitCount
+    || promotion.document.assetUnitHash !== census.document.assetUnitHash
+    || manifest.factUnitCount !== census.document.factUnitCount
+    || manifest.factUnitHash !== census.document.factUnitHash
+    || manifest.assetUnitCount !== census.document.assetUnitCount
+    || manifest.assetUnitHash !== census.document.assetUnitHash) {
     throw new TypeError("promotion manifest release binding mismatch");
   }
   const contractSurfaceIds = (contract.document.surfaces || []).map((surface) => surface.id);
@@ -693,17 +776,8 @@ export async function verifyCatalogControlReleaseArtifacts(files) {
       throw new TypeError(field + " surface order/binding mismatch");
     }
   }
-  if (manifest.artifacts.length !== 8 + (2 * contractSurfaceIds.length)) {
-    throw new TypeError("manifest must index exactly one seed and one expansion receipt per surface");
-  }
   for (const entry of manifest.artifacts.filter((artifact) => artifact.ledgerRef !== null)) {
-    const seed = entry.name.endsWith(".seed.json");
-    const receiptEntry = entry.name.endsWith(".receipt.json");
-    if (!entry.name.startsWith("ledger/expansion/")
-      || (!seed && !receiptEntry)
-      || entry.kind !== (seed ? "expansion-frontier-seed" : "expansion-frontier-receipt")) {
-      throw new TypeError("manifest ledger artifact type/path mismatch");
-    }
+    if (!entry.name.startsWith("ledger/")) throw new TypeError("manifest ledger artifact path mismatch");
   }
   const projectionErrors = validateCatalogControlCensusProjection({
     summary: census.document,
@@ -871,6 +945,8 @@ export function validateCatalogControlReleaseBindingReceipt(receipt) {
     errors.push(String(error?.message || error));
   }
   if (!Number.isSafeInteger(receipt.surfaceCount) || receipt.surfaceCount < 1
+    || !Number.isSafeInteger(receipt.factUnitCount) || receipt.factUnitCount < 0
+    || !Number.isSafeInteger(receipt.assetUnitCount) || receipt.assetUnitCount < 0
     || !Number.isSafeInteger(receipt.componentCount) || receipt.componentCount < 0
     || !Number.isSafeInteger(receipt.artifactCount) || receipt.artifactCount < 8) {
     errors.push("receipt:COUNTS_INVALID");
@@ -941,6 +1017,10 @@ export async function buildCatalogControlReleaseBindingReceipt(files, {
     artifactIndexCanonicalHash: sha256Canonical(manifest.artifacts),
     artifactCount: manifest.artifacts.length,
     surfaceCount: manifest.surfaceCount,
+    factUnitCount: manifest.factUnitCount,
+    factUnitHash: manifest.factUnitHash,
+    assetUnitCount: manifest.assetUnitCount,
+    assetUnitHash: manifest.assetUnitHash,
     componentCount: census.document.componentCount,
     statusCounts: { ...manifest.statusCounts },
     status: manifest.status,

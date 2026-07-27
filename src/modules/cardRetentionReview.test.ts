@@ -154,9 +154,8 @@ describe("buildCardRetentionReview", () => {
     expect(free?.reasons.join(" ")).toContain("closing saves no fee");
   });
 
-  it("keeps a fee card whose baseline rewards clear the net fee", () => {
+  it("withholds an unverified catalog baseline from fee-card retention guidance", () => {
     const review = buildCardRetentionReview(
-      // 1.5x baseline on $6k/quarter annualizes to $24k -> $360 floor vs a $95 fee.
       [card({ id: "cfu", name: "Chase Freedom Unlimited", limit: 20000, annualFee: 95, ownedSince: "2020-01-01" })],
       {
         benefitCreditsByCard: new Map([["cfu", { totalValue: 0, usedValue: 0 }]]),
@@ -166,8 +165,9 @@ describe("buildCardRetentionReview", () => {
     );
 
     const cfu = findingFor(review, "Chase Freedom Unlimited");
-    expect(cfu?.verdict).toBe("keep");
-    expect(cfu?.minimumRewardValue).toBeGreaterThan(95);
+    expect(cfu?.verdict).toBe("monitor");
+    expect(cfu?.minimumRewardValue).toBeNull();
+    expect(cfu?.reasons.join(" ")).toContain("earn structure is unresolved");
   });
 
   it("says so when no ledger is available instead of assuming disuse", () => {
@@ -336,7 +336,7 @@ describe("buildCardRetentionReview", () => {
     }
   });
 
-  it("does not treat a baseline estimate below the fee as proof the card is underwater", () => {
+  it("does not treat a supplied baseline estimate below the fee as proof the card is underwater", () => {
     const review = buildCardRetentionReview(
       [
         card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2012-01-01" }),
@@ -348,6 +348,17 @@ describe("buildCardRetentionReview", () => {
           ["old", { spend: 1000, count: 20 }],
           ["fee", { spend: 40, count: 1 }],
         ]),
+        earnProfiles: new Map([["fee", {
+          catalogKey: "Chase Sapphire Reserve",
+          catalogMatched: true,
+          currency: "CASH",
+          centsPerPoint: 1,
+          catchAllMultiplier: 1,
+          catchAllYield: 1,
+          bonusRates: [],
+          rotatingCategories: [],
+          requiresCategorySelection: false,
+        }]]),
         referenceDate: REFERENCE_DATE,
       }
     );

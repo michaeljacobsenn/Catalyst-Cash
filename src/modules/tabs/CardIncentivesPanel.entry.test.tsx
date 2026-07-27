@@ -90,7 +90,7 @@ describe("CardIncentivesPanel entry flows", () => {
     expect(window.localStorage.getItem("rewards-section-expanded:card-incentives")).toBeNull();
   });
 
-  it("opens Pro browse in a standalone sheet and explains when a Vault card has no verified match", async () => {
+  it("opens Pro browse in a standalone sheet and explains when a Vault card has no recent reference", async () => {
     await renderPanel([{
       id: "freedom-unlimited",
       institution: "Chase",
@@ -114,7 +114,9 @@ describe("CardIncentivesPanel entry flows", () => {
     expect(browseSheet?.querySelector('[data-rewards-add-manually="true"]')).toBeNull();
     expect(entryPathSelect(browseSheet).value).toBe("browse");
     expect(browseEmpty).toBeTruthy();
-    expect(browseEmpty?.textContent).toContain("No verified Card Incentive matches yet");
+    expect(browseEmpty?.textContent).toContain("No recent Card Incentive references yet");
+    expect(browseEmpty?.textContent).not.toContain("No verified Card Incentive");
+    expect(browseSheet?.textContent).toContain("recent issuer references");
     expect(browseEmpty?.textContent).toContain("Welcome bonuses stay in Track Bonuses");
     expect(cardFilter?.dataset.rewardsCardFilterSelect).toBe("true");
     expect(cardFilter?.value).toBe("all");

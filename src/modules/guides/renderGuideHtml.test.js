@@ -22,8 +22,8 @@ describe("renderGuideHtml", () => {
     expect(html).toContain(PLAN_DISPLAY.free.plaid);
     expect(html).toContain("Latest " + FREE_HISTORY_LIMIT + " audits visible");
     expect(html).toContain("Recommended Steps can suggest a completion from matching ledger activity; you decide whether to confirm it.");
-    expect(html).toContain("Free supports manual tracking; Pro adds verified browsing and deeper guidance.");
-    expect(html).toContain("Verified browsing and deeper guidance");
+    expect(html).toContain("Free supports manual tracking; Pro adds catalog browsing with in-context evidence status and deeper guidance.");
+    expect(html).toContain("Catalog browsing with evidence status and deeper guidance");
     expect(html).toContain("Eligible fresh users can try Pro for 7 days with no card and no auto-renewal.");
     expect(html).toContain('data-guide-action="open_upgrade"');
     expect(html).toContain('data-guide-search="true"');

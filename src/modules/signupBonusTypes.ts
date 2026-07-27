@@ -69,6 +69,7 @@ export interface SignupBonus {
   catalogSourceUrl?: string | null;
   catalogVersion?: string | null;
   catalogTermsFingerprint?: string | null;
+  /** Legacy input only; normalization migrates this to reviewedAt and never treats it as terms proof. */
   verifiedAt?: string | null;
   reviewedAt?: string | null;
   notes?: string | null;

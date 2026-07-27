@@ -1,57 +1,106 @@
 import { describe, expect, it } from "vitest";
 
-import { injectOTACatalog } from "../../rewardsCatalog.js";
-import { buildRewardComparison } from "./helpers";
+import { buildRewardComparison, shouldHighlightProjectedIncentiveOpportunity, shouldHighlightRewardMiss } from "./helpers";
+
+const EVIDENCE_REFERENCE_DATE = "2026-07-27T12:00:00.000Z";
+const ALLIANT = {
+  id: "used-card",
+  name: "Alliant Cashback Visa Signature Credit Card",
+  institution: "Alliant",
+};
+const T_MOBILE = {
+  id: "best-card",
+  name: "T-Mobile Visa",
+  institution: "Capital One",
+};
 
 describe("transaction reward evidence", () => {
-  it("builds a reward comparison with actual and best-card value", () => {
+  it("never highlights a monetary miss without qualified evidence", () => {
+    const base = {
+      usedOptimal: false,
+      incrementalRewardValue: 25,
+      usedCardMatched: true,
+    };
+    expect(shouldHighlightRewardMiss(base)).toBe(false);
+    expect(shouldHighlightRewardMiss({ ...base, homeEvidenceQualified: false })).toBe(false);
+    expect(shouldHighlightRewardMiss({ ...base, homeEvidenceQualified: true })).toBe(true);
+  });
+
+  it("returns unknown instead of a fabricated fallback for an unverified used card", () => {
     const comparison = buildRewardComparison(
       {
         amount: 100,
+        date: "2026-07-27",
         category: "shopping",
-        accountName: "Quicksilver",
-        institution: "Capital One",
+        linkedCardId: "unverified-used",
       },
       [
-        { id: "used", name: "Quicksilver Cash Rewards" },
-        { id: "best", name: "Apple Card" },
+        { id: "unverified-used", name: "Chase Sapphire Preferred", institution: "Chase" },
+        T_MOBILE,
       ] as never[],
-      undefined
+      undefined,
+      { evidenceReferenceDate: EVIDENCE_REFERENCE_DATE }
     );
 
-    expect(comparison?.usedDisplayName).toBe("Quicksilver Cash Rewards");
+    expect(comparison).toMatchObject({
+      usedCardMatched: true,
+      usedCardEvidenceQualified: false,
+      homeEvidenceQualified: false,
+      actualYield: null,
+      actualRewardValue: null,
+      incrementalRewardValue: null,
+    });
+    expect(shouldHighlightProjectedIncentiveOpportunity({
+      homeEvidenceQualified: false,
+      incentiveProjection: { projectedMatchValueUsd: 10 },
+      projectedGuidanceIncrementalValue: 10,
+    })).toBe(false);
+  });
+
+  it("builds automatic comparison math only from current receipt-backed cards", () => {
+    const comparison = buildRewardComparison(
+      {
+        amount: 100,
+        date: "2026-07-27",
+        category: "shopping",
+        linkedCardId: "used-card",
+      },
+      [ALLIANT, T_MOBILE] as never[],
+      undefined,
+      { evidenceReferenceDate: EVIDENCE_REFERENCE_DATE }
+    );
+
+    expect(comparison?.usedDisplayName).toBe("Alliant Cashback Visa Signature Credit Card");
     expect(comparison?.actualYield).toBe(1.5);
     expect(comparison?.optimalYield).toBe(2);
     expect(comparison?.actualRewardValue).toBeCloseTo(1.5);
     expect(comparison?.optimalRewardValue).toBeCloseTo(2);
     expect(comparison?.incrementalRewardValue).toBeCloseTo(0.5);
-    expect(comparison?.usedOptimal).toBe(false);
+    expect(comparison?.homeEvidenceQualified).toBe(true);
   });
 
-  it("qualifies Home reward math only when the exact Ledger comparison is source-backed and unboosted", () => {
+  it("discards unproved modifiers instead of letting them contaminate Home math", () => {
     const transaction = {
       amount: 100,
-      date: "2026-07-20",
+      date: "2026-07-27",
       category: "dining",
       merchantName: "Restaurant",
       linkedCardId: "used-card",
     };
-    const cards = [
-      { id: "used-card", name: "Platinum Mastercard", institution: "Capital One" },
-      { id: "best-card", name: "Regions Prestige Visa Signature", institution: "Regions" },
-    ] as never[];
-    const evidenceReferenceDate = "2026-07-22T12:00:00.000Z";
+    const cards = [ALLIANT, T_MOBILE] as never[];
 
-    const sourced = buildRewardComparison(transaction, cards, undefined, { evidenceReferenceDate });
+    const sourced = buildRewardComparison(transaction, cards, undefined, {
+      evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
+    });
     expect(sourced).toMatchObject({
-      actualRewardValue: 0,
-      optimalRewardValue: 3,
-      incrementalRewardValue: 3,
+      actualRewardValue: 1.5,
+      optimalRewardValue: 2,
+      incrementalRewardValue: 0.5,
       homeEvidenceQualified: true,
     });
 
-    const offerBoosted = buildRewardComparison(transaction, cards, undefined, {
-      evidenceReferenceDate,
+    const offerAttempt = buildRewardComparison(transaction, cards, undefined, {
+      evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
       activeOffers: [{
         id: "unverified-offer",
         cardId: "best-card",
@@ -61,54 +110,47 @@ describe("transaction reward evidence", () => {
         expiresAt: "2026-08-01",
       }],
     });
-    expect(offerBoosted?.homeEvidenceQualified).toBe(false);
+    expect(offerAttempt?.homeEvidenceQualified).toBe(true);
+    expect(offerAttempt?.bestCard.rewardOffer).toBeNull();
+    expect(offerAttempt?.optimalYield).toBe(2);
 
-    const manuallyOverridden = buildRewardComparison(
+    const overrideAttempt = buildRewardComparison(
       transaction,
       [
-        { id: "used-card", name: "Platinum Mastercard", institution: "Capital One", rewardRateOverrides: { dining: 20 } },
-        cards[1],
+        { ...ALLIANT, rewardRateOverrides: { dining: 20 } },
+        T_MOBILE,
       ] as never[],
       undefined,
-      { evidenceReferenceDate }
+      { evidenceReferenceDate: EVIDENCE_REFERENCE_DATE }
     );
-    expect(manuallyOverridden?.homeEvidenceQualified).toBe(false);
+    expect(overrideAttempt?.homeEvidenceQualified).toBe(true);
+    expect(overrideAttempt?.actualYield).toBe(1.5);
 
     const predatingEvidence = buildRewardComparison(
-      { ...transaction, date: "2026-07-01" },
+      { ...transaction, date: "2026-07-26" },
       cards,
       undefined,
-      { evidenceReferenceDate }
+      { evidenceReferenceDate: EVIDENCE_REFERENCE_DATE }
     );
     expect(predatingEvidence?.homeEvidenceQualified).toBe(false);
+    expect(predatingEvidence?.actualRewardValue).toBeNull();
+    expect(predatingEvidence?.incrementalRewardValue).toBeNull();
   });
 
   it("keeps historically ambiguous capped-card math out of Home", () => {
-    injectOTACatalog({
-      "Synthetic Sourced Capped Card": {
-        currency: "CASH",
-        dining: 5,
-        "catch-all": 1,
-        caps: { dining: 1000 },
-        capPeriods: { dining: "quarter" },
-        source: "https://issuer.example/synthetic-capped-card",
-        lastReviewed: "2026-07-10",
-      },
-    });
     const comparison = buildRewardComparison({
       amount: 100,
-      date: "2026-07-20",
-      category: "dining",
-      merchantName: "Restaurant",
-      linkedCardId: "used-card",
+      date: "2026-07-26",
+      category: "gas",
+      merchantName: "Fuel station",
+      linkedBankAccountId: "checking",
     }, [
-      { id: "used-card", name: "Platinum Mastercard", institution: "Capital One" },
-      { id: "capped-card", name: "Synthetic Sourced Capped Card", institution: "Issuer" },
+      { id: "capped-card", name: "Costco Anywhere Visa Card by Citi", institution: "Citi" },
     ] as never[], undefined, {
-      evidenceReferenceDate: "2026-07-22T12:00:00.000Z",
+      evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
 
-    expect(comparison?.bestCard.rewardCap).toBe(1000);
+    expect(comparison?.bestCard.rewardCap).toBe(7000);
     expect(comparison?.homeEvidenceQualified).toBe(false);
   });
 });

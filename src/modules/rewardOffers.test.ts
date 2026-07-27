@@ -7,6 +7,7 @@ import {
   getRewardOfferUsageWindow,
   hydrateRewardOffersWithTransactions,
   isRewardOfferActionable,
+  isTrackedRewardOfferEvidenceCurrent,
   normalizeRewardOffers,
   rewardOfferMatches,
   rewardOfferTransactionMatches,
@@ -25,6 +26,26 @@ describe("rewardOffers", () => {
       expect.objectContaining({ id: "ok", merchantName: "Target", percentBack: 10 }),
       expect.objectContaining({ id: "invalid-date", merchantName: "Uber", expiresAt: null }),
     ]);
+  });
+
+  it("preserves catalog evidence and expires it on the surface SLA", () => {
+    const [offer] = normalizeRewardOffers([{
+      id: "pub:verified",
+      merchantName: "Target",
+      percentBack: 5,
+      verifiedAt: "2026-07-26",
+      evidenceStatus: "VERIFIED",
+      evidenceScope: "official-benefit-terms",
+      source: "https://issuer.example.test/benefits",
+    }]);
+
+    expect(offer).toMatchObject({
+      evidenceStatus: "VERIFIED",
+      evidenceScope: "official-benefit-terms",
+      source: "https://issuer.example.test/benefits",
+    });
+    expect(isTrackedRewardOfferEvidenceCurrent(offer, new Date("2026-07-27T12:00:00.000Z"))).toBe(true);
+    expect(isTrackedRewardOfferEvidenceCurrent(offer, new Date("2026-07-28T12:00:00.000Z"))).toBe(false);
   });
 
   it("normalizes used value and treats expired or fully used offers as cleanup items", () => {

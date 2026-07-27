@@ -1,0 +1,2522 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026-07-27.1",
+  "cancellationLinksHash": "487c5bbde23db25dac8f198bb1fe5a471b0af77a3e872906869dc8bdb295aa47",
+  "generatedAt": "2026-07-27T08:15:17.980Z",
+  "policy": {
+    "defaultBatchLimit": 25,
+    "timeoutMs": 15000,
+    "concurrency": 3,
+    "observationUnit": "unique-url",
+    "freshnessSlaDays": 7,
+    "successPolicy": "HTTP status is recorded, not assumed to prove an authenticated cancellation flow"
+  },
+  "summary": {
+    "reachability": {
+      "ACCESS_RESTRICTED": 23,
+      "REACHABLE": 114
+    },
+    "cancellationFlowProof": {
+      "NOT_REVIEWED": 137
+    }
+  },
+  "observations": [
+    {
+      "url": "https://account.adobe.com/plans",
+      "aliases": [
+        "adobe",
+        "adobe creative cloud"
+      ],
+      "observedAt": "2026-07-27T08:15:17.797Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.adobe.com/plans",
+      "finalHost": "account.adobe.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "account.adobe.com"
+      ]
+    },
+    {
+      "url": "https://account.grammarly.com/subscription",
+      "aliases": [
+        "grammarly"
+      ],
+      "observedAt": "2026-07-27T03:23:34.962Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.grammarly.com/signin",
+      "finalHost": "www.grammarly.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "account.grammarly.com",
+        "redirect.grammarly.com",
+        "www.grammarly.com"
+      ]
+    },
+    {
+      "url": "https://account.microsoft.com/services",
+      "aliases": [
+        "microsoft",
+        "microsoft 365",
+        "office 365",
+        "xbox",
+        "xbox game pass"
+      ],
+      "observedAt": "2026-07-27T03:36:27.763Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+      "finalHost": "login.microsoftonline.com",
+      "redirectCount": 5,
+      "redirectHosts": [
+        "account.microsoft.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "account.microsoft.com",
+        "account.microsoft.com",
+        "login.microsoftonline.com"
+      ]
+    },
+    {
+      "url": "https://account.noom.com/",
+      "aliases": [
+        "noom"
+      ],
+      "observedAt": "2026-07-27T03:23:34.962Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.noom.com/",
+      "finalHost": "account.noom.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "account.noom.com"
+      ]
+    },
+    {
+      "url": "https://account.proton.me/dashboard",
+      "aliases": [
+        "proton"
+      ],
+      "observedAt": "2026-07-27T03:23:35.165Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.proton.me/dashboard",
+      "finalHost": "account.proton.me",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "account.proton.me"
+      ]
+    },
+    {
+      "url": "https://account.protonvpn.com/dashboard",
+      "aliases": [
+        "protonvpn"
+      ],
+      "observedAt": "2026-07-27T03:23:35.289Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.protonvpn.com/dashboard",
+      "finalHost": "account.protonvpn.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "account.protonvpn.com"
+      ]
+    },
+    {
+      "url": "https://account.ring.com/account/subscription",
+      "aliases": [
+        "ring"
+      ],
+      "observedAt": "2026-07-27T03:23:35.298Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://ring.com/users/sign_in",
+      "finalHost": "ring.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "account.ring.com",
+        "ring.com"
+      ]
+    },
+    {
+      "url": "https://account.tidal.com/subscription",
+      "aliases": [
+        "tidal"
+      ],
+      "observedAt": "2026-07-27T03:23:35.552Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://account.tidal.com/subscription",
+      "finalHost": "account.tidal.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "account.tidal.com"
+      ]
+    },
+    {
+      "url": "https://account.uber.com/membership",
+      "aliases": [
+        "uber eats pass",
+        "uber one",
+        "uber pass"
+      ],
+      "observedAt": "2026-07-27T03:23:35.597Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://auth.uber.com/v2/",
+      "finalHost": "auth.uber.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "account.uber.com",
+        "auth.uber.com"
+      ]
+    },
+    {
+      "url": "https://accounts.intuit.com/",
+      "aliases": [
+        "intuit turbotax",
+        "turbotax"
+      ],
+      "observedAt": "2026-07-27T03:23:35.612Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.intuit.com/app/auth-router",
+      "finalHost": "accounts.intuit.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "accounts.intuit.com",
+        "accounts.intuit.com"
+      ]
+    },
+    {
+      "url": "https://admin.shopify.com/settings/billing",
+      "aliases": [
+        "shopify"
+      ],
+      "observedAt": "2026-07-27T03:23:35.640Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://admin.shopify.com/settings/billing",
+      "finalHost": "admin.shopify.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "admin.shopify.com"
+      ]
+    },
+    {
+      "url": "https://app.dashlane.com/settings/subscription",
+      "aliases": [
+        "dashlane"
+      ],
+      "observedAt": "2026-07-27T03:23:35.684Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://app.dashlane.com/settings/subscription",
+      "finalHost": "app.dashlane.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "app.dashlane.com"
+      ]
+    },
+    {
+      "url": "https://app.whoop.com/account",
+      "aliases": [
+        "whoop"
+      ],
+      "observedAt": "2026-07-27T03:23:35.708Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://app.whoop.com/account",
+      "finalHost": "app.whoop.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "app.whoop.com"
+      ]
+    },
+    {
+      "url": "https://apps.apple.com/account/subscriptions",
+      "aliases": [
+        "apple arcade",
+        "apple care",
+        "apple care+",
+        "apple fitness",
+        "apple music",
+        "apple news",
+        "apple one",
+        "apple tv",
+        "apple tv+",
+        "applecare",
+        "applecare+",
+        "bumble",
+        "hevy",
+        "hevy pro",
+        "icloud",
+        "icloud+",
+        "tinder"
+      ],
+      "observedAt": "2026-07-27T03:23:35.793Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.apple.com/account/manage/section/subscriptions",
+      "finalHost": "account.apple.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "apps.apple.com",
+        "account.apple.com"
+      ]
+    },
+    {
+      "url": "https://auth.max.com/subscription",
+      "aliases": [
+        "hbo",
+        "hbo max",
+        "max"
+      ],
+      "observedAt": "2026-07-27T03:23:35.796Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://auth.hbomax.com/subscription",
+      "finalHost": "auth.hbomax.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "auth.max.com",
+        "auth.hbomax.com"
+      ]
+    },
+    {
+      "url": "https://care.siriusxm.com/",
+      "aliases": [
+        "sirius xm",
+        "siriusxm"
+      ],
+      "observedAt": "2026-07-27T03:23:35.932Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://care.siriusxm.com/accountcenter/login",
+      "finalHost": "care.siriusxm.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "care.siriusxm.com",
+        "care.siriusxm.com"
+      ]
+    },
+    {
+      "url": "https://central.bitdefender.com/",
+      "aliases": [
+        "bitdefender"
+      ],
+      "observedAt": "2026-07-27T03:23:35.998Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://central.bitdefender.com/",
+      "finalHost": "central.bitdefender.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "central.bitdefender.com"
+      ]
+    },
+    {
+      "url": "https://chat.openai.com/settings/subscription",
+      "aliases": [
+        "chatgpt"
+      ],
+      "observedAt": "2026-07-27T03:23:36.148Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://chatgpt.com/settings/subscription",
+      "finalHost": "chatgpt.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "chat.openai.com",
+        "chatgpt.com"
+      ]
+    },
+    {
+      "url": "https://classpass.com/account/membership",
+      "aliases": [
+        "classpass"
+      ],
+      "observedAt": "2026-07-27T03:23:36.185Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://classpass.com/account/membership",
+      "finalHost": "classpass.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "classpass.com"
+      ]
+    },
+    {
+      "url": "https://claude.ai/settings",
+      "aliases": [
+        "claude"
+      ],
+      "observedAt": "2026-07-27T03:23:36.202Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://claude.ai/settings",
+      "finalHost": "claude.ai",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "claude.ai"
+      ]
+    },
+    {
+      "url": "https://customercenter.wsj.com/manage-subscriptions",
+      "aliases": [
+        "wall street journal",
+        "wsj"
+      ],
+      "observedAt": "2026-07-27T03:23:36.264Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://customercenter.wsj.com/manage-subscriptions",
+      "finalHost": "customercenter.wsj.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "customercenter.wsj.com"
+      ]
+    },
+    {
+      "url": "https://customerservice.costco.com/app/answers/answer_view/a_id/1308/~/how-can-i-cancel-my-costco-membership%3F",
+      "aliases": [
+        "costco",
+        "costco membership"
+      ],
+      "observedAt": "2026-07-27T08:15:14.481Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://customerservice.costco.com/app/answers/answer_view/a_id/1308/~/how-can-i-cancel-my-costco-membership%3F",
+      "finalHost": "customerservice.costco.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "customerservice.costco.com"
+      ]
+    },
+    {
+      "url": "https://ec.nintendo.com/my/membership",
+      "aliases": [
+        "nintendo",
+        "nintendo switch online"
+      ],
+      "observedAt": "2026-07-27T03:23:36.271Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://ec.nintendo.com/my/membership",
+      "finalHost": "ec.nintendo.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "ec.nintendo.com"
+      ]
+    },
+    {
+      "url": "https://github.com/settings/copilot",
+      "aliases": [
+        "github copilot"
+      ],
+      "observedAt": "2026-07-27T03:23:36.276Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://github.com/login",
+      "finalHost": "github.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "github.com",
+        "github.com"
+      ]
+    },
+    {
+      "url": "https://help.doordash.com/consumers/s/article/How-do-I-cancel-my-Dashpass-subscription",
+      "aliases": [
+        "dashpass",
+        "doordash"
+      ],
+      "observedAt": "2026-07-27T08:15:14.484Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://help.doordash.com/en-us/consumers/article/how-do-i-cancel-my-dashpass-subscription",
+      "finalHost": "help.doordash.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "help.doordash.com",
+        "help.doordash.com"
+      ]
+    },
+    {
+      "url": "https://help.lyft.com/hc/en-us/all/articles/360037342653-Lyft-Pink",
+      "aliases": [
+        "lyft",
+        "lyft pink"
+      ],
+      "observedAt": "2026-07-27T08:15:14.484Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://help.lyft.com/hc/en-us/all/articles/360037342653-Lyft-Pink",
+      "finalHost": "help.lyft.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "help.lyft.com"
+      ]
+    },
+    {
+      "url": "https://help.nytimes.com/hc/en-us/articles/115015385887-Contact-The-New-York-Times",
+      "aliases": [
+        "the athletic"
+      ],
+      "observedAt": "2026-07-27T08:15:14.776Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://help.nytimes.com/115003860627-Contact-The-New-York-Times/115015385887-Contact-The-New-York-Times",
+      "finalHost": "help.nytimes.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "help.nytimes.com",
+        "help.nytimes.com"
+      ]
+    },
+    {
+      "url": "https://help.talkspace.com/hc/en-us/articles/360000287003-Plan-Cancellation-and-Refund-Policy",
+      "aliases": [
+        "talkspace"
+      ],
+      "observedAt": "2026-07-27T08:15:14.956Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://help.talkspace.com/hc/en-us/articles/360000287003-Plan-Cancellation-and-Refund-Policy",
+      "finalHost": "help.talkspace.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "help.talkspace.com"
+      ]
+    },
+    {
+      "url": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
+      "aliases": [
+        "wapo",
+        "washington post"
+      ],
+      "observedAt": "2026-07-27T08:15:15.045Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://helpcenter.washingtonpost.com/hc/en-us/articles/360000177571-How-to-cancel-your-digital-only-subscription",
+      "finalHost": "helpcenter.washingtonpost.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "helpcenter.washingtonpost.com"
+      ]
+    },
+    {
+      "url": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
+      "aliases": [
+        "hinge"
+      ],
+      "observedAt": "2026-07-27T03:23:36.496Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://hingeapp.zendesk.com/hc/en-us/articles/360012065853",
+      "finalHost": "hingeapp.zendesk.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "hingeapp.zendesk.com"
+      ]
+    },
+    {
+      "url": "https://legal.fabfitfun.com/",
+      "aliases": [
+        "fabfitfun"
+      ],
+      "observedAt": "2026-07-27T08:15:15.256Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://legal.fabfitfun.com/",
+      "finalHost": "legal.fabfitfun.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "legal.fabfitfun.com"
+      ]
+    },
+    {
+      "url": "https://manage.wix.com/account/billing",
+      "aliases": [
+        "wix"
+      ],
+      "observedAt": "2026-07-27T03:23:36.530Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://users.wix.com/signin",
+      "finalHost": "users.wix.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "manage.wix.com",
+        "users.wix.com"
+      ]
+    },
+    {
+      "url": "https://medium.com/me/settings/membership",
+      "aliases": [
+        "medium"
+      ],
+      "observedAt": "2026-07-27T07:55:29.722Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://medium.com/me/settings/membership",
+      "finalHost": "medium.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "medium.com"
+      ]
+    },
+    {
+      "url": "https://members.crunch.com/",
+      "aliases": [
+        "crunch",
+        "crunch fitness"
+      ],
+      "observedAt": "2026-07-27T07:55:29.726Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://members.crunch.com/sign_in",
+      "finalHost": "members.crunch.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "members.crunch.com",
+        "members.crunch.com"
+      ]
+    },
+    {
+      "url": "https://mubi.com/account",
+      "aliases": [
+        "mubi"
+      ],
+      "observedAt": "2026-07-27T07:55:29.726Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://mubi.com/en/login",
+      "finalHost": "mubi.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "mubi.com",
+        "mubi.com",
+        "mubi.com"
+      ]
+    },
+    {
+      "url": "https://my.1password.com/settings/billing",
+      "aliases": [
+        "1password"
+      ],
+      "observedAt": "2026-07-27T07:55:29.805Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://my.1password.com/settings/billing",
+      "finalHost": "my.1password.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "my.1password.com"
+      ]
+    },
+    {
+      "url": "https://my.kaspersky.com/",
+      "aliases": [
+        "kaspersky"
+      ],
+      "observedAt": "2026-07-27T07:55:29.922Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://my.kaspersky.com/",
+      "finalHost": "my.kaspersky.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "my.kaspersky.com"
+      ]
+    },
+    {
+      "url": "https://my.lifetime.life/account.html",
+      "aliases": [
+        "lifetime fitness"
+      ],
+      "observedAt": "2026-07-27T08:15:15.387Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://my.lifetime.life/account.html",
+      "finalHost": "my.lifetime.life",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "my.lifetime.life"
+      ]
+    },
+    {
+      "url": "https://my.malwarebytes.com/account/subscriptions",
+      "aliases": [
+        "malwarebytes"
+      ],
+      "observedAt": "2026-07-27T07:55:30.027Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://my.malwarebytes.com/account/subscriptions",
+      "finalHost": "my.malwarebytes.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "my.malwarebytes.com"
+      ]
+    },
+    {
+      "url": "https://my.nordaccount.com/dashboard/nordvpn/",
+      "aliases": [
+        "nordvpn"
+      ],
+      "observedAt": "2026-07-27T07:55:30.100Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://my.nordaccount.com/dashboard/nordvpn/",
+      "finalHost": "my.nordaccount.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "my.nordaccount.com"
+      ]
+    },
+    {
+      "url": "https://my.norton.com/extspa/subscriptions",
+      "aliases": [
+        "norton"
+      ],
+      "observedAt": "2026-07-27T07:55:30.385Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://my.norton.com/Errors/Home/404",
+      "finalHost": "my.norton.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "my.norton.com",
+        "my.norton.com"
+      ]
+    },
+    {
+      "url": "https://my.surfshark.com/subscription",
+      "aliases": [
+        "surfshark"
+      ],
+      "observedAt": "2026-07-27T07:55:30.559Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://my.surfshark.com/auth/login",
+      "finalHost": "my.surfshark.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "my.surfshark.com",
+        "my.surfshark.com",
+        "my.surfshark.com",
+        "my.surfshark.com"
+      ]
+    },
+    {
+      "url": "https://myaccount.google.com/payments-and-subscriptions",
+      "aliases": [
+        "gemini",
+        "gemini advanced",
+        "google ai",
+        "google ai pro"
+      ],
+      "observedAt": "2026-07-27T07:55:31.320Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.google.com/v3/signin/identifier",
+      "finalHost": "accounts.google.com",
+      "redirectCount": 5,
+      "redirectHosts": [
+        "myaccount.google.com",
+        "myaccount.google.com",
+        "myaccount.google.com",
+        "accounts.google.com",
+        "accounts.google.com",
+        "accounts.google.com"
+      ]
+    },
+    {
+      "url": "https://myaccount.mcafee.com/",
+      "aliases": [
+        "mcafee"
+      ],
+      "observedAt": "2026-07-27T08:15:15.455Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://myaccount.mcafee.com/",
+      "finalHost": "myaccount.mcafee.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "myaccount.mcafee.com"
+      ]
+    },
+    {
+      "url": "https://myaccount.nytimes.com/seg/subscription",
+      "aliases": [
+        "new york times",
+        "nytimes"
+      ],
+      "observedAt": "2026-07-27T07:55:31.902Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.nytimes.com/account/subscription",
+      "finalHost": "www.nytimes.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "myaccount.nytimes.com",
+        "www.nytimes.com"
+      ]
+    },
+    {
+      "url": "https://one.google.com/settings",
+      "aliases": [
+        "google one",
+        "google storage"
+      ],
+      "observedAt": "2026-07-27T07:55:32.198Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.google.com/v3/signin/identifier",
+      "finalHost": "accounts.google.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "one.google.com",
+        "accounts.google.com",
+        "accounts.google.com",
+        "accounts.google.com"
+      ]
+    },
+    {
+      "url": "https://platform.openai.com/settings/organization/billing",
+      "aliases": [
+        "openai"
+      ],
+      "observedAt": "2026-07-27T07:55:32.697Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://platform.openai.com/settings/organization/billing",
+      "finalHost": "platform.openai.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "platform.openai.com"
+      ]
+    },
+    {
+      "url": "https://quizlet.com/settings",
+      "aliases": [
+        "quizlet"
+      ],
+      "observedAt": "2026-07-27T07:55:33.236Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://quizlet.com/settings",
+      "finalHost": "quizlet.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "quizlet.com"
+      ]
+    },
+    {
+      "url": "https://secure.hulu.com/account",
+      "aliases": [
+        "hulu"
+      ],
+      "observedAt": "2026-07-27T07:55:33.312Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://auth.hulu.com/web/login",
+      "finalHost": "auth.hulu.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "secure.hulu.com",
+        "auth.hulu.com"
+      ]
+    },
+    {
+      "url": "https://slack.com/plans",
+      "aliases": [
+        "slack"
+      ],
+      "observedAt": "2026-07-27T07:55:33.472Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://slack.com/plans",
+      "finalHost": "slack.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "slack.com"
+      ]
+    },
+    {
+      "url": "https://store.playstation.com/en-us/subscriptions",
+      "aliases": [
+        "playstation",
+        "playstation plus",
+        "ps plus"
+      ],
+      "observedAt": "2026-07-27T07:55:33.722Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://store.playstation.com/en-us/pages/subscriptions/",
+      "finalHost": "store.playstation.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "store.playstation.com",
+        "store.playstation.com"
+      ]
+    },
+    {
+      "url": "https://support.babbel.com/hc/en-us/articles/205600298-Canceling-a-subscription",
+      "aliases": [
+        "babbel"
+      ],
+      "observedAt": "2026-07-27T08:15:15.619Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.babbel.com/hc/en-us/articles/205600298-Canceling-a-subscription",
+      "finalHost": "support.babbel.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.babbel.com"
+      ]
+    },
+    {
+      "url": "https://support.blinkist.com/en/articles/10033387-how-do-i-cancel-my-subscription-or-free-trial",
+      "aliases": [
+        "blinkist"
+      ],
+      "observedAt": "2026-07-27T08:15:15.634Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.blinkist.com/en/articles/10033387-how-do-i-cancel-my-subscription-or-free-trial",
+      "finalHost": "support.blinkist.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.blinkist.com"
+      ]
+    },
+    {
+      "url": "https://support.calm.com/hc/en-us/articles/115002473607-How-to-Cancel-Your-Subscription-or-Free-Trial",
+      "aliases": [
+        "calm"
+      ],
+      "observedAt": "2026-07-27T08:15:15.785Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.calm.com/hc/en-us/articles/115002473607-How-to-Cancel-Your-Subscription-or-Free-Trial",
+      "finalHost": "support.calm.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.calm.com"
+      ]
+    },
+    {
+      "url": "https://support.espn.com/hc/en-us/articles/40377550796308-Cancelling-Your-ESPN-Select-or-Unlimited-Subscription",
+      "aliases": [
+        "espn plus",
+        "espn+"
+      ],
+      "observedAt": "2026-07-27T08:15:15.914Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.espn.com/hc/en-us/articles/40377550796308-Cancelling-Your-ESPN-Select-or-Unlimited-Subscription",
+      "finalHost": "support.espn.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.espn.com"
+      ]
+    },
+    {
+      "url": "https://support.rosettastone.com/cancel-your-subscription/",
+      "aliases": [
+        "rosetta stone"
+      ],
+      "observedAt": "2026-07-27T08:15:16.090Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.rosettastone.com/cancel-your-subscription/",
+      "finalHost": "support.rosettastone.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.rosettastone.com"
+      ]
+    },
+    {
+      "url": "https://support.wagwalking.com/en_us/what-is-wag-premium-pp-S1ZIz0mQ5",
+      "aliases": [
+        "wag"
+      ],
+      "observedAt": "2026-07-27T08:15:16.206Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://support.wagwalking.com/en_us/what-is-wag-premium-pp-S1ZIz0mQ5",
+      "finalHost": "support.wagwalking.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "support.wagwalking.com"
+      ]
+    },
+    {
+      "url": "https://tubitv.com/account",
+      "aliases": [
+        "tubi"
+      ],
+      "observedAt": "2026-07-27T07:55:34.697Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://tubitv.com/login",
+      "finalHost": "tubitv.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "tubitv.com",
+        "tubitv.com"
+      ]
+    },
+    {
+      "url": "https://tv.youtube.com/welcome/",
+      "aliases": [
+        "youtube tv"
+      ],
+      "observedAt": "2026-07-27T07:55:35.484Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://tv.youtube.com/welcome/",
+      "finalHost": "tv.youtube.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "tv.youtube.com"
+      ]
+    },
+    {
+      "url": "https://us02web.zoom.us/account",
+      "aliases": [
+        "zoom"
+      ],
+      "observedAt": "2026-07-27T07:55:35.563Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://us02web.zoom.us/signin",
+      "finalHost": "us02web.zoom.us",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "us02web.zoom.us",
+        "us02web.zoom.us"
+      ]
+    },
+    {
+      "url": "https://webapp.simplisafe.com/",
+      "aliases": [
+        "simplisafe"
+      ],
+      "observedAt": "2026-07-27T08:15:16.494Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://webapp.simplisafe.com/",
+      "finalHost": "webapp.simplisafe.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "webapp.simplisafe.com"
+      ]
+    },
+    {
+      "url": "https://webflow.com/dashboard/account/billing",
+      "aliases": [
+        "webflow"
+      ],
+      "observedAt": "2026-07-27T07:55:53.470Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://webflow.com/login",
+      "finalHost": "webflow.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "webflow.com",
+        "webflow.com"
+      ]
+    },
+    {
+      "url": "https://workspace.google.com/dashboard",
+      "aliases": [
+        "google workspace"
+      ],
+      "observedAt": "2026-07-27T07:55:53.470Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.google.com/v3/signin/identifier",
+      "finalHost": "accounts.google.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "workspace.google.com",
+        "accounts.google.com",
+        "accounts.google.com",
+        "accounts.google.com"
+      ]
+    },
+    {
+      "url": "https://www.24hourfitness.com/members/cancel/",
+      "aliases": [
+        "24 hour fitness"
+      ],
+      "observedAt": "2026-07-27T07:55:53.708Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.24hourfitness.com/members/cancel/",
+      "finalHost": "www.24hourfitness.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.24hourfitness.com"
+      ]
+    },
+    {
+      "url": "https://www.alltrails.com/account",
+      "aliases": [
+        "alltrails"
+      ],
+      "observedAt": "2026-07-27T07:55:53.752Z",
+      "method": "GET",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.alltrails.com/account",
+      "finalHost": "www.alltrails.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.alltrails.com"
+      ]
+    },
+    {
+      "url": "https://www.amazon.com/kindle-dbs/ku/ku-central",
+      "aliases": [
+        "kindle",
+        "kindle unlimited"
+      ],
+      "observedAt": "2026-07-27T07:55:54.163Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.amazon.com/ax/claim",
+      "finalHost": "www.amazon.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.amazon.com",
+        "www.amazon.com",
+        "www.amazon.com"
+      ]
+    },
+    {
+      "url": "https://www.amazon.com/mc",
+      "aliases": [
+        "amazon prime",
+        "prime",
+        "prime video"
+      ],
+      "observedAt": "2026-07-27T07:55:54.305Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.amazon.com/ax/claim",
+      "finalHost": "www.amazon.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.amazon.com",
+        "www.amazon.com",
+        "www.amazon.com"
+      ]
+    },
+    {
+      "url": "https://www.amazon.com/music/settings",
+      "aliases": [
+        "amazon music"
+      ],
+      "observedAt": "2026-07-27T07:55:54.321Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.amazon.com/ap/signin",
+      "finalHost": "www.amazon.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.amazon.com",
+        "www.amazon.com"
+      ]
+    },
+    {
+      "url": "https://www.amcplus.com/account",
+      "aliases": [
+        "amc+"
+      ],
+      "observedAt": "2026-07-27T07:55:54.997Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.amcplus.com/account",
+      "finalHost": "www.amcplus.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.amcplus.com"
+      ]
+    },
+    {
+      "url": "https://www.audible.com/account/overview",
+      "aliases": [
+        "audible"
+      ],
+      "observedAt": "2026-07-27T07:55:55.010Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.amazon.com/ap/signin",
+      "finalHost": "www.amazon.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.audible.com",
+        "www.amazon.com"
+      ]
+    },
+    {
+      "url": "https://www.barkbox.com/account",
+      "aliases": [
+        "bark box",
+        "barkbox"
+      ],
+      "observedAt": "2026-07-27T07:55:55.294Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.barkbox.com/account",
+      "finalHost": "www.barkbox.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.barkbox.com"
+      ]
+    },
+    {
+      "url": "https://www.beachbodyondemand.com/account",
+      "aliases": [
+        "beachbody"
+      ],
+      "observedAt": "2026-07-27T07:55:55.368Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.bodi.com/",
+      "finalHost": "www.bodi.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.beachbodyondemand.com",
+        "www.bodi.com"
+      ]
+    },
+    {
+      "url": "https://www.betterhelp.com/account",
+      "aliases": [
+        "betterhelp"
+      ],
+      "observedAt": "2026-07-27T07:55:55.534Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.betterhelp.com/login/",
+      "finalHost": "www.betterhelp.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.betterhelp.com",
+        "www.betterhelp.com"
+      ]
+    },
+    {
+      "url": "https://www.birchbox.com/account",
+      "aliases": [
+        "birchbox"
+      ],
+      "observedAt": "2026-07-27T07:55:55.732Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 206,
+      "finalUrl": "https://www.birchbox.com/account",
+      "finalHost": "www.birchbox.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.birchbox.com"
+      ]
+    },
+    {
+      "url": "https://www.blueapron.com/account/details",
+      "aliases": [
+        "blue apron"
+      ],
+      "observedAt": "2026-07-27T07:55:56.026Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.blueapron.com/account/details",
+      "finalHost": "www.blueapron.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.blueapron.com"
+      ]
+    },
+    {
+      "url": "https://www.britbox.com/account",
+      "aliases": [
+        "britbox"
+      ],
+      "observedAt": "2026-07-27T07:55:56.101Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.britbox.com/signin",
+      "finalHost": "account.britbox.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "www.britbox.com",
+        "www.britbox.com",
+        "www.britbox.com",
+        "account.britbox.com"
+      ]
+    },
+    {
+      "url": "https://www.canva.com/settings/billing",
+      "aliases": [
+        "canva"
+      ],
+      "observedAt": "2026-07-27T07:55:56.438Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.canva.com/settings/billing",
+      "finalHost": "www.canva.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.canva.com"
+      ]
+    },
+    {
+      "url": "https://www.care.com/about/terms-of-use/",
+      "aliases": [
+        "care com",
+        "care.com"
+      ],
+      "observedAt": "2026-07-27T08:15:16.624Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.care.com/about/terms-of-use/",
+      "finalHost": "www.care.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.care.com"
+      ]
+    },
+    {
+      "url": "https://www.chegg.com/my/account",
+      "aliases": [
+        "chegg"
+      ],
+      "observedAt": "2026-07-27T07:55:56.747Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.chegg.com/my/account",
+      "finalHost": "www.chegg.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.chegg.com"
+      ]
+    },
+    {
+      "url": "https://www.chewy.com/customer-care/autoship",
+      "aliases": [
+        "chewy",
+        "chewy autoship"
+      ],
+      "observedAt": "2026-07-27T08:15:16.713Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.chewy.com/customer-care/autoship",
+      "finalHost": "www.chewy.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.chewy.com"
+      ]
+    },
+    {
+      "url": "https://www.coursera.org/account-settings",
+      "aliases": [
+        "coursera"
+      ],
+      "observedAt": "2026-07-27T07:55:57.165Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.coursera.org/",
+      "finalHost": "www.coursera.org",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.coursera.org",
+        "www.coursera.org"
+      ]
+    },
+    {
+      "url": "https://www.crunchyroll.com/account/subscription",
+      "aliases": [
+        "crunchyroll"
+      ],
+      "observedAt": "2026-07-27T07:59:36.666Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.crunchyroll.com/account/subscription",
+      "finalHost": "www.crunchyroll.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.crunchyroll.com"
+      ]
+    },
+    {
+      "url": "https://www.dazn.com/account",
+      "aliases": [
+        "dazn"
+      ],
+      "observedAt": "2026-07-27T07:59:36.669Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.dazn.com/account",
+      "finalHost": "www.dazn.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.dazn.com"
+      ]
+    },
+    {
+      "url": "https://www.deezer.com/account/subscription",
+      "aliases": [
+        "deezer"
+      ],
+      "observedAt": "2026-07-27T07:59:36.669Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.deezer.com/en-us/login/",
+      "finalHost": "account.deezer.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.deezer.com",
+        "account.deezer.com"
+      ]
+    },
+    {
+      "url": "https://www.discoveryplus.com/account",
+      "aliases": [
+        "discovery+"
+      ],
+      "observedAt": "2026-07-27T07:59:36.927Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://auth.discoveryplus.com/my-account",
+      "finalHost": "auth.discoveryplus.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.discoveryplus.com",
+        "auth.discoveryplus.com"
+      ]
+    },
+    {
+      "url": "https://www.disneyplus.com/account",
+      "aliases": [
+        "disney plus",
+        "disney+"
+      ],
+      "observedAt": "2026-07-27T07:59:37.189Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.disneyplus.com/commerce/account",
+      "finalHost": "www.disneyplus.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.disneyplus.com",
+        "www.disneyplus.com"
+      ]
+    },
+    {
+      "url": "https://www.dollarshaveclub.com/your-account",
+      "aliases": [
+        "dollar shave club"
+      ],
+      "observedAt": "2026-07-27T07:59:37.235Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://us.dollarshaveclub.com/account/login",
+      "finalHost": "us.dollarshaveclub.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.dollarshaveclub.com",
+        "us.dollarshaveclub.com",
+        "us.dollarshaveclub.com"
+      ]
+    },
+    {
+      "url": "https://www.dropbox.com/account/plan",
+      "aliases": [
+        "dropbox"
+      ],
+      "observedAt": "2026-07-27T07:59:37.967Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.dropbox.com/login",
+      "finalHost": "www.dropbox.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.dropbox.com",
+        "www.dropbox.com"
+      ]
+    },
+    {
+      "url": "https://www.duolingo.com/settings/subscription",
+      "aliases": [
+        "duolingo"
+      ],
+      "observedAt": "2026-07-27T07:59:38.183Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.duolingo.com/settings/subscription",
+      "finalHost": "www.duolingo.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.duolingo.com"
+      ]
+    },
+    {
+      "url": "https://www.ea.com/ea-play",
+      "aliases": [
+        "ea access",
+        "ea play",
+        "electronic arts"
+      ],
+      "observedAt": "2026-07-27T07:59:38.267Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.ea.com/ea-play",
+      "finalHost": "www.ea.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.ea.com"
+      ]
+    },
+    {
+      "url": "https://www.equinox.com/account",
+      "aliases": [
+        "equinox"
+      ],
+      "observedAt": "2026-07-27T07:59:38.279Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.equinoxplus.com/login/error",
+      "finalHost": "www.equinoxplus.com",
+      "redirectCount": 4,
+      "redirectHosts": [
+        "www.equinox.com",
+        "www.equinox.com",
+        "login.equinoxplus.com",
+        "login.equinoxplus.com",
+        "www.equinoxplus.com"
+      ]
+    },
+    {
+      "url": "https://www.esportafitness.com/Pages/login.aspx",
+      "aliases": [
+        "esporta"
+      ],
+      "observedAt": "2026-07-27T07:59:38.682Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.esportafitness.com/Pages/Default.aspx",
+      "finalHost": "www.esportafitness.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.esportafitness.com",
+        "www.esportafitness.com"
+      ]
+    },
+    {
+      "url": "https://www.evernote.com/Settings.action",
+      "aliases": [
+        "evernote"
+      ],
+      "observedAt": "2026-07-27T07:59:39.243Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.evernote.com/login",
+      "finalHost": "accounts.evernote.com",
+      "redirectCount": 4,
+      "redirectHosts": [
+        "www.evernote.com",
+        "www.evernote.com",
+        "www.evernote.com",
+        "accounts.evernote.com",
+        "accounts.evernote.com"
+      ]
+    },
+    {
+      "url": "https://www.experian.com/help/",
+      "aliases": [
+        "experian"
+      ],
+      "observedAt": "2026-07-27T08:15:16.781Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.experian.com/help/",
+      "finalHost": "www.experian.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.experian.com"
+      ]
+    },
+    {
+      "url": "https://www.expressvpn.com/subscriptions",
+      "aliases": [
+        "expressvpn"
+      ],
+      "observedAt": "2026-07-27T07:59:39.483Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://portal.expressvpn.com/api/auth/login/init",
+      "finalHost": "portal.expressvpn.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "www.expressvpn.com",
+        "portal.expressvpn.com",
+        "portal.expressvpn.com",
+        "portal.expressvpn.com"
+      ]
+    },
+    {
+      "url": "https://www.factor75.com/about/how-to-cancel-factor-subscription",
+      "aliases": [
+        "factor",
+        "factor meals"
+      ],
+      "observedAt": "2026-07-27T08:15:17.064Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.factor75.com/about/how-to-cancel-factor-subscription",
+      "finalHost": "www.factor75.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.factor75.com"
+      ]
+    },
+    {
+      "url": "https://www.figma.com/settings",
+      "aliases": [
+        "figma"
+      ],
+      "observedAt": "2026-07-27T07:59:39.918Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.figma.com/login",
+      "finalHost": "www.figma.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.figma.com",
+        "www.figma.com"
+      ]
+    },
+    {
+      "url": "https://www.fitbit.com/settings/subscription",
+      "aliases": [
+        "fitbit"
+      ],
+      "observedAt": "2026-07-27T07:59:40.026Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.fitbit.com/settings/subscription",
+      "finalHost": "www.fitbit.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.fitbit.com"
+      ]
+    },
+    {
+      "url": "https://www.fubo.tv/account",
+      "aliases": [
+        "fubo",
+        "fubotv"
+      ],
+      "observedAt": "2026-07-27T07:59:40.182Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.fubo.tv/account",
+      "finalHost": "www.fubo.tv",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.fubo.tv"
+      ]
+    },
+    {
+      "url": "https://www.funimation.com/account/",
+      "aliases": [
+        "funimation"
+      ],
+      "observedAt": "2026-07-27T07:59:40.305Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.crunchyroll.com/",
+      "finalHost": "www.crunchyroll.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.funimation.com",
+        "www.crunchyroll.com"
+      ]
+    },
+    {
+      "url": "https://www.grubhub.com/account/manage-membership",
+      "aliases": [
+        "grubhub",
+        "grubhub+"
+      ],
+      "observedAt": "2026-07-27T07:59:40.448Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.grubhub.com/account/manage-membership",
+      "finalHost": "www.grubhub.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.grubhub.com"
+      ]
+    },
+    {
+      "url": "https://www.harrys.com/account",
+      "aliases": [
+        "harry's",
+        "harrys"
+      ],
+      "observedAt": "2026-07-27T07:59:40.529Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.harrys.com/account/login",
+      "finalHost": "www.harrys.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.harrys.com",
+        "www.harrys.com"
+      ]
+    },
+    {
+      "url": "https://www.headspace.com/subscriptions",
+      "aliases": [
+        "headspace"
+      ],
+      "observedAt": "2026-07-27T07:59:40.553Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.headspace.com/subscriptions",
+      "finalHost": "www.headspace.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.headspace.com"
+      ]
+    },
+    {
+      "url": "https://www.hellofresh.com/about/how-to-cancel-hellofresh-subscription",
+      "aliases": [
+        "hello fresh",
+        "hellofresh"
+      ],
+      "observedAt": "2026-07-27T08:15:17.149Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.hellofresh.com/about/how-to-cancel-hellofresh-subscription",
+      "finalHost": "www.hellofresh.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.hellofresh.com"
+      ]
+    },
+    {
+      "url": "https://www.homechef.com/account",
+      "aliases": [
+        "home chef"
+      ],
+      "observedAt": "2026-07-27T07:59:54.890Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.homechef.com/users/sign_in",
+      "finalHost": "www.homechef.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.homechef.com",
+        "www.homechef.com"
+      ]
+    },
+    {
+      "url": "https://www.hrblock.com/account/",
+      "aliases": [
+        "h&r block",
+        "hr block",
+        "hrblock"
+      ],
+      "observedAt": "2026-07-27T07:59:54.893Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.hrblock.com/account/",
+      "finalHost": "www.hrblock.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.hrblock.com"
+      ]
+    },
+    {
+      "url": "https://www.instacart.com/store/account/instacart-plus",
+      "aliases": [
+        "instacart",
+        "instacart+"
+      ],
+      "observedAt": "2026-07-27T07:59:54.893Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.instacart.com/login",
+      "finalHost": "www.instacart.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.instacart.com",
+        "www.instacart.com"
+      ]
+    },
+    {
+      "url": "https://www.ipsy.com/glambag/settings",
+      "aliases": [
+        "ipsy"
+      ],
+      "observedAt": "2026-07-27T07:59:54.982Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.ipsy.com/glambag/settings",
+      "finalHost": "www.ipsy.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.ipsy.com"
+      ]
+    },
+    {
+      "url": "https://www.lafitness.com/Pages/ContactUs.aspx/",
+      "aliases": [
+        "la fitness"
+      ],
+      "observedAt": "2026-07-27T08:15:17.163Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.lafitness.com/Pages/ContactUs.aspx/",
+      "finalHost": "www.lafitness.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.lafitness.com"
+      ]
+    },
+    {
+      "url": "https://www.linkedin.com/premium/cancel",
+      "aliases": [
+        "linkedin",
+        "linkedin premium"
+      ],
+      "observedAt": "2026-07-27T07:59:55.378Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.linkedin.com/uas/login",
+      "finalHost": "www.linkedin.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.linkedin.com",
+        "www.linkedin.com"
+      ]
+    },
+    {
+      "url": "https://www.masterclass.com/account/subscription",
+      "aliases": [
+        "masterclass"
+      ],
+      "observedAt": "2026-07-27T07:59:55.764Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.masterclass.com/account/subscription",
+      "finalHost": "www.masterclass.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.masterclass.com"
+      ]
+    },
+    {
+      "url": "https://www.match.com/account",
+      "aliases": [
+        "match"
+      ],
+      "observedAt": "2026-07-27T07:59:55.847Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.match.com/errors/customError.aspx",
+      "finalHost": "www.match.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.match.com",
+        "www.match.com"
+      ]
+    },
+    {
+      "url": "https://www.midjourney.com/account",
+      "aliases": [
+        "midjourney"
+      ],
+      "observedAt": "2026-07-27T07:59:56.036Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.midjourney.com/account",
+      "finalHost": "www.midjourney.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.midjourney.com"
+      ]
+    },
+    {
+      "url": "https://www.netflix.com/cancelplan",
+      "aliases": [
+        "netflix"
+      ],
+      "observedAt": "2026-07-27T07:59:56.103Z",
+      "method": "GET",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.netflix.com/login",
+      "finalHost": "www.netflix.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.netflix.com",
+        "www.netflix.com"
+      ]
+    },
+    {
+      "url": "https://www.notion.so/my-account",
+      "aliases": [
+        "notion"
+      ],
+      "observedAt": "2026-07-27T07:59:56.212Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 401,
+      "finalUrl": "https://www.notion.so/my-account",
+      "finalHost": "www.notion.so",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.notion.so"
+      ]
+    },
+    {
+      "url": "https://www.nvidia.com/en-us/account/gfn/",
+      "aliases": [
+        "geforce now"
+      ],
+      "observedAt": "2026-07-27T07:59:56.384Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.nvidia.com/en-us/account/gfn/",
+      "finalHost": "www.nvidia.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.nvidia.com"
+      ]
+    },
+    {
+      "url": "https://www.onepeloton.com/mymembership",
+      "aliases": [
+        "peloton"
+      ],
+      "observedAt": "2026-07-27T08:15:17.197Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://account.onepeloton.com/mymembership",
+      "finalHost": "account.onepeloton.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.onepeloton.com",
+        "account.onepeloton.com"
+      ]
+    },
+    {
+      "url": "https://www.orangetheory.com/en-us/member-portal",
+      "aliases": [
+        "orangetheory"
+      ],
+      "observedAt": "2026-07-27T07:59:56.880Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.orangetheory.com/en-us",
+      "finalHost": "www.orangetheory.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.orangetheory.com",
+        "www.orangetheory.com"
+      ]
+    },
+    {
+      "url": "https://www.pandora.com/account/settings",
+      "aliases": [
+        "pandora"
+      ],
+      "observedAt": "2026-07-27T07:59:56.991Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.pandora.com/account/settings",
+      "finalHost": "www.pandora.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.pandora.com"
+      ]
+    },
+    {
+      "url": "https://www.paramountplus.com/account/",
+      "aliases": [
+        "paramount plus",
+        "paramount+"
+      ],
+      "observedAt": "2026-07-27T07:59:57.097Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.paramountplus.com/account/signin/",
+      "finalHost": "www.paramountplus.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.paramountplus.com",
+        "www.paramountplus.com"
+      ]
+    },
+    {
+      "url": "https://www.peacocktv.com/account",
+      "aliases": [
+        "peacock"
+      ],
+      "observedAt": "2026-07-27T07:59:57.303Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.peacocktv.com/signin",
+      "finalHost": "www.peacocktv.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.peacocktv.com",
+        "www.peacocktv.com",
+        "www.peacocktv.com"
+      ]
+    },
+    {
+      "url": "https://www.philo.com/account",
+      "aliases": [
+        "philo"
+      ],
+      "observedAt": "2026-07-27T07:59:57.572Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.philo.com/login/authenticate",
+      "finalHost": "www.philo.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.philo.com",
+        "www.philo.com",
+        "www.philo.com"
+      ]
+    },
+    {
+      "url": "https://www.planetfitness.com/my-account/subscription",
+      "aliases": [
+        "planet fitness"
+      ],
+      "observedAt": "2026-07-27T07:59:57.914Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.planetfitness.com/my-account/subscription",
+      "finalHost": "www.planetfitness.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.planetfitness.com"
+      ]
+    },
+    {
+      "url": "https://www.samsclub.com/account",
+      "aliases": [
+        "sam's club",
+        "sams club"
+      ],
+      "observedAt": "2026-07-27T07:59:57.992Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.samsclub.com/account",
+      "finalHost": "www.samsclub.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.samsclub.com"
+      ]
+    },
+    {
+      "url": "https://www.sho.com/account",
+      "aliases": [
+        "showtime"
+      ],
+      "observedAt": "2026-07-27T07:59:58.213Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.paramountplus.com/brands/showtime/",
+      "finalHost": "www.paramountplus.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.sho.com",
+        "www.paramountpluswithshowtime.com",
+        "www.paramountplus.com"
+      ]
+    },
+    {
+      "url": "https://www.skillshare.com/settings/payments",
+      "aliases": [
+        "skillshare"
+      ],
+      "observedAt": "2026-07-27T07:59:58.385Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.skillshare.com/en/login",
+      "finalHost": "www.skillshare.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.skillshare.com",
+        "www.skillshare.com",
+        "www.skillshare.com"
+      ]
+    },
+    {
+      "url": "https://www.sling.com/account",
+      "aliases": [
+        "sling",
+        "sling tv"
+      ],
+      "observedAt": "2026-07-27T08:00:12.219Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.sling.com/account",
+      "finalHost": "www.sling.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.sling.com"
+      ]
+    },
+    {
+      "url": "https://www.spotify.com/us/account/overview/",
+      "aliases": [
+        "spotify"
+      ],
+      "observedAt": "2026-07-27T08:15:17.418Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.spotify.com/en/login",
+      "finalHost": "accounts.spotify.com",
+      "redirectCount": 2,
+      "redirectHosts": [
+        "www.spotify.com",
+        "accounts.spotify.com",
+        "accounts.spotify.com"
+      ]
+    },
+    {
+      "url": "https://www.squarespace.com/account/billing",
+      "aliases": [
+        "squarespace"
+      ],
+      "observedAt": "2026-07-27T08:00:12.222Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.squarespace.com/",
+      "finalHost": "www.squarespace.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.squarespace.com",
+        "www.squarespace.com"
+      ]
+    },
+    {
+      "url": "https://www.starz.com/account",
+      "aliases": [
+        "starz"
+      ],
+      "observedAt": "2026-07-27T08:00:12.318Z",
+      "method": "HEAD",
+      "reachability": "ACCESS_RESTRICTED",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 403,
+      "finalUrl": "https://www.starz.com/us/en/account",
+      "finalHost": "www.starz.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.starz.com",
+        "www.starz.com"
+      ]
+    },
+    {
+      "url": "https://www.statefarm.com/customer-care",
+      "aliases": [
+        "state farm"
+      ],
+      "observedAt": "2026-07-27T08:00:12.550Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.statefarm.com/customer-care",
+      "finalHost": "www.statefarm.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.statefarm.com"
+      ]
+    },
+    {
+      "url": "https://www.stitchfix.com/settings/account",
+      "aliases": [
+        "stitch fix"
+      ],
+      "observedAt": "2026-07-27T08:00:12.726Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.stitchfix.com/login",
+      "finalHost": "www.stitchfix.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.stitchfix.com",
+        "www.stitchfix.com"
+      ]
+    },
+    {
+      "url": "https://www.strava.com/account",
+      "aliases": [
+        "strava"
+      ],
+      "observedAt": "2026-07-27T08:00:12.787Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.strava.com/login",
+      "finalHost": "www.strava.com",
+      "redirectCount": 1,
+      "redirectHosts": [
+        "www.strava.com",
+        "www.strava.com"
+      ]
+    },
+    {
+      "url": "https://www.tonal.com/account",
+      "aliases": [
+        "tonal"
+      ],
+      "observedAt": "2026-07-27T08:00:13.036Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://shopify.com/authentication/87937679642/login",
+      "finalHost": "shopify.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "www.tonal.com",
+        "shopify.com",
+        "shopify.com",
+        "shopify.com"
+      ]
+    },
+    {
+      "url": "https://www.walmart.com/plus/account",
+      "aliases": [
+        "walmart plus",
+        "walmart+"
+      ],
+      "observedAt": "2026-07-27T08:00:13.066Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.walmart.com/plus/account",
+      "finalHost": "www.walmart.com",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.walmart.com"
+      ]
+    },
+    {
+      "url": "https://www.ymca.org/",
+      "aliases": [
+        "ymca"
+      ],
+      "observedAt": "2026-07-27T08:00:13.299Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://www.ymca.org/",
+      "finalHost": "www.ymca.org",
+      "redirectCount": 0,
+      "redirectHosts": [
+        "www.ymca.org"
+      ]
+    },
+    {
+      "url": "https://www.youtube.com/paid_memberships",
+      "aliases": [
+        "youtube music",
+        "youtube premium"
+      ],
+      "observedAt": "2026-07-27T08:00:13.454Z",
+      "method": "HEAD",
+      "reachability": "REACHABLE",
+      "cancellationFlowProof": "NOT_REVIEWED",
+      "httpStatus": 200,
+      "finalUrl": "https://accounts.google.com/v3/signin/identifier",
+      "finalHost": "accounts.google.com",
+      "redirectCount": 3,
+      "redirectHosts": [
+        "www.youtube.com",
+        "accounts.google.com",
+        "accounts.google.com",
+        "accounts.google.com"
+      ]
+    }
+  ]
+}

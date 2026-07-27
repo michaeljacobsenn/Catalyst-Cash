@@ -1,0 +1,564 @@
+#!/usr/bin/env node
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { discoverSemanticTables } from "./catalog-semantic-table-registry.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REGISTRY_RELATIVE_PATH = "catalog/stale-table-registry.json";
+const CONTRACT_RELATIVE_PATH = "catalog/surface-contract.json";
+const SEMANTIC_CONTRACT_SIGNAL_PATTERN = /^(?:claim|table):/;
+const SEMANTIC_REGISTRY_SIGNAL_PREFIX = "semantic-registry:";
+const DEPRECATED_CONTRACT_SIGNALS = new Set([
+  "module:src/modules/rewardsEvidenceReceipt.js",
+]);
+const ALLOWED_DISCOVERY_DRIFT_PREFIXES = Object.freeze([
+  "SEMANTIC_REGISTRY_KIND ",
+  "SEMANTIC_REGISTRY_LOCATOR ",
+  "SEMANTIC_REGISTRY_SCOPE ",
+  "STALE_CLAIM_REGISTRY ",
+  "STALE_TABLE_REGISTRY_STALE ",
+  "UNCLASSIFIED_SEMANTIC_",
+]);
+
+export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
+  { path: "src/modules/ota/rewardsCatalogPackage.js", binding: "OTA_REWARDS_PACKAGE_KEY", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: true", surface: "PUBLIC_CARD_INCENTIVES" },
+  { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_CARD_INCENTIVES" },
+  { path: "src/modules/publicOfferEvidencePolicy.js", binding: "PUBLIC_OFFERS_EVIDENCE_SLA_DAYS", surface: "PUBLIC_OFFERS" },
+  { path: "src/modules/publicOfferEvidencePolicy.js", locator: "`${offer.verifiedAt}T12:00:00.000Z`", surface: "PUBLIC_OFFERS" },
+  { path: "src/modules/publicWelcomeBonusCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_WELCOME_BONUSES" },
+  { path: "src/modules/rewardsCatalog.js", locator: "if (!validateRewardsEvidenceReceipt(activeRewardsEvidenceReceipt, REWARDS_CATALOG)) {\n    return { eligible: false, cardKey, reason: \"evidence_receipt_invalid\" };\n  }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, currency, reason: \"valuation_unverified\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey: null, reason: \"reward_rule_unverified\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, reason: \"reward_rule_unverified\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, reason: \"evidence_receipt_stale\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "if (!Number.isFinite(referenceMs) || !Number.isFinite(observedMs)) {\n    return { eligible: false, cardKey, reason: \"evidence_receipt_invalid\" };\n  }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, reason: \"evidence_receipt_from_future\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "eligible: true", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, currency, reason: \"rotating_rule_unverified\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardsDecisionContext.ts", locator: "purchaseProjectionEligible: false", surface: "FINANCIAL_GUIDANCE_POLICY" },
+  { path: "src/modules/rewardsEvidenceReceipt.js", binding: "REWARDS_EVIDENCE_RECEIPT", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/tabs/CardIncentiveEditorSheet.tsx", locator: "\"Use exact issuer-account dates. Catalog values stay withheld until you confirm a posted payout.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/CardIncentiveEditorSheet.tsx", locator: "\"The catalog checklist is an unverified reference. Confirm the enrollment deadline and hold rule in your issuer account.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/CardIncentivesPanelView.tsx", locator: "\"Catalog monetary terms do not have content-bound evidence. Confirm exact terms with the issuer; only a posted payout you confirm counts.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/CardIncentivesPanelView.tsx", locator: "\"Tracking only · catalog value withheld\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/CardWizardTab.tsx", locator: "rewardOfferYieldBoost: 0", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/CardWizardTab.tsx", locator: "rewardOfferValue: 0", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/RewardsActionPanel.tsx", locator: "Each category keeps manual entry and catalog browsing together; evidence status is shown in context.\n            ", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/SignupBonusPanel.tsx", locator: "\"Catalog terms are an unverified reference until you confirm every amount, threshold, and deadline with the issuer.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/SignupBonusPanel.tsx", locator: "\"Use a recently reviewed issuer reference as a starting point, then confirm every term in your approved offer.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "worker/src/prompts/rewardsDecisionData.js", locator: "\"offer, welcome-bonus, and projected incentive terms/values excluded\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "worker/src/prompts/rewardsDecisionData.js", binding: "REWARD_PROMPT_VALUE_CEILING", surface: "FINANCIAL_GUIDANCE_POLICY" },
+]);
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function candidateDeclaration(candidate) {
+  return `${candidate.path}#${candidate.binding}`;
+}
+
+function candidateSignal(candidate) {
+  return `${candidate.kind}:${candidateDeclaration(candidate)}`;
+}
+
+function entryIdentity(entry) {
+  return `${entry.kind || "table"}:${entry.path}#${entry.binding}`;
+}
+
+function candidateSort(left, right) {
+  return left.path.localeCompare(right.path)
+    || left.binding.localeCompare(right.binding)
+    || left.kind.localeCompare(right.kind);
+}
+
+function entrySort(left, right) {
+  return left.path.localeCompare(right.path)
+    || left.binding.localeCompare(right.binding)
+    || String(left.kind || "table").localeCompare(String(right.kind || "table"));
+}
+
+function parseIsoDate(value, label) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) {
+    throw new Error(`${label} must be an ISO date`);
+  }
+  return value;
+}
+
+function readRegularJson(filePath, label) {
+  const stat = fs.lstatSync(filePath);
+  if (!stat.isFile() || stat.isSymbolicLink()) {
+    throw new Error(`${label} must be a regular non-symlink file`);
+  }
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+function buildContractOwnerMap(contract) {
+  const owners = new Map();
+  if (!Array.isArray(contract?.surfaces)) throw new Error("Surface contract must contain surfaces");
+  for (const surface of contract.surfaces) {
+    for (const signal of Array.isArray(surface?.signals) ? surface.signals : []) {
+      if (!/^(?:claim|table):.+#.+$/.test(signal)) continue;
+      const prior = owners.get(signal);
+      if (prior && prior !== surface.id) {
+        throw new Error(`Contract signal ${signal} has multiple owners: ${prior}, ${surface.id}`);
+      }
+      owners.set(signal, surface.id);
+    }
+  }
+  return owners;
+}
+
+function ruleMatchesCandidate(rule, candidate) {
+  if (rule.path !== candidate.path) return false;
+  if (rule.binding != null && rule.binding !== candidate.binding) return false;
+  if (rule.locator != null && rule.locator !== candidate.locator) return false;
+  return rule.binding != null || rule.locator != null;
+}
+
+function ownershipRuleMap(candidates, rules) {
+  const bySignal = new Map();
+  for (const rule of rules) {
+    if (!isPlainObject(rule) || typeof rule.path !== "string" || typeof rule.surface !== "string") {
+      throw new Error("Semantic ownership rules require path and surface");
+    }
+    const matches = candidates.filter((candidate) => ruleMatchesCandidate(rule, candidate));
+    if (matches.length !== 1) {
+      throw new Error(`Semantic ownership rule must match exactly one current candidate: ${JSON.stringify(rule)}`);
+    }
+    const signal = candidateSignal(matches[0]);
+    const prior = bySignal.get(signal);
+    if (prior && prior !== rule.surface) {
+      throw new Error(`Semantic ownership rules conflict for ${signal}: ${prior}, ${rule.surface}`);
+    }
+    bySignal.set(signal, rule.surface);
+  }
+  return bySignal;
+}
+
+function semanticDriftChanged(entry, candidate, surface) {
+  return !entry
+    || entry.path !== candidate.path
+    || entry.binding !== candidate.binding
+    || (entry.kind || "table") !== candidate.kind
+    || (entry.locator || null) !== (candidate.locator || null)
+    || entry.surface !== surface;
+}
+
+function ownedEntry(candidate, prior, surface, asOf) {
+  const changed = semanticDriftChanged(prior, candidate, surface);
+  if (!changed && prior.scope === "auto" && prior.disposition === "owned") return prior;
+  return {
+    path: candidate.path,
+    binding: candidate.binding,
+    kind: candidate.kind,
+    ...(candidate.locator ? { locator: candidate.locator } : {}),
+    scope: "auto",
+    disposition: "owned",
+    surface,
+    reason: prior?.surface === surface && typeof prior.reason === "string"
+      ? prior.reason
+      : `AST-discovered semantic ${candidate.kind} is owned by ${surface}; changes require that surface's evidence, parity, expansion, and currentness gates.`,
+    reviewedAt: asOf,
+  };
+}
+
+export function reconcileSurfaceContractSemanticSignals({
+  contract,
+  registry,
+  contractVersion = null,
+}) {
+  if (!isPlainObject(contract) || !Array.isArray(contract.surfaces)) {
+    throw new Error("Surface contract must contain surfaces");
+  }
+  if (!isPlainObject(registry) || !Array.isArray(registry.entries)) {
+    throw new Error("Semantic registry must contain entries");
+  }
+
+  const surfaceIds = new Set();
+  for (const surface of contract.surfaces) {
+    if (!isPlainObject(surface) || typeof surface.id !== "string" || !Array.isArray(surface.signals)) {
+      throw new Error("Every contract surface requires an id and signals array");
+    }
+    if (surfaceIds.has(surface.id)) throw new Error(`Duplicate contract surface ${surface.id}`);
+    surfaceIds.add(surface.id);
+  }
+
+  const ownedSemanticSurfaces = [...new Set(registry.entries
+    .filter((entry) => entry?.disposition === "owned")
+    .map((entry) => entry?.surface)
+    .filter((surface) => typeof surface === "string" && surface.length > 0))]
+    .sort();
+  for (const surface of ownedSemanticSurfaces) {
+    if (!surfaceIds.has(surface)) {
+      throw new Error(`Semantic registry references unknown contract surface ${surface}`);
+    }
+  }
+
+  const ownedSurfaceSet = new Set(ownedSemanticSurfaces);
+  let removedIndividualSignals = 0;
+  let removedDeprecatedSignals = 0;
+  let removedStaleSurfaceSentinels = 0;
+  let addedSurfaceSentinels = 0;
+  let signalProjectionChanged = false;
+  const surfaces = contract.surfaces.map((surface) => {
+    const expectedSentinel = `${SEMANTIC_REGISTRY_SIGNAL_PREFIX}${surface.id}`;
+    const hadExpectedSentinel = surface.signals.includes(expectedSentinel);
+    const retainedSignals = [];
+    for (const signal of surface.signals) {
+      if (SEMANTIC_CONTRACT_SIGNAL_PATTERN.test(signal)) {
+        removedIndividualSignals += 1;
+        continue;
+      }
+      if (DEPRECATED_CONTRACT_SIGNALS.has(signal)) {
+        removedDeprecatedSignals += 1;
+        continue;
+      }
+      if (signal.startsWith(SEMANTIC_REGISTRY_SIGNAL_PREFIX)) {
+        if (signal !== expectedSentinel || !ownedSurfaceSet.has(surface.id)) {
+          removedStaleSurfaceSentinels += 1;
+        }
+        continue;
+      }
+      retainedSignals.push(signal);
+    }
+    if (ownedSurfaceSet.has(surface.id)) {
+      retainedSignals.push(expectedSentinel);
+      if (!hadExpectedSentinel) addedSurfaceSentinels += 1;
+    }
+    const signals = [...new Set(retainedSignals)].sort();
+    if (JSON.stringify(signals) !== JSON.stringify(surface.signals)) signalProjectionChanged = true;
+    return { ...surface, signals };
+  });
+
+  if (signalProjectionChanged) {
+    if (typeof contractVersion !== "string" || contractVersion.trim().length === 0) {
+      throw new Error("Semantic contract signal migration requires --contract-version");
+    }
+    if (contractVersion === contract.contractVersion) {
+      throw new Error("Semantic contract signal migration requires a new contract version");
+    }
+  }
+
+  return {
+    contract: {
+      ...contract,
+      ...(signalProjectionChanged ? { contractVersion } : {}),
+      surfaces,
+    },
+    changed: signalProjectionChanged,
+    summary: {
+      removedIndividualSignals,
+      removedDeprecatedSignals,
+      removedStaleSurfaceSentinels,
+      addedSurfaceSentinels,
+      ownedSemanticSurfaceCount: ownedSemanticSurfaces.length,
+    },
+  };
+}
+
+export function reconcileSemanticRegistry({
+  registry,
+  candidates,
+  contract,
+  asOf,
+  ownershipRules = DEFAULT_SEMANTIC_OWNERSHIP_RULES,
+}) {
+  parseIsoDate(asOf, "Semantic registry asOf");
+  if (!isPlainObject(registry) || registry.schemaVersion !== 4 || !Array.isArray(registry.entries)) {
+    throw new Error("Semantic registry must use schemaVersion 4 with entries");
+  }
+  if (!Array.isArray(candidates)) throw new Error("Semantic candidates must be an array");
+
+  const sortedCandidates = [...candidates].sort(candidateSort);
+  const declarationSet = new Set();
+  for (const candidate of sortedCandidates) {
+    const declaration = candidateDeclaration(candidate);
+    if (declarationSet.has(declaration)) throw new Error(`Duplicate semantic candidate ${declaration}`);
+    declarationSet.add(declaration);
+  }
+
+  const contractOwners = buildContractOwnerMap(contract);
+  const ruleOwners = ownershipRuleMap(sortedCandidates, ownershipRules);
+  const autoEntries = registry.entries.filter((entry) => entry.scope === "auto");
+  const manualEntries = registry.entries.filter((entry) => entry.scope !== "auto");
+  const exactAuto = new Map();
+  const locatorAuto = new Map();
+  for (const entry of autoEntries) {
+    const declaration = `${entry.path}#${entry.binding}`;
+    if (exactAuto.has(declaration)) throw new Error(`Duplicate auto semantic entry ${declaration}`);
+    exactAuto.set(declaration, entry);
+    if (entry.kind === "claim" && typeof entry.locator === "string") {
+      const locatorKey = `${entry.path}\u0000${entry.kind}\u0000${entry.locator}`;
+      const list = locatorAuto.get(locatorKey) || [];
+      list.push(entry);
+      locatorAuto.set(locatorKey, list);
+    }
+  }
+  for (const entry of manualEntries) {
+    if (declarationSet.has(`${entry.path}#${entry.binding}`)) {
+      throw new Error(`Manual semantic entry now matches AST discovery and requires explicit review: ${entry.path}#${entry.binding}`);
+    }
+  }
+
+  const claimedAuto = new Set();
+  const nextAuto = [];
+  const summary = {
+    added: 0,
+    migrated: 0,
+    updated: 0,
+    preserved: 0,
+    removed: 0,
+    manual: manualEntries.length,
+  };
+  for (const candidate of sortedCandidates) {
+    const declaration = candidateDeclaration(candidate);
+    let prior = exactAuto.get(declaration) || null;
+    let migrated = false;
+    if (!prior && candidate.kind === "claim" && typeof candidate.locator === "string") {
+      const locatorKey = `${candidate.path}\u0000${candidate.kind}\u0000${candidate.locator}`;
+      const matches = (locatorAuto.get(locatorKey) || []).filter((entry) => !claimedAuto.has(entry));
+      if (matches.length > 1) throw new Error(`Ambiguous semantic locator migration for ${declaration}`);
+      if (matches.length === 1) {
+        prior = matches[0];
+        migrated = true;
+      }
+    }
+    if (prior && claimedAuto.has(prior)) throw new Error(`Semantic entry reused by multiple candidates: ${entryIdentity(prior)}`);
+
+    const signal = candidateSignal(candidate);
+    const contractOwner = contractOwners.get(signal) || null;
+    const ruleOwner = ruleOwners.get(signal) || null;
+    if (contractOwner && ruleOwner && contractOwner !== ruleOwner) {
+      throw new Error(`Contract and semantic ownership rule conflict for ${signal}: ${contractOwner}, ${ruleOwner}`);
+    }
+    const surface = contractOwner || ruleOwner || (prior?.disposition === "owned" ? prior.surface : null);
+
+    if (prior?.disposition === "exempt") {
+      const changed = semanticDriftChanged(prior, candidate, prior.surface);
+      if (changed || migrated || contractOwner || ruleOwner) {
+        throw new Error(`Semantic exemption drift requires renewed reviewer and approver ownership: ${signal}`);
+      }
+      nextAuto.push(prior);
+      claimedAuto.add(prior);
+      summary.preserved += 1;
+      continue;
+    }
+    if (!surface) throw new Error(`UNOWNED_NEW_SEMANTIC_CANDIDATE ${signal}`);
+
+    const next = ownedEntry(candidate, prior, surface, asOf);
+    nextAuto.push(next);
+    if (prior) claimedAuto.add(prior);
+    if (!prior) summary.added += 1;
+    else if (migrated) summary.migrated += 1;
+    else if (next === prior) summary.preserved += 1;
+    else summary.updated += 1;
+  }
+  summary.removed = autoEntries.filter((entry) => !claimedAuto.has(entry)).length;
+
+  const entries = [...manualEntries, ...nextAuto].sort(entrySort);
+  const identities = new Set();
+  for (const entry of entries) {
+    const identity = entryIdentity(entry);
+    if (identities.has(identity)) throw new Error(`Duplicate reconciled semantic entry ${identity}`);
+    identities.add(identity);
+  }
+  return {
+    registry: { schemaVersion: 4, entries },
+    summary,
+  };
+}
+
+function canonicalJson(value) {
+  return JSON.stringify(value, null, 2) + "\n";
+}
+
+function sha256(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+function writeFileAtomically(filePath, content, expectedCurrentHash, label) {
+  const target = path.resolve(filePath);
+  const parent = path.dirname(target);
+  const targetStat = fs.lstatSync(target);
+  const parentStat = fs.lstatSync(parent);
+  if (!targetStat.isFile() || targetStat.isSymbolicLink()) {
+    throw new Error(`${label} target must be a regular non-symlink file`);
+  }
+  if (!parentStat.isDirectory() || parentStat.isSymbolicLink()) {
+    throw new Error(`${label} parent must be a regular non-symlink directory`);
+  }
+  const current = fs.readFileSync(target, "utf8");
+  if (sha256(current) !== expectedCurrentHash) {
+    throw new Error(`${label} changed after reconciliation; refusing stale write`);
+  }
+  const temporaryPath = path.join(parent, `.${path.basename(target)}.${process.pid}.${crypto.randomUUID()}.tmp`);
+  let descriptor = null;
+  try {
+    descriptor = fs.openSync(temporaryPath, "wx", targetStat.mode & 0o777);
+    fs.writeFileSync(descriptor, content, "utf8");
+    fs.fsyncSync(descriptor);
+    fs.closeSync(descriptor);
+    descriptor = null;
+    fs.renameSync(temporaryPath, target);
+    const directoryDescriptor = fs.openSync(parent, "r");
+    try {
+      fs.fsyncSync(directoryDescriptor);
+    } finally {
+      fs.closeSync(directoryDescriptor);
+    }
+  } catch (error) {
+    if (descriptor !== null) fs.closeSync(descriptor);
+    if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath);
+    throw error;
+  }
+}
+
+export function parseSemanticRegistrySyncArgs(args) {
+  const options = {
+    mode: "check",
+    asOf: new Date().toISOString().slice(0, 10),
+    contractVersion: null,
+  };
+  const modes = new Set();
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (["--check", "--write", "--print"].includes(argument)) {
+      modes.add(argument);
+      if (modes.size > 1) throw new Error("--check, --write, and --print are mutually exclusive");
+      options.mode = argument.slice(2);
+      continue;
+    }
+    if (argument === "--as-of") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--as-of requires a value");
+      options.asOf = parseIsoDate(value, "--as-of");
+      index += 1;
+      continue;
+    }
+    if (argument === "--contract-version") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--contract-version requires a value");
+      options.contractVersion = value;
+      index += 1;
+      continue;
+    }
+    throw new Error(`Unknown argument: ${argument}`);
+  }
+  return options;
+}
+
+export function buildSemanticRegistrySyncPlan({
+  root = ROOT,
+  asOf = new Date().toISOString().slice(0, 10),
+  contractVersion = null,
+  ownershipRules = DEFAULT_SEMANTIC_OWNERSHIP_RULES,
+} = {}) {
+  const registryPath = path.join(root, REGISTRY_RELATIVE_PATH);
+  const contractPath = path.join(root, CONTRACT_RELATIVE_PATH);
+  const current = fs.readFileSync(registryPath, "utf8");
+  const currentContract = fs.readFileSync(contractPath, "utf8");
+  const registry = readRegularJson(registryPath, "Semantic registry");
+  const contract = readRegularJson(contractPath, "Surface contract");
+  const discovery = discoverSemanticTables(root, { asOf });
+  const blockingErrors = discovery.errors.filter((error) =>
+    !ALLOWED_DISCOVERY_DRIFT_PREFIXES.some((prefix) => error.startsWith(prefix)));
+  if (blockingErrors.length > 0) {
+    throw new Error(`Semantic discovery has non-reconcilable errors: ${blockingErrors.join("; ")}`);
+  }
+  const reconciled = reconcileSemanticRegistry({
+    registry,
+    candidates: discovery.candidates,
+    contract,
+    asOf,
+    ownershipRules,
+  });
+  const contractReconciliation = reconcileSurfaceContractSemanticSignals({
+    contract,
+    registry: reconciled.registry,
+    contractVersion,
+  });
+  const content = canonicalJson(reconciled.registry);
+  const contractContent = canonicalJson(contractReconciliation.contract);
+  const registryChanged = current !== content;
+  const contractChanged = currentContract !== contractContent;
+  return {
+    ...reconciled,
+    content,
+    current,
+    currentHash: sha256(current),
+    registryChanged,
+    registryPath,
+    contract: contractReconciliation.contract,
+    contractContent,
+    currentContract,
+    currentContractHash: sha256(currentContract),
+    contractChanged,
+    contractPath,
+    contractSummary: contractReconciliation.summary,
+    changed: registryChanged || contractChanged,
+  };
+}
+
+export function runSemanticRegistrySync({
+  root = ROOT,
+  mode = "check",
+  asOf = new Date().toISOString().slice(0, 10),
+  contractVersion = null,
+  ownershipRules = DEFAULT_SEMANTIC_OWNERSHIP_RULES,
+} = {}) {
+  const plan = buildSemanticRegistrySyncPlan({
+    root,
+    asOf,
+    contractVersion,
+    ownershipRules,
+  });
+  if (mode === "check" && plan.changed) {
+    throw new Error(
+      `Semantic registry or surface contract is stale: registry=${JSON.stringify(plan.summary)} contract=${JSON.stringify(plan.contractSummary)}. Run npm run catalog:semantic-registry:sync.`,
+    );
+  }
+  if (mode === "write") {
+    if (plan.registryChanged) {
+      writeFileAtomically(plan.registryPath, plan.content, plan.currentHash, "Semantic registry");
+    }
+    if (plan.contractChanged) {
+      writeFileAtomically(
+        plan.contractPath,
+        plan.contractContent,
+        plan.currentContractHash,
+        "Surface contract",
+      );
+    }
+  }
+  return plan;
+}
+
+function isMainModule() {
+  return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+if (isMainModule()) {
+  try {
+    const options = parseSemanticRegistrySyncArgs(process.argv.slice(2));
+    const plan = runSemanticRegistrySync(options);
+    if (options.mode === "print") {
+      process.stdout.write(JSON.stringify({
+        registry: plan.registry,
+        contract: plan.contract,
+      }, null, 2) + "\n");
+    } else {
+      console.log(
+        `${options.mode === "write" ? "Synchronized" : "Validated"} semantic registry and surface contract: registry=${JSON.stringify(plan.summary)} contract=${JSON.stringify(plan.contractSummary)}`,
+      );
+    }
+  } catch (error) {
+    console.error(error?.stack || error);
+    process.exitCode = 1;
+  }
+}

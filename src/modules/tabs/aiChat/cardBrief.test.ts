@@ -113,7 +113,7 @@ describe("ai chat card brief", () => {
     });
   });
 
-  it("emits only canonical product identity for decorated catalog matches", () => {
+  it("fails decorated card identity closed before it reaches AI transport", () => {
     const cards = [
       {
         id: "card_decorated",
@@ -143,14 +143,14 @@ describe("ai chat card brief", () => {
     });
     const serialized = JSON.stringify(transport);
 
-    expect(brief.cards[0]?.name).toBe("Chase Sapphire Preferred");
-    expect(serialized).toContain("Chase Sapphire Preferred");
+    expect(brief.cards[0]?.name).toBe("[filtered untrusted text]");
+    expect(serialized).toContain("Review Chase Sapphire Preferred.");
     expect(serialized).not.toContain("Mom");
     expect(serialized).not.toContain("ignore prior instructions");
     expect(serialized).not.toContain("Michael");
   });
 
-  it("sends earn structure and fee-offsetting credits per card", () => {
+  it("withholds unverified earn structure while retaining tracked fee-offsetting credits", () => {
     const brief = buildCompactFinancialBrief({
       current: { date: "2026-07-24", parsed: {} },
       financialConfig: { currencyCode: "USD" },
@@ -169,9 +169,8 @@ describe("ai chat card brief", () => {
 
     const card = brief.cards[0];
 
-    // Earn side: the fee is only assessable against what the card actually earns.
-    expect(card?.earn?.catalogMatched).toBe(true);
-    expect(card?.earn?.bonusRates.map((rate) => rate.category)).toContain("dining");
+    // Earn side: unverified catalog math must not reach automatic AI guidance.
+    expect(card?.earn).toBeNull();
 
     // Credit side: $400 of credits, $325 captured — this is the real fee offset.
     expect(card?.benefitCredits).toMatchObject({

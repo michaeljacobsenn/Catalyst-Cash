@@ -66,7 +66,7 @@ export default function CardIncentiveEditorSheet({
               ? "Realized value is recorded only from the amount you confirm in the issuer account."
               : editor.mode === "complete_task"
                 ? "Use the actual date from your account activity. Checklist completion never counts as realized value."
-                : "Use the exact dates shown by the issuer. Estimates never count as realized value."
+                : "Use exact issuer-account dates. Catalog values stay withheld until you confirm a posted payout."
           }
           accent={T.status.purple}
         >
@@ -146,7 +146,7 @@ export default function CardIncentiveEditorSheet({
                 label="Eligibility and deadline"
                 description={
                   editor.definition.kind === "task_chain"
-                    ? "The enrollment deadline is three calendar months from account opening; the 90-day hold starts on the actual enrollment date."
+                    ? "The catalog checklist is an unverified reference. Confirm the enrollment deadline and hold rule in your issuer account."
                     : "Discover sets the exact account-specific match end. Do not infer it from the calendar alone."
                 }
                 accent={T.status.purple}
@@ -176,7 +176,7 @@ export default function CardIncentiveEditorSheet({
                 </ManualFieldGrid>
                 {editor.definition.kind === "task_chain" && editorTimeline ? (
                   <div style={{ marginTop: 8, color: T.text.secondary, fontSize: 10.5 }}>
-                    Auto-pay enrollment deadline: <strong>{dateLabel(editorTimeline.enrollmentDeadlineAt)}</strong>
+                    Reference enrollment deadline: <strong>{dateLabel(editorTimeline.enrollmentDeadlineAt)}</strong> · verify with the issuer
                   </div>
                 ) : null}
               </ManualEntrySection>
@@ -189,11 +189,11 @@ export default function CardIncentiveEditorSheet({
                 accent={T.status.purple}
               >
                 {editor.definition.kind === "task_chain"
-                  ? "I confirmed this account is eligible for the issuer’s automatic-payments statement credit."
-                  : "I confirmed this account received the issuer’s new-cardmember match offer."}
+                  ? "I checked this account’s issuer terms and confirmed its automatic-payments statement-credit eligibility."
+                  : "I checked this account’s issuer terms and confirmed its new-cardmember match eligibility."}
               </RewardsConfirmationToggle>
               <div style={{ fontSize: 10.5, color: T.text.dim, lineHeight: 1.4 }}>
-                Source: <a href={editor.definition.source} target="_blank" rel="noreferrer" style={{ color: T.accent.primary }}>issuer terms</a>. {editor.definition.notes}
+                Catalog link (terms unverified): <a href={editor.definition.source} target="_blank" rel="noreferrer" style={{ color: T.accent.primary }}>issuer reference</a>. Confirm all terms before relying on this tracking aid. {editor.definition.notes}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "minmax(86px, 0.4fr) minmax(0, 1fr)", gap: 8 }}>
                 <button type="button" onClick={closeEditor} style={manualEntrySecondaryActionStyle}>

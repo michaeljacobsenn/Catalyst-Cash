@@ -4,9 +4,12 @@
  * replace the runtime set until the next launch.
  */
 
+import { loyaltyProgramEvidenceForId } from "./catalogCurrentnessEvidence.js";
+
 export const LOYALTY_PROGRAM_CATALOG_SCHEMA_VERSION = 2;
 
 const PROGRAM_TYPES = new Set(["bank", "hotel", "airline", "rental", "other"]);
+const EVIDENCE_STATUSES = new Set(["VERIFIED", "EVIDENCE_DEBT"]);
 const MAX_PROGRAMS = 100;
 
 const BUNDLED_LOYALTY_PROGRAMS = [
@@ -56,8 +59,27 @@ function cleanLogoUrl(value) {
   }
 }
 
+function cleanHttpsUrl(value) {
+  const text = cleanText(value, 1000);
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function cleanIsoDate(value) {
+  const text = cleanText(value, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text || "")) return null;
+  const parsed = new Date(`${text}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : null;
+}
+
 function copyPrograms(programs = BUNDLED_LOYALTY_PROGRAMS) {
   return programs.map((program) => ({
+    ...(loyaltyProgramEvidenceForId(program.id) || {}),
     ...program,
     ...(Array.isArray(program.aliases) ? { aliases: [...program.aliases] } : {}),
   }));
@@ -66,15 +88,30 @@ function copyPrograms(programs = BUNDLED_LOYALTY_PROGRAMS) {
 function normalizeCatalogProgram(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const id = cleanText(value.id, 80);
-  const name = cleanText(value.name);
-  const type = PROGRAM_TYPES.has(value.type) ? value.type : null;
-  const currency = cleanText(value.currency, 80);
-  const aliases = [...new Set((Array.isArray(value.aliases) ? value.aliases : []).slice(0, 12).map((alias) => cleanText(alias)).filter(Boolean))];
-  const logoUrl = cleanLogoUrl(value.logoUrl);
+  const candidate = {
+    ...(loyaltyProgramEvidenceForId(id) || {}),
+    ...value,
+  };
+  const name = cleanText(candidate.name);
+  const type = PROGRAM_TYPES.has(candidate.type) ? candidate.type : null;
+  const currency = cleanText(candidate.currency, 80);
+  const aliases = [...new Set((Array.isArray(candidate.aliases) ? candidate.aliases : []).slice(0, 12).map((alias) => cleanText(alias)).filter(Boolean))];
+  const logoUrl = cleanLogoUrl(candidate.logoUrl);
+  const source = cleanHttpsUrl(candidate.source);
+  const secondarySource = cleanHttpsUrl(candidate.secondarySource);
+  const lastReviewed = cleanIsoDate(candidate.lastReviewed);
+  const status = candidate.status === "archived" ? "archived" : "active";
+  const evidenceScope = cleanText(candidate.evidenceScope, 120);
+  const evidenceStatus = EVIDENCE_STATUSES.has(candidate.evidenceStatus) ? candidate.evidenceStatus : "EVIDENCE_DEBT";
+  const evidenceDebtReason = cleanText(candidate.evidenceDebtReason, 240)
+    || (evidenceStatus === "EVIDENCE_DEBT" ? "no current official-program source proof is attached" : null);
   const valuation = value.defaultCentsPerPoint == null ? null : Number(value.defaultCentsPerPoint);
   if (!id || !/^[a-z0-9-]+$/.test(id) || !name || !type) return null;
   if (valuation != null && (!Number.isFinite(valuation) || valuation < 0.01 || valuation > 25)) return null;
   if (currency && !/^[A-Z0-9_]{2,80}$/.test(currency)) return null;
+  if (source && secondarySource && source === secondarySource) return null;
+  if (evidenceStatus === "VERIFIED" && (!source || !secondarySource || !lastReviewed || !evidenceScope || evidenceDebtReason)) return null;
+  if (evidenceStatus === "EVIDENCE_DEBT" && !evidenceDebtReason) return null;
   return {
     id,
     name,
@@ -83,6 +120,13 @@ function normalizeCatalogProgram(value) {
     defaultCentsPerPoint: valuation == null ? null : Math.round(valuation * 100) / 100,
     ...(aliases.length > 0 ? { aliases } : {}),
     ...(logoUrl ? { logoUrl } : {}),
+    status,
+    evidenceStatus,
+    ...(source ? { source } : {}),
+    ...(secondarySource ? { secondarySource } : {}),
+    ...(evidenceScope ? { evidenceScope } : {}),
+    ...(lastReviewed ? { lastReviewed } : {}),
+    ...(evidenceDebtReason ? { evidenceDebtReason } : {}),
   };
 }
 

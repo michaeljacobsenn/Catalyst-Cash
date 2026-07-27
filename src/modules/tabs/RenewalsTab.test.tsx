@@ -986,6 +986,7 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("toggles visible best-card callouts from the status action", async () => {
+    vi.setSystemTime(new Date("2026-07-27T20:00:00Z"));
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
@@ -1011,6 +1012,7 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("shows best-card recommendations inside expanded stacks", async () => {
+    vi.setSystemTime(new Date("2026-07-27T20:00:00Z"));
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 

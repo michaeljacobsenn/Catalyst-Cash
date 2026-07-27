@@ -83,7 +83,7 @@ export default function RewardsBrowseSheet({
           }}
           style={entryPathSelectStyle(accent)}
         >
-          <option value="browse">Browse Verified (Pro)</option>
+          <option value="browse">Browse Catalog (Pro)</option>
           <option value="manual" disabled={addManuallyDisabled}>
             {manualOptionLabel}
           </option>
@@ -100,7 +100,7 @@ export default function RewardsBrowseSheet({
             </span>
             <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
               <strong style={{ color: T.text.primary, fontSize: 12, fontWeight: 900 }}>
-                Browse Verified Matches with Pro
+                Browse Catalog Matches with Pro
               </strong>
               <span style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>
                 Use Entry path above to choose how you want to continue.

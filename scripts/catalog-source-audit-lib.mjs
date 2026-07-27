@@ -216,7 +216,7 @@ export function auditCatalogSourceCoverage({
       );
     }
     if (
-      !["object-entries", "array-field", "idle-cash-rate-policy"].includes(rule.rowAdapter)
+      !["object-entries", "array-field", "idle-cash-rate-policy", "rewards-evidence-rows"].includes(rule.rowAdapter)
     ) {
       errors.push(field + ".rowAdapter is unsupported: " + String(rule.rowAdapter));
     }

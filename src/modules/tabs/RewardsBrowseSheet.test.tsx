@@ -110,7 +110,7 @@ describe("RewardsBrowseSheet", () => {
     expect(select.style.appearance).toBe("auto");
     expect(select.style.webkitAppearance).toBe("menulist");
     expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
-      "Browse Verified (Pro)",
+      "Browse Catalog (Pro)",
       "Add Manually (Free)",
     ]);
     expect(dialog?.querySelector('[data-rewards-browse-pro-gate="true"]')).toBeTruthy();

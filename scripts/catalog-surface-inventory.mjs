@@ -4,8 +4,16 @@ import path from "node:path";
 
 import ts from "typescript";
 
-export const SURFACE_INVENTORY_METRIC_VERSION = "catalog-semantic-entities-v5";
-export const SURFACE_INVENTORY_FORMULA = "stable semantic entity paths plus exact root-row, claim-field, and byte-addressed non-AST maintained-asset coverage-unit sets with per-origin canonical or raw-byte value hashes and collision detection; transitive component reachability is reported separately";
+export const SURFACE_INVENTORY_METRIC_VERSION = "catalog-semantic-entities-v7";
+export const SURFACE_INVENTORY_FORMULA = "stable semantic entity paths plus exact root-row, claim-field, surface-registry pointer, and byte-addressed non-AST maintained-asset coverage-unit sets; every deterministic unit is classified as canonical fact, replica, derived, or asset, while canonical facts and assets receive separate exact denominators and hashes";
+
+export const COVERAGE_UNIT_ROLES = Object.freeze({
+  ASSET: "ASSET",
+  CANONICAL_DETERMINISTIC: "CANONICAL_DETERMINISTIC",
+  CANONICAL_FACT: "CANONICAL_FACT",
+  DERIVED: "DERIVED",
+  REPLICA: "REPLICA",
+});
 
 const SOURCE_SCRIPT_KINDS = new Map([
   [".cjs", ts.ScriptKind.JS],
@@ -214,6 +222,69 @@ function astObjectLooksLikeRecord(node, sourceFile) {
     property.name && RECORD_FIELDS.has(propertyName(property.name, sourceFile)));
 }
 
+const STATIC_VALUE_UNRESOLVED = Symbol("STATIC_VALUE_UNRESOLVED");
+
+function staticAstValue(node, sourceFile, declarations, resolving = new Set()) {
+  const current = unwrapExpression(node);
+  const literal = literalValue(current);
+  if (literal !== undefined) return literal;
+  if (ts.isIdentifier(current)) {
+    if (!declarations.has(current.text) || resolving.has(current.text)) return STATIC_VALUE_UNRESOLVED;
+    const nextResolving = new Set(resolving);
+    nextResolving.add(current.text);
+    return staticAstValue(declarations.get(current.text), sourceFile, declarations, nextResolving);
+  }
+  if (ts.isArrayLiteralExpression(current)) {
+    const values = [];
+    for (const element of current.elements) {
+      if (ts.isSpreadElement(element)) {
+        const spread = staticAstValue(element.expression, sourceFile, declarations, resolving);
+        if (!Array.isArray(spread)) return STATIC_VALUE_UNRESOLVED;
+        values.push(...spread);
+        continue;
+      }
+      const value = staticAstValue(element, sourceFile, declarations, resolving);
+      if (value === STATIC_VALUE_UNRESOLVED) return STATIC_VALUE_UNRESOLVED;
+      values.push(value);
+    }
+    return values;
+  }
+  if (ts.isObjectLiteralExpression(current)) {
+    const value = {};
+    for (const property of current.properties) {
+      if (ts.isSpreadAssignment(property)) {
+        const spread = staticAstValue(property.expression, sourceFile, declarations, resolving);
+        if (!spread || typeof spread !== "object" || Array.isArray(spread)) return STATIC_VALUE_UNRESOLVED;
+        Object.assign(value, spread);
+        continue;
+      }
+      if (ts.isPropertyAssignment(property)) {
+        const key = propertyName(property.name, sourceFile);
+        const child = staticAstValue(property.initializer, sourceFile, declarations, resolving);
+        if (key === null || child === STATIC_VALUE_UNRESOLVED) return STATIC_VALUE_UNRESOLVED;
+        value[key] = child;
+        continue;
+      }
+      if (ts.isShorthandPropertyAssignment(property)) {
+        const child = staticAstValue(property.name, sourceFile, declarations, resolving);
+        if (child === STATIC_VALUE_UNRESOLVED) return STATIC_VALUE_UNRESOLVED;
+        value[property.name.text] = child;
+        continue;
+      }
+      return STATIC_VALUE_UNRESOLVED;
+    }
+    return value;
+  }
+  return STATIC_VALUE_UNRESOLVED;
+}
+
+function astEntityValueHash(node, sourceFile, declarations, resolving) {
+  const value = staticAstValue(node, sourceFile, declarations, resolving);
+  return value === STATIC_VALUE_UNRESOLVED
+    ? sha256(canonicalAst(unwrapExpression(node), sourceFile))
+    : sha256(stableJson(value));
+}
+
 function collectAstEntityIds(
   node,
   sourceFile,
@@ -223,6 +294,7 @@ function collectAstEntityIds(
   identityCollisions = [],
   declarations = new Map(),
   resolving = new Set(),
+  entityValueHashes = new Map(),
 ) {
   const current = unwrapExpression(node);
   if (ts.isIdentifier(current) && declarations.has(current.text) && !resolving.has(current.text)) {
@@ -237,9 +309,11 @@ function collectAstEntityIds(
       identityCollisions,
       declarations,
       nextResolving,
+      entityValueHashes,
     );
   }
   ids.add(currentPath);
+  entityValueHashes.set(currentPath, astEntityValueHash(current, sourceFile, declarations, resolving));
   if (ts.isObjectLiteralExpression(current)) {
     if (allowRecordStop && astObjectLooksLikeRecord(current, sourceFile)) return ids;
     let spreadIndex = 0;
@@ -265,6 +339,7 @@ function collectAstEntityIds(
           identityCollisions,
           declarations,
           resolving,
+          entityValueHashes,
         );
       } else if (ts.isShorthandPropertyAssignment(property)) {
         const key = safeSegment(property.name.text);
@@ -277,6 +352,10 @@ function collectAstEntityIds(
           property.name.text,
         );
         ids.add(`${currentPath}/${key}`);
+        entityValueHashes.set(
+          `${currentPath}/${key}`,
+          astEntityValueHash(property.name, sourceFile, declarations, resolving),
+        );
       } else if (ts.isSpreadAssignment(property)) {
         collectAstEntityIds(
           property.expression,
@@ -287,6 +366,7 @@ function collectAstEntityIds(
           identityCollisions,
           declarations,
           resolving,
+          entityValueHashes,
         );
         spreadIndex += 1;
       } else {
@@ -301,6 +381,10 @@ function collectAstEntityIds(
           rawKey,
         );
         ids.add(`${currentPath}/${key}`);
+        entityValueHashes.set(
+          `${currentPath}/${key}`,
+          astEntityValueHash(property, sourceFile, declarations, resolving),
+        );
       }
     }
   } else if (ts.isArrayLiteralExpression(current)) {
@@ -316,6 +400,7 @@ function collectAstEntityIds(
           identityCollisions,
           declarations,
           resolving,
+          entityValueHashes,
         );
         return;
       }
@@ -348,6 +433,7 @@ function collectAstEntityIds(
         identityCollisions,
         declarations,
         resolving,
+        entityValueHashes,
       );
     });
   } else if (ts.isConditionalExpression(current)) {
@@ -360,6 +446,7 @@ function collectAstEntityIds(
       identityCollisions,
       declarations,
       resolving,
+      entityValueHashes,
     );
     collectAstEntityIds(
       current.whenFalse,
@@ -370,6 +457,7 @@ function collectAstEntityIds(
       identityCollisions,
       declarations,
       resolving,
+      entityValueHashes,
     );
   } else if (ts.isEnumDeclaration(current)) {
     const seenMembers = new Map();
@@ -385,6 +473,10 @@ function collectAstEntityIds(
         rawName,
       );
       ids.add(`${currentPath}/@member=${segment}`);
+      entityValueHashes.set(
+        `${currentPath}/@member=${segment}`,
+        astEntityValueHash(member, sourceFile, declarations, resolving),
+      );
     });
   }
   return ids;
@@ -416,8 +508,10 @@ function collectJsonEntityIds(
   ids = new Set(),
   allowRecordStop = false,
   identityCollisions = [],
+  entityValueHashes = new Map(),
 ) {
   ids.add(currentPath);
+  entityValueHashes.set(currentPath, sha256(stableJson(value)));
   if (allowRecordStop && jsonObjectLooksLikeRecord(value)) return ids;
   if (Array.isArray(value)) {
     const duplicates = new Map();
@@ -456,7 +550,14 @@ function collectJsonEntityIds(
         semantic: prior?.semantic || identity.semantic,
       });
       const segment = occurrence === 0 ? identity.segment : `${identity.segment}#${occurrence + 1}`;
-      collectJsonEntityIds(item, `${currentPath}/${segment}`, ids, true, identityCollisions);
+      collectJsonEntityIds(
+        item,
+        `${currentPath}/${segment}`,
+        ids,
+        true,
+        identityCollisions,
+        entityValueHashes,
+      );
     });
   } else if (value && typeof value === "object") {
     const seenKeys = new Map();
@@ -470,7 +571,14 @@ function collectJsonEntityIds(
         key,
         rawKey,
       );
-      collectJsonEntityIds(value[rawKey], `${currentPath}/${key}`, ids, true, identityCollisions);
+      collectJsonEntityIds(
+        value[rawKey],
+        `${currentPath}/${key}`,
+        ids,
+        true,
+        identityCollisions,
+        entityValueHashes,
+      );
     }
   }
   return ids;
@@ -526,6 +634,7 @@ function sourceBindingSelection(root, componentPath, binding) {
   const initializer = findBindingInitializer(sourceFile, binding);
   const declarations = sourceDeclarations(sourceFile);
   const identityCollisions = [];
+  const entityValueHashes = new Map();
   const entityIds = [...collectAstEntityIds(
     initializer,
     sourceFile,
@@ -534,9 +643,12 @@ function sourceBindingSelection(root, componentPath, binding) {
     false,
     identityCollisions,
     declarations,
+    new Set(),
+    entityValueHashes,
   )].sort();
   return {
     entityIds,
+    entityValueHashes: Object.fromEntries(entityValueHashes),
     identityCollisions,
     valueHash: sha256(canonicalAst(initializer, sourceFile)),
   };
@@ -606,6 +718,7 @@ function jsonSelection(root, componentPath, selector, allowWholeDocument) {
       : undefined;
   if (selected === undefined) throw new Error(`Could not locate JSON selector ${selector} in ${componentPath}`);
   const identityCollisions = [];
+  const entityValueHashes = new Map();
   return {
     entityIds: [...collectJsonEntityIds(
       selected,
@@ -613,7 +726,9 @@ function jsonSelection(root, componentPath, selector, allowWholeDocument) {
       new Set(),
       false,
       identityCollisions,
+      entityValueHashes,
     )].sort(),
+    entityValueHashes: Object.fromEntries(entityValueHashes),
     identityCollisions,
     valueHash: sha256(stableJson(selected)),
   };
@@ -622,17 +737,55 @@ function jsonSelection(root, componentPath, selector, allowWholeDocument) {
 function wholeJsonSelection(root, componentPath) {
   const { source } = readCatalogComponent(root, componentPath);
   const payload = JSON.parse(source);
+  const selected = path.basename(componentPath) === "sources.json"
+    && payload
+    && typeof payload === "object"
+    && !Array.isArray(payload)
+    && payload.sources
+    && typeof payload.sources === "object"
+    && !Array.isArray(payload.sources)
+      ? payload.sources
+      : payload;
   const identityCollisions = [];
+  const entityValueHashes = new Map();
   return {
     entityIds: [...collectJsonEntityIds(
-      payload,
+      selected,
       "$",
       new Set(),
       false,
       identityCollisions,
+      entityValueHashes,
     )].sort(),
+    entityValueHashes: Object.fromEntries(entityValueHashes),
     identityCollisions,
-    valueHash: sha256(stableJson(payload)),
+    valueHash: sha256(stableJson(selected)),
+  };
+}
+
+function semanticRegistrySelection(root, componentPath, surfaceId) {
+  const { source } = readCatalogComponent(root, componentPath);
+  const payload = JSON.parse(source);
+  if (!Array.isArray(payload?.entries)) {
+    throw new Error("Semantic registry must contain entries");
+  }
+  const entries = payload.entries
+    .filter((entry) => entry?.disposition === "owned" && entry?.surface === surfaceId)
+    .sort((left, right) =>
+      String(left.path || "").localeCompare(String(right.path || ""))
+      || String(left.binding || "").localeCompare(String(right.binding || ""))
+      || String(left.kind || "table").localeCompare(String(right.kind || "table")));
+  if (entries.length === 0) {
+    throw new Error(`Semantic registry surface ${surfaceId} has no owned entries`);
+  }
+  const entityPath = `$semantic-registry/${safeSegment(surfaceId)}`;
+  return {
+    entityIds: [entityPath],
+    entityValueHashes: {
+      [entityPath]: sha256(stableJson(entries)),
+    },
+    identityCollisions: [],
+    valueHash: sha256(stableJson(entries)),
   };
 }
 
@@ -761,6 +914,9 @@ function selectSignalOrigin(root, signal, originRecord) {
       ? wholeJsonSelection(root, componentPath)
       : sourceModuleSelection(root, componentPath);
   }
+  if (kind === "semantic-registry") {
+    return semanticRegistrySelection(root, componentPath, name);
+  }
   if (kind === "asset-group") {
     const bytes = fs.readFileSync(path.join(root, componentPath));
     return {
@@ -833,6 +989,100 @@ function coverageUnit(signal, origin, entityPath) {
   };
 }
 
+function signalKind(signal) {
+  const separator = signal.indexOf(":");
+  return separator < 0 ? "" : signal.slice(0, separator);
+}
+
+function isGeneratedMirrorOrigin(origin) {
+  return /^(?:public|site)\//.test(origin);
+}
+
+function isDeliveryMarker(unit) {
+  return signalKind(unit.signal) === "payload"
+    || unit.entityPath.startsWith("$payload/")
+    || unit.entityPath === "$module";
+}
+
+function canonicalRoleForSurface(surface) {
+  const deterministicExternalSurfaces = new Set(["CANCELLATION_LINKS", "MERCHANT_DATABASE"]);
+  return surface.classification === "external" && !deterministicExternalSurfaces.has(surface.id)
+    ? COVERAGE_UNIT_ROLES.CANONICAL_FACT
+    : COVERAGE_UNIT_ROLES.CANONICAL_DETERMINISTIC;
+}
+
+function assignCoverageRoles(surface, rawUnits, errors) {
+  const units = rawUnits.map((unit) => ({
+    ...unit,
+    semanticIdentityHash: sha256(stableJson([unit.signal, unit.entityPath])),
+  }));
+  const groups = new Map();
+  for (const unit of units) {
+    if (signalKind(unit.signal) === "asset-group") {
+      unit.role = COVERAGE_UNIT_ROLES.ASSET;
+      unit.canonicalUnitId = null;
+      continue;
+    }
+    if (
+      signalKind(unit.signal) === "module"
+      || signalKind(unit.signal) === "semantic-registry"
+      || isDeliveryMarker(unit)
+    ) {
+      unit.role = COVERAGE_UNIT_ROLES.DERIVED;
+      unit.canonicalUnitId = null;
+      continue;
+    }
+    const key = unit.semanticIdentityHash;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(unit);
+  }
+  for (const group of groups.values()) {
+    const sourceOccurrences = new Map();
+    const explicitLogicalCanonical = signalKind(group[0].signal) === "logical";
+    for (const unit of group.filter((candidate) =>
+      explicitLogicalCanonical || !isGeneratedMirrorOrigin(candidate.origin))) {
+      const occurrenceKey = stableJson([unit.origin, unit.entityPath, unit.valueHash]);
+      if (!sourceOccurrences.has(occurrenceKey)) sourceOccurrences.set(occurrenceKey, []);
+      sourceOccurrences.get(occurrenceKey).push(unit);
+    }
+    let canonical = null;
+    if (sourceOccurrences.size === 1) {
+      canonical = [...sourceOccurrences.values()][0]
+        .sort((left, right) => left.id.localeCompare(right.id))[0];
+    } else if (sourceOccurrences.size > 1) {
+      errors.push(
+        `CANONICAL_FACT_AMBIGUITY ${surface.id} ${group[0].semanticIdentityHash} `
+        + [...sourceOccurrences.keys()].sort().join(" "),
+      );
+    }
+    if (!canonical) {
+      for (const unit of group) {
+        unit.role = COVERAGE_UNIT_ROLES.REPLICA;
+        unit.canonicalUnitId = null;
+        errors.push(`REPLICA_CANONICAL_TARGET_MISSING ${surface.id} ${unit.id}`);
+      }
+      continue;
+    }
+    canonical.role = canonicalRoleForSurface(surface);
+    canonical.canonicalUnitId = canonical.id;
+    for (const unit of group) {
+      if (unit === canonical) continue;
+      unit.role = COVERAGE_UNIT_ROLES.REPLICA;
+      unit.canonicalUnitId = canonical.id;
+      if (unit.valueHash !== canonical.valueHash) {
+        errors.push(`REPLICA_VALUE_MISMATCH ${surface.id} ${unit.id} ${canonical.id}`);
+      }
+    }
+  }
+  for (const unit of units) {
+    if (!unit.role) errors.push(`COVERAGE_UNIT_ROLE_UNRESOLVED ${surface.id} ${unit.id}`);
+    if (unit.role === COVERAGE_UNIT_ROLES.REPLICA && !unit.canonicalUnitId) {
+      errors.push(`REPLICA_CANONICAL_TARGET_MISSING ${surface.id} ${unit.id}`);
+    }
+  }
+  return units.sort((left, right) => left.id.localeCompare(right.id));
+}
+
 function exactCoverageUnits(signal, origins, errors) {
   const units = origins.flatMap((origin) =>
     Array.isArray(origin.declaredCoverageUnitIds)
@@ -841,9 +1091,13 @@ function exactCoverageUnits(signal, origins, errors) {
         signal,
         origin: origin.origin,
         entityPath: "$declared/" + id,
+        valueHash: origin.entityValueHashes?.[`$declared/${id}`] || origin.valueHash,
       }))
       : rootCoverageEntityIds(origin.entityIds)
-        .map((entityPath) => coverageUnit(signal, origin.origin, entityPath)));
+        .map((entityPath) => ({
+          ...coverageUnit(signal, origin.origin, entityPath),
+          valueHash: origin.entityValueHashes?.[entityPath] || origin.valueHash,
+        })));
   const seen = new Map();
   for (const unit of units) {
     const prior = seen.get(unit.id);
@@ -896,6 +1150,7 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
           ...(selection.coverageUnitIds
             ? { declaredCoverageUnitIds: selection.coverageUnitIds }
             : {}),
+          entityValueHashes: selection.entityValueHashes || {},
           valueHash: selection.valueHash,
         });
       } catch (error) {
@@ -955,13 +1210,22 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
           origin: origin.origin,
           ...collision,
         })))).sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
-    const coverageUnits = signals.flatMap((signal) => signal.coverageUnits)
-      .sort((left, right) => left.id.localeCompare(right.id));
+    const coverageUnits = assignCoverageRoles(
+      surface,
+      signals.flatMap((signal) => signal.coverageUnits),
+      errors,
+    );
     const coverageUnitIds = coverageUnits.map((unit) => unit.id);
     if (new Set(coverageUnitIds).size !== coverageUnitIds.length) {
       errors.push(`DUPLICATE_SURFACE_COVERAGE_UNIT ${surface.id}`);
     }
     if (coverageUnitIds.length < 1) errors.push(`INVALID_SURFACE_COVERAGE_UNIT_INVENTORY ${surface.id}: 0`);
+    const factUnitIds = coverageUnits
+      .filter((unit) => unit.role === COVERAGE_UNIT_ROLES.CANONICAL_FACT)
+      .map((unit) => unit.id);
+    const assetUnitIds = coverageUnits
+      .filter((unit) => unit.role === COVERAGE_UNIT_ROLES.ASSET)
+      .map((unit) => unit.id);
     surfaces.push({
       id: surface.id,
       inventoryCount: entityIds.length,
@@ -973,6 +1237,12 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
       coverageUnitHash: sha256(stableJson(coverageUnitIds)),
       coverageUnitIds,
       coverageUnits,
+      factUnitCount: factUnitIds.length,
+      factUnitHash: sha256(stableJson(factUnitIds)),
+      factUnitIds,
+      assetUnitCount: assetUnitIds.length,
+      assetUnitHash: sha256(stableJson(assetUnitIds)),
+      assetUnitIds,
       valueHash: aggregateHash(signals, ["signal", "valueHash"]),
       signalCount: signals.length,
       componentCount: componentPaths.length,
@@ -990,6 +1260,10 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
   );
   const coverageUnitIds = sortedSurfaces.flatMap((surface) =>
     surface.coverageUnitIds.map((id) => surface.id + "::" + id)).sort();
+  const factUnitIds = sortedSurfaces.flatMap((surface) =>
+    surface.factUnitIds.map((id) => surface.id + "::" + id)).sort();
+  const assetUnitIds = sortedSurfaces.flatMap((surface) =>
+    surface.assetUnitIds.map((id) => surface.id + "::" + id)).sort();
   return {
     metricVersion: SURFACE_INVENTORY_METRIC_VERSION,
     formula: SURFACE_INVENTORY_FORMULA,
@@ -999,6 +1273,10 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
     ),
     coverageUnitCount: coverageUnitIds.length,
     coverageUnitHash: sha256(stableJson(coverageUnitIds)),
+    factUnitCount: factUnitIds.length,
+    factUnitHash: sha256(stableJson(factUnitIds)),
+    assetUnitCount: assetUnitIds.length,
+    assetUnitHash: sha256(stableJson(assetUnitIds)),
     identityCollisionCount,
     identityCollisionHash,
     reachabilityHash: sha256(stableJson(components.map((component) => component.path))),

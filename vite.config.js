@@ -106,6 +106,11 @@ export default defineConfig({
           if (id.includes("/shared/merchantIdentity.js")) {
             return "merchant-identity";
           }
+          // Evidence receipts are immutable data. Keep them separately cached and
+          // budgeted so receipt growth cannot consume the rewards engine budget.
+          if (id.includes("/modules/rewardsEvidenceReceipt.js")) {
+            return "rewards-evidence-receipt";
+          }
           // Rewards catalog — large static data, cold until card wizard
           if (id.includes("/modules/rewardsCatalog.js")) {
             return "rewards-catalog";

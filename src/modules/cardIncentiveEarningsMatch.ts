@@ -170,11 +170,13 @@ export function estimateEarningsMatchFromCatalogMath(
       }
       analyzedLines.push({
         transaction,
-        matchesTrackedCard: Boolean(transaction.rewardComparison?.usedCardMatched),
-        eligibleRewardValueUsd: Math.max(
-          0,
-          Number(transaction.rewardComparison?.actualRewardValue) || 0
+        matchesTrackedCard: Boolean(
+          transaction.rewardComparison?.usedCardMatched &&
+          transaction.rewardComparison?.usedCardEvidenceQualified === true
         ),
+        eligibleRewardValueUsd: transaction.rewardComparison?.usedCardEvidenceQualified === true
+          ? Math.max(0, Number(transaction.rewardComparison.actualRewardValue) || 0)
+          : 0,
       });
     }
   }

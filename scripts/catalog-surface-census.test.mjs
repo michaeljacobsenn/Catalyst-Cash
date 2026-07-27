@@ -205,11 +205,42 @@ describe("catalog surface census", () => {
       "src/modules/fire.js",
       "src/modules/negotiation.js",
     ]));
+    const sourceRegistryMetrics = new Map(summary.surfaces.flatMap((surface) =>
+      surface.inventoryMetric.signals.map((metric) => [metric.signal, metric])));
+    const cardArtSources = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "scripts/card-art/sources.json"), "utf8"),
+    ).sources;
+    const loyaltyLogoSources = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "scripts/loyalty-logos/sources.json"), "utf8"),
+    ).sources;
+    expect(sourceRegistryMetrics.get("input:scripts/card-art/sources.json").coverageUnitCount)
+      .toBe(Object.keys(cardArtSources).length);
+    expect(sourceRegistryMetrics.get("input:scripts/loyalty-logos/sources.json").coverageUnitCount)
+      .toBe(Object.keys(loyaltyLogoSources).length);
     const owners = new Map(result.graph.signals.map((record) => [record.signal, record.owner]));
     expect(owners.get("table:src/modules/fire.js#FEDERAL_BRACKETS_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STANDARD_DEDUCTION_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STATE_TAX_RATES")).toBe("TAX_POLICY_TABLES");
   }, 90_000);
+
+  it("uses one authoritative document per fact without inferring a blanket floor from risk", () => {
+    const { contract } = realCensus();
+    expect(contract.surfaces.filter((surface) =>
+      Number(surface.sources.minimumPrimarySources) > 1)).toEqual([]);
+    expect(contract.surfaces.filter((surface) =>
+      surface.sources.minimumPrimarySources === 1
+      && surface.sources.singleSourcePolicy !== "documented-tight-fallback")).toEqual([]);
+    expect(contract.surfaces.filter((surface) =>
+      surface.sources.minimumPrimarySources === 1
+      && surface.sources.singleSourcePolicy === "documented-tight-fallback").length).toBeGreaterThan(0);
+    for (const risk of ["critical", "high"]) {
+      expect(new Set(
+        contract.surfaces
+          .filter((surface) => surface.risk === risk)
+          .map((surface) => surface.sources.minimumPrimarySources),
+      )).toEqual(new Set([0, 1]));
+    }
+  });
 
   it("discovers source, published-claim, and non-AST manifests as owned roots", () => {
     const result = realCensus();

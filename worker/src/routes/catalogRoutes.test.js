@@ -71,6 +71,19 @@ const SOURCE_CATALOG = {
   REWARDS_CATALOG: {
     "Test Card": { currency: "CASH", "catch-all": 1 },
   },
+  REWARDS_EVIDENCE: {
+    schemaVersion: 1,
+    algorithmVersion: "rewards-semantic-evidence-v4",
+    generatedAt: "2026-06-01T00:00:00.000Z",
+    freshnessSlaDays: 1,
+    surfaceContractHash: "a".repeat(64),
+    rows: {
+      "Test Card": {
+        observedAt: "2026-06-01T00:00:00.000Z",
+        sourceUrl: "https://issuer.example/test-card",
+      },
+    },
+  },
   IDLE_CASH_RATE_POLICY: {
     lastUpdated: "2026-06-07",
     maxAgeDays: 7,
@@ -153,6 +166,7 @@ const SOURCE_CATALOG = {
       spendRequired: 500,
       spendWindowDays: 90,
       endsAt: "2026-06-07",
+      endsAtInstant: "2026-06-08T06:59:00.000Z",
       verifiedAt: "2026-06-01T00:00:00.000Z",
     },
   ],
@@ -170,6 +184,10 @@ describe("Worker public catalog route", () => {
     });
 
     expect(envelope.version).toBe("2026-06-01.1.server-2026-06-07");
+    expect(envelope.generatedAt).toBe("2026-06-07T12:00:00.000Z");
+    expect(envelope.reviewedAt).toBe(SOURCE_CATALOG.reviewedAt);
+    expect(envelope.REWARDS_EVIDENCE).toEqual(SOURCE_CATALOG.REWARDS_EVIDENCE);
+    expect(envelope.REWARDS_EVIDENCE.rows["Test Card"].observedAt).toBe("2026-06-01T00:00:00.000Z");
     expect(envelope.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
     expect(envelope.PUBLIC_WELCOME_BONUSES.map((bonus) => bonus.id)).toEqual(["bonus:active"]);
     expect(envelope.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
@@ -223,6 +241,37 @@ describe("Worker public catalog route", () => {
       refreshStatus: "source_policy",
       fallbackReason: null,
     });
+  });
+
+  it("honors an exact issuer cutoff instant before falling back to the date-only end", () => {
+    const exactCutoffCatalog = {
+      ...SOURCE_CATALOG,
+      PUBLIC_OFFERS: [],
+      PUBLIC_CARD_INCENTIVES: [],
+      PUBLIC_WELCOME_BONUSES: [{
+        ...SOURCE_CATALOG.PUBLIC_WELCOME_BONUSES[2],
+        endsAt: "2026-07-29",
+        endsAtInstant: "2026-07-30T06:59:00.000Z",
+      }],
+    };
+
+    expect(prunePublicCatalog(exactCutoffCatalog, {
+      now: new Date("2026-07-30T06:59:00.000Z"),
+    }).envelope.PUBLIC_WELCOME_BONUSES).toHaveLength(1);
+    expect(prunePublicCatalog(exactCutoffCatalog, {
+      now: new Date("2026-07-30T06:59:00.001Z"),
+    }).envelope.PUBLIC_WELCOME_BONUSES).toEqual([]);
+
+    const invalidInstantCatalog = {
+      ...exactCutoffCatalog,
+      PUBLIC_WELCOME_BONUSES: [{
+        ...exactCutoffCatalog.PUBLIC_WELCOME_BONUSES[0],
+        endsAtInstant: "not-an-instant",
+      }],
+    };
+    expect(prunePublicCatalog(invalidInstantCatalog, {
+      now: new Date("2026-07-30T00:00:00.000Z"),
+    }).envelope.PUBLIC_WELCOME_BONUSES).toEqual([]);
   });
 
   it("knows when a stored catalog needs server refresh", () => {

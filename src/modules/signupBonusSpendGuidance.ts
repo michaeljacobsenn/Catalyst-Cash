@@ -8,6 +8,7 @@ import {
   normalizeSignupBonusSourceUrl,
   signupBonusDateKey,
 } from "./signupBonusEvidence.js";
+import { isSignupBonusRewardValueEvidenceVerified } from "./signupBonusRewardValue.js";
 import { classifySignupBonusTransaction } from "./signupBonuses.js";
 import type { SignupBonusProgress } from "./signupBonusTypes.js";
 
@@ -54,6 +55,9 @@ export interface SignupBonusGuidanceProgress {
   remainingSpend?: number | string | null;
   rewardValue?: number | string | null;
   rewardValueEvidenceVerified?: boolean | null;
+  rewardValueSource?: "cash" | "custom" | "catalog" | "unverified" | null;
+  rewardValueSourceUrl?: string | null;
+  rewardValueReviewedAt?: string | null;
   plannedSpendCoversRequirement?: boolean | null;
   remainingPlannedEligibleSpend?: number | string | null;
   plannedSpendEvidenceStatus?: SignupBonusProgress["plannedSpendEvidenceStatus"] | string | null;
@@ -182,8 +186,15 @@ export function assessSignupBonusSpendGuidance({
   const userApprovedTerms = Boolean(referenceKey && termsAreApproved(bonus, referenceKey));
   const catalogEvidenceFresh = Boolean(referenceKey && catalogIsFresh(bonus, referenceKey));
   const rewardCurrency = String(bonus.rewardCurrency || "").trim().toUpperCase();
-  const nonCashReward = Boolean(rewardCurrency && rewardCurrency !== "CASH" && rewardCurrency !== "USD");
-  const rewardValueEvidenceVerified = !nonCashReward || progress.rewardValueEvidenceVerified === true;
+  const rewardValueEvidenceVerified = Boolean(referenceKey && isSignupBonusRewardValueEvidenceVerified({
+    rewardAmount: bonus.rewardAmount,
+    rewardCurrency,
+    rewardValue: progress.rewardValue,
+    rewardValueEvidenceVerified: progress.rewardValueEvidenceVerified,
+    rewardValueSource: progress.rewardValueSource,
+    rewardValueSourceUrl: progress.rewardValueSourceUrl,
+    rewardValueReviewedAt: progress.rewardValueReviewedAt,
+  }, new Date(referenceKey + "T12:00:00.000Z")));
   const transactionEvidenceComplete = progress.dataStatus === "live" && progress.transactionScopeComplete === true;
   const spendingIsSafe = cardSpendSuitability === "safe";
   const plannedEvidenceFresh = Boolean(referenceKey && planIsFresh(progress, referenceKey, remainingSpend));

@@ -9,7 +9,10 @@ import {
   validateMerchantOtaEnvelope,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
-import { getBuiltInRewardsCatalogMetadata } from "./rewardsCatalog.js";
+import {
+  getActiveRewardsEvidenceReceipt,
+  getBuiltInRewardsCatalogMetadata,
+} from "./rewardsCatalog.js";
 import {
   extractCategoryByKeywords,
   getBundledMerchantPayloadEnvelope,
@@ -398,8 +401,10 @@ describe("OTA rewards catalog sync", () => {
       ok: true,
       json: async () => String(url).includes("catalog")
         ? {
+            schemaVersion: 2,
             version: "2026-04-26",
             generatedAt: "2026-04-26T00:00:00.000Z",
+            reviewedAt: "2026-04-26T00:00:00.000Z",
             REWARDS_CATALOG: {
               "Remote Older Card": { currency: "CASH", "catch-all": 2 },
             },
@@ -493,13 +498,24 @@ describe("OTA rewards catalog sync", () => {
     localStorage.setItem("ota_catalog_version", "future-cache-test");
     localStorage.setItem("ota_catalog_reviewed_at", cachedReviewedAt);
     localStorage.setItem("ota_catalog_synced_at", cachedReviewedAt);
+    localStorage.setItem("ota_rewards_package_v1", JSON.stringify({
+      schemaVersion: 1,
+      catalog: cachedCatalog,
+      evidenceReceipt: getActiveRewardsEvidenceReceipt(),
+      valuations: null,
+      valuationsMetadata: null,
+      reviewedAt: cachedReviewedAt,
+      version: "future-cache-test",
+    }));
 
     vi.stubGlobal("fetch", vi.fn(async (url) => ({
       ok: true,
       json: async () => String(url).includes("catalog")
         ? {
+            schemaVersion: 2,
             version: "2026-04-26",
             generatedAt: "2026-04-26T00:00:00.000Z",
+            reviewedAt: "2026-04-26T00:00:00.000Z",
             REWARDS_CATALOG: {
               "Remote Older Card": { currency: "CASH", "catch-all": 2 },
             },
@@ -534,6 +550,7 @@ describe("OTA rewards catalog sync", () => {
                 ],
               },
             },
+            REWARDS_EVIDENCE: structuredClone(getActiveRewardsEvidenceReceipt()),
           }
         : { MERCHANT_DATABASE: [{ id: "merchant-1", name: "Test Merchant", category: "catch-all", color: "#64748b" }] },
     })));

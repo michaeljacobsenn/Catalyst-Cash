@@ -4,6 +4,7 @@ import {
   buildSignupBonusCatalogTermsFingerprint,
   buildSignupBonusTermsFingerprint,
 } from "./signupBonusEvidence.js";
+import { VALUATIONS, VALUATIONS_METADATA } from "./rewardsCatalog.js";
 import {
   assessSignupBonusSpendGuidance,
   buildSignupBonusPurchaseProjection,
@@ -37,6 +38,7 @@ function safeProgress(overrides: Partial<SignupBonusGuidanceProgress> = {}): Sig
     remainingSpend: 800,
     rewardValue: 500,
     rewardValueEvidenceVerified: true,
+    rewardValueSource: "cash",
     plannedSpendCoversRequirement: true,
     remainingPlannedEligibleSpend: 900,
     plannedSpendEvidenceStatus: "fresh",
@@ -48,7 +50,7 @@ function safeProgress(overrides: Partial<SignupBonusGuidanceProgress> = {}): Sig
 }
 
 function catalogProgress(overrides: Partial<SignupBonusGuidanceProgress> = {}) {
-  const verifiedAt = "2026-07-15";
+  const reviewedAt = "2026-07-15";
   const source = "https://issuer.example.com/offer";
   const catalogVersion = "2026-07-15.1";
   const base = safeProgress();
@@ -65,12 +67,11 @@ function catalogProgress(overrides: Partial<SignupBonusGuidanceProgress> = {}) {
         rewardCurrency: "CASH",
         spendRequired: 3_000,
         spendWindowDays: 90,
-        verifiedAt,
+        reviewedAt,
         source,
         catalogVersion,
       }),
-      verifiedAt,
-      reviewedAt: verifiedAt,
+      reviewedAt,
       ...(overrides.bonus || {}),
     },
   });
@@ -102,6 +103,13 @@ describe("signup bonus spend guidance policy", () => {
     ["unconfirmed terms", safeProgress({ bonus: { offerTermsSource: "unknown" } }), "safe", "unconfirmed_terms"],
     ["unconfirmed deadline", safeProgress({ bonus: { deadlineSource: "unknown" } }), "safe", "unconfirmed_terms"],
     ["unverified point value", safeProgress({ bonus: { rewardCurrency: "CHASE_UR" }, rewardValueEvidenceVerified: false }), "safe", "unverified_value"],
+    ["crafted custom point value", safeProgress({
+      bonus: { rewardAmount: 60_000, rewardCurrency: "FLYING_BLUE" },
+      rewardValue: 900,
+      rewardValueEvidenceVerified: true,
+      rewardValueSource: "custom",
+    }), "safe", "unverified_value"],
+    ["malformed cash value", safeProgress({ rewardValue: "$500" }), "safe", "unverified_value"],
     ["expired plan", safeProgress({ plannedSpendEvidenceStatus: "expired" }), "safe", "unconfirmed_plan"],
     ["short plan", safeProgress({ remainingPlannedEligibleSpend: 799 }), "safe", "unconfirmed_plan"],
     ["target reached", safeProgress({ status: "target_reached", remainingSpend: 0 }), "safe", "inactive"],
@@ -115,6 +123,32 @@ describe("signup bonus spend guidance policy", () => {
     })).toMatchObject({ allowed: false, denialReason });
   });
 
+  it("accepts only the exact current catalog valuation for a noncash reward", () => {
+    const progress = safeProgress({
+      bonus: { rewardAmount: 60_000, rewardCurrency: "FLYING_BLUE" },
+      rewardValue: Math.round(((60_000 * VALUATIONS.FLYING_BLUE) / 100) * 100) / 100,
+      rewardValueEvidenceVerified: true,
+      rewardValueSource: "catalog",
+      rewardValueSourceUrl: VALUATIONS_METADATA.FLYING_BLUE.source,
+      rewardValueReviewedAt: VALUATIONS_METADATA.FLYING_BLUE.reviewedAt,
+    });
+    expect(assessSignupBonusSpendGuidance({
+      progress,
+      cardSpendSuitability: "safe",
+      referenceDate: "2026-07-27",
+    })).toMatchObject({ allowed: true, rewardValueEvidenceVerified: true });
+    expect(assessSignupBonusSpendGuidance({
+      progress: { ...progress, rewardValue: 900 },
+      cardSpendSuitability: "safe",
+      referenceDate: "2026-07-27",
+    })).toMatchObject({ allowed: false, denialReason: "unverified_value" });
+    expect(assessSignupBonusSpendGuidance({
+      progress,
+      cardSpendSuitability: "safe",
+      referenceDate: "2026-08-03",
+    })).toMatchObject({ allowed: false, denialReason: "unverified_value" });
+  });
+
   it("requires complete, current catalog provenance for catalog offers", () => {
     expect(assessSignupBonusSpendGuidance({
       progress: catalogProgress(),
@@ -122,7 +156,7 @@ describe("signup bonus spend guidance policy", () => {
       referenceDate: REFERENCE_DATE,
     }).allowed).toBe(true);
     expect(assessSignupBonusSpendGuidance({
-      progress: catalogProgress({ bonus: { reviewedAt: "2026-04-01", verifiedAt: "2026-04-01" } }),
+      progress: catalogProgress({ bonus: { reviewedAt: "2026-04-01" } }),
       cardSpendSuitability: "safe",
       referenceDate: REFERENCE_DATE,
     })).toMatchObject({ allowed: false, denialReason: "stale_catalog" });

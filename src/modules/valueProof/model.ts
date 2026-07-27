@@ -107,7 +107,7 @@ function buildRewardTransactionDetail(
   const usedCard = sourceLabel(comparison.usedDisplayName, "Used payment method");
   const bestCardName = sourceLabel(transaction.optimalCard?.name, "Best known card");
   const categoryLabel = getCategoryLabel(transaction.category, transaction.description).toLowerCase();
-  const earningMath = `${formatEffectiveYield(comparison.actualYield)} on ${categoryLabel} with ${usedCard} → ${compactCurrency(actualRewardCents)} est.`;
+  const earningMath = `${formatEffectiveYield(Number(comparison.actualYield || 0))} on ${categoryLabel} with ${usedCard} → ${compactCurrency(actualRewardCents)} est.`;
   const detail: ValueProofTransactionDetail = {
     id: String(transaction.id || `${transaction.date}:${transaction.amount}:${usedCard}`),
     date: transaction.date,
@@ -305,7 +305,7 @@ export function buildValueProof(input: BuildValueProofInput = {}): ValueProofRes
       const comparison = transaction.rewardComparison;
       if (!comparison) continue;
 
-      if (comparison.usedCardMatched) {
+      if (comparison.usedCardMatched && comparison.usedCardEvidenceQualified === true) {
         const cents = cleanCents(toCents(comparison.actualRewardValue));
         if (cents > 0) {
           addUncountedLine(componentMap, {

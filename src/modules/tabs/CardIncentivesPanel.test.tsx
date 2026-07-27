@@ -147,9 +147,10 @@ describe("CardIncentivesPanel", () => {
       matchEndsAt: "2026-07-13",
       status: "tracking",
     });
-    expect(summarizeCardIncentiveValues(stored).realizedValueUsd).toBe(0);
-    expect(container?.textContent).toContain("Estimate — not realized");
-    expect(container?.textContent).toContain("Not included in realized Value Proof");
+    expect(stored[0]).not.toHaveProperty("projection");
+    expect(summarizeCardIncentiveValues(stored)).toEqual({ projectedValueUsd: 0, realizedValueUsd: 0 });
+    expect(container?.textContent).toContain("Tracking only · catalog value withheld");
+    expect(container?.textContent).toContain("Catalog monetary terms do not have content-bound evidence");
 
     click(buttonByText("Edit"));
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
@@ -203,7 +204,7 @@ describe("CardIncentivesPanel", () => {
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
       "Track card incentive"
     );
-    expect(document.body.textContent).toContain("Auto-pay enrollment deadline: Jul 13, 2026");
+    expect(document.body.textContent).toContain("Reference enrollment deadline: Jul 13, 2026 · verify with the issuer");
 
     click(buttonByText("Start tracking"));
     expect(toast.warning).toHaveBeenCalledWith("Confirm this account received the issuer incentive.");
@@ -228,13 +229,14 @@ describe("CardIncentivesPanel", () => {
       cardId: "rise",
       status: "action_required",
       accountOpenedAt: "2026-04-13",
-      projection: { estimatedValueUsd: 25, label: "estimate" },
     });
+    expect(stored[0]).not.toHaveProperty("projection");
     expect(summarizeCardIncentiveValues(stored)).toEqual({
-      projectedValueUsd: 25,
+      projectedValueUsd: 0,
       realizedValueUsd: 0,
     });
-    expect(container?.textContent).toContain("Expected issuer credit — not realized: $25.00");
+    expect(container?.textContent).toContain("Tracking only · catalog value withheld");
+    expect(container?.textContent).not.toContain("$25.00");
 
     click(buttonByText("Mark auto-pay enrolled"));
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
@@ -300,8 +302,9 @@ describe("CardIncentivesPanel", () => {
         { taskId: "remain-enrolled", completedAt: "2026-07-13" },
       ],
     });
+    expect(stored[0]).not.toHaveProperty("projection");
     expect(summarizeCardIncentiveValues(stored)).toEqual({
-      projectedValueUsd: 25,
+      projectedValueUsd: 0,
       realizedValueUsd: 0,
     });
     expect(container?.textContent).toContain("Posting window: Aug 23, 2026 to Sep 6, 2026");

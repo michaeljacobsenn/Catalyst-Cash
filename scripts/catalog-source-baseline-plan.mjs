@@ -28,12 +28,35 @@ const ROW_ADAPTERS = new Set([
   "object-entries",
   "array-field",
   "idle-cash-rate-policy",
+  "rewards-evidence-rows",
 ]);
 const BASELINE_POLICY =
   "Every contract surface and payload section has an explicit upkeep class. " +
   "Published row identities and missing or invalid source and verification-date debt are exact " +
   "review-gated snapshots. Enumerated migration debt may pass this audit only while forcing " +
   "runtime currentness false.";
+
+const NEW_SECTION_TEMPLATES = Object.freeze({
+  REWARDS_EVIDENCE: Object.freeze({
+    surfaceId: "REWARDS_CATALOG",
+    publication: "published",
+    payloadFile: "catalog.json",
+    rowAdapter: "rewards-evidence-rows",
+    rowIdField: null,
+    evidence: Object.freeze({
+      source: Object.freeze({ mode: "row-field", field: "sourceUrl" }),
+      verificationDate: Object.freeze({ mode: "row-field", field: "observedAt" }),
+    }),
+    evidenceExemptRowIds: Object.freeze([]),
+    rowIds: Object.freeze([]),
+    debt: Object.freeze({
+      missingSourceRowIds: Object.freeze([]),
+      invalidSourceRowIds: Object.freeze([]),
+      missingVerificationDateRowIds: Object.freeze([]),
+      invalidVerificationDateRowIds: Object.freeze([]),
+    }),
+  }),
+});
 
 function sortedUnique(values) {
   return [...new Set(values)].sort((left, right) => left.localeCompare(right));
@@ -221,17 +244,25 @@ export function buildCatalogSourceBaselinePlan({
   }
   compareExactIdSets(
     "Baseline writer contract payload coverage",
-    Object.keys(previousSections),
+    [
+      ...Object.keys(previousSections),
+      ...Object.keys(NEW_SECTION_TEMPLATES).filter((sectionId) => payloadOwners.has(sectionId)),
+    ],
     [...payloadOwners.keys()],
     errors,
   );
+  for (const sectionId of Object.keys(NEW_SECTION_TEMPLATES)) {
+    if (!payloadOwners.has(sectionId) && !Object.hasOwn(previousSections, sectionId)) {
+      errors.push("New section template is stale and not contract-owned: " + sectionId);
+    }
+  }
 
   const candidateSections = {};
   const publishedBySurface = new Map();
   const gatedBySurface = new Map();
   for (const sectionId of [...payloadOwners.keys()].sort()) {
     const owner = payloadOwners.get(sectionId);
-    const rawPreviousRule = previousSections[sectionId];
+    const rawPreviousRule = previousSections[sectionId] || NEW_SECTION_TEMPLATES[sectionId];
     const field = "baseline.sections." + sectionId;
     if (!exactKeys(rawPreviousRule, SECTION_RULE_KEYS, field, errors)) continue;
     const previousRule = {

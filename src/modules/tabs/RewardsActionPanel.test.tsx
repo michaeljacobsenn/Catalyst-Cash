@@ -130,7 +130,7 @@ describe("RewardsActionPanel", () => {
     click(dialog.querySelector('button[aria-label="Close rewards editor"]'));
 
     dialog = openLauncher();
-    expect(dialog.textContent).toContain("Browse verified matches with Pro");
+    expect(dialog.textContent).toContain("Browse catalog matches with Pro");
     click(choice("points"));
     expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ target: "points" }));
     expect(onSelect).toHaveBeenCalledTimes(2);

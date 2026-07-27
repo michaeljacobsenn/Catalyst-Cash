@@ -2,13 +2,14 @@ import {
   normalizeSignupBonusEvidenceDate,
   normalizeSignupBonusSourceUrl,
 } from "./signupBonusEvidence.js";
+import { isSignupBonusRewardValueEvidenceVerified } from "./signupBonusRewardValue.js";
 import type {
   SignupBonusPayoutEvidence,
   SignupBonusPayoutValuationSnapshot,
   SignupBonusPayoutValuationSource,
 } from "./signupBonusTypes.js";
 
-export const SIGNUP_BONUS_PAYOUT_VALUATION_MAX_AGE_DAYS = 45;
+export const SIGNUP_BONUS_PAYOUT_VALUATION_MAX_AGE_DAYS = 7;
 
 const SUBJECT_FINGERPRINT_PATTERN = /^sbs1-[0-9a-f]{16}$/;
 const PAYOUT_FINGERPRINT_PATTERN = /^sbp1-[0-9a-f]{16}$/;
@@ -128,6 +129,22 @@ export function isSignupBonusPayoutFingerprint(value: unknown): value is string 
 
 export function isSignupBonusPayoutValuationFingerprint(value: unknown): value is string {
   return VALUATION_FINGERPRINT_PATTERN.test(String(value || "").trim());
+}
+
+export function isSignupBonusPayoutValuationEvidenceVerified(
+  evidence: SignupBonusPayoutEvidence | null | undefined
+) {
+  const valuation = evidence?.valuation;
+  if (!valuation || valuation.source === "custom") return false;
+  return isSignupBonusRewardValueEvidenceVerified({
+    rewardAmount: evidence.postedRewardAmount,
+    rewardCurrency: evidence.rewardCurrency,
+    rewardValue: valuation.valueUsd,
+    rewardValueEvidenceVerified: true,
+    rewardValueSource: valuation.source,
+    rewardValueSourceUrl: valuation.sourceUrl,
+    rewardValueReviewedAt: valuation.reviewedAt,
+  }, new Date(valuation.valuedAt));
 }
 
 export function buildSignupBonusPayoutSubjectFingerprint(subject: SignupBonusPayoutSubject) {

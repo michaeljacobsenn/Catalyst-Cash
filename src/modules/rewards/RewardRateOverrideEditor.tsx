@@ -48,19 +48,19 @@ export default function RewardRateOverrideEditor({
   compact = false,
 }: RewardRateOverrideEditorProps) {
   const overrides = sanitizeRewardRateOverrides(value);
-  const [catalogRates, setCatalogRates] = useState<Record<string, number>>({});
+  const [catalogRates, setCatalogRates] = useState<Record<string, number | null>>({});
 
   useEffect(() => {
     let active = true;
     import("../rewardsCatalog.js")
-      .then(({ getCardMultiplier }) => {
+      .then(({ getVerifiedCardMultiplier }) => {
         if (!active) return;
         setCatalogRates(Object.fromEntries(
           REWARD_RATE_OVERRIDE_CATEGORIES.map((category) => {
-            const info = getCardMultiplier(cardName, category);
-            return [category, Number(info.multiplier) || 1];
+            const info = getVerifiedCardMultiplier(cardName, category);
+            return [category, info ? Number(info.multiplier) || null : null];
           })
-        ) as Record<string, number>);
+        ) as Record<string, number | null>);
       })
       .catch(() => {
         if (active) setCatalogRates({});
@@ -95,7 +95,7 @@ export default function RewardRateOverrideEditor({
       category,
       expectedRate: catalogRate,
       observedRate,
-      notes: "Local earn-rate override differs from the bundled catalog.",
+      notes: "Local earn-rate override differs from the current receipt-backed catalog.",
       now: new Date(),
     });
     if (!report) return;
@@ -131,13 +131,13 @@ export default function RewardRateOverrideEditor({
           Local earn rates
         </div>
         <div style={{ marginTop: 4, fontSize: 10.5, lineHeight: 1.45, color: T.text.secondary }}>
-          Override only issuer rates that differ from the catalog. Blank categories keep the catalog rate.
+          Overrides are manual estimates. A baseline appears only when current catalog evidence is available.
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: compact ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 0 }}>
         {REWARD_RATE_OVERRIDE_CATEGORIES.map((category, index) => {
           const override = overrides[category];
-          const catalogRate = catalogRates[category] || 1;
+          const catalogRate = catalogRates[category] ?? null;
           const active = override != null;
           return (
             <div
@@ -156,7 +156,9 @@ export default function RewardRateOverrideEditor({
                   {labelForCategory(category)}
                 </div>
                 <div style={{ marginTop: 2, fontSize: 9.5, color: T.text.muted, fontFamily: T.font.mono }}>
-                  Catalog {catalogRate.toFixed(catalogRate % 1 === 0 ? 0 : 2)}x
+                  {catalogRate == null
+                    ? "Catalog evidence unavailable"
+                    : "Verified catalog " + catalogRate.toFixed(catalogRate % 1 === 0 ? 0 : 2) + "x"}
                 </div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -169,7 +171,7 @@ export default function RewardRateOverrideEditor({
                   spellCheck={false}
                   aria-label={`${labelForCategory(category)} earn-rate override`}
                   value={override == null ? "" : String(override)}
-                  placeholder={String(catalogRate)}
+                  placeholder={catalogRate == null ? "Manual" : String(catalogRate)}
                   onChange={(event) => updateOverride(category, event.target.value)}
                   style={{
                     width: 54,
@@ -200,7 +202,7 @@ export default function RewardRateOverrideEditor({
                     Reset
                   </button>
                 ) : null}
-                {active && Math.abs((override || 0) - catalogRate) > 0.001 ? (
+                {active && catalogRate != null && Math.abs((override || 0) - catalogRate) > 0.001 ? (
                   <button
                     type="button"
                     onClick={(event) => {

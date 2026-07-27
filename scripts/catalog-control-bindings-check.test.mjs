@@ -40,11 +40,13 @@ const HASH_FIELDS = [
   "bundleManifestCanonicalHash",
   "bundleManifestBytesHash",
   "artifactIndexCanonicalHash",
+  "factUnitHash",
+  "assetUnitHash",
 ];
 
 function makeReceipt(overrides = {}) {
   const receipt = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: "catalog-control-release-binding",
     releaseId: "catalog-release-test-0001",
     appSnapshotCommit: "a".repeat(40),
@@ -54,6 +56,8 @@ function makeReceipt(overrides = {}) {
     ])),
     artifactCount: 86,
     surfaceCount: CURRENT_SURFACE_COUNT,
+    factUnitCount: 100,
+    assetUnitCount: 10,
     componentCount: 343,
     statusCounts: {
       BLOCKED: 0,

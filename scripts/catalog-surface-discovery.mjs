@@ -288,8 +288,18 @@ export function discoverCatalogSignals(root) {
   }
   const semantic = discoverSemanticTables(root);
   errors.push(...semantic.errors);
+  const ownedSemanticSurfaces = new Set();
   for (const table of semantic.tables) {
-    if (table.disposition === "owned") addSignal(signals, table.signal, table.path);
+    if (table.disposition !== "owned") continue;
+    addSignal(signals, table.signal, table.path);
+    ownedSemanticSurfaces.add(table.surface);
+  }
+  for (const surfaceId of [...ownedSemanticSurfaces].sort()) {
+    addSignal(
+      signals,
+      `semantic-registry:${surfaceId}`,
+      "catalog/stale-table-registry.json",
+    );
   }
   return {
     errors,

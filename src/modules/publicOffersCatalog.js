@@ -22,6 +22,10 @@ import {
   publicCatalogCardMatcherMatches,
   validatePublicCatalogCardMatchers,
 } from "./publicCatalogCardMatcher.js";
+import { publicOfferEvidenceForCard } from "./catalogCurrentnessEvidence.js";
+import { isPublicOfferEvidenceCurrent } from "./publicOfferEvidencePolicy.js";
+
+export { isPublicOfferEvidenceCurrent };
 import { PUBLIC_OFFERS_JULY_2026_EXPANSION } from "./publicOffersJuly2026Data.js";
 
 /**
@@ -41,6 +45,12 @@ import { PUBLIC_OFFERS_JULY_2026_EXPANSION } from "./publicOffersJuly2026Data.js
  * @property {"once"|"weekly"|"monthly"|"quarterly"|"semiannual"|"annual"} [period] Benefit reset cadence.
  * @property {number} [periodLimit] Reward cap inside the current reset window.
  * @property {string} [notes] Short user-facing note.
+ * @property {string} [source] Official source governing the published benefit.
+ * @property {string} [secondarySource] Optional second official source when the claim needs it.
+ * @property {string} [verifiedAt] ISO date when the governing source was reviewed.
+ * @property {string} [evidenceScope] What the source review proves.
+ * @property {"VERIFIED"|"EVIDENCE_DEBT"} evidenceStatus Whether benefit-specific source content proves this row.
+ * @property {string} [evidenceDebtReason] Why a row remains published but cannot be called current.
  * @property {Array<{issuer?: string, names?: string[], exactNames?: string[], excludedNames?: string[], excludedTokens?: string[], audience?: "personal"|"business", requiresProductMatch?: boolean}>} [cardMatchers]
  *   Conservative card eligibility rules. Names match local card names/nicknames;
  *   issuer-only matches are allowed only when requiresProductMatch is false.
@@ -65,6 +75,7 @@ const ALLOWED_CATEGORIES = new Set([
 ]);
 
 const ALLOWED_OFFER_PERIODS = new Set(["once", "weekly", "monthly", "quarterly", "semiannual", "annual"]);
+const ALLOWED_EVIDENCE_STATUSES = new Set(["VERIFIED", "EVIDENCE_DEBT"]);
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_OFFERS_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000; // 180 days
@@ -1078,6 +1089,16 @@ function isIsoDateOrNull(value) {
   return Number.isFinite(parsed.getTime());
 }
 
+function isHttpsUrl(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 1000) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 function normalizeOfferPeriod(value) {
   const key = normalizeText(value).replace(/\s+/g, "_").replace(/-/g, "_");
   if (!key) return null;
@@ -1118,16 +1139,39 @@ function inferPublicOfferPeriod(offer) {
  */
 function copyPublicOffers(offers = BUNDLED_PUBLIC_OFFERS) {
   return offers.map((offer) => {
-    const period = inferPublicOfferPeriod(offer);
+    const normalizedExplicitPeriod = offer.period == null ? null : normalizeOfferPeriod(offer.period);
+    const period = offer.period != null && !normalizedExplicitPeriod
+      ? offer.period
+      : inferPublicOfferPeriod(offer);
     const periodLimit = offer.periodLimit == null && period !== "once" && Number(offer.fixedValue) > 0
       ? Number(offer.fixedValue)
       : offer.periodLimit;
-    return {
+    const sourceEvidence = publicOfferEvidenceForCard(offer.cardName, offer.id);
+    const evidenceStatus = sourceEvidence?.evidenceStatus
+      || (ALLOWED_EVIDENCE_STATUSES.has(offer.evidenceStatus) ? offer.evidenceStatus : "EVIDENCE_DEBT");
+    const evidenceDebtReason = sourceEvidence?.evidenceDebtReason
+      || offer.evidenceDebtReason
+      || "no current benefit-specific official-source proof is attached";
+    const copied = {
       ...offer,
+      ...(sourceEvidence
+        ? {
+            source: sourceEvidence.source,
+            ...(sourceEvidence.secondarySource ? { secondarySource: sourceEvidence.secondarySource } : {}),
+            evidenceStatus: sourceEvidence.evidenceStatus,
+            ...(sourceEvidence.reviewedAt ? { verifiedAt: sourceEvidence.reviewedAt } : {}),
+            evidenceScope: sourceEvidence.evidenceScope,
+          }
+        : {}),
+      evidenceStatus,
+      ...(evidenceStatus === "EVIDENCE_DEBT" ? { evidenceDebtReason } : {}),
       title: offer.displayTitle ?? formatPublicOfferTitle(offer.title),
       period,
       periodLimit,
     };
+    if (sourceEvidence?.evidenceStatus === "EVIDENCE_DEBT") delete copied.verifiedAt;
+    if (sourceEvidence?.evidenceStatus === "VERIFIED") delete copied.evidenceDebtReason;
+    return copied;
   });
 }
 
@@ -1153,6 +1197,16 @@ function isValidPublicOffer(offer) {
 
   if (offer.cardName != null && !isSafeOfferText(offer.cardName, 120)) return false;
   if (offer.notes != null && !isSafeOfferText(offer.notes, 240)) return false;
+  if (offer.source != null && !isHttpsUrl(offer.source)) return false;
+  if (offer.secondarySource != null && !isHttpsUrl(offer.secondarySource)) return false;
+  if (!ALLOWED_EVIDENCE_STATUSES.has(offer.evidenceStatus)) return false;
+  if (!isIsoDateOrNull(offer.verifiedAt)) return false;
+  if (offer.evidenceScope != null && !isSafeOfferText(offer.evidenceScope, 120)) return false;
+  if (offer.evidenceStatus === "VERIFIED") {
+    if (!isHttpsUrl(offer.source) || offer.verifiedAt == null || !isSafeOfferText(offer.evidenceScope, 120) || offer.evidenceDebtReason != null) return false;
+  } else if (!isSafeOfferText(offer.evidenceDebtReason, 240)) {
+    return false;
+  }
   if (!validatePublicCatalogCardMatchers(offer.cardMatchers, {
     maxMatchers: 12,
     maxIssuerLength: 80,
@@ -1178,8 +1232,9 @@ function isValidPublicOffer(offer) {
 
 function isValidPublicOffersPayload(offers) {
   if (!Array.isArray(offers) || offers.length === 0 || offers.length > MAX_PUBLIC_OFFERS) return false;
+  const normalizedOffers = offers.map((offer) => isPlainObject(offer) ? copyPublicOffers([offer])[0] : offer);
   const seenIds = new Set();
-  return offers.every((offer) => {
+  return normalizedOffers.every((offer) => {
     if (!isValidPublicOffer(offer)) return false;
     const idKey = offer.id.toLowerCase();
     if (seenIds.has(idKey)) return false;
@@ -1218,7 +1273,7 @@ export function getPublicOfferVaultMatches(offer, cards = []) {
 
 export function getBrowseablePublicOffersForCards(cards = [], referenceDate = new Date()) {
   return getActivePublicOffers()
-    .filter((offer) => isPublicOfferActive(offer, referenceDate))
+    .filter((offer) => isPublicOfferEvidenceCurrent(offer, referenceDate) && isPublicOfferActive(offer, referenceDate))
     .flatMap((offer) => {
       const matches = getPublicOfferVaultMatches(offer, cards);
       if (!matches.length) return [];

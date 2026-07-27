@@ -32,7 +32,7 @@ const VALID_BONUS = {
   rewardCurrency: "CHASE_UR",
   spendRequired: 5000,
   spendWindowDays: 90,
-  verifiedAt: "2026-07-01",
+  verifiedAt: "2026-07-25",
   source: "https://creditcards.chase.com/rewards-credit-cards/sapphire/preferred",
   cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred", "Chase Sapphire Preferred"] }],
   notes: "Public promo.",
