@@ -737,11 +737,20 @@ function jsonSelection(root, componentPath, selector, allowWholeDocument) {
 function wholeJsonSelection(root, componentPath) {
   const { source } = readCatalogComponent(root, componentPath);
   const payload = JSON.parse(source);
+  const selected = path.basename(componentPath) === "sources.json"
+    && payload
+    && typeof payload === "object"
+    && !Array.isArray(payload)
+    && payload.sources
+    && typeof payload.sources === "object"
+    && !Array.isArray(payload.sources)
+      ? payload.sources
+      : payload;
   const identityCollisions = [];
   const entityValueHashes = new Map();
   return {
     entityIds: [...collectJsonEntityIds(
-      payload,
+      selected,
       "$",
       new Set(),
       false,
@@ -750,7 +759,7 @@ function wholeJsonSelection(root, componentPath) {
     )].sort(),
     entityValueHashes: Object.fromEntries(entityValueHashes),
     identityCollisions,
-    valueHash: sha256(stableJson(payload)),
+    valueHash: sha256(stableJson(selected)),
   };
 }
 

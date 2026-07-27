@@ -205,6 +205,18 @@ describe("catalog surface census", () => {
       "src/modules/fire.js",
       "src/modules/negotiation.js",
     ]));
+    const sourceRegistryMetrics = new Map(summary.surfaces.flatMap((surface) =>
+      surface.inventoryMetric.signals.map((metric) => [metric.signal, metric])));
+    const cardArtSources = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "scripts/card-art/sources.json"), "utf8"),
+    ).sources;
+    const loyaltyLogoSources = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "scripts/loyalty-logos/sources.json"), "utf8"),
+    ).sources;
+    expect(sourceRegistryMetrics.get("input:scripts/card-art/sources.json").coverageUnitCount)
+      .toBe(Object.keys(cardArtSources).length);
+    expect(sourceRegistryMetrics.get("input:scripts/loyalty-logos/sources.json").coverageUnitCount)
+      .toBe(Object.keys(loyaltyLogoSources).length);
     const owners = new Map(result.graph.signals.map((record) => [record.signal, record.owner]));
     expect(owners.get("table:src/modules/fire.js#FEDERAL_BRACKETS_2026")).toBe("TAX_POLICY_TABLES");
     expect(owners.get("table:src/modules/fire.js#STANDARD_DEDUCTION_2026")).toBe("TAX_POLICY_TABLES");
