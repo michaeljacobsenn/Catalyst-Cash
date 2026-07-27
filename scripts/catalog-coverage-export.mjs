@@ -1021,6 +1021,10 @@ export function buildCatalogCoverageRecordsFromRepository({
     throw new TypeError("Published catalog section discovery failed: " + sectionErrors.slice(0, 12).join("; "));
   }
   const censusBySurface = new Map((census?.surfaces || []).map((surface) => [surface.id, surface]));
+  const contractSignalsBySurface = new Map((contract?.surfaces || []).map((surface) => [
+    surface.id,
+    new Set(Array.isArray(surface.signals) ? surface.signals : []),
+  ]));
   const sourcesByUnit = new Map();
   let candidateDescriptorCount = 0;
   let mappedDescriptorCount = 0;
@@ -1058,17 +1062,23 @@ export function buildCatalogCoverageRecordsFromRepository({
           ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(candidate.role)
           && candidate.entityPath === unit.entityPath
           && candidate.valueHash === unit.valueHash);
+        const contractSignals = contractSignalsBySurface.get(rule.surfaceId) || new Set();
+        const contractCanonicalCandidates = canonicalCandidates.filter((candidate) =>
+          contractSignals.has(candidate.signal));
+        const eligibleCanonicalCandidates = contractCanonicalCandidates.length > 0
+          ? contractCanonicalCandidates
+          : canonicalCandidates;
         const targetUnitId = ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(unit.role)
           ? unit.id
           : unit.role === "REPLICA"
             ? unit.canonicalUnitId
-            : canonicalCandidates.length === 1
-              ? canonicalCandidates[0].id
+            : eligibleCanonicalCandidates.length === 1
+              ? eligibleCanonicalCandidates[0].id
               : null;
         if (!targetUnitId) {
           mappingErrors.push(
             sectionId + ":" + row.id + ":CANONICAL_MIGRATION_TARGET_"
-            + (canonicalCandidates.length > 1 ? "AMBIGUOUS" : "UNMAPPED"),
+            + (eligibleCanonicalCandidates.length > 1 ? "AMBIGUOUS" : "UNMAPPED"),
           );
           continue;
         }

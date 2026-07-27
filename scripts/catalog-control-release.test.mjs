@@ -631,7 +631,10 @@ describe("governed catalog release artifact pipeline", () => {
       classification: "external",
       risk: "medium",
       sources: { minimumPrimarySources: 1 },
-      signals: ["payload:CANCELLATION_LINKS"],
+      signals: [
+        "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+        "payload:CANCELLATION_LINKS",
+      ],
     };
     const contract = { contractVersion: "fixture-v1", surfaces: [surface] };
     writeJson(path.join(root, "catalog/evidence/source-coverage-baseline.json"), {
@@ -666,24 +669,53 @@ describe("governed catalog release artifact pipeline", () => {
         },
       },
     });
+    const entityPath = "$/Example Bank";
+    const valueHash = sha256Canonical(url);
+    const payloadUnitId = "cu:" + "c".repeat(64);
+    const tableUnitId = "cu:" + "d".repeat(64);
     const semanticIdentityHash = sha256Canonical([
-      "payload:CANCELLATION_LINKS",
-      "$/Example Bank",
+      "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      entityPath,
     ]);
     const census = {
       surfaces: [{
         id: "CANCELLATION_LINKS",
         inventoryMetric: {
-          coverageUnits: [{
-            id: COVERAGE_UNIT_ID,
-            signal: "payload:CANCELLATION_LINKS",
-            origin: "public/data/catalog.json#CANCELLATION_LINKS",
-            entityPath: "$/Example Bank",
-            role: "CANONICAL_DETERMINISTIC",
-            canonicalUnitId: COVERAGE_UNIT_ID,
-            semanticIdentityHash,
-            valueHash: sha256Canonical(url),
-          }],
+          coverageUnits: [
+            {
+              id: payloadUnitId,
+              signal: "payload:CANCELLATION_LINKS",
+              origin: "public/data/catalog.json#CANCELLATION_LINKS",
+              entityPath,
+              role: "DERIVED",
+              canonicalUnitId: null,
+              semanticIdentityHash: sha256Canonical(["payload:CANCELLATION_LINKS", entityPath]),
+              valueHash,
+            },
+            {
+              id: tableUnitId,
+              signal: "table:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+              origin: "src/modules/tabs/renewals/helpers.ts",
+              entityPath,
+              role: "CANONICAL_DETERMINISTIC",
+              canonicalUnitId: tableUnitId,
+              semanticIdentityHash: sha256Canonical([
+                "table:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+                entityPath,
+              ]),
+              valueHash,
+            },
+            {
+              id: COVERAGE_UNIT_ID,
+              signal: "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+              origin: "src/modules/tabs/renewals/helpers.ts",
+              entityPath,
+              role: "CANONICAL_DETERMINISTIC",
+              canonicalUnitId: COVERAGE_UNIT_ID,
+              semanticIdentityHash,
+              valueHash,
+            },
+          ],
         },
       }],
     };
@@ -695,6 +727,8 @@ describe("governed catalog release artifact pipeline", () => {
     });
     const record = generated.recordsBySurface.CANCELLATION_LINKS[0];
     expect(record).toMatchObject({
+      coverageUnitId: COVERAGE_UNIT_ID,
+      semanticIdentityHash,
       state: "deterministic",
       role: "CANONICAL_DETERMINISTIC",
       facts: null,
