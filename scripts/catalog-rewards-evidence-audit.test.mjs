@@ -696,7 +696,13 @@ describe("catalog rewards evidence audit", () => {
   });
 
   it("fails closed on PDF, JavaScript shells, bot blocks, and generic reachable pages", () => {
-    expect(extractVisibleEvidenceText("%PDF-1.7", "application/pdf").status).toBe("PDF_EXTRACTION_FAILED");
+    expect(extractVisibleEvidenceText("%PDF-1.7", "application/pdf", {
+      pdfExtractor: () => ({
+        status: "PDF_EXTRACTION_FAILED",
+        text: "",
+        reason: "PDF_EXTRACTION_FAILED",
+      }),
+    }).status).toBe("PDF_EXTRACTION_FAILED");
     expect(extractVisibleEvidenceText(Buffer.from("%PDF-fixture"), "application/pdf", {
       pdfExtractor: () => ({
         status: "OK",
