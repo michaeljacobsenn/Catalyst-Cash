@@ -988,6 +988,14 @@ function mergeMigrationSources(existing, candidate) {
     canonicalJson([left.sourceId, left.url]).localeCompare(canonicalJson([right.sourceId, right.url])));
 }
 
+function preferredMigrationIdentityCandidates(candidates) {
+  for (const prefix of ["input:", "collection:", "table:"]) {
+    const matches = candidates.filter((candidate) => candidate.signal.startsWith(prefix));
+    if (matches.length > 0) return matches;
+  }
+  return candidates;
+}
+
 export function buildCatalogCoverageRecordsFromRepository({
   root,
   contract,
@@ -1073,7 +1081,7 @@ export function buildCatalogCoverageRecordsFromRepository({
           ? contractCanonicalCandidates
           : canonicalCandidates.length > 0
             ? canonicalCandidates
-            : contractIdentityCandidates;
+            : preferredMigrationIdentityCandidates(contractIdentityCandidates);
         const targetUnitId = ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(unit.role)
           ? unit.id
           : unit.role === "REPLICA"

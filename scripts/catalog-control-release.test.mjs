@@ -633,6 +633,7 @@ describe("governed catalog release artifact pipeline", () => {
       sources: { minimumPrimarySources: 1 },
       signals: [
         "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+        "input:scripts/cancellation/sources.json",
         "payload:CANCELLATION_LINKS",
       ],
     };
@@ -673,8 +674,10 @@ describe("governed catalog release artifact pipeline", () => {
     const valueHash = sha256Canonical(url);
     const payloadUnitId = "cu:" + "c".repeat(64);
     const tableUnitId = "cu:" + "d".repeat(64);
+    const collectionUnitId = "cu:" + "e".repeat(64);
+    const transformedValueHash = sha256Canonical({ compiled: url });
     const semanticIdentityHash = sha256Canonical([
-      "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+      "input:scripts/cancellation/sources.json",
       entityPath,
     ]);
     const census = {
@@ -693,6 +696,16 @@ describe("governed catalog release artifact pipeline", () => {
               valueHash,
             },
             {
+              id: COVERAGE_UNIT_ID,
+              signal: "input:scripts/cancellation/sources.json",
+              origin: "scripts/cancellation/sources.json",
+              entityPath,
+              role: "CANONICAL_DETERMINISTIC",
+              canonicalUnitId: COVERAGE_UNIT_ID,
+              semanticIdentityHash,
+              valueHash: sha256Canonical({ source: url }),
+            },
+            {
               id: tableUnitId,
               signal: "table:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
               origin: "src/modules/tabs/renewals/helpers.ts",
@@ -703,17 +716,20 @@ describe("governed catalog release artifact pipeline", () => {
                 "table:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
                 entityPath,
               ]),
-              valueHash,
+              valueHash: transformedValueHash,
             },
             {
-              id: COVERAGE_UNIT_ID,
+              id: collectionUnitId,
               signal: "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
               origin: "src/modules/tabs/renewals/helpers.ts",
               entityPath,
               role: "CANONICAL_DETERMINISTIC",
-              canonicalUnitId: COVERAGE_UNIT_ID,
-              semanticIdentityHash,
-              valueHash,
+              canonicalUnitId: collectionUnitId,
+              semanticIdentityHash: sha256Canonical([
+                "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS",
+                entityPath,
+              ]),
+              valueHash: transformedValueHash,
             },
           ],
         },
