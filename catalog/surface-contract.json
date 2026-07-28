@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 3,
-  "contractVersion": "2026-07-27.1",
+  "schemaVersion": 4,
+  "contractVersion": "2026-07-27.3",
   "policy": "Every discovered catalog signal, semantic or published claim, root-row coverage unit, typed external fact, privacy/security protocol, and production delivery artifact belongs to exactly one surface. Published first-party, hardcoded app, competitor, and privacy implementation claims are separate exact inventories. Each field declares provenance, constraints, and validation mode; closure requires exact coverage-set, canonical-truth target, source-atom assertion, relationship, lifecycle, promoted-release, delivery, and currentness proof.",
   "discoveryRules": [
     "TypeScript AST discovery across all production src, Worker, and shared roots, excluding only explicit test, build, coverage, dist, and generated directories",
@@ -238,7 +238,12 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:AI_PROVIDER_AND_PRICING_CATALOG": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "APP_RUNTIME_CONFIG",
@@ -355,7 +360,141 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "asset-group:app-link-delivery-config": {
+          "role": "ASSET"
+        },
+        "asset-group:native-runtime-config": {
+          "role": "ASSET"
+        },
+        "collection:worker/src/routes/catalogControlReadiness.js#CATALOG_CONTROL_RUN_SELECT_COLUMNS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].ALLOWED_ORIGIN": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].AUDIT_LOG_RETENTION_DAYS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_BLOCKED_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_CURRENT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_FULL_PASS_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_MIGRATION_REQUIRED_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_RESOLUTION_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_RESOLUTION_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_REVIEW_READY_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ADAPTER_STATUS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_APP_SNAPSHOT_COMMIT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ARTIFACT_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ARTIFACT_INDEX_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_BUNDLE_MANIFEST_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_BUNDLE_MANIFEST_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_CENSUS_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_CENSUS_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COMPACT_CENSUS_PROJECTION_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COMPACT_CENSUS_PROJECTION_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COMPACT_CENSUS_RECEIPT_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COMPACT_CENSUS_RECEIPT_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COMPONENT_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_CONTRACT_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_CONTRACT_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COVERAGE_EXPORT_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_COVERAGE_EXPORT_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_LEDGER_RESOLUTION_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_LEDGER_RESOLUTION_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_PROMOTED_MANIFEST_BYTES_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_PROMOTION_MANIFEST_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_BINDING_RECEIPT_CANONICAL_HASH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_ID": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_RELEASE_VERIFIED_AT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_SURFACE_COUNT": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].GATING_MODE": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].PUBLIC_CATALOG_SOURCE_URL": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].REQUIRE_AUDIT_IDENTITY": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].REQUIRE_HOUSEHOLD_IDENTITY": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].REQUIRE_PLAID_IDENTITY": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].REQUIRE_REFERRAL_IDENTITY": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "semantic-registry:APP_RUNTIME_CONFIG": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "BANK_CATALOG",
@@ -380,6 +519,11 @@
             "requiredFor": [
               "identity",
               "availability"
+            ],
+            "requiredPaths": [
+              "facts.availability.regions",
+              "facts.identity.recordId",
+              "facts.institution.name"
             ]
           },
           {
@@ -388,6 +532,10 @@
               "routing",
               "charter",
               "deposit-insurance"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.coverage.limit",
+              "facts.coverage.type"
             ]
           },
           {
@@ -397,6 +545,15 @@
               "rename",
               "merger",
               "closure"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.product.name",
+              "facts.product.type",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.lastReviewed",
+              "lifecycle.status"
             ]
           }
         ]
@@ -625,7 +782,18 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/bankCatalog.js#BANK_CATALOG": {
+          "role": "CANONICAL_FACT"
+        },
+        "module:src/modules/bankCatalog.js": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:BANK_CATALOG": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "BRAND_ASSET_REGISTRY",
@@ -803,7 +971,24 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "asset-group:brand-binaries": {
+          "role": "ASSET"
+        },
+        "module:src/modules/brandAssets/brandAssetRegistryCatalog.ts": {
+          "role": "DERIVED"
+        },
+        "module:src/modules/brandAssets/domainRegistry.ts": {
+          "role": "DERIVED"
+        },
+        "payload:BRAND_ASSET_REGISTRY": {
+          "role": "CANONICAL_FACT"
+        },
+        "semantic-registry:BRAND_ASSET_REGISTRY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "CANCELLATION_LINKS",
@@ -989,7 +1174,18 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/tabs/renewals/helpers.ts#CANCELLATION_LINKS": {
+          "role": "CANONICAL_FACT"
+        },
+        "payload:CANCELLATION_LINKS": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:CANCELLATION_LINKS": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "CARD_ART",
@@ -1172,7 +1368,24 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "asset-group:card-art-binaries": {
+          "role": "ASSET"
+        },
+        "collection:src/modules/cardArt/manifest.js#CARD_ART_MANIFEST": {
+          "role": "DERIVED"
+        },
+        "input:scripts/card-art/sources.json": {
+          "role": "CANONICAL_FACT"
+        },
+        "payload:CARD_ART": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:CARD_ART": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "CARD_PRODUCT_VISUAL_THEMES",
@@ -1230,7 +1443,15 @@
           "validationMode": "approval-artifact-hash",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/issuerCards.js#CARD_PRODUCT_VISUAL_THEMES": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "semantic-registry:CARD_PRODUCT_VISUAL_THEMES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "CATALOG_ENDPOINT_ALLOWLIST",
@@ -1291,7 +1512,18 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/ota.js#CATALOG_ENDPOINT_PAYLOAD_KEYS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "collection:worker/src/routes/catalogRoutes.js#CATALOG_ROUTE_PATHS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "semantic-registry:CATALOG_ENDPOINT_ALLOWLIST": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "CATALOG_SOURCE_COVERAGE_BASELINE",
@@ -1361,7 +1593,30 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ALERT_REPEAT_HOURS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_MAX_ATTEMPTS_PER_EPOCH": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_STALE_HOURS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "input:catalog/evidence/source-coverage-baseline.json": {
+          "role": "DERIVED"
+        },
+        "input:catalog/non-ast-maintained-assets.json": {
+          "role": "DERIVED"
+        },
+        "input:catalog/stale-table-registry.json": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:CATALOG_SOURCE_COVERAGE_BASELINE": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "COMPETITOR_REFERENCE_CLAIMS",
@@ -1545,6 +1800,11 @@
             "operator": "active-window-consistency"
           }
         ]
+      },
+      "signalRoles": {
+        "input:catalog/evidence/published-factual-claims.json#competitorClaims": {
+          "role": "CANONICAL_FACT"
+        }
       }
     },
     {
@@ -1714,7 +1974,12 @@
           "validationMode": "registry-url-equality",
           "type": "https-url"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:CURRENCY_REFERENCE_DATA": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "FINANCIAL_GUIDANCE_POLICY",
@@ -1773,7 +2038,12 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:FINANCIAL_GUIDANCE_POLICY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
@@ -1929,7 +2199,12 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:FINANCIAL_SAFETY_SUPPORT_RESOURCES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "HARDCODED_APP_FACTUAL_CLAIMS",
@@ -2146,6 +2421,11 @@
             "operator": "canonical-truth-reference"
           }
         ]
+      },
+      "signalRoles": {
+        "semantic-registry:HARDCODED_APP_FACTUAL_CLAIMS": {
+          "role": "DERIVED"
+        }
       }
     },
     {
@@ -2173,6 +2453,15 @@
               "tier",
               "balance-requirement",
               "effective-date"
+            ],
+            "requiredPaths": [
+              "facts.balance.maximum",
+              "facts.balance.minimum",
+              "facts.institution.name",
+              "facts.product.name",
+              "facts.rates.apy",
+              "facts.startsAt",
+              "lifecycle.effectiveDate"
             ]
           },
           {
@@ -2181,6 +2470,9 @@
               "eligibility",
               "fees",
               "withdrawal-restrictions"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.eligibility.summary"
             ]
           },
           {
@@ -2189,6 +2481,11 @@
               "availability",
               "withdrawn-status",
               "effective-to"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.status",
+              "lifecycle.reviewedAt"
             ]
           }
         ]
@@ -2388,7 +2685,18 @@
           "validationMode": "registry-url-equality",
           "type": "https-url"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/idleCashRatePolicy.js#BUNDLED_IDLE_CASH_RATE_POLICY": {
+          "role": "CANONICAL_FACT"
+        },
+        "payload:IDLE_CASH_RATE_POLICY": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:IDLE_CASH_RATE_POLICY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "INSTITUTION_IDENTITY_ALIASES",
@@ -2453,7 +2761,12 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:INSTITUTION_IDENTITY_ALIASES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "ISSUER_BOOST_PROGRAMS",
@@ -2480,6 +2793,14 @@
               "tier",
               "boost-rate",
               "eligibility"
+            ],
+            "requiredPaths": [
+              "facts.categories",
+              "facts.eligibility.summary",
+              "facts.issuer.name",
+              "facts.program.name",
+              "facts.reward.denomination",
+              "facts.reward.multiplier"
             ]
           },
           {
@@ -2488,6 +2809,11 @@
               "card-applicability",
               "cap",
               "exclusion"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.cap.amount",
+              "facts.cap.period",
+              "facts.enrollment.required"
             ]
           },
           {
@@ -2496,6 +2822,14 @@
               "starts-at",
               "expires-at",
               "status"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.effectiveFrom",
+              "lifecycle.effectiveTo",
+              "lifecycle.verifiedAt"
             ]
           }
         ]
@@ -2727,7 +3061,15 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "module:src/modules/issuerBoosts.ts": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:ISSUER_BOOST_PROGRAMS": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "ISSUER_CARD_PICKER",
@@ -2793,7 +3135,15 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "module:src/modules/issuerCardPickerCatalog.js": {
+          "role": "DERIVED"
+        },
+        "payload:ISSUER_CARD_PICKER": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "LEGACY_MERCHANT_CATEGORY_MAP",
@@ -2851,7 +3201,15 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/merchantMap.js#BASELINE": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "semantic-registry:LEGACY_MERCHANT_CATEGORY_MAP": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "LOYALTY_PROGRAM_LOGO_ASSETS",
@@ -3031,7 +3389,24 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "asset-group:loyalty-logo-binaries": {
+          "role": "ASSET"
+        },
+        "collection:src/modules/loyaltyProgramLogoAssets.ts#BUNDLED_LOYALTY_PROGRAM_LOGOS": {
+          "role": "DERIVED"
+        },
+        "collection:src/modules/loyaltyProgramLogoAssets.ts#LOGO_BY_CATALOG_ID": {
+          "role": "DERIVED"
+        },
+        "input:scripts/loyalty-logos/sources.json": {
+          "role": "CANONICAL_FACT"
+        },
+        "semantic-registry:LOYALTY_PROGRAM_LOGO_ASSETS": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "LOYALTY_PROGRAMS",
@@ -3057,6 +3432,12 @@
               "program-identity",
               "currency",
               "expiry"
+            ],
+            "requiredPaths": [
+              "facts.currency.name",
+              "facts.expiry.policy",
+              "facts.identity.recordId",
+              "facts.program.name"
             ]
           },
           {
@@ -3064,6 +3445,10 @@
             "requiredWhenModeled": [
               "transfer-partners",
               "transfer-ratios"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.transfer.partners",
+              "facts.transfer.ratios"
             ]
           },
           {
@@ -3072,6 +3457,13 @@
               "availability",
               "merge",
               "retirement"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.lastReviewed",
+              "lifecycle.status"
             ]
           }
         ]
@@ -3240,7 +3632,21 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/loyaltyPrograms.ts#LEGACY_ALASKA_CATALOG_IDS": {
+          "role": "CANONICAL_FACT"
+        },
+        "module:src/modules/loyaltyProgramCatalog.js": {
+          "role": "DERIVED"
+        },
+        "payload:LOYALTY_PROGRAMS": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:LOYALTY_PROGRAMS": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "MARKET_QUICK_ADD_UNIVERSE",
@@ -3265,6 +3671,14 @@
             "requiredFor": [
               "identity",
               "availability"
+            ],
+            "requiredPaths": [
+              "facts.identity.recordId",
+              "facts.listing.assetType",
+              "facts.listing.currency",
+              "facts.listing.exchange",
+              "facts.listing.name",
+              "facts.listing.symbol"
             ]
           },
           {
@@ -3274,13 +3688,21 @@
               "plan",
               "eligibility",
               "region"
-            ]
+            ],
+            "requiredWhenModeledPaths": []
           },
           {
             "role": "LIFECYCLE_NOTICE",
             "requiredWhenModeled": [
               "withdrawn-status",
               "replacement"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.lastReviewed",
+              "lifecycle.status"
             ]
           }
         ]
@@ -3440,7 +3862,24 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/tickerCatalog.js#POPULAR_CRYPTO": {
+          "role": "CANONICAL_FACT"
+        },
+        "collection:src/modules/tickerCatalog.js#POPULAR_FUNDS": {
+          "role": "CANONICAL_FACT"
+        },
+        "collection:src/modules/tickerCatalog.js#POPULAR_STOCKS": {
+          "role": "CANONICAL_FACT"
+        },
+        "module:src/modules/tickerCatalog.js": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:MARKET_QUICK_ADD_UNIVERSE": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "MERCHANT_DATABASE",
@@ -3607,7 +4046,21 @@
           "validationMode": "registry-url-equality",
           "type": "https-url"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/merchantDatabase.js#MERCHANT_DATABASE": {
+          "role": "CANONICAL_FACT"
+        },
+        "module:src/modules/merchantDatabase.js": {
+          "role": "DERIVED"
+        },
+        "payload:MERCHANT_DATABASE": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:MERCHANT_DATABASE": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "MERCHANT_IDENTITY_RULES",
@@ -3673,7 +4126,15 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "payload:MERCHANT_IDENTITY_RULES": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:MERCHANT_IDENTITY_RULES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "NEGOTIATION_TEMPLATES",
@@ -3844,7 +4305,18 @@
           "validationMode": "approval-artifact-hash",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "module:src/modules/negotiation.js": {
+          "role": "DERIVED"
+        },
+        "payload:NEGOTIATION_TEMPLATES": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:NEGOTIATION_TEMPLATES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PLAID_COST_AND_ACCESS_POLICY",
@@ -4054,7 +4526,12 @@
           "validationMode": "content-locator-value-hash",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:PLAID_COST_AND_ACCESS_POLICY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PLAN_CATALOG",
@@ -4143,7 +4620,15 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "module:src/modules/planCatalog.js": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:PLAN_CATALOG": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
@@ -4351,7 +4836,15 @@
           "type": "iso-temporal",
           "validationMode": "artifact-observed-at"
         }
-      ]
+      ],
+      "signalRoles": {
+        "asset-group:native-data-policy": {
+          "role": "ASSET"
+        },
+        "semantic-registry:PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PUBLIC_CARD_INCENTIVES",
@@ -4378,6 +4871,13 @@
               "qualification",
               "window",
               "exclusions"
+            ],
+            "requiredPaths": [
+              "facts.incentive.type",
+              "facts.reward.amount",
+              "facts.reward.denomination",
+              "facts.spend.amount",
+              "facts.spend.windowDays"
             ]
           },
           {
@@ -4386,6 +4886,18 @@
               "card-eligibility",
               "fee",
               "audience"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.applicability.audience",
+              "facts.applicability.channel",
+              "facts.applicability.visibility",
+              "facts.cap.amount",
+              "facts.cap.period",
+              "facts.eligibility.summary",
+              "facts.enrollment.required",
+              "facts.fee.amount",
+              "facts.issuer.name",
+              "facts.product.name"
             ]
           },
           {
@@ -4394,6 +4906,13 @@
               "starts-at",
               "expires-at",
               "status"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.verifiedAt",
+              "lifecycle.window"
             ]
           }
         ]
@@ -4703,7 +5222,18 @@
           "validationMode": "content-locator-value-hash",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "module:src/modules/publicCardIncentiveCatalog.js": {
+          "role": "DERIVED"
+        },
+        "payload:PUBLIC_CARD_INCENTIVES": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:PUBLIC_CARD_INCENTIVES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PUBLIC_OFFERS",
@@ -4731,6 +5261,18 @@
               "audience",
               "enrollment",
               "availability-window"
+            ],
+            "requiredPaths": [
+              "facts.applicability.audience",
+              "facts.applicability.channel",
+              "facts.applicability.targeting",
+              "facts.applicability.visibility",
+              "facts.enrollment.required",
+              "facts.offer.type",
+              "facts.reward.amount",
+              "facts.reward.denomination",
+              "facts.spend.amount",
+              "facts.spend.windowDays"
             ]
           },
           {
@@ -4739,6 +5281,14 @@
               "product-binding",
               "fee",
               "eligibility"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.cap.amount",
+              "facts.cap.period",
+              "facts.eligibility.summary",
+              "facts.fee.amount",
+              "facts.issuer.name",
+              "facts.product.name"
             ]
           },
           {
@@ -4747,6 +5297,14 @@
               "extension",
               "withdrawal",
               "replacement"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.expiresAt",
+              "lifecycle.startsAt",
+              "lifecycle.verifiedAt"
             ]
           }
         ]
@@ -5093,7 +5651,21 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/publicOffersJuly2026Data.js#PUBLIC_OFFERS_JULY_2026_EXPANSION": {
+          "role": "CANONICAL_FACT"
+        },
+        "module:src/modules/publicOffersCatalog.js": {
+          "role": "DERIVED"
+        },
+        "payload:PUBLIC_OFFERS": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:PUBLIC_OFFERS": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PUBLIC_WELCOME_BONUSES",
@@ -5120,6 +5692,16 @@
               "spend",
               "window",
               "audience"
+            ],
+            "requiredPaths": [
+              "facts.applicability.audience",
+              "facts.applicability.channel",
+              "facts.applicability.visibility",
+              "facts.bonus.type",
+              "facts.reward.amount",
+              "facts.reward.denomination",
+              "facts.spend.amount",
+              "facts.spend.windowDays"
             ]
           },
           {
@@ -5128,6 +5710,14 @@
               "fee",
               "eligibility",
               "exclusion"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.cap.amount",
+              "facts.cap.period",
+              "facts.eligibility.summary",
+              "facts.fee.amount",
+              "facts.issuer.name",
+              "facts.product.name"
             ]
           },
           {
@@ -5136,6 +5726,14 @@
               "starts-at",
               "expires-at",
               "status"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.endsAt",
+              "lifecycle.startsAt",
+              "lifecycle.verifiedAt"
             ]
           }
         ]
@@ -5453,7 +6051,18 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "module:src/modules/publicWelcomeBonusCatalog.js": {
+          "role": "DERIVED"
+        },
+        "payload:PUBLIC_WELCOME_BONUSES": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:PUBLIC_WELCOME_BONUSES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
@@ -5673,6 +6282,23 @@
             "operator": "canonical-truth-reference"
           }
         ]
+      },
+      "signalRoles": {
+        "asset-group:published-delivery-config": {
+          "role": "ASSET"
+        },
+        "asset-group:published-delivery-proof": {
+          "role": "ASSET"
+        },
+        "asset-group:published-page-content": {
+          "role": "ASSET"
+        },
+        "input:catalog/evidence/published-factual-claims.json#productClaims": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:PUBLISHED_PRODUCT_AND_POLICY_CLAIMS": {
+          "role": "DERIVED"
+        }
       }
     },
     {
@@ -5738,7 +6364,12 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:RECURRING_DETECTION_POLICY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
@@ -5894,7 +6525,12 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "semantic-registry:RETIREMENT_AND_PUBLIC_BENEFIT_POLICY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "REWARDS_CATALOG",
@@ -5921,6 +6557,15 @@
               "earn-rate",
               "denomination",
               "eligibility"
+            ],
+            "requiredPaths": [
+              "facts.category.name",
+              "facts.earn.denomination",
+              "facts.earn.rate",
+              "facts.eligibility.summary",
+              "facts.identity.recordId",
+              "facts.issuer.name",
+              "facts.product.name"
             ]
           },
           {
@@ -5930,13 +6575,19 @@
               "cap-period",
               "activation",
               "enrollment"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.cap.amount",
+              "facts.cap.period",
+              "facts.enrollment.required"
             ]
           },
           {
             "role": "PRICING_OR_TERMS",
             "requiredWhenModeled": [
               "annual-fee"
-            ]
+            ],
+            "requiredWhenModeledPaths": []
           },
           {
             "role": "LIFECYCLE_NOTICE",
@@ -5944,6 +6595,15 @@
               "availability",
               "discontinued-status",
               "discontinued-at"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.effectiveFrom",
+              "lifecycle.effectiveTo",
+              "lifecycle.lastReviewed",
+              "lifecycle.status"
             ]
           }
         ]
@@ -6179,7 +6839,36 @@
           "validationMode": "declared-relation",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/rewardsCatalog.js#AMBIGUOUS_PARTIAL_CATALOG_NAMES": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "collection:src/modules/rewardsCatalog.js#CARD_CATALOG_ALIASES": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "collection:src/modules/rewardsCatalog.js#REWARDS_CATALOG": {
+          "role": "CANONICAL_FACT"
+        },
+        "collection:src/modules/rewardsCatalog.js#REWARDS_CATALOG_METADATA": {
+          "role": "DERIVED"
+        },
+        "collection:src/modules/rewardsCatalogJuly2026Entries.js#REWARDS_CATALOG_JULY_2026_ENTRIES": {
+          "role": "CANONICAL_FACT"
+        },
+        "module:src/modules/rewardsCatalog.js": {
+          "role": "DERIVED"
+        },
+        "payload:REWARDS_CATALOG": {
+          "role": "DERIVED"
+        },
+        "payload:REWARDS_EVIDENCE": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:REWARDS_CATALOG": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "ROTATING_CATEGORIES",
@@ -6207,6 +6896,16 @@
               "categories",
               "enrollment",
               "availability-window"
+            ],
+            "requiredPaths": [
+              "facts.calendar.quarter",
+              "facts.calendar.year",
+              "facts.categories",
+              "facts.enrollment.required",
+              "facts.expiresAt",
+              "facts.issuer.name",
+              "facts.product.name",
+              "facts.startsAt"
             ]
           },
           {
@@ -6216,6 +6915,12 @@
               "cap",
               "cap-period",
               "exclusion"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.cap.amount",
+              "facts.cap.period",
+              "facts.earn.denomination",
+              "facts.earn.rate"
             ]
           },
           {
@@ -6223,6 +6928,12 @@
             "requiredWhenModeled": [
               "calendar-replacement",
               "withdrawn-status"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.status",
+              "lifecycle.endsAt",
+              "lifecycle.startsAt",
+              "lifecycle.verifiedAt"
             ]
           }
         ]
@@ -6483,7 +7194,12 @@
           "validationMode": "content-locator-value-hash",
           "type": "integer"
         }
-      ]
+      ],
+      "signalRoles": {
+        "logical:ROTATING_CATEGORIES": {
+          "role": "CANONICAL_FACT"
+        }
+      }
     },
     {
       "id": "SETUP_DEFAULT_REGISTRY",
@@ -6550,7 +7266,21 @@
           "validationMode": "approval-artifact-hash",
           "type": "string"
         }
-      ]
+      ],
+      "signalRoles": {
+        "asset-group:setup-import-templates": {
+          "role": "ASSET"
+        },
+        "collection:src/modules/tabs/setupWizard/defaultRegistry.ts#SETUP_DEFAULT_REGISTRY": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "module:src/modules/tabs/setupWizard/defaultRegistry.ts": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:SETUP_DEFAULT_REGISTRY": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG",
@@ -6577,6 +7307,13 @@
               "plan",
               "price",
               "billing-period"
+            ],
+            "requiredPaths": [
+              "facts.action.url",
+              "facts.claim.type",
+              "facts.claim.value",
+              "facts.identity.recordId",
+              "facts.provider.name"
             ]
           },
           {
@@ -6586,6 +7323,10 @@
               "region",
               "trial",
               "restriction"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.applicability.visibility",
+              "facts.eligibility.summary"
             ]
           },
           {
@@ -6594,6 +7335,13 @@
               "price-change",
               "withdrawn-status",
               "replacement"
+            ],
+            "requiredWhenModeledPaths": [
+              "facts.expiresAt",
+              "facts.startsAt",
+              "facts.status",
+              "lifecycle.lastReviewed",
+              "lifecycle.status"
             ]
           }
         ]
@@ -6766,6 +7514,14 @@
             "operator": "active-window-consistency"
           }
         ]
+      },
+      "signalRoles": {
+        "collection:worker/src/lib/subscriptionSavingsFoundation.js#SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED": {
+          "role": "CANONICAL_FACT"
+        },
+        "semantic-registry:SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG": {
+          "role": "DERIVED"
+        }
       }
     },
     {
@@ -6964,7 +7720,15 @@
           "validationMode": "artifact-observed-at",
           "type": "iso-temporal"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:shared/financialPolicy.js#FINANCIAL_POLICY_CATALOG": {
+          "role": "CANONICAL_FACT"
+        },
+        "semantic-registry:TAX_POLICY_TABLES": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "VALUATIONS",
@@ -7157,7 +7921,18 @@
           "validationMode": "registry-url-equality",
           "type": "https-url"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/rewardsCatalog.js#VALUATIONS": {
+          "role": "CANONICAL_FACT"
+        },
+        "payload:VALUATIONS": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:VALUATIONS": {
+          "role": "DERIVED"
+        }
+      }
     },
     {
       "id": "VALUATIONS_METADATA",
@@ -7192,7 +7967,8 @@
       ],
       "signals": [
         "collection:src/modules/rewardsCatalog.js#VALUATIONS_METADATA",
-        "payload:VALUATIONS_METADATA"
+        "payload:VALUATIONS_METADATA",
+        "semantic-registry:VALUATIONS_METADATA"
       ],
       "lifecycleFields": [
         "method",
@@ -7225,7 +8001,18 @@
           "validationMode": "registry-url-equality",
           "type": "https-url"
         }
-      ]
+      ],
+      "signalRoles": {
+        "collection:src/modules/rewardsCatalog.js#VALUATIONS_METADATA": {
+          "role": "DERIVED"
+        },
+        "payload:VALUATIONS_METADATA": {
+          "role": "DERIVED"
+        },
+        "semantic-registry:VALUATIONS_METADATA": {
+          "role": "DERIVED"
+        }
+      }
     }
   ],
   "candidateRule": "Semantic-registry ownership augments explicit signals without duplicating 1,000-plus nested claim IDs; a registry owner must resolve to an existing surface and any conflicting explicit owner fails closed."

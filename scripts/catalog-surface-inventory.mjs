@@ -4,8 +4,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
-export const SURFACE_INVENTORY_METRIC_VERSION = "catalog-semantic-entities-v7";
-export const SURFACE_INVENTORY_FORMULA = "stable semantic entity paths plus exact root-row, claim-field, surface-registry pointer, and byte-addressed non-AST maintained-asset coverage-unit sets; every deterministic unit is classified as canonical fact, replica, derived, or asset, while canonical facts and assets receive separate exact denominators and hashes";
+export const SURFACE_INVENTORY_METRIC_VERSION = "catalog-semantic-entities-v9";
+export const SURFACE_INVENTORY_FORMULA = "stable semantic entity paths plus exact root-row, claim-field, content-addressed policy-registry document, surface-registry pointer, and byte-addressed non-AST maintained-asset coverage-unit sets; every signal has an explicit authored coverage role, same-binding replicas require exact entity, origin, and value proof, and canonical facts, deterministic policies, replicas, derived delivery state, and assets receive exact role bindings and hashes";
 
 export const COVERAGE_UNIT_ROLES = Object.freeze({
   ASSET: "ASSET",
@@ -763,6 +763,24 @@ function wholeJsonSelection(root, componentPath) {
   };
 }
 
+function contentAddressedPolicyRegistrySelection(root, componentPath) {
+  const { source } = readCatalogComponent(root, componentPath);
+  const payload = JSON.parse(source);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Array.isArray(payload.entries)) {
+    throw new Error(`Policy registry must contain an entries array: ${componentPath}`);
+  }
+  const entityIds = ["$/entries", "$/schemaVersion"];
+  return {
+    entityIds,
+    entityValueHashes: {
+      "$/entries": sha256(stableJson(payload.entries)),
+      "$/schemaVersion": sha256(stableJson(payload.schemaVersion)),
+    },
+    identityCollisions: [],
+    valueHash: sha256(stableJson(payload)),
+  };
+}
+
 function semanticRegistrySelection(root, componentPath, surfaceId) {
   const { source } = readCatalogComponent(root, componentPath);
   const payload = JSON.parse(source);
@@ -907,6 +925,9 @@ function selectSignalOrigin(root, signal, originRecord) {
     : "";
 
   if (kind === "input") {
+    if (componentPath === "catalog/stale-table-registry.json") {
+      return contentAddressedPolicyRegistrySelection(root, componentPath);
+    }
     if (componentPath === "catalog/evidence/published-factual-claims.json" && originSelector) {
       return declaredClaimCoverageSelection(root, componentPath, originSelector);
     }
@@ -1004,77 +1025,85 @@ function isDeliveryMarker(unit) {
     || unit.entityPath === "$module";
 }
 
-function canonicalRoleForSurface(surface) {
-  const deterministicExternalSurfaces = new Set(["CANCELLATION_LINKS", "MERCHANT_DATABASE"]);
-  return surface.classification === "external" && !deterministicExternalSurfaces.has(surface.id)
-    ? COVERAGE_UNIT_ROLES.CANONICAL_FACT
-    : COVERAGE_UNIT_ROLES.CANONICAL_DETERMINISTIC;
+const COVERAGE_ROLE_VALUES = new Set(Object.values(COVERAGE_UNIT_ROLES));
+
+function sameBindingReplicaPair(replicaSignal, canonicalSignal) {
+  const replica = /^table:(.+#.+)$/.exec(replicaSignal);
+  const canonical = /^collection:(.+#.+)$/.exec(canonicalSignal || "");
+  return Boolean(replica && canonical && replica[1] === canonical[1]);
 }
 
 function assignCoverageRoles(surface, rawUnits, errors) {
   const units = rawUnits.map((unit) => ({
     ...unit,
-    semanticIdentityHash: sha256(stableJson([unit.signal, unit.entityPath])),
+    declaredRole: unit.coverageRole,
+    semanticIdentityHash: sha256(stableJson([
+      unit.coverageRole === COVERAGE_UNIT_ROLES.REPLICA ? unit.canonicalSignal : unit.signal,
+      unit.entityPath,
+    ])),
   }));
-  const groups = new Map();
+  const unitsBySignal = new Map();
   for (const unit of units) {
-    if (signalKind(unit.signal) === "asset-group") {
-      unit.role = COVERAGE_UNIT_ROLES.ASSET;
-      unit.canonicalUnitId = null;
+    const list = unitsBySignal.get(unit.signal) || [];
+    list.push(unit);
+    unitsBySignal.set(unit.signal, list);
+    if (!COVERAGE_ROLE_VALUES.has(unit.coverageRole)) {
+      errors.push(`COVERAGE_UNIT_ROLE_UNRESOLVED ${surface.id} ${unit.id}`);
       continue;
     }
-    if (
-      signalKind(unit.signal) === "module"
-      || signalKind(unit.signal) === "semantic-registry"
-      || isDeliveryMarker(unit)
-    ) {
-      unit.role = COVERAGE_UNIT_ROLES.DERIVED;
-      unit.canonicalUnitId = null;
-      continue;
-    }
-    const key = unit.semanticIdentityHash;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(unit);
+    if (unit.coverageRole === COVERAGE_UNIT_ROLES.REPLICA) continue;
+    unit.role = unit.coverageRole;
+    unit.canonicalUnitId = [
+      COVERAGE_UNIT_ROLES.CANONICAL_FACT,
+      COVERAGE_UNIT_ROLES.CANONICAL_DETERMINISTIC,
+    ].includes(unit.role) ? unit.id : null;
   }
-  for (const group of groups.values()) {
-    const sourceOccurrences = new Map();
-    const explicitLogicalCanonical = signalKind(group[0].signal) === "logical";
-    for (const unit of group.filter((candidate) =>
-      explicitLogicalCanonical || !isGeneratedMirrorOrigin(candidate.origin))) {
-      const occurrenceKey = stableJson([unit.origin, unit.entityPath, unit.valueHash]);
-      if (!sourceOccurrences.has(occurrenceKey)) sourceOccurrences.set(occurrenceKey, []);
-      sourceOccurrences.get(occurrenceKey).push(unit);
+
+  for (const [replicaSignal, replicaUnits] of unitsBySignal) {
+    if (replicaUnits[0]?.coverageRole !== COVERAGE_UNIT_ROLES.REPLICA) continue;
+    const canonicalSignal = replicaUnits[0].canonicalSignal;
+    const canonicalUnits = unitsBySignal.get(canonicalSignal) || [];
+    const canonicalRole = canonicalUnits[0]?.coverageRole;
+    if (!sameBindingReplicaPair(replicaSignal, canonicalSignal)) {
+      errors.push(`REPLICA_BINDING_MISMATCH ${surface.id} ${replicaSignal} ${canonicalSignal || "MISSING"}`);
     }
-    let canonical = null;
-    if (sourceOccurrences.size === 1) {
-      canonical = [...sourceOccurrences.values()][0]
-        .sort((left, right) => left.id.localeCompare(right.id))[0];
-    } else if (sourceOccurrences.size > 1) {
-      errors.push(
-        `CANONICAL_FACT_AMBIGUITY ${surface.id} ${group[0].semanticIdentityHash} `
-        + [...sourceOccurrences.keys()].sort().join(" "),
-      );
+    if (!canonicalRole || canonicalRole === COVERAGE_UNIT_ROLES.REPLICA) {
+      errors.push(`REPLICA_CANONICAL_ROLE_INVALID ${surface.id} ${replicaSignal} ${canonicalSignal || "MISSING"}`);
     }
-    if (!canonical) {
-      for (const unit of group) {
-        unit.role = COVERAGE_UNIT_ROLES.REPLICA;
-        unit.canonicalUnitId = null;
-        errors.push(`REPLICA_CANONICAL_TARGET_MISSING ${surface.id} ${unit.id}`);
-      }
-      continue;
+    const canonicalByEntityPath = new Map();
+    for (const canonical of canonicalUnits) {
+      const matches = canonicalByEntityPath.get(canonical.entityPath) || [];
+      matches.push(canonical);
+      canonicalByEntityPath.set(canonical.entityPath, matches);
     }
-    canonical.role = canonicalRoleForSurface(surface);
-    canonical.canonicalUnitId = canonical.id;
-    for (const unit of group) {
-      if (unit === canonical) continue;
+    const replicaPaths = replicaUnits.map((unit) => unit.entityPath).sort();
+    const canonicalPaths = canonicalUnits.map((unit) => unit.entityPath).sort();
+    if (stableJson(replicaPaths) !== stableJson(canonicalPaths)) {
+      errors.push(`REPLICA_ENTITY_SET_MISMATCH ${surface.id} ${replicaSignal} ${canonicalSignal || "MISSING"}`);
+    }
+    for (const unit of replicaUnits) {
       unit.role = COVERAGE_UNIT_ROLES.REPLICA;
-      unit.canonicalUnitId = canonical.id;
+      unit.canonicalUnitId = null;
+      const matches = canonicalByEntityPath.get(unit.entityPath) || [];
+      if (matches.length !== 1) {
+        errors.push(`REPLICA_CANONICAL_TARGET_MISSING ${surface.id} ${unit.id}`);
+        continue;
+      }
+      const canonical = matches[0];
+      if (unit.origin !== canonical.origin) {
+        errors.push(`REPLICA_ORIGIN_MISMATCH ${surface.id} ${unit.id} ${canonical.id}`);
+        continue;
+      }
       if (unit.valueHash !== canonical.valueHash) {
         errors.push(`REPLICA_VALUE_MISMATCH ${surface.id} ${unit.id} ${canonical.id}`);
+        continue;
       }
+      unit.canonicalUnitId = canonical.id;
+      unit.semanticIdentityHash = canonical.semanticIdentityHash;
     }
   }
   for (const unit of units) {
+    delete unit.coverageRole;
     if (!unit.role) errors.push(`COVERAGE_UNIT_ROLE_UNRESOLVED ${surface.id} ${unit.id}`);
     if (unit.role === COVERAGE_UNIT_ROLES.REPLICA && !unit.canonicalUnitId) {
       errors.push(`REPLICA_CANONICAL_TARGET_MISSING ${surface.id} ${unit.id}`);
@@ -1167,7 +1196,12 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
         origin: origin.origin,
         ...collision,
       }))).sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
-    const coverageUnits = exactCoverageUnits(signalRecord.signal, origins, errors);
+    const coverageUnits = exactCoverageUnits(signalRecord.signal, origins, errors)
+      .map((unit) => ({
+        ...unit,
+        coverageRole: signalRecord.coverageRole,
+        ...(signalRecord.canonicalSignal ? { canonicalSignal: signalRecord.canonicalSignal } : {}),
+      }));
     const coverageUnitIds = coverageUnits.map((unit) => unit.id);
     if (coverageUnitIds.length < 1) {
       errors.push(`INVALID_SIGNAL_COVERAGE_UNIT_INVENTORY ${signalRecord.signal}: 0`);
@@ -1175,6 +1209,8 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
     signalMetrics.set(signalRecord.signal, {
       signal: signalRecord.signal,
       owner: signalRecord.owner,
+      coverageRole: signalRecord.coverageRole,
+      ...(signalRecord.canonicalSignal ? { canonicalSignal: signalRecord.canonicalSignal } : {}),
       entityCount: entityIds.length,
       entityHash: sha256(stableJson(entityIds)),
       identityCollisionCount: identityCollisions.length,
@@ -1226,6 +1262,28 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
     const assetUnitIds = coverageUnits
       .filter((unit) => unit.role === COVERAGE_UNIT_ROLES.ASSET)
       .map((unit) => unit.id);
+    const deterministicUnitIds = coverageUnits
+      .filter((unit) => unit.role === COVERAGE_UNIT_ROLES.CANONICAL_DETERMINISTIC)
+      .map((unit) => unit.id);
+    const derivedUnitIds = coverageUnits
+      .filter((unit) => unit.role === COVERAGE_UNIT_ROLES.DERIVED)
+      .map((unit) => unit.id);
+    const replicaUnitIds = coverageUnits
+      .filter((unit) => unit.role === COVERAGE_UNIT_ROLES.REPLICA)
+      .map((unit) => unit.id);
+    const roleCounts = Object.fromEntries(
+      Object.values(COVERAGE_UNIT_ROLES).sort()
+        .map((role) => [role, coverageUnits.filter((unit) => unit.role === role).length]),
+    );
+    const roleBindingHash = sha256(stableJson(coverageUnits.map((unit) => [
+      unit.id,
+      unit.signal,
+      unit.declaredRole,
+      unit.role,
+      unit.canonicalSignal || null,
+      unit.canonicalUnitId,
+      unit.semanticIdentityHash,
+    ])));
     surfaces.push({
       id: surface.id,
       inventoryCount: entityIds.length,
@@ -1240,6 +1298,17 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
       factUnitCount: factUnitIds.length,
       factUnitHash: sha256(stableJson(factUnitIds)),
       factUnitIds,
+      deterministicUnitCount: deterministicUnitIds.length,
+      deterministicUnitHash: sha256(stableJson(deterministicUnitIds)),
+      deterministicUnitIds,
+      derivedUnitCount: derivedUnitIds.length,
+      derivedUnitHash: sha256(stableJson(derivedUnitIds)),
+      derivedUnitIds,
+      replicaUnitCount: replicaUnitIds.length,
+      replicaUnitHash: sha256(stableJson(replicaUnitIds)),
+      replicaUnitIds,
+      roleCounts,
+      roleBindingHash,
       assetUnitCount: assetUnitIds.length,
       assetUnitHash: sha256(stableJson(assetUnitIds)),
       assetUnitIds,
@@ -1262,19 +1331,39 @@ export function buildSurfaceInventoryMetrics({ root, contract, graph }) {
     surface.coverageUnitIds.map((id) => surface.id + "::" + id)).sort();
   const factUnitIds = sortedSurfaces.flatMap((surface) =>
     surface.factUnitIds.map((id) => surface.id + "::" + id)).sort();
+  const deterministicUnitIds = sortedSurfaces.flatMap((surface) =>
+    surface.deterministicUnitIds.map((id) => surface.id + "::" + id)).sort();
+  const derivedUnitIds = sortedSurfaces.flatMap((surface) =>
+    surface.derivedUnitIds.map((id) => surface.id + "::" + id)).sort();
+  const replicaUnitIds = sortedSurfaces.flatMap((surface) =>
+    surface.replicaUnitIds.map((id) => surface.id + "::" + id)).sort();
   const assetUnitIds = sortedSurfaces.flatMap((surface) =>
     surface.assetUnitIds.map((id) => surface.id + "::" + id)).sort();
+  const roleCounts = Object.fromEntries(
+    Object.values(COVERAGE_UNIT_ROLES).sort()
+      .map((role) => [role, sortedSurfaces
+        .reduce((total, surface) => total + surface.roleCounts[role], 0)]),
+  );
+  const roleBindingHash = aggregateHash(sortedSurfaces, ["id", "roleBindingHash"]);
   return {
     metricVersion: SURFACE_INVENTORY_METRIC_VERSION,
     formula: SURFACE_INVENTORY_FORMULA,
     inventoryHash: aggregateHash(
       sortedSurfaces,
-      ["id", "entityHash", "valueHash", "identityCollisionHash", "coverageUnitHash"],
+      ["id", "entityHash", "valueHash", "identityCollisionHash", "coverageUnitHash", "roleBindingHash"],
     ),
     coverageUnitCount: coverageUnitIds.length,
     coverageUnitHash: sha256(stableJson(coverageUnitIds)),
     factUnitCount: factUnitIds.length,
     factUnitHash: sha256(stableJson(factUnitIds)),
+    deterministicUnitCount: deterministicUnitIds.length,
+    deterministicUnitHash: sha256(stableJson(deterministicUnitIds)),
+    derivedUnitCount: derivedUnitIds.length,
+    derivedUnitHash: sha256(stableJson(derivedUnitIds)),
+    replicaUnitCount: replicaUnitIds.length,
+    replicaUnitHash: sha256(stableJson(replicaUnitIds)),
+    roleCounts,
+    roleBindingHash,
     assetUnitCount: assetUnitIds.length,
     assetUnitHash: sha256(stableJson(assetUnitIds)),
     identityCollisionCount,

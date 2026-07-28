@@ -306,6 +306,7 @@ export function discoverCatalogSignals(root) {
     nonAstAssetGroups: nonAst.groups,
     nonAstAssets: nonAst.assets,
     semanticTables: semantic.tables,
+    exemptionDebts: semantic.exemptionDebts,
     signals: new Map([...signals.entries()].sort(([left], [right]) => left.localeCompare(right))),
   };
 }
@@ -412,6 +413,22 @@ function ownerBySignal(contract, discovery) {
   return owners;
 }
 
+function roleBySignal(contract, discovery) {
+  const roles = new Map();
+  for (const surface of contract.surfaces) {
+    for (const signal of surface.signals) roles.set(signal, surface.signalRoles?.[signal] || null);
+  }
+  for (const semantic of discovery?.semanticTables || []) {
+    if (semantic.disposition !== "owned") continue;
+    const declared = {
+      role: semantic.coverageRole,
+      ...(semantic.canonicalSignal ? { canonicalSignal: semantic.canonicalSignal } : {}),
+    };
+    if (!roles.has(semantic.signal)) roles.set(semantic.signal, declared);
+  }
+  return roles;
+}
+
 function addGraphMembership(map, key, owner, rootSignal, extra = {}) {
   if (!map.has(key)) map.set(key, { ...extra, owners: new Set(), rootSignals: new Set() });
   const record = map.get(key);
@@ -423,6 +440,7 @@ function addGraphMembership(map, key, owner, rootSignal, extra = {}) {
 export function buildCatalogComponentGraph(root, contract, discovery) {
   const errors = [];
   const owners = ownerBySignal(contract, discovery);
+  const roles = roleBySignal(contract, discovery);
   const semanticBySignal = new Map(
     (discovery.semanticTables || []).map((entry) => [entry.signal, entry]),
   );
@@ -452,8 +470,13 @@ export function buildCatalogComponentGraph(root, contract, discovery) {
   for (const [signal, originSet] of discovery.signals) {
     const owner = owners.get(signal);
     const semantic = semanticBySignal.get(signal);
+    const roleSpec = roles.get(signal);
     if (!owner) {
       errors.push(`UNOWNED_ROOT ${signal}`);
+      continue;
+    }
+    if (!roleSpec?.role) {
+      errors.push(`UNCLASSIFIED_SIGNAL_ROLE ${signal}`);
       continue;
     }
     const origins = [];
@@ -473,7 +496,13 @@ export function buildCatalogComponentGraph(root, contract, discovery) {
       });
       visit(absolute, owner, signal);
     }
-    signalRecords.push({ signal, owner, origins });
+    signalRecords.push({
+      signal,
+      owner,
+      coverageRole: roleSpec.role,
+      ...(roleSpec.canonicalSignal ? { canonicalSignal: roleSpec.canonicalSignal } : {}),
+      origins,
+    });
   }
 
   const normalizeMembership = (record) => ({

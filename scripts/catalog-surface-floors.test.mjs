@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   buildSurfaceInventoryFloorBaseline,
+  catalogFloorAcceptanceHash,
   evaluateSurfaceInventoryFloors,
   runSurfaceInventoryFloorCheck,
 } from "./catalog-surface-floors.mjs";
@@ -47,6 +48,7 @@ function surfaceSummary(root, definitions, contractVersion = "fixture.1") {
   const signals = definitions.map((definition) => ({
     signal: "payload:" + definition.key,
     owner: definition.id,
+    coverageRole: "CANONICAL_FACT",
     origins: [{ origin: definition.path, path: definition.path, sha256: "fixture" }],
   }));
   const graph = { errors: [], components, signals, imports: [] };
@@ -57,6 +59,12 @@ function surfaceSummary(root, definitions, contractVersion = "fixture.1") {
     contractVersion,
     inventoryMetricVersion: inventory.metricVersion,
     inventoryHash: inventory.inventoryHash,
+    coverageUnitCount: inventory.coverageUnitCount,
+    coverageUnitHash: inventory.coverageUnitHash,
+    factUnitCount: inventory.factUnitCount,
+    factUnitHash: inventory.factUnitHash,
+    roleCounts: inventory.roleCounts,
+    roleBindingHash: inventory.roleBindingHash,
     identityCollisionCount: inventory.identityCollisionCount,
     identityCollisionHash: inventory.identityCollisionHash,
     reachabilityHash: inventory.reachabilityHash,
@@ -104,6 +112,104 @@ describe("catalog surface inventory floors", () => {
     );
   }, 90_000);
 
+  it("keeps replicas of asset or derived state out of fact counts and rejects chained replicas", () => {
+    const root = temporaryRoot();
+    const sourcePath = "src/modules/replicaCatalog.js";
+    const canonicalSignal = "collection:src/modules/replicaCatalog.js#REPLICA_CATALOG";
+    const replicaSignal = "table:src/modules/replicaCatalog.js#REPLICA_CATALOG";
+    const absolute = path.join(root, sourcePath);
+    fs.mkdirSync(path.dirname(absolute), { recursive: true });
+    fs.writeFileSync(absolute, "export const REPLICA_CATALOG = [{ id: \"one\" }];\n");
+
+    const buildInventory = (canonicalRole) => {
+      const graph = {
+        errors: [],
+        components: [{
+          path: sourcePath,
+          owners: ["TEST_SURFACE"],
+          rootSignals: [canonicalSignal, replicaSignal],
+        }],
+        signals: [
+          {
+            signal: canonicalSignal,
+            owner: "TEST_SURFACE",
+            coverageRole: canonicalRole,
+            ...(canonicalRole === "REPLICA" ? { canonicalSignal: replicaSignal } : {}),
+            origins: [{ origin: sourcePath, path: sourcePath, sha256: "fixture" }],
+          },
+          {
+            signal: replicaSignal,
+            owner: "TEST_SURFACE",
+            coverageRole: "REPLICA",
+            canonicalSignal,
+            origins: [{ origin: sourcePath, path: sourcePath, sha256: "fixture" }],
+          },
+        ],
+        imports: [],
+      };
+      return buildSurfaceInventoryMetrics({
+        root,
+        contract: { surfaces: [{ id: "TEST_SURFACE", signals: [canonicalSignal, replicaSignal] }] },
+        graph,
+      });
+    };
+
+    for (const canonicalRole of ["ASSET", "DERIVED"]) {
+      const inventory = buildInventory(canonicalRole);
+      expect(inventory.errors).toEqual([]);
+      expect(inventory.factUnitCount).toBe(0);
+      expect(inventory.replicaUnitCount).toBeGreaterThan(0);
+    }
+    expect(buildInventory("REPLICA").errors).toContain(
+      `REPLICA_CANONICAL_ROLE_INVALID TEST_SURFACE ${replicaSignal} ${canonicalSignal}`,
+    );
+  });
+
+  it("content-addresses stable policy-registry sections without field-level denominator inflation", () => {
+    const root = temporaryRoot();
+    const sourcePath = "catalog/stale-table-registry.json";
+    const signal = `input:${sourcePath}`;
+    const buildInventory = (entries) => {
+      writeJson(root, sourcePath, { schemaVersion: 5, entries });
+      return buildSurfaceInventoryMetrics({
+        root,
+        contract: { surfaces: [{ id: "CATALOG_SOURCE_COVERAGE_BASELINE", signals: [signal] }] },
+        graph: {
+          errors: [],
+          components: [{
+            path: sourcePath,
+            owners: ["CATALOG_SOURCE_COVERAGE_BASELINE"],
+            rootSignals: [signal],
+          }],
+          signals: [{
+            signal,
+            owner: "CATALOG_SOURCE_COVERAGE_BASELINE",
+            coverageRole: "DERIVED",
+            origins: [{ origin: sourcePath, path: sourcePath, sha256: "fixture" }],
+          }],
+          imports: [],
+        },
+      });
+    };
+
+    const first = buildInventory([
+      { path: "src/one.js", binding: "ONE", disposition: "owned", surface: "TEST" },
+    ]);
+    const changed = buildInventory([
+      { path: "src/one.js", binding: "ONE", disposition: "owned", surface: "TEST" },
+      { path: "src/two.js", binding: "TWO", disposition: "owned", surface: "TEST" },
+    ]);
+
+    expect(first.errors).toEqual([]);
+    expect(changed.errors).toEqual([]);
+    expect(first.coverageUnitCount).toBe(2);
+    expect(changed.coverageUnitCount).toBe(2);
+    expect(first.factUnitCount).toBe(0);
+    expect(changed.factUnitCount).toBe(0);
+    expect(first.coverageUnitHash).toBe(changed.coverageUnitHash);
+    expect(first.inventoryHash).not.toBe(changed.inventoryHash);
+  });
+
   it("fails a MERCHANT_DATABASE collapse from 585 entries to one", () => {
     const root = temporaryRoot();
     const definition = { id: "MERCHANT_DATABASE", key: "MERCHANT_DATABASE", path: "catalog/merchants.json" };
@@ -120,6 +226,8 @@ describe("catalog surface inventory floors", () => {
     expect(result.errors.some((error) => error.startsWith("SURFACE_ENTITY_SHRINK MERCHANT_DATABASE"))).toBe(true);
     expect(result.errors.some((error) => error.includes("SIGNAL_ORIGIN_ENTITY_SHRINK"))).toBe(true);
     expect(result.errors.some((error) => error.includes("ENTITY_REMOVED"))).toBe(true);
+    expect(result.errors.some((error) => error.includes("COVERAGE_UNIT_REMOVED"))).toBe(true);
+    expect(result.errors.some((error) => error.includes("FACT_UNIT_REMOVED"))).toBe(true);
   });
 
   it("fails closed when a newly discovered surface has no explicit floor", () => {
@@ -148,7 +256,10 @@ describe("catalog surface inventory floors", () => {
     expect(growth.ok).toBe(false);
     expect(growth.ratchets.some((ratchet) => ratchet.kind === "ENTITY_ADDED")).toBe(true);
 
-    const ratcheted = buildSurfaceInventoryFloorBaseline(grown, baseline);
+    expect(() => buildSurfaceInventoryFloorBaseline(grown, baseline)).toThrow(/ACCEPTANCE_HASH_REQUIRED/);
+    const ratcheted = buildSurfaceInventoryFloorBaseline(grown, baseline, {
+      acceptanceHash: catalogFloorAcceptanceHash(growth.acceptanceChanges),
+    });
     expect(evaluateSurfaceInventoryFloors(grown, ratcheted)).toMatchObject({ ok: true, ratchets: [] });
     expect(() => buildSurfaceInventoryFloorBaseline(initial, ratcheted)).toThrow(/SHRINK/);
   });

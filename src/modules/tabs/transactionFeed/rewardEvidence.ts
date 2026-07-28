@@ -19,6 +19,7 @@ interface RewardEvaluationCard {
 
 interface RewardComparisonEvidenceInput {
   manualPreview: boolean;
+  categoryEvidenceQualified: boolean;
   evidenceReferenceDate?: string | Date;
   transactionDate?: string;
   bestCard: RewardEvaluationCard;
@@ -31,6 +32,7 @@ interface RewardComparisonEvidenceInput {
 
 export function evaluateRewardComparisonEvidence({
   manualPreview,
+  categoryEvidenceQualified,
   evidenceReferenceDate: evidenceReferenceDateInput,
   transactionDate,
   bestCard,
@@ -81,6 +83,7 @@ export function evaluateRewardComparisonEvidence({
   const usedCardEvidenceQualified = Boolean(
     !manualPreview && (
       isKnownBankAccount || (
+        categoryEvidenceQualified &&
         usedCard &&
         usedRuleEvidence.eligible &&
         usedRateEvidencePredatesTransaction &&
@@ -98,6 +101,7 @@ export function evaluateRewardComparisonEvidence({
   );
   const homeEvidenceQualified = Boolean(
     !manualPreview &&
+    categoryEvidenceQualified &&
     bestRuleEvidence.eligible &&
     usedCardEvidenceQualified &&
     rateEvidencePredatesTransaction &&
@@ -122,6 +126,7 @@ export function evaluateRewardComparisonEvidence({
 
   return {
     evidenceMode: (manualPreview ? "manual-preview" : "verified") as RewardComparisonEvidenceMode,
+    categoryEvidenceQualified,
     homeEvidenceQualified,
     usedCardEvidenceQualified,
   };

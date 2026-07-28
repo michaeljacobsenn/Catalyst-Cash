@@ -25,6 +25,10 @@ const ALLOWED_DISCOVERY_DRIFT_PREFIXES = Object.freeze([
 ]);
 
 export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
+  { path: "src/modules/nearbyMerchants.ts", binding: "TRUSTED_CATEGORY_PROVIDERS", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/nearbyMerchants.ts", binding: "TRUSTED_REWARD_CATEGORIES", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/rewardsBillsIntelligence.ts", locator: "\"Merchant or category inference is not qualified for automatic dollar guidance.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsBillsIntelligence.ts", locator: "\"Merchant or category inference is not qualified for automatic rewards guidance.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "src/modules/ota/rewardsCatalogPackage.js", binding: "OTA_REWARDS_PACKAGE_KEY", surface: "REWARDS_CATALOG" },
   { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: true", surface: "PUBLIC_CARD_INCENTIVES" },
   { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_CARD_INCENTIVES" },
@@ -133,10 +137,14 @@ function ownershipRuleMap(candidates, rules) {
     }
     const signal = candidateSignal(matches[0]);
     const prior = bySignal.get(signal);
-    if (prior && prior !== rule.surface) {
-      throw new Error(`Semantic ownership rules conflict for ${signal}: ${prior}, ${rule.surface}`);
+    if (prior && prior.surface !== rule.surface) {
+      throw new Error(`Semantic ownership rules conflict for ${signal}: ${prior.surface}, ${rule.surface}`);
     }
-    bySignal.set(signal, rule.surface);
+    bySignal.set(signal, {
+      surface: rule.surface,
+      coverageRole: rule.coverageRole || null,
+      canonicalSignal: rule.canonicalSignal || null,
+    });
   }
   return bySignal;
 }
@@ -150,9 +158,14 @@ function semanticDriftChanged(entry, candidate, surface) {
     || entry.surface !== surface;
 }
 
-function ownedEntry(candidate, prior, surface, asOf) {
+function ownedEntry(candidate, prior, ownership, asOf) {
+  const { surface, coverageRole, canonicalSignal } = ownership;
   const changed = semanticDriftChanged(prior, candidate, surface);
-  if (!changed && prior.scope === "auto" && prior.disposition === "owned") return prior;
+  if (!changed
+    && prior.scope === "auto"
+    && prior.disposition === "owned"
+    && prior.coverageRole === coverageRole
+    && (prior.canonicalSignal || null) === (canonicalSignal || null)) return prior;
   return {
     path: candidate.path,
     binding: candidate.binding,
@@ -161,6 +174,8 @@ function ownedEntry(candidate, prior, surface, asOf) {
     scope: "auto",
     disposition: "owned",
     surface,
+    coverageRole,
+    ...(canonicalSignal ? { canonicalSignal } : {}),
     reason: prior?.surface === surface && typeof prior.reason === "string"
       ? prior.reason
       : `AST-discovered semantic ${candidate.kind} is owned by ${surface}; changes require that surface's evidence, parity, expansion, and currentness gates.`,
@@ -210,6 +225,7 @@ export function reconcileSurfaceContractSemanticSignals({
     const expectedSentinel = `${SEMANTIC_REGISTRY_SIGNAL_PREFIX}${surface.id}`;
     const hadExpectedSentinel = surface.signals.includes(expectedSentinel);
     const retainedSignals = [];
+    const retainedSignalRoles = {};
     for (const signal of surface.signals) {
       if (SEMANTIC_CONTRACT_SIGNAL_PATTERN.test(signal)) {
         removedIndividualSignals += 1;
@@ -226,14 +242,20 @@ export function reconcileSurfaceContractSemanticSignals({
         continue;
       }
       retainedSignals.push(signal);
+      retainedSignalRoles[signal] = surface.signalRoles?.[signal];
     }
     if (ownedSurfaceSet.has(surface.id)) {
       retainedSignals.push(expectedSentinel);
+      retainedSignalRoles[expectedSentinel] = { role: "DERIVED" };
       if (!hadExpectedSentinel) addedSurfaceSentinels += 1;
     }
     const signals = [...new Set(retainedSignals)].sort();
     if (JSON.stringify(signals) !== JSON.stringify(surface.signals)) signalProjectionChanged = true;
-    return { ...surface, signals };
+    return {
+      ...surface,
+      signals,
+      signalRoles: Object.fromEntries(signals.map((signal) => [signal, retainedSignalRoles[signal]])),
+    };
   });
 
   if (signalProjectionChanged) {
@@ -270,8 +292,8 @@ export function reconcileSemanticRegistry({
   ownershipRules = DEFAULT_SEMANTIC_OWNERSHIP_RULES,
 }) {
   parseIsoDate(asOf, "Semantic registry asOf");
-  if (!isPlainObject(registry) || registry.schemaVersion !== 4 || !Array.isArray(registry.entries)) {
-    throw new Error("Semantic registry must use schemaVersion 4 with entries");
+  if (!isPlainObject(registry) || registry.schemaVersion !== 5 || !Array.isArray(registry.entries)) {
+    throw new Error("Semantic registry must use schemaVersion 5 with entries");
   }
   if (!Array.isArray(candidates)) throw new Error("Semantic candidates must be an array");
 
@@ -333,15 +355,21 @@ export function reconcileSemanticRegistry({
 
     const signal = candidateSignal(candidate);
     const contractOwner = contractOwners.get(signal) || null;
-    const ruleOwner = ruleOwners.get(signal) || null;
-    if (contractOwner && ruleOwner && contractOwner !== ruleOwner) {
-      throw new Error(`Contract and semantic ownership rule conflict for ${signal}: ${contractOwner}, ${ruleOwner}`);
+    const ruleOwnership = ruleOwners.get(signal) || null;
+    if (contractOwner && ruleOwnership && contractOwner !== ruleOwnership.surface) {
+      throw new Error(`Contract and semantic ownership rule conflict for ${signal}: ${contractOwner}, ${ruleOwnership.surface}`);
     }
-    const surface = contractOwner || ruleOwner || (prior?.disposition === "owned" ? prior.surface : null);
+    const surface = contractOwner || ruleOwnership?.surface || (prior?.disposition === "owned" ? prior.surface : null);
+    const coverageRole = prior?.disposition === "owned"
+      ? prior.coverageRole
+      : ruleOwnership?.coverageRole || null;
+    const canonicalSignal = prior?.disposition === "owned"
+      ? prior.canonicalSignal || null
+      : ruleOwnership?.canonicalSignal || null;
 
     if (prior?.disposition === "exempt") {
       const changed = semanticDriftChanged(prior, candidate, prior.surface);
-      if (changed || migrated || contractOwner || ruleOwner) {
+      if (changed || migrated || contractOwner || ruleOwnership) {
         throw new Error(`Semantic exemption drift requires renewed reviewer and approver ownership: ${signal}`);
       }
       nextAuto.push(prior);
@@ -350,8 +378,9 @@ export function reconcileSemanticRegistry({
       continue;
     }
     if (!surface) throw new Error(`UNOWNED_NEW_SEMANTIC_CANDIDATE ${signal}`);
+    if (!coverageRole) throw new Error(`UNCLASSIFIED_SEMANTIC_COVERAGE_ROLE ${signal}`);
 
-    const next = ownedEntry(candidate, prior, surface, asOf);
+    const next = ownedEntry(candidate, prior, { surface, coverageRole, canonicalSignal }, asOf);
     nextAuto.push(next);
     if (prior) claimedAuto.add(prior);
     if (!prior) summary.added += 1;
@@ -369,7 +398,7 @@ export function reconcileSemanticRegistry({
     identities.add(identity);
   }
   return {
-    registry: { schemaVersion: 4, entries },
+    registry: { schemaVersion: 5, entries },
     summary,
   };
 }

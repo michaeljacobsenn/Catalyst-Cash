@@ -81,6 +81,8 @@ function fixtureFor(surfaceId, {
   const source = realContract.surfaces.find((surface) => surface.id === surfaceId);
   if (!source) throw new Error("unknown surface fixture " + surfaceId);
   const surface = structuredClone(source);
+  delete surface.sources.documentDistinctness;
+  delete surface.sources.roleRequirements;
   surface.signals = ["input:fixture"];
   surface.factSchema = {
     schemaVersion: 1,
@@ -374,6 +376,8 @@ function sourceEvidence(fixture, ledger) {
       sourceId,
       role: "secondary",
       url,
+      documentRoles: [],
+      coveredPaths: [],
       watcher: null,
     },
     "ledger://catalog/source-registry/" + registryId,
@@ -394,7 +398,13 @@ function sourceEvidence(fixture, ledger) {
       sourceId,
       registryId,
       observationId,
-      url,
+      requestedUrl: url,
+      finalUrl: url,
+      observedAt: AS_OF,
+      fetchStatus: "OK",
+      httpStatus: 200,
+      captureFormat: "text-utf8-v1",
+      contentHash: contentArtifact.sha256,
       locator,
       contentArtifact,
     },
@@ -448,6 +458,9 @@ function sourceEvidence(fixture, ledger) {
       },
     ],
     adapterProofRefs: [],
+    evidenceBindings: [],
+    evidenceDisposition: "semantically-verified",
+    automaticGuidanceEligible: true,
     debt: [],
   };
   return ledger.add(

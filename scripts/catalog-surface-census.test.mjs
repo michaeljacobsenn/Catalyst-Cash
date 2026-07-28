@@ -32,7 +32,7 @@ function write(root, relative, content) {
 }
 
 function writeRegistry(root, entries = []) {
-  write(root, "catalog/stale-table-registry.json", JSON.stringify({ schemaVersion: 4, entries }, null, 2) + "\n");
+  write(root, "catalog/stale-table-registry.json", JSON.stringify({ schemaVersion: 5, entries }, null, 2) + "\n");
 }
 
 function staleTableEntry(overrides = {}) {
@@ -56,6 +56,7 @@ function staleTableEntry(overrides = {}) {
     for (const key of [
       "exemptionClass", "owner", "reviewedBy", "approvedBy", "approvedAt", "expiresAt",
     ]) delete entry[key];
+    entry.coverageRole ||= "DERIVED";
   }
   return entry;
 }
@@ -152,16 +153,20 @@ function validSurface(signals) {
       },
     ],
     signals,
+    signalRoles: Object.fromEntries(signals.map((signal) => [
+      signal,
+      { role: signal.startsWith("asset-group:") ? "ASSET" : "DERIVED" },
+    ])),
   };
 }
 
 function contractFor(signals) {
   return {
     candidateRule: CONTRACT_TEMPLATE.candidateRule,
-    contractVersion: "test.3",
+    contractVersion: "test.4",
     discoveryRules: CONTRACT_TEMPLATE.discoveryRules,
     policy: CONTRACT_TEMPLATE.policy,
-    schemaVersion: 3,
+    schemaVersion: 4,
     surfaces: [validSurface(signals)],
   };
 }
@@ -179,7 +184,7 @@ describe("catalog surface census", () => {
   it("owns every signal and transitive component in the real repository", () => {
     const result = realCensus();
     expect(result.errors).toEqual([]);
-    expect(result.contract.schemaVersion).toBe(3);
+    expect(result.contract.schemaVersion).toBe(4);
     expect(result.contract.surfaces).toHaveLength(41);
     const summary = summarizeCatalogSurfaceCensus(result.contract, result.discovery, result.graph);
     expect(summary.inventoryMetricVersion).toBe(SURFACE_INVENTORY_METRIC_VERSION);
@@ -190,6 +195,16 @@ describe("catalog surface census", () => {
     expect(summary.componentCount).toBe(summary.components.length);
     expect(summary.importEdgeCount).toBe(summary.imports.length);
     expect(summary.coverageUnitCount).toBeGreaterThan(0);
+    expect(summary.exemptionDebtCount).toBe(90);
+    expect(summary.roleCounts).toEqual({
+      ASSET: 786,
+      CANONICAL_DETERMINISTIC: 2780,
+      CANONICAL_FACT: 3164,
+      DERIVED: 6529,
+      REPLICA: 2083,
+    });
+    expect(summary.factUnitCount).toBe(summary.roleCounts.CANONICAL_FACT);
+    expect(summary.replicaUnitCount).toBe(summary.roleCounts.REPLICA);
     expect(result.discovery.nonAstAssetGroups.length).toBeGreaterThan(0);
     expect(result.discovery.nonAstAssetGroups.every((group) => group.files.length > 0)).toBe(true);
     expect(summary.components.map((component) => component.path)).toEqual(expect.arrayContaining([
