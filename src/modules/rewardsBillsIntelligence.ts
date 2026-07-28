@@ -2,7 +2,7 @@ import type { Card, CustomValuations, MerchantCategory } from "../types/index.js
 
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { rankCardsWithProjectedIncentives, type CardIncentivePurchaseProjection } from "./cardIncentiveRecommendation.js";
-import type { NearbyMerchantCandidate } from "./nearbyMerchants.js";
+import { categoryEvidenceQualifies, type CategoryEvidenceProvenance, type NearbyMerchantCandidate } from "./nearbyMerchants.js";
 import { getRewardsCatalogMetadata, rankOptimalCards } from "./rewardsCatalog.js";
 import type { RewardOffer } from "./rewardOffers.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
@@ -39,6 +39,7 @@ export interface NearbyRewardIntelligence {
   merchantName: string;
   rewardCategory: MerchantCategory;
   categoryConfidence: "high" | "medium" | "low";
+  categoryEvidenceQualified: boolean;
   bestCard: RankedRewardCard | null;
   runnerUp: RankedRewardCard | null;
   reason: string;
@@ -58,6 +59,7 @@ export interface BillRewardCandidate {
   name: string;
   amount?: number | string | null;
   category?: string | null;
+  categoryEvidence?: CategoryEvidenceProvenance | null;
   chargedTo?: string | null;
   chargedToId?: string | null;
   nextDue?: string | null;
@@ -66,6 +68,7 @@ export interface BillRewardCandidate {
 export interface BillRewardRecommendation {
   billName: string;
   rewardCategory: MerchantCategory;
+  categoryEvidenceQualified: boolean;
   bestCard: RankedRewardCard | null;
   currentCard: RankedRewardCard | Card | null;
   runnerUp: RankedRewardCard | null;
@@ -187,6 +190,24 @@ function hasSpecificRewardContext(merchantIdentity: ReturnType<typeof inferMerch
 
 function normalizeConfidence(value: unknown): "high" | "medium" | "low" {
   return value === "high" || value === "medium" || value === "low" ? value : "low";
+}
+
+function constrainMerchantIdentityToQualifiedCategory(
+  merchantIdentity: ReturnType<typeof inferMerchantIdentity>,
+  rewardCategory: MerchantCategory
+) {
+  return {
+    ...merchantIdentity,
+    merchantId: null,
+    merchantKey: null,
+    merchantBrand: null,
+    merchantType: null,
+    merchantMcc: null,
+    rewardCategory,
+    isTravelPortal: false,
+    travelPortalBrand: null,
+    isDirectTravelMerchant: false,
+  };
 }
 
 function formatReward(card: RankedRewardCard | null) {
@@ -312,12 +333,49 @@ export function buildNearbyRewardIntelligence({
     merchantName: candidate.name,
     category: candidate.category,
   });
-  const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || candidate.category);
+  const candidateCategory = normalizeCategory(candidate.category);
+  const categoryEvidenceQualified = categoryEvidenceQualifies(candidate.categoryEvidence, {
+    category: candidateCategory,
+    recordId: candidate.id,
+  });
+  const rewardCategory = manualPreview
+    ? normalizeCategory(merchantIdentity.rewardCategory || candidate.category)
+    : candidateCategory;
+  const categoryConfidence = manualPreview
+    ? normalizeConfidence(merchantIdentity.confidence || candidate.confidence)
+    : normalizeConfidence(candidate.confidence);
+  const rankingMerchantIdentity = manualPreview
+    ? merchantIdentity
+    : constrainMerchantIdentityToQualifiedCategory(merchantIdentity, rewardCategory);
+  const freshness = getRewardCatalogFreshness(referenceDate, { cards });
+  if (!manualPreview && !categoryEvidenceQualified) {
+    return {
+      merchantName: candidate.name,
+      rewardCategory,
+      categoryConfidence,
+      categoryEvidenceQualified,
+      bestCard: null,
+      runnerUp: null,
+      reason: "Verify merchant category before choosing a card",
+      edgeLabel: null,
+      activeOfferLabel: null,
+      signupBonusLabel: null,
+      incentiveLabel: null,
+      incentiveCaveat: null,
+      confidenceLabel: "Verify category",
+      confidenceReasons: [
+        "Merchant or category inference is not qualified for automatic rewards guidance.",
+        freshness.status === "stale" || freshness.status === "expired" ? "Catalog refresh recommended" : freshness.label,
+      ],
+      freshness,
+      recommendationScore: 0,
+    };
+  }
   const baseRanked = (rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers: manualPreview ? activeOffers : [],
     evidenceMode,
     capMode: "conservative",
-    merchantIdentity,
+    merchantIdentity: rankingMerchantIdentity,
     merchantName: candidate.name,
     referenceDate,
     spendAmount,
@@ -346,9 +404,7 @@ export function buildNearbyRewardIntelligence({
     ? "Issuer-reported later; not realized until Confirmed received."
     : null;
   const edgeLabel = getYieldEdgeLabel(bestCard, runnerUp);
-  const freshness = getRewardCatalogFreshness(referenceDate, { cards });
   const isCatchAll = rewardCategory === "catch-all";
-  const categoryConfidence = normalizeConfidence(merchantIdentity.confidence || candidate.confidence);
   const reason =
     incentiveLabel ||
     activeOfferLabel ||
@@ -388,6 +444,7 @@ export function buildNearbyRewardIntelligence({
     merchantName: candidate.name,
     rewardCategory,
     categoryConfidence,
+    categoryEvidenceQualified,
     bestCard,
     runnerUp,
     reason,
@@ -453,11 +510,22 @@ export function buildBillRewardRecommendation({
   });
   const currentRaw = findCurrentCard(cards, bill);
   const freshness = getRewardCatalogFreshness(referenceDate, { cards });
-  const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || bill?.category);
+  const billCategory = normalizeCategory(bill?.category);
+  const categoryEvidenceQualified = categoryEvidenceQualifies(bill.categoryEvidence, {
+    category: billCategory,
+    recordId: bill.id,
+  });
+  const rewardCategory = manualPreview
+    ? normalizeCategory(merchantIdentity.rewardCategory || bill?.category)
+    : billCategory;
+  const rankingMerchantIdentity = manualPreview
+    ? merchantIdentity
+    : constrainMerchantIdentityToQualifiedCategory(merchantIdentity, rewardCategory);
   if (isNonRewardableBill(bill, merchantIdentity)) {
     return {
       billName,
       rewardCategory: "catch-all",
+      categoryEvidenceQualified,
       bestCard: null,
       currentCard: currentRaw,
       runnerUp: null,
@@ -475,12 +543,37 @@ export function buildBillRewardRecommendation({
       freshness,
     };
   }
-  const hasCategoryReasoningContext = hasSpecificRewardContext(merchantIdentity, bill?.category, rewardCategory);
+  if (!manualPreview && !categoryEvidenceQualified) {
+    return {
+      billName,
+      rewardCategory,
+      categoryEvidenceQualified,
+      bestCard: null,
+      currentCard: currentRaw,
+      runnerUp: null,
+      action: "review",
+      headline: "Verify category before changing payment",
+      detail: "",
+      valueEstimate: 0,
+      projectedValueEstimate: 0,
+      activeOfferLabel: null,
+      signupBonusLabel: null,
+      incentiveLabel: null,
+      incentiveCaveat: null,
+      confidenceLabel: "Verify category",
+      confidenceReasons: [
+        "Merchant or category inference is not qualified for automatic dollar guidance.",
+        freshness.status === "stale" || freshness.status === "expired" ? "Catalog refresh recommended" : freshness.label,
+      ],
+      freshness,
+    };
+  }
+  const hasCategoryReasoningContext = hasSpecificRewardContext(rankingMerchantIdentity, bill?.category, rewardCategory);
   const baseRanked = (rankOptimalCards(cards, rewardCategory, customValuations, {
     activeOffers: manualPreview ? activeOffers : [],
     evidenceMode,
     capMode: "conservative",
-    merchantIdentity,
+    merchantIdentity: rankingMerchantIdentity,
     merchantName: billName,
     referenceDate,
     spendAmount,
@@ -545,7 +638,7 @@ export function buildBillRewardRecommendation({
   const detailedRecommendation = incentiveLabel && detail
     ? `${detail} ${incentiveLabel}. ${incentiveCaveat}`
     : detail;
-  const categoryConfidence = normalizeConfidence(merchantIdentity.confidence);
+  const categoryConfidence = manualPreview ? normalizeConfidence(merchantIdentity.confidence) : "high";
   const confidenceReasons = [
     categoryConfidence === "high"
       ? "High merchant-category confidence"
@@ -562,6 +655,7 @@ export function buildBillRewardRecommendation({
   return {
     billName,
     rewardCategory,
+    categoryEvidenceQualified,
     bestCard,
     currentCard,
     runnerUp,

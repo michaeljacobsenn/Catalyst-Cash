@@ -2,6 +2,8 @@
 // Popular merchants with their exact reward categories and brand
 // colors for beautiful native UI rendering. ~200+ entries.
 
+import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+
 const CATCH_ALL_CATEGORY = "catch-all";
 
 export let MERCHANT_DATABASE = [
@@ -679,6 +681,10 @@ export function getBundledMerchantPayloadEnvelope() {
 export function resetMerchantDatabaseToBundled() {
   MERCHANT_DATABASE = BUNDLED_MERCHANT_DATABASE.map((merchant) => ({ ...merchant }));
 }
+export function isMerchantDatabaseDecisionReady() {
+  return isDecisionSectionRuntimeAuthorized("MERCHANT_DATABASE");
+}
+
 
 /**
  * Overwrites the local constants using an Over-The-Air JSON payload.

@@ -8,15 +8,21 @@ describe("reward card variants", () => {
   it("inherits Platinum earning rules while preserving variant valuation and fee overrides", () => {
     const schwabFlight = getCardMultiplier("Charles Schwab Platinum Card", "travel", {}, { merchantName: "Delta Air Lines" });
     expect(schwabFlight).toMatchObject({ multiplier: 5, cpp: 1.1, effectiveYield: 5.5 });
-    expect(getCardCatalogDefaults("Charles Schwab Platinum Card")).toEqual({
+    expect(getResolvedCatalogCard("Charles Schwab Platinum Card")?.rules).toMatchObject({
       annualFee: 895,
       pointValuation: 1.1,
+      variantOf: "The Platinum Card from American Express",
+    });
+    expect(getCardCatalogDefaults("Charles Schwab Platinum Card")).toEqual({
+      annualFee: null,
+      pointValuation: null,
       variantOf: "The Platinum Card from American Express",
     });
 
     const morganStanleyFlight = getCardMultiplier("Morgan Stanley Platinum Card", "travel", {}, { merchantName: "Delta Air Lines" });
     expect(morganStanleyFlight).toMatchObject({ multiplier: 5, cpp: 1, effectiveYield: 5 });
-    expect(getCardCatalogDefaults("Morgan Stanley Platinum Card").annualFee).toBe(895);
+    expect(getResolvedCatalogCard("Morgan Stanley Platinum Card")?.rules.annualFee).toBe(895);
+    expect(getCardCatalogDefaults("Morgan Stanley Platinum Card").annualFee).toBeNull();
   });
 
   it("keeps an explicit user valuation above the inherited variant default", () => {
@@ -33,7 +39,8 @@ describe("reward card variants", () => {
     expect(getCardMultiplier("Ritz Carlton Credit Card", "travel", {}, { merchantIdentity: { merchantType: "rental_car" } }).multiplier).toBe(3);
     expect(getCardMultiplier("Ritz Carlton Credit Card", "dining").multiplier).toBe(3);
     expect(getCardMultiplier("Ritz Carlton Credit Card", "groceries").multiplier).toBe(2);
-    expect(getCardCatalogDefaults("Ritz Carlton Credit Card").annualFee).toBe(450);
+    expect(getResolvedCatalogCard("Ritz Carlton Credit Card")?.rules.annualFee).toBe(450);
+    expect(getCardCatalogDefaults("Ritz Carlton Credit Card").annualFee).toBeNull();
   });
 
   it("resolves exact names and aliases to the variant rather than the parent", () => {
@@ -76,7 +83,8 @@ describe("reward card variants", () => {
     // The user-visible payoff: 4x dining rather than a 1x fallback.
     expect(getCardMultiplier("Amex Gold", "dining").multiplier).toBe(4);
     expect(getCardMultiplier("Amex Gold", "groceries").multiplier).toBe(4);
-    expect(getCardCatalogDefaults("Amex Gold").annualFee).toBeGreaterThan(0);
+    expect(getResolvedCatalogCard("Amex Gold")?.rules.annualFee).toBeGreaterThan(0);
+    expect(getCardCatalogDefaults("Amex Gold").annualFee).toBeNull();
   });
 
   it("exposes all three variants to manual setup and Plaid matching", () => {

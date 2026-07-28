@@ -319,7 +319,16 @@ export function enumerateRows(sectionId, value, rule, errors) {
       errors.push(sectionId + " must be a published rewards evidence receipt with rows");
       return rows;
     }
-    for (const [id, row] of Object.entries(value.rows)) addRow(rows, seenIds, sectionId, id, row, errors);
+    for (const [id, row] of Object.entries(value.rows)) {
+      const resolvedSource = row?.resolvedRow?.source;
+      if (isPlainObject(row) && row.sourceUrl !== undefined && row.sourceUrl !== resolvedSource) {
+        errors.push(sectionId + " row " + id + " sourceUrl conflicts with resolvedRow.source");
+      }
+      const auditedRow = isPlainObject(row) && row.sourceUrl === undefined
+        ? { ...row, sourceUrl: resolvedSource }
+        : row;
+      addRow(rows, seenIds, sectionId, id, auditedRow, errors);
+    }
   } else if (rule.rowAdapter === "array-field") {
     if (!Array.isArray(value)) {
       errors.push(sectionId + " must be a published array");

@@ -1,3 +1,28 @@
+  import {
+    CATALOG_SIGNATURE_ALGORITHM,
+    isVerifiedCatalogEnvelope,
+    verifyCatalogEnvelopeSignature,
+  } from "../../shared/catalogEnvelopeSignature.js";
+  import {
+    ACTIVE_CATALOG_SIGNING_KEY_ID,
+    PINNED_CATALOG_PUBLIC_KEYS,
+  } from "../../shared/catalogSigningKeys.js";
+  import { validateOtaDataSections } from "../../shared/otaDataSections.js";
+  import {
+    isDecisionSectionReleaseAuthorized as isRecordDecisionSectionReleaseAuthorized,
+  } from "../../shared/recordCurrentness.js";
+  import {
+    DECISION_RUNTIME_PAYLOAD_KEYS,
+    grantDecisionSectionRuntimeAuthorization,
+  } from "../../shared/recordCurrentnessRuntime.js";
+  import {
+    injectVerifiedFinancialPolicyCatalog,
+    validateFinancialPolicyCatalog,
+  } from "../../shared/financialPolicy.js";
+  import {
+    injectVerifiedFinancialSafetySupportResources,
+    validateFinancialSafetySupportResources,
+  } from "../../shared/financialSafetySupportResources.js";
   import { injectOTAMerchants } from "./merchantDatabase.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
   import { injectMerchantIdentityRulesPayload } from "../../shared/merchantIdentityRulesOta.js";
@@ -7,8 +32,11 @@
   import { getBackendUrl } from "./backendUrl.js";
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
-  import { injectOTACatalog } from "./rewardsCatalog.js";
   import { IDLE_CASH_RATE_POLICY_OTA_HANDLER } from "./ota/idleCashRatePolicySection.js";
+  import {
+    revokeDecisionSensitiveCatalogState,
+    scheduleDecisionStateRevocation,
+  } from "./ota/decisionStateRevocation.js";
   import {
     OTA_CATALOG_FAILED_AT_KEY,
     OTA_VALUATIONS_METADATA_KEY,
@@ -17,15 +45,12 @@
     injectCachedRewardsPackage,
     isRemoteCatalogOlderThanBuiltIn,
     validateRewardsCatalogEnvelopeSections,
-    validateValuationsMetadataPayload,
-    validateValuationsPayload,
   } from "./ota/rewardsCatalogPackage.js";
 
 const OTA_ENDPOINTS = {
   CONFIG: `${getBackendUrl()}/config`,
   CATALOG: `${getBackendUrl()}/data/catalog.json`,
-  CATALOG_FALLBACK: "https://catalystcash.app/data/catalog.json",
-  MERCHANTS: "https://catalystcash.app/data/merchants.json"
+  CATALOG_FALLBACK: "https://catalystcash.app/data/catalog.json"
 };
 const SUPPORTED_CATALOG_SCHEMA_VERSION = 2;
 const CARD_STATUS_VALUES = new Set(["active", "discontinued"]);
@@ -33,10 +58,8 @@ const ROTATING_STATUS_VALUES = new Set(["tba"]);
 const SIGNED_CATALOG_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const SIGNED_CATALOG_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
-const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
-const SAFE_SIGNATURE_PATTERN = /^[A-Za-z0-9+/=_-]{32,512}$/;
-const SUPPORTED_SIGNATURE_ALGORITHMS = new Set(["Ed25519", "HMAC-SHA256"]);
-const SUPPORTED_PUBLIC_KEY_ALGORITHMS = new Set(["Ed25519"]);
+const SAFE_SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{86}$/;
+export const OTA_VERIFIED_CATALOG_ENVELOPE_KEY = "ota_catalog_envelope_p256_v1";
 const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "REWARDS_CATALOG",
   "REWARDS_EVIDENCE",
@@ -54,6 +77,9 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "BRAND_ASSET_REGISTRY",
   "ISSUER_CARD_PICKER",
   "IDLE_CASH_RATE_POLICY",
+  "FINANCIAL_POLICY_CATALOG",
+  "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+  "RECORD_CURRENTNESS",
 ];
 
 async function injectCancellationLinksPayload(payload) {
@@ -108,40 +134,6 @@ const OTA_DATA_SECTION_HANDLERS = Object.freeze([
   IDLE_CASH_RATE_POLICY_OTA_HANDLER,
 ]);
 
-function catalogHasOtaDataSections(payload) {
-  return OTA_DATA_SECTION_HANDLERS.some((handler) => payload?.[handler.payloadKey] != null);
-}
-
-function injectCachedOtaDataSection(handler) {
-  const cached = localStorage.getItem(handler.cacheKey);
-  if (!cached) return;
-
-  try {
-    const parsed = JSON.parse(cached);
-    if (handler.inject(parsed)) {
-      log.info("ota", `Injected cached ${handler.label}.`);
-      return;
-    }
-  } catch {
-    // Invalid JSON is handled exactly like a schema-invalid snapshot below.
-  }
-
-  log.warn("ota", `Cached ${handler.label} failed validation. Using built-in defaults.`);
-  localStorage.removeItem(handler.cacheKey);
-}
-
-function injectAndCacheOtaDataSection(payload, handler) {
-  const sectionPayload = payload?.[handler.payloadKey];
-  if (sectionPayload == null) return false;
-  if (!handler.inject(sectionPayload)) {
-    log.warn("ota", `Remote ${handler.label} failed validation. Not caching.`);
-    return false;
-  }
-  localStorage.setItem(handler.cacheKey, JSON.stringify(sectionPayload));
-  log.info("ota", `Cached + applied latest ${handler.label} payload.`);
-  return true;
-}
-
 // ── OTA Payload Validation ──────────────────────────────────
 // Prevents malformed/corrupt payloads from crashing the app.
 
@@ -167,11 +159,6 @@ function getSignedEnvelopePayload(envelope) {
   return Object.keys(legacyPayload).length > 0 ? legacyPayload : null;
 }
 
-function hasCatalogEndpointPayload(envelope) {
-  const payload = isPlainObject(envelope?.payload) ? envelope.payload : envelope;
-  return CATALOG_ENDPOINT_PAYLOAD_KEYS.some((key) => payload?.[key] != null);
-}
-
 async function fetchJsonOrNull(url) {
   try {
     const res = await fetch(url);
@@ -188,29 +175,25 @@ async function fetchCatalogOtaPayload() {
 }
 
 function validateSignatureMetadata(signature) {
-  if (signature == null) return true;
   if (!isPlainObject(signature)) return false;
-  if (!SUPPORTED_SIGNATURE_ALGORITHMS.has(signature.algorithm)) return false;
-  if (typeof signature.keyId !== "string" || !SAFE_KEY_ID_PATTERN.test(signature.keyId.trim())) return false;
-  if (typeof signature.value !== "string" || !SAFE_SIGNATURE_PATTERN.test(signature.value.trim())) return false;
-  if (signature.signedAt != null && !parseCatalogDate(signature.signedAt)) return false;
-  return true;
-}
-
-function validatePublicKeyMetadata(publicKey) {
-  if (publicKey == null) return true;
-  if (!isPlainObject(publicKey)) return false;
-  if (!SUPPORTED_PUBLIC_KEY_ALGORITHMS.has(publicKey.algorithm)) return false;
-  if (typeof publicKey.keyId !== "string" || !SAFE_KEY_ID_PATTERN.test(publicKey.keyId.trim())) return false;
-  if (typeof publicKey.value !== "string" || !SAFE_SIGNATURE_PATTERN.test(publicKey.value.trim())) return false;
-  return true;
+  if (
+    Object.keys(signature).sort().join("\n") !==
+    ["algorithm", "keyId", "value"].sort().join("\n")
+  ) return false;
+  if (signature.algorithm !== CATALOG_SIGNATURE_ALGORITHM) return false;
+  if (
+    signature.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID ||
+    !Object.hasOwn(PINNED_CATALOG_PUBLIC_KEYS, signature.keyId)
+  ) return false;
+  return typeof signature.value === "string" &&
+    SAFE_SIGNATURE_PATTERN.test(signature.value);
 }
 
 function signedCatalogValidationFailure(reason) {
   return { valid: false, reason };
 }
 
-export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
+function validateOtaCatalogEnvelopeStructure(envelope, options = {}) {
   if (!isPlainObject(envelope)) return signedCatalogValidationFailure("envelope_not_object");
   const expectedSchemaVersion = Number.isInteger(options.expectedSchemaVersion)
     ? options.expectedSchemaVersion
@@ -283,21 +266,32 @@ export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
   if (payload.ISSUER_CARD_PICKER != null && !isPlainObject(payload.ISSUER_CARD_PICKER)) {
     return signedCatalogValidationFailure("issuer_card_picker_payload_not_object");
   }
+  if (payload.FINANCIAL_POLICY_CATALOG != null
+    && (!isPlainObject(payload.FINANCIAL_POLICY_CATALOG)
+      || !validateFinancialPolicyCatalog(payload.FINANCIAL_POLICY_CATALOG))) {
+    return signedCatalogValidationFailure("financial_policy_catalog_invalid");
+  }
+  if (payload.FINANCIAL_SAFETY_SUPPORT_RESOURCES != null
+    && !validateFinancialSafetySupportResources(
+      payload.FINANCIAL_SAFETY_SUPPORT_RESOURCES,
+    )) {
+    return signedCatalogValidationFailure("financial_safety_support_resources_invalid");
+  }
   if (payload.IDLE_CASH_RATE_POLICY != null && !isPlainObject(payload.IDLE_CASH_RATE_POLICY)) {
     return signedCatalogValidationFailure("idle_cash_rate_policy_payload_not_object");
   }
-  if (!payload.REWARDS_CATALOG && !payload.REWARDS_EVIDENCE && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART && !payload.MERCHANT_IDENTITY_RULES && !payload.BRAND_ASSET_REGISTRY && !payload.ISSUER_CARD_PICKER && !payload.IDLE_CASH_RATE_POLICY) {
+  if (payload.RECORD_CURRENTNESS != null && !isPlainObject(payload.RECORD_CURRENTNESS)) {
+    return signedCatalogValidationFailure("record_currentness_payload_not_object");
+  }
+  if (!payload.REWARDS_CATALOG && !payload.REWARDS_EVIDENCE && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART && !payload.MERCHANT_IDENTITY_RULES && !payload.BRAND_ASSET_REGISTRY && !payload.ISSUER_CARD_PICKER && !payload.FINANCIAL_POLICY_CATALOG && !payload.FINANCIAL_SAFETY_SUPPORT_RESOURCES && !payload.IDLE_CASH_RATE_POLICY && !payload.RECORD_CURRENTNESS) {
     return signedCatalogValidationFailure("payload_empty");
   }
 
+  if (Object.hasOwn(envelope, "publicKey")) {
+    return signedCatalogValidationFailure("self_declared_public_key_forbidden");
+  }
   if (!validateSignatureMetadata(envelope.signature)) {
-    return signedCatalogValidationFailure("invalid_signature_metadata");
-  }
-  if (!validatePublicKeyMetadata(envelope.publicKey)) {
-    return signedCatalogValidationFailure("invalid_public_key_metadata");
-  }
-  if (envelope.signature?.keyId && envelope.publicKey?.keyId && envelope.signature.keyId !== envelope.publicKey.keyId) {
-    return signedCatalogValidationFailure("signature_key_mismatch");
+    return signedCatalogValidationFailure("signature_required_or_invalid");
   }
 
   return {
@@ -305,7 +299,22 @@ export function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
     schemaVersion: envelope.schemaVersion,
     catalogVersion: String(envelopeVersion),
     generatedAt: generatedAt.toISOString(),
-    signed: Boolean(envelope.signature),
+    signed: true,
+  };
+}
+
+export async function validateSignedOtaCatalogEnvelope(envelope, options = {}) {
+  const structural = validateOtaCatalogEnvelopeStructure(envelope, options);
+  if (!structural.valid) return structural;
+  const cryptographic = await verifyCatalogEnvelopeSignature(envelope, {
+    pinnedKeys: options.pinnedKeys || PINNED_CATALOG_PUBLIC_KEYS,
+    subtle: options.subtle,
+  });
+  if (!cryptographic.valid) return signedCatalogValidationFailure(cryptographic.reason);
+  return {
+    ...structural,
+    signatureVerified: true,
+    keyId: cryptographic.keyId,
   };
 }
 
@@ -509,11 +518,16 @@ function validateCatalogEnvelope(payload) {
     log.warn("ota", "Remote idle-cash rate policy failed validation. Not caching.");
     return false;
   }
+  const otaDataSections = validateOtaDataSections(payload);
+  if (!otaDataSections.ok) {
+    log.warn("ota", "Remote catalog data sections failed validation. Not caching.");
+    return false;
+  }
   return true;
 }
 
-function validateCatalogTransportEnvelope(payload) {
-  const signedEnvelope = validateSignedOtaCatalogEnvelope(payload);
+async function validateCatalogTransportEnvelope(payload, options = {}) {
+  const signedEnvelope = await validateSignedOtaCatalogEnvelope(payload, options);
   if (!signedEnvelope.valid) {
     log.warn("ota", `Remote catalog envelope failed validation (${signedEnvelope.reason}). Not caching.`);
     return false;
@@ -543,194 +557,245 @@ export function getMerchantDatabaseFromOtaEnvelope(envelope) {
   return null;
 }
 
-export function validateMerchantOtaEnvelope(envelope, options = {}) {
-  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
-    ...options,
-    expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion) ? options.expectedSchemaVersion : 1,
-    maxAgeMs: Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : 365 * 24 * 60 * 60 * 1000,
-  });
-  if (!signedEnvelope.valid) return signedEnvelope;
-  const merchants = getMerchantDatabaseFromOtaEnvelope(envelope);
-  if (!validateMerchantsPayload(merchants)) {
-    return { valid: false, reason: "invalid_merchant_database" };
+export async function validateMerchantOtaEnvelope() {
+  return { valid: false, reason: "standalone_merchant_catalog_disabled" };
+}
+
+const LEGACY_CATALOG_CACHE_KEYS = Object.freeze([
+  "ota_brand_asset_registry",
+  "ota_cancellation_links",
+  "ota_card_art",
+  "ota_catalog",
+  "ota_catalog_reviewed_at",
+  "ota_catalog_synced_at",
+  "ota_catalog_version",
+  "ota_idle_cash_rate_policy",
+  "ota_issuer_card_picker",
+  "ota_loyalty_programs",
+  "ota_merchant_identity_rules",
+  "ota_merchants",
+  "ota_merchants_synced_at",
+  "ota_merchants_version",
+  "ota_negotiation_templates",
+  "ota_public_card_incentives",
+  "ota_public_offers",
+  "ota_public_welcome_bonuses",
+  "ota_rewards_evidence",
+  "ota_rotating_categories",
+  "ota_rewards_package_v1",
+  "ota_valuations",
+  OTA_VALUATIONS_METADATA_KEY,
+]);
+
+const DECISION_SENSITIVE_PAYLOAD_KEYS = new Set(DECISION_RUNTIME_PAYLOAD_KEYS);
+
+function clearLegacyCatalogCaches() {
+  injectCachedRewardsPackage();
+  for (const key of LEGACY_CATALOG_CACHE_KEYS) localStorage.removeItem(key);
+}
+
+function getRecordCurrentnessSection(envelope, payloadKey) {
+  return envelope?.RECORD_CURRENTNESS?.sections?.find(
+    (section) => section?.payloadKey === payloadKey,
+  ) || null;
+}
+
+function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
+  const currentness = envelope?.RECORD_CURRENTNESS;
+  const section = getRecordCurrentnessSection(envelope, payloadKey);
+  return grantDecisionSectionRuntimeAuthorization({
+    payloadKey,
+    releaseId: currentness?.releaseId,
+    payloadValueHash: section?.payloadValueHash,
+    expiresAt: currentness?.expiresAt,
+  }, { now: options.now });
+}
+
+async function shouldApplySection(payload, payloadKey, options = {}) {
+  return !DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)
+    || await isRecordDecisionSectionReleaseAuthorized(payload, payloadKey, options);
+}
+
+async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
+  await revokeDecisionSensitiveCatalogState();
+  if (!isVerifiedCatalogEnvelope(envelope)) {
+    return { accepted: false, hotApplied: false, catalogVersion: null };
   }
-  return {
-    valid: true,
-    schemaVersion: signedEnvelope.schemaVersion,
-    merchantVersion: signedEnvelope.catalogVersion,
-    generatedAt: signedEnvelope.generatedAt,
-    count: merchants.length,
-    signed: signedEnvelope.signed,
+  if (!validateCatalogEnvelope(envelope)) {
+    return { accepted: false, hotApplied: false, catalogVersion: null };
+  }
+  if (isRemoteCatalogOlderThanBuiltIn(envelope)) {
+    localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+    clearCachedCatalogOverrideIfOlderThanBuiltIn();
+    return { accepted: false, hotApplied: false, catalogVersion: null };
+  }
+
+  let accepted = true;
+  let hotApplied = false;
+  const pendingDecisionGrants = new Set();
+  const catalogVersion = envelope.version || envelope.catalogVersion || null;
+  const withhold = (payloadKey) => {
+    log.warn(
+      "ota",
+      `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`,
+    );
   };
+  const authorize = async (payloadKey) => {
+    const authorized = await shouldApplySection(envelope, payloadKey, options);
+    if (!authorized) withhold(payloadKey);
+    return authorized;
+  };
+  const stageDecisionGrant = (payloadKey) => {
+    if (DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)) {
+      pendingDecisionGrants.add(payloadKey);
+    }
+  };
+
+  if (envelope.REWARDS_CATALOG != null) {
+    const rewardsAuthorized = await authorize("REWARDS_CATALOG");
+    const valuationsAuthorized = envelope.VALUATIONS == null
+      || await authorize("VALUATIONS");
+    if (rewardsAuthorized && valuationsAuthorized) {
+      const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
+      accepted = accepted && rewardsResult.applied;
+      hotApplied = hotApplied || rewardsResult.applied;
+      if (rewardsResult.applied) {
+        stageDecisionGrant("REWARDS_CATALOG");
+        if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
+      }
+    }
+  } else if (envelope.VALUATIONS != null) {
+    withhold("VALUATIONS");
+    accepted = false;
+  }
+
+  const asyncSections = [
+    ["CANCELLATION_LINKS", injectCancellationLinksPayload],
+    ["FINANCIAL_POLICY_CATALOG", injectVerifiedFinancialPolicyCatalog],
+    ["FINANCIAL_SAFETY_SUPPORT_RESOURCES", injectVerifiedFinancialSafetySupportResources],
+    ["NEGOTIATION_TEMPLATES", injectNegotiationTemplatesPayload],
+    ["PUBLIC_OFFERS", injectPublicOffersPayload],
+    ["PUBLIC_WELCOME_BONUSES", injectPublicWelcomeBonusesPayload],
+    ["PUBLIC_CARD_INCENTIVES", injectPublicCardIncentivesPayload],
+    ["LOYALTY_PROGRAMS", injectLoyaltyProgramsPayload],
+  ];
+  for (const [payloadKey, inject] of asyncSections) {
+    if (envelope[payloadKey] == null) continue;
+    if (!await authorize(payloadKey)) continue;
+    const applied = await inject(envelope[payloadKey]);
+    accepted = accepted && applied;
+    hotApplied = hotApplied || applied;
+    if (applied) stageDecisionGrant(payloadKey);
+  }
+
+  if (envelope.MERCHANT_DATABASE != null) {
+    if (await authorize("MERCHANT_DATABASE")) {
+      if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
+        injectOTAMerchants(envelope.MERCHANT_DATABASE);
+        hotApplied = true;
+        stageDecisionGrant("MERCHANT_DATABASE");
+      } else {
+        accepted = false;
+      }
+    }
+  }
+
+  if (envelope.CARD_ART != null) {
+    const applied = validateCardArtPayload(envelope.CARD_ART)
+      && await injectCardArtPayload(envelope.CARD_ART);
+    accepted = accepted && applied;
+    hotApplied = hotApplied || applied;
+  }
+
+  for (const handler of OTA_DATA_SECTION_HANDLERS) {
+    const sectionPayload = envelope[handler.payloadKey];
+    if (sectionPayload == null) continue;
+    if (!await authorize(handler.payloadKey)) continue;
+    const applied = await handler.inject(sectionPayload);
+    accepted = accepted && applied;
+    hotApplied = hotApplied || applied;
+    if (applied) stageDecisionGrant(handler.payloadKey);
+  }
+
+  if (!accepted) {
+    await revokeDecisionSensitiveCatalogState();
+    return { accepted: false, hotApplied: false, catalogVersion: null };
+  }
+
+  for (const payloadKey of pendingDecisionGrants) {
+    if (!grantAppliedDecisionSection(envelope, payloadKey, options)) {
+      await revokeDecisionSensitiveCatalogState();
+      return { accepted: false, hotApplied: false, catalogVersion: null };
+    }
+  }
+  if (pendingDecisionGrants.size > 0
+    && !scheduleDecisionStateRevocation(envelope, options)) {
+    await revokeDecisionSensitiveCatalogState();
+    return { accepted: false, hotApplied: false, catalogVersion: null };
+  }
+
+  if (options.cache === true) {
+    localStorage.setItem(
+      OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
+      JSON.stringify(envelope),
+    );
+  }
+  localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
+  return { accepted: true, hotApplied, catalogVersion };
 }
 
 /**
- * Injects cached OTA payloads synchronously at app boot.
- * Call this in main.jsx before React renders.
+ * Re-verifies and applies the one atomic cached catalog envelope.
+ * Bundled defaults remain active until verification completes.
  */
-export function injectCachedOTA() {
+export async function injectCachedOTA(options = {}) {
   try {
+    await revokeDecisionSensitiveCatalogState();
     injectCachedAppConfig();
-
-    injectCachedRewardsPackage(validateCatalogPayload);
-    const cachedMerchants = localStorage.getItem("ota_merchants");
-
-    if (cachedMerchants) {
-      const parsedMerchants = JSON.parse(cachedMerchants);
-      if (validateMerchantsPayload(parsedMerchants)) {
-        injectOTAMerchants(parsedMerchants);
-        log.info("ota", "Synchronously injected cached Merchants.");
-      } else {
-        log.warn("ota", "Cached merchants failed validation. Using built-in defaults.");
-        localStorage.removeItem("ota_merchants");
-      }
+    clearLegacyCatalogCaches();
+    const cached = localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+    if (!cached) return false;
+    const envelope = JSON.parse(cached);
+    const transportValid = await validateCatalogTransportEnvelope(envelope, options);
+    if (!transportValid) {
+      localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+      return false;
     }
-
-    for (const handler of OTA_DATA_SECTION_HANDLERS) {
-      injectCachedOtaDataSection(handler);
+    const result = await applyVerifiedCatalogEnvelope(envelope, options);
+    if (!result.accepted) {
+      localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+      return false;
     }
-
-    const cachedCancellationLinks = localStorage.getItem("ota_cancellation_links");
-    if (cachedCancellationLinks) {
-      void injectCancellationLinksPayload(JSON.parse(cachedCancellationLinks))
-        .then((applied) => {
-          if (applied) {
-            log.info("ota", "Injected cached Cancellation Links.");
-            return;
-          }
-          log.warn("ota", "Cached cancellation links failed validation. Using built-in defaults.");
-          localStorage.removeItem("ota_cancellation_links");
-        })
-        .catch((error) => {
-          log.warn("ota", "Failed to inject cached Cancellation Links.", { error: error?.message || String(error) });
-        });
+    if (result.hotApplied) {
+      emitRewardsRuntimeUpdated({
+        source: "ota-cache",
+        catalogHotApplied: true,
+        merchantsHotApplied: false,
+        catalogVersion: result.catalogVersion,
+      });
     }
-
-    const cachedNegotiationTemplates = localStorage.getItem("ota_negotiation_templates");
-    if (cachedNegotiationTemplates) {
-      void injectNegotiationTemplatesPayload(JSON.parse(cachedNegotiationTemplates))
-        .then((applied) => {
-          if (applied) {
-            log.info("ota", "Injected cached Negotiation Templates.");
-            return;
-          }
-          log.warn("ota", "Cached negotiation templates failed validation. Using built-in defaults.");
-          localStorage.removeItem("ota_negotiation_templates");
-        })
-        .catch((error) => {
-          log.warn("ota", "Failed to inject cached Negotiation Templates.", { error: error?.message || String(error) });
-        });
-    }
-
-    const cachedPublicOffers = localStorage.getItem("ota_public_offers");
-    if (cachedPublicOffers) {
-      void injectPublicOffersPayload(JSON.parse(cachedPublicOffers))
-        .then((applied) => {
-          if (applied) {
-            log.info("ota", "Injected cached Public Offers.");
-            return;
-          }
-          log.warn("ota", "Cached public offers failed validation. Using built-in defaults.");
-          localStorage.removeItem("ota_public_offers");
-        })
-        .catch((error) => {
-          log.warn("ota", "Failed to inject cached Public Offers.", { error: error?.message || String(error) });
-        });
-    }
-
-    const cachedPublicWelcomeBonuses = localStorage.getItem("ota_public_welcome_bonuses");
-    if (cachedPublicWelcomeBonuses) {
-      void injectPublicWelcomeBonusesPayload(JSON.parse(cachedPublicWelcomeBonuses))
-        .then((applied) => {
-          if (applied) {
-            log.info("ota", "Injected cached Public Welcome Bonuses.");
-            return;
-          }
-          log.warn("ota", "Cached public welcome bonuses failed validation. Using built-in defaults.");
-          localStorage.removeItem("ota_public_welcome_bonuses");
-        })
-        .catch((error) => {
-          log.warn("ota", "Failed to inject cached Public Welcome Bonuses.", { error: error?.message || String(error) });
-        });
-    }
-
-    const cachedPublicCardIncentives = localStorage.getItem("ota_public_card_incentives");
-    if (cachedPublicCardIncentives) {
-      void injectPublicCardIncentivesPayload(JSON.parse(cachedPublicCardIncentives))
-        .then((applied) => {
-          if (applied) {
-            log.info("ota", "Injected cached Public Card Incentives.");
-            return;
-          }
-          log.warn("ota", "Cached public card incentives failed validation. Using built-in defaults.");
-          localStorage.removeItem("ota_public_card_incentives");
-        })
-        .catch((error) => {
-          log.warn("ota", "Failed to inject cached Public Card Incentives.", { error: error?.message || String(error) });
-        });
-    }
-
-    const cachedLoyaltyPrograms = localStorage.getItem("ota_loyalty_programs");
-    if (cachedLoyaltyPrograms) {
-      void injectLoyaltyProgramsPayload(JSON.parse(cachedLoyaltyPrograms))
-        .then((applied) => {
-          if (applied) {
-            log.info("ota", "Injected cached Loyalty Programs.");
-            return;
-          }
-          log.warn("ota", "Cached loyalty programs failed validation. Using built-in defaults.");
-          localStorage.removeItem("ota_loyalty_programs");
-        })
-        .catch((error) => {
-          log.warn("ota", "Failed to inject cached Loyalty Programs.", { error: error?.message || String(error) });
-        });
-    }
-
-    const cachedCardArt = localStorage.getItem("ota_card_art");
-    if (cachedCardArt) {
-      const parsedCardArt = JSON.parse(cachedCardArt);
-      if (validateCardArtPayload(parsedCardArt)) {
-        void injectCardArtPayload(parsedCardArt)
-          .then((applied) => {
-            if (applied) {
-              log.info("ota", "Injected cached Card Art.");
-              return;
-            }
-            log.warn("ota", "Cached card art failed validation. Using built-in defaults.");
-            localStorage.removeItem("ota_card_art");
-          })
-          .catch((error) => {
-            log.warn("ota", "Failed to inject cached Card Art.", { error: error?.message || String(error) });
-          });
-      } else {
-        log.warn("ota", "Cached card art failed validation. Using built-in defaults.");
-        localStorage.removeItem("ota_card_art");
-      }
-    }
-  } catch (e) {
-    log.error("ota", "Failed to inject cached OTA payloads", { error: e?.message || String(e) });
+    return true;
+  } catch (error) {
+    localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+    log.error("ota", "Failed to inject cached OTA envelope", {
+      error: error?.message || String(error),
+    });
+    return false;
   }
 }
 
 /**
- * Fetches latest firmwares/datasets in the background and saves to localStorage.
- * Does NOT hot-reload to prevent layout shifts. Applies on next app boot.
+ * Fetches the latest catalog envelope and mutates catalog state only after
+ * pinned-key verification. Unsigned standalone merchant data is not consumed.
  */
-export async function syncOTAData() {
+export async function syncOTAData(options = {}) {
   try {
-    let hotAppliedCatalog = false;
-    let hotAppliedMerchants = false;
-    let catalogVersion = null;
-    let skippedOlderCatalog = false;
-    const results = await Promise.allSettled([
+    await revokeDecisionSensitiveCatalogState();
+    clearLegacyCatalogCaches();
+    const [configResult, catalogResult] = await Promise.allSettled([
       fetchJsonOrNull(OTA_ENDPOINTS.CONFIG),
       fetchCatalogOtaPayload(),
-      fetchJsonOrNull(OTA_ENDPOINTS.MERCHANTS)
     ]);
-
-    const configResult = results[0];
-    const catalogResult = results[1];
-    const merchantsResult = results[2];
 
     if (configResult.status === "fulfilled" && configResult.value?.appConfig) {
       const appConfig = sanitizeAppConfig(configResult.value.appConfig);
@@ -742,161 +807,38 @@ export async function syncOTAData() {
       }
     }
 
-    if (catalogResult.status === 'fulfilled' && catalogResult.value) {
-      const payload = catalogResult.value;
-      const remoteCatalogOlderThanBuiltIn = Boolean(payload.REWARDS_CATALOG && isRemoteCatalogOlderThanBuiltIn(payload));
-      const catalogHasEndpointPayload = hasCatalogEndpointPayload(payload);
-      let catalogTransportEnvelopeValid = null;
-      const getCatalogTransportEnvelopeValid = () => {
-        if (catalogTransportEnvelopeValid == null) {
-          catalogTransportEnvelopeValid = !catalogHasEndpointPayload || validateCatalogTransportEnvelope(payload);
-        }
-        return catalogTransportEnvelopeValid;
-      };
-      let strictCatalogEnvelopeValid = null;
-      const getStrictCatalogEnvelopeValid = () => {
-        if (strictCatalogEnvelopeValid == null) {
-          strictCatalogEnvelopeValid = getCatalogTransportEnvelopeValid() && validateCatalogEnvelope(payload);
-        }
-        return strictCatalogEnvelopeValid;
-      };
-      const catalogEnvelopeValid = remoteCatalogOlderThanBuiltIn || getStrictCatalogEnvelopeValid();
-      const otaDataSectionsEnvelopeValid =
-        catalogHasOtaDataSections(payload) && getStrictCatalogEnvelopeValid();
-      if (remoteCatalogOlderThanBuiltIn) {
-        skippedOlderCatalog = true;
-        clearCachedCatalogOverrideIfOlderThanBuiltIn();
-        log.info("ota", "Remote rewards catalog is older than the bundled catalog. Keeping bundled rules.");
-      } else if (payload.REWARDS_CATALOG && catalogEnvelopeValid) {
-        const rewardsResult = applyRemoteRewardsPackage(payload);
-        if (rewardsResult.applied) {
-          hotAppliedCatalog = true;
-          catalogVersion = rewardsResult.catalogVersion;
-        }
-      } else if (payload.REWARDS_CATALOG) {
-        localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
-        log.warn("ota", "Remote catalog failed validation. Not caching.");
-      }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.VALUATIONS && validateValuationsPayload(payload.VALUATIONS)) {
-        localStorage.setItem("ota_valuations", JSON.stringify(payload.VALUATIONS));
-        if (payload.VALUATIONS_METADATA && validateValuationsMetadataPayload(payload.VALUATIONS_METADATA, payload.VALUATIONS)) {
-          localStorage.setItem(OTA_VALUATIONS_METADATA_KEY, JSON.stringify(payload.VALUATIONS_METADATA));
-        }
-        if (!hotAppliedCatalog) {
-          injectOTACatalog(null, payload.VALUATIONS, payload.VALUATIONS_METADATA || null);
-          hotAppliedCatalog = true;
-        }
-        log.info("ota", "Cached latest Valuations payload for next boot.");
-      } else if (!remoteCatalogOlderThanBuiltIn && payload.VALUATIONS) {
-        log.warn("ota", "Remote valuations failed validation. Not caching.");
-      }
-
-      // Cancellation links + negotiation templates ride in the same signed catalog
-      // envelope. Persist + hot-apply only when present and accepted by the
-      // module-level validators (which enforce https-only URLs / template shape).
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.CANCELLATION_LINKS != null) {
-        if (await injectCancellationLinksPayload(payload.CANCELLATION_LINKS)) {
-          localStorage.setItem("ota_cancellation_links", JSON.stringify(payload.CANCELLATION_LINKS));
-          log.info("ota", "Cached + applied latest Cancellation Links payload.");
-        } else {
-          log.warn("ota", "Remote cancellation links failed validation. Not caching.");
-        }
-      }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.NEGOTIATION_TEMPLATES != null) {
-        if (await injectNegotiationTemplatesPayload(payload.NEGOTIATION_TEMPLATES)) {
-          localStorage.setItem("ota_negotiation_templates", JSON.stringify(payload.NEGOTIATION_TEMPLATES));
-          log.info("ota", "Cached + applied latest Negotiation Templates payload.");
-        } else {
-          log.warn("ota", "Remote negotiation templates failed validation. Not caching.");
-        }
-      }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.PUBLIC_OFFERS != null) {
-        if (await injectPublicOffersPayload(payload.PUBLIC_OFFERS)) {
-          localStorage.setItem("ota_public_offers", JSON.stringify(payload.PUBLIC_OFFERS));
-          log.info("ota", "Cached + applied latest Public Offers payload.");
-        } else {
-          log.warn("ota", "Remote public offers failed validation. Not caching.");
-        }
-      }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.PUBLIC_WELCOME_BONUSES != null) {
-        if (await injectPublicWelcomeBonusesPayload(payload.PUBLIC_WELCOME_BONUSES)) {
-          localStorage.setItem("ota_public_welcome_bonuses", JSON.stringify(payload.PUBLIC_WELCOME_BONUSES));
-          log.info("ota", "Cached + applied latest Public Welcome Bonuses payload.");
-        } else {
-          log.warn("ota", "Remote public welcome bonuses failed validation. Not caching.");
-        }
-      }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.PUBLIC_CARD_INCENTIVES != null) {
-        if (await injectPublicCardIncentivesPayload(payload.PUBLIC_CARD_INCENTIVES)) {
-          localStorage.setItem("ota_public_card_incentives", JSON.stringify(payload.PUBLIC_CARD_INCENTIVES));
-          log.info("ota", "Cached + applied latest Public Card Incentives payload.");
-        } else {
-          log.warn("ota", "Remote public card incentives failed validation. Not caching.");
-        }
-      }
-      if (!remoteCatalogOlderThanBuiltIn && catalogEnvelopeValid && payload.LOYALTY_PROGRAMS != null) {
-        if (await injectLoyaltyProgramsPayload(payload.LOYALTY_PROGRAMS)) {
-          localStorage.setItem("ota_loyalty_programs", JSON.stringify(payload.LOYALTY_PROGRAMS));
-          log.info("ota", "Cached + applied latest Loyalty Programs payload.");
-        } else {
-          log.warn("ota", "Remote loyalty programs failed validation. Not caching.");
-        }
-      }
-      if (!remoteCatalogOlderThanBuiltIn && getCatalogTransportEnvelopeValid() && payload.CARD_ART != null) {
-        if (validateCardArtPayload(payload.CARD_ART) && await injectCardArtPayload(payload.CARD_ART)) {
-          localStorage.setItem("ota_card_art", JSON.stringify(payload.CARD_ART));
-          hotAppliedCatalog = true;
-          log.info("ota", "Cached + applied latest Card Art payload.");
-        } else {
-          log.warn("ota", "Remote card art failed validation. Not caching.");
-        }
-      }
-
-      if (otaDataSectionsEnvelopeValid) {
-        for (const handler of OTA_DATA_SECTION_HANDLERS) {
-          if (injectAndCacheOtaDataSection(payload, handler)) {
-            hotAppliedCatalog = true;
-          }
-        }
-      }
+    if (catalogResult.status !== "fulfilled" || !catalogResult.value) {
+      localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
+      return;
     }
 
-    if (merchantsResult.status === 'fulfilled' && merchantsResult.value) {
-      const merchants = getMerchantDatabaseFromOtaEnvelope(merchantsResult.value);
-      const merchantEnvelopeValid =
-        Array.isArray(merchantsResult.value?.MERCHANT_DATABASE)
-          ? validateMerchantsPayload(merchants)
-          : validateMerchantOtaEnvelope(merchantsResult.value).valid;
-      if (Array.isArray(merchants) && merchantEnvelopeValid) {
-        localStorage.setItem("ota_merchants", JSON.stringify(merchants));
-        if (merchantsResult.value.version || merchantsResult.value.merchantVersion) {
-          localStorage.setItem("ota_merchants_version", String(merchantsResult.value.merchantVersion || merchantsResult.value.version));
-        }
-        localStorage.setItem("ota_merchants_synced_at", new Date().toISOString());
-        injectOTAMerchants(merchants);
-        hotAppliedMerchants = true;
-        log.info("ota", "Cached latest Merchant Database payload for next boot.");
-      } else if (merchants) {
-        log.warn("ota", "Remote merchants failed validation. Not caching.");
-      }
+    const envelope = catalogResult.value;
+    const transportValid = await validateCatalogTransportEnvelope(envelope, options);
+    if (!transportValid) {
+      localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
+      return;
     }
-
-    if (hotAppliedCatalog || hotAppliedMerchants) {
+    const result = await applyVerifiedCatalogEnvelope(envelope, { ...options, cache: true });
+    if (!result.accepted) {
+      localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
+      return;
+    }
+    if (result.hotApplied) {
       emitRewardsRuntimeUpdated({
         source: "ota-sync",
-        catalogHotApplied: hotAppliedCatalog,
-        merchantsHotApplied: hotAppliedMerchants,
-        catalogVersion,
+        catalogHotApplied: true,
+        merchantsHotApplied: false,
+        catalogVersion: result.catalogVersion,
       });
     }
-    if (!hotAppliedCatalog && !skippedOlderCatalog) localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
-
-  } catch (err) {
+  } catch (error) {
     try {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
     } catch {
       // Storage failures should not block app launch.
     }
-    log.warn("ota", "Background sync failed or endpoints unavailable", { error: err?.message || String(err) });
+    log.warn("ota", "Background sync failed or endpoints unavailable", {
+      error: error?.message || String(error),
+    });
   }
 }

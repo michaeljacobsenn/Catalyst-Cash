@@ -1,4 +1,5 @@
 import type { Card, CatalystCashConfig, Renewal, UserIntentId } from "../../types/index.js";
+import { getDecisionEligibleAnnualFee } from "../cardAnnualFeeProvenance.js";
 import { getIntentDefinitions, INTENTS } from "../onboarding/intents.js";
 import { assessPlanPreviewQuality, buildPreviewItems } from "./yourPlanModel.js";
 import type { PlanPreviewItem, PlanPreviewQuality, YourPlanInputs } from "./yourPlanModel.js";
@@ -245,7 +246,10 @@ function buildRewardsPriority(inputs: YourPlanInputs): PlanPreviewItem | null {
     };
   }
   const feeCard = cards
-    .map((card) => ({ card, fee: positiveNumber(card.annualFee) }))
+    .map((card) => ({
+      card,
+      fee: positiveNumber(getDecisionEligibleAnnualFee(card, { currencyCode })?.amount),
+    }))
     .filter((entry): entry is { card: Card; fee: number } => entry.fee !== null)
     .sort((a, b) => b.fee - a.fee)[0];
   if (!feeCard) return null;

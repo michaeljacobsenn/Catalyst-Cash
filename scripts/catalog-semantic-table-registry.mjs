@@ -63,7 +63,14 @@ const BASE_ENTRY_KEYS = new Set([
   "reviewedAt",
   "scope",
 ]);
-const OWNED_ENTRY_KEYS = new Set([...BASE_ENTRY_KEYS, "surface"]);
+const OWNED_ENTRY_KEYS = new Set([...BASE_ENTRY_KEYS, "canonicalSignal", "coverageRole", "surface"]);
+const COVERAGE_ROLES = new Set([
+  "ASSET",
+  "CANONICAL_DETERMINISTIC",
+  "CANONICAL_FACT",
+  "DERIVED",
+  "REPLICA",
+]);
 const EXEMPT_ENTRY_KEYS = new Set([
   ...BASE_ENTRY_KEYS,
   "approvedAt",
@@ -875,6 +882,20 @@ function validateEntry(entry, index, declarations, autoCandidates, root, errors,
   };
   if (entry.disposition === "owned") {
     if (!nonBlank(entry.surface)) errors.push(`${field}.surface is required for owned entries`);
+    if (!COVERAGE_ROLES.has(entry.coverageRole)) {
+      errors.push(`${field}.coverageRole must be one of ${[...COVERAGE_ROLES].join(", ")}`);
+    }
+    if (entry.coverageRole === "ASSET") {
+      errors.push(`${field}.coverageRole ASSET is invalid for AST semantic entries`);
+    }
+    if (entry.coverageRole === "REPLICA") {
+      const expectedCanonicalSignal = `collection:${entry.path}#${entry.binding}`;
+      if (kind !== "table" || entry.canonicalSignal !== expectedCanonicalSignal) {
+        errors.push(`${field}.canonicalSignal must be ${expectedCanonicalSignal} for same-binding table replicas`);
+      }
+    } else if (entry.canonicalSignal != null) {
+      errors.push(`${field}.canonicalSignal is only allowed for REPLICA entries`);
+    }
     for (const key of ["approvedAt", "approvedBy", "exemptionClass", "expiresAt", "owner", "reviewedBy"]) {
       if (entry[key] != null) errors.push(`${field}.${key} is not allowed for owned entries`);
     }
@@ -949,7 +970,7 @@ export function discoverSemanticTables(root, { asOf = new Date().toISOString().s
   if (!registry) return { errors, tables: [] };
   const stableBindings = registryNestedClaimBindings(registry);
   const { declarations, automaticCandidates: autoCandidates } = discoverDeclarations(root, errors, stableBindings);
-  if (registry.schemaVersion !== 4) errors.push("stale-table-registry schemaVersion must be 4");
+  if (registry.schemaVersion !== 5) errors.push("stale-table-registry schemaVersion must be 5");
   if (!Array.isArray(registry.entries)) {
     errors.push("stale-table-registry entries must be an array");
     return { errors, tables: [] };
@@ -972,7 +993,11 @@ export function discoverSemanticTables(root, { asOf = new Date().toISOString().s
       signal: table.signal,
       scope: table.scope,
       disposition: table.disposition,
-      ...(table.surface ? { surface: table.surface } : {}),
+      ...(table.surface ? {
+        surface: table.surface,
+        coverageRole: table.coverageRole,
+        ...(table.canonicalSignal ? { canonicalSignal: table.canonicalSignal } : {}),
+      } : {}),
       ...(table.exemptionClass ? {
         exemptionClass: table.exemptionClass,
         owner: table.owner,

@@ -1,3 +1,4 @@
+import { isVerifiedCatalogEnvelope } from "../../../shared/catalogEnvelopeSignature.js";
 import { log } from "../logger.js";
 import {
   getBuiltInRewardsCatalogMetadata,
@@ -113,78 +114,42 @@ export function clearCachedCatalogOverrideIfOlderThanBuiltIn() {
   }
 }
 
-export function injectCachedRewardsPackage(validateCatalogPayload) {
-  const cachedRewardsPackage = localStorage.getItem(OTA_REWARDS_PACKAGE_KEY);
-  if (!cachedRewardsPackage) return false;
-
-  const parsedPackage = JSON.parse(cachedRewardsPackage);
-  const parsedCatalog = parsedPackage?.catalog || null;
-  const parsedEvidenceReceipt = parsedPackage?.evidenceReceipt || null;
-  const parsedValuations = parsedPackage?.valuations || null;
-  const parsedValuationsMetadata = parsedPackage?.valuationsMetadata || null;
-  const packageValid =
-    parsedPackage?.schemaVersion === OTA_REWARDS_PACKAGE_SCHEMA_VERSION &&
-    typeof validateCatalogPayload === "function" &&
-    validateCatalogPayload(parsedCatalog) &&
-    validateRewardsCatalogEvidencePackage(parsedCatalog, parsedEvidenceReceipt) &&
-    (!parsedValuations || validateValuationsPayload(parsedValuations)) &&
-    (!parsedValuationsMetadata ||
-      validateValuationsMetadataPayload(parsedValuationsMetadata, parsedValuations));
-
-  if (packageValid && injectOTACatalog(
-    parsedCatalog,
-    parsedValuations,
-    parsedValuationsMetadata,
-    parsedEvidenceReceipt
-  )) {
-    log.info("ota", "Synchronously injected the cached atomic Rewards package.");
-    return true;
-  }
-
-  log.warn("ota", "Cached Rewards package failed validation. Using built-in defaults.");
+export function injectCachedRewardsPackage() {
   localStorage.removeItem(OTA_REWARDS_PACKAGE_KEY);
   localStorage.removeItem("ota_catalog");
+  localStorage.removeItem("ota_rewards_evidence");
   localStorage.removeItem("ota_valuations");
   localStorage.removeItem(OTA_VALUATIONS_METADATA_KEY);
   return false;
 }
 
-export function applyRemoteRewardsPackage(payload) {
+export function applyRemoteRewardsPackage(payload, verifiedEnvelope) {
+  if (
+    payload !== verifiedEnvelope ||
+    !isVerifiedCatalogEnvelope(verifiedEnvelope)
+  ) {
+    log.warn(
+      "ota",
+      "Rejected Rewards package without the exact verified catalog envelope.",
+    );
+    return { applied: false, catalogVersion: null };
+  }
   const catalogReviewedAt = getCatalogPayloadReviewedAt(payload);
   const catalogVersion = payload.version || payload.catalogVersion || null;
-  const rewardsPackage = {
-    schemaVersion: OTA_REWARDS_PACKAGE_SCHEMA_VERSION,
-    catalog: payload.REWARDS_CATALOG,
-    evidenceReceipt: payload.REWARDS_EVIDENCE,
-    valuations: payload.VALUATIONS || null,
-    valuationsMetadata: payload.VALUATIONS_METADATA || null,
-    reviewedAt: catalogReviewedAt,
-    version: catalogVersion,
-  };
-  localStorage.setItem(OTA_REWARDS_PACKAGE_KEY, JSON.stringify(rewardsPackage));
   const rewardsApplied = injectOTACatalog(
     payload.REWARDS_CATALOG,
     payload.VALUATIONS || null,
     payload.VALUATIONS_METADATA || null,
-    payload.REWARDS_EVIDENCE
+    payload.REWARDS_EVIDENCE,
+    verifiedEnvelope
   );
   if (!rewardsApplied) {
-    localStorage.removeItem(OTA_REWARDS_PACKAGE_KEY);
     localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
-    log.warn("ota", "Remote Rewards package failed atomic application. Not caching.");
+    log.warn("ota", "Remote Rewards package failed atomic application.");
     return { applied: false, catalogVersion: null };
   }
 
-  localStorage.setItem("ota_catalog", JSON.stringify(payload.REWARDS_CATALOG));
-  localStorage.setItem("ota_rewards_evidence", JSON.stringify(payload.REWARDS_EVIDENCE));
-  if (payload.VALUATIONS) localStorage.setItem("ota_valuations", JSON.stringify(payload.VALUATIONS));
-  if (payload.VALUATIONS_METADATA) {
-    localStorage.setItem(OTA_VALUATIONS_METADATA_KEY, JSON.stringify(payload.VALUATIONS_METADATA));
-  }
-  if (catalogVersion) localStorage.setItem("ota_catalog_version", catalogVersion);
-  localStorage.setItem("ota_catalog_reviewed_at", catalogReviewedAt);
-  localStorage.setItem("ota_catalog_synced_at", new Date().toISOString());
   localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
-  log.info("ota", "Cached and applied the atomic Rewards Catalog + evidence package.");
-  return { applied: true, catalogVersion };
+  log.info("ota", "Applied the verified atomic Rewards Catalog + evidence package.");
+  return { applied: true, catalogVersion, catalogReviewedAt };
 }

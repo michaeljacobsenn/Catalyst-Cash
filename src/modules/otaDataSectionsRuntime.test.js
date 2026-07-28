@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   getMerchantIdentityRules,
@@ -13,12 +14,22 @@ import {
   resetIssuerCardPickerForTests,
 } from "./issuerCardPickerCatalog.js";
 import {
+  OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
   injectCachedOTA,
   syncOTAData,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
+import {
+  signCatalogEnvelope,
+} from "../../shared/catalogEnvelopeSignature.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+} from "../../shared/catalogSigningKeys.js";
 
 const storage = new Map();
+const TEST_SUBTLE = webcrypto.subtle;
+let testPrivateKeyPkcs8;
+let testPinnedKeys;
 
 globalThis.localStorage = {
   getItem(key) {
@@ -35,23 +46,41 @@ globalThis.localStorage = {
   },
 };
 
+beforeAll(async () => {
+  const keyPair = await TEST_SUBTLE.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  );
+  testPrivateKeyPkcs8 = Buffer.from(
+    await TEST_SUBTLE.exportKey("pkcs8", keyPair.privateKey),
+  ).toString("base64url");
+  testPinnedKeys = {
+    [ACTIVE_CATALOG_SIGNING_KEY_ID]: Buffer.from(
+      await TEST_SUBTLE.exportKey("spki", keyPair.publicKey),
+    ).toString("base64url"),
+  };
+});
+
 function cloneSnapshot(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
 function createValidSections(suffix = "2") {
   const merchant = cloneSnapshot(getMerchantIdentityRules());
-  merchant.dataVersion = `2026-07-13.${suffix}`;
+  merchant.dataVersion = "2026-07-27." + suffix;
   merchant.brandRewardCategory.starbucks = "travel";
 
   const brand = cloneSnapshot(getBrandAssetRegistry());
-  brand.dataVersion = `2026-07-13.${suffix}`;
-  brand.domains.merchant.starbucks = `starbucks-ota-${suffix}.example.com`;
+  brand.dataVersion = "2026-07-27." + suffix;
+  brand.domains.merchant.starbucks = "starbucks-ota-" + suffix + ".example.com";
 
   const picker = cloneSnapshot(getIssuerCardPicker());
-  picker.dataVersion = `2026-07-13.${suffix}`;
+  picker.dataVersion = "2026-07-27." + suffix;
   const slateIndex = picker.issuers.Chase.personal.indexOf("Slate");
-  if (slateIndex >= 0) picker.issuers.Chase.personal[slateIndex] = `Slate OTA ${suffix}`;
+  if (slateIndex >= 0) {
+    picker.issuers.Chase.personal[slateIndex] = "Slate OTA " + suffix;
+  }
 
   return {
     MERCHANT_IDENTITY_RULES: merchant,
@@ -60,30 +89,42 @@ function createValidSections(suffix = "2") {
   };
 }
 
-function createEnvelope(sections, options = {}) {
+function createUnsignedEnvelope(sections, options = {}) {
   const generatedAt = options.generatedAt || new Date().toISOString();
   return {
-    schemaVersion: 2,
-    version: options.version || "2026-07-13.2",
+    schemaVersion: options.schemaVersion ?? 2,
+    version: options.version || "2026-07-27.2",
     generatedAt,
-    reviewedAt: generatedAt,
-    ...sections,
+    reviewedAt: options.reviewedAt || generatedAt,
+    ...cloneSnapshot(sections),
     ...(options.extra || {}),
-    signature: {
-      algorithm: "HMAC-SHA256",
-      keyId: "catalog-test-key",
-      value: "abcdefghijklmnopqrstuvwxyzABCDEF0123456789-_",
-      signedAt: generatedAt,
-    },
+  };
+}
+
+async function signTestEnvelope(envelope) {
+  return signCatalogEnvelope(envelope, {
+    privateKeyPkcs8: testPrivateKeyPkcs8,
+    keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
+    subtle: TEST_SUBTLE,
+  });
+}
+
+function verificationOptions(overrides = {}) {
+  return {
+    pinnedKeys: testPinnedKeys,
+    subtle: TEST_SUBTLE,
+    ...overrides,
   };
 }
 
 async function syncCatalog(catalog) {
   vi.stubGlobal("fetch", vi.fn(async (url) => ({
-    ok: true,
-    json: async () => String(url).includes("/data/catalog.json") ? catalog : null,
+    ok: String(url).includes("/data/catalog.json"),
+    json: async () => String(url).includes("/data/catalog.json")
+      ? structuredClone(catalog)
+      : null,
   })));
-  await syncOTAData();
+  await syncOTAData(verificationOptions());
 }
 
 afterEach(() => {
@@ -96,83 +137,145 @@ afterEach(() => {
 });
 
 describe("OTA runtime data sections", () => {
-  it("accepts all three complete snapshots from the signed catalog allowlist", async () => {
+  it("applies nonmonetary sections atomically while withholding merchant identity", async () => {
+    const bundledMerchant = getMerchantIdentityRules();
     const sections = createValidSections();
+    const envelope = await signTestEnvelope(createUnsignedEnvelope(sections));
 
-    await syncCatalog(createEnvelope(sections));
+    await syncCatalog(envelope);
 
-    expect(getMerchantIdentityRules().brandRewardCategory.starbucks).toBe("travel");
-    expect(getBrandAssetRegistry().domains.merchant.starbucks).toBe("starbucks-ota-2.example.com");
+    expect(getMerchantIdentityRules()).toBe(bundledMerchant);
+    expect(getMerchantIdentityRules().brandRewardCategory.starbucks).not.toBe("travel");
+    expect(getBrandAssetRegistry().domains.merchant.starbucks)
+      .toBe("starbucks-ota-2.example.com");
     expect(getIssuerCardPicker().issuers.Chase.personal).toContain("Slate OTA 2");
-    expect(JSON.parse(localStorage.getItem("ota_merchant_identity_rules"))).toEqual(sections.MERCHANT_IDENTITY_RULES);
-    expect(JSON.parse(localStorage.getItem("ota_brand_asset_registry"))).toEqual(sections.BRAND_ASSET_REGISTRY);
-    expect(JSON.parse(localStorage.getItem("ota_issuer_card_picker"))).toEqual(sections.ISSUER_CARD_PICKER);
-  });
-
-  it("keeps a section's last-good snapshot and cache while applying valid siblings", async () => {
-    const initial = createValidSections("2");
-    await syncCatalog(createEnvelope(initial));
-
-    const lastGoodMerchant = getMerchantIdentityRules();
-    const lastGoodMerchantCache = localStorage.getItem("ota_merchant_identity_rules");
-    const next = createValidSections("3");
-    next.MERCHANT_IDENTITY_RULES.brandAliases = Object.fromEntries(
-      Object.entries(next.MERCHANT_IDENTITY_RULES.brandAliases).slice(0, 2),
-    );
-
-    await syncCatalog(createEnvelope(next, { version: "2026-07-13.3" }));
-
-    expect(getMerchantIdentityRules()).toBe(lastGoodMerchant);
-    expect(localStorage.getItem("ota_merchant_identity_rules")).toBe(lastGoodMerchantCache);
-    expect(getBrandAssetRegistry().domains.merchant.starbucks).toBe("starbucks-ota-3.example.com");
-    expect(JSON.parse(localStorage.getItem("ota_brand_asset_registry"))).toEqual(next.BRAND_ASSET_REGISTRY);
-  });
-
-  it("hydrates valid caches independently and removes malformed caches without changing fallbacks", () => {
-    const bundledMerchant = getMerchantIdentityRules();
-    const bundledPicker = getIssuerCardPicker();
-    const sections = createValidSections("4");
-    localStorage.setItem("ota_merchant_identity_rules", JSON.stringify({ schemaVersion: 1 }));
-    localStorage.setItem("ota_brand_asset_registry", JSON.stringify(sections.BRAND_ASSET_REGISTRY));
-    localStorage.setItem("ota_issuer_card_picker", "{");
-
-    injectCachedOTA();
-
-    expect(getMerchantIdentityRules()).toBe(bundledMerchant);
-    expect(localStorage.getItem("ota_merchant_identity_rules")).toBeNull();
-    expect(getBrandAssetRegistry().domains.merchant.starbucks).toBe("starbucks-ota-4.example.com");
-    expect(localStorage.getItem("ota_brand_asset_registry")).not.toBeNull();
-    expect(getIssuerCardPicker()).toBe(bundledPicker);
-    expect(localStorage.getItem("ota_issuer_card_picker")).toBeNull();
-  });
-
-  it("rejects the data sections before caching when the signed envelope is stale", async () => {
-    const bundledMerchant = getMerchantIdentityRules();
-    const bundledBrand = getBrandAssetRegistry();
-    const bundledPicker = getIssuerCardPicker();
-    const staleGeneratedAt = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
-
-    await syncCatalog(createEnvelope(createValidSections("5"), { generatedAt: staleGeneratedAt }));
-
-    expect(getMerchantIdentityRules()).toBe(bundledMerchant);
-    expect(getBrandAssetRegistry()).toBe(bundledBrand);
-    expect(getIssuerCardPicker()).toBe(bundledPicker);
+    expect(JSON.parse(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)))
+      .toEqual(envelope);
     expect(localStorage.getItem("ota_merchant_identity_rules")).toBeNull();
     expect(localStorage.getItem("ota_brand_asset_registry")).toBeNull();
     expect(localStorage.getItem("ota_issuer_card_picker")).toBeNull();
   });
 
-  it("ignores unknown future sections while enforcing new-section envelope shapes", () => {
-    const sections = createValidSections("6");
-    const withUnknownSection = createEnvelope(sections, {
-      extra: { FUTURE_DATA_SECTION: { schemaVersion: 1 } },
-    });
+  it("rejects an invalid sibling without partially applying valid sections", async () => {
+    const initialSections = createValidSections("2");
+    const initialEnvelope = await signTestEnvelope(
+      createUnsignedEnvelope(initialSections),
+    );
+    await syncCatalog(initialEnvelope);
 
-    expect(validateSignedOtaCatalogEnvelope(withUnknownSection)).toMatchObject({ valid: true });
-    expect(validateSignedOtaCatalogEnvelope({
-      ...withUnknownSection,
+    const lastGoodBrand = getBrandAssetRegistry();
+    const lastGoodPicker = getIssuerCardPicker();
+    const lastGoodCache = localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
+    const next = createValidSections("3");
+    next.MERCHANT_IDENTITY_RULES.brandAliases = Object.fromEntries(
+      Object.entries(next.MERCHANT_IDENTITY_RULES.brandAliases).slice(0, 2),
+    );
+    const invalidEnvelope = await signTestEnvelope(createUnsignedEnvelope(
+      next,
+      { version: "2026-07-27.3" },
+    ));
+
+    await syncCatalog(invalidEnvelope);
+
+    expect(getBrandAssetRegistry()).toBe(lastGoodBrand);
+    expect(getIssuerCardPicker()).toBe(lastGoodPicker);
+    expect(getBrandAssetRegistry().domains.merchant.starbucks)
+      .toBe("starbucks-ota-2.example.com");
+    expect(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY))
+      .toBe(lastGoodCache);
+    expect(localStorage.getItem("ota_catalog_sync_failed_at")).not.toBeNull();
+  });
+
+  it("re-verifies one atomic cache and purges all legacy section caches", async () => {
+    const sections = createValidSections("4");
+    const envelope = await signTestEnvelope(createUnsignedEnvelope(sections));
+    localStorage.setItem(
+      OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
+      JSON.stringify(envelope),
+    );
+    localStorage.setItem("ota_merchant_identity_rules", JSON.stringify({ schemaVersion: 1 }));
+    localStorage.setItem("ota_brand_asset_registry", JSON.stringify(sections.BRAND_ASSET_REGISTRY));
+    localStorage.setItem("ota_issuer_card_picker", "{");
+
+    expect(await injectCachedOTA(verificationOptions())).toBe(true);
+
+    expect(getMerchantIdentityRules().brandRewardCategory.starbucks).not.toBe("travel");
+    expect(getBrandAssetRegistry().domains.merchant.starbucks)
+      .toBe("starbucks-ota-4.example.com");
+    expect(getIssuerCardPicker().issuers.Chase.personal).toContain("Slate OTA 4");
+    expect(localStorage.getItem("ota_merchant_identity_rules")).toBeNull();
+    expect(localStorage.getItem("ota_brand_asset_registry")).toBeNull();
+    expect(localStorage.getItem("ota_issuer_card_picker")).toBeNull();
+  });
+
+  it("purges a tampered atomic cache before any section can apply", async () => {
+    const envelope = await signTestEnvelope(
+      createUnsignedEnvelope(createValidSections("5")),
+    );
+    envelope.BRAND_ASSET_REGISTRY.domains.merchant.starbucks =
+      "attacker.example.com";
+    localStorage.setItem(
+      OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
+      JSON.stringify(envelope),
+    );
+
+    expect(await injectCachedOTA(verificationOptions())).toBe(false);
+
+    expect(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeNull();
+    expect(getBrandAssetRegistry().domains.merchant.starbucks)
+      .not.toBe("attacker.example.com");
+    expect(getIssuerCardPicker().issuers.Chase.personal)
+      .not.toContain("Slate OTA 5");
+  });
+
+  it("rejects stale signed data sections before caching", async () => {
+    const staleGeneratedAt = "2026-01-01T00:00:00.000Z";
+    const envelope = await signTestEnvelope(createUnsignedEnvelope(
+      createValidSections("6"),
+      { generatedAt: staleGeneratedAt },
+    ));
+
+    await syncCatalog(envelope);
+
+    expect(getMerchantIdentityRules().brandRewardCategory.starbucks).not.toBe("travel");
+    expect(getBrandAssetRegistry().domains.merchant.starbucks)
+      .not.toBe("starbucks-ota-6.example.com");
+    expect(getIssuerCardPicker().issuers.Chase.personal)
+      .not.toContain("Slate OTA 6");
+    expect(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeNull();
+  });
+
+  it("rejects unsigned data sections before any runtime mutation", async () => {
+    const envelope = createUnsignedEnvelope(createValidSections("7"));
+
+    await syncCatalog(envelope);
+
+    expect(getMerchantIdentityRules().brandRewardCategory.starbucks).not.toBe("travel");
+    expect(getBrandAssetRegistry().domains.merchant.starbucks)
+      .not.toBe("starbucks-ota-7.example.com");
+    expect(getIssuerCardPicker().issuers.Chase.personal)
+      .not.toContain("Slate OTA 7");
+    expect(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeNull();
+  });
+
+  it("ignores unknown signed future sections while enforcing known-section shapes", async () => {
+    const withUnknownSection = await signTestEnvelope(createUnsignedEnvelope(
+      createValidSections("8"),
+      { extra: { FUTURE_DATA_SECTION: { schemaVersion: 1 } } },
+    ));
+    expect(await validateSignedOtaCatalogEnvelope(
+      withUnknownSection,
+      verificationOptions(),
+    )).toMatchObject({ valid: true, signatureVerified: true });
+
+    const malformed = await signTestEnvelope(createUnsignedEnvelope({
+      ...createValidSections("9"),
       ISSUER_CARD_PICKER: [],
-    })).toMatchObject({
+    }));
+    expect(await validateSignedOtaCatalogEnvelope(
+      malformed,
+      verificationOptions(),
+    )).toMatchObject({
       valid: false,
       reason: "issuer_card_picker_payload_not_object",
     });

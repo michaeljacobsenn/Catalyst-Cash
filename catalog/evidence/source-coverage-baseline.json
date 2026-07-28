@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "contractVersion": "2026-07-27.1",
+  "contractVersion": "2026-07-28.1",
   "establishedAt": "2026-07-25",
   "policy": "Every contract surface and payload section has an explicit upkeep class. Published row identities and missing or invalid source and verification-date debt are exact review-gated snapshots. Enumerated migration debt may pass this audit only while forcing runtime currentness false.",
   "migrationDebt": {
@@ -24,7 +24,7 @@
       "compatibilityGatedSections": []
     },
     "BRAND_ASSET_REGISTRY": {
-      "maintenanceClass": "external-source",
+      "maintenanceClass": "derived",
       "publishedSections": [],
       "compatibilityGatedSections": [
         "BRAND_ASSET_REGISTRY"
@@ -57,7 +57,9 @@
     "CATALOG_SOURCE_COVERAGE_BASELINE": {
       "maintenanceClass": "derived",
       "publishedSections": [],
-      "compatibilityGatedSections": []
+      "compatibilityGatedSections": [
+        "RECORD_CURRENTNESS"
+      ]
     },
     "COMPETITOR_REFERENCE_CLAIMS": {
       "maintenanceClass": "external-source",
@@ -72,12 +74,16 @@
     "FINANCIAL_GUIDANCE_POLICY": {
       "maintenanceClass": "durable-internal-approval-or-telemetry",
       "publishedSections": [],
-      "compatibilityGatedSections": []
+      "compatibilityGatedSections": [
+        "FINANCIAL_POLICY_CATALOG"
+      ]
     },
     "FINANCIAL_SAFETY_SUPPORT_RESOURCES": {
       "maintenanceClass": "external-source",
       "publishedSections": [],
-      "compatibilityGatedSections": []
+      "compatibilityGatedSections": [
+        "FINANCIAL_SAFETY_SUPPORT_RESOURCES"
+      ]
     },
     "HARDCODED_APP_FACTUAL_CLAIMS": {
       "maintenanceClass": "derived",
@@ -705,6 +711,38 @@
         "Wyndham Rewards Earner Plus Card",
         "X1 Card"
       ],
+      "debt": {
+        "missingSourceRowIds": [],
+        "invalidSourceRowIds": [],
+        "missingVerificationDateRowIds": [],
+        "invalidVerificationDateRowIds": []
+      }
+    },
+    "FINANCIAL_POLICY_CATALOG": {
+      "surfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "publication": "compatibility-gated",
+      "payloadFile": "catalog.json",
+      "rowAdapter": null,
+      "rowIdField": null,
+      "evidence": null,
+      "evidenceExemptRowIds": [],
+      "rowIds": [],
+      "debt": {
+        "missingSourceRowIds": [],
+        "invalidSourceRowIds": [],
+        "missingVerificationDateRowIds": [],
+        "invalidVerificationDateRowIds": []
+      }
+    },
+    "FINANCIAL_SAFETY_SUPPORT_RESOURCES": {
+      "surfaceId": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "publication": "compatibility-gated",
+      "payloadFile": "catalog.json",
+      "rowAdapter": null,
+      "rowIdField": null,
+      "evidence": null,
+      "evidenceExemptRowIds": [],
+      "rowIds": [],
       "debt": {
         "missingSourceRowIds": [],
         "invalidSourceRowIds": [],
@@ -2102,6 +2140,22 @@
         "invalidVerificationDateRowIds": []
       }
     },
+    "RECORD_CURRENTNESS": {
+      "surfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "publication": "compatibility-gated",
+      "payloadFile": "catalog.json",
+      "rowAdapter": null,
+      "rowIdField": null,
+      "evidence": null,
+      "evidenceExemptRowIds": [],
+      "rowIds": [],
+      "debt": {
+        "missingSourceRowIds": [],
+        "invalidSourceRowIds": [],
+        "missingVerificationDateRowIds": [],
+        "invalidVerificationDateRowIds": []
+      }
+    },
     "REWARDS_CATALOG": {
       "surfaceId": "REWARDS_CATALOG",
       "publication": "published",
@@ -2814,33 +2868,17 @@
         "American Express Blue Business Cash Card",
         "American Express Blue Business Plus Card",
         "American Express Graphite Business Cash Unlimited Card",
-        "AT&T Points Plus Card From Citi",
         "BECU Cash Back Credit Card",
-        "Business Advantage Travel Rewards World Mastercard",
-        "Citi / AAdvantage Executive World Elite Mastercard",
-        "Citi / AAdvantage Globe Mastercard",
-        "Citi / AAdvantage Platinum Select World Elite Mastercard",
-        "Citi Strata Premier Card",
         "Costco Anywhere Visa Business Card by Citi",
         "Costco Anywhere Visa Card by Citi",
         "FNBO Evergreen Rewards Visa Card",
-        "Ink Business Preferred",
         "L.L.Bean Mastercard",
         "OnePay CashRewards World Mastercard",
         "PayPal Cashback Mastercard",
         "Prime Business Card",
-        "Prime Visa",
-        "Quicksilver Cash Rewards",
-        "Southwest Rapid Rewards Plus",
-        "Southwest Rapid Rewards Premier",
-        "Southwest Rapid Rewards Priority",
-        "Spark Cash Plus",
-        "Spark Cash Select",
         "Synchrony Premier World Mastercard",
         "T-Mobile Visa",
-        "TD Double Up Credit Card",
-        "Upgrade Cash Rewards Visa",
-        "Venture X Business"
+        "Upgrade Cash Rewards Visa"
       ],
       "debt": {
         "missingSourceRowIds": [],

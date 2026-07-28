@@ -177,6 +177,8 @@ describe("subscription savings foundation", () => {
       killSwitches: {
         allSubscriptionSavings: false,
         backendEngine: false,
+        providerClaims: true,
+        savingsEstimates: true,
         shadowMode: true,
         autoCancel: true,
         plaidCalls: true,
@@ -300,19 +302,22 @@ describe("subscription savings foundation", () => {
     expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true, status: "ready", itemCount: 1 });
     expect(section.totals).toMatchObject({
       monthlyKnownSpend: 15.16,
-      estimatedMonthlySavingsLow: 0,
-      estimatedAnnualSavingsLow: 0,
+      estimatedMonthlySavingsLow: null,
+      estimatedMonthlySavingsHigh: null,
+      estimatedAnnualSavingsLow: null,
+      estimatedAnnualSavingsHigh: null,
       savingsGuarantee: false,
     });
-    expect(section.totals.estimatedMonthlySavingsHigh).toBeCloseTo(15.16, 2);
     expect(section.items[0]).toMatchObject({
       providerName: "StreamBox Premium",
       category: "subscription",
       source: "existing_app_record",
       confidence: "high",
       savings: {
+        estimateType: "none",
         monthlyEstimate: null,
-        monthlyEstimateLow: 0,
+        monthlyEstimateLow: null,
+        monthlyEstimateHigh: null,
       },
     });
     expect(section.items[0].actions.map((action) => action.action)).toEqual([
@@ -365,9 +370,10 @@ describe("subscription savings foundation", () => {
       source: "user_entered",
       monthlyAmount: 120,
       savings: {
-        monthlyEstimateLow: 0,
-        monthlyEstimateHigh: 12,
-        annualEstimateHigh: 144,
+        estimateType: "none",
+        monthlyEstimateLow: null,
+        monthlyEstimateHigh: null,
+        annualEstimateHigh: null,
       },
     });
     expect(section.items[0].actions.find((action) => action.action === "cancel")).toMatchObject({
@@ -377,75 +383,6 @@ describe("subscription savings foundation", () => {
     expect(section.items[0].actions.find((action) => action.action === "request_bill_review")).toMatchObject({
       enabled: true,
       blocked_reasons: [],
-    });
-  });
-
-  it("allows retention-offer action only when a sourced provider catalog claim backs it", () => {
-    const providerCatalog = {
-      schemaVersion: 1,
-      catalogVersion: "subscription-savings-catalog-v1-test",
-      generatedAt: "2026-05-13T00:00:00.000Z",
-      providers: [
-        {
-          providerId: "streambox",
-          displayName: "StreamBox",
-          aliases: ["StreamBox Premium"],
-          category: "streaming",
-          manageUrl: "https://example.com/account",
-          reviewedAt: "2026-05-13T00:00:00.000Z",
-          sourceUrls: ["https://example.com/help"],
-          claims: [
-            {
-              claimType: "retention_offer",
-              text: "Sourced retention option exists.",
-              sourceUrls: ["https://example.com/retention"],
-              reviewedAt: "2026-05-13T00:00:00.000Z",
-              expiresAt: null,
-            },
-          ],
-        },
-      ],
-    };
-
-    const section = runSubscriptionSavingsEngineV1(
-      {
-        providerCatalog,
-        transactions: [
-          { transaction_id: "stream-1", date: "2026-01-03", amount: 20, name: "StreamBox Premium", category: "streaming" },
-          { transaction_id: "stream-2", date: "2026-02-03", amount: 20, name: "StreamBox Premium", category: "streaming" },
-          { transaction_id: "stream-3", date: "2026-03-03", amount: 20, name: "StreamBox Premium", category: "streaming" },
-        ],
-      },
-      {
-        enabled: true,
-        actionFlags: {
-          cancel: false,
-          verify_charge: false,
-          renewal_reminder: false,
-          request_bill_review: false,
-          request_retention_offer: true,
-        },
-      }
-    );
-
-    expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true, status: "ready", itemCount: 1 });
-    expect(section.items[0]).toMatchObject({
-      providerId: "streambox",
-      providerName: "StreamBox",
-      savings: {
-        estimateType: "provider_published",
-        claimSourceUrls: ["https://example.com/retention"],
-        monthlyEstimateLow: 0,
-        monthlyEstimateHigh: 4,
-      },
-    });
-    expect(section.items[0].actions.find((action) => action.action === "request_retention_offer")).toMatchObject({
-      enabled: true,
-      blocked_reasons: [],
-    });
-    expect(section.items[0].actions.find((action) => action.action === "cancel")).toMatchObject({
-      enabled: false,
-      blocked_reasons: ["action_flag_disabled"],
     });
   });
 
@@ -567,9 +504,31 @@ describe("subscription savings foundation", () => {
       },
       { enabled: true, referenceDate: "2026-05-16" }
     );
+    expect(section.signals.bundleOpportunities).toEqual([]);
+
+    const estimatesEnabled = runSubscriptionSavingsEngineV1(
+      {
+        referenceDate: "2026-05-16",
+        renewals: [
+          { id: "music", name: "Apple Music", amount: 10.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+          { id: "tv", name: "Apple TV+", amount: 12.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+          { id: "arcade", name: "Apple Arcade", amount: 6.99, interval: 1, intervalUnit: "months", chargedTo: "Apple" },
+        ],
+      },
+      {
+        enabled: true,
+        referenceDate: "2026-05-16",
+        config: buildSubscriptionSavingsConfig({
+          SUBSCRIPTION_SAVINGS_CONFIG_JSON: JSON.stringify({
+            killSwitches: { savingsEstimates: false },
+          }),
+        }),
+      }
+    );
 
     expect(validateAuditSavingsSection(section)).toMatchObject({ valid: true });
-    expect(section.signals.bundleOpportunities[0]).toMatchObject({
+    expect(validateAuditSavingsSection(estimatesEnabled)).toMatchObject({ valid: true });
+    expect(estimatesEnabled.signals.bundleOpportunities[0]).toMatchObject({
       bundleName: "Apple One Individual",
       serviceCount: 3,
       currentMonthlyAmount: 30.97,
@@ -712,7 +671,7 @@ describe("subscription savings foundation", () => {
         request_retention_offer: 1,
       },
       estimatedMonthlySavingsLow: 0,
-      estimatedMonthlySavingsHigh: 20,
+      estimatedMonthlySavingsHigh: 0,
       savingsGuarantee: false,
     });
     expect(JSON.stringify(telemetry)).not.toContain("StreamBox");

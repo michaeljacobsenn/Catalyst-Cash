@@ -1,4 +1,4 @@
-  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
+  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState,useSyncExternalStore } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { getShortCardLabel } from "../cards.js";
   import type { CardIncentivePurchaseProjection } from "../cardIncentiveRecommendationTypes.js";
@@ -8,7 +8,11 @@
   import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
   import { getPriorRealAuditCountBucket, trackFirstBestCardLookup } from "../funnelAnalytics.js";
-  import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
+  import { isMerchantIdentityRulesDecisionReady } from "../../../shared/merchantIdentityRules.js";
+  import {
+    getDecisionRuntimeRevision,
+    subscribeDecisionRuntimeAuthorizations,
+  } from "../../../shared/recordCurrentnessRuntime.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
@@ -71,14 +75,12 @@ import {
 import {
   formatCatalogDateLabel,
   formatCompactCurrency,
-  formatLatestCatalogDateLabel,
   formatMerchantSurfaceLabel,
   formatRewardCategoryLabel,
   formatRewardRate,
   formatRewardRateShort,
   formatTightCardLabel,
   formatValuationLabel,
-  readCatalogServerDate,
 } from "./cardWizard/format.js";
 import { getControversialWarning } from "./cardWizard/merchantNotes.js";
 import { buildRewardsOperationalSummary } from "./cardWizard/operationalSummary.js";
@@ -94,7 +96,11 @@ import {
   type UsedCaps,
 } from "./cardWizard/persistence.js";
 import type { MerchantOption } from "./cardWizard/persistence.js";
-import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
+import {
+  getMerchantSuggestions,
+  resolveAutomaticGuidanceMerchantIdentity,
+  resolveMerchantCategorization,
+} from "./cardWizard/merchantCategorization";
 import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
 import type { SignupBonusPurchaseProjection } from "./cardWizard/signupBonusGuidance.js";
 import { useRewardReferenceDate } from "./cardWizard/useRewardReferenceDate.js";
@@ -227,22 +233,17 @@ interface CardWizardTabProps {
 
 function buildCatalogRuntimeDetailLines({
   catalogVersion,
-  reviewedAt,
   syncedAt,
 }: {
   catalogVersion: string | null;
-  reviewedAt: string | null;
   syncedAt: string | null;
 }) {
-  const serverDate = readCatalogServerDate(catalogVersion);
-  const reviewedDate = formatLatestCatalogDateLabel([reviewedAt, catalogVersion, serverDate]);
-  const refreshedDate = formatCatalogDateLabel(serverDate) || formatCatalogDateLabel(syncedAt);
-  if (reviewedDate && refreshedDate && reviewedDate !== refreshedDate) {
-    return [`Reviewed ${reviewedDate}`, `Refreshed ${refreshedDate}`];
-  }
-  if (reviewedDate) return [`Reviewed ${reviewedDate}`];
-  if (refreshedDate) return [`Refreshed ${refreshedDate}`];
-  return ["Live reward rules loaded"];
+  const cachedDate = formatCatalogDateLabel(syncedAt);
+  return [
+    catalogVersion ? `Package ${catalogVersion}` : "On-device package",
+    ...(cachedDate ? [`Cached ${cachedDate}`] : []),
+    "Currentness requires exact record evidence.",
+  ];
 }
 
 function readRewardsRuntimeStatus() {
@@ -250,25 +251,24 @@ function readRewardsRuntimeStatus() {
     return {
       catalogVersion: null,
       syncedAt: null,
-      statusLabel: "Built-in rules",
-      detailLabel: "Using Catalyst's on-device reward rules.",
-      detailLines: ["Using Catalyst's on-device reward rules."],
+      statusLabel: "On-device package",
+      detailLabel: "Currentness requires exact record evidence.",
+      detailLines: ["On-device package", "Currentness requires exact record evidence."],
     };
   }
 
   const catalogVersion = localStorage.getItem("ota_catalog_version");
-  const catalogReviewedAt = localStorage.getItem("ota_catalog_reviewed_at");
   const catalogSyncedAt = localStorage.getItem("ota_catalog_synced_at");
   const detailLines = catalogVersion
-    ? buildCatalogRuntimeDetailLines({ catalogVersion, reviewedAt: catalogReviewedAt, syncedAt: catalogSyncedAt })
-    : ["Using Catalyst's on-device reward rules."];
+    ? buildCatalogRuntimeDetailLines({ catalogVersion, syncedAt: catalogSyncedAt })
+    : ["On-device package", "Currentness requires exact record evidence."];
 
   return {
     catalogVersion,
     syncedAt: catalogSyncedAt,
     statusLabel: catalogVersion
-      ? "Live rules"
-      : "Built-in rules",
+      ? "Cached package"
+      : "On-device package",
     detailLabel: detailLines.join(" "),
     detailLines,
   };
@@ -1076,14 +1076,21 @@ export default function CardWizardTab({
     </div>
   );
 
+  const catalogAuthorizationRevision = useSyncExternalStore(
+    subscribeDecisionRuntimeAuthorizations,
+    getDecisionRuntimeRevision,
+    getDecisionRuntimeRevision,
+  );
+  const merchantIdentityRulesReady = isMerchantIdentityRulesDecisionReady();
   const recommendations = useMemo<Recommendation[]>(() => {
+    if (getDecisionRuntimeRevision() !== catalogAuthorizationRevision) return [];
     if (!resolvedCategory || activeCreditCards.length === 0) return [];
 
     const merchantName = resolvedMerchant?.name;
-    const merchantIdentity = inferMerchantIdentity({
+    const merchantIdentity = resolveAutomaticGuidanceMerchantIdentity({
       merchantName: merchantName || "",
       category: resolvedCategory,
-    });
+    }, resolvedCategory, merchantIdentityRulesReady);
 
     const scored = activeCreditCards.flatMap(card => {
       const identityCategory = merchantIdentity.rewardCategory || null;
@@ -1184,7 +1191,7 @@ export default function CardWizardTab({
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, rewardReferenceDate, spendAmount, statementCycleSpend, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, catalogAuthorizationRevision, merchantIdentityRulesReady, activeCreditCards, rewardReferenceDate, spendAmount, statementCycleSpend, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);

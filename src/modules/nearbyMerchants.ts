@@ -3,6 +3,156 @@ import type { MerchantCategory } from "../types/index.js";
 import { inferMerchantIdentity, normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { extractCategoryByKeywords, MERCHANT_DATABASE } from "./merchantDatabase.js";
 
+const CATEGORY_EVIDENCE_TRUST = Symbol("catalyst-category-evidence-trust");
+const CATEGORY_EVIDENCE_HASH_PATTERN = /^[a-f0-9]{64}$/;
+const TRUSTED_CATEGORY_PROVIDERS = new Set(["mapkit", "plaid"]);
+const TRUSTED_REWARD_CATEGORIES = new Set<MerchantCategory>([
+  "dining",
+  "groceries",
+  "gas",
+  "travel",
+  "transit",
+  "online_shopping",
+  "home_improvement",
+  "wholesale_clubs",
+  "streaming",
+  "drugstores",
+  "utilities",
+  "shipping",
+  "catch-all",
+]);
+
+type CategoryEvidenceBase = Readonly<{
+  schemaVersion: 1;
+  category: MerchantCategory;
+  recordId: string;
+  [CATEGORY_EVIDENCE_TRUST]: true;
+}>;
+
+export type CategoryEvidenceProvenance =
+  | (CategoryEvidenceBase & Readonly<{
+      origin: "user-confirmed";
+      confirmationId: string;
+      confirmedAt: string;
+    }>)
+  | (CategoryEvidenceBase & Readonly<{
+      origin: "provider-receipt";
+      provider: "mapkit" | "plaid";
+      providerRecordId: string;
+      providerCategoryCode: string;
+      observedAt: string;
+      immutable: true;
+    }>)
+  | (CategoryEvidenceBase & Readonly<{
+      origin: "catalog-receipt";
+      bindingId: string;
+      proofRef: string;
+      observedAt: string;
+      contentHash: string;
+      immutable: true;
+    }>);
+
+function nonEmptyEvidenceValue(value: unknown) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function canonicalEvidenceTimestamp(value: unknown) {
+  if (typeof value !== "string" || !value) return false;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
+}
+
+function isTrustedCategoryEvidenceShape(value: unknown): value is CategoryEvidenceProvenance {
+  if (!value || typeof value !== "object" || !Object.isFrozen(value)) return false;
+  const candidate = value as Record<PropertyKey, unknown>;
+  if (
+    candidate[CATEGORY_EVIDENCE_TRUST] !== true ||
+    candidate.schemaVersion !== 1 ||
+    !TRUSTED_REWARD_CATEGORIES.has(candidate.category as MerchantCategory) ||
+    !nonEmptyEvidenceValue(candidate.recordId)
+  ) {
+    return false;
+  }
+
+  if (candidate.origin === "user-confirmed") {
+    return nonEmptyEvidenceValue(candidate.confirmationId) && canonicalEvidenceTimestamp(candidate.confirmedAt);
+  }
+  if (candidate.origin === "provider-receipt") {
+    return (
+      candidate.immutable === true &&
+      TRUSTED_CATEGORY_PROVIDERS.has(String(candidate.provider || "")) &&
+      nonEmptyEvidenceValue(candidate.providerRecordId) &&
+      nonEmptyEvidenceValue(candidate.providerCategoryCode) &&
+      canonicalEvidenceTimestamp(candidate.observedAt)
+    );
+  }
+  if (candidate.origin === "catalog-receipt") {
+    return (
+      candidate.immutable === true &&
+      nonEmptyEvidenceValue(candidate.bindingId) &&
+      nonEmptyEvidenceValue(candidate.proofRef) &&
+      canonicalEvidenceTimestamp(candidate.observedAt) &&
+      CATEGORY_EVIDENCE_HASH_PATTERN.test(String(candidate.contentHash || ""))
+    );
+  }
+  return false;
+}
+
+function createTrustedMapKitCategoryEvidence(input: {
+  category: MerchantCategory;
+  recordId: string;
+  providerRecordId: string;
+  providerCategoryCode: string;
+  observedAt: string;
+}): CategoryEvidenceProvenance | null {
+  if (
+    !TRUSTED_REWARD_CATEGORIES.has(input.category) ||
+    !nonEmptyEvidenceValue(input.recordId) ||
+    !nonEmptyEvidenceValue(input.providerRecordId) ||
+    !nonEmptyEvidenceValue(input.providerCategoryCode) ||
+    !canonicalEvidenceTimestamp(input.observedAt)
+  ) {
+    return null;
+  }
+  return Object.freeze({
+    schemaVersion: 1 as const,
+    origin: "provider-receipt" as const,
+    category: input.category,
+    recordId: input.recordId.trim(),
+    provider: "mapkit" as const,
+    providerRecordId: input.providerRecordId.trim(),
+    providerCategoryCode: input.providerCategoryCode.trim(),
+    observedAt: input.observedAt,
+    immutable: true as const,
+    [CATEGORY_EVIDENCE_TRUST]: true as const,
+  });
+}
+
+export function categoryEvidenceQualifies(
+  evidence: unknown,
+  {
+    category,
+    recordId,
+    providerCategoryCode,
+  }: {
+    category: MerchantCategory;
+    recordId: string | null | undefined;
+    providerCategoryCode?: string | number | null;
+  }
+): evidence is CategoryEvidenceProvenance {
+  if (
+    !isTrustedCategoryEvidenceShape(evidence) ||
+    evidence.category !== category ||
+    !nonEmptyEvidenceValue(recordId) ||
+    evidence.recordId !== String(recordId).trim()
+  ) {
+    return false;
+  }
+  return evidence.origin !== "provider-receipt" ||
+    providerCategoryCode == null ||
+    evidence.providerCategoryCode === String(providerCategoryCode).trim();
+}
+
 export interface NearbyMerchantCandidate {
   id: string;
   name: string;
@@ -11,6 +161,7 @@ export interface NearbyMerchantCandidate {
   distanceMeters: number | null;
   confidence: "high" | "medium" | "low";
   source: "offline" | "tag" | "inferred" | "fallback";
+  categoryEvidence?: CategoryEvidenceProvenance | null;
   descriptor: string | null;
   areaLabel: string | null;
 }
@@ -189,15 +340,16 @@ export function resolveNearbySearchRadius(accuracyMeters?: number | null, prefer
 }
 
 function getNativeNearbyPlacesPlugin() {
-  if (Capacitor.isNativePlatform()) {
-    return NativeNearbyPlaces;
+  const trustedNative = Capacitor.isNativePlatform();
+  if (trustedNative) {
+    return { plugin: NativeNearbyPlaces, trustedNative };
   }
 
   const nativeBridge = globalThis as typeof globalThis & {
     Capacitor?: { Plugins?: Record<string, unknown> };
   };
   const plugin = nativeBridge.Capacitor?.Plugins?.NearbyPlaces as NativeNearbyPlacesPlugin | undefined;
-  return plugin && typeof plugin.search === "function" ? plugin : null;
+  return plugin && typeof plugin.search === "function" ? { plugin, trustedNative: false } : null;
 }
 
 function nativeCategoryTags(hint: string | null | undefined): Record<string, string | undefined> {
@@ -292,6 +444,19 @@ function findMerchantDatabaseMatch(name: string) {
   return bestMatch;
 }
 
+function resolveProviderCategory(tags: Record<string, string | undefined>) {
+  const candidates = [
+    [tags.shop, SHOP_CATEGORY_MAP],
+    [tags.amenity, AMENITY_CATEGORY_MAP],
+    [tags.tourism, TOURISM_CATEGORY_MAP],
+    [tags.leisure, LEISURE_CATEGORY_MAP],
+  ] as const;
+  for (const [code, catalog] of candidates) {
+    if (code && catalog[code]) return { category: catalog[code] as MerchantCategory, code };
+  }
+  return null;
+}
+
 function describeCandidate(tags: Record<string, string | undefined>) {
   const raw =
     tags.shop ||
@@ -317,7 +482,10 @@ function resolveNearbyCategory(
   color: string | null;
   confidence: "high" | "medium" | "low";
   source: "offline" | "tag" | "inferred" | "fallback";
+  providerCategory: MerchantCategory | null;
 } {
+  const providerCategory = resolveProviderCategory(tags);
+  const tagCategory = providerCategory?.category || null;
   const exactMatch = findMerchantDatabaseMatch(name);
   if (exactMatch) {
     return {
@@ -325,15 +493,9 @@ function resolveNearbyCategory(
       color: exactMatch.color || null,
       confidence: "high" as const,
       source: "offline" as const,
+      providerCategory: tagCategory === exactMatch.category ? tagCategory : null,
     };
   }
-
-  const tagCategory =
-    (tags.shop && SHOP_CATEGORY_MAP[tags.shop]) ||
-    (tags.amenity && AMENITY_CATEGORY_MAP[tags.amenity]) ||
-    (tags.tourism && TOURISM_CATEGORY_MAP[tags.tourism]) ||
-    (tags.leisure && LEISURE_CATEGORY_MAP[tags.leisure]) ||
-    null;
 
   if (tagCategory) {
     return {
@@ -341,6 +503,7 @@ function resolveNearbyCategory(
       color: null,
       confidence: "medium" as const,
       source: "tag" as const,
+      providerCategory: tagCategory,
     };
   }
 
@@ -351,6 +514,7 @@ function resolveNearbyCategory(
       color: null,
       confidence: inferred.confidence === "high" ? "high" : "medium",
       source: "inferred" as const,
+      providerCategory: null,
     };
   }
 
@@ -361,6 +525,7 @@ function resolveNearbyCategory(
       color: null,
       confidence: "medium" as const,
       source: "inferred" as const,
+      providerCategory: null,
     };
   }
 
@@ -369,6 +534,7 @@ function resolveNearbyCategory(
     color: null,
     confidence: "low" as const,
     source: "fallback" as const,
+    providerCategory: null,
   };
 }
 
@@ -424,10 +590,11 @@ function normalizeNativeCandidates(
   latitude: number,
   longitude: number,
   areaLabel: string | null,
-  radiusMeters: number
+  radiusMeters: number,
+  trustedNative: boolean
 ) {
   return places
-    .map((place) => normalizeNativeCandidate(place, latitude, longitude, areaLabel, radiusMeters))
+    .map((place) => normalizeNativeCandidate(place, latitude, longitude, areaLabel, radiusMeters, trustedNative))
     .filter(Boolean) as NearbyMerchantCandidate[];
 }
 
@@ -436,7 +603,8 @@ function normalizeNativeCandidate(
   latitude: number,
   longitude: number,
   areaLabel: string | null,
-  radiusMeters: number
+  radiusMeters: number,
+  trustedNative: boolean
 ) {
   const name = String(place.name || "").trim();
   if (!isUsefulCandidateName(name)) return null;
@@ -453,14 +621,26 @@ function normalizeNativeCandidate(
   const resolved = resolveNearbyCategory(name, tags);
   if (Object.keys(tags).length === 0 && resolved.source !== "offline") return null;
   const id = String(place.id || `native:${compactKey(name)}:${safeDistance ?? "nearby"}`);
+  const candidateId = "native:" + id;
+  const categoryEvidence =
+    trustedNative && resolved.providerCategory === resolved.category && place.id && place.categoryHint
+      ? createTrustedMapKitCategoryEvidence({
+          category: resolved.category,
+          recordId: candidateId,
+          providerRecordId: String(place.id),
+          providerCategoryCode: String(place.categoryHint),
+          observedAt: new Date().toISOString(),
+        })
+      : null;
 
   return {
-    id: `native:${id}`,
+    id: candidateId,
     name,
     category: resolved.category,
     color: resolved.color,
     confidence: resolved.source === "fallback" ? "medium" : resolved.confidence,
     source: resolved.source === "fallback" ? "inferred" : resolved.source,
+    categoryEvidence,
     distanceMeters: safeDistance,
     descriptor: place.descriptor || describeCandidate(tags),
     areaLabel,
@@ -468,15 +648,16 @@ function normalizeNativeCandidate(
 }
 
 async function fetchNativeNearbyLookup(latitude: number, longitude: number, radiusMeters: number, limit: number) {
-  const plugin = getNativeNearbyPlacesPlugin();
-  if (!plugin) return null;
+  const nativeSource = getNativeNearbyPlacesPlugin();
+  if (!nativeSource) return null;
 
-  return plugin.search({
+  const response = await nativeSource.plugin.search({
     latitude,
     longitude,
     radiusMeters,
     limit: Math.max(limit, 12),
   });
+  return { response, trustedNative: nativeSource.trustedNative };
 }
 
 function parseNativeLocationResponse(response: NativeNearbyPlacesResponse) {
@@ -501,11 +682,11 @@ export async function fetchCurrentNativeNearbyMerchantCandidates({
   radiusMeters?: number | null;
   limit?: number;
 }): Promise<CurrentNearbyLookupResult | null> {
-  const plugin = getNativeNearbyPlacesPlugin();
-  if (!plugin?.searchCurrent) return null;
+  const nativeSource = getNativeNearbyPlacesPlugin();
+  if (!nativeSource?.plugin.searchCurrent) return null;
 
   const primaryRadius = resolveNearbySearchRadius(null, radiusMeters);
-  const response = await plugin.searchCurrent({
+  const response = await nativeSource.plugin.searchCurrent({
     radiusMeters: primaryRadius,
     limit: Math.max(limit, 12),
   });
@@ -516,7 +697,8 @@ export async function fetchCurrentNativeNearbyMerchantCandidates({
     position.latitude,
     position.longitude,
     areaLabel,
-    primaryRadius
+    primaryRadius,
+    nativeSource.trustedNative
   );
 
   const candidates = mergeNearbyCandidates(nativeCandidates, limit);
@@ -541,18 +723,26 @@ export function formatNearbyDistance(distanceMeters: number | null | undefined) 
 }
 
 export function deriveNearbyCandidate(
-  input: { name: string; tags?: Record<string, string | undefined>; distanceMeters?: number | null; areaLabel?: string | null }
+  input: {
+    name: string;
+    tags?: Record<string, string | undefined>;
+    distanceMeters?: number | null;
+    areaLabel?: string | null;
+  }
 ) {
-  const resolved = resolveNearbyCategory(input.name, input.tags || {});
+  const tags = input.tags || {};
+  const resolved = resolveNearbyCategory(input.name, tags);
+  const id = compactKey(input.name);
   return {
-    id: compactKey(input.name),
+    id,
     name: input.name,
     category: resolved.category,
     color: resolved.color,
     confidence: resolved.confidence,
     source: resolved.source,
+    categoryEvidence: null,
     distanceMeters: input.distanceMeters ?? null,
-    descriptor: describeCandidate(input.tags || {}),
+    descriptor: describeCandidate(tags),
     areaLabel: input.areaLabel || null,
   } satisfies NearbyMerchantCandidate;
 }
@@ -581,7 +771,8 @@ export async function fetchNearbyMerchantCandidates({
     return cached.value;
   }
 
-  const nativeResponse = await fetchNativeNearbyLookup(latitude, longitude, primaryRadius, limit).catch(() => null);
+  const nativeLookup = await fetchNativeNearbyLookup(latitude, longitude, primaryRadius, limit).catch(() => null);
+  const nativeResponse = nativeLookup?.response;
   const areaLabel = String(nativeResponse?.areaLabel || "").trim() || null;
   const candidates = mergeNearbyCandidates(
     normalizeNativeCandidates(
@@ -589,7 +780,8 @@ export async function fetchNearbyMerchantCandidates({
       latitude,
       longitude,
       areaLabel,
-      primaryRadius
+      primaryRadius,
+      nativeLookup?.trustedNative === true
     ),
     limit
   );

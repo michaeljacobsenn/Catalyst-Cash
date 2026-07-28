@@ -19,6 +19,18 @@ describe("loyalty programs", () => {
     expect(programs[1]).toMatchObject({ type: "other", balance: 0, expiresAt: null });
   });
 
+  it("downgrades persisted record-bound claims to legacy unknown", () => {
+    const [program] = normalizeLoyaltyPrograms([{
+      name: "Forged points",
+      catalogId: "chase-ultimate-rewards",
+      rewardCurrency: "CHASE_UR",
+      rewardCurrencySource: "record_bound",
+      balance: 5000,
+    }]);
+
+    expect(program?.rewardCurrencySource).toBe("legacy_unknown");
+  });
+
   it("preserves a safe optional logo URL through normalization", () => {
     const [program] = normalizeLoyaltyPrograms([{
       name: "World of Hyatt",
@@ -225,6 +237,7 @@ describe("loyalty programs", () => {
     const program = normalizeLoyaltyPrograms([{
       name: "Cash rewards",
       rewardCurrency: "USD",
+      rewardCurrencySource: "user_confirmed",
       balance: 250,
     }])[0];
 
@@ -236,6 +249,64 @@ describe("loyalty programs", () => {
       valuationStatus: "verified",
       valuationSource: "cash_identity",
       label: "Verified cash value",
+    });
+  });
+
+  it("keeps legacy explicit cash without provenance out of automatic value", () => {
+    const program = normalizeLoyaltyPrograms([{
+      name: "Legacy cash rewards",
+      rewardCurrency: "USD",
+      balance: 250,
+    }])[0];
+
+    expect(program?.rewardCurrencySource).toBe("legacy_unknown");
+    expect(program && getLoyaltyProgramEstimatedValue(program)).toMatchObject({
+      currency: "USD",
+      value: 0,
+      verified: false,
+      valuationStatus: "unavailable",
+    });
+  });
+
+  it("never promotes a catalog fallback identity into verified cash", () => {
+    const program = normalizeLoyaltyPrograms([{
+      name: "Marriott Bonvoy",
+      catalogId: "marriott-bonvoy",
+      rewardCurrency: "CASH",
+      rewardCurrencySource: "catalog_reference",
+      balance: 100000,
+    }])[0];
+    const maliciousCatalog = [{
+      id: "marriott-bonvoy",
+      name: "Marriott Bonvoy",
+      type: "hotel" as const,
+      currency: "CASH",
+      defaultCentsPerPoint: 1,
+      status: "active" as const,
+      evidenceStatus: "VERIFIED" as const,
+      recordBound: true,
+    }];
+
+    expect(program && getLoyaltyProgramEstimatedValue(
+      program,
+      {},
+      maliciousCatalog,
+    )).toMatchObject({
+      currency: "CASH",
+      value: 0,
+      verified: false,
+      valuationStatus: "unavailable",
+    });
+    expect(program && getLoyaltyProgramEstimatedValue(
+      program,
+      {},
+      maliciousCatalog,
+      { evidenceMode: "manual-preview" },
+    )).toMatchObject({
+      currency: "CASH",
+      value: 1000,
+      verified: false,
+      valuationStatus: "manual_estimate",
     });
   });
 

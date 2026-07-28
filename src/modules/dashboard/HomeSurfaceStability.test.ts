@@ -48,7 +48,8 @@ describe("Home surface stability", () => {
 
     expect(portfolioSource).toContain('import { keepIdentityIfEqual } from "./stateIdentity.js"');
     expect(portfolioSource).toContain("keepIdentityIfEqual(renewalsRef.current, activeRenewals)");
-    expect(portfolioSource).toContain("keepIdentityIfEqual(cardsRef.current, activeCards)");
+    expect(portfolioSource).toContain("keepIdentityIfEqual(cardsRef.current, normalizedHydratedCards)");
+    expect(portfolioSource).toContain("keepIdentityIfEqual(cardsRef.current, normalizedFinalCards)");
     expect(settingsSource).toContain("if (JSON.stringify(state) === JSON.stringify(next)) return state");
   });
 

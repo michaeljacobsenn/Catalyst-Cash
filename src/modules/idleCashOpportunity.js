@@ -1,4 +1,7 @@
-import { getIdleCashRatePolicy } from "./idleCashRatePolicy.js";
+import {
+  getIdleCashRatePolicy,
+  isIdleCashRatePolicyDecisionReady,
+} from "./idleCashRatePolicy.js";
 import { isYieldEligibleSavingsAccount } from "./savingsAccountEligibility.js";
 import {
   FDIC_STANDARD_COVERAGE_LIMIT_CENTS,
@@ -107,7 +110,7 @@ export function getFreshIdleCashBenchmark(referenceDate = new Date().toISOString
   return freshRates[0] || null;
 }
 
-export function buildIdleCashYieldOpportunity({ accounts = [], referenceDate, policy = getIdleCashRatePolicy() } = {}) {
+function buildIdleCashYieldOpportunityInternal({ accounts = [], referenceDate, policy = getIdleCashRatePolicy() } = {}) {
   const benchmark = getFreshIdleCashBenchmark(referenceDate, policy);
   if (!benchmark) return null;
   const reference = parseDateKey(referenceDate);
@@ -227,4 +230,14 @@ export function buildIdleCashYieldOpportunity({ accounts = [], referenceDate, po
     termsUrl: benchmark.termsUrl,
     expiresAt,
   };
+}
+
+export function buildIdleCashYieldOpportunity(input = {}) {
+  const policy = input?.policy || getIdleCashRatePolicy();
+  if (!isIdleCashRatePolicyDecisionReady(policy)) return null;
+  return buildIdleCashYieldOpportunityInternal({ ...input, policy });
+}
+
+export function buildIdleCashYieldOpportunityForManualPreview(input = {}) {
+  return buildIdleCashYieldOpportunityInternal(input);
 }

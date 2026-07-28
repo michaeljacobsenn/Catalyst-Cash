@@ -33,7 +33,7 @@ describe("chatPromptBuilders card portfolio and retention", () => {
           { name: "Card Three", balance: 0, limit: 5000, utilization: 0, annualFee: 0, accountAgeMonths: 14, spend90Days: 300, transactionCount90Days: 4, daysSinceLastUse: 20 },
           { name: "Card Four", balance: 0, limit: 6000, utilization: 0, annualFee: 0, accountAgeMonths: 12, spend90Days: 100, transactionCount90Days: 2, daysSinceLastUse: 40 },
           // The actual close/downgrade candidate: paid off, unused, charging a fee.
-          { name: "Chase Sapphire Reserve", balance: 0, limit: 20000, utilization: 0, annualFee: 550, annualFeeDaysAway: 26, accountAgeMonths: 23, spend90Days: 0, transactionCount90Days: 0, daysSinceLastUse: null },
+          { name: "Chase Sapphire Reserve", balance: 0, limit: 20000, utilization: 0, annualFee: 550, annualFeeSource: "user_confirmed", annualFeeCurrencyCode: "USD", annualFeeDaysAway: 26, accountAgeMonths: 23, spend90Days: 0, transactionCount90Days: 0, daysSinceLastUse: null },
         ],
         renewals: { monthlyEstimate: 210, items: [] },
         trends: [],
@@ -96,7 +96,7 @@ describe("chatPromptBuilders card portfolio and retention", () => {
         // Lowest balance, so balance-order would have dropped it entirely.
         cards: [
           ...filler,
-          { name: "Chase Sapphire Reserve", balance: 0, limit: 20000, utilization: 0, annualFee: 550, annualFeeDaysAway: 26, spend90Days: 0, transactionCount90Days: 0 },
+          { name: "Chase Sapphire Reserve", balance: 0, limit: 20000, utilization: 0, annualFee: 550, annualFeeSource: "user_confirmed", annualFeeCurrencyCode: "USD", annualFeeDaysAway: 26, spend90Days: 0, transactionCount90Days: 0 },
         ],
         renewals: { monthlyEstimate: 0, items: [] },
         trends: [],
@@ -132,7 +132,7 @@ describe("chatPromptBuilders card portfolio and retention", () => {
         cash: { checking: 4200, vault: 9000 },
         credit: { totalCardDebt: 0, totalCardLimit: 23000, overallUtilization: 0 },
         debt: { totalNonCardDebt: 0, totalDebt: 0, nonCardDebts: [] },
-        cards: [{ name: "Chase Sapphire Reserve", balance: 0, limit: 3000, annualFee: 550 }],
+        cards: [{ name: "Chase Sapphire Reserve", balance: 0, limit: 3000, annualFee: 550, annualFeeSource: "user_confirmed", annualFeeCurrencyCode: "USD" }],
         renewals: { monthlyEstimate: 0, items: [] },
         trends: [],
         auditHistory: [],
@@ -229,6 +229,7 @@ describe("chatPromptBuilders card portfolio and retention", () => {
     );
 
     expect(prompt).toContain("fee unknown");
+    expect(prompt).toContain("Annual-fee evidence was withheld by the server");
     expect(prompt).toContain("benefits untracked");
     expect(prompt).toContain("util if closed 9.1%");
     expect(prompt).not.toContain("nullpt");
@@ -268,5 +269,7 @@ describe("chatPromptBuilders card portfolio and retention", () => {
     );
 
     expect(prompt).not.toContain("card_retention_review:");
+    expect(prompt).not.toContain("fee $550.00");
+    expect(prompt).not.toContain("net fee $550.00");
   });
 });

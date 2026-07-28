@@ -14,10 +14,22 @@ vi.mock("../storedTransactions.js", () => ({
   getHydratedStoredTransactions: vi.fn(async () => stored.ledger),
 }));
 
-const { buildAuditCardRetentionReview } = await import("./auditCardRetention.js");
+const { buildAuditCardRetentionReview: buildAuditCardRetentionReviewProduction } = await import("./auditCardRetention.js");
 
 const card = (overrides: Record<string, unknown>) =>
-  ({ institution: "Chase", limit: 5000, balance: 0, ...overrides }) as never;
+  ({
+    institution: "Chase",
+    limit: 5000,
+    balance: 0,
+    annualFee: 0,
+    annualFeeSource: "user_confirmed",
+    annualFeeCurrencyCode: "USD",
+    ...overrides,
+  }) as never;
+
+const buildAuditCardRetentionReview = (
+  input: Parameters<typeof buildAuditCardRetentionReviewProduction>[0],
+) => buildAuditCardRetentionReviewProduction({ ...input, currencyCode: "USD" });
 
 describe("buildAuditCardRetentionReview", () => {
   beforeEach(() => {

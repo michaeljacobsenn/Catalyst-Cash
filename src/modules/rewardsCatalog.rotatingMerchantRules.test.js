@@ -33,15 +33,22 @@ describe("rewardsCatalog rotating and merchant ranking rules", () => {
     expect(getCardMultiplier("Chase Freedom Flex", "groceries", {}, options).multiplier).toBe(1);
     expect(getCardMultiplier("Discover it Cash Back", "dining", {}, options).multiplier).toBe(1);
 
-    localStorage.setItem("ota_rotating_categories", JSON.stringify({
+    const rotatingCategories = {
       "Chase Freedom Flex": ["groceries"],
       "Discover it Cash Back": { categories: ["gas", "dining"], activated: true },
-    }));
+    };
+    localStorage.setItem("ota_rotating_categories", JSON.stringify(rotatingCategories));
 
-    expect(getCardMultiplier("Chase Freedom Flex", "groceries", {}, options).multiplier).toBe(5);
-    expect(getCardMultiplier("Discover it Cash Back", "groceries", {}, options).multiplier).toBe(1);
-    expect(getCardMultiplier("Discover it Cash Back", "gas", {}, options).multiplier).toBe(1);
-    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, options).multiplier).toBe(5);
+    // Unsigned legacy storage is ignored.
+    expect(getCardMultiplier("Chase Freedom Flex", "groceries", {}, options).multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, options).multiplier).toBe(1);
+
+    // Explicit manual-preview input remains available to user-controlled tooling.
+    const manualOptions = { ...options, rotatingCategories };
+    expect(getCardMultiplier("Chase Freedom Flex", "groceries", {}, manualOptions).multiplier).toBe(5);
+    expect(getCardMultiplier("Discover it Cash Back", "groceries", {}, manualOptions).multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "gas", {}, manualOptions).multiplier).toBe(1);
+    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, manualOptions).multiplier).toBe(5);
   });
 
   it("auto-switches rotating categories at a quarter boundary and falls back on a tba quarter", () => {
@@ -59,10 +66,12 @@ describe("rewardsCatalog rotating and merchant ranking rules", () => {
           "2099-Q2": { categories: [], status: "tba" },
         },
       };
-    localStorage.setItem("ota_rotating_categories", JSON.stringify({
-      "Synthetic Rotating Test Card": ["dining", "gas"],
-    }));
-    const at = (iso) => ({ referenceDate: new Date(iso) });
+    const at = (iso) => ({
+      referenceDate: new Date(iso),
+      rotatingCategories: {
+        "Synthetic Rotating Test Card": ["dining", "gas"],
+      },
+    });
 
     // Populated -> populated: identical activation data, the earning category
     // flips at the UTC quarter boundary with no push or deploy.

@@ -1147,11 +1147,10 @@ function copyPublicOffers(offers = BUNDLED_PUBLIC_OFFERS) {
       ? Number(offer.fixedValue)
       : offer.periodLimit;
     const sourceEvidence = publicOfferEvidenceForCard(offer.cardName, offer.id);
-    const evidenceStatus = sourceEvidence?.evidenceStatus
-      || (ALLOWED_EVIDENCE_STATUSES.has(offer.evidenceStatus) ? offer.evidenceStatus : "EVIDENCE_DEBT");
+    const evidenceStatus = "EVIDENCE_DEBT";
     const evidenceDebtReason = sourceEvidence?.evidenceDebtReason
       || offer.evidenceDebtReason
-      || "no current benefit-specific official-source proof is attached";
+      || "no content-bound record receipt proves every monetary and lifecycle field";
     const copied = {
       ...offer,
       ...(sourceEvidence
@@ -1169,8 +1168,8 @@ function copyPublicOffers(offers = BUNDLED_PUBLIC_OFFERS) {
       period,
       periodLimit,
     };
-    if (sourceEvidence?.evidenceStatus === "EVIDENCE_DEBT") delete copied.verifiedAt;
-    if (sourceEvidence?.evidenceStatus === "VERIFIED") delete copied.evidenceDebtReason;
+    delete copied.verifiedAt;
+    delete copied.reviewedAt;
     return copied;
   });
 }
@@ -1232,6 +1231,7 @@ function isValidPublicOffer(offer) {
 
 function isValidPublicOffersPayload(offers) {
   if (!Array.isArray(offers) || offers.length === 0 || offers.length > MAX_PUBLIC_OFFERS) return false;
+  if (offers.some((offer) => isPlainObject(offer) && offer.evidenceStatus === "VERIFIED")) return false;
   const normalizedOffers = offers.map((offer) => isPlainObject(offer) ? copyPublicOffers([offer])[0] : offer);
   const seenIds = new Set();
   return normalizedOffers.every((offer) => {

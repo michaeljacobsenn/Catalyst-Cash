@@ -48,6 +48,44 @@ describe("AI chat transport financial integrity", () => {
     expect(brief.cardReview?.findings[0]?.blockers.join(" ")).toContain("Balance is unknown");
   });
 
+  it("preserves typed annual-fee renewal provenance for Worker revalidation", () => {
+    const brief = buildCompactFinancialBrief({
+      current: { date: "2026-07-25", parsed: { dashboardCard: [] } },
+      financialConfig: { currencyCode: "USD" },
+      cards: [],
+      bankAccounts: [],
+      renewals: [{
+        id: "card-af-confirmed",
+        name: "Confirmed Card Annual Fee",
+        amount: 95,
+        interval: 1,
+        intervalUnit: "years",
+        nextDue: "2026-07-28",
+        category: "af",
+        isCardAF: true,
+        annualFeeSource: "user_confirmed",
+        currencyCode: "USD",
+      }],
+      history: [],
+      trendContext: [],
+    } as never);
+
+    expect(brief.renewals.items[0]).toMatchObject({
+      name: "Confirmed Card Annual Fee",
+      amount: 95,
+      isCardAF: true,
+      annualFeeSource: "user_confirmed",
+      currencyCode: "USD",
+    });
+    expect(brief.nearTerm.items[0]).toMatchObject({
+      name: "Confirmed Card Annual Fee",
+      amount: 95,
+      isCardAF: true,
+      annualFeeSource: "user_confirmed",
+      currencyCode: "USD",
+    });
+  });
+
   it("honors investment-source exclusions before building AI context", () => {
     const brief = buildCompactFinancialBrief({
       current: { date: "2026-07-25", parsed: { dashboardCard: [] } },

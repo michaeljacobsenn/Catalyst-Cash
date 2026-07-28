@@ -6,6 +6,7 @@ import {
 import { getChatSystemPrompt } from "../chatPromptBuilders.js";
 import { buildHeaders } from "./http.js";
 import { sanitizeUntrustedFinancialData, sanitizeUntrustedFinancialText } from "../../../shared/untrustedFinancialData.js";
+import { sanitizeAnnualFeePromptContext } from "./cardAnnualFeeSafety.js";
 
 export const MAX_BODY_SIZE = 512_000; // 512KB max request body (rich audit prompt is now ~60KB before snapshot/history)
 function buildPersonaProfile(persona) {
@@ -163,6 +164,18 @@ export function buildSystemPrompt(type, context = {}, resolvedProvider = "gemini
   );
 }
 
+function stripUnverifiedSubscriptionSavingsCatalogs(value) {
+  if (Array.isArray(value)) {
+    return value.map(stripUnverifiedSubscriptionSavingsCatalogs);
+  }
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "subscriptionSavingsProviderCatalog")
+      .map(([key, nestedValue]) => [key, stripUnverifiedSubscriptionSavingsCatalogs(nestedValue)])
+  );
+}
+
 const ALLOWED_AUDIT_REQUEST_TYPES = new Set(["audit", "chat"]);
 const ALLOWED_AUDIT_CONTEXT_KEYS = new Set([
   "activitySignals",
@@ -202,7 +215,6 @@ const ALLOWED_AUDIT_CONTEXT_KEYS = new Set([
   "rewardDecisionContext",
   "scenarioId",
   "subscriptionActivitySignals",
-  "subscriptionSavingsProviderCatalog",
   "tactic",
   "transactions",
   "trendContext",
@@ -249,11 +261,13 @@ export function normalizeAuditContext(rawContext, resolvedType) {
       } else if (["providerId", "variant", "persona"].includes(key)) {
         context[key] = value;
       } else {
-        context[key] = sanitizeUntrustedFinancialData(value, {
-          maxStringLength: 700,
-          maxArrayLength: 120,
-          maxObjectKeys: 140,
-        });
+        context[key] = stripUnverifiedSubscriptionSavingsCatalogs(
+          sanitizeUntrustedFinancialData(value, {
+            maxStringLength: 700,
+            maxArrayLength: 120,
+            maxObjectKeys: 140,
+          })
+        );
       }
     }
   }
@@ -268,7 +282,15 @@ export function normalizeAuditContext(rawContext, resolvedType) {
   }
   context.variant = variant;
 
-  return { ok: true, context };
+  return {
+    ok: true,
+    context: sanitizeAnnualFeePromptContext(
+      context,
+      context?.financialConfig?.currencyCode
+        ?? context?.financialBrief?.currencyCode
+        ?? "USD"
+    ),
+  };
 }
 
 export function canUseClientSystemPrompt(request, env = {}) {

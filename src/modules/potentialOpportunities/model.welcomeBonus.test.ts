@@ -166,17 +166,7 @@ describe("potential opportunity welcome bonus candidates", () => {
       cardSpendSuitability: "safe",
       isPro: true,
     });
-    expect(nonCash.items[0]).toMatchObject({
-      amountCents: catalogValue * 100,
-      amountLabel: "Estimated reward value",
-      rankFactors: {
-        basis: "probability_adjusted_net",
-        expectedValueCents: expect.any(Number),
-      },
-    });
-    expect(nonCash.items[0]?.rankFactors?.expectedValueCents).toBeLessThan(catalogValue * 100);
-    expect(nonCash.items[0]?.detail).toContain("displayed reward is gross");
-    expect(nonCash.items[0].detail).toContain("currently sourced rewards valuation");
+    expect(nonCash.items).toEqual([]);
 
     const dollarBonus = welcomeBonus({ id: "dollars", rewardValue: 300 });
     const usd = buildPotentialOpportunities({
@@ -314,6 +304,23 @@ describe("potential opportunity welcome bonus candidates", () => {
     });
     expect(potential.items[0]).not.toHaveProperty("amountCents");
     expect(potential.items[0]?.detail).not.toContain("/day");
+  });
+
+  it("never emits a monetary opportunity when reward currency is missing", () => {
+    const forged = welcomeBonus({ rewardValue: 1000, remainingSpend: 2000 });
+    const potential = buildPotentialOpportunities({
+      referenceDate: REFERENCE_DATE,
+      signupBonusProgress: [{
+        ...forged,
+        bonus: { ...forged.bonus, rewardCurrency: "" },
+        rewardValueEvidenceVerified: true,
+        rewardValueSource: "cash",
+      }],
+      cardSpendSuitability: "safe",
+      isPro: true,
+    });
+
+    expect(potential.items).toEqual([]);
   });
 
   it("rejects trivial, low-yield, and far-future welcome-bonus filler", () => {

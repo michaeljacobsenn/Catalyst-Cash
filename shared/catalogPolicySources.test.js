@@ -2,14 +2,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { FINANCIAL_POLICY_CATALOG } from "./financialPolicy.js";
 import {
   FINANCIAL_SAFETY_RESOURCE_COPY,
   FINANCIAL_SAFETY_SUPPORT_RESOURCES,
+  injectVerifiedFinancialSafetySupportResources,
+  resetFinancialSafetySupportResources,
+  validateFinancialSafetySupportResources,
 } from "./financialSafetySupportResources.js";
 import { RETIREMENT_AND_PUBLIC_BENEFIT_POLICY } from "./retirementPublicBenefitPolicy.js";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "./recordCurrentnessRuntime.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RUNTIME_CONSUMERS = Object.freeze([
@@ -20,11 +27,29 @@ const RUNTIME_CONSUMERS = Object.freeze([
   "worker/src/prompts/auditCompaction.js",
 ]);
 
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
+
 function expectOfficialHttpsSource(sourceUrl, hostname) {
   const source = new URL(sourceUrl);
   expect(source.protocol).toBe("https:");
   expect(source.hostname).toBe(hostname);
 }
+
+afterEach(() => {
+  resetFinancialSafetySupportResources();
+  revokeAllDecisionSectionRuntimeAuthorizations();
+});
 
 describe("source-backed cross-runtime financial policy", () => {
   it("pins every shipped U.S. financial-safety resource to its official provider", () => {
@@ -80,10 +105,18 @@ describe("source-backed cross-runtime financial policy", () => {
     expectOfficialHttpsSource(resources.identityTheft.sourceUrl, "www.identitytheft.gov");
   });
 
-  it("derives runtime safety copy from the canonical resource catalog", () => {
-    const resources = FINANCIAL_SAFETY_SUPPORT_RESOURCES.US;
+  it("activates exact safety contacts only after verified injection and runtime authorization", () => {
+    const catalog = FINANCIAL_SAFETY_SUPPORT_RESOURCES;
+    const resources = catalog.US;
     const copy = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
+    expect(copy.crisisImmediate).toContain("local emergency or crisis services");
+    expect(copy.crisisImmediate).not.toContain(resources.crisis988.callOrText);
+    expect(copy.gamblingReferral).not.toContain(resources.problemGambling.callOrText);
+    expect(validateFinancialSafetySupportResources(catalog)).toBe(true);
+    expect(injectVerifiedFinancialSafetySupportResources(catalog)).toBe(true);
+    expect(copy.crisisImmediate).toContain("local emergency or crisis services");
+    authorizeDecisionSection("FINANCIAL_SAFETY_SUPPORT_RESOURCES");
     expect(copy.crisisImmediate).toContain(resources.crisis988.callOrText);
     expect(copy.crisisImmediate).toContain(resources.crisisTextLine.textNumber);
     expect(copy.gamblingReferral).toContain(resources.problemGambling.callOrText);
@@ -92,6 +125,12 @@ describe("source-backed cross-runtime financial policy", () => {
     expect(copy.financialAbuseReferral).toContain(resources.domesticViolence.numericAlias);
     expect(copy.scamReportReferral).toContain(resources.reportFraud.sourceUrl);
     expect(copy.scamReportReferral).toContain(resources.identityTheft.sourceUrl);
+
+    const priorCrisisCopy = copy.crisisImmediate;
+    expect(injectVerifiedFinancialSafetySupportResources({
+      US: { ...catalog.US, crisis988: { ...catalog.US.crisis988, callOrText: "" } },
+    })).toBe(false);
+    expect(copy.crisisImmediate).toBe(priorCrisisCopy);
 
     for (const relativePath of RUNTIME_CONSUMERS) {
       const source = fs.readFileSync(path.join(ROOT, relativePath), "utf8");

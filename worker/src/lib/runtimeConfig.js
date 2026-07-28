@@ -1,5 +1,7 @@
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+
 // Fatal health dependencies only: /health returns 503 when any listed binding is
-// absent, so confirm production secrets before widening this set.
+// absent or invalid, so confirm production configuration before widening this set.
 const REQUIRED_WORKER_SECRETS = Object.freeze([
   "IDENTITY_SESSION_SECRET",
   "OPENAI_API_KEY",
@@ -7,6 +9,9 @@ const REQUIRED_WORKER_SECRETS = Object.freeze([
   "RC_API_KEY",
   "REVENUECAT_WEBHOOK_AUTH_TOKEN",
   "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+  "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+  "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+  "CATALOG_SIGNING_KEY_ID",
   "CATALOG_CONTROL_STATUS_TOKEN",
   "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
   "PLAID_CLIENT_ID",
@@ -16,9 +21,21 @@ const REQUIRED_WORKER_SECRETS = Object.freeze([
 const FALSE_LIKE_VALUES = new Set(["false", "0", "off", "disabled", "no"]);
 const validatedEnvironments = new WeakSet();
 
+function isRequiredBindingConfigured(env, name) {
+  const value = String(env?.[name] || "").trim();
+  if (!value) return false;
+  if (name === "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH") {
+    return /^[a-f0-9]{64}$/.test(value.toLowerCase());
+  }
+  if (name === "CATALOG_SIGNING_KEY_ID") {
+    return value === ACTIVE_CATALOG_SIGNING_KEY_ID;
+  }
+  return true;
+}
+
 export function getMissingRequiredWorkerSecrets(env = {}) {
   return REQUIRED_WORKER_SECRETS.filter(
-    (name) => !String(env?.[name] || "").trim()
+    (name) => !isRequiredBindingConfigured(env, name)
   );
 }
 
@@ -36,7 +53,7 @@ export function validateRequiredWorkerSecrets(env = {}, workerLog) {
       env,
       "error",
       "worker-config",
-      `Missing required Worker secrets: ${missing.join(", ")}. One or more core Worker flows are unavailable.`,
+      `Missing or invalid required Worker bindings: ${missing.join(", ")}. One or more core Worker flows are unavailable.`,
       { missingBindings: missing }
     );
   }

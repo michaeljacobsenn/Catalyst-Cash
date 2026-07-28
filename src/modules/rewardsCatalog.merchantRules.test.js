@@ -178,7 +178,10 @@ describe("rewardsCatalog merchant-aware bonuses", () => {
     expect(getCardMultiplier("American Express Blue Cash Preferred Card", "groceries").capPeriod).toBe("year");
     expect(getCardMultiplier("Citi Custom Cash Card", "dining").capPeriod).toBe("statement");
     // Pin Q2 so this cap-period contract is independent of the live rotating calendar.
-    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, { referenceDate: new Date("2026-05-15T12:00:00Z") }).capPeriod).toBe("quarter");
+    expect(getCardMultiplier("Discover it Cash Back", "dining", {}, {
+      card: { name: "Discover it Cash Back", activeRotatingCategories: ["dining"] },
+      referenceDate: new Date("2026-05-15T12:00:00Z"),
+    }).capPeriod).toBe("quarter");
     expect(getCardMultiplier("U.S. Bank Cash+ Visa Signature Card", "streaming").capPeriod).toBe("quarter");
   });
 

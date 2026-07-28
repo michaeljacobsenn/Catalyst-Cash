@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { buildScrubber } from "../../scrubber.js";
 import { buildCompactFinancialBrief, prepareScrubbedChatTransport } from "./transport";
 
+const confirmedAnnualFee = (annualFee: number | string) => ({
+  annualFee,
+  annualFeeSource: "user_confirmed" as const,
+  annualFeeCurrencyCode: "USD",
+});
+
 describe("ai chat card brief", () => {
   it("sends account age and annual-fee timing for keep/close decisions", () => {
     const brief = buildCompactFinancialBrief({
@@ -23,7 +29,7 @@ describe("ai chat card brief", () => {
           institution: "Chase",
           balance: 900,
           limit: 20000,
-          annualFee: 550,
+          ...confirmedAnnualFee(550),
           annualFeeDue: "2024-08-19",
           ownedSince: "2024-08-19",
         },
@@ -33,7 +39,7 @@ describe("ai chat card brief", () => {
           institution: "Chase",
           balance: 0,
           limit: 9000,
-          annualFee: 95,
+          ...confirmedAnnualFee(95),
           annualFeeDue: "2025-01-10",
           annualFeeWaived: true,
           ownedSince: "2023-01-10",
@@ -56,7 +62,7 @@ describe("ai chat card brief", () => {
 
     // A past anniversary rolls forward to the next hit rather than going negative.
     expect(byName["Chase Sapphire Reserve"]).toMatchObject({
-      annualFee: 550,
+      ...confirmedAnnualFee(550),
       annualFeeWaived: false,
       isOldestAccount: false,
       annualFeeDaysAway: 26,
@@ -69,13 +75,61 @@ describe("ai chat card brief", () => {
     });
   });
 
+  it("keeps an untagged legacy 550 fee display-only and out of AI math and prompt transport", () => {
+    const cards = [{
+      id: "legacy-fee",
+      name: "Chase Sapphire Reserve",
+      institution: "Chase",
+      balance: 0,
+      limit: 3000,
+      annualFee: 550,
+      ownedSince: "2022-01-01",
+    }];
+    const brief = buildCompactFinancialBrief({
+      current: { date: "2026-07-24", parsed: {} },
+      financialConfig: { currencyCode: "USD" },
+      cards,
+      bankAccounts: [],
+      renewals: [],
+      history: [],
+      trendContext: [],
+      cardBenefits: [
+        { id: "legacy-credit", cardId: "legacy-fee", cardName: "Chase Sapphire Reserve", name: "Credit", amount: 600, usedAmount: 600, cadence: "annual" },
+      ],
+    } as never);
+    const finding = brief.cardReview?.findings[0];
+    const scrubber = buildScrubber(cards);
+    const transport = prepareScrubbedChatTransport({
+      latestUserMessage: "Should I keep this card?",
+      promptContext: { financialBrief: brief },
+      apiHistory: [],
+      scrub: scrubber.scrub,
+    });
+    const serialized = JSON.stringify(transport);
+
+    expect(cards[0].annualFee).toBe(550);
+    expect(brief.cards[0]).toMatchObject({
+      annualFee: null,
+      annualFeeSource: null,
+      annualFeeCurrencyCode: null,
+    });
+    expect(finding).toMatchObject({
+      annualFee: 0,
+      annualFeeKnown: false,
+      netFeeCost: null,
+      verdict: "monitor",
+    });
+    expect(serialized).not.toContain("550");
+    expect(serialized).not.toContain("known annual fee");
+  });
+
   it("rolls 90-day ledger spend up per card", () => {
     const brief = buildCompactFinancialBrief({
       current: { date: "2026-07-24", parsed: {} },
       financialConfig: { currencyCode: "USD" },
       cards: [
         { id: "card_active", name: "Chase Freedom Unlimited", institution: "Chase", balance: 400, limit: 8000 },
-        { id: "card_dormant", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 20000, annualFee: 550 },
+        { id: "card_dormant", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 20000, ...confirmedAnnualFee(550) },
       ],
       bankAccounts: [],
       renewals: [],
@@ -121,7 +175,7 @@ describe("ai chat card brief", () => {
         institution: "Michael Chase",
         balance: 0,
         limit: 9000,
-        annualFee: 95,
+        ...confirmedAnnualFee(95),
         ownedSince: "2022-01-01",
       },
     ];
@@ -155,7 +209,7 @@ describe("ai chat card brief", () => {
       current: { date: "2026-07-24", parsed: {} },
       financialConfig: { currencyCode: "USD" },
       cards: [
-        { id: "card_csr", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 20000, annualFee: 550 },
+        { id: "card_csr", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 20000, ...confirmedAnnualFee(550) },
       ],
       bankAccounts: [],
       renewals: [],
@@ -189,7 +243,7 @@ describe("ai chat card brief", () => {
       financialConfig: { currencyCode: "USD" },
       cards: [
         { id: "card_active", name: "Chase Freedom Unlimited", institution: "Chase", balance: 0, limit: 20000, ownedSince: "2015-01-01", _plaidAccountId: "acct_a" },
-        { id: "card_dormant", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 3000, annualFee: 550, ownedSince: "2023-01-01", _plaidAccountId: "acct_b" },
+        { id: "card_dormant", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 3000, ...confirmedAnnualFee(550), ownedSince: "2023-01-01", _plaidAccountId: "acct_b" },
       ],
       bankAccounts: [],
       renewals: [],
@@ -226,7 +280,7 @@ describe("ai chat card brief", () => {
       financialConfig: { currencyCode: "USD" },
       cards: [
         { id: "card_linked", name: "Chase Freedom Unlimited", institution: "Chase", balance: 0, limit: 20000, ownedSince: "2015-01-01", _plaidAccountId: "acct_a" },
-        { id: "card_manual", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 3000, annualFee: 550, ownedSince: "2023-01-01" },
+        { id: "card_manual", name: "Chase Sapphire Reserve", institution: "Chase", balance: 0, limit: 3000, ...confirmedAnnualFee(550), ownedSince: "2023-01-01" },
       ],
       bankAccounts: [],
       renewals: [],
@@ -254,7 +308,7 @@ describe("ai chat card brief", () => {
           institution: "Chase",
           balance: 0,
           limit: 3000,
-          annualFee: 550,
+          ...confirmedAnnualFee(550),
           ownedSince: "2023-01-01",
           _plaidConnectionId: "conn-fee",
         },
@@ -303,7 +357,7 @@ describe("ai chat card brief", () => {
           institution: "Chase",
           balance: 0,
           limit: 3000,
-          annualFee: 550,
+          ...confirmedAnnualFee(550),
           ownedSince: "2023-01-01",
         },
       ],

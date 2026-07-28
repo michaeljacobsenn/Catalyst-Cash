@@ -38,6 +38,7 @@ function metadata(overrides: Record<string, unknown>) {
     ageDays: 0,
     status: "fresh",
     isStale: false,
+    evidenceAuthoritative: false,
     label: "Fresh catalog",
     rotatingGaps: [],
     currentQuarter: "2026-Q2",
@@ -70,7 +71,11 @@ beforeEach(() => {
 
 describe("CatalogFreshnessPill", () => {
   it("renders a healthy verified-rate badge with the catalog review date", async () => {
-    getRewardsCatalogMetadataMock.mockReturnValue(metadata({ status: "fresh", reviewedAt: "2026-06-11T12:00:00.000Z" }));
+    getRewardsCatalogMetadataMock.mockReturnValue(metadata({
+      status: "fresh",
+      reviewedAt: "2026-06-11T12:00:00.000Z",
+      evidenceAuthoritative: true,
+    }));
 
     await render(<CatalogFreshnessPill />);
 
@@ -85,10 +90,10 @@ describe("CatalogFreshnessPill", () => {
     });
 
     expect(document.body.textContent).toContain("Your rewards data is current");
-    expect(document.body.textContent).toContain("Last checked");
+    expect(document.body.textContent).toContain("Evidence date");
     expect(document.body.textContent).toContain("Q2 2026");
-    expect(document.body.textContent).toContain("What is verified");
-    expect(document.body.textContent).toContain("Why it helps");
+    expect(document.body.textContent).toContain("Automatic use");
+    expect(document.body.textContent).toContain("Evidence debt");
     expect(document.body.textContent).toContain("Issuer terms");
     expect(document.body.textContent).not.toContain("Version");
     expect(trackFreshnessBadgeTappedMock).toHaveBeenCalledWith({
@@ -99,8 +104,26 @@ describe("CatalogFreshnessPill", () => {
     });
   });
 
+  it("does not present transport-fresh metadata as verified evidence", async () => {
+    getRewardsCatalogMetadataMock.mockReturnValue(metadata({
+      status: "fresh",
+      reviewedAt: "2026-06-11T12:00:00.000Z",
+      evidenceAuthoritative: false,
+    }));
+
+    await render(<CatalogFreshnessPill />);
+
+    expect(container?.textContent).toBe("");
+    expect(container?.textContent).not.toContain("Rates verified");
+    expect(container?.textContent).not.toContain("current");
+  });
+
   it("does not track freshness sheet opens for demo cards", async () => {
-    getRewardsCatalogMetadataMock.mockReturnValue(metadata({ status: "fresh", reviewedAt: "2026-06-11" }));
+    getRewardsCatalogMetadataMock.mockReturnValue(metadata({
+      status: "fresh",
+      reviewedAt: "2026-06-11",
+      evidenceAuthoritative: true,
+    }));
 
     await render(<CatalogFreshnessPill cards={[{ id: "demo-everyday-card-1" } as never]} />);
 
@@ -109,7 +132,8 @@ describe("CatalogFreshnessPill", () => {
       button?.click();
     });
 
-    expect(document.body.textContent).toContain("What is verified");
+    expect(document.body.textContent).toContain("Automatic use");
+    expect(document.body.textContent).toContain("Evidence debt");
     expect(trackFreshnessBadgeTappedMock).not.toHaveBeenCalled();
   });
 
@@ -151,7 +175,12 @@ describe("CatalogFreshnessPill", () => {
   it("does not fabricate entry-level dates", () => {
     expect(getCatalogEntryFreshnessLabel({ verifiedAt: "not-a-date" }, null)).toBeNull();
     expect(getCatalogEntryFreshnessLabel({}, null)).toBeNull();
-    expect(getCatalogEntryFreshnessLabel({}, "2026-06-11")).toBe("Catalog verified 06-11-2026");
-    expect(getCatalogEntryFreshnessLabel({ verifiedAt: "2026-06-01" }, "2026-06-11")).toBe("Verified 06-01-2026");
+    expect(getCatalogEntryFreshnessLabel({}, "2026-06-11")).toBe("Catalog reference 06-11-2026");
+    expect(getCatalogEntryFreshnessLabel({ verifiedAt: "2026-06-01" }, null)).toBeNull();
+    expect(getCatalogEntryFreshnessLabel({
+      evidenceStatus: "VERIFIED",
+      recordEvidenceBound: true,
+      verifiedAt: "2026-06-01",
+    }, "2026-06-11")).toBe("Verified 06-01-2026");
   });
 });

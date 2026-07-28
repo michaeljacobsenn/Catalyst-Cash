@@ -172,7 +172,7 @@ describe("Plaid Link telemetry", () => {
     expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("1234");
   });
 
-  it("emits plaid_link_exited with safe error fields only", async () => {
+  it("emits a generic plaid_link_exited event after issuer-specific known-issue retirement", async () => {
     const plaid = installPlaidWindow();
     const linkPromise = openPlaidLink({ replaceItemId: "item-reconnect-secret" });
     await vi.waitFor(() => expect(plaid.create).toHaveBeenCalled());
@@ -185,7 +185,7 @@ describe("Plaid Link telemetry", () => {
       }
     );
 
-    await expect(linkPromise).rejects.toThrow(/Discover/);
+    await expect(linkPromise).rejects.toThrow("Plaid Link exited");
     expect(trackPlaidTelemetry).toHaveBeenCalledWith("plaid_link_exited", {
       tier: "pro",
       surface: "reconnect",
@@ -193,7 +193,7 @@ describe("Plaid Link telemetry", () => {
       institutionId: "ins_56",
       errorCode: "INSTITUTION_NOT_RESPONDING",
       errorType: "INSTITUTION_ERROR",
-      knownIssue: true,
+      knownIssue: false,
     });
     expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("item-reconnect-secret");
     expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("acct-secret");
@@ -378,7 +378,7 @@ describe("Plaid Link telemetry", () => {
     expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("2026-04-10");
   });
 
-  it("emits plaid_reconnect_failed with safe error fields only", async () => {
+  it("emits generic plaid_reconnect_failed fields after issuer-specific known-issue retirement", async () => {
     getSubscriptionState.mockResolvedValue({ tier: "pro" });
     const plaid = installPlaidWindow();
     const onError = vi.fn();
@@ -419,7 +419,7 @@ describe("Plaid Link telemetry", () => {
         errorCode: "INSTITUTION_NOT_RESPONDING",
         errorType: "INSTITUTION_ERROR",
         retryable: false,
-        knownIssue: true,
+        knownIssue: false,
       }));
     });
     expect(JSON.stringify(trackPlaidTelemetry.mock.calls)).not.toContain("item-reconnect-secret");

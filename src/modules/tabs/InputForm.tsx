@@ -538,7 +538,7 @@ export default function InputForm({
   const [deletedOtherAssetIds, setDeletedOtherAssetIds] = useState<Record<string, boolean>>({});
   const [auditAddSheetOpen, setAuditAddSheetOpen] = useState(false);
   const [auditAddSheetStep, setAuditAddSheetStep] = useState<AuditAddSheetStep>(null);
-  const [auditAddSheetAllowedSteps, setAuditAddSheetAllowedSteps] = useState<Array<Exclude<AuditAddSheetStep, null>> | null>(null);
+  const [auditAddSheetAllowedSteps, setAuditAddSheetAllowedSteps] = useState<Array<Exclude<AuditAddSheetStep, null>> | undefined>();
   const hydratedAuditSeedKeyRef = useRef<string | null>(null);
 
   const [auditQuota, setAuditQuota] = useState<AuditQuota | null>(null);
@@ -1012,7 +1012,7 @@ export default function InputForm({
 
   const openAuditAddSheet = (
     step: AuditAddSheetStep,
-    allowedSteps: Array<Exclude<AuditAddSheetStep, null>> | null = null
+    allowedSteps?: Array<Exclude<AuditAddSheetStep, null>>
   ) => {
     setAuditAddSheetAllowedSteps(allowedSteps);
     setAuditAddSheetStep(step);
@@ -1022,7 +1022,7 @@ export default function InputForm({
   const closeAuditAddSheet = () => {
     setAuditAddSheetOpen(false);
     setAuditAddSheetStep(null);
-    setAuditAddSheetAllowedSteps(null);
+    setAuditAddSheetAllowedSteps(undefined);
   };
   const addAuditBankAccount = (account: Omit<BankAccount, "id">) => {
     haptic.success();
@@ -2029,12 +2029,8 @@ export default function InputForm({
           onAddDebt={() => undefined}
           onAddAsset={addAuditOtherAsset}
           onPlaidConnect={onConnectPlaid || (() => undefined)}
-          plaidLoading={false}
-          plaidResult={null}
-          plaidError={null}
-          plaidImportNotice={null}
-          cardCatalog={null}
-          allowedSteps={auditAddSheetAllowedSteps || undefined}
+          currencyCode={activeConfig.currencyCode}
+          allowedSteps={auditAddSheetAllowedSteps}
         />
       )}
       </div>

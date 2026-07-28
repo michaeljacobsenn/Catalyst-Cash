@@ -463,6 +463,7 @@ export function analyzeTransactionRewards(
       ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
     });
     if (!comparison) continue;
+    if (options.evidenceMode !== "manual-preview" && comparison.homeEvidenceQualified !== true) continue;
 
     const potentialExcluded = isPotentialExcludedByMerchantRule(transaction, options.merchantCategoryRules || []);
     transaction.optimalCard = comparison.bestCard;
@@ -484,6 +485,7 @@ export function analyzeTransactionRewards(
       usedCardMatched: comparison.usedCardMatched,
       usedCardMatchConfidence: comparison.usedCardMatchConfidence,
       usedCardMatchSource: comparison.usedCardMatchSource,
+      categoryEvidenceQualified: comparison.categoryEvidenceQualified,
       usedCardEvidenceQualified: comparison.usedCardEvidenceQualified,
       homeEvidenceQualified: comparison.homeEvidenceQualified,
       evidenceMode: comparison.evidenceMode,

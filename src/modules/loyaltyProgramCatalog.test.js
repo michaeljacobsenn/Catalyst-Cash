@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+  revokeDecisionSectionRuntimeAuthorization,
+} from "../../shared/recordCurrentnessRuntime.js";
 
 import {
   getActiveLoyaltyProgramCatalog,
@@ -9,11 +14,15 @@ import {
   resetLoyaltyProgramCatalogToBundled,
 } from "./loyaltyProgramCatalog.js";
 
-afterEach(() => resetLoyaltyProgramCatalogToBundled());
+afterEach(() => {
+  revokeAllDecisionSectionRuntimeAuthorizations();
+  resetLoyaltyProgramCatalogToBundled();
+});
 
 describe("loyalty program catalog", () => {
   it("ships transferable bank, hotel, airline, and rental programs", () => {
     const programs = getBundledLoyaltyProgramCatalog();
+    expect(programs.every((program) => program.recordBound !== true)).toBe(true);
     expect(programs.map((program) => program.name)).toEqual(expect.arrayContaining([
       "Chase Ultimate Rewards",
       "American Express Membership Rewards",
@@ -97,6 +106,17 @@ describe("loyalty program catalog", () => {
       aliases: ["Legacy Test"],
       logoUrl: "https://catalystcash.app/img/loyalty-logos/test-program.0123456789ab.webp",
     });
+    expect(getActiveLoyaltyProgramCatalog()[0].recordBound).toBeUndefined();
+
+    expect(grantDecisionSectionRuntimeAuthorization({
+      payloadKey: "LOYALTY_PROGRAMS",
+      releaseId: "loyalty-runtime-test",
+      payloadValueHash: "a".repeat(64),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    })).toBe(true);
+    expect(getActiveLoyaltyProgramCatalog()[0].recordBound).toBe(true);
+    revokeDecisionSectionRuntimeAuthorization("LOYALTY_PROGRAMS");
+    expect(getActiveLoyaltyProgramCatalog()[0].recordBound).toBeUndefined();
 
     expect(injectOTALoyaltyProgramCatalog([{ id: "bad", name: "Bad", type: "unknown" }])).toBe(false);
     expect(getActiveLoyaltyProgramCatalog()[0]?.id).toBe("test-program");

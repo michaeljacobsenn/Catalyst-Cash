@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Card, CustomValuations } from "../../types/index.js";
+import {
+  getDecisionRuntimeRevision,
+  subscribeDecisionRuntimeAuthorizations,
+} from "../../../shared/recordCurrentnessRuntime.js";
 import { T } from "../constants.js";
 import { trackLoyaltyBalanceUpdated, trackLoyaltyProgramAdded } from "../loyaltyAnalytics.js";
 import { Gift } from "../icons";
@@ -15,6 +19,7 @@ import { getActiveLoyaltyProgramCatalog } from "../loyaltyProgramCatalog.js";
 import {
   LOYALTY_PROGRAMS_KEY,
   getLoyaltyProgramGateDecision,
+  isLoyaltyProgramRecordBound,
   normalizeLoyaltyPrograms,
   summarizeLoyaltyPrograms,
   type LoyaltyProgram,
@@ -74,11 +79,16 @@ export default function LoyaltyProgramsPanel({
   const toast = useToast();
   const privacyMode = usePrivacyMode();
   const { expanded: sectionExpanded, toggleExpanded: toggleSectionExpanded } = useRewardsSectionDisclosure("loyalty-balances");
+  const catalogAuthorizationRevision = useSyncExternalStore(
+    subscribeDecisionRuntimeAuthorizations,
+    getDecisionRuntimeRevision,
+    getDecisionRuntimeRevision,
+  );
   const catalog = useMemo(
     () => (getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[])
       .slice()
       .sort((left, right) => left.name.localeCompare(right.name)),
-    []
+    [catalogAuthorizationRevision]
   );
   const programOptions = useMemo(
     () => [
@@ -256,6 +266,7 @@ export default function LoyaltyProgramsPanel({
       type: form.type,
       balance: existingProgram?.balance ?? form.balance,
       rewardCurrency: catalogEntry?.currency || null,
+      rewardCurrencySource: catalogEntry?.currency ? "catalog_reference" : "legacy_unknown",
       logoUrl: catalogEntry?.logoUrl || programs.find((program) => program.id === editingId)?.logoUrl || null,
       eliteTier: form.eliteTier,
       expirationMode: form.expirationMode,
@@ -368,7 +379,7 @@ export default function LoyaltyProgramsPanel({
           compact
           metrics={[
             { label: "Programs", value: String(summary.total), detail: "Tracked locally", tone: T.accent.primary },
-            { label: "Total points", value: formatPrivatePoints(summary.totalPoints, privacyMode), detail: programs.some((program) => program.cardEstimate) ? "Official + card estimates" : "Manual balances", tone: T.text.primary },
+            { label: "Total points", value: formatPrivatePoints(summary.totalPoints, privacyMode), detail: programs.some((program) => program.cardEstimate && isLoyaltyProgramRecordBound(program, catalog)) ? "Receipt-backed card estimates" : programs.some((program) => program.cardEstimate) ? "Manual balances · estimates withheld" : "Manual balances", tone: T.text.primary },
             { label: "Est. value", value: formatPrivateEstimate(summary.estimatedValue, privacyMode), detail: "Educational estimate", tone: T.status.green },
           ]}
         />

@@ -17,7 +17,7 @@ const CATALOG_RELATIVE_PATH = "public/data/catalog.json";
 const CONTRACT_RELATIVE_PATH = "catalog/surface-contract.json";
 const ARTIFACT_RELATIVE_PATH = "catalog/evidence/rewards-evidence-observations.json";
 const RECEIPT_RELATIVE_PATH = "src/modules/rewardsEvidenceReceipt.js";
-const RECEIPT_SCHEMA_VERSION = 1;
+const RECEIPT_SCHEMA_VERSION = 2;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -206,23 +206,24 @@ export function buildRewardsEvidenceReceipt({
       }) !== target.rowFactHash) {
       throw new Error(`receipt row resolution drifted: ${cardName}`);
     }
+    const nontrivialInheritance = resolved.inheritanceChain.length > 1
+      || resolved.inheritanceChain[0] !== cardName;
     rows[cardName] = {
       claimSetHash: observation.claimSetHash,
       contentHash: observation.contentHash,
       evidenceCaptureHash: observation.evidenceCapture.captureHash,
-      inheritanceChain: resolved.inheritanceChain,
+      ...(nontrivialInheritance ? { inheritanceChain: resolved.inheritanceChain } : {}),
       observedAt: observation.observedAt,
       provedClaimIds,
       resolvedRow: resolved.row,
       rowFactHash: observation.rowFactHash,
       sourcePolicyHash: observation.sourcePolicyHash,
-      sourceUrl: observation.sourceUrl,
     };
   }
   return sortForStableOutput({
     schemaVersion: RECEIPT_SCHEMA_VERSION,
     algorithmVersion: artifact.algorithmVersion,
-    generatedAt: artifact.generatedAt,
+    generatedAt: now.toISOString(),
     freshnessSlaDays,
     surfaceContractHash: artifact.surfaceContractHash,
     rows,
@@ -332,7 +333,33 @@ export function runRewardsEvidenceReceipt({
   const outputPath = path.join(root, RECEIPT_RELATIVE_PATH);
   if (printOnly) return { content, outputPath, receipt, changed: null };
   const current = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, "utf8") : null;
-  const changed = current !== content;
+  let changed = current === null;
+  if (current !== null) {
+    try {
+      const match = current.match(
+        /export const REWARDS_EVIDENCE_RECEIPT = Object\.freeze\((\{[\s\S]*\})\);\s*$/,
+      );
+      if (!match) throw new Error("current receipt export is not parseable");
+      const currentReceipt = JSON.parse(match[1]);
+      const currentGeneratedAt = new Date(currentReceipt.generatedAt);
+      if (!Number.isFinite(currentGeneratedAt.getTime())
+        || currentGeneratedAt.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
+        throw new Error("current receipt generatedAt is invalid");
+      }
+      const historicalReceipt = buildCurrentRewardsEvidenceReceipt({
+        root,
+        now: currentGeneratedAt,
+      });
+      const candidateAtCurrentTimestamp = sortForStableOutput({
+        ...receipt,
+        generatedAt: currentReceipt.generatedAt,
+      });
+      changed = current !== renderRewardsEvidenceReceipt(historicalReceipt)
+        || current !== renderRewardsEvidenceReceipt(candidateAtCurrentTimestamp);
+    } catch {
+      changed = true;
+    }
+  }
   if (checkOnly && changed) {
     throw new Error("Rewards evidence receipt is stale; run npm run catalog:rewards-evidence:receipt");
   }

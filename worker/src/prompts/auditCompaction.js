@@ -55,13 +55,13 @@ export function compactAuditPrompt(prompt, config, buildExpandedCoverageLite, cS
     ? "\n- Goals: after safety/gate/cash/minimum/surplus/ladder, rank weeklyMoves/nextAction toward the primary goal; name it in healthScore.summary only when it drove the recommendation."
     : "";
   const useInternationalResources = usesInternationalResourceCopy(config);
-  const crisisResourceLine = `- Crisis/self-harm: ${useInternationalResources
+  const crisisResourceLine = `- Crisis: ${useInternationalResources
     ? US_SAFETY_COPY.crisisPromptInternational
     : US_SAFETY_COPY.crisisPrompt}.`;
-  const hardshipResourceLine = `- Housing / medication / hardship danger: ${useInternationalResources
+  const hardshipResourceLine = `- Hardship: ${useInternationalResources
     ? US_SAFETY_COPY.hardshipPromptInternational
     : US_SAFETY_COPY.hardshipPrompt}.`;
-  const gamblingResourceLine = `- Gambling/compulsive spending: ${useInternationalResources
+  const gamblingResourceLine = `- Gambling: ${useInternationalResources
     ? US_SAFETY_COPY.gamblingPromptInternational
     : US_SAFETY_COPY.gamblingPrompt}.`;
   // DEBT_METHOD gate — default to true for backward compatibility when callers don't supply.

@@ -12,8 +12,23 @@ export const CURRENCIES = [
 
 const currencyMap = Object.fromEntries(CURRENCIES.map(currency => [currency.code, currency]));
 
+function getCurrencyPrefix(currency) {
+  const symbol = String(currency?.symbol || "");
+  return /^[A-Z]{3}$/.test(symbol) ? `${symbol} ` : symbol;
+}
+
 export function getCurrency(code) {
-  return currencyMap[code] || currencyMap.USD;
+  const normalizedCode = String(code || "").trim().toUpperCase();
+  if (currencyMap[normalizedCode]) return currencyMap[normalizedCode];
+  if (/^[A-Z]{3}$/.test(normalizedCode)) {
+    return {
+      code: normalizedCode,
+      symbol: `${normalizedCode} `,
+      locale: "en-US",
+      decimals: 2,
+    };
+  }
+  return currencyMap.USD;
 }
 
 export function formatCurrency(amount, options = {}) {
@@ -26,7 +41,16 @@ export function formatCurrency(amount, options = {}) {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  return `${value < 0 ? "-" : ""}${currency.symbol}${formatted}`;
+  return `${value < 0 ? "-" : ""}${getCurrencyPrefix(currency)}${formatted}`;
+}
+
+export function createCurrencyFormatter(code) {
+  const currency = getCurrency(code);
+  const formatter = amount => formatCurrency(amount, { code: currency.code });
+  return Object.freeze(Object.assign(formatter, {
+    code: currency.code,
+    symbol: getCurrencyPrefix(currency),
+  }));
 }
 
 export const fmt = amount => formatCurrency(amount);
@@ -70,7 +94,10 @@ export function runRetirementForecast({
   expectedAnnualReturn = 0.07,
   inflationRate = 0.025,
   annualRetirementSpend = 60000,
+  currencyCode = "USD",
+  formatMoney = null,
 }) {
+  const money = typeof formatMoney === "function" ? formatMoney : createCurrencyFormatter(currencyCode);
   const yearsToRetirement = Math.max(0, retirementAge - currentAge);
   const totalMonths = yearsToRetirement * 12;
   const realReturnRate = (1 + expectedAnnualReturn) / (1 + inflationRate) - 1;
@@ -115,11 +142,11 @@ export function runRetirementForecast({
     promptContext: `
 <RETIREMENT_FORECAST>
 User is currently ${currentAge}, planning to retire at ${retirementAge}.
-Current investable net worth: $${currentNetWorth}.
-Monthly contribution: $${monthlyContribution}.
-Projected nest egg at age ${retirementAge} (inflation-adjusted): $${Math.round(projectedBalance).toLocaleString()}.
-They want to spend $${annualRetirementSpend.toLocaleString()}/yr. 
-At a 4% safe withdrawal rate, their nest egg supports $${Math.round(projectedBalance * 0.04).toLocaleString()}/yr.
+Current investable net worth: ${money(currentNetWorth)}.
+Monthly contribution: ${money(monthlyContribution)}.
+Projected nest egg at age ${retirementAge} (inflation-adjusted): ${money(Math.round(projectedBalance))}.
+They want to spend ${money(annualRetirementSpend)}/yr.
+At a 4% safe withdrawal rate, their nest egg supports ${money(Math.round(projectedBalance * 0.04))}/yr.
 Monte Carlo Score: ${successProbability}% probability of funds lasting 30 years.
 ${successProbability < 80 ? "WARNING: User is off-track for retirement. Aggressively recommend increasing savings or delaying retirement." : "STATUS: User is on-track for retirement."}
 </RETIREMENT_FORECAST>

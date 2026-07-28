@@ -34,6 +34,13 @@ const AI_RESEARCH_POLICIES = new Set([
   "change-or-frontier-gated",
   "human-approved-only",
 ]);
+const COVERAGE_ROLES = new Set([
+  "ASSET",
+  "CANONICAL_DETERMINISTIC",
+  "CANONICAL_FACT",
+  "DERIVED",
+  "REPLICA",
+]);
 const LIFECYCLE_FIELD_PATTERN = /^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)*$/;
 const FACT_TYPES = new Set([
   "boolean",
@@ -361,6 +368,54 @@ function validateSources(surface, field, errors) {
   if (minimum === 0 && surface.sources.singleSourcePolicy !== "not-applicable") {
     errors.push(`${field} with no source requirement must use singleSourcePolicy not-applicable`);
   }
+  const hasRoleRequirements = surface.sources.roleRequirements !== undefined;
+  const hasDistinctnessPolicy = surface.sources.documentDistinctness !== undefined;
+  if (hasRoleRequirements !== hasDistinctnessPolicy) {
+    errors.push(`${field}.sources must declare roleRequirements and documentDistinctness together`);
+  }
+  if (!hasRoleRequirements) return;
+  if (!requireNonBlankString(surface.sources.documentDistinctness, `${field}.sources.documentDistinctness`, errors)) {
+    errors.push(`${field}.sources.documentDistinctness must explain when one document may satisfy multiple roles`);
+  }
+  if (!Array.isArray(surface.sources.roleRequirements) || surface.sources.roleRequirements.length < 1) {
+    errors.push(`${field}.sources.roleRequirements must be a non-empty array`);
+    return;
+  }
+  const declaredEvidencePaths = new Set([
+    ...(surface.factSchema?.requiredFactFields || []).map((definition) => "facts." + definition.path),
+    ...(surface.lifecycleSchema || []).map((definition) => "lifecycle." + definition.path),
+  ]);
+  const roles = new Set();
+  surface.sources.roleRequirements.forEach((requirement, index) => {
+    const requirementField = `${field}.sources.roleRequirements[${index}]`;
+    if (!isPlainObject(requirement)) {
+      errors.push(`${requirementField} must be an object`);
+      return;
+    }
+    const unconditional = Object.hasOwn(requirement, "requiredFor");
+    const humanKey = unconditional ? "requiredFor" : "requiredWhenModeled";
+    const machineKey = unconditional ? "requiredPaths" : "requiredWhenModeledPaths";
+    if (!exactKeys(requirement, ["role", humanKey, machineKey])) {
+      errors.push(`${requirementField} must contain exactly role, ${humanKey}, ${machineKey}`);
+      return;
+    }
+    if (!/^[A-Z][A-Z0-9_]*$/.test(requirement.role || "") || roles.has(requirement.role)) {
+      errors.push(`${requirementField}.role must be a unique uppercase role identifier`);
+    }
+    roles.add(requirement.role);
+    if (!Array.isArray(requirement[humanKey]) || requirement[humanKey].length < 1
+      || requirement[humanKey].some((value) => !requireNonBlankString(value, `${requirementField}.${humanKey}`, errors))) {
+      errors.push(`${requirementField}.${humanKey} must be a non-empty string array`);
+    }
+    const paths = requirement[machineKey];
+    if (!Array.isArray(paths)
+      || (unconditional && paths.length < 1)
+      || new Set(paths).size !== paths.length
+      || paths.some((path, pathIndex) => path !== [...paths].sort()[pathIndex])
+      || paths.some((path) => !declaredEvidencePaths.has(path))) {
+      errors.push(`${requirementField}.${machineKey} must be a sorted unique array of declared typed evidence paths`);
+    }
+  });
 }
 
 function validateExecution(surface, field, errors) {
@@ -424,6 +479,49 @@ function validateExecution(surface, field, errors) {
   )) errors.push(`${field} future-gated surfaces require future-gated executors`);
 }
 
+function validateSignalRoles(surface, field, errors) {
+  if (!isPlainObject(surface.signalRoles)) {
+    errors.push(`${field}.signalRoles must be an object`);
+    return;
+  }
+  const signals = Array.isArray(surface.signals) ? surface.signals : [];
+  const expected = [...signals].sort();
+  const actual = Object.keys(surface.signalRoles).sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    errors.push(`${field}.signalRoles must exactly classify every declared signal`);
+  }
+  for (const signal of actual) {
+    const spec = surface.signalRoles[signal];
+    const roleField = `${field}.signalRoles[${JSON.stringify(signal)}]`;
+    if (!isPlainObject(spec)) {
+      errors.push(`${roleField} must be an object`);
+      continue;
+    }
+    const expectedKeys = spec.role === "REPLICA" ? ["canonicalSignal", "role"] : ["role"];
+    if (!exactKeys(spec, expectedKeys)) {
+      errors.push(`${roleField} must contain exactly ${expectedKeys.join(", ")}`);
+      continue;
+    }
+    if (!COVERAGE_ROLES.has(spec.role)) {
+      errors.push(`${roleField}.role must be one of ${[...COVERAGE_ROLES].join(", ")}`);
+      continue;
+    }
+    if (signal.startsWith("asset-group:") && spec.role !== "ASSET") {
+      errors.push(`${roleField}.role must be ASSET for non-AST asset groups`);
+    }
+    if (!signal.startsWith("asset-group:") && spec.role === "ASSET") {
+      errors.push(`${roleField}.role ASSET is restricted to non-AST asset groups`);
+    }
+    if (spec.role === "REPLICA") {
+      const replica = /^table:(.+#.+)$/.exec(signal);
+      const canonical = /^collection:(.+#.+)$/.exec(spec.canonicalSignal || "");
+      if (!replica || !canonical || replica[1] !== canonical[1] || spec.canonicalSignal === signal) {
+        errors.push(`${roleField}.canonicalSignal must name the exact same-binding collection signal`);
+      }
+    }
+  }
+}
+
 function validateSurface(surface, index, errors, owners) {
   const field = `surfaces[${index}]`;
   if (!isPlainObject(surface)) {
@@ -432,7 +530,7 @@ function validateSurface(surface, index, errors, owners) {
   }
   const requiredFields = [
     "id", "name", "classification", "risk", "owner", "maintenanceAdapter", "evidenceClass",
-    "inventory", "sources", "freshness", "expansion", "execution", "delivery", "lifecycleFields", "lifecycleSchema", "signals",
+    "inventory", "sources", "freshness", "expansion", "execution", "delivery", "lifecycleFields", "lifecycleSchema", "signals", "signalRoles",
   ];
   const allowedFields = new Set([...requiredFields, "factSchema"]);
   for (const key of Object.keys(surface)) {
@@ -497,6 +595,8 @@ function validateSurface(surface, index, errors, owners) {
   validateLifecycleFields(surface.lifecycleFields, `${field}.lifecycleFields`, errors);
   validateLifecycleSchema(surface, field, errors);
 
+  validateSignalRoles(surface, field, errors);
+
   if (!Array.isArray(surface.signals) || surface.signals.length === 0) {
     errors.push(`${field}.signals must be a non-empty array`);
   } else {
@@ -517,7 +617,7 @@ export { buildCatalogComponentGraph };
 export function validateSurfaceContract(contract, discovery) {
   const errors = [...(discovery?.errors || [])];
   if (!isPlainObject(contract)) return [...errors, "surface contract must be a JSON object"];
-  if (contract.schemaVersion !== 3) errors.push("surface contract schemaVersion must be 3");
+  if (contract.schemaVersion !== 4) errors.push("surface contract schemaVersion must be 4");
   if (!exactKeys(contract, ["candidateRule", "contractVersion", "discoveryRules", "policy", "schemaVersion", "surfaces"])) {
     errors.push("surface contract contains unknown or missing root keys");
   }
@@ -548,6 +648,19 @@ export function validateSurfaceContract(contract, discovery) {
       errors.push(`SEMANTIC_TABLE_OWNER_MISMATCH ${table.signal} registry=${table.surface} contract=${explicitOwner}`);
     } else if (!explicitOwner) {
       owners.set(table.signal, table.surface);
+    }
+  }
+
+  for (const surface of contract.surfaces) {
+    if (surface.classification !== "external") continue;
+    const contractHasFact = Object.values(surface.signalRoles || {})
+      .some((spec) => spec?.role === "CANONICAL_FACT");
+    const semanticHasFact = (discovery?.semanticTables || []).some((table) =>
+      table.disposition === "owned"
+      && table.surface === surface.id
+      && table.coverageRole === "CANONICAL_FACT");
+    if (!contractHasFact && !semanticHasFact) {
+      errors.push(`EXTERNAL_SURFACE_WITHOUT_CANONICAL_FACT ${surface.id}`);
     }
   }
 
@@ -625,14 +738,16 @@ export function buildCatalogSurfaceCensus({ root = DEFAULT_ROOT, contractPath = 
   return { contract, discovery, graph, errors };
 }
 
-export const CATALOG_CONTROL_CENSUS_PROJECTION_SCHEMA_VERSION = 1;
-export const CATALOG_CONTROL_CENSUS_RECEIPT_SCHEMA_VERSION = 1;
+export const CATALOG_CONTROL_CENSUS_PROJECTION_SCHEMA_VERSION = 2;
+export const CATALOG_CONTROL_CENSUS_RECEIPT_SCHEMA_VERSION = 2;
 
 const CONTROL_PROJECTION_KEYS = [
   "schemaVersion", "type", "censusSchemaVersion", "contractVersion",
   "fullCensusCanonicalHash", "fullCensusBytesHash", "inventoryMetricVersion",
   "inventoryHash", "coverageUnitCount", "coverageUnitHash",
-  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash",
+  "factUnitCount", "factUnitHash", "deterministicUnitCount", "deterministicUnitHash",
+  "derivedUnitCount", "derivedUnitHash", "replicaUnitCount", "replicaUnitHash",
+  "roleCounts", "roleBindingHash", "assetUnitCount", "assetUnitHash",
   "identityCollisionCount", "identityCollisionHash", "reachabilityHash",
   "surfaceCount", "appSnapshotCommit", "promotedManifestBytesHash", "releaseId",
   "surfaces", "projectionCanonicalHash",
@@ -640,18 +755,25 @@ const CONTROL_PROJECTION_KEYS = [
 const CONTROL_SURFACE_KEYS = [
   "id", "classification", "risk", "signalCount", "coverageUnitCount",
   "coverageUnitHash", "coverageUnitIds", "factUnitCount", "factUnitHash",
-  "factUnitIds", "assetUnitCount", "assetUnitHash", "assetUnitIds", "inventoryMetric",
+  "factUnitIds", "deterministicUnitCount", "deterministicUnitHash", "deterministicUnitIds",
+  "derivedUnitCount", "derivedUnitHash", "derivedUnitIds",
+  "replicaUnitCount", "replicaUnitHash", "replicaUnitIds",
+  "roleCounts", "roleBindingHash", "assetUnitCount", "assetUnitHash", "assetUnitIds", "inventoryMetric",
 ];
 const CONTROL_INVENTORY_KEYS = [
   "metricVersion", "entityCount", "entityHash", "identityCollisionCount",
   "identityCollisionHash", "coverageUnitCount", "coverageUnitHash", "valueHash",
-  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash", "signalCount",
+  "factUnitCount", "factUnitHash", "deterministicUnitCount", "deterministicUnitHash",
+  "derivedUnitCount", "derivedUnitHash", "replicaUnitCount", "replicaUnitHash",
+  "roleCounts", "roleBindingHash", "assetUnitCount", "assetUnitHash", "signalCount",
 ];
 const CONTROL_RECEIPT_KEYS = [
   "schemaVersion", "type", "projectionCanonicalHash", "projectionBytesHash",
   "fullCensusCanonicalHash", "fullCensusBytesHash", "contractVersion",
   "inventoryHash", "coverageUnitCount", "coverageUnitHash",
-  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash",
+  "factUnitCount", "factUnitHash", "deterministicUnitCount", "deterministicUnitHash",
+  "derivedUnitCount", "derivedUnitHash", "replicaUnitCount", "replicaUnitHash",
+  "roleCounts", "roleBindingHash", "assetUnitCount", "assetUnitHash",
   "identityCollisionCount", "identityCollisionHash", "reachabilityHash",
   "surfaceCount", "appSnapshotCommit", "promotedManifestBytesHash", "releaseId",
   "checkedAt", "status", "receiptCanonicalHash",
@@ -708,6 +830,17 @@ function makeControlProjection(summary, fullCensusBytes, releaseBinding) {
       factUnitCount: surface.factUnitCount,
       factUnitHash: surface.factUnitHash,
       factUnitIds: [...surface.factUnitIds],
+      deterministicUnitCount: surface.deterministicUnitCount,
+      deterministicUnitHash: surface.deterministicUnitHash,
+      deterministicUnitIds: [...surface.deterministicUnitIds],
+      derivedUnitCount: surface.derivedUnitCount,
+      derivedUnitHash: surface.derivedUnitHash,
+      derivedUnitIds: [...surface.derivedUnitIds],
+      replicaUnitCount: surface.replicaUnitCount,
+      replicaUnitHash: surface.replicaUnitHash,
+      replicaUnitIds: [...surface.replicaUnitIds],
+      roleCounts: { ...surface.roleCounts },
+      roleBindingHash: surface.roleBindingHash,
       assetUnitCount: surface.assetUnitCount,
       assetUnitHash: surface.assetUnitHash,
       assetUnitIds: [...surface.assetUnitIds],
@@ -721,6 +854,14 @@ function makeControlProjection(summary, fullCensusBytes, releaseBinding) {
         coverageUnitHash: surface.inventoryMetric.coverageUnitHash,
         factUnitCount: surface.inventoryMetric.factUnitCount,
         factUnitHash: surface.inventoryMetric.factUnitHash,
+        deterministicUnitCount: surface.inventoryMetric.deterministicUnitCount,
+        deterministicUnitHash: surface.inventoryMetric.deterministicUnitHash,
+        derivedUnitCount: surface.inventoryMetric.derivedUnitCount,
+        derivedUnitHash: surface.inventoryMetric.derivedUnitHash,
+        replicaUnitCount: surface.inventoryMetric.replicaUnitCount,
+        replicaUnitHash: surface.inventoryMetric.replicaUnitHash,
+        roleCounts: { ...surface.inventoryMetric.roleCounts },
+        roleBindingHash: surface.inventoryMetric.roleBindingHash,
         assetUnitCount: surface.inventoryMetric.assetUnitCount,
         assetUnitHash: surface.inventoryMetric.assetUnitHash,
         valueHash: surface.inventoryMetric.valueHash,
@@ -740,6 +881,14 @@ function makeControlProjection(summary, fullCensusBytes, releaseBinding) {
     coverageUnitHash: summary.coverageUnitHash,
     factUnitCount: summary.factUnitCount,
     factUnitHash: summary.factUnitHash,
+    deterministicUnitCount: summary.deterministicUnitCount,
+    deterministicUnitHash: summary.deterministicUnitHash,
+    derivedUnitCount: summary.derivedUnitCount,
+    derivedUnitHash: summary.derivedUnitHash,
+    replicaUnitCount: summary.replicaUnitCount,
+    replicaUnitHash: summary.replicaUnitHash,
+    roleCounts: { ...summary.roleCounts },
+    roleBindingHash: summary.roleBindingHash,
     assetUnitCount: summary.assetUnitCount,
     assetUnitHash: summary.assetUnitHash,
     identityCollisionCount: summary.identityCollisionCount,
@@ -835,6 +984,14 @@ export function buildCatalogControlCensusReceipt({
     coverageUnitHash: projection.coverageUnitHash,
     factUnitCount: projection.factUnitCount,
     factUnitHash: projection.factUnitHash,
+    deterministicUnitCount: projection.deterministicUnitCount,
+    deterministicUnitHash: projection.deterministicUnitHash,
+    derivedUnitCount: projection.derivedUnitCount,
+    derivedUnitHash: projection.derivedUnitHash,
+    replicaUnitCount: projection.replicaUnitCount,
+    replicaUnitHash: projection.replicaUnitHash,
+    roleCounts: { ...projection.roleCounts },
+    roleBindingHash: projection.roleBindingHash,
     assetUnitCount: projection.assetUnitCount,
     assetUnitHash: projection.assetUnitHash,
     identityCollisionCount: projection.identityCollisionCount,
@@ -897,6 +1054,17 @@ export function summarizeCatalogSurfaceCensus(contract, discovery, graph) {
         factUnitCount: metric.factUnitCount,
         factUnitHash: metric.factUnitHash,
         factUnitIds: metric.factUnitIds,
+        deterministicUnitCount: metric.deterministicUnitCount,
+        deterministicUnitHash: metric.deterministicUnitHash,
+        deterministicUnitIds: metric.deterministicUnitIds,
+        derivedUnitCount: metric.derivedUnitCount,
+        derivedUnitHash: metric.derivedUnitHash,
+        derivedUnitIds: metric.derivedUnitIds,
+        replicaUnitCount: metric.replicaUnitCount,
+        replicaUnitHash: metric.replicaUnitHash,
+        replicaUnitIds: metric.replicaUnitIds,
+        roleCounts: metric.roleCounts,
+        roleBindingHash: metric.roleBindingHash,
         assetUnitCount: metric.assetUnitCount,
         assetUnitHash: metric.assetUnitHash,
         assetUnitIds: metric.assetUnitIds,
@@ -913,6 +1081,17 @@ export function summarizeCatalogSurfaceCensus(contract, discovery, graph) {
           factUnitCount: metric.factUnitCount,
           factUnitHash: metric.factUnitHash,
           factUnitIds: metric.factUnitIds,
+          deterministicUnitCount: metric.deterministicUnitCount,
+          deterministicUnitHash: metric.deterministicUnitHash,
+          deterministicUnitIds: metric.deterministicUnitIds,
+          derivedUnitCount: metric.derivedUnitCount,
+          derivedUnitHash: metric.derivedUnitHash,
+          derivedUnitIds: metric.derivedUnitIds,
+          replicaUnitCount: metric.replicaUnitCount,
+          replicaUnitHash: metric.replicaUnitHash,
+          replicaUnitIds: metric.replicaUnitIds,
+          roleCounts: metric.roleCounts,
+          roleBindingHash: metric.roleBindingHash,
           assetUnitCount: metric.assetUnitCount,
           assetUnitHash: metric.assetUnitHash,
           assetUnitIds: metric.assetUnitIds,
@@ -925,7 +1104,7 @@ export function summarizeCatalogSurfaceCensus(contract, discovery, graph) {
       };
     });
   return {
-    censusSchemaVersion: 9,
+    censusSchemaVersion: 11,
     inventoryMetricVersion: graph.inventory.metricVersion,
     inventoryFormula: graph.inventory.formula,
     inventoryHash: graph.inventory.inventoryHash,
@@ -933,6 +1112,14 @@ export function summarizeCatalogSurfaceCensus(contract, discovery, graph) {
     coverageUnitHash: graph.inventory.coverageUnitHash,
     factUnitCount: graph.inventory.factUnitCount,
     factUnitHash: graph.inventory.factUnitHash,
+    deterministicUnitCount: graph.inventory.deterministicUnitCount,
+    deterministicUnitHash: graph.inventory.deterministicUnitHash,
+    derivedUnitCount: graph.inventory.derivedUnitCount,
+    derivedUnitHash: graph.inventory.derivedUnitHash,
+    replicaUnitCount: graph.inventory.replicaUnitCount,
+    replicaUnitHash: graph.inventory.replicaUnitHash,
+    roleCounts: graph.inventory.roleCounts,
+    roleBindingHash: graph.inventory.roleBindingHash,
     assetUnitCount: graph.inventory.assetUnitCount,
     assetUnitHash: graph.inventory.assetUnitHash,
     identityCollisionCount: graph.inventory.identityCollisionCount,

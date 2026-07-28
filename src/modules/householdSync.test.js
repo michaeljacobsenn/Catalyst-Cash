@@ -275,12 +275,21 @@ describe("mergeHouseholdState", () => {
       conflict: true,
     });
     expect(dbStore.get("card-portfolio")).toEqual([
-      { id: "manual_card", name: "Manual Card" },
+      {
+        id: "manual_card",
+        name: "Manual Card",
+        annualFeeSource: "legacy_unknown",
+        annualFeeCurrencyCode: null,
+        annualFeeRecordBinding: null,
+      },
       {
         id: "plaid_kept",
         name: "Kept Manual Card",
         _plaidManualFallback: true,
         _plaidDetachedReason: "user_keep_manual",
+        annualFeeSource: "legacy_unknown",
+        annualFeeCurrencyCode: null,
+        annualFeeRecordBinding: null,
       },
     ]);
     expect(dbStore.get("bank-accounts")).toEqual([{ id: "manual_bank", name: "Manual Checking" }]);
@@ -299,7 +308,7 @@ describe("mergeHouseholdState", () => {
       {
         data: {
           "card-portfolio": [
-            { id: "card-1", name: "Chase Freedom Unlimited", rewardRateOverrides: { dining: 4.5 } },
+            { id: "card-1", name: "Chase Freedom Unlimited", annualFee: 95, rewardRateOverrides: { dining: 4.5 } },
           ],
         },
         timestamp: 200,
@@ -309,7 +318,14 @@ describe("mergeHouseholdState", () => {
 
     expect(result).toMatchObject({ merged: true, conflict: true, overwrittenKeys: ["card-portfolio"] });
     expect(dbStore.get("card-portfolio")).toEqual([
-      expect.objectContaining({ id: "card-1", rewardRateOverrides: { dining: 4.5 } }),
+      expect.objectContaining({
+        id: "card-1",
+        annualFee: 95,
+        annualFeeSource: "legacy_unknown",
+        annualFeeCurrencyCode: null,
+        annualFeeRecordBinding: null,
+        rewardRateOverrides: { dining: 4.5 },
+      }),
     ]);
   });
 

@@ -1,5 +1,6 @@
 import {
   coverageUnitHash,
+  isCatalogCoverageRecordRawEvidenceVerified,
   validateCatalogCoverageRecord,
 } from "./catalog-coverage-export.mjs";
 import {
@@ -27,13 +28,15 @@ const SOURCE_KEYS = [
 ];
 const SOURCE_ROW_KEYS = [
   "sourceId", "role", "registryId", "observationId", "primary", "official",
-  "artifactRef", "contentHash", "url", "locator", "watcher",
+  "artifactRef", "contentHash", "url", "locator", "documentRoles", "coveredPaths",
+  "observedAt", "fetchStatus", "httpStatus", "captureFormat", "requestedUrl", "finalUrl", "watcher",
 ];
 const SOURCE_RECORD_KEYS = [
   "coverageUnitId", "recordId", "role", "canonicalUnitId", "semanticIdentityHash",
   "valueHash", "state", "facts", "factValueHash",
   "lifecycle", "lifecycleValueHash", "sourceIds", "assertions",
-  "adapterProofRefs", "debt",
+  "adapterProofRefs", "evidenceBindings", "evidenceDisposition",
+  "automaticGuidanceEligible", "debt",
 ];
 const EXPANSION_KEYS = [
   "eventId", "eventType", "reasonCode", "contractCanonicalHash",
@@ -109,6 +112,22 @@ function coverageChecks(surface, evidence, asOf) {
     if (!isHash(source.contentHash) || !isNonBlank(source.url, 512) || !source.url.startsWith("https://")) {
       errors.push(`${field}:CONTENT_OR_URL_INVALID`);
     }
+    for (const [key, pattern] of [["documentRoles", /^[A-Z][A-Z0-9_]*$/], ["coveredPaths", /^(?:facts|lifecycle)\./]]) {
+      const values = source[key];
+      if (!Array.isArray(values) || new Set(values).size !== values.length
+        || values.some((value, valueIndex) => typeof value !== "string"
+          || !pattern.test(value) || value !== [...values].sort()[valueIndex])) {
+        errors.push(`${field}.${key}:SORTED_UNIQUE_TYPED_ARRAY_REQUIRED`);
+      }
+    }
+    if (!isCanonicalIso(source.observedAt)
+      || !["OK", "ACCESS_RESTRICTED", "FETCH_ERROR"].includes(source.fetchStatus)
+      || !Number.isInteger(source.httpStatus) || source.httpStatus < 100 || source.httpStatus > 599
+      || !isNonBlank(source.captureFormat, 96)
+      || !isNonBlank(source.requestedUrl, 512) || !source.requestedUrl.startsWith("https://")
+      || !isNonBlank(source.finalUrl, 512) || !source.finalUrl.startsWith("https://")) {
+      errors.push(`${field}:IMMUTABLE_OBSERVATION_BINDING_INVALID`);
+    }
     if (!artifactsByRef.has(source.artifactRef)) errors.push(`${field}.artifactRef:UNRESOLVED`);
   }
   const expectedIds = [...(surface.factUnitIds || [])];
@@ -132,6 +151,12 @@ function coverageChecks(surface, evidence, asOf) {
   }
   const sourcesById = new Map(sourceRows.records.map((source) => [source.sourceId, source]));
   let freshUnitCount = 0;
+  let watchableUnitCount = 0;
+  let partialEvidenceUnitCount = 0;
+  let evidenceDebtUnitCount = 0;
+  let inaccessibleUnitCount = 0;
+  let safeServingUnitCount = 0;
+  let rawEvidenceVerifiedUnitCount = 0;
   for (const [index, record] of records.records.entries()) {
     const field = `sourceSnapshot.records[${index}]`;
     if (!pushExactObjectError(record, SOURCE_RECORD_KEYS, field, errors)) continue;
@@ -144,6 +169,8 @@ function coverageChecks(surface, evidence, asOf) {
         role: source.role,
         registryId: source.registryId,
         url: source.url,
+        documentRoles: source.documentRoles,
+        coveredPaths: source.coveredPaths,
         watcher: source.watcher,
       } : null;
     }).filter(Boolean);
@@ -161,13 +188,23 @@ function coverageChecks(surface, evidence, asOf) {
       sources: recordSources,
       assertions: record.assertions,
       adapterProofRefs: record.adapterProofRefs,
+      evidenceBindings: record.evidenceBindings,
+      evidenceDisposition: record.evidenceDisposition,
+      automaticGuidanceEligible: record.automaticGuidanceEligible,
       debt: record.debt,
     };
     for (const issue of validateCatalogCoverageRecord({ surface, record: coverageRecord, asOf })) {
       errors.push(`${field}:${issue}`);
     }
-    if (record.state !== "watchable" || record.debt.length > 0) errors.push(`${field}:MIGRATION_DEBT_BLOCKS_CURRENTNESS`);
-    const fresh = recordSources.every((source) => {
+    if (record.state === "watchable") watchableUnitCount += 1;
+    if (record.state === "partial-evidence") partialEvidenceUnitCount += 1;
+    if (record.state === "evidence-debt") evidenceDebtUnitCount += 1;
+    if (record.state === "inaccessible") inaccessibleUnitCount += 1;
+    if (record.state === "watchable" || record.automaticGuidanceEligible === false) safeServingUnitCount += 1;
+    if (isCatalogCoverageRecordRawEvidenceVerified({ surface, record: coverageRecord, asOf })) {
+      rawEvidenceVerifiedUnitCount += 1;
+    }
+    const fresh = record.state === "watchable" && recordSources.length > 0 && recordSources.every((source) => {
       const row = sourcesById.get(source.sourceId);
       const artifact = artifactsByRef.get(row?.artifactRef);
       const age = elapsedDays(artifact?.observedAt, asOf);
@@ -177,6 +214,8 @@ function coverageChecks(surface, evidence, asOf) {
   }
   const exactCoverage = records.records.length === expectedIds.length
     && expectedIds.length === surface.factUnitCount;
+  const allFactUnitsCurrent = watchableUnitCount === records.records.length
+    && records.records.every((record) => record.debt.length === 0);
   const checks = [
     schemaCheck(coverageGroup, errors, artifacts),
     makeCheck({
@@ -184,25 +223,34 @@ function coverageChecks(surface, evidence, asOf) {
       group: coverageGroup,
       passed: errors.length === 0 && exactCoverage,
       failureCode: "EXACT_COVERAGE_UNIT_PROOF_MISSING",
-      detail: `Typed canonical-fact proof records: ${records.records.length}/${surface.factUnitCount}.`,
+      detail: `Typed canonical-fact records: ${records.records.length}/${surface.factUnitCount}; watchable ${watchableUnitCount}, partial ${partialEvidenceUnitCount}, debt ${evidenceDebtUnitCount}, inaccessible ${inaccessibleUnitCount}.`,
       artifacts,
     }),
     makeCheck({
       id: "per-unit-fact-lifecycle-assertion-proof",
       group: coverageGroup,
-      passed: errors.length === 0 && exactCoverage,
+      passed: errors.length === 0 && exactCoverage && allFactUnitsCurrent,
       failureCode: "PER_UNIT_TYPED_PROOF_INCOMPLETE",
-      detail: "Every canonical fact requires typed facts, lifecycle, assertions, source disposition, and zero currentness debt; replicas, deterministic units, and assets use their own proof cohorts.",
+      detail: `Current typed fact proofs: ${watchableUnitCount}/${records.records.length}; independently verified raw bindings: ${rawEvidenceVerifiedUnitCount}/${records.records.length}.`,
+      artifacts,
+    }),
+    makeCheck({
+      id: "fail-closed-safe-serving",
+      group: coverageGroup,
+      passed: errors.length === 0 && exactCoverage && safeServingUnitCount === records.records.length,
+      failureCode: "UNSAFE_EVIDENCE_DEBT_SERVING",
+      detail: `Fail-closed safe-serving dispositions: ${safeServingUnitCount}/${records.records.length}.`,
       artifacts,
     }),
   ];
-  if (surface.classification === "external" && surface.id !== "MERCHANT_DATABASE") {
+  if (surface.classification === "external") {
     checks.push(makeCheck({
       id: "per-unit-source-policy-and-freshness",
       group: sourceGroup,
-      passed: errors.length === 0 && freshUnitCount === records.records.length && exactCoverage,
+      passed: errors.length === 0 && exactCoverage && allFactUnitsCurrent
+        && freshUnitCount === records.records.length,
       failureCode: "PER_UNIT_SOURCE_POLICY_OR_FRESHNESS_NOT_PROVEN",
-      detail: `Fresh exact source dispositions: ${freshUnitCount}/${records.records.length}.`,
+      detail: `Fresh exact source dispositions: ${freshUnitCount}/${records.records.length}; unresolved or inaccessible records remain blocked.`,
       artifacts,
     }));
   }

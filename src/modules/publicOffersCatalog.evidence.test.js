@@ -32,9 +32,9 @@ const VALID_OFFER = {
   maxReward: 25,
   notes: "Public promo.",
   source: "https://issuer.example.test/benefits",
-  verifiedAt: "2026-07-26",
   evidenceScope: "official-card-benefit-terms",
-  evidenceStatus: "VERIFIED",
+  evidenceStatus: "EVIDENCE_DEBT",
+  evidenceDebtReason: "typed record receipt required",
 };
 
 describe("publicOffersCatalog evidence gating", () => {
@@ -44,17 +44,15 @@ describe("publicOffersCatalog evidence gating", () => {
     const debt = offers.filter((offer) => offer.evidenceStatus === "EVIDENCE_DEBT");
 
     expect(offers).toHaveLength(105);
-    expect(verified).toHaveLength(62);
-    expect(debt).toHaveLength(43);
+    expect(verified).toHaveLength(0);
+    expect(debt).toHaveLength(105);
     expect(offers.every((offer) => offer.source?.startsWith("https://"))).toBe(true);
-    expect(verified.every((offer) => offer.verifiedAt === "2026-07-26" && !offer.evidenceDebtReason)).toBe(true);
     expect(debt.every((offer) => !offer.verifiedAt && Boolean(offer.evidenceDebtReason))).toBe(true);
     expect(offers.find((offer) => offer.id === "pub:amex-platinum-walmart-plus-credit")).toMatchObject({
       evidenceStatus: "EVIDENCE_DEBT",
     });
     expect(offers.find((offer) => offer.id === "pub:wells-fargo-autograph-journey-airline-credit")).toMatchObject({
-      evidenceStatus: "VERIFIED",
-      verifiedAt: "2026-07-26",
+      evidenceStatus: "EVIDENCE_DEBT",
     });
   });
 
@@ -63,7 +61,7 @@ describe("publicOffersCatalog evidence gating", () => {
     const verified = offers.find((offer) => offer.id === "pub:amex-gold-dining-credit");
     const debt = offers.find((offer) => offer.id === "pub:amex-platinum-walmart-plus-credit");
 
-    expect(isPublicOfferEvidenceCurrent(verified, new Date("2026-07-27T12:00:00.000Z"))).toBe(true);
+    expect(isPublicOfferEvidenceCurrent(verified, new Date("2026-07-27T12:00:00.000Z"))).toBe(false);
     expect(isPublicOfferEvidenceCurrent(verified, new Date("2026-07-28T12:00:00.000Z"))).toBe(false);
     expect(isPublicOfferEvidenceCurrent(debt, new Date("2026-07-27T12:00:00.000Z"))).toBe(false);
 
@@ -72,9 +70,7 @@ describe("publicOffersCatalog evidence gating", () => {
       institution: "American Express",
       name: "American Express Platinum Card",
     }], new Date("2026-07-27T12:00:00.000Z"));
-    expect(browseable.length).toBeGreaterThan(0);
-    expect(browseable.every((offer) => offer.evidenceStatus === "VERIFIED")).toBe(true);
-    expect(browseable.some((offer) => offer.id === "pub:amex-platinum-walmart-plus-credit")).toBe(false);
+    expect(browseable).toEqual([]);
   });
 
   it("accepts explicit or legacy evidence debt without a fresh date and rejects unverifiable status claims", () => {

@@ -7,7 +7,15 @@ import {
 } from "./sync-catalog-semantic-registry.mjs";
 
 function contract(surfaces = [{ id: "SURFACE_A", signals: [] }]) {
-  return { contractVersion: "2026-07-26.23", surfaces };
+  return {
+    contractVersion: "2026-07-26.23",
+    surfaces: surfaces.map((surface) => ({
+      ...surface,
+      signalRoles: surface.signalRoles || Object.fromEntries(
+        surface.signals.map((signal) => [signal, { role: "DERIVED" }]),
+      ),
+    })),
+  };
 }
 
 function owned({ path, binding, kind = "table", locator, surface = "SURFACE_A", reviewedAt = "2026-07-25" }) {
@@ -19,6 +27,7 @@ function owned({ path, binding, kind = "table", locator, surface = "SURFACE_A", 
     scope: "auto",
     disposition: "owned",
     surface,
+    coverageRole: "DERIVED",
     reason: `This semantic fact is governed by ${surface} and its release controls.`,
     reviewedAt,
   };
@@ -46,7 +55,7 @@ describe("semantic registry synchronization", () => {
       reviewedAt: "2026-07-25",
     };
     const result = reconcileSemanticRegistry({
-      registry: { schemaVersion: 4, entries: [stable, migrated, stale, manual] },
+      registry: { schemaVersion: 5, entries: [stable, migrated, stale, manual] },
       candidates: [
         { path: "src/stable.js", binding: "STABLE", kind: "table" },
         { path: "src/migrated.js", binding: "NESTED_CLAIM_NEW", kind: "claim", locator: "\"proof-required\"" },
@@ -54,7 +63,12 @@ describe("semantic registry synchronization", () => {
       ],
       contract: contract(),
       asOf: "2026-07-27",
-      ownershipRules: [{ path: "src/new.js", binding: "NEW_TABLE", surface: "SURFACE_A" }],
+      ownershipRules: [{
+        path: "src/new.js",
+        binding: "NEW_TABLE",
+        surface: "SURFACE_A",
+        coverageRole: "DERIVED",
+      }],
     });
 
     expect(result.summary).toEqual({
@@ -78,7 +92,7 @@ describe("semantic registry synchronization", () => {
   it("lets an exact contract signal deliberately re-home an owned semantic fact", () => {
     const result = reconcileSemanticRegistry({
       registry: {
-        schemaVersion: 4,
+        schemaVersion: 5,
         entries: [owned({ path: "src/fact.js", binding: "FACT", surface: "OLD_SURFACE" })],
       },
       candidates: [{ path: "src/fact.js", binding: "FACT", kind: "table" }],
@@ -98,7 +112,7 @@ describe("semantic registry synchronization", () => {
 
   it("fails closed when a new candidate has no prior, contract owner, or explicit ownership rule", () => {
     expect(() => reconcileSemanticRegistry({
-      registry: { schemaVersion: 4, entries: [] },
+      registry: { schemaVersion: 5, entries: [] },
       candidates: [{ path: "src/unknown.js", binding: "UNKNOWN", kind: "table" }],
       contract: contract(),
       asOf: "2026-07-27",
@@ -124,7 +138,7 @@ describe("semantic registry synchronization", () => {
       exemptionClass: "protocol-schema",
     };
     expect(() => reconcileSemanticRegistry({
-      registry: { schemaVersion: 4, entries: [exemption] },
+      registry: { schemaVersion: 5, entries: [exemption] },
       candidates: [{
         path: "src/protocol.js",
         binding: "NESTED_CLAIM_NEW",
@@ -139,7 +153,7 @@ describe("semantic registry synchronization", () => {
 
   it("rejects stale or ambiguous ownership rules instead of silently classifying breadth", () => {
     expect(() => reconcileSemanticRegistry({
-      registry: { schemaVersion: 4, entries: [] },
+      registry: { schemaVersion: 5, entries: [] },
       candidates: [{ path: "src/new.js", binding: "NEW_TABLE", kind: "table" }],
       contract: contract(),
       asOf: "2026-07-27",
@@ -163,7 +177,7 @@ describe("semantic registry synchronization", () => {
       },
     ]);
     const registry = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       entries: [
         owned({ path: "src/a.js", binding: "A", surface: "SURFACE_A" }),
         owned({ path: "src/b.js", binding: "B", surface: "SURFACE_B" }),
@@ -186,10 +200,17 @@ describe("semantic registry synchronization", () => {
       {
         id: "SURFACE_A",
         signals: ["payload:FACTS", "semantic-registry:SURFACE_A"],
+        signalRoles: {
+          "payload:FACTS": { role: "DERIVED" },
+          "semantic-registry:SURFACE_A": { role: "DERIVED" },
+        },
       },
       {
         id: "SURFACE_B",
         signals: ["semantic-registry:SURFACE_B"],
+        signalRoles: {
+          "semantic-registry:SURFACE_B": { role: "DERIVED" },
+        },
       },
     ]);
     expect(result.summary).toEqual({
@@ -212,7 +233,7 @@ describe("semantic registry synchronization", () => {
     expect(() => reconcileSurfaceContractSemanticSignals({
       contract: contract(),
       registry: {
-        schemaVersion: 4,
+        schemaVersion: 5,
         entries: [owned({ path: "src/missing.js", binding: "MISSING", surface: "MISSING" })],
       },
       contractVersion: "2026-07-27.1",
