@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS,
   getActivePublicCardIncentives,
+  getDecisionEligiblePublicCardIncentives,
   getBrowseablePublicCardIncentivesForCards,
   getBundledPublicCardIncentivesPayloadEnvelope,
   injectOTAPublicCardIncentives,
+  isPublicCardIncentiveReviewCurrent,
   resetPublicCardIncentivesToBundled,
   validatePublicCardIncentiveDefinition,
   validatePublicCardIncentivesOtaEnvelope,
@@ -87,7 +90,7 @@ afterEach(() => {
 });
 
 describe("public card incentive catalog", () => {
-  it("bundles only issuer-confirmed products for build-first rollout", () => {
+  it("bundles legacy issuer references for tracking continuity", () => {
     const envelope = getBundledPublicCardIncentivesPayloadEnvelope();
     expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toHaveLength(7);
     expect(envelope.payload.PUBLIC_CARD_INCENTIVES.map((entry) => entry.cardName)).not.toContain("Discover it Secured");
@@ -102,6 +105,14 @@ describe("public card incentive catalog", () => {
     expect(validatePublicCardIncentivesOtaEnvelope(envelope, {
       now: new Date(new Date(envelope.generatedAt).getTime() + 60_000),
     })).toMatchObject({ valid: true, count: 7 });
+  });
+
+  it("keeps URL-and-date-only rows out of decisions and enforces the one-day browse SLA", () => {
+    expect(PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS).toBe(1);
+    expect(getDecisionEligiblePublicCardIncentives()).toEqual([]);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-14T12:00:00Z"))).toBe(true);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-15T12:00:00Z"))).toBe(false);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-12T12:00:00Z"))).toBe(false);
   });
 
   it("validates earnings-match and task-chain definitions", () => {
@@ -140,9 +151,17 @@ describe("public card incentive catalog", () => {
       { id: "miles", institution: "Discover", name: "Discover it Miles" },
       { id: "generic", institution: "Discover", name: "Discover Card" },
       { id: "secured", institution: "Discover", name: "Discover it Secured" },
-    ]);
+    ], new Date("2026-07-14T12:00:00Z"));
 
     expect(matches.map((entry) => entry.matchedCardId).sort()).toEqual(["cash", "miles"]);
+    expect(matches[0]).toMatchObject({
+      catalogReviewedAt: "2026-07-13",
+      termsEvidenceStatus: "unverified",
+      evidenceDebtReason: "content_bound_surface_receipt_missing",
+      trackingOnly: true,
+      decisionEligible: false,
+    });
+    expect(matches[0]).not.toHaveProperty("verifiedAt");
   });
 
   it("accepts the exact fixed-day Miles window and rejects mixed fixed-day metadata", () => {
@@ -228,7 +247,7 @@ describe("public card incentive matcher compatibility", () => {
       { id: "gold-personal", institution: "American Express", name: "American Express Gold Card", type: "personal" },
       { id: "gold-business", institution: "American Express", name: "American Express Business Gold Card", type: "business" },
       { id: "gold-unknown", institution: "American Express", name: "American Express Gold Card" },
-    ]);
+    ], new Date("2026-07-14T12:00:00Z"));
 
     expect(matches.map((incentive) => [incentive.id, incentive.matchedCardId])).toEqual([
       ["incentive:test-amex-gold", "gold-personal"],

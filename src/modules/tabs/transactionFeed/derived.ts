@@ -400,7 +400,7 @@ export function buildRewardReviewTransactions(transactions: TransactionRecord[] 
     });
 }
 
-type AnalyzeTransactionRewardOptions = { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null; merchantCategoryRules?: MerchantCategoryRule[]; cardIncentives?: unknown };
+type AnalyzeTransactionRewardOptions = { lookbackDays?: number; referenceDate?: string | Date; dateFrom?: string | Date | null; dateTo?: string | Date | null; merchantCategoryRules?: MerchantCategoryRule[]; cardIncentives?: unknown; evidenceMode?: "verified" | "manual-preview" };
 
 export function analyzeTransactionRewards(
   transactions: TransactionRecord[] = [],
@@ -445,7 +445,9 @@ export function analyzeTransactionRewards(
   // keeps recommending a maxed-out card at its bonus rate.
   const capUsageTransactions = resetTransactions.filter((transaction) => isRewardEligibleTransaction(transaction));
   const capReferenceDate = options.referenceDate ? new Date(options.referenceDate) : new Date();
-  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate);
+  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate, {
+    ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
+  });
 
   let totalMissedValue = 0;
   let optimalTxns = 0;
@@ -458,6 +460,7 @@ export function analyzeTransactionRewards(
       transactionDate: transaction.date,
       evidenceReferenceDate: capReferenceDate,
       cardIncentives: options.cardIncentives,
+      ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
     });
     if (!comparison) continue;
 
@@ -481,14 +484,16 @@ export function analyzeTransactionRewards(
       usedCardMatched: comparison.usedCardMatched,
       usedCardMatchConfidence: comparison.usedCardMatchConfidence,
       usedCardMatchSource: comparison.usedCardMatchSource,
+      usedCardEvidenceQualified: comparison.usedCardEvidenceQualified,
       homeEvidenceQualified: comparison.homeEvidenceQualified,
+      evidenceMode: comparison.evidenceMode,
       potentialExcluded,
     };
     transaction.usedOptimal = comparison.usedOptimal;
 
-    if (comparison.usedOptimal) optimalTxns += 1;
-    else if (shouldHighlightRewardMiss(transaction.rewardComparison)) {
-      totalMissedValue += comparison.incrementalRewardValue;
+    if (comparison.homeEvidenceQualified && comparison.usedOptimal) optimalTxns += 1;
+    else if (comparison.homeEvidenceQualified && shouldHighlightRewardMiss(transaction.rewardComparison)) {
+      totalMissedValue += Number(comparison.incrementalRewardValue || 0);
       badTxns += 1;
     }
   }

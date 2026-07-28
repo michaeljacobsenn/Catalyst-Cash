@@ -1,4 +1,5 @@
 import type { Card as PortfolioCard } from "../types/index.js";
+import { isPublicOfferEvidenceCurrent } from "./publicOfferEvidencePolicy.js";
 
 export type RewardOfferPeriod = "once" | "weekly" | "monthly" | "quarterly" | "semiannual" | "annual";
 
@@ -25,6 +26,10 @@ export interface RewardOffer {
   usageWindowEndsAt?: string | null;
   verifiedAt?: string | null;
   reviewedAt?: string | null;
+  evidenceStatus?: "VERIFIED" | "EVIDENCE_DEBT" | null;
+  evidenceScope?: string | null;
+  source?: string | null;
+  secondarySource?: string | null;
   notes?: string | null;
 }
 
@@ -96,6 +101,17 @@ function normalizeCategory(value: unknown) {
   if (/(utility|utilities|electric|gas bill|water bill|internet|phone bill)/.test(key)) return "utilities";
   if (/(catch all|everywhere|other)/.test(key)) return "catch-all";
   return key;
+}
+
+function normalizeHttpsUrl(value: unknown): string | null {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeDate(value: unknown): string | null {
@@ -305,6 +321,10 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
       const id = String(raw.id || `offer-${index + 1}`).trim();
       const verifiedAt = normalizeDate(raw.verifiedAt);
       const reviewedAt = normalizeDate(raw.reviewedAt ?? raw.lastReviewed);
+      const evidenceStatus: RewardOffer["evidenceStatus"] =
+        raw.evidenceStatus === "VERIFIED" || raw.evidenceStatus === "EVIDENCE_DEBT"
+          ? raw.evidenceStatus
+          : null;
       return [{
         id,
         cardId: raw.cardId == null ? null : String(raw.cardId),
@@ -323,6 +343,10 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
         periodLimit: raw.periodLimit == null ? null : toNumber(raw.periodLimit),
         ...(verifiedAt ? { verifiedAt } : {}),
         ...(reviewedAt ? { reviewedAt } : {}),
+        evidenceStatus,
+        evidenceScope: raw.evidenceScope == null ? null : String(raw.evidenceScope).trim().slice(0, 200),
+        source: normalizeHttpsUrl(raw.source),
+        secondarySource: normalizeHttpsUrl(raw.secondarySource),
         notes: raw.notes == null ? null : String(raw.notes),
       }];
     })
@@ -332,6 +356,11 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
       const hasValue = toNumber(offer.percentBack) > 0 || toNumber(offer.fixedValue) > 0;
       return hasTarget && hasValue;
     });
+}
+
+export function isTrackedRewardOfferEvidenceCurrent(offer: RewardOffer, referenceDate = new Date()) {
+  return String(offer?.id || "").startsWith("pub:")
+    && isPublicOfferEvidenceCurrent(offer, referenceDate);
 }
 
 function cardMatchesOffer(card: PortfolioCard, offer: RewardOffer) {

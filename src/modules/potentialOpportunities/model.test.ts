@@ -72,6 +72,8 @@ function welcomeBonus({
   bonus.approvedTermsFingerprint = buildSignupBonusTermsFingerprint(bonus);
   return {
     rewardValue,
+    rewardValueEvidenceVerified: true,
+    rewardValueSource: "cash" as const,
     remainingSpend,
     daysLeft,
     status: "on-track",

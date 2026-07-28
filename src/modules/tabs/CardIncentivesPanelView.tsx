@@ -1,10 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 
-import type { Card as PortfolioCard, CustomValuations } from "../../types/index.js";
-import {
-  CARD_INCENTIVE_ESTIMATE_LABEL,
-  estimateEarningsMatchFromCatalogMath,
-} from "../cardIncentiveEarningsMatch.js";
+import type { Card as PortfolioCard } from "../../types/index.js";
 import { getTaskChainStatus, type TaskChainTimeline } from "../cardIncentiveTaskChain.js";
 import {
   getEffectiveCardIncentiveStatus,
@@ -13,9 +9,7 @@ import {
 import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { Gift } from "../icons";
-import type { RewardOffer } from "../rewardOffers.js";
 import { titleCaseHeading } from "../textCase.js";
-import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentiveBrowsePanel from "./CardIncentiveBrowsePanel.js";
 import CardIncentiveEditorSheet from "./CardIncentiveEditorSheet.js";
 import ManualCardIncentiveSheet from "./ManualCardIncentiveSheet.js";
@@ -58,9 +52,6 @@ import {
 
 interface CardIncentivesPanelViewProps {
   activeCreditCards: PortfolioCard[];
-  transactions: unknown[];
-  customValuations?: CustomValuations | undefined;
-  activeOffers: RewardOffer[];
   sectionExpanded: boolean;
   sectionDisabled: boolean;
   showBrowse: boolean;
@@ -108,9 +99,6 @@ interface CardIncentivesPanelViewProps {
 
 export default function CardIncentivesPanelView({
   activeCreditCards,
-  transactions,
-  customValuations,
-  activeOffers,
   sectionExpanded,
   sectionDisabled,
   showBrowse,
@@ -196,28 +184,6 @@ export default function CardIncentivesPanelView({
                 : definitionForTracked(incentive, activeCreditCards);
               if (!isManual && !definition) return null;
               const isTaskChain = definition?.kind === "task_chain";
-              const reward = (definition?.reward || {}) as {
-                rate?: number;
-                capAmount?: number | null;
-                amount?: number;
-              };
-              const estimate =
-                definition &&
-                !isTaskChain &&
-                incentive.accountOpenedAt &&
-                incentive.matchEndsAt
-                  ? estimateEarningsMatchFromCatalogMath({
-                      transactions: transactions as TransactionRecord[],
-                      cards: activeCreditCards,
-                      cardId: incentive.cardId,
-                      windowStart: incentive.accountOpenedAt,
-                      windowEnd: incentive.matchEndsAt,
-                      matchRate: reward.rate,
-                      capAmount: reward.capAmount,
-                      customValuations,
-                      activeOffers,
-                    })
-                  : null;
               const timeline =
                 isTaskChain && definition
                   ? taskChainTimeline(definition, incentive)
@@ -283,8 +249,8 @@ export default function CardIncentivesPanelView({
                           {isManual
                             ? ` · ${manualIncentiveTypeLabel(incentive.manualType)} · deadline ${dateLabel(incentive.matchEndsAt)}`
                             : isTaskChain
-                              ? ` · enroll by ${dateLabel(timeline?.enrollmentDeadlineAt)}`
-                              : ` · match ends ${incentive.matchEndsAt || "not set"}`}
+                              ? ` · reference enroll by ${dateLabel(timeline?.enrollmentDeadlineAt)}`
+                              : ` · user-entered match ends ${incentive.matchEndsAt || "not set"}`}
                         </div>
                       </div>
                     </div>
@@ -301,17 +267,13 @@ export default function CardIncentivesPanelView({
                           ? incentive.projection
                             ? `Estimated value — not realized: ${money(incentive.projection.estimatedValueUsd)}`
                             : "Manual tracking · value not estimated"
-                          : isTaskChain
-                            ? `Expected issuer credit — not realized: ${money(Number(reward.amount) || 0)}`
-                            : `${CARD_INCENTIVE_ESTIMATE_LABEL}: ${money(estimate?.estimatedMatchValueUsd || 0)}`}
+                          : "Tracking only · catalog value withheld"}
                     </div>
                     {!received ? (
                       <div style={{ ...rewardsCompactMetaStyle, whiteSpace: "normal", overflow: "visible", textOverflow: "clip" }}>
                         {isManual
                           ? "User-provided details are not catalog verified. Confirm the issuer posting before value counts."
-                          : isTaskChain
-                            ? "Checklist progress and the expected credit are not included in realized Value Proof."
-                            : `Based on ${money(estimate?.eligibleRewardValueUsd || 0)} of eligible post-cap rewards. Not included in realized Value Proof.`}
+                          : "Catalog monetary terms do not have content-bound evidence. Confirm exact terms with the issuer; only a posted payout you confirm counts."}
                       </div>
                     ) : null}
                   </div>
@@ -351,8 +313,8 @@ export default function CardIncentivesPanelView({
                       {isManual
                         ? `Manual entry · not catalog verified${incentive.notes ? ` · ${incentive.notes}` : ""}`
                         : isTaskChain
-                          ? "Issuer checklist · manual confirmation"
-                          : "Issuer match · eligible rewards only"}
+                          ? "Issuer checklist reference · verify dates manually"
+                          : "Issuer match tracking · terms unverified"}
                     </div>
                     <div style={{ ...rewardsCompactActionClusterStyle, flexWrap: "wrap" }}>
                       {status !== "received" && status !== "cancelled" ? (
@@ -421,7 +383,7 @@ export default function CardIncentivesPanelView({
         onClose={onCloseBrowse}
         {...(onBackToChooser ? { onBack: onBackToChooser } : {})}
         title="Browse Incentives"
-        description="Filter verified issuer programs by card, or add one from your issuer account manually."
+        description="Filter recent issuer references by card, or add exact confirmed details from your issuer account manually."
         accent={T.status.green}
         browseAllowed={browseAllowed}
         {...(onUpgrade ? { onUpgrade } : {})}

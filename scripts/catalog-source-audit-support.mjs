@@ -5,6 +5,10 @@ export const SOURCE_COVERAGE_SCHEMA_VERSION = 3;
 export const MAINTENANCE_CLASSES = Object.freeze([
   "external-source",
   "durable-internal-approval-or-telemetry",
+  "link-health-and-semantic-audit",
+  "deterministic-telemetry-and-frontier",
+  "editorial-approval-and-citations",
+  "methodology-and-approval",
   "derived",
   "compatibility-gated",
 ]);
@@ -211,6 +215,13 @@ export function contractPayloadOwners(contract, errors) {
 }
 
 export function maintenanceClassForSurface(surface) {
+  const specializedClasses = {
+    CANCELLATION_LINKS: "link-health-and-semantic-audit",
+    MERCHANT_DATABASE: "deterministic-telemetry-and-frontier",
+    NEGOTIATION_TEMPLATES: "editorial-approval-and-citations",
+    VALUATIONS: "methodology-and-approval",
+  };
+  if (specializedClasses[surface?.id]) return specializedClasses[surface.id];
   if (surface?.classification === "future-gated") return "compatibility-gated";
   if (Number(surface?.sources?.minimumPrimarySources || 0) > 0) return "external-source";
   if (surface?.classification === "derived") return "derived";
@@ -303,6 +314,12 @@ export function enumerateRows(sectionId, value, rule, errors) {
       return rows;
     }
     for (const [id, row] of Object.entries(value)) addRow(rows, seenIds, sectionId, id, row, errors);
+  } else if (rule.rowAdapter === "rewards-evidence-rows") {
+    if (!isPlainObject(value) || !isPlainObject(value.rows)) {
+      errors.push(sectionId + " must be a published rewards evidence receipt with rows");
+      return rows;
+    }
+    for (const [id, row] of Object.entries(value.rows)) addRow(rows, seenIds, sectionId, id, row, errors);
   } else if (rule.rowAdapter === "array-field") {
     if (!Array.isArray(value)) {
       errors.push(sectionId + " must be a published array");

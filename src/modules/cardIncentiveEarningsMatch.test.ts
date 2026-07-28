@@ -82,7 +82,7 @@ describe("earnings-match incentive math", () => {
     expect(projection.excludedTransactionCount).toBe(8);
   });
 
-  it("applies the incentive after catalog cap and activated-offer math", () => {
+  it("rejects earnings-match math without a receipt-backed reward line", () => {
     const projection = estimateEarningsMatchFromCatalogMath({
       cards: [
         {
@@ -123,10 +123,10 @@ describe("earnings-match incentive math", () => {
       ],
     });
 
-    // The rotating cap is already consumed, so the normal reward is 1% base
-    // plus the active 10% offer. Cashback Match adds one more $11, not $22.
-    expect(projection.eligibleRewardValueUsd).toBe(11);
-    expect(projection.estimatedMatchValueUsd).toBe(11);
+    expect(projection.eligibleRewardValueUsd).toBe(0);
+    expect(projection.estimatedMatchValueUsd).toBe(0);
+    expect(projection.eligibleTransactionCount).toBe(0);
+    expect(projection.excludedTransactionCount).toBe(2);
   });
 
   it("applies a defined incentive cap only to the added match", () => {

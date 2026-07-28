@@ -1,7 +1,11 @@
 import { CONFIRMED_RECEIVED_LABEL, ISSUER_REPORTED_LABEL } from "../cardIncentiveRecommendationTypes.js";
 import { normalizeCardIncentives } from "../cardIncentives.js";
 import { toCents } from "../moneyMath.js";
-import { normalizeSignupBonusPayoutEvidence } from "../signupBonusPayoutEvidence.js";
+import {
+  isSignupBonusPayoutValuationEvidenceVerified,
+  normalizeSignupBonusPayoutEvidence,
+} from "../signupBonusPayoutEvidence.js";
+import { isSignupBonusRewardValueEvidenceVerified } from "../signupBonusRewardValue.js";
 import { normalizeSignupBonuses } from "../signupBonuses.js";
 import type { SignupBonusPayoutEvidence } from "../signupBonusTypes.js";
 import { compactCurrency } from "./format";
@@ -69,7 +73,9 @@ function signupPayoutIdentityKey(cardId: unknown, evidence: SignupBonusPayoutEvi
 }
 
 function signupPayoutValueKey(cardId: unknown, evidence: SignupBonusPayoutEvidence) {
-  const cents = cleanCents(toCents(evidence.valuation?.valueUsd));
+  const cents = isSignupBonusPayoutValuationEvidenceVerified(evidence)
+    ? cleanCents(toCents(evidence.valuation?.valueUsd))
+    : 0;
   const normalizedCardId = String(cardId || "").trim();
   return normalizedCardId && cents > 0
     ? `${normalizedCardId}\u001f${evidence.postedAt}\u001f${cents}`
@@ -129,7 +135,9 @@ export function appendSignupBonusValueProofLines({
   }) => {
     const ts = parseDateMs(evidence.postedAt);
     if (!isInPeriod(ts, period, referenceDate)) return;
-    const cents = cleanCents(toCents(evidence.valuation?.valueUsd));
+    const valuationEvidenceVerified = isSignupBonusPayoutValuationEvidenceVerified(evidence);
+    const manualEstimateCents = cleanCents(toCents(evidence.valuation?.valueUsd));
+    const cents = valuationEvidenceVerified ? manualEstimateCents : 0;
     const identityKey = signupPayoutIdentityKey(cardId, evidence);
     const identityDuplicate = Boolean(identityKey && seenSignupPayoutKeys.has(identityKey));
     if (identityKey) seenSignupPayoutKeys.add(identityKey);
@@ -137,7 +145,9 @@ export function appendSignupBonusValueProofLines({
     const possibleDuplicate = identityDuplicate || Boolean(valueKey && incentivePayoutKeys.has(valueKey));
     const nonCash = evidence.rewardCurrency !== "CASH" && evidence.rewardCurrency !== "USD";
     const valuationDetail = evidence.valuation
-      ? `${compactCurrency(cents)} ${nonCash ? "frozen estimated value" : "cash value"}`
+      ? valuationEvidenceVerified
+        ? `${compactCurrency(cents)} ${nonCash ? "frozen sourced value" : "cash value"}`
+        : `${compactCurrency(manualEstimateCents)} manual estimate excluded from automatic guidance`
       : "no current USD valuation";
     addUncountedLine(componentMap, {
       id: `signup:${bonusId}:${evidence.fingerprint}`,
@@ -150,7 +160,7 @@ export function appendSignupBonusValueProofLines({
         : `${formatPostedRewardAmount(evidence)} posted on ${evidence.postedAt}; ${valuationDetail}. User confirmed from issuer activity; not independently verified or counted as verified value.`,
       source,
       valueStatus: possibleDuplicate ? "reversed" : "user_attested",
-      estimated: nonCash || !evidence.valuation,
+      estimated: nonCash || !valuationEvidenceVerified,
       ...(ts ? { ts } : {}),
     });
   };
@@ -189,7 +199,15 @@ export function appendSignupBonusValueProofLines({
       continue;
     }
 
-    if (entry.rewardValueEvidenceVerified !== true) continue;
+    if (!isSignupBonusRewardValueEvidenceVerified({
+      rewardAmount: entry.rewardAmount,
+      rewardCurrency: entry.rewardCurrency,
+      rewardValue: entry.rewardValue,
+      rewardValueEvidenceVerified: entry.rewardValueEvidenceVerified,
+      rewardValueSource: entry.rewardValueSource,
+      rewardValueSourceUrl: entry.rewardValueSourceUrl,
+      rewardValueReviewedAt: entry.rewardValueReviewedAt,
+    }, referenceDate)) continue;
     const cents = cleanCents(toCents(entry.rewardValue));
     if (cents <= 0) continue;
     const ts = parseDateMs(entry.completedAt);

@@ -2,10 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  getBundledNegotiationTemplatesPayloadEnvelope,
-  NEGOTIABLE_MERCHANTS,
-} from "../src/modules/negotiation.js";
+import { NEGOTIABLE_MERCHANTS } from "../src/modules/negotiation.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATALOG_PATHS = [
@@ -13,7 +10,6 @@ const CATALOG_PATHS = [
   path.join(ROOT, "site/data/catalog.json"),
 ];
 const CHECK_ONLY = process.argv.includes("--check");
-const envelope = getBundledNegotiationTemplatesPayloadEnvelope();
 const TARGET_MERCHANTS = Object.freeze([
   "Adobe Creative Cloud",
   "ADT",
@@ -39,8 +35,6 @@ const stalePaths = [];
 for (const filePath of CATALOG_PATHS) {
   const current = await fs.readFile(filePath, "utf8");
   const catalog = JSON.parse(current);
-  catalog.version = envelope.negotiationTemplatesVersion;
-  catalog.generatedAt = envelope.generatedAt;
 
   if (!Array.isArray(catalog.NEGOTIATION_TEMPLATES)) {
     throw new Error(`${path.relative(ROOT, filePath)} has no negotiation-template array.`);

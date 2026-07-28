@@ -1,6 +1,6 @@
 export const SCHEMA_VERSION = "catalog-control-heartbeat-v5";
-export const CONTRACT_VERSION = "catalog-v18";
-export const PRODUCER = "source-watcher-v18";
+export const CONTRACT_VERSION = "catalog-v19";
+export const PRODUCER = "source-watcher-v19";
 export const MAX_BODY_BYTES = 32 * 1024;
 export const MAX_COUNTER = 10_000_000;
 export const DEFAULT_MAX_ATTEMPTS_PER_EPOCH = 8;

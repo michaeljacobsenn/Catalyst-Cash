@@ -57,6 +57,8 @@ describe("catalog control heartbeat validation", () => {
     );
     expect(valid.ok).toBe(true);
     expect(catalogControlInternals.SCHEMA_VERSION).toBe("catalog-control-heartbeat-v5");
+    expect(catalogControlInternals.CONTRACT_VERSION).toBe("catalog-v19");
+    expect(catalogControlInternals.PRODUCER).toBe("source-watcher-v19");
     expect(catalogControlInternals.CURRENTNESS_REASON_VALUES).toEqual([
       "ADAPTER_MIGRATION_REQUIRED",
       "ADAPTER_RESOLUTION_UNRESOLVED",

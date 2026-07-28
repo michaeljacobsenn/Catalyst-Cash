@@ -5,6 +5,7 @@ import {
   getBrowseablePublicOffersForCards,
   getBundledPublicOffersPayloadEnvelope,
   getPublicOffersWithBundledFallback,
+  getPublicOfferVaultMatches,
   formatPublicOfferTitle,
   injectOTAPublicOffers,
   PUBLIC_OFFERS_PAYLOAD_GENERATED_AT,
@@ -36,7 +37,23 @@ const VALID_OFFER = {
   percentBack: 5,
   maxReward: 25,
   notes: "Public promo.",
+  source: "https://issuer.example.test/benefits",
+  verifiedAt: "2026-07-26",
+  evidenceScope: "official-card-benefit-terms",
+  evidenceStatus: "VERIFIED",
 };
+
+function getCatalogOfferMatchesForCards(cards) {
+  return getActivePublicOffers().flatMap((offer) => {
+    const matchingCards = getPublicOfferVaultMatches(offer, cards);
+    return matchingCards.map((card) => ({
+      ...offer,
+      matchedCardId: card?.id == null ? null : String(card.id),
+      matchedCardName: card?.nickname || card?.name || offer.cardName || null,
+      matchedCardCount: matchingCards.length,
+    }));
+  });
+}
 
 describe("publicOffersCatalog bundled defaults", () => {
   it("exposes a non-empty bundled list with stable ids", () => {
@@ -300,11 +317,11 @@ describe("publicOffersCatalog injection", () => {
 
 describe("publicOffersCatalog vault matching", () => {
   it("uses row-level Merrill matchers without confusing Premium Rewards and Elite", () => {
-    const matches = getBrowseablePublicOffersForCards([
+    const matches = getCatalogOfferMatchesForCards([
       { id: "merrill-premium", institution: "Merrill Edge", name: "Premium Rewards Visa Signature" },
       { id: "merrill-elite", institution: "Merrill", name: "Premium Rewards Elite Visa Infinite" },
       { id: "merrill-customized", institution: "Merrill Lynch", name: "Customized Cash Rewards Visa Signature" },
-    ], new Date("2026-07-18T12:00:00Z"));
+    ]);
     const idsFor = (cardId) => matches.filter((offer) => offer.matchedCardId === cardId).map((offer) => offer.id);
 
     expect(idsFor("merrill-premium")).toEqual([
@@ -320,7 +337,7 @@ describe("publicOffersCatalog vault matching", () => {
   });
 
   it("uses data-only product phrases to keep new consumer offers off business variants", () => {
-    const matches = getBrowseablePublicOffersForCards([
+    const matches = getCatalogOfferMatchesForCards([
       { id: "southwest-plus", institution: "Chase", name: "Southwest Rapid Rewards Plus" },
       { id: "southwest-priority", institution: "Chase", name: "Southwest Rapid Rewards Priority" },
       { id: "southwest-business", institution: "Chase", name: "Southwest Rapid Rewards Premier Business" },
@@ -328,7 +345,7 @@ describe("publicOffersCatalog vault matching", () => {
       { id: "delta-business", institution: "American Express", name: "Delta SkyMiles Gold Business American Express Card" },
       { id: "platinum-consumer", institution: "American Express", name: "American Express Platinum Card" },
       { id: "platinum-business", institution: "American Express", name: "American Express Business Platinum Card" },
-    ], new Date("2026-07-18T12:00:00Z"));
+    ]);
     const idsByCard = new Map(matches.map((offer) => [`${offer.id}:${offer.matchedCardId}`, true]));
 
     expect(idsByCard.has("pub:chase-southwest-plus-instacart-credit:southwest-plus")).toBe(true);
@@ -347,20 +364,20 @@ describe("publicOffersCatalog vault matching", () => {
   });
 
   it("keeps the Triple Cash software credit on the explicit business product", () => {
-    const matches = getBrowseablePublicOffersForCards([
+    const matches = getCatalogOfferMatchesForCards([
       { id: "triple-cash-business", institution: "U.S. Bank", name: "U.S. Bank Triple Cash Rewards Visa Business Card" },
       { id: "cash-plus-personal", institution: "U.S. Bank", name: "U.S. Bank Cash+ Visa Signature Card" },
-    ], new Date("2026-07-18T12:00:00Z"));
+    ]);
 
     expect(matches.some((offer) => offer.id === "pub:us-bank-triple-cash-software-credit" && offer.matchedCardId === "triple-cash-business")).toBe(true);
     expect(matches.some((offer) => offer.id === "pub:us-bank-triple-cash-software-credit" && offer.matchedCardId === "cash-plus-personal")).toBe(false);
   });
 
   it("shows the limited Apple TV subscription only for Sapphire Preferred", () => {
-    const matches = getBrowseablePublicOffersForCards([
+    const matches = getCatalogOfferMatchesForCards([
       { id: "preferred", institution: "Chase", name: "Chase Sapphire Preferred" },
       { id: "reserve", institution: "Chase", name: "Chase Sapphire Reserve" },
-    ], new Date("2026-07-18T12:00:00Z"));
+    ]);
 
     expect(matches.some((offer) => offer.id === "pub:chase-sapphire-preferred-apple-tv" && offer.matchedCardId === "preferred")).toBe(true);
     expect(matches.some((offer) => offer.id === "pub:chase-sapphire-preferred-apple-tv" && offer.matchedCardId === "reserve")).toBe(false);
@@ -383,23 +400,23 @@ describe("publicOffersCatalog vault matching", () => {
   });
 
   it("includes the bundled Freedom DoorDash public perk for demo-style cards", () => {
-    const matches = getBrowseablePublicOffersForCards([
+    const matches = getCatalogOfferMatchesForCards([
       { id: "demo-card-1", institution: "Chase", name: "Freedom Unlimited", nickname: "Freedom" },
       { id: "demo-card-2", institution: "Capital One", name: "SavorOne Cash Rewards", nickname: "SavorOne" },
-    ], new Date("2026-05-27T12:00:00Z"));
+    ]);
     expect(matches.some((offer) => offer.id === "pub:chase-freedom-doordash-quarterly-nonrestaurant-credit")).toBe(true);
   });
 
-  it("includes newly verified bundled travel credits for matching premium cards", () => {
+  it("publishes only evidence-current travel credits for matching premium cards", () => {
     const matches = getBrowseablePublicOffersForCards([
       { id: "card-1", institution: "Chase", name: "Chase Sapphire Reserve" },
       { id: "card-2", institution: "Wells Fargo", name: "Wells Fargo Autograph Journey Card" },
       { id: "card-3", institution: "American Express", name: "American Express Green Card" },
-    ], new Date("2026-06-01T12:00:00Z"));
+    ], new Date("2026-07-27T12:00:00Z"));
     const ids = new Set(matches.map((offer) => offer.id));
 
-    expect(ids.has("pub:chase-sapphire-reserve-annual-travel-credit")).toBe(true);
-    expect(ids.has("pub:chase-sapphire-reserve-trusted-traveler-credit")).toBe(true);
+    expect(ids.has("pub:chase-sapphire-reserve-annual-travel-credit")).toBe(false);
+    expect(ids.has("pub:chase-sapphire-reserve-trusted-traveler-credit")).toBe(false);
     expect(ids.has("pub:wells-fargo-autograph-journey-airline-credit")).toBe(true);
     expect(ids.has("pub:amex-green-clear-plus-credit")).toBe(true);
   });

@@ -6,6 +6,7 @@ import {
   restoreExpiredSignupBonus,
   saveSignupBonusHistory,
 } from "./rewardsHistory.js";
+import { VALUATIONS, VALUATIONS_METADATA } from "./rewardsCatalog.js";
 import { buildSignupBonusPayoutEvidence } from "./signupBonusPayoutEvidence.js";
 import type { SignupBonusProgress } from "./signupBonuses.js";
 
@@ -73,6 +74,9 @@ describe("rewards history model", () => {
       archivedAt: "2026-07-15T12:00:00.000Z",
       completedAt: null,
       expiredAt: "2026-07-01T00:00:00.000Z",
+      rewardValue: 750,
+      rewardValueEvidenceVerified: false,
+      rewardValueSource: "custom",
     });
 
     expect(buildSignupBonusHistoryEntry({
@@ -209,15 +213,16 @@ describe("rewards history model", () => {
     });
   });
 
-  it("retains noncash archive value only with explicit supported provenance", () => {
+  it("preserves custom CPP as a manual estimate but verifies only exact catalog provenance", () => {
     const base = {
       bonusId: "bonus-custom-value",
       cardId: "card-1",
       cardName: "Travel Card",
-      rewardCurrency: "CHASE_UR",
+      rewardAmount: 60_000,
+      rewardCurrency: "FLYING_BLUE",
       rewardValue: 750,
       status: "target_reached",
-      archivedAt: "2026-07-15T12:00:00.000Z",
+      archivedAt: "2026-07-27T12:00:00.000Z",
     };
 
     expect(normalizeSignupBonusHistory([base])[0]).toMatchObject({
@@ -231,8 +236,56 @@ describe("rewards history model", () => {
       rewardValueSource: "custom",
     }])[0]).toMatchObject({
       rewardValue: 750,
-      rewardValueEvidenceVerified: true,
+      rewardValueEvidenceVerified: false,
       rewardValueSource: "custom",
+      rewardValueSourceUrl: null,
+      rewardValueReviewedAt: null,
+    });
+
+    const catalogValue = Math.round(((base.rewardAmount * VALUATIONS.FLYING_BLUE) / 100) * 100) / 100;
+    expect(normalizeSignupBonusHistory([{
+      ...base,
+      rewardValue: catalogValue,
+      rewardValueEvidenceVerified: true,
+      rewardValueSource: "catalog",
+      rewardValueSourceUrl: VALUATIONS_METADATA.FLYING_BLUE.source,
+      rewardValueReviewedAt: VALUATIONS_METADATA.FLYING_BLUE.reviewedAt,
+    }])[0]).toMatchObject({
+      rewardValue: catalogValue,
+      rewardValueEvidenceVerified: true,
+      rewardValueSource: "catalog",
+    });
+    expect(normalizeSignupBonusHistory([{
+      ...base,
+      rewardValue: catalogValue,
+      rewardValueEvidenceVerified: true,
+      rewardValueSource: "catalog",
+      rewardValueSourceUrl: "https://attacker.example/value",
+      rewardValueReviewedAt: VALUATIONS_METADATA.FLYING_BLUE.reviewedAt,
+    }])[0]).toMatchObject({
+      rewardValue: 0,
+      rewardValueEvidenceVerified: false,
+      rewardValueSource: "unverified",
+    });
+  });
+
+  it("does not let a crafted cash archive inflate its reward amount", () => {
+    expect(normalizeSignupBonusHistory([{
+      bonusId: "cash-inflation",
+      cardId: "card-1",
+      cardName: "Cash Card",
+      rewardAmount: 200,
+      rewardCurrency: "CASH",
+      rewardValue: 20_000,
+      rewardValueEvidenceVerified: true,
+      rewardValueSource: "cash",
+      status: "target_reached",
+      archivedAt: "2026-07-27T12:00:00.000Z",
+    }])[0]).toMatchObject({
+      rewardAmount: 200,
+      rewardValue: 0,
+      rewardValueEvidenceVerified: false,
+      rewardValueSource: "unverified",
     });
   });
 

@@ -17,6 +17,7 @@ import {
 } from "./prompts/auditSections.js";
 import { compactAuditPrompt } from "./prompts/auditCompaction.js";
 import { buildCardRetentionData } from "./prompts/cardRetentionSection.js";
+import { buildRewardsDecisionData } from "./prompts/rewardsDecisionData.js";
 import {
   buildChatContextBlock,
   buildDecisionSnapshotBlock,
@@ -36,6 +37,7 @@ import {
 import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
 
 export { estimatePromptTokens, sanitizePersonalRules } from "./prompts/auditSections.js";
+export { buildRewardsDecisionData };
 
 const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
@@ -229,92 +231,6 @@ function buildAnnualObligationMap(renewals = [], cSym = "$") {
     .join("\n");
 
   return `  Total modeled obligations over next 12 months: ~${cSym}${totalAnnualized.toFixed(2)}\n${detail}`;
-}
-
-function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$") {
-  if (!rewardDecisionContext || typeof rewardDecisionContext !== "object") return null;
-  const offers = Array.isArray(rewardDecisionContext.offers) ? rewardDecisionContext.offers : [];
-  const welcomeBonuses = Array.isArray(rewardDecisionContext.welcomeBonuses) ? rewardDecisionContext.welcomeBonuses : [];
-  const retiredWelcomeBonuses = Array.isArray(rewardDecisionContext.retiredWelcomeBonuses) ? rewardDecisionContext.retiredWelcomeBonuses : [];
-  const missedRewards = rewardDecisionContext.missedRewards && typeof rewardDecisionContext.missedRewards === "object"
-    ? rewardDecisionContext.missedRewards
-    : null;
-  if (offers.length === 0 && welcomeBonuses.length === 0 && retiredWelcomeBonuses.length === 0 && !(Number(missedRewards?.totalMissedValue) > 0)) return null;
-
-  const lines = [];
-  if (offers.length > 0) {
-    lines.push(`  Activated offers: ${rewardDecisionContext.activeOfferCount ?? offers.length}`);
-    offers.slice(0, 8).forEach((offer) => {
-      const details = [
-        offer?.cardName ? `card ${offer.cardName}` : null,
-        offer?.merchantName || offer?.merchant || null,
-        offer?.target ? `target ${offer.target}` : null,
-        offer?.benefit || null,
-        Number(offer?.minSpend) > 0 ? `min ${cSym}${Number(offer.minSpend).toFixed(2)}` : null,
-        Number(offer?.maxReward) > 0 ? `cap ${cSym}${Number(offer.maxReward).toFixed(2)}` : null,
-        offer?.expiresAt ? `expires ${offer.expiresAt}` : null,
-      ].filter(Boolean).join(", ");
-      lines.push(`  - ${details || "tracked offer"}`);
-    });
-  }
-  if (welcomeBonuses.length > 0) {
-    lines.push(`  Active welcome bonus trackers: ${rewardDecisionContext.activeWelcomeBonusCount ?? welcomeBonuses.length}`);
-    welcomeBonuses.slice(0, 6).forEach((bonus) => {
-      const details = [
-        bonus?.cardName || "Card",
-        bonus?.reward ? `reward ${bonus.reward}` : null,
-        bonus?.rewardValue != null ? `value ${cSym}${Number(bonus.rewardValue).toFixed(2)}` : null,
-        (bonus?.spendRemaining ?? bonus?.remainingSpend) != null
-          ? `remaining spend ${cSym}${Number(bonus.spendRemaining ?? bonus.remainingSpend).toFixed(2)}`
-          : null,
-        bonus?.daysLeft != null ? `${bonus.daysLeft} days left` : null,
-        bonus?.status ? `status ${bonus.status}` : null,
-      ].filter(Boolean).join(", ");
-      lines.push(`  - ${details}`);
-    });
-  }
-  if (retiredWelcomeBonuses.length > 0) {
-    lines.push(`  Welcome bonus follow-up queue: ${rewardDecisionContext.retiredWelcomeBonusCount ?? retiredWelcomeBonuses.length}`);
-    retiredWelcomeBonuses.slice(0, 4).forEach((bonus) => {
-      const status = String(bonus?.status || "").toLowerCase();
-      const action = status === "completed"
-        ? "confirm issuer posted reward, then archive"
-        : status === "expired"
-          ? "archive expired tracker unless issuer renewed terms"
-          : "review tracker";
-      const details = [
-        bonus?.cardName || "Card",
-        bonus?.reward ? `reward ${bonus.reward}` : null,
-        bonus?.rewardValue != null ? `value ${cSym}${Number(bonus.rewardValue).toFixed(2)}` : null,
-        bonus?.deadline ? `deadline ${bonus.deadline}` : null,
-        status ? `status ${status}` : null,
-        action,
-      ].filter(Boolean).join(", ");
-      lines.push(`  - ${details}`);
-    });
-  }
-  if (Number(missedRewards?.totalMissedValue) > 0) {
-    lines.push(
-      `  Missed rewards last ${missedRewards.lookbackDays || 90} days: ${cSym}${Number(missedRewards.totalMissedValue).toFixed(2)} across ${Number(missedRewards.missedTransactionCount) || 0} transaction(s).`
-    );
-    if (Array.isArray(missedRewards.monthlyTotals) && missedRewards.monthlyTotals.length > 0) {
-      lines.push(
-        `  Monthly missed rewards totals: ${missedRewards.monthlyTotals
-          .slice(0, 4)
-          .map((item) => `${item.month} ${cSym}${Number(item.missedValue).toFixed(2)}`)
-          .join(", ")}`
-      );
-    }
-    if (Array.isArray(missedRewards.details) && missedRewards.details.length > 0) {
-      missedRewards.details.slice(0, 5).forEach((item) => {
-        lines.push(
-          `  - ${item.date || "Transaction"} ${item.merchantName || "merchant"}: used ${item.usedCard || "current card"}, optimal ${item.optimalCard || "best card"}, missed ${cSym}${Number(item.delta).toFixed(2)}${item.reasoning ? ` | ${item.reasoning}` : ""}`
-        );
-      });
-    }
-  }
-  lines.push("  Rule: include offers and active welcome bonuses only when eligible and practical; never recommend unnecessary spending to chase rewards. Completed bonuses should be verification/archive tasks; expired offers or bonuses should not count as active opportunity value.");
-  return lines.join("\n");
 }
 
 export const getSystemPromptCore = (config, cards = [], renewals = [], personalRules = "", computedStrategy = null, context = {}) => {

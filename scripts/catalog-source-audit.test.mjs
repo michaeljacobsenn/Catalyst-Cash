@@ -49,17 +49,21 @@ describe("contract-driven catalog source audit", () => {
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.surfaceCount).toBe(41);
-    expect(result.publishedSectionCount).toBe(11);
+    expect(result.publishedSectionCount).toBe(12);
     expect(result.compatibilityGatedSectionCount).toBe(4);
     expect(classCounts).toEqual({
-      "external-source": 25,
+      "external-source": 21,
       "durable-internal-approval-or-telemetry": 6,
+      "link-health-and-semantic-audit": 1,
+      "deterministic-telemetry-and-frontier": 1,
+      "editorial-approval-and-citations": 1,
+      "methodology-and-approval": 1,
       derived: 10,
     });
     expect(result.migrationDebt).toEqual({
       active: true,
-      sourceDebtCount: 1022,
-      verificationDateDebtCount: 1202,
+      sourceDebtCount: 289,
+      verificationDateDebtCount: 283,
     });
     expect(result.runtimeCurrentnessEligible).toBe(false);
     expect(fixture.baseline.migrationDebt).toEqual({
@@ -150,17 +154,67 @@ describe("contract-driven catalog source audit", () => {
     ).toContain("added=" + row.id);
   });
 
+  it("audits every published rewards receipt row by source URL and observation timestamp", () => {
+    const fixture = realFixture();
+    const section = fixture.baseline.sections.REWARDS_EVIDENCE;
+    const receipt = fixture.payloads["catalog.json"].REWARDS_EVIDENCE;
+    const rowId = section.rowIds[0];
+
+    expect(section.rowAdapter).toBe("rewards-evidence-rows");
+    expect(section.rowIds).toEqual(Object.keys(receipt.rows).sort((left, right) => left.localeCompare(right)));
+    expect(section.debt).toEqual({
+      missingSourceRowIds: [],
+      invalidSourceRowIds: [],
+      missingVerificationDateRowIds: [],
+      invalidVerificationDateRowIds: [],
+    });
+
+    receipt.rows[rowId].sourceUrl = null;
+    receipt.rows[rowId].observedAt = null;
+    const result = audit(fixture);
+    expect(errorsContaining(result, "REWARDS_EVIDENCE missingSourceRowIds debt drift")[0])
+      .toContain("added=" + rowId);
+    expect(errorsContaining(result, "REWARDS_EVIDENCE missingVerificationDateRowIds debt drift")[0])
+      .toContain("added=" + rowId);
+  });
+
   it("fails when an enumerated debt row is removed from the baseline without fixing the row", () => {
     const fixture = realFixture();
-    const debt = fixture.baseline.sections.MERCHANT_DATABASE.debt.missingSourceRowIds;
+    const debt = fixture.baseline.sections.REWARDS_CATALOG.debt.missingSourceRowIds;
     const removed = debt.shift();
 
     const result = audit(fixture);
 
     expect(result.ok).toBe(false);
-    expect(errorsContaining(result, "MERCHANT_DATABASE missingSourceRowIds debt drift")[0]).toContain(
+    expect(errorsContaining(result, "REWARDS_CATALOG missingSourceRowIds debt drift")[0]).toContain(
       "added=" + removed,
     );
+  });
+
+  it("routes non-factual catalog upkeep through exact specialized maintenance classes", () => {
+    const fixture = realFixture();
+    expect(fixture.baseline.surfaces.CANCELLATION_LINKS.maintenanceClass)
+      .toBe("link-health-and-semantic-audit");
+    expect(fixture.baseline.surfaces.MERCHANT_DATABASE.maintenanceClass)
+      .toBe("deterministic-telemetry-and-frontier");
+    expect(fixture.baseline.surfaces.NEGOTIATION_TEMPLATES.maintenanceClass)
+      .toBe("editorial-approval-and-citations");
+    expect(fixture.baseline.surfaces.VALUATIONS.maintenanceClass)
+      .toBe("methodology-and-approval");
+    for (const sectionId of [
+      "CANCELLATION_LINKS",
+      "MERCHANT_DATABASE",
+      "NEGOTIATION_TEMPLATES",
+      "VALUATIONS",
+    ]) {
+      expect(fixture.baseline.sections[sectionId].evidence).toBeNull();
+      expect(fixture.baseline.sections[sectionId].debt).toEqual({
+        missingSourceRowIds: [],
+        invalidSourceRowIds: [],
+        missingVerificationDateRowIds: [],
+        invalidVerificationDateRowIds: [],
+      });
+    }
   });
 
   it("fails when a stable published row is added without an explicit baseline review", () => {

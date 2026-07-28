@@ -51,7 +51,6 @@ export const WizBtn = ({
     cursor: disabled ? "not-allowed" : "pointer",
     border: "none",
     transition: "background .18s ease, border-color .18s ease, color .18s ease, opacity .18s ease, transform .18s ease",
-    opacity: 1,
     fontFamily: T.font.sans,
     whiteSpace: "nowrap",
     WebkitTapHighlightColor: "transparent",

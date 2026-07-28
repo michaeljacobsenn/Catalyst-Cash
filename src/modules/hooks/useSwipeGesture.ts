@@ -53,14 +53,13 @@ const DISMISS_SPRING = {
 const DISMISS_THRESHOLD = 0.3;
 const VELOCITY_THRESHOLD = 0.55;
 const RELEASE_PROJECTION_MS = 180;
-const RUBBER_BAND_LIMIT = 28;
 const EDGE_SIZE_DEFAULT = 36;
 
 const easeOutCubic = (value: number) => 1 - Math.pow(1 - clamp(value), 3);
 
-function rubberBand(value: number, min: number, max: number) {
-  if (value < min) return min - Math.min(RUBBER_BAND_LIMIT, (min - value) * 0.18);
-  if (value > max) return max + Math.min(RUBBER_BAND_LIMIT, (value - max) * 0.12);
+function rubberBand(value: number, min: number, max: number, limit = 28) {
+  if (value < min) return min - Math.min(limit, (min - value) * 0.18);
+  if (value > max) return max + Math.min(limit, (value - max) * 0.12);
   return value;
 }
 

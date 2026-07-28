@@ -21,22 +21,26 @@ import {
   sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
 
-export const CATALOG_COVERAGE_EXPORT_SCHEMA_VERSION = 2;
+export const CATALOG_COVERAGE_EXPORT_SCHEMA_VERSION = 3;
 export const COVERAGE_UNIT_ID_PATTERN = /^(?:cu:[a-f0-9]{64}|claim:(?:app-store:[a-z0-9-]{2,96}|(?:product|competitor):[a-f0-9]{32}))$/;
 
 const ROOT_KEYS = [
   "schemaVersion", "type", "contractVersion", "contractCanonicalHash",
   "contractBytesHash", "censusSchemaVersion", "censusCanonicalHash",
   "censusBytesHash", "inventoryHash", "coverageUnitCount", "coverageUnitHash",
+  "factUnitCount", "factUnitHash", "assetUnitCount", "assetUnitHash",
   "appSnapshotCommit", "promotedManifestBytesHash", "releaseId", "generatedAt",
   "surfaces", "exportCanonicalHash",
 ];
 const SURFACE_KEYS = [
   "surfaceId", "classification", "coverageUnitCount", "coverageUnitHash",
-  "coverageUnitIds", "execution", "factSchema", "lifecycleSchema", "units",
+  "coverageUnitIds", "factUnitCount", "factUnitHash", "factUnitIds",
+  "assetUnitCount", "assetUnitHash", "assetUnitIds",
+  "execution", "factSchema", "lifecycleSchema", "units",
 ];
 const UNIT_KEYS = [
-  "coverageUnitId", "state", "facts", "factValueHash", "lifecycle",
+  "coverageUnitId", "role", "canonicalUnitId", "semanticIdentityHash",
+  "valueHash", "state", "facts", "factValueHash", "lifecycle",
   "lifecycleValueHash", "sources", "assertions", "adapterProofRefs", "debt",
 ];
 const SOURCE_KEYS = ["sourceId", "role", "registryId", "url", "watcher"];
@@ -62,7 +66,14 @@ const N_A_REASON_CODES = new Set([
 ]);
 const SOURCE_ROLES = new Set(["official-primary", "primary", "secondary"]);
 const SOURCE_TRANSFORMS = new Set(["boolean", "canonical-json", "exact-text", "normalized-text", "number"]);
-const UNIT_STATES = new Set(["watchable", "migration-debt"]);
+const UNIT_ROLES = new Set([
+  "ASSET",
+  "CANONICAL_DETERMINISTIC",
+  "CANONICAL_FACT",
+  "DERIVED",
+  "REPLICA",
+]);
+const UNIT_STATES = new Set(["deterministic", "watchable", "migration-debt"]);
 const N_A_TTL_DAYS_BY_RISK = Object.freeze({ critical: 7, high: 14, medium: 30, low: 90 });
 const DURABLE_PROOF_REF_PATTERN = /^(?:approval|artifact|source):[A-Za-z0-9][A-Za-z0-9._/-]{1,255}#[a-f0-9]{64}$/;
 
@@ -347,8 +358,8 @@ function validateWatcher(watcher, sourceUrl, unitState, field, errors) {
       if (!isNonBlank(row.surface, 96)) push(errors, rowField + ".surface", "INVALID");
       if (!sortedUniqueStrings(row.tokens) || row.tokens.length < 1) push(errors, rowField + ".tokens", "SORTED_UNIQUE_NONEMPTY_REQUIRED");
       const dateValid = isIsoDate(row.verifiedAt);
-      if (!dateValid && !(unitState === "migration-debt" && row.verifiedAt === null)) {
-        push(errors, rowField + ".verifiedAt", "ISO_DATE_OR_MIGRATION_NULL_REQUIRED");
+      if (!dateValid && !(["migration-debt", "deterministic"].includes(unitState) && row.verifiedAt === null)) {
+        push(errors, rowField + ".verifiedAt", "ISO_DATE_OR_OBSERVATION_NULL_REQUIRED");
       }
     });
   }
@@ -509,6 +520,18 @@ export function validateCatalogCoverageRecord({ surface, record, asOf }) {
   const field = String(surface?.id || "surface") + ".unit";
   if (!exact(record, UNIT_KEYS, field, errors)) return errors;
   if (!COVERAGE_UNIT_ID_PATTERN.test(record.coverageUnitId || "")) push(errors, field + ".coverageUnitId", "INVALID");
+  if (!UNIT_ROLES.has(record.role)) push(errors, field + ".role", "INVALID");
+  if (!isHash(record.semanticIdentityHash) || !isHash(record.valueHash)) push(errors, field, "SEMANTIC_IDENTITY_AND_VALUE_HASH_REQUIRED");
+  if (record.role === "CANONICAL_FACT") {
+    if (record.canonicalUnitId !== record.coverageUnitId) push(errors, field + ".canonicalUnitId", "SELF_BINDING_REQUIRED");
+  } else if (record.role === "CANONICAL_DETERMINISTIC") {
+    if (record.canonicalUnitId !== record.coverageUnitId) push(errors, field + ".canonicalUnitId", "SELF_BINDING_REQUIRED");
+  } else if (record.role === "REPLICA") {
+    if (!COVERAGE_UNIT_ID_PATTERN.test(record.canonicalUnitId || "")
+      || record.canonicalUnitId === record.coverageUnitId) push(errors, field + ".canonicalUnitId", "DISTINCT_CANONICAL_TARGET_REQUIRED");
+  } else if (record.canonicalUnitId !== null) {
+    push(errors, field + ".canonicalUnitId", "NULL_REQUIRED");
+  }
   if (!UNIT_STATES.has(record.state)) push(errors, field + ".state", "INVALID");
   if (!Array.isArray(record.sources)) {
     push(errors, field + ".sources", "ARRAY_REQUIRED");
@@ -582,7 +605,21 @@ export function validateCatalogCoverageRecord({ surface, record, asOf }) {
       if (!isCanonicalIso(debt.openedAt)) push(errors, debtField + ".openedAt", "CANONICAL_ISO_REQUIRED");
     });
   }
-  if (record.state === "watchable") {
+  if (record.state === "deterministic") {
+    if (record.role === "CANONICAL_FACT") push(errors, field + ".role", "CANONICAL_FACT_CANNOT_BYPASS_TYPED_PROOF");
+    if (record.debt.length > 0) push(errors, field + ".debt", "MUST_BE_EMPTY_WHEN_DETERMINISTIC");
+    if (record.facts !== null || record.lifecycle !== null
+      || record.assertions.length > 0) {
+      push(errors, field, "DETERMINISTIC_UNIT_MUST_NOT_CARRY_EXTERNAL_FACT_PROOF");
+    }
+    if (record.sources.length > 0 && (
+      record.role !== "CANONICAL_DETERMINISTIC"
+      || record.sources.some((source) => source.role !== "secondary" || source.watcher === null)
+    )) {
+      push(errors, field + ".sources", "CANONICAL_DETERMINISTIC_OBSERVATION_ONLY");
+    }
+  } else if (record.state === "watchable") {
+    if (record.role !== "CANONICAL_FACT") push(errors, field + ".role", "WATCHABLE_REQUIRES_CANONICAL_FACT");
     if (record.debt.length > 0) push(errors, field + ".debt", "MUST_BE_EMPTY_WHEN_WATCHABLE");
     if (record.facts === null || record.lifecycle === null) push(errors, field, "FACTS_AND_LIFECYCLE_REQUIRED");
     if (surface?.classification === "external") {
@@ -601,6 +638,8 @@ export function validateCatalogCoverageRecord({ surface, record, asOf }) {
     }
     validateAssertions(surface, record, sourceIds, field, errors);
     validateWatcherBindings(surface, record, asOf, field, errors);
+  } else if (record.role !== "CANONICAL_FACT") {
+    push(errors, field + ".role", "MIGRATION_DEBT_ONLY_ALLOWED_FOR_CANONICAL_FACT");
   } else if (record.debt.length < 1) {
     push(errors, field + ".debt", "MIGRATION_DEBT_REQUIRED");
   }
@@ -645,6 +684,14 @@ function validateSurfaceExport(surface, expected, contractSurface, asOf, field, 
     || canonicalJson(surface.coverageUnitIds) !== canonicalJson(expected.coverageUnitIds)) {
     push(errors, field, "COVERAGE_SET_MISMATCH");
   }
+  if (surface.factUnitCount !== expected.factUnitCount
+    || surface.factUnitHash !== expected.factUnitHash
+    || canonicalJson(surface.factUnitIds) !== canonicalJson(expected.factUnitIds)
+    || surface.assetUnitCount !== expected.assetUnitCount
+    || surface.assetUnitHash !== expected.assetUnitHash
+    || canonicalJson(surface.assetUnitIds) !== canonicalJson(expected.assetUnitIds)) {
+    push(errors, field, "ROLE_DENOMINATOR_MISMATCH");
+  }
   try {
     if (coverageUnitHash(surface.coverageUnitIds) !== surface.coverageUnitHash) push(errors, field + ".coverageUnitHash", "CONTENT_MISMATCH");
   } catch {
@@ -666,6 +713,32 @@ function validateSurfaceExport(surface, expected, contractSurface, asOf, field, 
     record: unit,
     asOf,
   }).map((error) => field + ".units[" + index + "]>" + error)));
+  const unitsById = new Map(surface.units.map((unit) => [unit?.coverageUnitId, unit]));
+  const roleFactIds = surface.units
+    .filter((unit) => unit?.role === "CANONICAL_FACT")
+    .map((unit) => unit.coverageUnitId);
+  const roleAssetIds = surface.units
+    .filter((unit) => unit?.role === "ASSET")
+    .map((unit) => unit.coverageUnitId);
+  if (canonicalJson(roleFactIds) !== canonicalJson(surface.factUnitIds)
+    || canonicalJson(roleAssetIds) !== canonicalJson(surface.assetUnitIds)) {
+    push(errors, field + ".units", "ROLE_COHORT_MISMATCH");
+  }
+  for (const [index, unit] of surface.units.entries()) {
+    if (unit?.role !== "REPLICA") continue;
+    const canonical = unitsById.get(unit.canonicalUnitId);
+    const unitField = field + ".units[" + index + "]";
+    if (!canonical || !["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(canonical.role)) {
+      push(errors, unitField + ".canonicalUnitId", "CANONICAL_TARGET_MISSING");
+      continue;
+    }
+    if (unit.semanticIdentityHash !== canonical.semanticIdentityHash) {
+      push(errors, unitField, "REPLICA_SEMANTIC_IDENTITY_MISMATCH");
+    }
+    if (unit.valueHash !== canonical.valueHash) {
+      push(errors, unitField, "REPLICA_VALUE_MISMATCH");
+    }
+  }
 }
 
 function validateCanonicalTruthLinks(artifact, field, errors) {
@@ -739,7 +812,13 @@ export function validateCatalogCoverageExport({
     || !/^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/.test(artifact.releaseId || "")) {
     push(errors, "export", "PROMOTED_RELEASE_BINDING_INVALID");
   }
-  if (artifact.inventoryHash !== census?.inventoryHash || artifact.coverageUnitCount !== census?.coverageUnitCount || artifact.coverageUnitHash !== census?.coverageUnitHash) {
+  if (artifact.inventoryHash !== census?.inventoryHash
+    || artifact.coverageUnitCount !== census?.coverageUnitCount
+    || artifact.coverageUnitHash !== census?.coverageUnitHash
+    || artifact.factUnitCount !== census?.factUnitCount
+    || artifact.factUnitHash !== census?.factUnitHash
+    || artifact.assetUnitCount !== census?.assetUnitCount
+    || artifact.assetUnitHash !== census?.assetUnitHash) {
     push(errors, "export", "CENSUS_BINDING_MISMATCH");
   }
   if (!isCanonicalIso(artifact.generatedAt)) push(errors, "export.generatedAt", "CANONICAL_ISO_REQUIRED");
@@ -767,9 +846,34 @@ export function validateCatalogCoverageExport({
   return [...new Set(errors)].sort();
 }
 
-function migrationDebtUnit(coverageUnitId, generatedAt, sources = []) {
+function unitRoleFields(unit) {
   return {
-    coverageUnitId,
+    coverageUnitId: unit.id,
+    role: unit.role,
+    canonicalUnitId: unit.canonicalUnitId,
+    semanticIdentityHash: unit.semanticIdentityHash,
+    valueHash: unit.valueHash,
+  };
+}
+
+function deterministicUnit(unit, sources = []) {
+  return {
+    ...unitRoleFields(unit),
+    state: "deterministic",
+    facts: null,
+    factValueHash: null,
+    lifecycle: null,
+    lifecycleValueHash: null,
+    sources: [...sources],
+    assertions: [],
+    adapterProofRefs: [],
+    debt: [],
+  };
+}
+
+function migrationDebtUnit(unit, generatedAt, sources = []) {
+  return {
+    ...unitRoleFields(unit),
     state: "migration-debt",
     facts: null,
     factValueHash: null,
@@ -818,7 +922,9 @@ function normalizedVerificationDate(value) {
 }
 
 function coverageEntityPathForRow(row, index, rule) {
-  if (rule.rowAdapter === "object-entries") return "$/" + inventorySafeSegment(row.id);
+  if (["object-entries", "rewards-evidence-rows"].includes(rule.rowAdapter)) {
+    return "$/" + inventorySafeSegment(row.id);
+  }
   if (rule.rowAdapter === "idle-cash-rate-policy") {
     const key = row.id === "depositInsurance"
       ? "depositInsurance"
@@ -884,6 +990,14 @@ function mergeMigrationSources(existing, candidate) {
     canonicalJson([left.sourceId, left.url]).localeCompare(canonicalJson([right.sourceId, right.url])));
 }
 
+function preferredMigrationIdentityCandidates(candidates) {
+  for (const prefix of ["input:", "collection:", "table:"]) {
+    const matches = candidates.filter((candidate) => candidate.signal.startsWith(prefix));
+    if (matches.length > 0) return matches;
+  }
+  return candidates;
+}
+
 export function buildCatalogCoverageRecordsFromRepository({
   root,
   contract,
@@ -917,13 +1031,20 @@ export function buildCatalogCoverageRecordsFromRepository({
     throw new TypeError("Published catalog section discovery failed: " + sectionErrors.slice(0, 12).join("; "));
   }
   const censusBySurface = new Map((census?.surfaces || []).map((surface) => [surface.id, surface]));
+  const contractSignalsBySurface = new Map((contract?.surfaces || []).map((surface) => [
+    surface.id,
+    new Set(Array.isArray(surface.signals) ? surface.signals : []),
+  ]));
   const sourcesByUnit = new Map();
   let candidateDescriptorCount = 0;
   let mappedDescriptorCount = 0;
   const mappingErrors = [];
 
   for (const [sectionId, rule] of Object.entries(baseline.sections || {}).sort(([left], [right]) => left.localeCompare(right))) {
-    if (rule.publication !== "published" || !rule.evidence || rule.evidence.source?.mode === "absent") continue;
+    const maintenanceClass = baseline.surfaces?.[rule.surfaceId]?.maintenanceClass;
+    const sourceDescriptor = rule.evidence?.source
+      || (maintenanceClass === "link-health-and-semantic-audit" ? { mode: "row-value" } : null);
+    if (rule.publication !== "published" || !sourceDescriptor || sourceDescriptor.mode === "absent") continue;
     const section = sections.get(sectionId);
     const rowErrors = [];
     const rows = enumerateRows(sectionId, section?.value, rule, rowErrors);
@@ -931,10 +1052,13 @@ export function buildCatalogCoverageRecordsFromRepository({
       mappingErrors.push(...rowErrors.map((error) => sectionId + ":" + error));
       continue;
     }
-    const units = (censusBySurface.get(rule.surfaceId)?.inventoryMetric?.coverageUnits || [])
-      .filter((unit) => unit.signal === "payload:" + sectionId);
+    const surfaceUnits = censusBySurface.get(rule.surfaceId)?.inventoryMetric?.coverageUnits || [];
+    const migrationPayloadSignal = "payload:" + (
+      rule.rowAdapter === "rewards-evidence-rows" ? rule.surfaceId : sectionId
+    );
+    const units = surfaceUnits.filter((unit) => unit.signal === migrationPayloadSignal);
     rows.forEach((row, index) => {
-      const rawUrl = resolveBaselineEvidenceValue(rule.evidence.source, row, sections);
+      const rawUrl = resolveBaselineEvidenceValue(sourceDescriptor, row, sections);
       if (!strictHttpsUrl(rawUrl)) return;
       candidateDescriptorCount += 1;
       const entityPath = coverageEntityPathForRow(row, index, rule);
@@ -944,13 +1068,48 @@ export function buildCatalogCoverageRecordsFromRepository({
         return;
       }
       const verifiedAt = normalizedVerificationDate(
-        resolveBaselineEvidenceValue(rule.evidence.verificationDate, row, sections),
+        resolveBaselineEvidenceValue(rule.evidence?.verificationDate, row, sections),
       );
       for (const unit of matches) {
-        const unitKey = rule.surfaceId + "::" + unit.id;
+        const canonicalCandidates = surfaceUnits.filter((candidate) =>
+          ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(candidate.role)
+          && candidate.entityPath === unit.entityPath
+          && candidate.valueHash === unit.valueHash);
+        const contractSignals = contractSignalsBySurface.get(rule.surfaceId) || new Set();
+        const contractCanonicalCandidates = canonicalCandidates.filter((candidate) =>
+          contractSignals.has(candidate.signal));
+        const canonicalIdentityCandidates = surfaceUnits.filter((candidate) =>
+          ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(candidate.role)
+          && candidate.entityPath === unit.entityPath);
+        const contractIdentityCandidates = canonicalIdentityCandidates.filter((candidate) =>
+          contractSignals.has(candidate.signal));
+        const eligibleCanonicalCandidates = contractCanonicalCandidates.length > 0
+          ? contractCanonicalCandidates
+          : canonicalCandidates.length > 0
+            ? canonicalCandidates
+            : preferredMigrationIdentityCandidates(
+                contractIdentityCandidates.length > 0
+                  ? contractIdentityCandidates
+                  : canonicalIdentityCandidates,
+              );
+        const targetUnitId = ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(unit.role)
+          ? unit.id
+          : unit.role === "REPLICA"
+            ? unit.canonicalUnitId
+            : eligibleCanonicalCandidates.length === 1
+              ? eligibleCanonicalCandidates[0].id
+              : null;
+        if (!targetUnitId) {
+          mappingErrors.push(
+            sectionId + ":" + row.id + ":CANONICAL_MIGRATION_TARGET_"
+            + (eligibleCanonicalCandidates.length > 1 ? "AMBIGUOUS" : "UNMAPPED"),
+          );
+          continue;
+        }
+        const unitKey = rule.surfaceId + "::" + targetUnitId;
         const source = migrationWatcherSource({
           surfaceId: rule.surfaceId,
-          coverageUnitId: unit.id,
+          coverageUnitId: targetUnitId,
           rowId: row.id,
           url: rawUrl,
           verifiedAt,
@@ -975,7 +1134,16 @@ export function buildCatalogCoverageRecordsFromRepository({
     const surfaceId = unitKey.slice(0, separator);
     const coverageUnitId = unitKey.slice(separator + 2);
     if (!recordsBySurface[surfaceId]) recordsBySurface[surfaceId] = [];
-    recordsBySurface[surfaceId].push(migrationDebtUnit(coverageUnitId, generatedAt, sources));
+    const unit = censusBySurface.get(surfaceId)?.inventoryMetric?.coverageUnits
+      ?.find((candidate) => candidate.id === coverageUnitId);
+    if (!unit || !["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(unit.role)) {
+      throw new TypeError("Migration source descriptor did not resolve to a canonical unit " + unitKey);
+    }
+    recordsBySurface[surfaceId].push(
+      unit.role === "CANONICAL_FACT"
+        ? migrationDebtUnit(unit, generatedAt, sources)
+        : deterministicUnit(unit, sources),
+    );
   }
   for (const rows of Object.values(recordsBySurface)) {
     rows.sort((left, right) => left.coverageUnitId.localeCompare(right.coverageUnitId));
@@ -1030,13 +1198,34 @@ export function buildCatalogCoverageExport({
     for (const id of byId.keys()) {
       if (!expected.coverageUnitIds.includes(id)) throw new TypeError("Extra coverage record " + id + " for " + expected.id);
     }
-    const units = expected.coverageUnitIds.map((id) => byId.get(id) || migrationDebtUnit(id, generatedAt));
+    const censusUnits = new Map((expected.inventoryMetric?.coverageUnits || []).map((unit) => [unit.id, unit]));
+    const units = expected.coverageUnitIds.map((id) => {
+      const censusUnit = censusUnits.get(id);
+      if (!censusUnit) throw new TypeError("Missing role metadata for coverage unit " + id);
+      const providedUnit = byId.get(id);
+      if (providedUnit) {
+        const expectedRoleFields = unitRoleFields(censusUnit);
+        for (const [key, value] of Object.entries(expectedRoleFields)) {
+          if (providedUnit[key] !== value) throw new TypeError("Coverage role binding mismatch for " + id + " field " + key);
+        }
+        return providedUnit;
+      }
+      return censusUnit.role === "CANONICAL_FACT"
+        ? migrationDebtUnit(censusUnit, generatedAt)
+        : deterministicUnit(censusUnit);
+    });
     return {
       surfaceId: expected.id,
       classification: expected.classification,
       coverageUnitCount: expected.coverageUnitCount,
       coverageUnitHash: expected.coverageUnitHash,
       coverageUnitIds: [...expected.coverageUnitIds],
+      factUnitCount: expected.factUnitCount,
+      factUnitHash: expected.factUnitHash,
+      factUnitIds: [...expected.factUnitIds],
+      assetUnitCount: expected.assetUnitCount,
+      assetUnitHash: expected.assetUnitHash,
+      assetUnitIds: [...expected.assetUnitIds],
       execution: { ...contractSurface.execution },
       factSchema: contractSurface.factSchema || null,
       lifecycleSchema: [...contractSurface.lifecycleSchema],
@@ -1055,6 +1244,10 @@ export function buildCatalogCoverageExport({
     inventoryHash: census.inventoryHash,
     coverageUnitCount: census.coverageUnitCount,
     coverageUnitHash: census.coverageUnitHash,
+    factUnitCount: census.factUnitCount,
+    factUnitHash: census.factUnitHash,
+    assetUnitCount: census.assetUnitCount,
+    assetUnitHash: census.assetUnitHash,
     appSnapshotCommit: releaseBinding.appSnapshotCommit,
     promotedManifestBytesHash: releaseBinding.promotedManifestBytesHash,
     releaseId: releaseBinding.releaseId,

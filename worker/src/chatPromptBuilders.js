@@ -7,7 +7,7 @@
 // that answers questions using the user's live financial data.
 // ═══════════════════════════════════════════════════════════════
 
-import { sanitizePersonalRules } from "./promptBuilders.js";
+import { buildRewardsDecisionData, sanitizePersonalRules } from "./promptBuilders.js";
 import { extractDashboardMetrics, fmt, runRetirementForecast } from "./promptSupport.js";
 import { COLLECTIONS_DEBT_VALIDATION, OPTIMIZE_STAGE_DOCTRINE, renderChatDoctrineSection } from "./prompts/financialDoctrine.js";
 import { buildMoneyFeelingToneSection } from "./prompts/moneyFeelingTone.js";
@@ -1073,16 +1073,8 @@ function buildFinancialBriefContext(financialBrief = null, chatIntent = null) {
   }
 
   if (shouldIncludeBriefSection(chatIntent, "rewards") && rewards) {
-    const missedRewards = rewards.missedRewards && typeof rewards.missedRewards === "object" ? rewards.missedRewards : null;
-    const topMissed = Array.isArray(missedRewards?.details) ? missedRewards.details[0] : null;
-    const rewardLine = [
-      rewards.activeOfferCount != null ? `Activated offers: ${rewards.activeOfferCount}` : null,
-      rewards.activeWelcomeBonusCount != null ? `Active welcome bonuses: ${rewards.activeWelcomeBonusCount}` : null,
-      Number(missedRewards?.totalMissedValue) > 0
-        ? `Missed rewards ${missedRewards.lookbackDays || 90}d: ${fmt(missedRewards.totalMissedValue)}${topMissed ? `; top ${topMissed.merchantName || "merchant"} -> ${topMissed.optimalCard || "best card"} +${fmt(topMissed.delta)}${topMissed.reasoning ? ` (${topMissed.reasoning})` : ""}` : ""}`
-        : null,
-    ].filter(Boolean);
-    if (rewardLine.length > 0) parts.push(rewardLine.join(" | "));
+    const rewardTrackingSummary = buildRewardsDecisionData(rewards, "$", { compact: true });
+    if (rewardTrackingSummary) parts.push(rewardTrackingSummary);
   }
 
   if (shouldIncludeBriefSection(chatIntent, "renewals") && Array.isArray(renewals.items) && renewals.items[0]?.name) {
@@ -1616,17 +1608,12 @@ function buildCardPortfolioTool(financialBrief) {
   const rewards = financialBrief?.rewards || {};
   const annualFeeExposure = cards.reduce((sum, card) => sum + (Number(card?.annualFee) || 0), 0);
   const plaidLinkedCards = cards.filter((card) => card?.plaidLinked).length;
-  const offers = Array.isArray(rewards.offers) ? rewards.offers : [];
-  const welcomeBonuses = Array.isArray(rewards.welcomeBonuses) ? rewards.welcomeBonuses : [];
-  const missedRewards = rewards.missedRewards && typeof rewards.missedRewards === "object" ? rewards.missedRewards : null;
-  const topMissed = Array.isArray(missedRewards?.details) ? missedRewards.details[0] : null;
+  const rewardTrackingSummary = buildRewardsDecisionData(rewards, "$", { compact: true });
 
   const summary = [
     `cards ${fmtCount(cards.length, "card")}`,
     plaidLinkedCards > 0 ? `linked ${fmtCount(plaidLinkedCards, "card")}` : null,
     annualFeeExposure > 0 ? `fees ${fmt(annualFeeExposure)}` : "fees none",
-    offers.length > 0 ? `offers ${fmtCount(rewards.activeOfferCount || offers.length, "offer")}` : null,
-    welcomeBonuses.length > 0 ? `welcome bonuses ${fmtCount(rewards.activeWelcomeBonusCount || welcomeBonuses.length, "bonus")}` : null,
   ].filter(Boolean).join(" | ");
 
   // The brief arrives sorted by balance, which buries exactly the cards a
@@ -1646,9 +1633,7 @@ function buildCardPortfolioTool(financialBrief) {
 
   return buildCompactToolBlock("card_portfolio", [
     summary,
-    Number(missedRewards?.totalMissedValue) > 0
-      ? `Missed rewards ${missedRewards.lookbackDays || 90}d: ${fmt(missedRewards.totalMissedValue)}${topMissed ? `; top ${topMissed.merchantName || "merchant"} -> ${topMissed.optimalCard || "best card"} +${fmt(topMissed.delta)}${topMissed.reasoning ? ` (${topMissed.reasoning})` : ""}` : ""}`
-      : null,
+    rewardTrackingSummary,
     rankedCards.length > CARD_DETAIL_LIMIT
       ? `Showing ${CARD_DETAIL_LIMIT} of ${rankedCards.length} cards, ranked by fee and utilization relevance; ask before assuming the rest are irrelevant.`
       : null,
@@ -1676,14 +1661,6 @@ function buildCardPortfolioTool(financialBrief) {
           : null,
       ].filter(Boolean).join(" | ");
       return `${card?.name || "Card"}${detail ? `: ${detail}` : ""}`;
-    }),
-    ...offers.slice(0, 3).map((offer) => {
-      const detail = [
-        offer?.benefit || null,
-        offer?.target ? `target ${offer.target}` : null,
-        offer?.expiresAt ? `expires ${offer.expiresAt}` : null,
-      ].filter(Boolean).join(" | ");
-      return `Activated offer${detail ? `: ${detail}` : ""}`;
     }),
   ]);
 }

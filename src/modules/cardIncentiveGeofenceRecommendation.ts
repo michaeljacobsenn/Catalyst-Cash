@@ -13,14 +13,11 @@ export async function buildCardIncentiveGeofenceRecommendation({
     { extractCategoryByKeywords },
     { rankOptimalCards },
     { rankCardsWithProjectedIncentives },
-    { loadCardIncentives },
   ] = await Promise.all([
     import("./merchantDatabase.js"),
     import("./rewardsCatalog.js"),
     import("./cardIncentiveRecommendation.js"),
-    import("./cardIncentives.js"),
   ]);
-  const cardIncentives = await loadCardIncentives().catch(() => []);
   const category = extractCategoryByKeywords(store) || "catch-all";
   const baseRanked = rankOptimalCards(cards || [], category, valuations || {}, {
     merchantName: store,
@@ -29,7 +26,7 @@ export async function buildCardIncentiveGeofenceRecommendation({
   }) || [];
   const optimal = rankCardsWithProjectedIncentives({
     cards: baseRanked,
-    cardIncentives,
+    cardIncentives: [],
     spendAmountUsd: 100,
     transactionDate: new Date(),
   })[0] || null;

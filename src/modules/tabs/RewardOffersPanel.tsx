@@ -495,6 +495,10 @@ export default function RewardOffersPanel({
       periodLimit: catalogOffer.periodLimit ?? null,
       verifiedAt: catalogFreshness.verifiedAt ?? null,
       reviewedAt: catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? null,
+      evidenceStatus: catalogFreshness.evidenceStatus ?? null,
+      evidenceScope: catalogFreshness.evidenceScope ?? null,
+      source: catalogFreshness.source ?? null,
+      secondarySource: catalogFreshness.secondarySource ?? null,
       notes: catalogOffer.notes ?? null,
     }])[0];
     if (!normalized) return;
@@ -732,7 +736,6 @@ export default function RewardOffersPanel({
                 <div style={{ display: "grid", gap: 11, paddingTop: 2 }}>
                   <ManualField label="Resets">
                     <select
-                      aria-label="Offer reset period"
                       data-native-select="true"
                       value={offerForm.period}
                       onChange={(event) =>

@@ -34,7 +34,7 @@ export default function RewardsWalletEmptyState({
               {...(onAddCard ? { onAddCard } : {})}
             />
           )}
-          teachingHint="Manual tracking stays free. Verified browsing is available with Pro."
+          teachingHint="Manual tracking stays free. Pro adds catalog browsing with in-context evidence status."
         />
       </EmptyStateTopAnchor>
     </div>

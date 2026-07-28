@@ -5,11 +5,17 @@
 // actually earns. Without the earn side, "is this fee worth it?" and "what would I
 // lose by downgrading?" are unanswerable, which is why those answers read generic.
 //
-// This summarizes rates through getCardMultiplier rather than reading catalog
-// fields directly, so user rate overrides, selected/rotating bonus categories, and
-// variant inheritance are all respected.
+// This summarizes rates through the receipt-gated multiplier entrypoint rather than
+// reading catalog fields directly. Automatic AI context excludes user rate overrides
+// and unverified issuer modifiers; explicit manual previews preserve them.
 
-import { getCardMultiplier, getRotatingCalendarCategories, resolveCatalogCardKey } from "./rewardsCatalog.js";
+import {
+  getCardMultiplier,
+  getHomeRewardRuleEvidence,
+  getVerifiedCardMultiplier,
+  getRotatingCalendarCategories,
+  resolveCatalogCardKey,
+} from "./rewardsCatalog.js";
 
 import type { Card, MerchantCategory } from "../types/index.js";
 
@@ -70,19 +76,26 @@ function round(value: unknown, places = 2): number | null {
 export function buildCardEarnProfile(
   card: Card | null | undefined,
   customValuations: Record<string, number | undefined> = {},
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  options: { evidenceMode?: "verified" | "manual-preview" } = {}
 ): CardEarnProfile | null {
   const name = String(card?.name || "").trim();
   if (!name) return null;
 
+  const manualPreview = options.evidenceMode === "manual-preview";
+  if (!manualPreview && !getHomeRewardRuleEvidence(name, referenceDate).eligible) return null;
+  const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = card || {};
+  const getMultiplier = (category: MerchantCategory | "catch-all") => manualPreview
+    ? getCardMultiplier(name, category, customValuations, { card })
+    : getVerifiedCardMultiplier(evidenceSafeCard, category, { evidenceReferenceDate: referenceDate });
+
   const catalogKey = resolveCatalogCardKey(name, { institution: card?.institution, issuer: card?.issuer });
-  const options = { card };
-  const catchAll = getCardMultiplier(name, "catch-all", customValuations, options);
+  const catchAll = getMultiplier("catch-all");
   const catchAllMultiplier = round(catchAll?.multiplier);
 
   const bonusRates: CardEarnRate[] = [];
   for (const category of EARN_CATEGORIES) {
-    const reward = getCardMultiplier(name, category, customValuations, options);
+    const reward = getMultiplier(category);
     const multiplier = round(reward?.multiplier);
     if (multiplier == null) continue;
     // Only categories that beat the card's own baseline say anything useful.

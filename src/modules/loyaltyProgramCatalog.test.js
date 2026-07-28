@@ -46,6 +46,18 @@ describe("loyalty program catalog", () => {
       "avis-preferred": { name: "Avis Preferred", type: "rental", currency: null, defaultCentsPerPoint: null },
     };
     expect(programs).toHaveLength(25);
+    expect(programs.filter((program) => program.evidenceStatus === "VERIFIED")).toHaveLength(18);
+    expect(programs.filter((program) => program.evidenceStatus === "EVIDENCE_DEBT")).toHaveLength(7);
+    expect(programs.every((program) => program.source?.startsWith("https://") && program.secondarySource?.startsWith("https://"))).toBe(true);
+    expect(programs.filter((program) => program.evidenceStatus === "VERIFIED")
+      .every((program) => program.lastReviewed === "2026-07-26" && !program.evidenceDebtReason)).toBe(true);
+    expect(programs.filter((program) => program.evidenceStatus === "EVIDENCE_DEBT")
+      .every((program) => !program.lastReviewed && Boolean(program.evidenceDebtReason))).toBe(true);
+    expect(expanded.get("world-of-hyatt")).toMatchObject({ evidenceStatus: "EVIDENCE_DEBT" });
+    expect(expanded.get("marriott-bonvoy")).toMatchObject({
+      evidenceStatus: "VERIFIED",
+      lastReviewed: "2026-07-26",
+    });
     for (const [id, expected] of Object.entries(expectedPrograms)) {
       const program = expanded.get(id);
       expect(program).toMatchObject(expected);
@@ -72,6 +84,12 @@ describe("loyalty program catalog", () => {
         defaultCentsPerPoint: 1.2,
         aliases: ["Legacy Test"],
         logoUrl: "https://catalystcash.app/img/loyalty-logos/test-program.0123456789ab.webp",
+        source: "https://program.example.test/overview",
+        secondarySource: "https://program.example.test/terms",
+        lastReviewed: "2026-07-26",
+        status: "active",
+        evidenceScope: "official-program-identity-currency-and-rules",
+        evidenceStatus: "VERIFIED",
       },
     ])).toBe(true);
     expect(getActiveLoyaltyProgramCatalog()).toHaveLength(1);
@@ -82,5 +100,28 @@ describe("loyalty program catalog", () => {
 
     expect(injectOTALoyaltyProgramCatalog([{ id: "bad", name: "Bad", type: "unknown" }])).toBe(false);
     expect(getActiveLoyaltyProgramCatalog()[0]?.id).toBe("test-program");
+  });
+
+  it("accepts explicit source-access debt without presenting it as freshly reviewed", () => {
+    expect(injectOTALoyaltyProgramCatalog([
+      {
+        id: "blocked-program",
+        name: "Blocked Program",
+        type: "other",
+        currency: "BLOCKED_POINTS",
+        defaultCentsPerPoint: 1,
+        source: "https://program.example.test/overview",
+        secondarySource: "https://program.example.test/terms",
+        status: "active",
+        evidenceScope: "official-program-identity-currency-and-rules",
+        evidenceStatus: "EVIDENCE_DEBT",
+        evidenceDebtReason: "official sources blocked deterministic retrieval",
+      },
+    ])).toBe(true);
+    expect(getActiveLoyaltyProgramCatalog()[0]).toMatchObject({
+      evidenceStatus: "EVIDENCE_DEBT",
+      evidenceDebtReason: "official sources blocked deterministic retrieval",
+    });
+    expect(getActiveLoyaltyProgramCatalog()[0].lastReviewed).toBeUndefined();
   });
 });

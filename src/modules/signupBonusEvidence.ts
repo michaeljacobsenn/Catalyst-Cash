@@ -88,7 +88,7 @@ export function buildSignupBonusCatalogTermsFingerprint({
   rewardCurrency,
   spendRequired,
   spendWindowDays,
-  verifiedAt,
+  reviewedAt,
   source,
   catalogVersion,
 }: {
@@ -97,7 +97,7 @@ export function buildSignupBonusCatalogTermsFingerprint({
   rewardCurrency: unknown;
   spendRequired: unknown;
   spendWindowDays: unknown;
-  verifiedAt: unknown;
+  reviewedAt: unknown;
   source: unknown;
   catalogVersion: unknown;
 }) {
@@ -108,7 +108,7 @@ export function buildSignupBonusCatalogTermsFingerprint({
     String(rewardCurrency || "CASH").trim().toUpperCase(),
     roundMoney(spendRequired).toFixed(2),
     Math.max(0, Math.round(toFiniteNumber(spendWindowDays))),
-    normalizeSignupBonusEvidenceDate(verifiedAt) || "",
+    normalizeSignupBonusEvidenceDate(reviewedAt) || "",
     normalizeSignupBonusSourceUrl(source) || "",
     normalizeSignupBonusCatalogVersion(catalogVersion) || "",
   ]);

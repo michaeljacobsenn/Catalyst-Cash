@@ -65,11 +65,9 @@ describe("system routes", () => {
     const payload = await response.json();
 
     expect(payload.rotatingCategories).toEqual(buildRotatingCategoriesConfig(referenceDate));
-    expect(payload.rotatingCategories).toMatchObject({
-      "Chase Freedom Flex": ["gas", "transit", "entertainment"],
-      "Discover it Cash Back": ["gas", "transit", "drugstores"],
-    });
-    expect(payload.rotatingCategories["Chase Freedom Flex"]).not.toContain("online_shopping");
+    expect(payload.rotatingCategories).toEqual({});
+    expect(payload.rotatingCategories).not.toHaveProperty("Chase Freedom Flex");
+    expect(payload.rotatingCategories).not.toHaveProperty("Discover it Cash Back");
   });
 
   it("rate limits identity challenge creation before writing more challenges", async () => {

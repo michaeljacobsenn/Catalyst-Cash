@@ -9,10 +9,16 @@ import {
   rankCardsWithProjectedIncentives,
 } from "./cardIncentiveRecommendation.js";
 
-const definition = {
+const bareDefinition = {
   id: "incentive:discover-match",
   kind: "earnings_match",
   reward: { type: "match", rate: 1, capAmount: null },
+};
+
+const definition = {
+  ...bareDefinition,
+  termsEvidenceStatus: "verified" as const,
+  decisionEligible: true,
 };
 
 function tracked(overrides: Record<string, unknown> = {}) {
@@ -56,6 +62,31 @@ describe("cross-surface card incentive guidance", () => {
       issuerReportedLabel: ISSUER_REPORTED_LABEL,
     });
     expect(CONFIRMED_RECEIVED_LABEL).toBe("Confirmed received");
+  });
+
+  it("rejects URL-and-date-only catalog definitions and fails closed by default", () => {
+    const options = {
+      card: { id: "discover", name: "Discover it Cash Back" },
+      earnedRewardValueUsd: 2,
+      spendAmountUsd: 100,
+      transactionDate: "2026-07-20",
+      cardIncentives: [tracked()],
+    };
+
+    expect(buildCardIncentivePurchaseProjection(options)).toBeNull();
+    expect(buildCardIncentivePurchaseProjection({
+      ...options,
+      definitions: [bareDefinition],
+    })).toBeNull();
+    expect(rankCardsWithProjectedIncentives({
+      cards: [
+        { id: "flat", name: "Flat Card", institution: "Issuer", effectiveYield: 1.5 },
+        { id: "discover", name: "Discover it Cash Back", institution: "Discover", effectiveYield: 1 },
+      ],
+      cardIncentives: [tracked()],
+      spendAmountUsd: 100,
+      transactionDate: "2026-07-20",
+    }).map((card) => card.id)).toEqual(["flat", "discover"]);
   });
 
   it("requires manually confirmed eligibility and exact account dates", () => {

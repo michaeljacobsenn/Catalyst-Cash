@@ -10,8 +10,8 @@ import type {
 } from "../cardIncentives.js";
 import { localIsoDate } from "../dateHelpers.js";
 import {
-  getActivePublicCardIncentives,
   getBrowseablePublicCardIncentivesForCards,
+  getPublicCardIncentiveTrackingReferenceById,
 } from "../publicCardIncentiveCatalog.js";
 import type { RewardOffer } from "../rewardOffers.js";
 
@@ -111,9 +111,7 @@ export function definitionForTracked(
   incentive: TrackedCardIncentive,
   cards: PortfolioCard[]
 ) {
-  const active = getActivePublicCardIncentives().find(
-    (definition) => definition.id === incentive.definitionId
-  );
+  const active = getPublicCardIncentiveTrackingReferenceById(incentive.definitionId);
   if (!active) return null;
   const card = cards.find((candidate) => String(candidate.id) === incentive.cardId);
   if (!card) return null;

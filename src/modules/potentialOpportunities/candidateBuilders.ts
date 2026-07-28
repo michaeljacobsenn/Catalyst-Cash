@@ -229,7 +229,6 @@ export function buildWelcomeBonusItems(
       const isNonCashReward = Boolean(
         rewardCurrency && rewardCurrency !== "CASH" && rewardCurrency !== "USD"
       );
-      const rewardValueEvidenceVerified = !isNonCashReward || progress?.rewardValueEvidenceVerified === true;
       const manualSpendCents = toCentsFromDollars(progress?.manualSpent);
       const requiredDailySpendCents = toCentsFromDollars(progress?.requiredDailySpend);
       const effectiveStartDate = dateKey(progress?.effectiveStartDate);
@@ -260,6 +259,7 @@ export function buildWelcomeBonusItems(
         cardSpendSuitability,
         referenceDate,
       });
+      const rewardValueEvidenceVerified = guidance.rewardValueEvidenceVerified;
       const userApprovedTerms = guidance.userApprovedTerms;
       const catalogEvidenceFresh = guidance.catalogEvidenceFresh;
       const spendGuidanceAllowed = guidance.allowed;
@@ -357,9 +357,7 @@ export function buildWelcomeBonusItems(
         ? ` That implies about $${roundedDollar(requiredDailySpendCents)}/day; use planned purchases only.`
         : "";
       const valuationDetail = isNonCashReward
-        ? progress?.rewardValueSource === "custom"
-          ? " Dollar value uses your custom rewards valuation and may differ at redemption."
-          : " Dollar value uses a currently sourced rewards valuation and may differ at redemption."
+        ? " Dollar value uses a currently sourced rewards valuation and may differ at redemption."
         : "";
       const observedAt = [
         latestEligibleTransactionDate,

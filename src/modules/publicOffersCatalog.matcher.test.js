@@ -31,6 +31,10 @@ const VALID_OFFER = {
   percentBack: 5,
   maxReward: 25,
   notes: "Public promo.",
+  source: "https://issuer.example.test/benefits",
+  verifiedAt: "2026-07-26",
+  evidenceScope: "official-card-benefit-terms",
+  evidenceStatus: "VERIFIED",
 };
 
 describe("publicOffersCatalog extended matcher compatibility", () => {

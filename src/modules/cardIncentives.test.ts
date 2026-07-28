@@ -47,7 +47,7 @@ describe("card incentive persistence and value separation", () => {
     await expect(loadCardIncentives(store)).resolves.toEqual([incentive()]);
   });
 
-  it("normalizes checklist progress while keeping a fixed expected credit projected only", () => {
+  it("normalizes checklist progress while stripping an unproved catalog projection", () => {
     const tracked = incentive({
       kind: "task_chain",
       status: "holding",
@@ -66,8 +66,9 @@ describe("card incentive persistence and value separation", () => {
     expect(normalized[0]?.taskProgress).toEqual([
       { taskId: "enroll-autopay", completedAt: "2026-07-13" },
     ]);
+    expect(normalized[0]).not.toHaveProperty("projection");
     expect(summarizeCardIncentiveValues(normalized)).toEqual({
-      projectedValueUsd: 25,
+      projectedValueUsd: 0,
       realizedValueUsd: 0,
     });
   });
@@ -87,6 +88,10 @@ describe("card incentive persistence and value separation", () => {
       },
     });
     expect(normalizeCardIncentives([manual])).toEqual([manual]);
+    expect(summarizeCardIncentiveValues([manual])).toEqual({
+      projectedValueUsd: 300,
+      realizedValueUsd: 0,
+    });
     expect(normalizeCardIncentives([
       { ...manual, title: "" },
       { ...manual, manualType: "unsupported" },
@@ -127,8 +132,9 @@ describe("card incentive persistence and value separation", () => {
     });
 
     expect(getConfirmedCardIncentiveValue(projected)).toBe(0);
+    expect(normalizeCardIncentives([projected])[0]).not.toHaveProperty("projection");
     expect(summarizeCardIncentiveValues([projected])).toEqual({
-      projectedValueUsd: 120,
+      projectedValueUsd: 0,
       realizedValueUsd: 0,
     });
   });

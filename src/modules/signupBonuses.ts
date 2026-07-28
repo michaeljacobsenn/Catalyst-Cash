@@ -214,8 +214,8 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
     .flatMap((bonus, index) => {
       if (!bonus || typeof bonus !== "object") return [];
       const raw = bonus as Record<string, unknown>;
-      const verifiedAt = normalizeDate(raw.verifiedAt);
-      const reviewedAt = normalizeDate(raw.reviewedAt ?? raw.lastReviewed);
+      const legacyVerifiedAt = normalizeDate(raw.verifiedAt);
+      const reviewedAt = normalizeDate(raw.reviewedAt ?? raw.lastReviewed ?? raw.verifiedAt);
       const startDate = normalizeDate(raw.startDate);
       const endDate = normalizeDate(raw.endDate);
       const id = String(raw.id || `signup-bonus-${index + 1}`).trim();
@@ -227,7 +227,7 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
       const explicitSourceKind = raw.sourceKind === "catalog" || raw.sourceKind === "manual"
         ? raw.sourceKind
         : null;
-      const sourceKind: NonNullable<SignupBonus["sourceKind"]> = explicitSourceKind || (verifiedAt || reviewedAt ? "catalog" : "manual");
+      const sourceKind: NonNullable<SignupBonus["sourceKind"]> = explicitSourceKind || (legacyVerifiedAt || reviewedAt ? "catalog" : "manual");
       const userConfirmedAt = normalizeDate(raw.userConfirmedAt);
       const currentTermsFingerprint = buildSignupBonusTermsFingerprint({
         cardId,
@@ -297,7 +297,7 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
         ...(catalogSourceUrl ? { catalogSourceUrl } : {}),
         ...(catalogVersion ? { catalogVersion } : {}),
         ...(catalogTermsFingerprint ? { catalogTermsFingerprint } : {}),
-        ...(verifiedAt ? { verifiedAt } : {}),
+        // Legacy catalog verification dates are review metadata, not proof of the terms.
         ...(reviewedAt ? { reviewedAt } : {}),
         notes: raw.notes == null ? null : String(raw.notes),
       }];

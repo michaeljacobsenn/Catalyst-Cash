@@ -9,6 +9,8 @@ import {
   handleCatalogControlRoute,
 } from "./catalogControlRoutes.js";
 import {
+  CONTRACT_VERSION,
+  PRODUCER,
   REQUIRED_SOURCE_SURFACE_IDS,
   SCHEMA_VERSION,
   SOURCE_ELIGIBILITY_DEBT_KEYS,
@@ -295,8 +297,8 @@ export function makeHeartbeat(overrides = {}) {
   void ignoredAdapterResolution;
   return {
     schemaVersion: SCHEMA_VERSION,
-    contractVersion: "catalog-v18",
-    producer: "source-watcher-v18",
+    contractVersion: CONTRACT_VERSION,
+    producer: PRODUCER,
     attemptId: DEFAULT_ATTEMPT_ID,
     epoch: TEST_EPOCH,
     fullRun: true,

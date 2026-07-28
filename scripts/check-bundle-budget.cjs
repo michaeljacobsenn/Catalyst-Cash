@@ -28,6 +28,8 @@ const budgets = {
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
   merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
   rewardsCatalog: 126400, // +v6 Tier 1-4 expansion and reviewed family consistency fixes, confirmed at 126035 B (2026-07-10)
+  rewardsEvidenceReceipt: 35000, // immutable receipt data, split from engine and independently capped (2026-07-27)
+  rewardsCatalogWithEvidence: 161400, // prevents chunk splitting from hiding aggregate rewards payload growth
   rewardOffers: 18000,
   merchantDatabase: 42000, // +U.S. merchant image coverage expansion (2026-06-07)
   tickerCatalog: 25000,
@@ -95,6 +97,7 @@ function main() {
     merchantIdentity: findByPrefix(assets, "merchant-identity-", ["mi-data-"]),
     merchantIdentityData: findByPrefix(assets, "mi-data-"),
     rewardsCatalog: findByPrefix(assets, "rewards-catalog-"),
+    rewardsEvidenceReceipt: findByPrefix(assets, "rewards-evidence-receipt-"),
     rewardOffers: findByPrefix(assets, "reward-offers-"),
     merchantDatabase: findByPrefix(assets, "merchant-database-"),
     tickerCatalog: findByPrefix(assets, "ticker-catalog-"),
@@ -106,6 +109,7 @@ function main() {
 
   const shellBootJs = selected.mainEntry.bytes + selected.appChunk.bytes + selected.vendorReact.bytes + selected.vendorCapacitor.bytes;
   const onboardingFirstRender = selected.setupWizard.bytes + selected.welcomePrimitives.bytes;
+  const rewardsCatalogWithEvidence = selected.rewardsCatalog.bytes + selected.rewardsEvidenceReceipt.bytes;
 
   const rows = [
     { metric: "mainEntry", file: selected.mainEntry.name, size: formatKb(selected.mainEntry.bytes), budget: formatKb(budgets.mainEntry) },
@@ -129,6 +133,8 @@ function main() {
     { metric: "merchantIdentity", file: selected.merchantIdentity.name, size: formatKb(selected.merchantIdentity.bytes), budget: formatKb(budgets.merchantIdentity) },
     { metric: "merchantIdentityData", file: selected.merchantIdentityData.name, size: formatKb(selected.merchantIdentityData.bytes), budget: formatKb(budgets.merchantIdentityData) },
     { metric: "rewardsCatalog", file: selected.rewardsCatalog.name, size: formatKb(selected.rewardsCatalog.bytes), budget: formatKb(budgets.rewardsCatalog) },
+    { metric: "rewardsEvidenceReceipt", file: selected.rewardsEvidenceReceipt.name, size: formatKb(selected.rewardsEvidenceReceipt.bytes), budget: formatKb(budgets.rewardsEvidenceReceipt) },
+    { metric: "rewardsCatalogWithEvidence", file: "rewardsCatalog + rewardsEvidenceReceipt", size: formatKb(rewardsCatalogWithEvidence), budget: formatKb(budgets.rewardsCatalogWithEvidence) },
     { metric: "rewardOffers", file: selected.rewardOffers.name, size: formatKb(selected.rewardOffers.bytes), budget: formatKb(budgets.rewardOffers) },
     { metric: "merchantDatabase", file: selected.merchantDatabase.name, size: formatKb(selected.merchantDatabase.bytes), budget: formatKb(budgets.merchantDatabase) },
     { metric: "tickerCatalog", file: selected.tickerCatalog.name, size: formatKb(selected.tickerCatalog.bytes), budget: formatKb(budgets.tickerCatalog) },
@@ -166,6 +172,8 @@ function main() {
     merchantIdentity: selected.merchantIdentity.bytes,
     merchantIdentityData: selected.merchantIdentityData.bytes,
     rewardsCatalog: selected.rewardsCatalog.bytes,
+    rewardsEvidenceReceipt: selected.rewardsEvidenceReceipt.bytes,
+    rewardsCatalogWithEvidence,
     rewardOffers: selected.rewardOffers.bytes,
     merchantDatabase: selected.merchantDatabase.bytes,
     tickerCatalog: selected.tickerCatalog.bytes,

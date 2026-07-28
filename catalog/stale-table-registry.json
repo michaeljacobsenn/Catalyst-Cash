@@ -1581,6 +1581,68 @@
       "reviewedAt": "2026-07-26"
     },
     {
+      "path": "src/modules/catalogCurrentnessEvidence.js",
+      "binding": "LOYALTY_PROGRAM_ACCESS_DEBT_IDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "LOYALTY_PROGRAMS",
+      "reason": "The access-debt cohort prevents blocked loyalty sources from being reported as current and is owned by loyalty-program evidence policy.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/catalogCurrentnessEvidence.js",
+      "binding": "LOYALTY_PROGRAM_EVIDENCE_BY_ID",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "LOYALTY_PROGRAMS",
+      "reason": "Per-program source and review metadata is part of the loyalty-program currentness surface.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/catalogCurrentnessEvidence.js",
+      "binding": "NESTED_CLAIM_00216A862EBA669FC8DD",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_OFFERS",
+      "locator": "\"official source identified, but benefit-specific amount and terms were not proven in deterministic source content\"",
+      "reason": "The fail-closed public-offer debt reason is owned by the public-offer evidence policy.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/catalogCurrentnessEvidence.js",
+      "binding": "NESTED_CLAIM_4381933522CDC18B5BD6",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "LOYALTY_PROGRAMS",
+      "locator": "\"one or both required official program sources blocked or timed out deterministic retrieval on 2026-07-26\"",
+      "reason": "The fail-closed loyalty access-debt reason is owned by the loyalty-program evidence policy.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/catalogCurrentnessEvidence.js",
+      "binding": "PUBLIC_OFFER_EVIDENCE_BY_CARD",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_OFFERS",
+      "reason": "Per-card public-offer source and review metadata is part of the public-offer currentness surface.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/catalogCurrentnessEvidence.js",
+      "binding": "SEMANTICALLY_VERIFIED_PUBLIC_OFFER_IDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_OFFERS",
+      "reason": "The benefit-specific verified-offer cohort is a governed part of public-offer currentness and must change only with proof-ready official evidence.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
       "path": "src/modules/chatSafety.js",
       "binding": "ASSISTANT_OUTPUT_RISK_RULES",
       "scope": "auto",
@@ -4679,6 +4741,17 @@
     },
     {
       "path": "src/modules/loyaltyProgramCatalog.js",
+      "binding": "NESTED_CLAIM_D7C9E6F9B7E2EDB7DA06",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "LOYALTY_PROGRAMS",
+      "locator": "\"no current official-program source proof is attached\"",
+      "reason": "The default fail-closed loyalty evidence-debt reason is owned by loyalty-program evidence policy.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/loyaltyProgramCatalog.js",
       "binding": "PROGRAM_TYPES",
       "kind": "table",
       "scope": "auto",
@@ -5300,6 +5373,16 @@
       "reason": "Cash benchmark, insurance, rate, and OTA adapter facts require official-source parity.",
       "reviewedAt": "2026-07-25",
       "kind": "table"
+    },
+    {
+      "path": "src/modules/ota/rewardsCatalogPackage.js",
+      "binding": "OTA_REWARDS_PACKAGE_KEY",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/paywallRequest.ts",
@@ -6180,17 +6263,6 @@
     },
     {
       "path": "src/modules/potentialOpportunities/candidateBuilders.ts",
-      "binding": "NESTED_CLAIM_18E3D7B152A9743992FA",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Offer Terms Source\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/potentialOpportunities/candidateBuilders.ts",
       "binding": "NESTED_CLAIM_30F3E468F0B2A52BD703",
       "kind": "claim",
       "scope": "auto",
@@ -6199,6 +6271,17 @@
       "locator": "`${progressPrefix}${deadlineDetail} and $${roundedDollar(remainingSpendCents)} remaining.${paceDetail}${valuationDetail} Priority uses a ${Math.round(decisionValue.completionProbability * 100)}% modeled completion likelihood and a 2% baseline card-reward offset; the displayed reward is gross. Do not spend extra just to chase the bonus.`",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/potentialOpportunities/candidateBuilders.ts",
+      "binding": "NESTED_CLAIM_4E9360A935B7D5A10C1E",
+      "kind": "claim",
+      "locator": "\"Offer Terms Source\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/potentialOpportunities/candidateBuilders.ts",
@@ -6586,6 +6669,28 @@
     },
     {
       "path": "src/modules/publicCardIncentiveCatalog.js",
+      "binding": "NESTED_CLAIM_7C09FA9D78439BB2A72A",
+      "kind": "claim",
+      "locator": "decisionEligible: true",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_CARD_INCENTIVES",
+      "reason": "AST-discovered semantic claim is owned by PUBLIC_CARD_INCENTIVES; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/publicCardIncentiveCatalog.js",
+      "binding": "NESTED_CLAIM_AE4ECFA76C59CBBF740C",
+      "kind": "claim",
+      "locator": "decisionEligible: false",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_CARD_INCENTIVES",
+      "reason": "AST-discovered semantic claim is owned by PUBLIC_CARD_INCENTIVES; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/publicCardIncentiveCatalog.js",
       "binding": "PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT",
       "kind": "claim",
       "scope": "auto",
@@ -6603,6 +6708,27 @@
       "surface": "INSTITUTION_IDENTITY_ALIASES",
       "reason": "Institution, issuer, and card-product aliases require telemetry-backed maintenance as provider naming changes.",
       "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/publicOfferEvidencePolicy.js",
+      "binding": "NESTED_CLAIM_8BF3CFEB0154A8567CAD",
+      "kind": "claim",
+      "locator": "`${offer.verifiedAt}T12:00:00.000Z`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_OFFERS",
+      "reason": "AST-discovered semantic claim is owned by PUBLIC_OFFERS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/publicOfferEvidencePolicy.js",
+      "binding": "PUBLIC_OFFERS_EVIDENCE_SLA_DAYS",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_OFFERS",
+      "reason": "AST-discovered semantic claim is owned by PUBLIC_OFFERS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/publicOffersCatalog.js",
@@ -6633,6 +6759,17 @@
       "surface": "PUBLIC_OFFERS",
       "reason": "MAX_PUBLIC_OFFERS changes facts or behavior governed by PUBLIC_OFFERS; it must pass that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/publicOffersCatalog.js",
+      "binding": "NESTED_CLAIM_14F85112D964B33E6B3F",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_OFFERS",
+      "locator": "\"no current benefit-specific official-source proof is attached\"",
+      "reason": "The default fail-closed public-offer evidence-debt reason is owned by public-offer evidence policy.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/publicOffersCatalog.js",
@@ -6708,6 +6845,17 @@
     },
     {
       "path": "src/modules/publicWelcomeBonusCatalog.js",
+      "binding": "NESTED_CLAIM_3E25BD0EAEF19C6B1E4D",
+      "kind": "claim",
+      "locator": "decisionEligible: false",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_WELCOME_BONUSES",
+      "reason": "AST-discovered semantic claim is owned by PUBLIC_WELCOME_BONUSES; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/publicWelcomeBonusCatalog.js",
       "binding": "PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS",
       "kind": "claim",
       "scope": "auto",
@@ -6725,6 +6873,26 @@
       "surface": "PUBLIC_WELCOME_BONUSES",
       "reason": "PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT changes facts or behavior governed by PUBLIC_WELCOME_BONUSES; it must pass that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/publicWelcomeBonusCatalog.js",
+      "binding": "RETIRED_PUBLIC_WELCOME_BONUS_ID_SET",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_WELCOME_BONUSES",
+      "reason": "The deterministic retired-offer lookup is release-coupled to the welcome-bonus lifecycle surface.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/publicWelcomeBonusCatalog.js",
+      "binding": "RETIRED_PUBLIC_WELCOME_BONUS_IDS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "PUBLIC_WELCOME_BONUSES",
+      "reason": "Retired welcome-bonus identifiers prevent superseded offers from re-entering the published catalog.",
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/publicWelcomeBonusCatalog.js",
@@ -7589,23 +7757,12 @@
       "path": "src/modules/rewards/RewardRateOverrideEditor.tsx",
       "binding": "NESTED_CLAIM_3EECA9A045BD2024AAD2",
       "kind": "claim",
+      "locator": "Overrides are manual estimates. A baseline appears only when current catalog evidence is available.\n        ",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "Override only issuer rates that differ from the catalog. Blank categories keep the catalog rate.\n        ",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/rewardsBillsIntelligence.ts",
-      "binding": "NESTED_CLAIM_067C41ED987898AF70BF",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"This looks like a loan, transfer, or vehicle payment, so Catalyst will not suggest a rewards-card switch.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsBillsIntelligence.ts",
@@ -7650,6 +7807,17 @@
       "locator": "\"Activated offer included\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/rewardsBillsIntelligence.ts",
+      "binding": "NESTED_CLAIM_D8C64677AD04C30D176D",
+      "kind": "claim",
+      "locator": "\"This looks like a loan, transfer, or vehicle payment, so Catalyst will not suggest a rewards-card switch.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsBillsIntelligence.ts",
@@ -7773,14 +7941,36 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
-      "binding": "NESTED_CLAIM_4FCC5059D9383FD9EC1E",
+      "binding": "NESTED_CLAIM_510E8C10062C0B86F810",
+      "kind": "claim",
+      "locator": "if (!validateRewardsEvidenceReceipt(activeRewardsEvidenceReceipt, REWARDS_CATALOG)) {\n    return { eligible: false, cardKey, reason: \"evidence_receipt_invalid\" };\n  }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_572951BD2849BD6BC0E4",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "eligible: true",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "surface": "VALUATIONS",
+      "locator": "\"OneKeyCash is modeled at its nominal eligible-booking value, not as cash; redemption is restricted to Expedia, Hotels.com, and Vrbo.\"",
+      "reason": "The OneKeyCash restriction explains the governed valuation methodology and must remain coupled to valuation review.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_586CE2564C8C3F0C2575",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, currency, reason: \"valuation_unverified\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -7795,14 +7985,25 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
-      "binding": "NESTED_CLAIM_5CA03E4EA54DBCE29B66",
+      "binding": "NESTED_CLAIM_88283DE33418DECBA6ED",
       "kind": "claim",
+      "locator": "{ eligible: false, cardKey: null, reason: \"reward_rule_unverified\" }",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "{ eligible: false, cardKey, reason: \"rotating_rule_unverified\" }",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_922B392366B753A9E675",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, reason: \"reward_rule_unverified\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -7817,14 +8018,25 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
-      "binding": "NESTED_CLAIM_9C57B78575ED89E7F3A1",
+      "binding": "NESTED_CLAIM_9825FFCA0FE8FCCDFF0C",
       "kind": "claim",
+      "locator": "{ eligible: false, cardKey, reason: \"evidence_receipt_stale\" }",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "{ eligible: false, cardKey: cardKey || null, reason: \"reward_rule_unverified\" }",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_A22737C4C532625D8D7A",
+      "kind": "claim",
+      "locator": "if (!Number.isFinite(referenceMs) || !Number.isFinite(observedMs)) {\n    return { eligible: false, cardKey, reason: \"evidence_receipt_invalid\" };\n  }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -7839,14 +8051,36 @@
     },
     {
       "path": "src/modules/rewardsCatalog.js",
-      "binding": "NESTED_CLAIM_CE398524658EEB6DA7A8",
+      "binding": "NESTED_CLAIM_B45812EA2AAFC19EC947",
       "kind": "claim",
+      "locator": "{ eligible: false, cardKey, reason: \"evidence_receipt_from_future\" }",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "{ eligible: false, cardKey, reason: \"valuation_unverified\" }",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_BE833768F17C8A40C4A2",
+      "kind": "claim",
+      "locator": "eligible: true",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "NESTED_CLAIM_CC0A0EB7A0C146BCDDF5",
+      "kind": "claim",
+      "locator": "{ eligible: false, cardKey, currency, reason: \"rotating_rule_unverified\" }",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -7899,6 +8133,26 @@
       "surface": "REWARDS_CATALOG",
       "reason": "REWARDS_CATALOG_METADATA changes facts or behavior governed by REWARDS_CATALOG; it must pass that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "TPG_JULY_2026_BENCHMARKS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "VALUATIONS",
+      "reason": "The benchmark table informs valuation methodology and requires the valuation surface's approval and citation gates.",
+      "reviewedAt": "2026-07-26"
+    },
+    {
+      "path": "src/modules/rewardsCatalog.js",
+      "binding": "TPG_MONTHLY_VALUATIONS_SOURCE",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "VALUATIONS",
+      "reason": "The cited monthly benchmark document is valuation methodology evidence, not a general rewards rule.",
+      "reviewedAt": "2026-07-26"
     },
     {
       "path": "src/modules/rewardsCatalog.js",
@@ -7967,36 +8221,25 @@
     },
     {
       "path": "src/modules/rewardsDecisionContext.ts",
-      "binding": "NESTED_CLAIM_7B7EED6B58FB513423A7",
+      "binding": "NESTED_CLAIM_229D0099341247D2F179",
       "kind": "claim",
+      "locator": "purchaseProjectionEligible: false",
       "scope": "auto",
       "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`${Math.round(progress.bonus.rewardAmount).toLocaleString(\"en-US\")} ${progress.bonus.rewardCurrency}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "reason": "AST-discovered semantic claim is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsDecisionContext.ts",
       "binding": "NESTED_CLAIM_BC4738AE3B4C929843F8",
       "kind": "claim",
+      "locator": "\"Offer, welcome-bonus, and card-incentive entries are tracking state only. Their terms and projected values are not receipt-backed and must never change card ranking, purchase choice, or spending. Only a user-confirmed received incentive payout may be described as received. Expired or fully used offers and spend-target-reached or expired welcome bonuses are cleanup items. Missed-reward dollars may be used only when ruleEvidenceVerified is true.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Apply an eligible earnings-match projection only after normal catalog, cap, and activated-offer math. Label base purchase rewards Earned now and the delayed estimate Projected first-year match. Projected value is never realized; issuer-reported value remains uncounted until the user marks it Confirmed received. Never turn a fixed checklist credit into per-purchase yield. Expired or fully used activated offers are hidden from active ranking value. Spend-target-reached or expired welcome bonus trackers are follow-up cleanup items, not active ranking value.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/rewardsDecisionContext.ts",
-      "binding": "NESTED_CLAIM_F71A4210DD11184243DE",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"tracked offer\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsDecisionContext.ts",
@@ -8012,6 +8255,16 @@
       "approvedBy": "application-platform-approver",
       "approvedAt": "2026-07-25",
       "expiresAt": "2026-08-24"
+    },
+    {
+      "path": "src/modules/rewardsEvidenceReceipt.js",
+      "binding": "REWARDS_EVIDENCE_RECEIPT",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/rewardsHistory.ts",
@@ -9979,34 +10232,34 @@
       "path": "src/modules/tabs/CardIncentiveBrowsePanel.tsx",
       "binding": "NESTED_CLAIM_071C74FB55354879256D",
       "kind": "claim",
+      "locator": "\"Welcome bonuses stay in Track Bonuses. Add the exact issuer program manually when no recent reference is available.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Welcome bonuses stay in Track Bonuses. Use Add for an issuer program you confirmed in your card account.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardIncentiveEditorSheet.tsx",
-      "binding": "NESTED_CLAIM_0063865E1CBB41944C2D",
+      "binding": "NESTED_CLAIM_6B65F482B654BD921949",
       "kind": "claim",
+      "locator": "\"Use exact issuer-account dates. Catalog values stay withheld until you confirm a posted payout.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"I confirmed this account is eligible for the issuer’s automatic-payments statement credit.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardIncentiveEditorSheet.tsx",
-      "binding": "NESTED_CLAIM_D5BBE1EF26455905085D",
+      "binding": "NESTED_CLAIM_FF9D64BE17099FABC4E6",
       "kind": "claim",
+      "locator": "\"The catalog checklist is an unverified reference. Confirm the enrollment deadline and hold rule in your issuer account.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"I confirmed this account received the issuer’s new-cardmember match offer.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardIncentivesPanel.test.helpers.tsx",
@@ -10031,58 +10284,58 @@
     },
     {
       "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
-      "binding": "NESTED_CLAIM_26702BD3DC76D57F8A79",
+      "binding": "NESTED_CLAIM_3DAF24F2A4BA47844422",
       "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "Reminder plan: 14, 7, and 1 day before enrollment; then the 90-day and 8-week checks.\n                      ",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
-      "binding": "NESTED_CLAIM_4FB27E06FF0A29D83807",
-      "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "Confirm 90 days\n                            ",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
-      "binding": "NESTED_CLAIM_611FC8A27549CC44400D",
+      "binding": "NESTED_CLAIM_88AD9096246A18DD1F3C",
       "kind": "claim",
+      "locator": "\"Catalog monetary terms do not have content-bound evidence. Confirm exact terms with the issuer; only a posted payout you confirm counts.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
+      "binding": "NESTED_CLAIM_90C2EAD9A82C60378873",
+      "kind": "claim",
+      "locator": "\"Tracking only · catalog value withheld\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
+      "binding": "NESTED_CLAIM_D7E52E16A030486DABC6",
+      "kind": "claim",
       "locator": "\"User-provided details are not catalog verified. Confirm the issuer posting before value counts.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
-      "binding": "NESTED_CLAIM_A33A346A486504ACE402",
-      "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Issuer match · eligible rewards only\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardIncentivesPanelView.tsx",
-      "binding": "NESTED_CLAIM_C3327909FB05ADD56BEB",
+      "binding": "NESTED_CLAIM_F5C90CE36E783F32D025",
       "kind": "claim",
+      "locator": "Confirm 90 days\n                            ",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Checklist progress and the expected credit are not included in realized Value Proof.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardPortfolioTab.tsx",
@@ -10378,12 +10631,12 @@
       "path": "src/modules/tabs/cardWizard/RewardsWalletEmptyState.tsx",
       "binding": "NESTED_CLAIM_523246BA45D066D1E665",
       "kind": "claim",
+      "locator": "\"Manual tracking stays free. Pro adds catalog browsing with in-context evidence status.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Manual tracking stays free. Verified browsing is available with Pro.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/cardWizard/useSignupBonusProgress.ts",
@@ -10397,25 +10650,25 @@
     },
     {
       "path": "src/modules/tabs/CardWizardTab.tsx",
-      "binding": "NESTED_CLAIM_079E8395E71F6FB17C79",
+      "binding": "NESTED_CLAIM_3E7E63C6EBE8710E10E0",
       "kind": "claim",
+      "locator": "Rotating bonus: this card offers ",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "Active offer included: ",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardWizardTab.tsx",
-      "binding": "NESTED_CLAIM_0C0732F766A8EC5BB219",
+      "binding": "NESTED_CLAIM_680EB2E977EF54C41092",
       "kind": "claim",
+      "locator": "rewardOfferYieldBoost: 0",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "Conditional bonus: this card can reach ",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardWizardTab.tsx",
@@ -10430,25 +10683,47 @@
     },
     {
       "path": "src/modules/tabs/CardWizardTab.tsx",
-      "binding": "NESTED_CLAIM_9054AAC940F0758BAC4B",
+      "binding": "NESTED_CLAIM_A9833364608163C2113F",
       "kind": "claim",
+      "locator": "rewardOfferValue: 0",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "Rotating bonus: this card offers ",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CardWizardTab.tsx",
-      "binding": "NESTED_CLAIM_9239F6D68D3C34C0E223",
+      "binding": "NESTED_CLAIM_BACFA00172A366921459",
       "kind": "claim",
+      "locator": "; report only if the issuer rate or merchant coding looks off.\n                      ",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "; report only if the issuer rate or merchant coding looks off.\n                      ",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/tabs/CardWizardTab.tsx",
+      "binding": "NESTED_CLAIM_E79C3B5D5C13E5886703",
+      "kind": "claim",
+      "locator": "Active offer included: ",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/tabs/CardWizardTab.tsx",
+      "binding": "NESTED_CLAIM_F78AA83DFA0AE6C46951",
+      "kind": "claim",
+      "locator": "Conditional bonus: this card can reach ",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/CashFlowCalendar.tsx",
@@ -12780,6 +13055,17 @@
     },
     {
       "path": "src/modules/tabs/RewardsActionPanel.tsx",
+      "binding": "NESTED_CLAIM_4C6292C77DA85F26E358",
+      "kind": "claim",
+      "locator": "Each category keeps manual entry and catalog browsing together; evidence status is shown in context.\n            ",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/tabs/RewardsActionPanel.tsx",
       "binding": "NESTED_CLAIM_A1D0BB82913521057AB2",
       "kind": "claim",
       "scope": "auto",
@@ -12793,12 +13079,12 @@
       "path": "src/modules/tabs/RewardsActionPanel.tsx",
       "binding": "NESTED_CLAIM_A600589C3C7B161B1DCA",
       "kind": "claim",
+      "locator": "\"Choose a category. Browse catalog matches with Pro, or add exact details manually with Free.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Choose a category. Browse verified matches with Pro, or add the details manually with Free.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/RewardsActionPanel.tsx",
@@ -14183,14 +14469,14 @@
     },
     {
       "path": "src/modules/tabs/SignupBonusPanel.tsx",
-      "binding": "NESTED_CLAIM_4D2EC770BE40248F0284",
+      "binding": "NESTED_CLAIM_42BFAABC641839A3DF70",
       "kind": "claim",
+      "locator": "\"Variable/as-high-as public offer; edit the amount if your approved offer differs.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Variable/as-high-as public offer; edit the amount if your approved offer differs.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/SignupBonusPanel.tsx",
@@ -14200,28 +14486,6 @@
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "\"You can still add the welcome bonus shown in your issuer account.\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/SignupBonusPanel.tsx",
-      "binding": "NESTED_CLAIM_57B9E36EDBDF65CFE578",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"No Verified Bonus for This Card\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/tabs/SignupBonusPanel.tsx",
-      "binding": "NESTED_CLAIM_5A3298B8A10904A42084",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"No Verified Bonus Matches Yet\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
     },
@@ -14282,14 +14546,14 @@
     },
     {
       "path": "src/modules/tabs/SignupBonusPanel.tsx",
-      "binding": "NESTED_CLAIM_874F03583A5F042DD4BE",
+      "binding": "NESTED_CLAIM_852C1C968E217512219E",
       "kind": "claim",
+      "locator": "\"Catalog terms are an unverified reference until you confirm every amount, threshold, and deadline with the issuer.\"",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`Public offer window: ${spendWindowDays} days. Use the dates in your approval or issuer offer terms; Catalyst does not infer them.`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/SignupBonusPanel.tsx",
@@ -14337,6 +14601,17 @@
     },
     {
       "path": "src/modules/tabs/SignupBonusPanel.tsx",
+      "binding": "NESTED_CLAIM_B8F70546FA2ACAFFAC5B",
+      "kind": "claim",
+      "locator": "\"Use a recently reviewed issuer reference as a starting point, then confirm every term in your approved offer.\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "src/modules/tabs/SignupBonusPanel.tsx",
       "binding": "NESTED_CLAIM_C9BDA8A4F87A623EA378",
       "kind": "claim",
       "scope": "auto",
@@ -14367,6 +14642,17 @@
       "locator": "\"confirmed offer terms\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/tabs/SignupBonusPanel.tsx",
+      "binding": "NESTED_CLAIM_EB1CF7635B8D037CBFE9",
+      "kind": "claim",
+      "locator": "`Public offer window: ${spendWindowDays} days. Use the dates in your approval or issuer offer terms; Catalyst does not infer them.`",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "src/modules/tabs/SignupBonusPanel.tsx",
@@ -15494,17 +15780,6 @@
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_2EBD07B396728A423D57",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`target ${offer.target}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
       "binding": "NESTED_CLAIM_399F88CB114F216376D2",
       "kind": "claim",
       "scope": "auto",
@@ -15522,28 +15797,6 @@
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "`cash covers ${fmtMonths(recurringCoverageMonths)} recurring`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_5473E2140F40DA719DC3",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`offers ${fmtCount(rewards.activeOfferCount || offers.length, \"offer\")}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_5A8E90FDAE2EC4C38630",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`Activated offers: ${rewards.activeOfferCount}`",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
     },
@@ -15615,17 +15868,6 @@
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_8A5374BB1BC4A22FA11D",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`expires ${offer.expiresAt}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
       "binding": "NESTED_CLAIM_9DC97DBC8B1BAF099E36",
       "kind": "claim",
       "scope": "auto",
@@ -15634,17 +15876,6 @@
       "locator": "\"Rules: treat each verdict as deterministic screening, not issuer-specific truth. Never turn missing fee, benefit, usage, age, or limit data into an action recommendation. A close_candidate means review the option; it is not an instruction to close. Resolve every CLOSURE-CAUTION and prefer an eligible product change before closure. Verify current issuer benefits, product-change eligibility, the cardholder agreement, welcome-offer terms, and annual-fee timing; do not claim a clawback without issuer-specific terms. The annualized baseline estimate extrapolates a 90-day spend pace and is neither a guaranteed floor nor an exact annual total. State known utilization impact, flag seasonal-use uncertainty, and never execute or imply an account change.\"",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-26"
-    },
-    {
-      "path": "worker/src/chatPromptBuilders.js",
-      "binding": "NESTED_CLAIM_B76A9DA06AB448073DDF",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`Activated offer${detail ? `: ${detail}` : \"\"}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
     },
     {
       "path": "worker/src/chatPromptBuilders.js",
@@ -17677,17 +17908,6 @@
     },
     {
       "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_632DEB59967CD57CEAD8",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`cap ${cSym}${Number(offer.maxReward).toFixed(2)}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
       "binding": "NESTED_CLAIM_63E8407830916D6CCF8C",
       "kind": "claim",
       "scope": "auto",
@@ -17754,17 +17974,6 @@
     },
     {
       "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_D7207440EB717E71F11A",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`card ${offer.cardName}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
       "binding": "NESTED_CLAIM_DAA32CDBF71B4BEF7BFA",
       "kind": "claim",
       "locator": "`PAYCHECK-CYCLE BUDGET (HARD: use this for per-paycheck coaching):\\n${cyclebudgetData}\\n  NOTE: Audit category totals in parsed.categories must be keyed by budget category display name, with values shaped as { total: monthlyDollarNumber }. The total is MONTHLY dollars spent, not weekly or cycle-based. Divide by paychecksPerMonth (${bc?.paychecksPerMonth ?? \"2.17\"}) to get per-cycle actual. For each budget line, state: over/under/on-track + exact variance in dollars.`",
@@ -17787,45 +17996,12 @@
     },
     {
       "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_E17D6B0C3C426B03F845",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`min ${cSym}${Number(offer.minSpend).toFixed(2)}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_E52AAE6E6F0D742F6226",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`target ${offer.target}`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
       "binding": "NESTED_CLAIM_EE614D5C53F128360D71",
       "kind": "claim",
       "scope": "auto",
       "disposition": "owned",
       "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
       "locator": "`========================\nLEGAL DISCLAIMER & SAFETY GUARDRAILS (HARD: HIGHEST PRIORITY)\n========================\nMANDATORY DISCLAIMER (HARD): Every audit output MUST include this as the LAST line of the HEADER CARD:\n⚠️ \"This analysis is for educational and informational purposes only. It is NOT professional financial, tax, legal, or investment advice. Consult a licensed financial advisor before making financial decisions.\"\n\nSafety rules:\n${doctrine.safety}\n- Refuse illegal activity assistance.\n${crisisResourceLine}\n${gamblingResourceLine}\n${hardshipResourceLine}\n- Never use guarantee language or certainty you cannot prove.`",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "worker/src/promptBuilders.js",
-      "binding": "NESTED_CLAIM_FB3600DF75A2044ADED4",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "`expires ${offer.expiresAt}`",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
     },
@@ -18173,6 +18349,27 @@
       "surface": "FINANCIAL_GUIDANCE_POLICY",
       "reason": "MONEY_FEELING_TONE_GUARD changes facts or behavior governed by FINANCIAL_GUIDANCE_POLICY; it must pass that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "worker/src/prompts/rewardsDecisionData.js",
+      "binding": "NESTED_CLAIM_328EBCA21DCBDFF896B2",
+      "kind": "claim",
+      "locator": "\"offer, welcome-bonus, and projected incentive terms/values excluded\"",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "reason": "AST-discovered semantic claim is owned by HARDCODED_APP_FACTUAL_CLAIMS; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
+    },
+    {
+      "path": "worker/src/prompts/rewardsDecisionData.js",
+      "binding": "REWARD_PROMPT_VALUE_CEILING",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "FINANCIAL_GUIDANCE_POLICY",
+      "reason": "AST-discovered semantic claim is owned by FINANCIAL_GUIDANCE_POLICY; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-27"
     },
     {
       "path": "worker/src/prompts/utilityOutputContracts.js",
@@ -19119,32 +19316,6 @@
       "locator": "{ ok: true, eligible: false, started: true, trialEndsAt: expiresAt }",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
-    },
-    {
-      "path": "src/modules/hooks/useSwipeGesture.ts",
-      "binding": "RUBBER_BAND_LIMIT",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "exempt",
-      "exemptionClass": "algorithmic-runtime",
-      "reason": "RUBBER_BAND_LIMIT is an explicit local gesture algorithm control; it does not assert a current external, financial, merchant, or product fact.",
-      "reviewedAt": "2026-07-26",
-      "owner": "application-platform",
-      "reviewedBy": "application-platform-reviewer",
-      "approvedBy": "application-platform-approver",
-      "approvedAt": "2026-07-26",
-      "expiresAt": "2026-08-25"
-    },
-    {
-      "path": "src/modules/tabs/RewardOffersPanel.tsx",
-      "binding": "NESTED_CLAIM_203CC3B551B44E139A71",
-      "kind": "claim",
-      "scope": "auto",
-      "disposition": "owned",
-      "surface": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "locator": "\"Offer reset period\"",
-      "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
-      "reviewedAt": "2026-07-26"
     }
   ]
 }

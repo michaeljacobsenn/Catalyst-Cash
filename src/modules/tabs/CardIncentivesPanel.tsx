@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
-  estimateEarningsMatchFromCatalogMath,
-} from "../cardIncentiveEarningsMatch.js";
-import {
   cancelCardIncentiveReminders,
   scheduleCardIncentiveReminders,
 } from "../cardIncentiveNotifications.js";
@@ -23,7 +20,6 @@ import { haptic } from "../haptics.js";
 import { shouldShowGating } from "../subscription.js";
 import { useToast } from "../Toast.js";
 import type { RewardsEntryRequest } from "./RewardsActionPanel.js";
-import type { TransactionRecord } from "./transactionFeed/types.js";
 import CardIncentivesPanelView from "./CardIncentivesPanelView.js";
 import {
   useCardIncentiveBrowseState,
@@ -48,9 +44,6 @@ type CardIncentivesPanelComponentProps = CardIncentivesPanelProps & {
 
 export default function CardIncentivesPanel({
   activeCreditCards,
-  transactions,
-  customValuations,
-  activeOffers = [],
   demoIncentives = null,
   entryRequest = null,
   proEnabled = false,
@@ -229,7 +222,6 @@ export default function CardIncentivesPanel({
     }
     let next: TrackedCardIncentive;
     if (isTaskChain) {
-      const reward = editor.definition.reward as { amount?: number };
       const taskProgress = editor.incentive?.taskProgress || [];
       const draft: TrackedCardIncentive = {
         id: editor.incentive?.id || `${editor.definition.id}:${cardId}`,
@@ -244,15 +236,6 @@ export default function CardIncentivesPanel({
         accountOpenedAt: form.accountOpenedAt,
         eligibilityConfirmedAt: editor.incentive?.eligibilityConfirmedAt || now,
         ...(taskProgress.length > 0 ? { taskProgress } : {}),
-        ...(Number(reward.amount) > 0
-          ? {
-              projection: {
-                estimatedValueUsd: Number(reward.amount),
-                calculatedAt: now,
-                label: "estimate" as const,
-              },
-            }
-          : {}),
         ...(editor.incentive?.confirmedPayout
           ? { confirmedPayout: editor.incentive.confirmedPayout }
           : {}),
@@ -271,18 +254,6 @@ export default function CardIncentivesPanel({
         status: getTaskChainStatus(timeline, draft.status, todayKey()) as TrackedCardIncentive["status"],
       };
     } else {
-      const reward = editor.definition.reward as { rate?: number; capAmount?: number | null };
-      const estimate = estimateEarningsMatchFromCatalogMath({
-        transactions: transactions as TransactionRecord[],
-        cards: activeCreditCards,
-        cardId,
-        windowStart: form.accountOpenedAt,
-        windowEnd: form.matchEndsAt,
-        matchRate: reward.rate,
-        capAmount: reward.capAmount,
-        customValuations,
-        activeOffers,
-      });
       next = {
         id: editor.incentive?.id || `${editor.definition.id}:${cardId}`,
         definitionId: editor.definition.id,
@@ -296,15 +267,6 @@ export default function CardIncentivesPanel({
         accountOpenedAt: form.accountOpenedAt,
         matchEndsAt: form.matchEndsAt,
         eligibilityConfirmedAt: editor.incentive?.eligibilityConfirmedAt || now,
-        ...(estimate.estimatedMatchValueUsd > 0
-          ? {
-              projection: {
-                estimatedValueUsd: estimate.estimatedMatchValueUsd,
-                calculatedAt: now,
-                label: "estimate" as const,
-              },
-            }
-          : {}),
         ...(editor.incentive?.confirmedPayout
           ? { confirmedPayout: editor.incentive.confirmedPayout }
           : {}),
@@ -449,9 +411,6 @@ export default function CardIncentivesPanel({
   return (
     <CardIncentivesPanelView
       activeCreditCards={activeCreditCards}
-      transactions={transactions}
-      customValuations={customValuations}
-      activeOffers={activeOffers}
       sectionExpanded={visibleSectionExpanded}
       sectionDisabled={!hasSectionContent}
       showBrowse={showBrowse}
