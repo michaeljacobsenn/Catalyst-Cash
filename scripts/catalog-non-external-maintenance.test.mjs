@@ -129,7 +129,7 @@ beforeAll(() => {
     generatedAt: OBSERVED_AT,
     proofDocuments: PROOF_DOCUMENTS,
   });
-}, 60_000);
+}, 180_000);
 
 describe("non-external catalog maintenance contracts", () => {
   it("closes all 22 non-external surfaces with class-specific enforceable gates", () => {

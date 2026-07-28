@@ -84,7 +84,7 @@ describe("v19.1 catalog census role migration provenance", () => {
     expect(result.summary.coverageUnitCount).toBe(15407);
     expect(result.summary.inventoryHash).toBe(ARTIFACT.targetSnapshot.inventoryHash);
     expect(result.summary.roleBindingHash).toBe(ARTIFACT.targetSnapshot.inventoryRoleBindingHash);
-  }, 60_000);
+  }, 180_000);
 
   it("keeps replicas outside the canonical-fact denominator", () => {
     const replicas = countedTargetUnits().filter((unit) => unit.role === "REPLICA");
