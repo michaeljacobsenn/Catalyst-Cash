@@ -509,7 +509,7 @@ export function buildRewardComparison(
     capMode: "conservative",
     usedCaps: options.usedCaps || {},
     activeOffers: manualPreview ? options.activeOffers || [] : [],
-    evidenceMode: options.evidenceMode,
+    evidenceMode: options.evidenceMode, evidenceReferenceDate: options.evidenceReferenceDate,
   };
   const baseRankedCards = rankOptimalCards(
     cards,
@@ -554,7 +554,7 @@ export function buildRewardComparison(
       capMode: "conservative",
       usedCaps: options.usedCaps || {},
       activeOffers: manualPreview ? options.activeOffers || [] : [],
-      evidenceMode: options.evidenceMode,
+      evidenceMode: options.evidenceMode, evidenceReferenceDate: options.evidenceReferenceDate,
     });
     if (usedCardData && Number.isFinite(Number(usedCardData.effectiveYield))) {
       actualYield = Number(usedCardData.effectiveYield);

@@ -394,7 +394,7 @@ describe("publicOffersCatalog vault matching", () => {
     const matches = getBrowseablePublicOffersForCards([
       { id: "card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
       { id: "card-2", institution: "American Express", name: "American Express Gold Card" },
-    ]);
+    ], new Date("2026-07-27T12:00:00Z"));
     expect(matches).toHaveLength(1);
     expect(matches[0].matchedCardId).toBe("card-1");
   });
