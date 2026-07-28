@@ -151,7 +151,7 @@ describe("value proof model", () => {
     expect(realized).toMatchObject({ foundCents: 0, projectedCents: 0, lines: [] });
   });
 
-  it("keeps missed rewards separate from found value", () => {
+  it("does not manufacture projected or missed rewards without category provenance", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-07-27",
@@ -160,10 +160,10 @@ describe("value proof model", () => {
     });
 
     expect(result.totalFoundCents).toBe(0);
-    expect(result.totalProjectedCents).toBe(150);
-    expect(result.totalMissedCents).toBe(50);
+    expect(result.totalProjectedCents).toBe(0);
+    expect(result.totalMissedCents).toBe(0);
     expect(result.foundLines).toHaveLength(0);
-    expect(result.missedLines).toHaveLength(1);
+    expect(result.missedLines).toEqual([]);
   });
 
   it("shares ledger reward eligibility and owned-since filtering for missed rewards", () => {
@@ -197,7 +197,7 @@ describe("value proof model", () => {
     expect(result.missedLines).toEqual([]);
   });
 
-  it("counts missed rewards as incremental delta, not the full best-card value", () => {
+  it("does not turn an unproved active offer into automatic value guidance", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-07-27",
@@ -219,30 +219,14 @@ describe("value proof model", () => {
     });
 
     expect(result.totalFoundCents).toBe(0);
-    expect(result.totalProjectedCents).toBe(34);
-    expect(result.totalMissedCents).toBe(11);
+    expect(result.totalProjectedCents).toBe(0);
+    expect(result.totalMissedCents).toBe(0);
     expect(result.components.find((component) => component.component === "realized_rewards")?.foundCents).toBe(0);
-    expect(result.components.find((component) => component.component === "missed_rewards")?.missedCents).toBe(11);
-    expect(result.missedLines).toEqual([
-      expect.objectContaining({
-        label: "Bookshop",
-        cents: 11,
-        detail: expect.stringContaining("1 purchase"),
-        transactionDetails: [
-          expect.objectContaining({
-            deltaMath: expect.stringContaining("would have earned"),
-          }),
-        ],
-      }),
-    ]);
-    const transactionDetail = result.missedLines[0]?.transactionDetails?.[0];
-    expect(transactionDetail?.earningMath).toContain(" → ");
-    expect(transactionDetail?.deltaMath).toContain(" → missed ");
-    expect(transactionDetail?.earningMath).not.toContain(" -> ");
-    expect(transactionDetail?.deltaMath).not.toContain(" -> ");
+    expect(result.components.find((component) => component.component === "missed_rewards")?.missedCents).toBe(0);
+    expect(result.missedLines).toEqual([]);
   });
 
-  it("applies merchant exclusions without promoting projected earned rewards", () => {
+  it("keeps merchant exclusions neutral when unproved rewards already fail closed", () => {
     const exclusion = buildMerchantPotentialExclusionRule({ merchantName: "Bookshop" });
     const baseInput = {
       period: "ytd" as const,
@@ -264,10 +248,10 @@ describe("value proof model", () => {
     });
 
     expect(before.totalFoundCents).toBe(0);
-    expect(before.totalProjectedCents).toBeGreaterThan(0);
-    expect(before.totalMissedCents).toBeGreaterThan(0);
+    expect(before.totalProjectedCents).toBe(0);
+    expect(before.totalMissedCents).toBe(0);
     expect(after.totalFoundCents).toBe(before.totalFoundCents);
-    expect(after.totalProjectedCents).toBe(before.totalProjectedCents);
+    expect(after.totalProjectedCents).toBe(0);
     expect(after.foundLines).toHaveLength(0);
     expect(after.totalMissedCents).toBe(0);
     expect(after.missedLines).toEqual([]);
@@ -278,7 +262,7 @@ describe("value proof model", () => {
     );
   });
 
-  it("aggregates missed reward rows by merchant and adds a remainder row", () => {
+  it("does not aggregate unverified merchant misses into value-proof rows", () => {
     const result = buildValueProof({
       period: "ytd",
       referenceDate: "2026-07-27",
@@ -294,17 +278,9 @@ describe("value proof model", () => {
       ],
     });
 
-    const burgerKing = result.missedLines.find((line) => line.label === "Burger King");
-
-    expect(result.missedLines.filter((line) => /burger king/i.test(line.label))).toHaveLength(1);
-    expect(burgerKing).toMatchObject({
-      cents: 30,
-      detail: expect.stringContaining("3 purchases"),
-    });
-    expect(result.missedLines.at(-1)).toMatchObject({
-      label: "+1 more",
-      kind: "missed",
-    });
+    expect(result.totalMissedCents).toBe(0);
+    expect(result.totalProjectedCents).toBe(0);
+    expect(result.missedLines).toEqual([]);
   });
 
   it("keeps completed spend-target archives projected until payout evidence exists", () => {

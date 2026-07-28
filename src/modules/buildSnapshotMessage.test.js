@@ -70,6 +70,50 @@ describe("buildSnapshotMessage", () => {
     expect(msg).toContain("Savings: $1000");
   });
 
+  for (const currencyCase of [
+    {
+      code: "MXN",
+      checking: "MX$2500.00",
+      savings: "MX$1000.00",
+      debt: "MX$450.00",
+      pending: "MX$75.00",
+      recurring: "MX$15.99",
+      surplus: "MX$1200.00",
+    },
+    {
+      code: "CHF",
+      checking: "CHF 2500.00",
+      savings: "CHF 1000.00",
+      debt: "CHF 450.00",
+      pending: "CHF 75.00",
+      recurring: "CHF 15.99",
+      surplus: "CHF 1200.00",
+    },
+  ]) {
+    it(`uses ${currencyCase.code} across the end-to-end audit snapshot without standalone USD markers`, () => {
+      const params = baseParams();
+      params.activeConfig.currencyCode = currencyCase.code;
+      params.computedStrategy = {
+        operationalSurplus: 1200,
+        debtStrategy: { target: "Credit Card", amount: 450 },
+        auditSignals: {
+          debt: { total: 450 },
+          emergencyFund: { current: 5000, target: 5000 },
+        },
+      };
+
+      const msg = buildSnapshotMessage(params);
+
+      expect(msg).toContain(`Checking: ${currencyCase.checking}`);
+      expect(msg).toContain(`Savings: ${currencyCase.savings}`);
+      expect(msg).toContain(`Chase Sapphire: ${currencyCase.debt}`);
+      expect(msg).toContain(`Pending Charges: ${currencyCase.pending}`);
+      expect(msg).toContain(`Netflix: ${currencyCase.recurring}`);
+      expect(msg).toContain(`Capital Deployment Signal: ${currencyCase.surplus}`);
+      expect(msg).not.toMatch(/(?:^|[\s(:+~-])\$\d/m);
+    });
+  }
+
   it("includes filing status and dependents for tax and family-planning context", () => {
     const params = baseParams();
     params.activeConfig.filingStatus = "married_filing_jointly";

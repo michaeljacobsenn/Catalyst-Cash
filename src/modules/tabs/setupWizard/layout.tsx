@@ -24,24 +24,13 @@ export const WizardShell = ({ children }: { children: ReactNode }) => (
     style={{
       "--wizard-focus-color": T.accent.primary,
       "--wizard-action-dock-clearance": `${WIZARD_ACTION_DOCK_CLEARANCE}px`,
-      position: "fixed",
-      inset: 0,
-      zIndex: 200,
       background: T.bg.base,
-      display: "flex",
-      flexDirection: "column",
-      width: "100%",
-      maxWidth: "100vw",
-      minWidth: 0,
       fontFamily: T.font.sans,
-      overflow: "hidden",
       color: T.text.primary,
-      transition: "opacity 0.3s ease-in-out",
-      opacity: 1,
     } as CSSProperties}
   >
     {children}
-    <div style={{ height: "env(safe-area-inset-bottom, 16px)", flexShrink: 0 }} />
+    <div className="wizard-safe-area-bottom" />
   </div>
 );
 

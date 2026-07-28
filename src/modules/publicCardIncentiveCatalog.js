@@ -332,6 +332,7 @@ function copyIncentives(incentives = BUNDLED_PUBLIC_CARD_INCENTIVES) {
 }
 
 let RUNTIME_PUBLIC_CARD_INCENTIVES = copyIncentives();
+const DECISION_READY_PUBLIC_CARD_INCENTIVES = new WeakSet();
 
 export function getActivePublicCardIncentives() {
   return copyIncentives(RUNTIME_PUBLIC_CARD_INCENTIVES);
@@ -360,11 +361,20 @@ export function hasContentBoundPublicCardIncentiveEvidence(_incentive) {
 export function getDecisionEligiblePublicCardIncentives() {
   return getActivePublicCardIncentives()
     .filter(hasContentBoundPublicCardIncentiveEvidence)
-    .map((incentive) => ({
-      ...incentive,
-      termsEvidenceStatus: "verified",
-      decisionEligible: true,
-    }));
+    .map((incentive) => {
+      const decisionReady = {
+        ...incentive,
+        termsEvidenceStatus: "verified",
+        decisionEligible: true,
+      };
+      DECISION_READY_PUBLIC_CARD_INCENTIVES.add(decisionReady);
+      return decisionReady;
+    });
+}
+
+export function isDecisionReadyPublicCardIncentive(incentive) {
+  return isPlainObject(incentive) &&
+    DECISION_READY_PUBLIC_CARD_INCENTIVES.has(incentive);
 }
 
 export function getPublicCardIncentiveTrackingReferenceById(incentiveId) {

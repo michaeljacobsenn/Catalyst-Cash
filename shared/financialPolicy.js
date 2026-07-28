@@ -1,4 +1,5 @@
 import { RETIREMENT_AND_PUBLIC_BENEFIT_POLICY } from "./retirementPublicBenefitPolicy.js";
+import { isDecisionSectionRuntimeAuthorized } from "./recordCurrentnessRuntime.js";
 
 // Versioned, jurisdiction-aware policy facts used by Audit and AskAI.
 // These values are informational guardrails, not tax-filing instructions.
@@ -39,6 +40,67 @@ export const FINANCIAL_POLICY_CATALOG = Object.freeze({
   }),
 });
 
+let activeFinancialPolicyCatalog = null;
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isHttpsUrl(value) {
+  try {
+    const parsed = new globalThis.URL(String(value || ""));
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isDateOnly(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value + "T00:00:00.000Z"));
+}
+
+function isNonnegativeFinite(value) {
+  return Number.isFinite(Number(value)) && Number(value) >= 0;
+}
+
+export function validateFinancialPolicyCatalog(catalog) {
+  if (!isPlainObject(catalog) || !isPlainObject(catalog.US)) return false;
+  const years = Object.entries(catalog.US);
+  if (years.length === 0) return false;
+  return years.every(([yearKey, policy]) => {
+    if (!isPlainObject(policy) || policy.jurisdiction !== "US"
+      || policy.taxYear !== Number(yearKey) || !isDateOnly(policy.verifiedAt)) return false;
+    const hsa = policy.hsa;
+    const retirement = policy.retirement;
+    const estimatedTax = policy.estimatedTax;
+    if (!isPlainObject(hsa) || !isPlainObject(retirement) || !isPlainObject(estimatedTax)) return false;
+    if (![hsa.selfOnlyLimit, hsa.familyLimit, hsa.catchUpAge, hsa.catchUpAmount].every(isNonnegativeFinite)
+      || !isHttpsUrl(hsa.sourceUrl)) return false;
+    if (![retirement.employee401kLimit, retirement.employee401kCatchUpAge50,
+      retirement.employee401kCatchUpAge60To63, retirement.iraLimit,
+      retirement.iraCatchUpAge50].every(isNonnegativeFinite)
+      || !isHttpsUrl(retirement.sourceUrl)) return false;
+    if (typeof estimatedTax.guidance !== "string" || estimatedTax.guidance.trim().length === 0
+      || !isHttpsUrl(estimatedTax.sourceUrl) || !isPlainObject(policy.publicBenefits)) return false;
+    const benefits = Object.values(policy.publicBenefits);
+    return benefits.length > 0 && benefits.every((benefit) =>
+      isPlainObject(benefit) && isHttpsUrl(benefit.sourceUrl)
+      && isDateOnly(benefit.verifiedAt) && benefit.status === "current"
+    );
+  });
+}
+
+export function injectVerifiedFinancialPolicyCatalog(catalog) {
+  if (!validateFinancialPolicyCatalog(catalog)) return false;
+  activeFinancialPolicyCatalog = globalThis.structuredClone(catalog);
+  return true;
+}
+
+export function resetFinancialPolicyCatalog() {
+  activeFinancialPolicyCatalog = null;
+}
+
 export const CREDIT_UTILIZATION_POLICY = Object.freeze({
   verifiedAt: "2026-07-25",
   guidance: "Lower reported revolving utilization is generally better; 30% is not a universal score cliff, and effects vary by profile.",
@@ -67,9 +129,14 @@ export function resolveFinancialPolicy({ currencyCode = "USD", stateCode = "", t
     };
   }
 
-  const policy = FINANCIAL_POLICY_CATALOG.US[normalizedTaxYear] || null;
+  const authorizedCatalog = isDecisionSectionRuntimeAuthorized(
+    "FINANCIAL_POLICY_CATALOG",
+  ) ? activeFinancialPolicyCatalog : null;
+  const policy = authorizedCatalog?.US?.[normalizedTaxYear] || null;
   return {
-    status: policy ? explicitUsJurisdiction ? "verified" : "assumed_us_from_currency" : "unsupported_tax_year",
+    status: policy
+      ? explicitUsJurisdiction ? "verified" : "assumed_us_from_currency"
+      : authorizedCatalog ? "unsupported_tax_year" : "evidence_debt",
     jurisdiction: "US",
     jurisdictionConfirmed: explicitUsJurisdiction,
     taxYear: Number.isFinite(normalizedTaxYear) ? normalizedTaxYear : null,

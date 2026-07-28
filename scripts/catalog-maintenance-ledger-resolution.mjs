@@ -17,8 +17,8 @@ import {
   validateCatalogCoverageRecord,
 } from "./catalog-coverage-export.mjs";
 
-export const CATALOG_MAINTENANCE_LEDGER_SCHEMA_VERSION = 4;
-export const CATALOG_MAINTENANCE_ADAPTER_VERSION = "catalog-maintenance-adapters-v6";
+export const CATALOG_MAINTENANCE_LEDGER_SCHEMA_VERSION = 5;
+export const CATALOG_MAINTENANCE_ADAPTER_VERSION = "catalog-maintenance-adapters-v7";
 
 const RESOLUTION_KEYS = [
   "schemaVersion", "resolutionId", "resolutionCanonicalHash", "contractVersion",
@@ -54,17 +54,20 @@ const SOURCE_REF_KEYS = [
   "registryArtifact", "observationArtifact",
 ];
 const SOURCE_REGISTRY_KEYS = [
-  "schemaVersion", "type", "surfaceId", "registryId", "sourceId", "role", "url", "watcher",
+  "schemaVersion", "type", "surfaceId", "registryId", "sourceId", "role", "url",
+  "documentRoles", "coveredPaths", "watcher",
 ];
 const SOURCE_OBSERVATION_KEYS = [
-  "schemaVersion", "type", "surfaceId", "sourceId", "registryId",
-  "observationId", "url", "locator", "contentArtifact",
+  "schemaVersion", "type", "surfaceId", "sourceId", "registryId", "observationId",
+  "requestedUrl", "finalUrl", "observedAt", "fetchStatus", "httpStatus",
+  "captureFormat", "contentHash", "locator", "contentArtifact",
 ];
 const SOURCE_RECORD_KEYS = [
   "coverageUnitId", "recordId", "role", "canonicalUnitId", "semanticIdentityHash",
   "valueHash", "state", "facts", "factValueHash",
   "lifecycle", "lifecycleValueHash", "sourceIds", "assertions",
-  "adapterProofRefs", "debt",
+  "adapterProofRefs", "evidenceBindings", "evidenceDisposition",
+  "automaticGuidanceEligible", "debt",
 ];
 const APPROVAL_KEYS = [
   "schemaVersion", "type", "surfaceId", "approvalId", "version",
@@ -362,9 +365,14 @@ function locatorBoundAtom(content, assertion) {
 async function resolveSource(surface, descriptor, reader, errors, asOf) {
   const index = await reader.read(descriptor, "source-index", surface.id + ".sourceSnapshot");
   if (!requirePayloadHeader(index, SOURCE_INDEX_KEYS, surface.id + ".sourceSnapshot", surface.id, "source-index", errors)) return null;
-  const sourcesRequired = surface.classification === "external" && surface.id !== "MERCHANT_DATABASE";
+  const sourceBearingStates = new Set(["watchable", "partial-evidence", "inaccessible"]);
+  const sourceBearingRecordCount = Array.isArray(index.records)
+    ? index.records.filter((record) => sourceBearingStates.has(record?.state)).length
+    : 0;
   if (!Array.isArray(index.sources)) push(errors, surface.id + ".sourceSnapshot.sources", "ARRAY_REQUIRED");
-  else if (sourcesRequired && index.sources.length < 1) push(errors, surface.id + ".sourceSnapshot.sources", "NON_EMPTY_ARRAY_REQUIRED");
+  else if (sourceBearingRecordCount > 0 && index.sources.length < 1) {
+    push(errors, surface.id + ".sourceSnapshot.sources", "SOURCE_BOUND_RECORDS_REQUIRE_SOURCES");
+  }
   if (!Array.isArray(index.records)
     || (surface.factUnitCount > 0 && index.records.length < 1)) {
     push(errors, surface.id + ".sourceSnapshot.records", "EXACT_FACT_ARRAY_REQUIRED");
@@ -421,6 +429,14 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
       if (registryRecord?.[key] !== row[key]) push(errors, field + ".registry." + key, "MISMATCH");
     }
     if (!validHttpsUrl(registryRecord?.url)) push(errors, field + ".registry.url", "SAFE_HTTPS_REQUIRED");
+    for (const [key, pattern] of [["documentRoles", /^[A-Z][A-Z0-9_]*$/], ["coveredPaths", /^(?:facts|lifecycle)\./]]) {
+      const values = registryRecord?.[key];
+      if (!Array.isArray(values) || new Set(values).size !== values.length
+        || values.some((value, valueIndex) => typeof value !== "string"
+          || !pattern.test(value) || value !== [...values].sort()[valueIndex])) {
+        push(errors, field + ".registry." + key, "SORTED_UNIQUE_TYPED_ARRAY_REQUIRED");
+      }
+    }
     const observation = await reader.read(
       row.observationArtifact,
       "source-observation",
@@ -433,8 +449,31 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
     for (const key of ["sourceId", "registryId", "observationId"]) {
       if (observation[key] !== row[key]) push(errors, field + ".observation." + key, "MISMATCH");
     }
-    if (!validHttpsUrl(observation.url)) push(errors, field + ".observation.url", "SAFE_HTTPS_REQUIRED");
-    if (observation.url !== registryRecord?.url) push(errors, field + ".observation.url", "REGISTRY_MISMATCH");
+    if (!validHttpsUrl(observation.requestedUrl) || !validHttpsUrl(observation.finalUrl)) {
+      push(errors, field + ".observation", "SAFE_REQUESTED_AND_FINAL_HTTPS_REQUIRED");
+    }
+    if (observation.requestedUrl !== registryRecord?.url) {
+      push(errors, field + ".observation.requestedUrl", "REGISTRY_MISMATCH");
+    }
+    if (!isCanonicalIso(observation.observedAt)
+      || observation.observedAt !== row.observationArtifact?.observedAt
+      || Date.parse(observation.observedAt) > Date.parse(asOf)) {
+      push(errors, field + ".observation.observedAt", "IMMUTABLE_ARTIFACT_TIME_BINDING_REQUIRED");
+    }
+    if (!["OK", "ACCESS_RESTRICTED", "FETCH_ERROR"].includes(observation.fetchStatus)) {
+      push(errors, field + ".observation.fetchStatus", "INVALID");
+    }
+    if (!Number.isInteger(observation.httpStatus)
+      || observation.httpStatus < 100 || observation.httpStatus > 599) {
+      push(errors, field + ".observation.httpStatus", "VALID_HTTP_STATUS_REQUIRED");
+    }
+    if (!isNonBlank(observation.captureFormat, 96)) {
+      push(errors, field + ".observation.captureFormat", "INVALID");
+    }
+    if (!isHash(observation.contentHash)
+      || observation.contentHash !== observation.contentArtifact?.sha256) {
+      push(errors, field + ".observation.contentHash", "CONTENT_ARTIFACT_BINDING_REQUIRED");
+    }
     if (!isNonBlank(observation.locator, 512)) push(errors, field + ".observation.locator", "INVALID");
     if (observation.contentArtifact?.ref !== "ledger://catalog/source-content/" + row.observationId) {
       push(errors, field + ".contentArtifact.ref", "DURABLE_CONTENT_REF_REQUIRED");
@@ -447,7 +486,8 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
       surface.id + "/source-content/" + row.observationId,
     );
     artifacts.push(observation.contentArtifact);
-    if (content && !content.toString("utf8").includes(observation.locator)) {
+    if (observation.fetchStatus === "OK"
+      && content && !content.toString("utf8").includes(observation.locator)) {
       push(errors, field + ".observation.locator", "NOT_FOUND_IN_CONTENT");
     }
     sourceEvidence.set(row.sourceId, {
@@ -468,9 +508,17 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
       primary: row.role !== "secondary",
       official: row.role === "official-primary",
       artifactRef: row.observationArtifact.ref,
-      contentHash: observation.contentArtifact?.sha256,
-      url: observation.url,
+      contentHash: observation.contentHash,
+      url: observation.requestedUrl,
       locator: observation.locator,
+      documentRoles: [...(registryRecord.documentRoles || [])],
+      coveredPaths: [...(registryRecord.coveredPaths || [])],
+      observedAt: observation.observedAt,
+      fetchStatus: observation.fetchStatus,
+      httpStatus: observation.httpStatus,
+      captureFormat: observation.captureFormat,
+      requestedUrl: observation.requestedUrl,
+      finalUrl: observation.finalUrl,
       watcher: registryRecord.watcher,
     });
   }
@@ -484,11 +532,12 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
     uniqueValue(row.recordId, recordIds, field + ".recordId", errors);
     uniqueValue(row.coverageUnitId, coverageIds, field + ".coverageUnitId", errors);
     if (row.recordId !== row.coverageUnitId) push(errors, field + ".recordId", "MUST_EQUAL_COVERAGE_UNIT_ID");
+    const rowRequiresSource = sourceBearingStates.has(row.state);
     if (!Array.isArray(row.sourceIds)
-      || (sourcesRequired && row.sourceIds.length < 1)
+      || (rowRequiresSource && row.sourceIds.length < 1)
       || new Set(row.sourceIds).size !== row.sourceIds.length
       || [...row.sourceIds].sort().some((value, index) => value !== row.sourceIds[index])) {
-      push(errors, field + ".sourceIds", sourcesRequired
+      push(errors, field + ".sourceIds", rowRequiresSource
         ? "SORTED_UNIQUE_NONEMPTY_REQUIRED"
         : "SORTED_UNIQUE_ARRAY_REQUIRED");
     }
@@ -503,6 +552,8 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
         role: source.role,
         registryId: source.registryId,
         url: source.url,
+        documentRoles: source.documentRoles,
+        coveredPaths: source.coveredPaths,
         watcher: sourceEvidence.get(source.sourceId)?.watcher || null,
       };
     }).filter(Boolean);
@@ -520,6 +571,9 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
       sources: resolvedSources,
       assertions: row.assertions,
       adapterProofRefs: row.adapterProofRefs,
+      evidenceBindings: row.evidenceBindings,
+      evidenceDisposition: row.evidenceDisposition,
+      automaticGuidanceEligible: row.automaticGuidanceEligible,
       debt: row.debt,
     };
     for (const issue of validateCatalogCoverageRecord({
@@ -527,10 +581,7 @@ async function resolveSource(surface, descriptor, reader, errors, asOf) {
       record: coverageRecord,
       asOf,
     })) push(errors, field, "COVERAGE_RECORD_" + issue);
-    if (row.state !== "watchable" || (row.debt || []).length > 0) {
-      push(errors, field, "MIGRATION_DEBT_BLOCKS_RESOLUTION");
-    }
-    if (row.facts?.identity?.recordId !== row.coverageUnitId) {
+    if (row.state === "watchable" && row.facts?.identity?.recordId !== row.coverageUnitId) {
       push(errors, field + ".facts.identity.recordId", "COVERAGE_UNIT_BINDING_REQUIRED");
     }
     const knownProofRefs = new Set(resolvedSources.flatMap((source) =>

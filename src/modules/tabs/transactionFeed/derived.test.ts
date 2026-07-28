@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { HelpCircle, ShoppingCart } from "../../icons";
+import { buildRewardOfferTermsFingerprint } from "../../rewardOffers";
 import {
   analyzeTransactionRewards as analyzeVerifiedTransactionRewards,
   buildCategoryBreakdown,
@@ -232,7 +233,7 @@ describe("transaction feed derived state", () => {
     expect(buildCategoryBreakdown(transactions as never[], { ShoppingCart, HelpCircle })).toHaveLength(1);
   });
 
-  it("analyzes receipt-qualified rewards into row-level comparisons and an automatic summary", () => {
+  it("fails closed for automatic rewards when category provenance is unbound", () => {
     const { transactions, summary } = analyzeVerifiedTransactionRewards(
       [
         {
@@ -264,11 +265,12 @@ describe("transaction feed derived state", () => {
       { referenceDate: "2026-07-27T20:00:00Z" }
     );
 
-    expect(transactions[0]?.rewardComparison?.incrementalRewardValue).toBeGreaterThan(0);
-    expect(transactions[0]?.optimalCard?.name).toBeTruthy();
-    expect(typeof transactions[0]?.usedOptimal).toBe("boolean");
+    expect(transactions[0]?.rewardComparison).toBeUndefined();
+    expect(transactions[0]?.optimalCard).toBeUndefined();
+    expect(transactions[1]?.rewardComparison).toBeUndefined();
+    expect(transactions[1]?.optimalCard).toBeUndefined();
     expect(summary.totalTxns).toBe(2);
-    expect(summary.badTxns + summary.optimalTxns).toBe(2);
+    expect(summary.badTxns + summary.optimalTxns).toBe(0);
   });
 
   it("does not attach reward callouts to transfer, investment, tax, P2P, or loan ledger rows", () => {
@@ -385,7 +387,18 @@ describe("transaction feed derived state", () => {
     expect(summary.totalMissedValue).toBe(0);
   });
 
-  it("allows offer math only in manual preview without publishing automatic totals", () => {
+  it("allows user-confirmed offer math only in manual preview without publishing automatic totals", () => {
+    const targetOffer = {
+      id: "offer-1",
+      cardId: "target-offer",
+      merchantName: "Target",
+      percentBack: 10,
+      termsSource: "user_confirmed" as const,
+      termsConfirmedAt: currentMonthDate(1),
+      termsFingerprint: "",
+    };
+    targetOffer.termsFingerprint = buildRewardOfferTermsFingerprint(targetOffer);
+
     const { transactions, summary } = analyzeTransactionRewards(
       [
         {
@@ -403,7 +416,7 @@ describe("transaction feed derived state", () => {
         { id: "target-offer", name: "Prime Visa" },
       ] as never[],
       undefined,
-      [{ id: "offer-1", cardId: "target-offer", merchantName: "Target", percentBack: 10 }],
+      [targetOffer],
       { evidenceMode: "manual-preview" }
     );
 

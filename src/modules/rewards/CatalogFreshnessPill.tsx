@@ -32,16 +32,21 @@ export function formatFreshnessDate(value: unknown) {
 }
 
 export function getCatalogFreshnessDate(referenceDate = new Date(), cards: Card[] = []) {
-  return getFreshnessDateValue(getRewardsCatalogMetadata(referenceDate, { cards }).reviewedAt);
+  const metadata = getRewardsCatalogMetadata(referenceDate, { cards });
+  return metadata.evidenceAuthoritative === true
+    ? getFreshnessDateValue(metadata.reviewedAt)
+    : null;
 }
 
 export function getCatalogEntryFreshnessLabel(entry: Record<string, unknown> | null | undefined, fallbackDate?: unknown) {
-  const verifiedAt = formatFreshnessDate(entry?.verifiedAt);
+  const verifiedAt = entry?.evidenceStatus === "VERIFIED" && entry?.recordEvidenceBound === true
+    ? formatFreshnessDate(entry?.verifiedAt)
+    : null;
   if (verifiedAt) return `Verified ${verifiedAt}`;
   const reviewedAt = formatFreshnessDate(entry?.reviewedAt || entry?.lastReviewed);
   if (reviewedAt) return `Reviewed ${reviewedAt}`;
   const catalogDate = formatFreshnessDate(fallbackDate);
-  return catalogDate ? `Catalog verified ${catalogDate}` : null;
+  return catalogDate ? `Catalog reference ${catalogDate}` : null;
 }
 
 function formatSheetDate(value: string | null | undefined) {
@@ -83,8 +88,9 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
   }, [cards]);
 
   const metadata = useMemo(() => getRewardsCatalogMetadata(new Date(), { cards }), [cards, tick]);
-  const verifiedDate = formatFreshnessDate(metadata.reviewedAt);
-  const healthy = isHealthyStatus(metadata.status);
+  const authoritative = metadata.evidenceAuthoritative === true;
+  const verifiedDate = authoritative ? formatFreshnessDate(metadata.reviewedAt) : null;
+  const healthy = authoritative && isHealthyStatus(metadata.status);
   const demoActive = cards.some(isDemoRewardsCard);
 
   const handleOpen = () => {
@@ -206,7 +212,7 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
             }}
           >
             {[
-              ["Last checked", formatSheetDate(metadata.reviewedAt)],
+              ["Evidence date", authoritative ? formatSheetDate(metadata.reviewedAt) : "Not established"],
               ["Review period", reviewPeriod],
               ["Status", sheetStatus],
             ].map(([factLabel, value], index) => (
@@ -219,11 +225,11 @@ export default function CatalogFreshnessPill({ cards = [], enabled = true, compa
 
           {metadata.rotatingGaps?.length ? (
             <div style={{ borderRadius: T.radius.md, border: `1px solid ${tone.border}`, background: tone.bg, padding: "10px 12px", fontSize: 11.5, color: tone.color, lineHeight: 1.45, fontWeight: 700 }}>
-              Missing rotating data: {metadata.rotatingGaps.join(", ")}
+              Unverified rotating data: {metadata.rotatingGaps.join(", ")}
             </div>
           ) : null}
           <div data-catalog-freshness-details="true" style={{ fontSize: 11.5, color: T.text.secondary, lineHeight: 1.45 }}>
-            <strong style={{ color: T.text.primary }}>What is verified:</strong> Base rates, rotating categories, point values, welcome bonuses, and public offers where catalog data exists. <strong style={{ color: T.text.primary }}>Why it helps:</strong> Keeps recommendations, estimates, and tracked offers grounded in reviewed data. <strong style={{ color: T.text.primary }}>Issuer terms:</strong> Confirm final details in your card app before applying or activating.
+            <strong style={{ color: T.text.primary }}>Automatic use:</strong> Only exact, current, receipt-backed records may affect monetary guidance. <strong style={{ color: T.text.primary }}>Evidence debt:</strong> Unverified catalog rows remain visible to maintenance tooling but are withheld from calculations. <strong style={{ color: T.text.primary }}>Issuer terms:</strong> Confirm final details in your card app before applying or activating.
           </div>
         </div>
       </div>,

@@ -1,12 +1,52 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { buildDecisionSnapshot } from "./decisionSnapshot.js";
-import { resolveFinancialPolicy, resolveHsaAnnualLimit } from "./financialPolicy.js";
+import {
+  FINANCIAL_POLICY_CATALOG,
+  injectVerifiedFinancialPolicyCatalog,
+  resetFinancialPolicyCatalog,
+  resolveFinancialPolicy,
+  resolveHsaAnnualLimit,
+  validateFinancialPolicyCatalog,
+} from "./financialPolicy.js";
 import { buildDeterministicScenarioPacket } from "./financialScenarios.js";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "./recordCurrentnessRuntime.js";
 import { sanitizeUntrustedFinancialData, sanitizeUntrustedFinancialText } from "./untrustedFinancialData.js";
 
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
+
 describe("shared financial intelligence", () => {
-  it("uses versioned 2026 US policy values and refuses unsupported jurisdictions", () => {
+  afterEach(() => {
+    resetFinancialPolicyCatalog();
+    revokeAllDecisionSectionRuntimeAuthorizations();
+  });
+
+  it("uses policy values only after verified-release activation", () => {
+    expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 })).toMatchObject({
+      status: "evidence_debt",
+      policy: null,
+      verifiedAt: null,
+    });
+    expect(validateFinancialPolicyCatalog(FINANCIAL_POLICY_CATALOG)).toBe(true);
+    expect(injectVerifiedFinancialPolicyCatalog(FINANCIAL_POLICY_CATALOG)).toBe(true);
+    expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 }).status)
+      .toBe("evidence_debt");
+    authorizeDecisionSection("FINANCIAL_POLICY_CATALOG");
+
     const policy = resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 });
     expect(policy).toMatchObject({
       status: "verified",
@@ -32,6 +72,10 @@ describe("shared financial intelligence", () => {
   });
 
   it("requires HSA coverage before using the catalog and preserves explicit overrides", () => {
+    expect(injectVerifiedFinancialPolicyCatalog(FINANCIAL_POLICY_CATALOG)).toBe(true);
+    expect(resolveHsaAnnualLimit({ coverageType: "family", currencyCode: "USD", stateCode: "CA", taxYear: 2026 }))
+      .toMatchObject({ amount: null, source: "evidence_debt" });
+    authorizeDecisionSection("FINANCIAL_POLICY_CATALOG");
     expect(resolveHsaAnnualLimit({ currencyCode: "USD", stateCode: "CA", taxYear: 2026 })).toMatchObject({
       amount: null,
       needsCoverageType: true,

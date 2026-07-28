@@ -4,6 +4,7 @@ import {
   BUNDLED_IDLE_CASH_RATE_POLICY,
   getIdleCashRatePolicy,
   injectOTAIdleCashRatePolicy,
+  isIdleCashRatePolicyDecisionReady,
   normalizeIdleCashRatePolicy,
   resetIdleCashRatePolicyForTests,
 } from "./idleCashRatePolicy.js";
@@ -22,6 +23,7 @@ describe("idle-cash rate policy", () => {
       }],
     };
     expect(injectOTAIdleCashRatePolicy(next)).toBe(true);
+    expect(isIdleCashRatePolicyDecisionReady()).toBe(false);
     expect(getIdleCashRatePolicy()).toMatchObject({
       lastUpdated: "2026-07-22",
       benchmarkRates: [{ apy: 3.5, maxEligibleBalanceCents: 100_000_000 }],

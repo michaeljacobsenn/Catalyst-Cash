@@ -28,21 +28,9 @@ describe("potential opportunities idle-cash model", () => {
       },
       isPro: true,
     });
-    expect(savings.items[0]).toMatchObject({
-      sourceType: "idle_cash",
-      amountCents: 30000,
-      amountLabel: "Rate gap",
-      amountSuffix: "/yr",
-      targetId: "savings-1",
-      targetIds: ["savings-1"],
-      observedAt: "2026-07-22",
-      evidenceLinks: [
-        { label: "Official Rate Source", url: "https://www.marcus.com/us/en/savings/high-yield-savings" },
-        { label: "Official Account Terms", url: "https://www.marcus.com/content/dam/marcus/us/en/pdfs/Marcus_Deposit_Account_Agreement1.pdf" },
-        { label: "FDIC Coverage Source", url: "https://www.fdic.gov/resources/deposit-insurance/understanding-deposit-insurance" },
-      ],
-    });
-    expect(savings.items[0].targetIds).not.toContain("checking-1");
+    // Account facts are fresh, but the external benchmark policy has no
+    // receipt-backed currentness capability, so no monetary candidate is served.
+    expect(savings.items).toEqual([]);
 
     const stale = buildPotentialOpportunities({
       referenceDate: "2026-09-01",
@@ -77,11 +65,7 @@ describe("potential opportunities idle-cash model", () => {
       balanceObservedAt: "2026-07-22T12:00:00.000Z",
       apyObservedAt: "2026-07-22T12:00:00.000Z",
     });
-    expect(result.items[0]).toMatchObject({
-      sourceType: "idle_cash",
-      amountCents: 29000,
-      targetIds: ["manual-savings-1"],
-    });
+    expect(result.items).toEqual([]);
   });
 
   it("keeps Not Relevant identity stable across freshness-only benchmark updates", () => {

@@ -179,7 +179,7 @@ export function normalizeSignupBonusProgressCache(value: unknown): SignupBonusPr
       cardFingerprint: normalizeId(data.cardFingerprint),
       ...(isSignupBonusFingerprint(data.termsFingerprint) ? { termsFingerprint: String(data.termsFingerprint) } : {}),
       rewardAmount: Math.max(0, toNumber(data.rewardAmount)),
-      rewardCurrency: normalizeId(data.rewardCurrency || "CASH").toUpperCase(),
+      rewardCurrency: normalizeId(data.rewardCurrency).toUpperCase(),
       spendRequired: Math.max(0, toNumber(data.spendRequired)),
       trackedSpend: Math.max(0, toNumber(data.trackedSpend)),
       effectiveStartDate: normalizeDate(data.effectiveStartDate),
@@ -221,7 +221,7 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
       const id = String(raw.id || `signup-bonus-${index + 1}`).trim();
       const cardId = String(raw.cardId || "").trim();
       const rewardAmount = Math.max(0, toNumber(raw.rewardAmount));
-      const rewardCurrency = String(raw.rewardCurrency || "CASH").trim().toUpperCase();
+      const rewardCurrency = String(raw.rewardCurrency || "").trim().toUpperCase();
       const spendRequired = Math.max(0, toNumber(raw.spendRequired));
       const manualSpent = Math.max(0, toNumber(raw.manualSpent));
       const explicitSourceKind = raw.sourceKind === "catalog" || raw.sourceKind === "manual"
@@ -237,7 +237,8 @@ export function normalizeSignupBonuses(value: unknown): SignupBonus[] {
         startDate,
         endDate,
       });
-      const attestationValid = raw.offerTermsSource === "user_approved" &&
+      const attestationValid = Boolean(rewardCurrency) &&
+        raw.offerTermsSource === "user_approved" &&
         raw.deadlineSource === "user_confirmed" &&
         Boolean(endDate && userConfirmedAt) &&
         raw.approvedTermsFingerprint === currentTermsFingerprint;

@@ -1,0 +1,100 @@
+import {
+  resetFinancialPolicyCatalog,
+} from "../../../shared/financialPolicy.js";
+import {
+  resetFinancialSafetySupportResources,
+} from "../../../shared/financialSafetySupportResources.js";
+import {
+  resetMerchantIdentityRulesToBundled,
+} from "../../../shared/merchantIdentityRules.js";
+import {
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../../shared/recordCurrentnessRuntime.js";
+import {
+  resetIdleCashRatePolicyToBundled,
+} from "../idleCashRatePolicy.js";
+import {
+  resetLoyaltyProgramCatalogToBundled,
+} from "../loyaltyProgramCatalog.js";
+import {
+  resetMerchantDatabaseToBundled,
+} from "../merchantDatabase.js";
+import {
+  resetNegotiationTemplatesToBundled,
+} from "../negotiation.js";
+import {
+  resetPublicCardIncentivesToBundled,
+} from "../publicCardIncentiveCatalog.js";
+import {
+  resetPublicOffersToBundled,
+} from "../publicOffersCatalog.js";
+import {
+  resetPublicWelcomeBonusesToBundled,
+} from "../publicWelcomeBonusCatalog.js";
+import {
+  resetRewardsCatalogToBundled,
+} from "../rewardsCatalog.js";
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+let decisionStateRevocationTimer = null;
+
+function clearDecisionStateRevocationTimer() {
+  if (decisionStateRevocationTimer == null) return;
+  globalThis.clearTimeout(decisionStateRevocationTimer);
+  decisionStateRevocationTimer = null;
+}
+
+/**
+ * Revokes every runtime section that can affect automatic financial or safety
+ * guidance. Reference-only bundled data may remain visible, but its decision
+ * provenance is cleared or marked unbound by each surface reset.
+ */
+export async function revokeDecisionSensitiveCatalogState(options = {}) {
+  if (options.clearScheduled !== false) clearDecisionStateRevocationTimer();
+  revokeAllDecisionSectionRuntimeAuthorizations();
+  resetFinancialPolicyCatalog();
+  resetFinancialSafetySupportResources();
+  resetMerchantIdentityRulesToBundled();
+  resetIdleCashRatePolicyToBundled();
+  resetLoyaltyProgramCatalogToBundled();
+  resetMerchantDatabaseToBundled();
+  resetNegotiationTemplatesToBundled();
+  resetPublicCardIncentivesToBundled();
+  resetPublicOffersToBundled();
+  resetPublicWelcomeBonusesToBundled();
+  resetRewardsCatalogToBundled();
+
+  const { resetCancellationLinksToBundled } = await import(
+    "../tabs/renewals/helpers.ts"
+  );
+  resetCancellationLinksToBundled();
+}
+
+/**
+ * Schedules revocation at the signed record-currentness expiry. A failed or
+ * missing lifecycle never schedules a grace period.
+ */
+export function scheduleDecisionStateRevocation(envelope, options = {}) {
+  clearDecisionStateRevocationTimer();
+  const expiresMs = Date.parse(String(envelope?.RECORD_CURRENTNESS?.expiresAt || ""));
+  const nowMs = options.now instanceof Date
+    ? options.now.getTime()
+    : Number.isFinite(Number(options.now))
+      ? Number(options.now)
+      : Date.now();
+  if (!Number.isFinite(expiresMs) || !Number.isFinite(nowMs) || expiresMs <= nowMs) {
+    void revokeDecisionSensitiveCatalogState({ clearScheduled: false });
+    return false;
+  }
+
+  const delayMs = Math.min(MAX_TIMEOUT_MS, expiresMs - nowMs + 1);
+  decisionStateRevocationTimer = globalThis.setTimeout(() => {
+    decisionStateRevocationTimer = null;
+    void revokeDecisionSensitiveCatalogState({ clearScheduled: false });
+  }, delayMs);
+  return true;
+}
+
+export function clearScheduledDecisionStateRevocationForTests() {
+  clearDecisionStateRevocationTimer();
+}

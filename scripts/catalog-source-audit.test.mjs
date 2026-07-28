@@ -50,15 +50,15 @@ describe("contract-driven catalog source audit", () => {
     expect(result.ok).toBe(true);
     expect(result.surfaceCount).toBe(41);
     expect(result.publishedSectionCount).toBe(12);
-    expect(result.compatibilityGatedSectionCount).toBe(4);
+    expect(result.compatibilityGatedSectionCount).toBe(7);
     expect(classCounts).toEqual({
-      "external-source": 21,
+      "external-source": 20,
       "durable-internal-approval-or-telemetry": 6,
       "link-health-and-semantic-audit": 1,
       "deterministic-telemetry-and-frontier": 1,
       "editorial-approval-and-citations": 1,
       "methodology-and-approval": 1,
-      derived: 10,
+      derived: 11,
     });
     expect(result.migrationDebt).toEqual({
       active: true,
@@ -154,7 +154,7 @@ describe("contract-driven catalog source audit", () => {
     ).toContain("added=" + row.id);
   });
 
-  it("audits every published rewards receipt row by source URL and observation timestamp", () => {
+  it("audits every published rewards receipt row through its canonical resolved source", () => {
     const fixture = realFixture();
     const section = fixture.baseline.sections.REWARDS_EVIDENCE;
     const receipt = fixture.payloads["catalog.json"].REWARDS_EVIDENCE;
@@ -169,13 +169,40 @@ describe("contract-driven catalog source audit", () => {
       invalidVerificationDateRowIds: [],
     });
 
-    receipt.rows[rowId].sourceUrl = null;
+    delete receipt.rows[rowId].sourceUrl;
+    receipt.rows[rowId].resolvedRow.source = null;
     receipt.rows[rowId].observedAt = null;
     const result = audit(fixture);
     expect(errorsContaining(result, "REWARDS_EVIDENCE missingSourceRowIds debt drift")[0])
       .toContain("added=" + rowId);
     expect(errorsContaining(result, "REWARDS_EVIDENCE missingVerificationDateRowIds debt drift")[0])
       .toContain("added=" + rowId);
+  });
+
+  it("treats an invalid canonical rewards source as explicit source debt", () => {
+    const fixture = realFixture();
+    const section = fixture.baseline.sections.REWARDS_EVIDENCE;
+    const rowId = section.rowIds[0];
+    const row = fixture.payloads["catalog.json"].REWARDS_EVIDENCE.rows[rowId];
+    delete row.sourceUrl;
+    row.resolvedRow.source = "http://issuer.example/not-https";
+
+    const result = audit(fixture);
+    expect(errorsContaining(result, "REWARDS_EVIDENCE invalidSourceRowIds debt drift")[0])
+      .toContain("added=" + rowId);
+  });
+
+  it("rejects a legacy rewards source field that conflicts with the canonical resolved row", () => {
+    const fixture = realFixture();
+    const section = fixture.baseline.sections.REWARDS_EVIDENCE;
+    const rowId = section.rowIds[0];
+    const row = fixture.payloads["catalog.json"].REWARDS_EVIDENCE.rows[rowId];
+    row.sourceUrl = "https://other.example/terms";
+
+    const result = audit(fixture);
+    expect(result.errors).toContain(
+      "REWARDS_EVIDENCE row " + rowId + " sourceUrl conflicts with resolvedRow.source",
+    );
   });
 
   it("fails when an enumerated debt row is removed from the baseline without fixing the row", () => {

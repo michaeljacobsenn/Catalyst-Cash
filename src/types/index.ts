@@ -642,6 +642,16 @@ export interface BigTicketItem {
   targetDate?: string;
 }
 
+export type AnnualFeeSource = "user_confirmed" | "record_bound" | "legacy_unknown";
+
+export interface AnnualFeeRecordBinding {
+  surfaceId: "REWARDS_CATALOG";
+  cardKey: string;
+  observedAt: string;
+  rowFactHash: string;
+  claimSetHash: string;
+}
+
 export interface Card extends PlaidLinkedBalanceEvidence {
   id: string;
   institution: string;
@@ -656,6 +666,9 @@ export interface Card extends PlaidLinkedBalanceEvidence {
   mask?: string | null;
   last4?: string | null;
   annualFee?: number | string | null;
+  annualFeeSource?: AnnualFeeSource;
+  annualFeeCurrencyCode?: string | null;
+  annualFeeRecordBinding?: AnnualFeeRecordBinding | null;
   annualFeeDue?: string;
   annualFeeWaived?: boolean;
   ownedSince?: string | null;
@@ -717,6 +730,8 @@ export interface Renewal {
   intervalUnit: string;
   cadence?: string;
   source?: string;
+  currencyCode?: string;
+  annualFeeSource?: AnnualFeeSource;
   chargedTo?: string;
   chargedToId?: string;
   chargedToType?: string;

@@ -5,8 +5,13 @@ import {
   repairKnownPlaidCardProductIdentity,
   resolveKnownCardProductIdentity,
 } from "../cardProductIdentity.js";
+import {
+  bindCurrentCatalogAnnualFee,
+  mergeCardAnnualFeeProvenance,
+  normalizeCardAnnualFeeProvenance,
+} from "../cardAnnualFeeProvenance.js";
 import { getIssuerCards } from "../issuerCards.js";
-import { getCardCatalogDefaults, resolveCatalogCardKey } from "../rewardsCatalog.js";
+import { resolveCatalogCardKey } from "../rewardsCatalog.js";
 import { log } from "../logger.js";
 import {
   findLikelyBankDuplicates,
@@ -657,6 +662,13 @@ function mergePlaidMetadata(keeper, duplicate, plaidFields) {
   return merged;
 }
 
+function mergePlaidCardMetadata(keeper, duplicate, plaidFields) {
+  return {
+    ...mergePlaidMetadata(keeper, duplicate, plaidFields),
+    ...mergeCardAnnualFeeProvenance(keeper, duplicate),
+  };
+}
+
 export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
   const cardGroups = new Map();
   for (const card of cards) {
@@ -675,7 +687,7 @@ export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
     let merged = { ...keeper };
     for (const duplicate of group) {
       if (duplicate === keeper) continue;
-      merged = mergePlaidMetadata(merged, duplicate, [
+      merged = mergePlaidCardMetadata(merged, duplicate, [
         "_plaidAccountId",
         "_plaidConnectionId",
         "_plaidBalance",
@@ -750,47 +762,16 @@ export function dedupePlaidPortfolioRecords(cards = [], bankAccounts = []) {
 export function fuzzyMatchCardName(plaidName, catalogNames) {
   if (!plaidName || !catalogNames || !catalogNames.length) return plaidName;
 
-  // exact match
-  const exact = catalogNames.find(c => c.toLowerCase() === plaidName.toLowerCase());
+  const exact = catalogNames.find((name) =>
+    name.toLowerCase() === plaidName.toLowerCase()
+  );
   if (exact) return exact;
 
   const catalogKey = resolveCatalogCardKey(plaidName);
-  const variantOrAlias = catalogKey && catalogNames.find(c => c.toLowerCase() === catalogKey.toLowerCase());
-  if (variantOrAlias) return variantOrAlias;
-
-  // Tokenize based on alphanumeric chars
-  const getTokens = str =>
-    str
-      .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, "")
-      .split(/\s+/)
-      .filter(Boolean);
-  const plaidTokens = getTokens(plaidName);
-
-  let bestMatch = null;
-  let bestScore = 0;
-
-  for (const catName of catalogNames) {
-    const catTokens = getTokens(catName);
-    let matchCount = 0;
-
-    for (const pt of plaidTokens) {
-      if (catTokens.includes(pt)) {
-        matchCount++;
-      }
-    }
-
-    // Bonus for subset matching (if plaid tokens are fully contained)
-    if (matchCount === plaidTokens.length && matchCount > bestScore) {
-      bestScore = matchCount + 10;
-      bestMatch = catName;
-    } else if (matchCount > bestScore && matchCount >= plaidTokens.length / 2) {
-      bestScore = matchCount;
-      bestMatch = catName;
-    }
-  }
-
-  return bestMatch || plaidName;
+  const variantOrAlias = catalogKey && catalogNames.find((name) =>
+    name.toLowerCase() === catalogKey.toLowerCase()
+  );
+  return variantOrAlias || plaidName;
 }
 
 export function autoMatchAccounts(
@@ -868,15 +849,20 @@ export function autoMatchAccounts(
           cardCatalog && cardInstitution ? getIssuerCards(cardInstitution, cardCatalog).map(c => c.name) : [];
         const catalogMiss = !knownCardIdentity && catCards.length === 0;
         const genericPlaidName = isGenericPlaidCardName(rawPlaidCardName);
+        const catalogResolvedName = genericPlaidName
+          ? buildPlaidCardFallbackName(normalizedInst, acct)
+          : fuzzyMatchCardName(rawPlaidCardName, catCards);
+        const catalogIdentityVerified = Boolean(
+          knownCardIdentity || catCards.some((name) => name === catalogResolvedName)
+        );
         const reviewReasons = [
           catalogMiss ? "issuer-catalog-miss" : null,
           genericPlaidName ? "generic-plaid-name" : null,
+          !catalogIdentityVerified ? "unverified-card-product" : null,
         ].filter(Boolean);
-        const bestName = knownCardIdentity?.name || (genericPlaidName
-          ? buildPlaidCardFallbackName(normalizedInst, acct)
-          : fuzzyMatchCardName(rawPlaidCardName, catCards));
+        const bestName = knownCardIdentity?.name || catalogResolvedName;
 
-        const newCard = {
+        const newCardBase = {
           id: `plaid_${acct.plaidAccountId}`,
           name: bestName,
           institution: cardInstitution || "Other",
@@ -884,7 +870,7 @@ export function autoMatchAccounts(
           limit: plaidBalance.limit,
           mask: acct.mask || null,
           last4: acctLast4,
-          annualFee: getCardCatalogDefaults(bestName).annualFee,
+          annualFee: null,
           annualFeeDue: "",
           annualFeeWaived: false,
           notes: `Auto-imported from Plaid (···${acct.mask || "?"})${reviewReasons.length > 0 ? ". Review card name and rewards before relying on Best Card rankings." : ""}`,
@@ -908,6 +894,11 @@ export function autoMatchAccounts(
               }
             : {}),
         };
+        const newCard = (
+          catalogIdentityVerified
+            ? bindCurrentCatalogAnnualFee(newCardBase)
+            : null
+        ) || normalizeCardAnnualFeeProvenance(newCardBase);
         newCards.push(newCard);
         linkedId = newCard.id;
         linkedType = "card";

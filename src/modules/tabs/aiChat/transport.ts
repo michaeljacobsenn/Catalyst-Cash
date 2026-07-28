@@ -169,6 +169,10 @@ function summarizeNonCardDebts(financialConfig: CatalystCashConfig | null | unde
     });
 }
 
+function compactAnnualFeeSource(value: Renewal["annualFeeSource"]) {
+  return value === "user_confirmed" || value === "record_bound" ? value : null;
+}
+
 function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = new Date().toISOString().slice(0, 10)) {
   if (!Array.isArray(renewals) || renewals.length === 0) {
     return { monthlyEstimate: 0, items: [] };
@@ -190,6 +194,9 @@ function summarizeRenewals(renewals: Renewal[] | null | undefined, todayStr = ne
       status: String(renewal?.status || "active"),
       originalRenewalDate: renewal?.originalRenewalDate ? String(renewal.originalRenewalDate) : null,
       nextActiveRenewalDate: renewal?.nextActiveRenewalDate ? String(renewal.nextActiveRenewalDate) : null,
+      isCardAF: renewal?.isCardAF === true,
+      annualFeeSource: compactAnnualFeeSource(renewal?.annualFeeSource),
+      currencyCode: renewal?.currencyCode ? String(renewal.currencyCode) : null,
     }))
     .sort((left, right) => right.monthlyAmount - left.monthlyAmount);
 
@@ -299,6 +306,9 @@ function summarizeNearTermFunding(renewals: Renewal[] | null | undefined, todayS
       nextDue: renewal?.nextDue ? String(renewal.nextDue) : null,
       chargedTo: renewal?.chargedTo ? String(renewal.chargedTo) : null,
       chargedToType: renewal?.chargedToType ? String(renewal.chargedToType) : null,
+      isCardAF: renewal?.isCardAF === true,
+      annualFeeSource: compactAnnualFeeSource(renewal?.annualFeeSource),
+      currencyCode: renewal?.currencyCode ? String(renewal.currencyCode) : null,
     }))
     .filter((renewal) => {
       if (!renewal.nextDue) return false;
@@ -794,7 +804,8 @@ export function buildCompactFinancialBrief({
     cardSpendRollup,
     cardEarnProfiles,
     cardBenefits,
-    reconnectConnectionIds
+    reconnectConnectionIds,
+    financialConfig?.currencyCode || null
   );
   const summarizedBankAccounts = summarizeBankAccounts(bankAccounts, reconnectConnectionIds);
   const summarizedRenewals = summarizeRenewals(renewals, snapshotDate);
@@ -915,6 +926,7 @@ export function buildCompactFinancialBrief({
       earnProfiles: cardEarnProfiles,
       reconnectConnectionIds,
       referenceDate: cardReferenceDate,
+      currencyCode: financialConfig?.currencyCode || null,
     }),
   };
 }

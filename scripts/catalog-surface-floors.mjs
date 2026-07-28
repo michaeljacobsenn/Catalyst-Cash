@@ -9,13 +9,30 @@ import {
   buildCatalogSurfaceCensus,
   summarizeCatalogSurfaceCensus,
 } from "./catalog-surface-census.mjs";
-import { SURFACE_INVENTORY_METRIC_VERSION } from "./catalog-surface-inventory.mjs";
+import {
+  COVERAGE_UNIT_ROLES,
+  SURFACE_INVENTORY_METRIC_VERSION,
+} from "./catalog-surface-inventory.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_FLOOR_PATH = "catalog/surface-inventory-floors.json";
-const FLOOR_POLICY = "semantic-entity-and-value-acceptance-v2";
+const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v3";
 const ENTITY_ID_ENCODING = "sha256-96-base64url";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
+const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
+
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function catalogFloorAcceptanceHash(acceptanceChanges) {
+  if (!Array.isArray(acceptanceChanges)) throw new TypeError("acceptanceChanges must be an array");
+  return crypto.createHash("sha256").update(stableJson(acceptanceChanges)).digest("hex");
+}
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -38,6 +55,14 @@ function exactKeys(value, expected, field, errors) {
 function positiveInteger(value, field, errors) {
   if (!Number.isSafeInteger(value) || value < 1) {
     errors.push(`${field} must be a positive safe integer`);
+    return false;
+  }
+  return true;
+}
+
+function nonnegativeInteger(value, field, errors) {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    errors.push(`${field} must be a nonnegative safe integer`);
     return false;
   }
   return true;
@@ -73,9 +98,9 @@ function validateUniqueRecords(records, key, field, errors) {
   });
 }
 
-function validateStringSet(values, field, errors) {
-  if (!Array.isArray(values) || values.length === 0) {
-    errors.push(`${field} must be a non-empty array`);
+function validateStringSet(values, field, errors, { allowEmpty = false } = {}) {
+  if (!Array.isArray(values) || (!allowEmpty && values.length === 0)) {
+    errors.push(`${field} must be ${allowEmpty ? "an" : "a non-empty"} array`);
     return;
   }
   const seen = new Set();
@@ -89,15 +114,32 @@ function validateStringSet(values, field, errors) {
   });
 }
 
+function validateRoleCounts(value, expectedTotal, field, errors) {
+  if (!exactKeys(value, ROLE_NAMES, field, errors)) return;
+  let total = 0;
+  for (const role of ROLE_NAMES) {
+    if (!nonnegativeInteger(value[role], `${field}.${role}`, errors)) return;
+    total += value[role];
+  }
+  if (total !== expectedTotal) {
+    errors.push(`${field} must sum to ${expectedTotal}, received ${total}`);
+  }
+}
+
 export function validateSurfaceInventoryFloorBaseline(baseline) {
   const errors = [];
   if (!exactKeys(
     baseline,
-    ["schemaVersion", "metricVersion", "policy", "entityIdEncoding", "contractVersion", "acceptedInventoryHash", "reachability", "surfaces"],
+    [
+      "schemaVersion", "metricVersion", "policy", "entityIdEncoding", "contractVersion",
+      "acceptedInventoryHash", "acceptedCoverageUnitCount", "acceptedCoverageUnitHash",
+      "acceptedFactUnitCount", "acceptedFactUnitHash", "acceptedRoleBindingHash",
+      "acceptedRoleCounts", "reachability", "surfaces",
+    ],
     "baseline",
     errors,
   )) return errors;
-  if (baseline.schemaVersion !== 2) errors.push("baseline.schemaVersion must be 2");
+  if (baseline.schemaVersion !== 3) errors.push("baseline.schemaVersion must be 3");
   if (baseline.metricVersion !== SURFACE_INVENTORY_METRIC_VERSION) {
     errors.push(`baseline.metricVersion must be ${SURFACE_INVENTORY_METRIC_VERSION}`);
   }
@@ -107,6 +149,17 @@ export function validateSurfaceInventoryFloorBaseline(baseline) {
   }
   nonBlankString(baseline.contractVersion, "baseline.contractVersion", errors);
   hashString(baseline.acceptedInventoryHash, "baseline.acceptedInventoryHash", errors);
+  positiveInteger(baseline.acceptedCoverageUnitCount, "baseline.acceptedCoverageUnitCount", errors);
+  hashString(baseline.acceptedCoverageUnitHash, "baseline.acceptedCoverageUnitHash", errors);
+  nonnegativeInteger(baseline.acceptedFactUnitCount, "baseline.acceptedFactUnitCount", errors);
+  hashString(baseline.acceptedFactUnitHash, "baseline.acceptedFactUnitHash", errors);
+  hashString(baseline.acceptedRoleBindingHash, "baseline.acceptedRoleBindingHash", errors);
+  validateRoleCounts(
+    baseline.acceptedRoleCounts,
+    baseline.acceptedCoverageUnitCount,
+    "baseline.acceptedRoleCounts",
+    errors,
+  );
   if (exactKeys(baseline.reachability, ["acceptedPathHash", "paths"], "baseline.reachability", errors)) {
     hashString(baseline.reachability.acceptedPathHash, "baseline.reachability.acceptedPathHash", errors);
     validateStringSet(baseline.reachability.paths, "baseline.reachability.paths", errors);
@@ -115,10 +168,30 @@ export function validateSurfaceInventoryFloorBaseline(baseline) {
 
   for (const [surfaceIndex, surface] of (baseline.surfaces || []).entries()) {
     const field = `baseline.surfaces[${surfaceIndex}]`;
-    if (!exactKeys(surface, ["id", "minimumEntityCount", "minimumSignalCount", "signals"], field, errors)) continue;
+    if (!exactKeys(
+      surface,
+      [
+        "id", "minimumEntityCount", "minimumSignalCount", "minimumCoverageUnitCount",
+        "requiredCoverageUnitIds", "minimumFactUnitCount", "requiredFactUnitIds",
+        "acceptedRoleBindingHash", "acceptedRoleCounts", "signals",
+      ],
+      field,
+      errors,
+    )) continue;
     if (!/^[A-Z][A-Z0-9_]*$/.test(surface.id)) errors.push(`${field}.id must use SCREAMING_SNAKE_CASE`);
     positiveInteger(surface.minimumEntityCount, `${field}.minimumEntityCount`, errors);
     positiveInteger(surface.minimumSignalCount, `${field}.minimumSignalCount`, errors);
+    positiveInteger(surface.minimumCoverageUnitCount, `${field}.minimumCoverageUnitCount`, errors);
+    validateStringSet(surface.requiredCoverageUnitIds, `${field}.requiredCoverageUnitIds`, errors);
+    nonnegativeInteger(surface.minimumFactUnitCount, `${field}.minimumFactUnitCount`, errors);
+    validateStringSet(surface.requiredFactUnitIds, `${field}.requiredFactUnitIds`, errors, { allowEmpty: true });
+    hashString(surface.acceptedRoleBindingHash, `${field}.acceptedRoleBindingHash`, errors);
+    validateRoleCounts(
+      surface.acceptedRoleCounts,
+      surface.minimumCoverageUnitCount,
+      `${field}.acceptedRoleCounts`,
+      errors,
+    );
     validateUniqueRecords(surface.signals, "signal", `${field}.signals`, errors);
     for (const [signalIndex, signal] of (surface.signals || []).entries()) {
       const signalField = `${field}.signals[${signalIndex}]`;
@@ -204,6 +277,20 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
     blockingErrors.push(`CENSUS_METRIC_VERSION_INVALID ${String(summary.inventoryMetricVersion)}`);
   }
   if (!HASH_PATTERN.test(summary.inventoryHash || "")) blockingErrors.push("CENSUS_INVENTORY_HASH_INVALID");
+  if (!HASH_PATTERN.test(summary.coverageUnitHash || "")
+    || !Number.isSafeInteger(summary.coverageUnitCount)
+    || summary.coverageUnitCount < 1) {
+    blockingErrors.push("CENSUS_COVERAGE_UNIT_METRIC_INVALID");
+  }
+  if (!HASH_PATTERN.test(summary.factUnitHash || "")
+    || !Number.isSafeInteger(summary.factUnitCount)
+    || summary.factUnitCount < 0) {
+    blockingErrors.push("CENSUS_FACT_UNIT_METRIC_INVALID");
+  }
+  if (!HASH_PATTERN.test(summary.roleBindingHash || "")) {
+    blockingErrors.push("CENSUS_ROLE_BINDING_HASH_INVALID");
+  }
+  validateRoleCounts(summary.roleCounts, summary.coverageUnitCount, "summary.roleCounts", blockingErrors);
   if (
     !Number.isSafeInteger(summary.identityCollisionCount)
     || summary.identityCollisionCount < 0
@@ -231,6 +318,27 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
   if (baseline.acceptedInventoryHash !== summary.inventoryHash) {
     pushAcceptance(acceptanceChanges, "INVENTORY_HASH_CHANGED", "catalog", `${baseline.acceptedInventoryHash} -> ${summary.inventoryHash}`);
   }
+  if (baseline.acceptedCoverageUnitHash !== summary.coverageUnitHash
+    || baseline.acceptedCoverageUnitCount !== summary.coverageUnitCount) {
+    pushAcceptance(
+      acceptanceChanges,
+      "COVERAGE_UNIT_SET_CHANGED",
+      "catalog",
+      `${baseline.acceptedCoverageUnitCount}/${baseline.acceptedCoverageUnitHash} -> ${summary.coverageUnitCount}/${summary.coverageUnitHash}`,
+    );
+  }
+  if (baseline.acceptedFactUnitHash !== summary.factUnitHash
+    || baseline.acceptedFactUnitCount !== summary.factUnitCount) {
+    pushAcceptance(
+      acceptanceChanges,
+      "FACT_UNIT_SET_CHANGED",
+      "catalog",
+      `${baseline.acceptedFactUnitCount}/${baseline.acceptedFactUnitHash} -> ${summary.factUnitCount}/${summary.factUnitHash}`,
+    );
+  }
+  if (baseline.acceptedRoleBindingHash !== summary.roleBindingHash) {
+    pushAcceptance(acceptanceChanges, "ROLE_BINDING_HASH_CHANGED", "catalog", `${baseline.acceptedRoleBindingHash} -> ${summary.roleBindingHash}`);
+  }
 
   const currentSurfaces = by(summary.surfaces, "id");
   const baselineSurfaces = by(baseline.surfaces, "id");
@@ -250,6 +358,58 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
       continue;
     }
     validateCollisionMetric(metric, `surface:${id}`, blockingErrors);
+    if (!Array.isArray(metric.coverageUnitIds)
+      || metric.coverageUnitCount !== metric.coverageUnitIds.length
+      || !HASH_PATTERN.test(metric.coverageUnitHash || "")) {
+      blockingErrors.push(`SURFACE_COVERAGE_UNIT_METRIC_INVALID ${id}`);
+      continue;
+    }
+    if (!Array.isArray(metric.factUnitIds)
+      || metric.factUnitCount !== metric.factUnitIds.length
+      || !HASH_PATTERN.test(metric.factUnitHash || "")) {
+      blockingErrors.push(`SURFACE_FACT_UNIT_METRIC_INVALID ${id}`);
+      continue;
+    }
+    validateRoleCounts(metric.roleCounts, metric.coverageUnitCount, `surface:${id}.roleCounts`, blockingErrors);
+    if (!HASH_PATTERN.test(metric.roleBindingHash || "")) {
+      blockingErrors.push(`SURFACE_ROLE_BINDING_HASH_INVALID ${id}`);
+      continue;
+    }
+    if (metric.coverageUnitCount < floor.minimumCoverageUnitCount) {
+      blockingErrors.push(
+        `SURFACE_COVERAGE_UNIT_SHRINK ${id}: current ${metric.coverageUnitCount} is below floor ${floor.minimumCoverageUnitCount}`,
+      );
+    }
+    const coverageChanges = addedAndRemoved(
+      digestEntityIds(metric.coverageUnitIds),
+      floor.requiredCoverageUnitIds,
+    );
+    for (const unitId of coverageChanges.removed) {
+      blockingErrors.push(`COVERAGE_UNIT_REMOVED ${id}:${unitId}`);
+    }
+    for (const unitId of coverageChanges.added) {
+      pushAcceptance(acceptanceChanges, "COVERAGE_UNIT_ADDED", `${id}:${unitId}`);
+    }
+    if (metric.factUnitCount < floor.minimumFactUnitCount) {
+      blockingErrors.push(
+        `SURFACE_FACT_UNIT_SHRINK ${id}: current ${metric.factUnitCount} is below floor ${floor.minimumFactUnitCount}`,
+      );
+    }
+    const factChanges = addedAndRemoved(digestEntityIds(metric.factUnitIds), floor.requiredFactUnitIds);
+    for (const unitId of factChanges.removed) {
+      blockingErrors.push(`FACT_UNIT_REMOVED ${id}:${unitId}`);
+    }
+    for (const unitId of factChanges.added) {
+      pushAcceptance(acceptanceChanges, "FACT_UNIT_ADDED", `${id}:${unitId}`);
+    }
+    if (metric.roleBindingHash !== floor.acceptedRoleBindingHash) {
+      pushAcceptance(
+        acceptanceChanges,
+        "SURFACE_ROLE_BINDING_CHANGED",
+        id,
+        `${floor.acceptedRoleBindingHash} -> ${metric.roleBindingHash}`,
+      );
+    }
     if (metric.entityCount < floor.minimumEntityCount) {
       blockingErrors.push(`SURFACE_ENTITY_SHRINK ${id}: current ${metric.entityCount} is below floor ${floor.minimumEntityCount}`);
     }
@@ -353,18 +513,34 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
   };
 }
 
-export function buildSurfaceInventoryFloorBaseline(summary, previousBaseline = null) {
+export function buildSurfaceInventoryFloorBaseline(
+  summary,
+  previousBaseline = null,
+  { acceptanceHash = null } = {},
+) {
   if (previousBaseline) {
     const evaluation = evaluateSurfaceInventoryFloors(summary, previousBaseline);
     if (evaluation.blockingErrors.length > 0) throw new Error(evaluation.blockingErrors.join("\n"));
+    if (evaluation.acceptanceChanges.length > 0) {
+      const expectedAcceptanceHash = catalogFloorAcceptanceHash(evaluation.acceptanceChanges);
+      if (acceptanceHash !== expectedAcceptanceHash) {
+        throw new Error(`ACCEPTANCE_HASH_REQUIRED ${expectedAcceptanceHash}`);
+      }
+    }
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     metricVersion: SURFACE_INVENTORY_METRIC_VERSION,
     policy: FLOOR_POLICY,
     entityIdEncoding: ENTITY_ID_ENCODING,
     contractVersion: summary.contractVersion,
     acceptedInventoryHash: summary.inventoryHash,
+    acceptedCoverageUnitCount: summary.coverageUnitCount,
+    acceptedCoverageUnitHash: summary.coverageUnitHash,
+    acceptedFactUnitCount: summary.factUnitCount,
+    acceptedFactUnitHash: summary.factUnitHash,
+    acceptedRoleBindingHash: summary.roleBindingHash,
+    acceptedRoleCounts: { ...summary.roleCounts },
     reachability: {
       acceptedPathHash: summary.reachabilityHash,
       paths: summary.inventoryComponents.map((component) => component.path)
@@ -376,6 +552,12 @@ export function buildSurfaceInventoryFloorBaseline(summary, previousBaseline = n
         id: surface.id,
         minimumEntityCount: surface.inventoryMetric.entityCount,
         minimumSignalCount: surface.inventoryMetric.signalCount,
+        minimumCoverageUnitCount: surface.inventoryMetric.coverageUnitCount,
+        requiredCoverageUnitIds: digestEntityIds(surface.inventoryMetric.coverageUnitIds),
+        minimumFactUnitCount: surface.inventoryMetric.factUnitCount,
+        requiredFactUnitIds: digestEntityIds(surface.inventoryMetric.factUnitIds),
+        acceptedRoleBindingHash: surface.inventoryMetric.roleBindingHash,
+        acceptedRoleCounts: { ...surface.inventoryMetric.roleCounts },
         signals: [...surface.inventoryMetric.signals]
           .sort((left, right) => left.signal.localeCompare(right.signal))
           .map((signal) => ({
@@ -427,10 +609,18 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  const args = new Set(process.argv.slice(2));
+  const rawArgs = process.argv.slice(2);
+  const acceptanceArguments = rawArgs.filter((arg) => arg.startsWith("--acceptance-hash="));
+  const acceptanceHash = acceptanceArguments.length === 1
+    ? acceptanceArguments[0].slice("--acceptance-hash=".length)
+    : null;
+  const args = new Set(rawArgs.filter((arg) => !arg.startsWith("--acceptance-hash=")));
   const allowed = new Set(["--json", "--ratchet", "--print-baseline"]);
   const unknown = [...args].filter((arg) => !allowed.has(arg));
-  if (unknown.length > 0 || (args.has("--ratchet") && args.has("--print-baseline"))) {
+  if (unknown.length > 0 || acceptanceArguments.length > 1
+    || (acceptanceHash !== null && !HASH_PATTERN.test(acceptanceHash))
+    || (acceptanceHash !== null && !args.has("--ratchet"))
+    || (args.has("--ratchet") && args.has("--print-baseline"))) {
     console.error(`Unsupported catalog floor arguments: ${unknown.join(", ") || "conflicting modes"}`);
     process.exitCode = 1;
   } else if (args.has("--print-baseline")) {
@@ -449,7 +639,11 @@ if (isMainModule()) {
         for (const error of result.blockingErrors) console.error(error);
         process.exitCode = 1;
       } else {
-        const next = buildSurfaceInventoryFloorBaseline(result.summary, result.baseline);
+        const next = buildSurfaceInventoryFloorBaseline(
+          result.summary,
+          result.baseline,
+          { acceptanceHash },
+        );
         fs.writeFileSync(result.absoluteFloorPath, JSON.stringify(next, null, 2) + "\n");
         console.log(`Catalog semantic inventory accepted across ${next.surfaces.length} surfaces.`);
       }

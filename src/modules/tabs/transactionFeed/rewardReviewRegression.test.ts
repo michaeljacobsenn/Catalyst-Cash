@@ -101,7 +101,7 @@ describe("reward review regression coverage", () => {
     expect(summary.badTxns).toBe(0);
   });
 
-  it("removes merchant-excluded misses from review source and row callouts while keeping earned comparison data", () => {
+  it("keeps manual previews out of automatic missed-value totals while honoring merchant exclusions", () => {
     const exclusion = buildMerchantPotentialExclusionRule({ merchantName: "Bookshop" });
     const transactionsInput = [
         {
@@ -129,6 +129,7 @@ describe("reward review regression coverage", () => {
           dateFrom: "2026-07-01",
           dateTo: "2026-07-27",
           referenceDate: "2026-07-27T20:00:00Z",
+          evidenceMode: "manual-preview",
           merchantCategoryRules,
         }
       );
@@ -166,9 +167,9 @@ describe("reward review regression coverage", () => {
     const excluded = analyze(exclusion ? [exclusion] : []);
 
     expect(restored.reviewTransactions.map((transaction) => transaction.id)).toEqual(["bookshop"]);
-    expect(restored.summary.totalMissedValue).toBeGreaterThanOrEqual(15);
+    expect(restored.summary.totalMissedValue).toBe(0);
     expect(shouldHighlightRewardMiss(restored.transactions[0]?.rewardComparison)).toBe(true);
-    expect(restored.potential.items.some((item) => item.id.startsWith("missed-rewards:"))).toBe(true);
+    expect(restored.potential.items.some((item) => item.id.startsWith("missed-rewards:"))).toBe(false);
 
     expect(excluded.transactions[0]?.rewardComparison?.actualRewardValue).toBeGreaterThan(0);
     expect(excluded.transactions[0]?.rewardComparison?.potentialExcluded).toBe(true);

@@ -81,6 +81,8 @@ function fixtureFor(surfaceId, {
   const source = realContract.surfaces.find((surface) => surface.id === surfaceId);
   if (!source) throw new Error("unknown surface fixture " + surfaceId);
   const surface = structuredClone(source);
+  delete surface.sources.documentDistinctness;
+  delete surface.sources.roleRequirements;
   surface.signals = ["input:fixture"];
   surface.factSchema = {
     schemaVersion: 1,
@@ -374,6 +376,8 @@ function sourceEvidence(fixture, ledger) {
       sourceId,
       role: "secondary",
       url,
+      documentRoles: [],
+      coveredPaths: [],
       watcher: null,
     },
     "ledger://catalog/source-registry/" + registryId,
@@ -394,7 +398,13 @@ function sourceEvidence(fixture, ledger) {
       sourceId,
       registryId,
       observationId,
-      url,
+      requestedUrl: url,
+      finalUrl: url,
+      observedAt: AS_OF,
+      fetchStatus: "OK",
+      httpStatus: 200,
+      captureFormat: "text-utf8-v1",
+      contentHash: contentArtifact.sha256,
       locator,
       contentArtifact,
     },
@@ -448,6 +458,9 @@ function sourceEvidence(fixture, ledger) {
       },
     ],
     adapterProofRefs: [],
+    evidenceBindings: [],
+    evidenceDisposition: "semantically-verified",
+    automaticGuidanceEligible: true,
     debt: [],
   };
   return ledger.add(
@@ -631,6 +644,26 @@ describe("catalog maintenance adapter registry", () => {
       .toHaveLength(CATALOG_MAINTENANCE_ADAPTER_COUNT);
     expect(Object.values(MAINTENANCE_ADAPTER_REGISTRY).every((entry) =>
       typeof entry.evaluate === "function")).toBe(true);
+  });
+
+  it("uses non-source gates for deterministic brand and merchant configuration", () => {
+    const brand = Object.values(MAINTENANCE_ADAPTER_REGISTRY)
+      .find((entry) => entry.surfaceId === "BRAND_ASSET_REGISTRY");
+    const merchants = Object.values(MAINTENANCE_ADAPTER_REGISTRY)
+      .find((entry) => entry.surfaceId === "MERCHANT_DATABASE");
+
+    expect(brand.adapter).toBe("deterministic-brand-config-and-asset-parity");
+    expect(brand.groups).toEqual([
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.BUSINESS_PARITY_APPROVAL,
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.ASSETS,
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.DELIVERY_PARITY,
+    ]);
+    expect(merchants.adapter).toBe("deterministic-merchant-config-and-delivery-parity");
+    expect(merchants.groups).toEqual([
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.BUSINESS_PARITY_APPROVAL,
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.DELIVERY_PARITY,
+    ]);
+    expect(merchants.requirements.telemetryRequired).toBe(false);
   });
 
   it("fails closed when an adapter is absent or throws", async () => {

@@ -6,6 +6,7 @@
 
 import { loyaltyProgramEvidenceForId } from "./catalogCurrentnessEvidence.js";
 
+import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 export const LOYALTY_PROGRAM_CATALOG_SCHEMA_VERSION = 2;
 
 const PROGRAM_TYPES = new Set(["bank", "hotel", "airline", "rental", "other"]);
@@ -40,7 +41,7 @@ const BUNDLED_LOYALTY_PROGRAMS = [
   { id: "avis-preferred", name: "Avis Preferred", type: "rental", currency: null, defaultCentsPerPoint: null, logoUrl: "/img/loyalty-logos/avis-preferred.webp" },
 ];
 
-let runtimePrograms = copyPrograms(BUNDLED_LOYALTY_PROGRAMS);
+let runtimePrograms = copyPrograms(BUNDLED_LOYALTY_PROGRAMS, { recordBound: false });
 
 function cleanText(value, maxLength = 120) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
@@ -77,12 +78,18 @@ function cleanIsoDate(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : null;
 }
 
-function copyPrograms(programs = BUNDLED_LOYALTY_PROGRAMS) {
-  return programs.map((program) => ({
-    ...(loyaltyProgramEvidenceForId(program.id) || {}),
-    ...program,
-    ...(Array.isArray(program.aliases) ? { aliases: [...program.aliases] } : {}),
-  }));
+function copyPrograms(programs = BUNDLED_LOYALTY_PROGRAMS, { recordBound = null } = {}) {
+  return programs.map((program) => {
+    const { recordBound: _ignoredRecordBinding, ...programCopy } = program;
+    return {
+      ...(loyaltyProgramEvidenceForId(program.id) || {}),
+      ...programCopy,
+      ...(Array.isArray(program.aliases) ? { aliases: [...program.aliases] } : {}),
+      ...(recordBound === true || (recordBound == null && program.recordBound === true)
+        ? { recordBound: true }
+        : {}),
+    };
+  });
 }
 
 function normalizeCatalogProgram(value) {
@@ -139,7 +146,11 @@ export function normalizeLoyaltyProgramCatalog(value) {
 }
 
 export function getActiveLoyaltyProgramCatalog() {
-  return copyPrograms(runtimePrograms);
+  return copyPrograms(runtimePrograms, {
+    recordBound: isDecisionSectionRuntimeAuthorized("LOYALTY_PROGRAMS")
+      ? null
+      : false,
+  });
 }
 
 export function getBundledLoyaltyProgramCatalog() {
@@ -157,10 +168,10 @@ export function injectOTALoyaltyProgramCatalog(payload) {
   const programs = Array.isArray(payload) ? payload : getLoyaltyProgramsFromOtaEnvelope(payload);
   const normalized = normalizeLoyaltyProgramCatalog(programs);
   if (!normalized) return false;
-  runtimePrograms = copyPrograms(normalized);
+  runtimePrograms = copyPrograms(normalized, { recordBound: true });
   return true;
 }
 
 export function resetLoyaltyProgramCatalogToBundled() {
-  runtimePrograms = copyPrograms(BUNDLED_LOYALTY_PROGRAMS);
+  runtimePrograms = copyPrograms(BUNDLED_LOYALTY_PROGRAMS, { recordBound: false });
 }

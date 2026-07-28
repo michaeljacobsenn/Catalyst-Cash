@@ -93,6 +93,11 @@ export default defineConfig({
           if (id.includes("/modules/decisionRules.js")) {
             return "decision-rules";
           }
+          // Catalog currentness is a shared fail-closed runtime. Keep it separate
+          // from static catalogs so each payload retains an honest independent cap.
+          if (id.includes("/shared/recordCurrentness")) {
+            return "record-currentness";
+          }
           // Keep the bundled merchant fallback separate from the matching engine so
           // data growth cannot silently consume the engine's bundle budget.
           if (
@@ -105,6 +110,11 @@ export default defineConfig({
           // transaction views; keep it independent of any one feature catalog.
           if (id.includes("/shared/merchantIdentity.js")) {
             return "merchant-identity";
+          }
+          // Receipt validation and high-risk annual-fee eligibility are isolated
+          // but remain included in the aggregate rewards budget below.
+          if (id.includes("/modules/rewardsEvidenceRuntime.js")) {
+            return "rewards-evidence-runtime";
           }
           // Evidence receipts are immutable data. Keep them separately cached and
           // budgeted so receipt growth cannot consume the rewards engine budget.

@@ -320,8 +320,10 @@ export default memo(function RenewalsTab({
   );
   const { cardAnnualFees: portfolioCardAnnualFees } = portfolioContext;
   const cardAnnualFees = useMemo(
-    () => (isDemo ? buildVaultCardAnnualFees(cards) : portfolioCardAnnualFees),
-    [cards, isDemo, portfolioCardAnnualFees]
+    () => (isDemo
+      ? buildVaultCardAnnualFees(cards, { currencyCode: financialConfig?.currencyCode })
+      : portfolioCardAnnualFees),
+    [cards, financialConfig?.currencyCode, isDemo, portfolioCardAnnualFees]
   );
 
   const [editing, setEditing] = useState<number | null>(null); // index within user renewals

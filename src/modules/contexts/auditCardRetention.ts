@@ -25,11 +25,13 @@ export async function buildAuditCardRetentionReview({
   customValuations = {},
   reconnectConnectionIds,
   snapshotDate,
+  currencyCode,
 }: {
   cards: Card[];
   customValuations?: Record<string, number | undefined>;
   reconnectConnectionIds?: ReadonlySet<string> | undefined;
   snapshotDate?: string | null;
+  currencyCode?: string | null;
 }): Promise<CardRetentionReview | null> {
   const [
     { buildCardRetentionReview },
@@ -71,5 +73,6 @@ export async function buildAuditCardRetentionReview({
     customValuations,
     reconnectConnectionIds,
     referenceDate,
+    currencyCode,
   });
 }

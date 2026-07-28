@@ -25,21 +25,41 @@ const ALLOWED_DISCOVERY_DRIFT_PREFIXES = Object.freeze([
 ]);
 
 export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
+  { path: "shared/catalogSigningKeys.js", binding: "PINNED_CATALOG_PUBLIC_KEYS", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "shared/financialSafetySupportResources.js", binding: "GENERIC_US_SAFETY_COPY", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/cardIncentiveGeofenceRecommendation.ts", locator: "\"Open Catalyst Cash to review cards after merchant category evidence is verified.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "src/modules/cardAnnualFeeProvenance.ts", binding: "MAX_ANNUAL_FEE", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/catalogCurrentnessEvidence.js", locator: "\"manual benefit review is reusable partial evidence, but no content-bound record receipt proves every monetary and lifecycle field\"", surface: "PUBLIC_OFFERS", coverageRole: "DERIVED" },
+  { path: "src/modules/nearbyMerchants.ts", binding: "TRUSTED_CATEGORY_PROVIDERS", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/nearbyMerchants.ts", binding: "TRUSTED_REWARD_CATEGORIES", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/rewardsBillsIntelligence.ts", locator: "\"Merchant or category inference is not qualified for automatic dollar guidance.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsBillsIntelligence.ts", locator: "\"Merchant or category inference is not qualified for automatic rewards guidance.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "src/modules/ota/rewardsCatalogPackage.js", binding: "OTA_REWARDS_PACKAGE_KEY", surface: "REWARDS_CATALOG" },
+  { path: "shared/recordCurrentness.js", binding: "DECISION_SECTION_SURFACES", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: true", surface: "PUBLIC_CARD_INCENTIVES" },
   { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_CARD_INCENTIVES" },
-  { path: "src/modules/publicOfferEvidencePolicy.js", binding: "PUBLIC_OFFERS_EVIDENCE_SLA_DAYS", surface: "PUBLIC_OFFERS" },
-  { path: "src/modules/publicOfferEvidencePolicy.js", locator: "`${offer.verifiedAt}T12:00:00.000Z`", surface: "PUBLIC_OFFERS" },
   { path: "src/modules/publicWelcomeBonusCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_WELCOME_BONUSES" },
-  { path: "src/modules/rewardsCatalog.js", locator: "if (!validateRewardsEvidenceReceipt(activeRewardsEvidenceReceipt, REWARDS_CATALOG)) {\n    return { eligible: false, cardKey, reason: \"evidence_receipt_invalid\" };\n  }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, currency, reason: \"valuation_unverified\" }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey: null, reason: \"reward_rule_unverified\" }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, reason: \"reward_rule_unverified\" }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, reason: \"evidence_receipt_stale\" }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "if (!Number.isFinite(referenceMs) || !Number.isFinite(observedMs)) {\n    return { eligible: false, cardKey, reason: \"evidence_receipt_invalid\" };\n  }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, reason: \"evidence_receipt_from_future\" }", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "eligible: true", surface: "REWARDS_CATALOG" },
-  { path: "src/modules/rewardsCatalog.js", locator: "{ eligible: false, cardKey, currency, reason: \"rotating_rule_unverified\" }", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/rewardOffers.ts", locator: "\"user-confirmed-offer-terms\"", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS", surface: "REWARDS_CATALOG", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_0E5EF4D5424D2A1FFF21", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_0F0BF5B672B377654E48", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_0FC6DA71B41F3F70E933", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_15B0FAFB1C8B4759B64C", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_1E8AEBA4E20376E6F508", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_23CAE01F4202F35E2ADD", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_25727DD2F57ADFCC7D81", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_25D688EC8DF7E754170E", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_2FE99DAC49EFE27A1BBA", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_36C15F4AE3EC7142CCA6", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_44A797A9DAD2530CF257", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_6C7515E82EBDA098AF04", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_9EDF4EF51CF777C8C7CB", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_B3DC1C55CC30F3423F64", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_CA63A71BD3B5DDB7E7F6", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_CF66FC6B5A8CA35D0821", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsEvidenceRuntime.js", binding: "NESTED_CLAIM_E8400284CFFA4AD116A0", surface: "REWARDS_CATALOG", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsCatalog.js", locator: "\"Automatic rewards guidance uses only exact current receipt-backed rows; catalog-wide currentness has not been established.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "src/modules/rewardsCatalogTrust.js", binding: "SOURCE_KEYS", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/rewardsDecisionContext.ts", locator: "purchaseProjectionEligible: false", surface: "FINANCIAL_GUIDANCE_POLICY" },
   { path: "src/modules/rewardsEvidenceReceipt.js", binding: "REWARDS_EVIDENCE_RECEIPT", surface: "REWARDS_CATALOG" },
   { path: "src/modules/tabs/CardIncentiveEditorSheet.tsx", locator: "\"Use exact issuer-account dates. Catalog values stay withheld until you confirm a posted payout.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
@@ -48,9 +68,16 @@ export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
   { path: "src/modules/tabs/CardIncentivesPanelView.tsx", locator: "\"Tracking only · catalog value withheld\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
   { path: "src/modules/tabs/CardWizardTab.tsx", locator: "rewardOfferYieldBoost: 0", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
   { path: "src/modules/tabs/CardWizardTab.tsx", locator: "rewardOfferValue: 0", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "src/modules/tabs/RewardOffersPanel.tsx", locator: "`offer-${Date.now()}`", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
   { path: "src/modules/tabs/RewardsActionPanel.tsx", locator: "Each category keeps manual entry and catalog browsing together; evidence status is shown in context.\n            ", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
   { path: "src/modules/tabs/SignupBonusPanel.tsx", locator: "\"Catalog terms are an unverified reference until you confirm every amount, threshold, and deadline with the issuer.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
   { path: "src/modules/tabs/SignupBonusPanel.tsx", locator: "\"Use a recently reviewed issuer reference as a starting point, then confirm every term in your approved offer.\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
+  { path: "worker/src/chatPromptBuilders.js", binding: "NESTED_CLAIM_86AD66DD51D8CC8CF50E", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "worker/src/chatPromptBuilders.js", binding: "NESTED_CLAIM_BA64FC498C8C55A9917D", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "worker/src/lib/cardAnnualFeeSafety.js", binding: "MAX_ANNUAL_FEE", surface: "FINANCIAL_GUIDANCE_POLICY", coverageRole: "CANONICAL_DETERMINISTIC" },
+  { path: "worker/src/lib/cardAnnualFeeSafety.js", binding: "NESTED_CLAIM_7DA3CAC0F7349F50B446", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "worker/src/lib/cardAnnualFeeSafety.js", binding: "NESTED_CLAIM_F5BF8EE050A1BBE1C616", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
+  { path: "worker/src/promptSupport.js", binding: "NESTED_CLAIM_47873651D660C544AC0C", surface: "HARDCODED_APP_FACTUAL_CLAIMS", coverageRole: "DERIVED" },
   { path: "worker/src/prompts/rewardsDecisionData.js", locator: "\"offer, welcome-bonus, and projected incentive terms/values excluded\"", surface: "HARDCODED_APP_FACTUAL_CLAIMS" },
   { path: "worker/src/prompts/rewardsDecisionData.js", binding: "REWARD_PROMPT_VALUE_CEILING", surface: "FINANCIAL_GUIDANCE_POLICY" },
 ]);
@@ -133,10 +160,14 @@ function ownershipRuleMap(candidates, rules) {
     }
     const signal = candidateSignal(matches[0]);
     const prior = bySignal.get(signal);
-    if (prior && prior !== rule.surface) {
-      throw new Error(`Semantic ownership rules conflict for ${signal}: ${prior}, ${rule.surface}`);
+    if (prior && prior.surface !== rule.surface) {
+      throw new Error(`Semantic ownership rules conflict for ${signal}: ${prior.surface}, ${rule.surface}`);
     }
-    bySignal.set(signal, rule.surface);
+    bySignal.set(signal, {
+      surface: rule.surface,
+      coverageRole: rule.coverageRole || null,
+      canonicalSignal: rule.canonicalSignal || null,
+    });
   }
   return bySignal;
 }
@@ -150,9 +181,14 @@ function semanticDriftChanged(entry, candidate, surface) {
     || entry.surface !== surface;
 }
 
-function ownedEntry(candidate, prior, surface, asOf) {
+function ownedEntry(candidate, prior, ownership, asOf) {
+  const { surface, coverageRole, canonicalSignal } = ownership;
   const changed = semanticDriftChanged(prior, candidate, surface);
-  if (!changed && prior.scope === "auto" && prior.disposition === "owned") return prior;
+  if (!changed
+    && prior.scope === "auto"
+    && prior.disposition === "owned"
+    && prior.coverageRole === coverageRole
+    && (prior.canonicalSignal || null) === (canonicalSignal || null)) return prior;
   return {
     path: candidate.path,
     binding: candidate.binding,
@@ -161,6 +197,8 @@ function ownedEntry(candidate, prior, surface, asOf) {
     scope: "auto",
     disposition: "owned",
     surface,
+    coverageRole,
+    ...(canonicalSignal ? { canonicalSignal } : {}),
     reason: prior?.surface === surface && typeof prior.reason === "string"
       ? prior.reason
       : `AST-discovered semantic ${candidate.kind} is owned by ${surface}; changes require that surface's evidence, parity, expansion, and currentness gates.`,
@@ -210,6 +248,7 @@ export function reconcileSurfaceContractSemanticSignals({
     const expectedSentinel = `${SEMANTIC_REGISTRY_SIGNAL_PREFIX}${surface.id}`;
     const hadExpectedSentinel = surface.signals.includes(expectedSentinel);
     const retainedSignals = [];
+    const retainedSignalRoles = {};
     for (const signal of surface.signals) {
       if (SEMANTIC_CONTRACT_SIGNAL_PATTERN.test(signal)) {
         removedIndividualSignals += 1;
@@ -226,14 +265,20 @@ export function reconcileSurfaceContractSemanticSignals({
         continue;
       }
       retainedSignals.push(signal);
+      retainedSignalRoles[signal] = surface.signalRoles?.[signal];
     }
     if (ownedSurfaceSet.has(surface.id)) {
       retainedSignals.push(expectedSentinel);
+      retainedSignalRoles[expectedSentinel] = { role: "DERIVED" };
       if (!hadExpectedSentinel) addedSurfaceSentinels += 1;
     }
     const signals = [...new Set(retainedSignals)].sort();
     if (JSON.stringify(signals) !== JSON.stringify(surface.signals)) signalProjectionChanged = true;
-    return { ...surface, signals };
+    return {
+      ...surface,
+      signals,
+      signalRoles: Object.fromEntries(signals.map((signal) => [signal, retainedSignalRoles[signal]])),
+    };
   });
 
   if (signalProjectionChanged) {
@@ -270,8 +315,8 @@ export function reconcileSemanticRegistry({
   ownershipRules = DEFAULT_SEMANTIC_OWNERSHIP_RULES,
 }) {
   parseIsoDate(asOf, "Semantic registry asOf");
-  if (!isPlainObject(registry) || registry.schemaVersion !== 4 || !Array.isArray(registry.entries)) {
-    throw new Error("Semantic registry must use schemaVersion 4 with entries");
+  if (!isPlainObject(registry) || registry.schemaVersion !== 5 || !Array.isArray(registry.entries)) {
+    throw new Error("Semantic registry must use schemaVersion 5 with entries");
   }
   if (!Array.isArray(candidates)) throw new Error("Semantic candidates must be an array");
 
@@ -333,15 +378,21 @@ export function reconcileSemanticRegistry({
 
     const signal = candidateSignal(candidate);
     const contractOwner = contractOwners.get(signal) || null;
-    const ruleOwner = ruleOwners.get(signal) || null;
-    if (contractOwner && ruleOwner && contractOwner !== ruleOwner) {
-      throw new Error(`Contract and semantic ownership rule conflict for ${signal}: ${contractOwner}, ${ruleOwner}`);
+    const ruleOwnership = ruleOwners.get(signal) || null;
+    if (contractOwner && ruleOwnership && contractOwner !== ruleOwnership.surface) {
+      throw new Error(`Contract and semantic ownership rule conflict for ${signal}: ${contractOwner}, ${ruleOwnership.surface}`);
     }
-    const surface = contractOwner || ruleOwner || (prior?.disposition === "owned" ? prior.surface : null);
+    const surface = contractOwner || ruleOwnership?.surface || (prior?.disposition === "owned" ? prior.surface : null);
+    const coverageRole = prior?.disposition === "owned"
+      ? prior.coverageRole
+      : ruleOwnership?.coverageRole || null;
+    const canonicalSignal = prior?.disposition === "owned"
+      ? prior.canonicalSignal || null
+      : ruleOwnership?.canonicalSignal || null;
 
     if (prior?.disposition === "exempt") {
       const changed = semanticDriftChanged(prior, candidate, prior.surface);
-      if (changed || migrated || contractOwner || ruleOwner) {
+      if (changed || migrated || contractOwner || ruleOwnership) {
         throw new Error(`Semantic exemption drift requires renewed reviewer and approver ownership: ${signal}`);
       }
       nextAuto.push(prior);
@@ -350,8 +401,9 @@ export function reconcileSemanticRegistry({
       continue;
     }
     if (!surface) throw new Error(`UNOWNED_NEW_SEMANTIC_CANDIDATE ${signal}`);
+    if (!coverageRole) throw new Error(`UNCLASSIFIED_SEMANTIC_COVERAGE_ROLE ${signal}`);
 
-    const next = ownedEntry(candidate, prior, surface, asOf);
+    const next = ownedEntry(candidate, prior, { surface, coverageRole, canonicalSignal }, asOf);
     nextAuto.push(next);
     if (prior) claimedAuto.add(prior);
     if (!prior) summary.added += 1;
@@ -369,7 +421,7 @@ export function reconcileSemanticRegistry({
     identities.add(identity);
   }
   return {
-    registry: { schemaVersion: 4, entries },
+    registry: { schemaVersion: 5, entries },
     summary,
   };
 }

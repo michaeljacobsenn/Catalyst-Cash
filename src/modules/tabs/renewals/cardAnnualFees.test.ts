@@ -3,7 +3,16 @@ import { describe, expect, it } from "vitest";
 import type { Card } from "../../../types/index.js";
 import { advanceExpiredDate } from "../../format.js";
 import { addRenewalInterval } from "../../renewalSchedule.js";
-import { buildVaultCardAnnualFees } from "./cardAnnualFees";
+import { buildVaultCardAnnualFees as buildVaultCardAnnualFeesProduction } from "./cardAnnualFees";
+
+const confirmedAnnualFee = (annualFee: Card["annualFee"]) => ({
+  annualFee,
+  annualFeeSource: "user_confirmed" as const,
+  annualFeeCurrencyCode: "USD",
+});
+
+const buildVaultCardAnnualFees = (cards: Card[]) =>
+  buildVaultCardAnnualFeesProduction(cards, { currencyCode: "USD" });
 
 describe("Vault card annual-fee projection", () => {
   it("tracks the current Vault card name, fee, and due date without copying state", () => {
@@ -11,7 +20,7 @@ describe("Vault card annual-fee projection", () => {
       id: "sapphire",
       institution: "Chase",
       name: "CARD 9382",
-      annualFee: 95,
+      ...confirmedAnnualFee(95),
       annualFeeDue: "2026-11-02",
     };
 
@@ -25,7 +34,7 @@ describe("Vault card annual-fee projection", () => {
       }),
     ]);
 
-    expect(buildVaultCardAnnualFees([{ ...card, name: "Chase Sapphire Preferred", annualFee: 125 }])).toEqual([
+    expect(buildVaultCardAnnualFees([{ ...card, name: "Chase Sapphire Preferred", ...confirmedAnnualFee(125) }])).toEqual([
       expect.objectContaining({
         id: "card-af:sapphire",
         linkedCardId: "sapphire",
@@ -42,7 +51,7 @@ describe("Vault card annual-fee projection", () => {
         id: "gold",
         institution: "American Express",
         name: "American Express Gold Card",
-        annualFee: "$325",
+        ...confirmedAnnualFee("$325"),
       },
     ]);
 
@@ -54,12 +63,24 @@ describe("Vault card annual-fee projection", () => {
     expect(expense).not.toHaveProperty("nextDue");
   });
 
+  it("keeps an untagged legacy fee display-only and out of projected renewal math", () => {
+    const legacyCard: Card = {
+      id: "legacy",
+      institution: "Chase",
+      name: "Legacy Sapphire",
+      annualFee: 550,
+    };
+
+    expect(legacyCard.annualFee).toBe(550);
+    expect(buildVaultCardAnnualFees([legacyCard])).toEqual([]);
+  });
+
   it("removes the projection when the Vault card is removed, cancelled, unscheduled-waived, or not above the threshold", () => {
     const base: Card = {
       id: "venture",
       institution: "Capital One",
       name: "Venture",
-      annualFee: 395,
+      ...confirmedAnnualFee(395),
     };
 
     expect(buildVaultCardAnnualFees([])).toEqual([]);
@@ -77,7 +98,7 @@ describe("Vault card annual-fee projection", () => {
     const expectedAnniversary = advanceExpiredDate(ownedSince, 1, "years");
 
     const [expense] = buildVaultCardAnnualFees([
-      { id: "csr", institution: "Chase", name: "Sapphire Reserve", annualFee: 550, ownedSince },
+      { id: "csr", institution: "Chase", name: "Sapphire Reserve", ...confirmedAnnualFee(550), ownedSince },
     ]);
 
     expect(expense?.nextDue).toBe(expectedAnniversary);
@@ -91,7 +112,7 @@ describe("Vault card annual-fee projection", () => {
     const firstAnniversary = addRenewalInterval(ownedSince, 1, "years");
 
     const [expense] = buildVaultCardAnnualFees([
-      { id: "gold", institution: "American Express", name: "Amex Gold", annualFee: 325, annualFeeWaived: true, ownedSince },
+      { id: "gold", institution: "American Express", name: "Amex Gold", ...confirmedAnnualFee(325), annualFeeWaived: true, ownedSince },
     ]);
 
     expect(expense?.nextDue).toBe(firstAnniversary);
@@ -99,12 +120,12 @@ describe("Vault card annual-fee projection", () => {
 
   it("prefers an explicit fee due date and ignores estimated opening dates", () => {
     const [explicit] = buildVaultCardAnnualFees([
-      { id: "a", institution: "Chase", name: "A", annualFee: 95, annualFeeDue: "2027-03-01", ownedSince: "2024-01-15" },
+      { id: "a", institution: "Chase", name: "A", ...confirmedAnnualFee(95), annualFeeDue: "2027-03-01", ownedSince: "2024-01-15" },
     ]);
     expect(explicit?.nextDue).toBe("2027-03-01");
 
     const [estimated] = buildVaultCardAnnualFees([
-      { id: "b", institution: "Chase", name: "B", annualFee: 95, ownedSince: "2024-01-15", ownedSinceEstimated: true },
+      { id: "b", institution: "Chase", name: "B", ...confirmedAnnualFee(95), ownedSince: "2024-01-15", ownedSinceEstimated: true },
     ]);
     expect(estimated).not.toHaveProperty("nextDue");
   });

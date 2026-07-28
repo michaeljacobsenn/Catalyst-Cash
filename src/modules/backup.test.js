@@ -1469,7 +1469,7 @@ describe("backup utilities", () => {
   describe("sanitizeBackupPortfolioData", () => {
     it("removes demo records even before persistence", () => {
       const result = sanitizeBackupPortfolioData({
-        cards: [{ id: "demo-everyday-momentum-card-1" }, { id: "live-card-1" }],
+        cards: [{ id: "demo-everyday-momentum-card-1" }, { id: "live-card-1", annualFee: 95 }],
         bankAccounts: [{ id: "demo-chk-1" }, { id: "bank-1" }],
         renewals: [
           { id: "demo-everyday-momentum-ren-1", chargedTo: "Checking" },
@@ -1482,7 +1482,10 @@ describe("backup utilities", () => {
         ],
       });
 
-      expect(result.cards).toEqual([{ id: "live-card-1" }]);
+      expect(result.cards).toEqual([{
+        id: "live-card-1", annualFee: 95, annualFeeSource: "legacy_unknown",
+        annualFeeCurrencyCode: null, annualFeeRecordBinding: null,
+      }]);
       expect(result.bankAccounts).toEqual([{ id: "bank-1" }]);
       expect(result.renewals).toEqual([{
         id: "ren-1",

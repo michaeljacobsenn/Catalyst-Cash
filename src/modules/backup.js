@@ -9,6 +9,7 @@ import {
 } from "./backupMetadata.js";
 import { normalizeBackupPayloadAuditRecords } from "./auditPersistence.js";
 import { normalizeBudgetLines } from "./budgetBuckets.js";
+import { normalizeCardsAnnualFeeProvenance } from "./cardAnnualFeeProvenance.js";
 import { decrypt, encrypt, isEncrypted } from "./crypto.js";
 import { getDisconnectedPlaidItemIds } from "./plaid/connectionState.js";
 import {
@@ -169,7 +170,9 @@ export function sanitizeBackupPortfolioData({
   bankAccounts = [],
   renewals = [],
 } = {}) {
-  const sanitizedCards = Array.isArray(cards) ? cards.filter(card => !isDemoCard(card)) : [];
+  const sanitizedCards = normalizeCardsAnnualFeeProvenance(
+    Array.isArray(cards) ? cards.filter(card => !isDemoCard(card)) : []
+  );
   const sanitizedBankAccounts = Array.isArray(bankAccounts) ? bankAccounts.filter(account => !isDemoBankAccount(account)) : [];
   const sanitizedRenewals = Array.isArray(renewals) ? renewals.filter(renewal => !isDemoRenewal(renewal)) : [];
   const relinkedRenewals = relinkRenewalPaymentMethods(sanitizedRenewals, sanitizedCards, sanitizedBankAccounts).renewals;

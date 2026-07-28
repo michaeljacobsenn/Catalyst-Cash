@@ -17,12 +17,12 @@ function buildCardEarnProfile(
 }
 
 describe("buildCardEarnProfile", () => {
-  it("fails automatic AI earn profiles closed to fresh receipt-backed rows", () => {
+  it("fails automatic AI earn profiles closed until exact record receipts are integrated", () => {
     expect(buildVerifiedCardEarnProfile(
       card({ name: "Alliant Cashback Visa Signature Credit Card" }),
       {},
       new Date("2026-07-27T12:00:00.000Z")
-    )?.catchAllYield).toBe(1.5);
+    )).toBeNull();
     expect(buildVerifiedCardEarnProfile(
       card({ name: "Chase Sapphire Preferred" }),
       {},

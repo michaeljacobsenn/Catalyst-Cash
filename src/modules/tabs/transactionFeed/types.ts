@@ -1,5 +1,6 @@
 import type React from "react";
 import type { CardIncentivePurchaseProjection } from "../../cardIncentiveRecommendation.js";
+import type { CategoryEvidenceProvenance } from "../../nearbyMerchants.js";
 
 export interface TransactionRewardComparison {
   usedDisplayName: string;
@@ -19,6 +20,7 @@ export interface TransactionRewardComparison {
   usedCardMatched: boolean;
   usedCardMatchConfidence?: "high" | "medium" | "low" | "none" | "bank";
   usedCardMatchSource?: string;
+  categoryEvidenceQualified?: boolean;
   usedCardEvidenceQualified?: boolean;
   homeEvidenceQualified?: boolean;
   evidenceMode?: "verified" | "manual-preview";
@@ -36,6 +38,7 @@ export interface TransactionRecord {
   originalCategory?: string | null;
   categoryRuleId?: string | null;
   _categoryUserSet?: boolean;
+  categoryEvidence?: CategoryEvidenceProvenance | null;
   subcategory?: string;
   pending?: boolean;
   institution?: string;

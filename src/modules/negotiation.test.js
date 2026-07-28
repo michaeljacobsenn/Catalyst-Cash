@@ -9,10 +9,36 @@ import {
   resetNegotiationTemplatesToBundled,
   validateNegotiationTemplatesOtaEnvelope,
 } from "./negotiation.js";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../shared/recordCurrentnessRuntime.js";
 
 afterEach(() => {
   resetNegotiationTemplatesToBundled();
+  revokeAllDecisionSectionRuntimeAuthorizations();
 });
+
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
+
+function activateBundledReferenceTemplates() {
+  const templates = getNegotiationTemplatesFromOtaEnvelope(
+    getBundledNegotiationTemplatesPayloadEnvelope(),
+  );
+  expect(injectOTANegotiationTemplates(templates)).toBe(true);
+  authorizeDecisionSection("NEGOTIATION_TEMPLATES");
+}
 
 test("validates and extracts the bundled negotiation templates payload envelope", () => {
   const envelope = getBundledNegotiationTemplatesPayloadEnvelope();
@@ -62,7 +88,7 @@ test("rejects malformed negotiation template envelopes fail-closed", () => {
   ).toBe("invalid_negotiation_templates");
 });
 
-test("falls back to bundled negotiation templates for malformed envelopes", () => {
+test("keeps negotiation guidance unavailable for malformed envelopes", () => {
   const templates = getNegotiationTemplatesWithBundledFallback(
     {
       schemaVersion: 1,
@@ -77,12 +103,13 @@ test("falls back to bundled negotiation templates for malformed envelopes", () =
     { now: new Date("2026-05-14T12:00:00.000Z") }
   );
 
-  expect(templates.find((template) => template.merchant === "Comcast")?.tactic).toContain("discounts are not guaranteed");
-  expect(getNegotiableMerchant("COMCAST CABLE TRL...")?.merchant).toBe("Comcast");
-  expect(getNegotiableMerchant("Spotfy")?.merchant).toBe("Spotify");
+  expect(templates).toEqual([]);
+  expect(getNegotiableMerchant("COMCAST CABLE TRL...")).toBeNull();
+  expect(getNegotiableMerchant("Spotfy")).toBeNull();
 });
 
 test("getNegotiableMerchant returns correct tactic for exact matches", () => {
+  activateBundledReferenceTemplates();
   const result = getNegotiableMerchant("Sirius XM");
   expect(result).not.toBeNull();
   expect(result.merchant).toBe("Sirius XM");
@@ -90,6 +117,7 @@ test("getNegotiableMerchant returns correct tactic for exact matches", () => {
 });
 
 test("getNegotiableMerchant uses lowercase substring checking effectively", () => {
+  activateBundledReferenceTemplates();
   const result1 = getNegotiableMerchant("AT&T Internet 1000");
   expect(result1).not.toBeNull();
   expect(result1.merchant).toBe("AT&T");
@@ -100,6 +128,7 @@ test("getNegotiableMerchant uses lowercase substring checking effectively", () =
 });
 
 test("getNegotiableMerchant correctly identifies expanded merchants", () => {
+  activateBundledReferenceTemplates();
   expect(getNegotiableMerchant("Netflix")).not.toBeNull();
   expect(getNegotiableMerchant("Spotify")).not.toBeNull();
   expect(getNegotiableMerchant("Apple Music")).not.toBeNull();
@@ -109,24 +138,23 @@ test("getNegotiableMerchant correctly identifies expanded merchants", () => {
 });
 
 test("getNegotiableMerchant handles extended text with email/extra info", () => {
+  activateBundledReferenceTemplates();
   expect(getNegotiableMerchant("Netflix james@gmail.com")).not.toBeNull();
   expect(getNegotiableMerchant("HULU SUBSCRIPTION 03/12")).not.toBeNull();
   expect(getNegotiableMerchant("Payment to Spotify Premium")).not.toBeNull();
   expect(getNegotiableMerchant("COMCAST CABLE SERVICES AUTOPAY")).not.toBeNull();
 });
 
-test("getNegotiableMerchant handles common typos via fuzzy matching", () => {
-  // Missing letter
-  expect(getNegotiableMerchant("Netflx")).not.toBeNull();
-  // Doubled letter
-  expect(getNegotiableMerchant("Netflixx")).not.toBeNull();
-  // Swapped/missing letter
-  expect(getNegotiableMerchant("Spotfy")).not.toBeNull();
-  // Missing letter in longer name
-  expect(getNegotiableMerchant("Comcst")).not.toBeNull();
+test("getNegotiableMerchant refuses typo-based provider identity guesses", () => {
+  activateBundledReferenceTemplates();
+  expect(getNegotiableMerchant("Netflx")).toBeNull();
+  expect(getNegotiableMerchant("Netflixx")).toBeNull();
+  expect(getNegotiableMerchant("Spotfy")).toBeNull();
+  expect(getNegotiableMerchant("Comcst")).toBeNull();
 });
 
 test("getNegotiableMerchant avoids false positives", () => {
+  activateBundledReferenceTemplates();
   expect(getNegotiableMerchant("Chipotle")).toBeNull();
   expect(getNegotiableMerchant("Kroger")).toBeNull();
   expect(getNegotiableMerchant("dry cleaning pickup")).toBeNull();
@@ -150,6 +178,8 @@ test("injectOTANegotiationTemplates swaps the active merchant set and getNegotia
 
   const applied = injectOTANegotiationTemplates([otaTemplate]);
   expect(applied).toBe(true);
+  expect(getNegotiableMerchant("FAKETESTISP autopay")).toBeNull();
+  authorizeDecisionSection("NEGOTIATION_TEMPLATES");
 
   const match = getNegotiableMerchant("FAKETESTISP autopay");
   expect(match).not.toBeNull();
@@ -166,22 +196,25 @@ test("injectOTANegotiationTemplates accepts a full envelope payload", () => {
     },
   });
   expect(applied).toBe(true);
+  expect(getNegotiableMerchant("envelopeisp")).toBeNull();
+  authorizeDecisionSection("NEGOTIATION_TEMPLATES");
   expect(getNegotiableMerchant("envelopeisp")).not.toBeNull();
 });
 
-test("injectOTANegotiationTemplates rejects malformed payloads and keeps bundled set active", () => {
+test("injectOTANegotiationTemplates rejects malformed payloads and preserves fail-closed state", () => {
   expect(injectOTANegotiationTemplates(null)).toBe(false);
   expect(injectOTANegotiationTemplates([])).toBe(false);
   expect(injectOTANegotiationTemplates([{ merchant: "", aliases: [] }])).toBe(false);
-  // Bundled set still works after a rejected payload.
-  expect(getNegotiableMerchant("Netflix")).not.toBeNull();
+  expect(getNegotiableMerchant("Netflix")).toBeNull();
 });
 
-test("resetNegotiationTemplatesToBundled restores the bundled merchant set", () => {
+test("resetNegotiationTemplatesToBundled clears runtime negotiation guidance", () => {
   injectOTANegotiationTemplates([
     { merchant: "Temp ISP", type: "internet", aliases: ["tempisp"], tactic: "Negotiate." },
   ]);
-  expect(getNegotiableMerchant("Netflix")).toBeNull();
+  authorizeDecisionSection("NEGOTIATION_TEMPLATES");
+  expect(getNegotiableMerchant("tempisp")).not.toBeNull();
   resetNegotiationTemplatesToBundled();
-  expect(getNegotiableMerchant("Netflix")).not.toBeNull();
+  expect(getNegotiableMerchant("tempisp")).toBeNull();
+  expect(getNegotiableMerchant("Netflix")).toBeNull();
 });

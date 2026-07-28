@@ -1,5 +1,7 @@
 // src/modules/negotiation.js
 
+import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
+
 /**
  * A curated list of merchants known to have retention departments and be open to negotiation.
  * These are mapped against user bills (case-insensitive substring match).
@@ -746,14 +748,15 @@ function copyNegotiationTemplates(templates = BUNDLED_NEGOTIATION_TEMPLATES) {
   }));
 }
 
-// Runtime negotiation templates. Defaults to the bundled set; replaced in place
-// by injectOTANegotiationTemplates when a validated OTA payload is applied.
-// getNegotiableMerchant() reads through getActiveNegotiableMerchants() so OTA
-// updates take effect without touching call sites.
-let RUNTIME_NEGOTIABLE_MERCHANTS = copyNegotiationTemplates();
+// Runtime negotiation templates start unavailable. Only a signed catalog section
+// with exact release-bound currentness may be injected by the OTA coordinator.
+// Bundled templates remain reference material but never automatic guidance.
+let RUNTIME_NEGOTIABLE_MERCHANTS = [];
 
 export function getActiveNegotiableMerchants() {
-  return RUNTIME_NEGOTIABLE_MERCHANTS;
+  return isDecisionSectionRuntimeAuthorized("NEGOTIATION_TEMPLATES")
+    ? RUNTIME_NEGOTIABLE_MERCHANTS
+    : [];
 }
 
 function isPlainObject(value) {
@@ -886,16 +889,16 @@ export function validateNegotiationTemplatesOtaEnvelope(envelope, options = {}) 
 
 export function getNegotiationTemplatesWithBundledFallback(envelope, options = {}) {
   const validation = validateNegotiationTemplatesOtaEnvelope(envelope, options);
-  if (!validation.valid) return copyNegotiationTemplates();
+  if (!validation.valid) return [];
   const templates = getNegotiationTemplatesFromOtaEnvelope(envelope);
-  return isValidNegotiationTemplatesPayload(templates) ? copyNegotiationTemplates(templates) : copyNegotiationTemplates();
+  return isValidNegotiationTemplatesPayload(templates) ? copyNegotiationTemplates(templates) : [];
 }
 
 /**
  * Applies a validated OTA negotiation-templates payload to the runtime set.
  * Accepts either a raw array of templates or a full/partial envelope.
  * Returns true if the runtime set was updated, false if the payload was
- * rejected (in which case the bundled set stays active).
+ * rejected (in which case the current fail-closed state is preserved).
  */
 export function injectOTANegotiationTemplates(payload) {
   const templates = Array.isArray(payload) ? payload : getNegotiationTemplatesFromOtaEnvelope(payload);
@@ -904,109 +907,51 @@ export function injectOTANegotiationTemplates(payload) {
   return true;
 }
 
-/** Resets the runtime negotiation templates to the bundled set (test/recovery use). */
+/** Clears runtime negotiation guidance (legacy export name retained for compatibility). */
 export function resetNegotiationTemplatesToBundled() {
-  RUNTIME_NEGOTIABLE_MERCHANTS = copyNegotiationTemplates();
+  RUNTIME_NEGOTIABLE_MERCHANTS = [];
+}
+
+function normalizeNegotiationIdentity(value) {
+  return String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/&/g, " and ")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 /**
- * Simple Levenshtein edit-distance for typo tolerance.
- * Only used as a fallback when exact substring matching fails.
- */
-function levenshtein(a, b) {
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-  const matrix = [];
-  for (let i = 0; i <= b.length; i++) matrix[i] = [i];
-  for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
-  for (let i = 1; i <= b.length; i++) {
-    for (let j = 1; j <= a.length; j++) {
-      const cost = b[i - 1] === a[j - 1] ? 0 : 1;
-      matrix[i][j] = Math.min(
-        matrix[i - 1][j] + 1,       // deletion
-        matrix[i][j - 1] + 1,       // insertion
-        matrix[i - 1][j - 1] + cost  // substitution
-      );
-    }
-  }
-  return matrix[b.length][a.length];
-}
-
-/**
- * Checks if a given item name matches a known negotiable merchant.
- * Uses a 3-pass strategy for maximum coverage:
- *   1. Exact substring match (handles "Netflix james@gmail.com")
- *   2. Word-level exact match (handles "my netflix account")
- *   3. Fuzzy Levenshtein fallback (handles "Netflx", "Comcst", "Spotfy")
+ * Matches only exact normalized alias phrases. Typo/fuzzy matching is
+ * intentionally forbidden because a near match can attach another provider's
+ * monetary outcome claims to the wrong renewal.
  *
  * @param {string} itemName - The bill/subscription name to check.
- * @returns {Object|null} The merchant object if negotiable, or null.
+ * @returns {Object|null} The uniquely matched merchant, or null.
  */
 export function getNegotiableMerchant(itemName) {
   if (!itemName) return null;
-  const normalized = itemName.toLowerCase().trim();
+  const raw = String(itemName).toLowerCase().trim();
+  const normalized = normalizeNegotiationIdentity(itemName);
+  if (!normalized) return null;
 
-  // Explicit exclusionary rules for physical goods / false positives
   const exclusions = ["subscribe", "save", "delivery", "order", "shampoo", "pens", "paper", "amazon.com", "amzn", "marketplace", "whole foods"];
-  if (exclusions.some(ex => normalized.includes(ex))) {
-    return null;
-  }
+  if (exclusions.some((exclusion) => raw.includes(exclusion))) return null;
 
-  const activeMerchants = getActiveNegotiableMerchants();
-
-  // ── Pass 1: Exact substring match (fastest) ──
-  for (const merchant of activeMerchants) {
+  const paddedInput = ` ${normalized} `;
+  const matches = new Map();
+  for (const merchant of getActiveNegotiableMerchants()) {
     for (const alias of merchant.aliases) {
-      if (normalized.includes(alias.toLowerCase())) {
-        return merchant;
-      }
+      const normalizedAlias = normalizeNegotiationIdentity(alias);
+      if (!normalizedAlias || !paddedInput.includes(` ${normalizedAlias} `)) continue;
+      matches.set(merchant, Math.max(matches.get(merchant) || 0, normalizedAlias.length));
     }
   }
-
-  // ── Pass 2: Fuzzy match; split input into words, check each against aliases ──
-  const words = normalized.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length >= 3);
-  let bestMatch = null;
-  let bestDistance = Infinity;
-
-  for (const merchant of activeMerchants) {
-    for (const alias of merchant.aliases) {
-      const aliasLower = alias.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
-      const aliasWords = aliasLower.split(/\s+/);
-      const maxDist = aliasLower.length >= 5 ? 2 : 1;
-
-      // Only check single words if the alias itself is a single word
-      if (aliasWords.length === 1) {
-        const aw = aliasWords[0];
-        if (aw.length < 3) continue;
-
-        for (const word of words) {
-          if (Math.abs(word.length - aw.length) > 2) continue;
-          const dist = levenshtein(word, aw);
-          const maxLen = Math.max(word.length, aw.length);
-          const ratio = 1 - dist / maxLen;
-          
-          if (dist <= maxDist && ratio >= 0.7 && dist < bestDistance) {
-            bestDistance = dist;
-            bestMatch = merchant;
-          }
-        }
-      } 
-      // If the alias is multi-word, ONLY use the sliding window of N words
-      else if (aliasWords.length > 1) {
-        for (let i = 0; i <= words.length - aliasWords.length; i++) {
-          const joined = words.slice(i, i + aliasWords.length).join(" ");
-          const dist = levenshtein(joined, aliasLower);
-          const maxLen = Math.max(joined.length, aliasLower.length);
-          const ratio = 1 - dist / maxLen;
-          
-          if (dist <= maxDist && ratio >= 0.7 && dist < bestDistance) {
-            bestDistance = dist;
-            bestMatch = merchant;
-          }
-        }
-      }
-    }
-  }
-
-  return bestMatch;
+  if (matches.size === 0) return null;
+  const ranked = [...matches.entries()].sort((left, right) => right[1] - left[1]);
+  const longest = ranked[0][1];
+  const finalists = ranked.filter(([, length]) => length === longest);
+  return finalists.length === 1 ? finalists[0][0] : null;
 }

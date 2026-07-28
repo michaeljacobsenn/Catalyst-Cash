@@ -96,7 +96,6 @@ function runSubscriptionSavingsForContext(context = {}, config = null) {
     renewals: extractSubscriptionSavingsRenewals(context),
     clientDetectedSubscriptions: extractClientDetectedSubscriptions(context),
     activitySignals: extractSubscriptionActivitySignals(context),
-    providerCatalog: context.subscriptionSavingsProviderCatalog,
   }, { config });
   return validateAuditSavingsSection(section).valid ? section : null;
 }

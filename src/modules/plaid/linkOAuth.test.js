@@ -37,13 +37,14 @@ describe("Plaid Link OAuth helpers", () => {
     expect(bucketPlaidDuration(30_000)).toBe("30-120s");
   });
 
-  it("normalizes known Discover institution outages", () => {
+  it("does not manufacture a known-issue claim for Discover institution outages", () => {
     const normalized = normalizePlaidLinkExitError(
       { error_code: "INSTITUTION_NOT_RESPONDING", error_type: "INSTITUTION_ERROR" },
       { institution: { institution_id: "ins_33", name: "Discover" } }
     );
     expect(getPlaidInstitutionId({ institution: { institution_id: "ins_33" } })).toBe("ins_33");
-    expect(normalized.knownIssueId).toBe("KI756737");
-    expect(normalized.retryable).toBe(false);
+    expect(normalized.message).toBe("Plaid Link exited");
+    expect(normalized.knownIssueId).toBeUndefined();
+    expect(normalized.retryable).toBeUndefined();
   });
 });

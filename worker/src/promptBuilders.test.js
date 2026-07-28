@@ -44,6 +44,8 @@ describe("promptBuilders", () => {
           limit: 12000,
           apr: 24.99,
           annualFee: 95,
+          annualFeeSource: "user_confirmed",
+          annualFeeCurrencyCode: "USD",
           annualFeeWaived: true,
           annualFeeDue: "2026-09-01",
           ownedSince: "2021-03-15",
@@ -62,6 +64,37 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("Type revolving");
   });
 
+  it("withholds legacy, record-bound, and cross-currency annual fees from audit prompts", () => {
+    const prompt = getSystemPromptCore(
+      { currencyCode: "USD" },
+      [
+        { name: "Legacy", institution: "Bank", annualFee: 550 },
+        {
+          name: "Bound",
+          institution: "Bank",
+          annualFee: 695,
+          annualFeeSource: "record_bound",
+          annualFeeCurrencyCode: "USD",
+        },
+        {
+          name: "Cross Currency",
+          institution: "Bank",
+          annualFee: 325,
+          annualFeeSource: "user_confirmed",
+          annualFeeCurrencyCode: "CHF",
+        },
+      ],
+      [],
+      "",
+      null,
+      {}
+    );
+
+    expect(prompt).not.toContain("AF $550");
+    expect(prompt).not.toContain("AF $695");
+    expect(prompt).not.toContain("AF $325");
+  });
+
   it("lets the model use placeholder account labels verbatim", () => {
     const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
 
@@ -72,7 +105,12 @@ describe("promptBuilders", () => {
   });
 
   it("injects native card retention screening with explicit evidence limits", () => {
-    const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {
+    const prompt = getSystemPromptCore({ currencyCode: "USD" }, [{
+      name: "Chase Sapphire Reserve",
+      annualFee: 550,
+      annualFeeSource: "user_confirmed",
+      annualFeeCurrencyCode: "USD",
+    }], [], "", null, {
       cardRetentionReview: {
         utilizationNow: 4.2,
         notes: ["1 card(s) have no known limit, so utilization-if-closed is unavailable for them."],

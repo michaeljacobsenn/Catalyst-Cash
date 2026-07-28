@@ -54,6 +54,7 @@ function makeProps(overrides = {}) {
     plaidError: null,
     plaidImportNotice: null,
     cardCatalog: undefined,
+    currencyCode: "USD",
     ...overrides,
   };
 }
@@ -174,6 +175,28 @@ describe("AddAccountSheet manual card names", () => {
     expect(props.onAddCard).toHaveBeenCalledWith(expect.objectContaining({
       institution: "American Express",
       name: "American Express Gold Credit Card",
+      annualFee: null,
+      annualFeeSource: "legacy_unknown",
+      annualFeeCurrencyCode: null,
+      annualFeeRecordBinding: null,
+    }));
+  });
+
+  it("stamps a manually entered annual fee with the active currency", () => {
+    const props = renderSheet({ step: "card", currencyCode: "CHF" });
+
+    selectByLabel("Select Issuer…", "Chase");
+    selectByLabel("Select Card…", "Chase Sapphire Preferred");
+    clickButton("Next");
+    setInput("0.00", "95", 2);
+    clickButton("Next");
+    clickButton("Add Card");
+
+    expect(props.onAddCard).toHaveBeenCalledWith(expect.objectContaining({
+      annualFee: 95,
+      annualFeeSource: "user_confirmed",
+      annualFeeCurrencyCode: "CHF",
+      annualFeeRecordBinding: null,
     }));
   });
 

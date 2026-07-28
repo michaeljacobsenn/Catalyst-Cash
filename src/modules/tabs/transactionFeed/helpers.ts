@@ -3,19 +3,23 @@ import type { Card as PortfolioCard, CustomValuations } from "../../../types/ind
 
 import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
-import { inferMerchantIdentity } from "../../../../shared/merchantIdentity.js";
 import { rankCardsWithProjectedIncentives } from "../../cardIncentiveRecommendation.js";
+import type { CategoryEvidenceProvenance } from "../../nearbyMerchants.js";
 import { getCardMultiplier, getOptimalCard, getVerifiedCardMultiplier, rankOptimalCards } from "../../rewardsCatalog.js";
 import type { RewardOffer } from "../../rewardOffers.js";
 import { evaluateRewardComparisonEvidence, type RewardComparisonEvidenceMode } from "./rewardEvidence";
+import { resolveTransactionRewardCategoryEvidence } from "./transactionRewardCategoryEvidence";
 import type { CategoryMeta } from "./types";
 
 interface TransactionRewardInput {
+  id?: string;
   date?: string;
   amount: number;
   isCredit?: boolean;
   pending?: boolean;
   category?: string | null;
+  _categoryUserSet?: boolean;
+  categoryEvidence?: CategoryEvidenceProvenance | null;
   subcategory?: string | null;
   accountId?: string | null;
   accountName?: string;
@@ -474,13 +478,6 @@ function findUsedCard(txn: TransactionRewardInput, cards: PortfolioCard[]): Used
   return { card: null, confidence: "none", source: "none" };
 }
 
-function applySuperstoreRewardOverride(merchantIdentity: ReturnType<typeof inferMerchantIdentity>) {
-  if (merchantIdentity.merchantBrand === "target" || merchantIdentity.merchantBrand === "walmart") {
-    merchantIdentity.rewardCategory = "catch-all";
-  }
-  return merchantIdentity;
-}
-
 export function buildRewardComparison(
   txn: TransactionRewardInput,
   cards: PortfolioCard[],
@@ -492,14 +489,11 @@ export function buildRewardComparison(
   }
 
   const manualPreview = options.evidenceMode === "manual-preview";
-  const merchantIdentity = applySuperstoreRewardOverride(inferMerchantIdentity({
-    merchantId: txn.merchantId,
-    merchantName: txn.merchantName || txn.description || txn.name || txn.accountName || "",
-    description: txn.description || txn.name || txn.accountName || "",
-    category: txn.category || "catch-all",
-    subcategory: txn.subcategory || "",
-    mcc: txn.merchantMcc,
-  }));
+  const {
+    merchantIdentity,
+    rewardCategory,
+    categoryEvidenceQualified,
+  } = resolveTransactionRewardCategoryEvidence(txn, manualPreview);
   const rankingOptions = {
     merchantIdentity,
     merchantId: txn.merchantId,
@@ -513,7 +507,7 @@ export function buildRewardComparison(
   };
   const baseRankedCards = rankOptimalCards(
     cards,
-    merchantIdentity.rewardCategory || txn.category || "catch-all",
+    rewardCategory,
     customValuations,
     rankingOptions
   ) || [];
@@ -545,7 +539,7 @@ export function buildRewardComparison(
   let usedCardData: ReturnType<typeof getOptimalCard> = null;
 
   if (usedCard) {
-    usedCardData = getOptimalCard([usedCard], merchantIdentity.rewardCategory || txn.category || "catch-all", customValuations, {
+    usedCardData = getOptimalCard([usedCard], rewardCategory, customValuations, {
       merchantIdentity,
       merchantId: txn.merchantId,
       merchantName: txn.merchantName || txn.description || txn.name || "",
@@ -596,6 +590,7 @@ export function buildRewardComparison(
     usedCardEvidenceQualified,
   } = evaluateRewardComparisonEvidence({
     manualPreview,
+    categoryEvidenceQualified,
     ...(options.evidenceReferenceDate !== undefined
       ? { evidenceReferenceDate: options.evidenceReferenceDate }
       : {}),
@@ -635,6 +630,7 @@ export function buildRewardComparison(
     usedCardMatched: Boolean(usedCard),
     usedCardMatchConfidence: isKnownBankAccount ? "bank" : usedCardMatch.confidence,
     usedCardMatchSource: isKnownBankAccount ? "linked_bank_account_id" : usedCardMatch.source,
+    categoryEvidenceQualified,
     usedCardEvidenceQualified,
     homeEvidenceQualified,
     evidenceMode,
@@ -735,15 +731,13 @@ export function estimateRewardCapUsage(
     const card = cardMap.get(linkedCardId);
     if (!card) return acc;
 
-    const merchantIdentity = applySuperstoreRewardOverride(inferMerchantIdentity({
-      merchantId: txn.merchantId,
-      merchantName: txn.merchantName || txn.description || txn.name || txn.accountName || "",
-      description: txn.description || txn.name || txn.accountName || "",
-      category: txn.category || "catch-all",
-      subcategory: txn.subcategory || "",
-      mcc: txn.merchantMcc,
-    }));
-    const rewardCategory = merchantIdentity.rewardCategory || txn.category || "catch-all";
+    const manualPreview = options.evidenceMode === "manual-preview";
+    const {
+      merchantIdentity,
+      rewardCategory,
+      categoryEvidenceQualified,
+    } = resolveTransactionRewardCategoryEvidence(txn, manualPreview);
+    if (!manualPreview && !categoryEvidenceQualified) return acc;
     const rewardInfo = options.evidenceMode === "manual-preview"
       ? getCardMultiplier(card.name, rewardCategory, {}, { merchantIdentity })
       : getVerifiedCardMultiplier(card, rewardCategory, {

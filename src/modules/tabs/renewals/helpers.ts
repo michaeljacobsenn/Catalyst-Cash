@@ -1,6 +1,7 @@
 import { formatInterval } from "../../constants.js";
 import { localIsoDate } from "../../dateHelpers.js";
 import { validateSignedOtaCatalogEnvelope } from "../../ota.js";
+import { isDecisionSectionRuntimeAuthorized } from "../../../../shared/recordCurrentnessRuntime.js";
 export {
   appendRenewalPriceHistoryOnEdit,
   buildPausedRenewal,
@@ -362,14 +363,15 @@ function copyCancellationLinks(links: CancellationLinksMap = CANCELLATION_LINKS)
   return { ...links };
 }
 
-// Runtime cancellation links. Defaults to the bundled map; replaced in place by
-// injectOTACancellationLinks when a validated OTA payload is applied. getCancelUrl()
-// reads through getActiveCancellationLinks() so OTA updates take effect without
-// changing call sites.
-let RUNTIME_CANCELLATION_LINKS: CancellationLinksMap = copyCancellationLinks();
+// Runtime cancellation links start unavailable. Only the OTA coordinator may
+// inject a signed section with exact release-bound record currentness.
+// Bundled links remain reference material but never automatic navigation.
+let RUNTIME_CANCELLATION_LINKS: CancellationLinksMap = {};
 
 export function getActiveCancellationLinks(): CancellationLinksMap {
-  return RUNTIME_CANCELLATION_LINKS;
+  return isDecisionSectionRuntimeAuthorized("CANCELLATION_LINKS")
+    ? RUNTIME_CANCELLATION_LINKS
+    : {};
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -424,11 +426,11 @@ export function getCancellationLinksFromOtaEnvelope(envelope: unknown): Cancella
   return isPlainObject(payloadLinks) ? payloadLinks as CancellationLinksMap : null;
 }
 
-export function validateCancellationLinksOtaEnvelope(
+export async function validateCancellationLinksOtaEnvelope(
   envelope: unknown,
   options: CancellationLinksValidationOptions = {}
 ) {
-  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
+  const signedEnvelope = await validateSignedOtaCatalogEnvelope(envelope, {
     ...options,
     expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion)
       ? options.expectedSchemaVersion
@@ -450,21 +452,21 @@ export function validateCancellationLinksOtaEnvelope(
   };
 }
 
-export function getCancellationLinksWithBundledFallback(
+export async function getCancellationLinksWithBundledFallback(
   envelope: unknown,
   options: CancellationLinksValidationOptions = {}
-): CancellationLinksMap {
-  const validation = validateCancellationLinksOtaEnvelope(envelope, options);
-  if (!validation.valid) return copyCancellationLinks();
+): Promise<CancellationLinksMap> {
+  const validation = await validateCancellationLinksOtaEnvelope(envelope, options);
+  if (!validation.valid) return {};
   const links = getCancellationLinksFromOtaEnvelope(envelope);
-  return isValidCancellationLinksMap(links) ? copyCancellationLinks(links) : copyCancellationLinks();
+  return isValidCancellationLinksMap(links) ? copyCancellationLinks(links) : {};
 }
 
 /**
  * Applies a validated OTA cancellation-links payload to the runtime map.
  * Accepts either a raw links map or a full/partial envelope. Returns true if
- * the runtime map was updated, false if the payload was rejected (bundled map
- * stays active).
+ * the runtime map was updated, false if the payload was rejected. The existing
+ * fail-closed runtime state is preserved.
  */
 export function injectOTACancellationLinks(payload: unknown): boolean {
   const links = isPlainObject(payload) && !("CANCELLATION_LINKS" in payload) && !("payload" in payload)
@@ -475,9 +477,9 @@ export function injectOTACancellationLinks(payload: unknown): boolean {
   return true;
 }
 
-/** Resets runtime cancellation links to the bundled map (test/recovery use). */
+/** Clears runtime cancellation links (legacy export name retained for compatibility). */
 export function resetCancellationLinksToBundled(): void {
-  RUNTIME_CANCELLATION_LINKS = copyCancellationLinks();
+  RUNTIME_CANCELLATION_LINKS = {};
 }
 
 export interface NegotiableMerchantSummary {
@@ -549,55 +551,32 @@ export function buildRenewalPrimaryActionPlan({
   };
 }
 
-function getDistance(a: string, b: string): number {
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-  const matrix = Array(b.length + 1).fill(null).map(() => Array(a.length + 1).fill(null));
-  const firstRow = matrix[0];
-  if (!firstRow) return Math.max(a.length, b.length);
-  for (let i = 0; i <= a.length; i += 1) firstRow[i] = i;
-  for (let j = 0; j <= b.length; j += 1) {
-    const row = matrix[j];
-    if (row) row[0] = j;
-  }
-  for (let j = 1; j <= b.length; j += 1) {
-    for (let i = 1; i <= a.length; i += 1) {
-      const ind = a[i - 1] === b[j - 1] ? 0 : 1;
-      const currentRow = matrix[j];
-      const previousRow = matrix[j - 1];
-      if (!currentRow || !previousRow) continue;
-      currentRow[i] = Math.min(
-        (currentRow[i - 1] ?? 0) + 1,
-        (previousRow[i] ?? 0) + 1,
-        (previousRow[i - 1] ?? 0) + ind
-      );
-    }
-  }
-  return matrix[b.length]?.[a.length] ?? Math.max(a.length, b.length);
+function normalizeCancellationIdentity(value: unknown): string {
+  return String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/&/g, " and ")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 export function getCancelUrl(itemName: string | undefined): string | null {
-  const nameLower = (itemName || "").toLowerCase().trim();
-  if (!nameLower) return null;
-  const links = getActiveCancellationLinks();
-  const direct = links[nameLower];
-  if (direct) return direct;
+  const normalizedInput = normalizeCancellationIdentity(itemName);
+  if (!normalizedInput) return null;
+  const paddedInput = ` ${normalizedInput} `;
+  const matches = new Map<string, number>();
 
-  const normalizedInput = nameLower.replace(/[^a-z0-9]/g, "");
-
-  for (const [key, url] of Object.entries(links)) {
+  for (const [key, url] of Object.entries(getActiveCancellationLinks())) {
     if (!url) continue;
-    const normalizedKey = key.replace(/[^a-z0-9]/g, "");
-    if (normalizedInput.includes(normalizedKey) || normalizedKey.includes(normalizedInput)) {
-      return url;
-    }
-    if (normalizedInput.length >= 4 && normalizedKey.length >= 4) {
-      const allowedTypos = Math.floor(Math.max(normalizedInput.length, normalizedKey.length) / 5) || 1;
-      if (getDistance(normalizedInput, normalizedKey) <= allowedTypos) {
-        return url;
-      }
-    }
+    const normalizedKey = normalizeCancellationIdentity(key);
+    if (!normalizedKey || !paddedInput.includes(` ${normalizedKey} `)) continue;
+    matches.set(url, Math.max(matches.get(url) || 0, normalizedKey.length));
   }
-
-  return null;
+  if (matches.size === 0) return null;
+  const ranked = [...matches.entries()].sort((left, right) => right[1] - left[1]);
+  const longest = ranked[0]?.[1] || 0;
+  const finalists = ranked.filter(([, length]) => length === longest);
+  return finalists.length === 1 ? finalists[0]?.[0] ?? null : null;
 }

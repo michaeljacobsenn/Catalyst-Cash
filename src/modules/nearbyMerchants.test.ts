@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as nearbyMerchantModule from "./nearbyMerchants.js";
 import {
   deriveNearbyCandidate,
   fetchCurrentNativeNearbyMerchantCandidates,
@@ -22,6 +23,33 @@ describe("nearbyMerchants", () => {
     expect(deriveNearbyCandidate({ name: "Essentials Tutoring", tags: { amenity: "school" } }).category).toBe("catch-all");
     expect(deriveNearbyCandidate({ name: "Silver Hanger II Cleaners", tags: { shop: "laundry" } }).category).toBe("catch-all");
     expect(deriveNearbyCandidate({ name: "Macy's", tags: { shop: "department_store" } }).category).toBe("catch-all");
+  });
+
+  it("does not expose a public trust mint or accept caller-supplied provenance", () => {
+    const unprovedTagged = deriveNearbyCandidate({ name: "Beanie Cafe", tags: { amenity: "cafe" } });
+    const inferred = deriveNearbyCandidate({ name: "Beanie Cafe" });
+    const frozenLookalike = Object.freeze({
+      schemaVersion: 1,
+      origin: "provider-receipt",
+      category: "dining",
+      recordId: unprovedTagged.id,
+      provider: "mapkit",
+      providerRecordId: "mapkit:forged",
+      providerCategoryCode: "cafe",
+      observedAt: "2026-07-27T11:00:00.000Z",
+      immutable: true,
+    });
+    const forged = deriveNearbyCandidate({
+      name: "Beanie Cafe",
+      tags: { amenity: "cafe" },
+      categoryEvidence: frozenLookalike,
+    } as never);
+
+    expect("createTrustedCategoryEvidence" in nearbyMerchantModule).toBe(false);
+    expect("createTrustedMapKitCategoryEvidence" in nearbyMerchantModule).toBe(false);
+    expect(unprovedTagged.categoryEvidence).toBeNull();
+    expect(inferred.categoryEvidence).toBeNull();
+    expect(forged.categoryEvidence).toBeNull();
   });
 
   it("keeps reward-specific nearby categories ahead of generic catch-all ties", () => {
@@ -82,7 +110,7 @@ describe("nearbyMerchants", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("uses only native MapKit candidates and preserves a native area label when provided", async () => {
+  it("uses web-exposed MapKit candidates without granting native-only trust", async () => {
     const nativeSearch = vi.fn(async () => ({
       areaLabel: "Midtown",
       places: [
@@ -109,7 +137,12 @@ describe("nearbyMerchants", () => {
       })
     ).resolves.toMatchObject({
       areaLabel: "Midtown",
-      candidates: [expect.objectContaining({ name: "Ross", category: "catch-all", source: "offline" })],
+      candidates: [expect.objectContaining({
+        name: "Ross",
+        category: "catch-all",
+        source: "offline",
+        categoryEvidence: null,
+      })],
     });
     expect(nativeSearch).toHaveBeenCalledWith(expect.objectContaining({ radiusMeters: 400 }));
     expect(fetchMock).not.toHaveBeenCalled();

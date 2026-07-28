@@ -158,6 +158,29 @@ describe("rewards decision prompt data", () => {
     expect(prompt).not.toContain("Activated offer trackers: 999");
   });
 
+  it("preserves an explicit ISO currency code instead of relabeling unknown currencies as USD", () => {
+    const data = buildRewardsDecisionData({
+      missedRewards: {
+        ruleEvidenceVerified: true,
+        details: [{
+          id: "mxn-qualified",
+          date: "2026-07-19",
+          merchantName: "Grocer",
+          usedCard: "Cash Card",
+          optimalCard: "Verified Card",
+          delta: 125.5,
+          usedCardMatched: true,
+          usedCardMatchConfidence: "high",
+          sourceScopeComplete: true,
+          ruleEvidenceVerified: true,
+        }],
+      },
+    }, "MXN ");
+
+    expect(data).toContain("MXN 125.50");
+    expect(data).not.toContain("$125.50");
+  });
+
   it("recomputes missed-reward dollars from proof-ready rows and rejects client aggregates", () => {
     const data = buildRewardsDecisionData({
       missedRewards: {

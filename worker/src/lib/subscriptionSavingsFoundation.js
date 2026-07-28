@@ -1265,6 +1265,12 @@ function detectRecurringFromManualRenewals(renewals = []) {
     .filter(Boolean);
 }
 
+function resolveReleaseBoundProviderCatalog() {
+  // Request and option payloads are client-controlled. Until a cryptographically
+  // verified release binding exists, the only authorized catalog is the empty seed.
+  return SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED;
+}
+
 function getCatalogProviders(providerCatalog) {
   const validation = validateSubscriptionSavingsProviderCatalog(providerCatalog);
   return validation.valid ? providerCatalog.providers : [];
@@ -1290,7 +1296,22 @@ function hasCatalogClaim(provider, claimType) {
   ));
 }
 
-function estimateSavings(candidate, classification, catalogProvider) {
+function estimateSavings(candidate, classification, catalogProvider, savingsEstimatesEnabled) {
+  if (!savingsEstimatesEnabled) {
+    return {
+      estimateType: "none",
+      monthlyEstimate: null,
+      annualEstimate: null,
+      monthlyEstimateLow: null,
+      monthlyEstimateHigh: null,
+      annualEstimateLow: null,
+      annualEstimateHigh: null,
+      confidence: "low",
+      claimSourceUrls: [],
+      copy: "Savings estimates are withheld while the savings-estimates kill switch is active.",
+    };
+  }
+
   const monthly = Math.max(0, Number(candidate.monthlyAmount) || 0);
   const annual = Math.max(0, Number(candidate.annualAmount) || monthly * 12);
   const hasRetentionClaim = hasCatalogClaim(catalogProvider, "retention_offer");
@@ -1374,11 +1395,18 @@ function buildCandidateActions(candidate, classification, catalogProvider, actio
   ];
 }
 
-function itemFromCandidate(candidate, providerCatalog, actionFlags) {
-  const providers = getCatalogProviders(providerCatalog || SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED);
+function itemFromCandidate(candidate, providerCatalog, actionFlags, controls = {}) {
+  const providers = controls.providerClaimsEnabled === true
+    ? getCatalogProviders(providerCatalog || SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED)
+    : [];
   const catalogProvider = findCatalogProvider(candidate, providers);
   const classification = classifyCandidate(candidate);
-  const savings = estimateSavings(candidate, classification, catalogProvider);
+  const savings = estimateSavings(
+    candidate,
+    classification,
+    catalogProvider,
+    controls.savingsEstimatesEnabled === true
+  );
   const confidence = confidenceForCandidate(candidate);
   return {
     id: candidate.id,
@@ -1526,7 +1554,13 @@ export function runSubscriptionSavingsEngineV1(input = {}, options = {}) {
     options.actionFlags || input.actionFlags || config.actionPolicy?.perActionFlags,
     DEFAULT_SUBSCRIPTION_SAVINGS_ACTION_FLAGS
   );
-  const providerCatalog = input.providerCatalog || options.providerCatalog || SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED;
+  const providerCatalog = resolveReleaseBoundProviderCatalog();
+  const providerClaimsEnabled = Boolean(
+    config.featureFlags?.providerCatalog === true &&
+      config.killSwitches?.providerCatalog === false &&
+      config.killSwitches?.providerClaims === false
+  );
+  const savingsEstimatesEnabled = config.killSwitches?.savingsEstimates === false;
   const transactionCandidates = detectRecurringFromTransactions([
     ...(Array.isArray(input.transactions) ? input.transactions : []),
     ...(Array.isArray(input.plaidTransactions) ? input.plaidTransactions : []),
@@ -1570,12 +1604,17 @@ export function runSubscriptionSavingsEngineV1(input = {}, options = {}) {
       thresholds: config.thresholds,
       referenceDate: input.referenceDate || options.referenceDate,
     }),
-    bundleOpportunities: detectServiceBundleOpportunities([...candidatesByKey.values()], input.referenceDate || options.referenceDate),
+    bundleOpportunities: savingsEstimatesEnabled
+      ? detectServiceBundleOpportunities([...candidatesByKey.values()], input.referenceDate || options.referenceDate)
+      : [],
     mergeConflicts,
   };
   signals.skippedRenewals = buildSkippedRenewalSignals([...candidatesByKey.values()]);
   const items = [...candidatesByKey.values()]
-    .map((candidate) => itemFromCandidate(candidate, providerCatalog, actionFlags))
+    .map((candidate) => itemFromCandidate(candidate, providerCatalog, actionFlags, {
+      providerClaimsEnabled,
+      savingsEstimatesEnabled,
+    }))
     .sort((left, right) => (right.monthlyAmount || 0) - (left.monthlyAmount || 0));
   const stacks = buildSubscriptionStacks(items);
 
@@ -1599,10 +1638,10 @@ export function runSubscriptionSavingsEngineV1(input = {}, options = {}) {
       monthlyKnownSpend,
       estimatedMonthlySavings: null,
       estimatedAnnualSavings: null,
-      estimatedMonthlySavingsLow: 0,
-      estimatedMonthlySavingsHigh: monthlySavingsHigh,
-      estimatedAnnualSavingsLow: 0,
-      estimatedAnnualSavingsHigh: annualSavingsHigh,
+      estimatedMonthlySavingsLow: savingsEstimatesEnabled ? 0 : null,
+      estimatedMonthlySavingsHigh: savingsEstimatesEnabled ? monthlySavingsHigh : null,
+      estimatedAnnualSavingsLow: savingsEstimatesEnabled ? 0 : null,
+      estimatedAnnualSavingsHigh: savingsEstimatesEnabled ? annualSavingsHigh : null,
       savingsGuarantee: false,
     },
     items,

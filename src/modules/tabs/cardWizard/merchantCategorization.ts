@@ -1,5 +1,10 @@
 import { inferMerchantIdentity } from "../../../../shared/merchantIdentity.js";
-import { MERCHANT_DATABASE, extractCategoryByKeywords } from "../../merchantDatabase.js";
+import { isMerchantIdentityRulesDecisionReady } from "../../../../shared/merchantIdentityRules.js";
+import {
+  MERCHANT_DATABASE,
+  extractCategoryByKeywords,
+  isMerchantDatabaseDecisionReady,
+} from "../../merchantDatabase.js";
 import { isPotentialExclusionRule, type MerchantCategoryRule } from "../transactionFeed/merchantCategoryRules";
 import type { MerchantOption } from "./persistence";
 
@@ -47,6 +52,38 @@ export function mapLedgerCategoryToRewardCategory(category: string) {
   return LEDGER_TO_REWARD_CATEGORY[normalized] || "catch-all";
 }
 
+export function resolveAutomaticGuidanceMerchantIdentity(
+  input: Record<string, unknown> = {},
+  resolvedCategory: string | null = null,
+  runtimeAuthorizationSignal = isMerchantIdentityRulesDecisionReady(),
+) {
+  const fallbackCategory = String(resolvedCategory || "").trim() || null;
+  const runtimeAuthorized = runtimeAuthorizationSignal === true
+    && isMerchantIdentityRulesDecisionReady();
+  if (!runtimeAuthorized) {
+    return {
+      merchantId: null,
+      merchantName: String(input.merchantName || input.name || input.description || "").trim() || null,
+      normalizedName: "",
+      merchantKey: null,
+      merchantBrand: null,
+      merchantType: null,
+      merchantMcc: null,
+      rewardCategory: fallbackCategory,
+      isTravelPortal: false,
+      travelPortalBrand: null,
+      isDirectTravelMerchant: false,
+      confidence: "low",
+    };
+  }
+
+  const identity = inferMerchantIdentity(input);
+  return {
+    ...identity,
+    rewardCategory: identity.rewardCategory || fallbackCategory,
+  };
+}
+
 export function buildLearnedMerchantOptions(rules: MerchantCategoryRule[] = []): MerchantOption[] {
   return rules
     .filter(rule => !isPotentialExclusionRule(rule))
@@ -61,7 +98,9 @@ export function buildLearnedMerchantOptions(rules: MerchantCategoryRule[] = []):
 export function getMerchantSuggestions(
   query: string,
   learnedMerchants: MerchantOption[] = [],
-  merchantDatabase: MerchantOption[] = MERCHANT_DATABASE as MerchantOption[],
+  merchantDatabase: MerchantOption[] = isMerchantDatabaseDecisionReady()
+    ? MERCHANT_DATABASE as MerchantOption[]
+    : [],
   limit = 5
 ) {
   const normalizedQuery = normalizeSearchText(query);
@@ -81,7 +120,9 @@ export function getMerchantSuggestions(
 export function resolveMerchantCategorization(
   query: string,
   learnedMerchants: MerchantOption[] = [],
-  merchantDatabase: MerchantOption[] = MERCHANT_DATABASE as MerchantOption[]
+  merchantDatabase: MerchantOption[] = isMerchantDatabaseDecisionReady()
+    ? MERCHANT_DATABASE as MerchantOption[]
+    : []
 ): { merchant: MerchantOption; source: "learned" | "instant" | "keyword" } | null {
   const normalizedQuery = normalizeSearchText(query);
   if (!normalizedQuery) return null;

@@ -2,12 +2,17 @@
   import { lazy,Suspense,useEffect,useMemo,useState } from "react";
   import type { Card as CardRecord } from "../../types/index.js";
   import { getCardArt } from "../cardArt/index.js";
+  import {
+    normalizeCardAnnualFeeProvenance,
+    setUserConfirmedAnnualFee,
+  } from "../cardAnnualFeeProvenance.js";
   import AnimatedCollapse from "../components/AnimatedCollapse.js";
   import BrandMark from "../components/BrandMark.js";
   import FinancialRow from "../components/FinancialRow.js";
   import SearchableSelect from "../SearchableSelect.js";
   import { INSTITUTIONS,resolveIssuerPalette,T } from "../constants.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
+  import { useSettings } from "../contexts/SettingsContext.js";
   import DatePickerField from "../DatePickerField.js";
   import { haptic } from "../haptics.js";
   import { ArrowLeft,ArrowRight,Check,ChevronDown,CreditCard,Edit3 } from "../icons";
@@ -139,6 +144,8 @@ export default function CreditCardsSection({
     plannedCardBalances = {},
 }: CreditCardsSectionProps) {
     const { cards, setCards, cardCatalog } = usePortfolio();
+    const { financialConfig } = useSettings();
+    const annualFeeCurrencyCode = String(financialConfig?.currencyCode || "USD").trim().toUpperCase() || "USD";
     const privacyMode = usePrivacyMode();
 
     const [internalCollapsed, internalSetCollapsed] = useState({ creditCards: false });
@@ -146,6 +153,7 @@ export default function CreditCardsSection({
     const setCollapsedSections = propSetCollapsed || internalSetCollapsed;
     const [editingCard, setEditingCard] = useState<string | null>(null);
     const [editStep, setEditStep] = useState(0);
+    const [annualFeeTouched, setAnnualFeeTouched] = useState(false);
     const [reconnectConnectionIds, setReconnectConnectionIds] = useState<Set<string>>(new Set());
     const [collapsedIssuerGroups, setCollapsedIssuerGroups] = useState<Record<string, boolean>>({});
     const [editForm, setEditForm] = useState<EditCardForm>({
@@ -263,6 +271,7 @@ export default function CreditCardsSection({
             : (card.balance != null ? Number(card.balance) : null);
         setEditingCard(card.id);
         setEditStep(0);
+        setAnnualFeeTouched(false);
         setEditForm({
             institution: card.institution || "",
             name: card.name || "",
@@ -318,7 +327,7 @@ export default function CreditCardsSection({
         setCards(
             cards.map(c => {
                 if (c.id !== cardId) return c;
-                const nextCard: CardRecord = {
+                let nextCard: CardRecord = {
                     ...c,
                     institution: editForm.institution || c.institution,
                     name: (editForm.name || "").trim() || c.name,
@@ -328,7 +337,6 @@ export default function CreditCardsSection({
                         ? withManualCardBalanceEvidence({}, parsedManualBalance, nowIso)
                         : { balance: editForm.balance === "" ? null : parsedManualBalance ?? 0 }),
                     limit: optionalNumber(editForm.limit),
-                    annualFee: optionalNumber(editForm.annualFee),
                     ...(editForm.annualFeeDue ? { annualFeeDue: editForm.annualFeeDue } : {}),
                     annualFeeWaived: editForm.annualFeeWaived,
                     isCancelled: editForm.isCancelled,
@@ -346,6 +354,9 @@ export default function CreditCardsSection({
                     activeHighestSpendCategories: editForm.activeHighestSpendCategories,
                     ...(overrideCategoryCount > 0 ? { rewardRateOverrides } : {}),
                 };
+                nextCard = annualFeeTouched
+                    ? setUserConfirmedAnnualFee(nextCard, editForm.annualFee, annualFeeCurrencyCode)
+                    : normalizeCardAnnualFeeProvenance(nextCard);
                 if (overrideCategoryCount === 0) delete nextCard.rewardRateOverrides;
                 const ownedSince = editForm.ownedSince.trim();
                 if (ownedSince) nextCard.ownedSince = ownedSince;
@@ -369,6 +380,7 @@ export default function CreditCardsSection({
             })
         );
         setEditingCard(null);
+        setAnnualFeeTouched(false);
     };
 
     const removeCard = async (cardId: string) => {
@@ -957,7 +969,7 @@ export default function CreditCardsSection({
                                                         <ManualFieldGrid>
                                                             <ManualField label="Annual fee">
                                                                 <ManualAffixField prefix="$">
-                                                                    <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.annualFee} onChange={e => setEditForm(p => ({ ...p, annualFee: e.target.value }))} placeholder="0" aria-label="Annual fee" style={{ ...compactMonoInputStyle, paddingLeft: 32 }} />
+                                                                    <input type="text" inputMode="decimal" pattern="[0-9]*[.,]?[0-9]*" enterKeyHint="done" value={editForm.annualFee} onChange={e => { setAnnualFeeTouched(true); setEditForm(p => ({ ...p, annualFee: e.target.value })); }} placeholder="0" aria-label="Annual fee" style={{ ...compactMonoInputStyle, paddingLeft: 32 }} />
                                                                 </ManualAffixField>
                                                             </ManualField>
                                                             <ManualField label="Fee due date">

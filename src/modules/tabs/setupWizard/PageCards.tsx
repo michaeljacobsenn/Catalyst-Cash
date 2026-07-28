@@ -2,6 +2,10 @@ import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Card } from "../../../types/index.js";
 import { getCardArt } from "../../cardArt/index.js";
+import {
+  bindCurrentCatalogAnnualFee,
+  normalizeCardAnnualFeeProvenance,
+} from "../../cardAnnualFeeProvenance.js";
 import { getCardProductDisplayName } from "../../cards.js";
 import CardArtImage from "../../components/CardArtImage.js";
 import { T } from "../../constants.js";
@@ -19,7 +23,6 @@ import {
   manualEntrySecondaryActionStyle,
 } from "../../portfolio/manualEntry.js";
 import RewardCardVisual from "../../RewardCardVisual.js";
-import { getCardCatalogDefaults } from "../../rewardsCatalog.js";
 import {
   currencySymbol,
   NavRow,
@@ -52,9 +55,9 @@ interface ParsedOptionalAmount {
   value: number | null;
 }
 
-function newCard(issuer: string, name: string): Card {
+function newCard(issuer: string, name: string, currencyCode: string): Card {
   const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `setup-card-${Date.now()}`;
-  return {
+  const baseCard: Card = {
     id,
     institution: issuer || "Other",
     issuer: issuer || "Other",
@@ -63,8 +66,14 @@ function newCard(issuer: string, name: string): Card {
     limit: null,
     apr: null,
     minPayment: null,
-    annualFee: getCardCatalogDefaults(name).annualFee,
+    annualFee: null,
   };
+  const canBindUsdCatalog = String(currencyCode || "").trim().toUpperCase() === "USD";
+  return (
+    canBindUsdCatalog
+      ? bindCurrentCatalogAnnualFee(baseCard)
+      : null
+  ) || normalizeCardAnnualFeeProvenance(baseCard);
 }
 
 function finiteNonnegative(value: unknown): number | null {
@@ -202,7 +211,7 @@ export function PageCards({ cards, onCardsChange, onNext, onBack, onSkip, curren
 
   const addCard = () => {
     if (!issuer || !cardName) return;
-    onCardsChange([...cards, newCard(issuer, cardName)]);
+    onCardsChange([...cards, newCard(issuer, cardName, currencyCode)]);
     setCardName("");
     setManualDialogOpen(false);
   };

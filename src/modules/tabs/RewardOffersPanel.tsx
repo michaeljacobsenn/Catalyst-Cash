@@ -14,6 +14,7 @@ import { getBrowseablePublicOffersForCards } from "../publicOffersCatalog.js";
 import { PRIVATE_CURRENCY_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { shouldShowGating } from "../subscription.js";
 import {
+  buildRewardOfferTermsFingerprint,
   getEffectiveRewardOfferUsedValue,
   getManualRewardOfferUsedValue,
   getRewardOfferPeriodLabel,
@@ -397,7 +398,7 @@ export default function RewardOffersPanel({
       return;
     }
     const manualUsedValue = offerForm.usedValue ? parseFloat(offerForm.usedValue) : null;
-    const normalized = normalizeRewardOffers([{
+    const offerTerms: RewardOffer = {
       id: editingOfferId || `offer-${Date.now()}`,
       cardId: offerForm.cardId || null,
       cardName: card?.name || null,
@@ -413,8 +414,12 @@ export default function RewardOffersPanel({
       expiresAt: offerForm.expiresAt || null,
       period: offerForm.period || null,
       periodLimit: offerForm.periodLimit ? parseFloat(offerForm.periodLimit) : null,
+      termsSource: "user_confirmed",
+      termsConfirmedAt: getTodayDateKey(),
       notes: offerForm.notes.trim() || null,
-    }])[0];
+    };
+    offerTerms.termsFingerprint = buildRewardOfferTermsFingerprint(offerTerms);
+    const normalized = normalizeRewardOffers([offerTerms])[0];
     if (!normalized) return;
     const nextOffers = editingOfferId
       ? currentOffers.map((offer) => (offer.id === editingOfferId ? normalized : offer))
@@ -499,6 +504,7 @@ export default function RewardOffersPanel({
       evidenceScope: catalogFreshness.evidenceScope ?? null,
       source: catalogFreshness.source ?? null,
       secondarySource: catalogFreshness.secondarySource ?? null,
+      termsSource: "catalog_reference",
       notes: catalogOffer.notes ?? null,
     }])[0];
     if (!normalized) return;

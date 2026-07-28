@@ -434,7 +434,7 @@ describe("potential opportunities lifecycle and ranking", () => {
     expect(restored.items[0]?.sourceKey).toBe(hiddenCandidate);
   });
 
-  it("redacts idle-cash details for free users without leaking exact account data", () => {
+  it("withholds idle-cash details when benchmark currentness is unbound", () => {
     const potential = buildPotentialOpportunities({
       referenceDate: "2026-07-22",
       idleCash: {
@@ -443,18 +443,11 @@ describe("potential opportunities lifecycle and ranking", () => {
       isPro: false,
     });
 
-    expect(potential.items[0]).toMatchObject({
-      sourceType: "idle_cash",
-      title: "Savings Rate Gap Worth Reviewing",
-      detail: "$250-$500/yr gross pre-tax annual estimate after a conservative standard FDIC coverage cap; exact account and benchmark details require Pro.",
-      restricted: true,
-      action: "unlock_detection",
-    });
-    expect(potential.items[0].amountCents).toBeUndefined();
-    expect(JSON.stringify(potential.items[0])).not.toContain("private-savings-id");
+    expect(potential.items).toEqual([]);
+    expect(JSON.stringify(potential)).not.toContain("private-savings-id");
   });
 
-  it("carries the official benchmark URL only with the detailed Pro rate signal", () => {
+  it("does not surface a benchmark URL without a receipt-backed rate record", () => {
     const input = {
       referenceDate: "2026-07-22",
       idleCash: {
@@ -464,8 +457,8 @@ describe("potential opportunities lifecycle and ranking", () => {
     const pro = buildPotentialOpportunities({ ...input, isPro: true });
     const free = buildPotentialOpportunities({ ...input, isPro: false });
 
-    expect(pro.items[0]?.sourceUrl).toMatch(/^https:\/\//);
-    expect(free.items[0]?.sourceUrl).toBeUndefined();
+    expect(pro.items).toEqual([]);
+    expect(free.items).toEqual([]);
   });
 
   it("excludes demo and test data at the model boundary", () => {

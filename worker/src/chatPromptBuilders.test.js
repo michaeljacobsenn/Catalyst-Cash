@@ -19,6 +19,81 @@ import {
 } from "./prompts/financialDoctrine.js";
 
 describe("chatPromptBuilders", () => {
+  it("removes unproved annual-fee values from every chat prompt projection", () => {
+    const prompt = getChatSystemPrompt(
+      null,
+      { currencyCode: "USD" },
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      {
+        currencyCode: "USD",
+        cards: [
+          { name: "Legacy Card", annualFee: 9137 },
+          {
+            name: "Confirmed Card",
+            annualFee: 95,
+            annualFeeSource: "user_confirmed",
+            annualFeeCurrencyCode: "USD",
+          },
+        ],
+        renewals: {
+          monthlyEstimate: 780,
+          items: [{
+            name: "Legacy Card Annual Fee",
+            amount: 9137,
+            monthlyAmount: 780,
+            category: "af",
+          }],
+        },
+        nearTerm: {
+          totalDue14Days: 9137,
+          items: [{
+            name: "Legacy Card Annual Fee",
+            amount: 9137,
+            chargedTo: "Legacy Card",
+          }],
+          byFundingSource: [],
+        },
+        cardReview: {
+          utilizationNow: 0,
+          findings: [{
+            cardName: "Legacy Card",
+            verdict: "close_candidate",
+            reasons: ["Pays a 9137 fee."],
+            blockers: [],
+            annualFee: 9137,
+            annualFeeKnown: true,
+            annualFeeWaived: false,
+            netFeeCost: 9137,
+          }],
+          notes: [],
+        },
+        dataUse: {
+          intent: "cards",
+          includedSections: ["cards", "cardReview", "renewals", "nearTerm"],
+          omittedSections: [],
+          disclosure: "Scoped card context.",
+          requiresClarification: false,
+        },
+      },
+      "Should I keep these cards?"
+    );
+
+    expect(prompt).not.toContain("9137");
+    expect(prompt).toContain("fee $95.00");
+    expect(prompt).toContain("fee unknown");
+  });
+
   it("includes split-paycheck monthly income in chat context", () => {
     const prompt = getChatSystemPrompt(
       null,
@@ -44,6 +119,132 @@ describe("chatPromptBuilders", () => {
 
     expect(prompt).toContain("Estimated Monthly Net Income: $5,366.67");
     expect(prompt).toContain("1st-of-Month Paycheck: $2,800.00");
+  });
+
+  it("uses MXN throughout the full legacy chat context without USD marker leakage", () => {
+    const prompt = getChatSystemPrompt(
+      {
+        date: "2026-07-28",
+        parsed: {
+          netWorth: 25000,
+          dashboardCard: [
+            { category: "Checking", amount: 2500 },
+            { category: "Available", amount: 800 },
+          ],
+          healthScore: { score: 78, grade: "B" },
+          status: "STABLE",
+        },
+      },
+      {
+        currencyCode: "MXN",
+        checkingBalance: 2500,
+        vaultBalance: 1000,
+      },
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null
+    );
+
+    expect(prompt).toContain("Net Worth: MXN 25,000.00");
+    expect(prompt).toContain("Checking Balance: MXN 2,500.00");
+    expect(prompt).toContain("This user has **MXN 0.00 revolving debt**.");
+    expect(prompt).not.toMatch(/\$\d/);
+  });
+
+  it("threads one CHF formatter through compact state, financial brief, and structured tools without mutating numeric payloads", () => {
+    const financialBrief = {
+      currencyCode: "CHF",
+      profile: { payFrequency: "monthly" },
+      snapshot: { netWorth: 25000, status: "STABLE", healthScore: 78 },
+      compactState: {
+        asOf: new Date(Date.now() - 8 * 86400000).toISOString(),
+        staleStageAfterDays: 7,
+        staleBalancesAfterDays: 14,
+        stage: "foundation",
+        income: { stability: "stable", monthlySurplus: 1200 },
+        debt: { totalBalance: 300, highestApr: 12.5 },
+        floor: { status: "protected" },
+      },
+      income: { estimatedMonthly: 7000, cycleNet: 7000 },
+      cash: {
+        available: 800,
+        checking: 2500,
+        vault: 1000,
+        pending: 200,
+        emergencyFloor: 1500,
+      },
+      credit: { totalCardDebt: 300, totalCardLimit: 10000, overallUtilization: 3 },
+      debt: { totalDebt: 300, totalNonCardDebt: 0 },
+      nearTerm: { totalDue14Days: 200 },
+      cards: [{
+        name: "CHF Rewards Card",
+        balance: 0,
+        limit: 5000,
+        annualFee: 0,
+        earn: {
+          catchAllMultiplier: 1,
+          bonusRates: [{ multiplier: 3, category: "groceries", cap: 500, capPeriod: "year" }],
+          catalogMatched: true,
+        },
+      }],
+      renewals: {},
+      portfolio: {},
+      budget: {},
+      ledger: {},
+      rewards: {
+        cardIncentives: [{
+          cardName: "CHF Rewards Card",
+          kind: "task_chain",
+          status: "received",
+          confirmedPayout: {
+            valueUsd: 96.06,
+            postedAt: "2026-07-21",
+            confirmedAt: "2026-07-22T12:00:00.000Z",
+            confirmationSource: "user",
+          },
+        }],
+      },
+    };
+    const originalBrief = JSON.parse(JSON.stringify(financialBrief));
+
+    const prompt = getChatSystemPrompt(
+      null,
+      null,
+      [],
+      [],
+      [],
+      null,
+      "",
+      null,
+      null,
+      "openai",
+      "",
+      [],
+      null,
+      null,
+      financialBrief,
+      "Which card should I use for a purchase?"
+    );
+
+    expect(prompt).toContain("surplus CHF 1'200.00");
+    expect(prompt).toContain("Estimated Monthly Net Income: CHF 7'000.00");
+    expect(prompt).toContain("cash_position: availAfterFloor7d CHF 800.00");
+    expect(prompt).toContain("checking CHF 2'500.00");
+    expect(prompt).toContain("cap CHF 500.00/year");
+    expect(prompt).toContain("user-confirmed received incentive payouts CHF 96.06");
+    expect(prompt).toContain("This user has minimal debt (**CHF 300.00**).");
+    expect(prompt).not.toMatch(/\$\d/);
+    expect(financialBrief).toEqual(originalBrief);
+    expect(typeof financialBrief.cash.checking).toBe("number");
   });
 
   it("emits one checking floor and ignores deprecated checking targets", () => {
@@ -687,7 +888,8 @@ describe("chatPromptBuilders", () => {
 
     expect(prompt).toContain("do not analyze odds or bankroll sizing");
     expect(prompt).toContain("redirect to a safer financial move");
-    expect(prompt).toContain("1-800-MY-RESET");
+    expect(prompt).toContain("local problem-gambling support service");
+    expect(prompt).not.toContain("1-800-MY-RESET");
   });
 
   it("hardens the scope boundary against companionship and therapy drift", () => {

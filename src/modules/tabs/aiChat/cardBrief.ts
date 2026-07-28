@@ -5,6 +5,7 @@
 // is more than belongs inside the general brief builder.
 
 import { buildCardEarnProfile, type CardEarnProfile } from "../../cardEarnProfile.js";
+import { getDecisionEligibleAnnualFee } from "../../cardAnnualFeeProvenance.js";
 import { aggregateCardBenefitCreditsByCard, type CardBenefitAggregate } from "../../cardBenefits.js";
 import {
   daysBetween,
@@ -97,10 +98,13 @@ export function summarizeCards(
   cardSpend: Map<string, CardSpendRollup> = new Map(),
   earnProfiles: Map<string, CardEarnProfile | null> = new Map(),
   cardBenefits: unknown = null,
-  reconnectConnectionIds?: ReadonlySet<string>
+  reconnectConnectionIds?: ReadonlySet<string>,
+  currencyCode?: string | null
 ) {
   if (!Array.isArray(cards) || cards.length === 0) return [];
   const benefitsByKey = aggregateCardBenefitCreditsByCard(cardBenefits);
+  const referenceCandidate = new Date(`${todayStr}T12:00:00.000Z`);
+  const referenceDate = Number.isFinite(referenceCandidate.getTime()) ? referenceCandidate : new Date();
   const ownedSinceDates = cards
     .filter(Boolean)
     .map((card) => (card?.ownedSince ? String(card.ownedSince).slice(0, 10) : ""))
@@ -121,7 +125,11 @@ export function summarizeCards(
       const limit = knownCardLimitValue(card);
       const ownedSince = card?.ownedSince ? String(card.ownedSince).slice(0, 10) : null;
       const ageDays = ownedSince ? daysBetween(ownedSince, todayStr) : null;
-      const annualFee = toNumber(card?.annualFee);
+      const annualFeeDecision = getDecisionEligibleAnnualFee(card, {
+        currencyCode,
+        referenceDate,
+      });
+      const annualFee = annualFeeDecision?.amount ?? null;
       const earn = (card?.id ? earnProfiles.get(String(card.id)) : null) ?? null;
       const publicProductName =
         earn?.catalogMatched && earn.catalogKey ? earn.catalogKey : null;
@@ -156,6 +164,8 @@ export function summarizeCards(
           : null,
         minPayment: toNumber(card?.minPayment),
         annualFee,
+        annualFeeSource: annualFeeDecision?.source ?? null,
+        annualFeeCurrencyCode: annualFeeDecision?.currencyCode ?? null,
         annualFeeDue: card?.annualFeeDue ? String(card.annualFeeDue) : null,
         // A waived fee must never read as a reason to close the card.
         annualFeeWaived: Boolean(card?.annualFeeWaived),

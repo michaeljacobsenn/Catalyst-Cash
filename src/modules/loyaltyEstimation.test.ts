@@ -29,6 +29,7 @@ function program(overrides: Record<string, unknown> = {}) {
     type: "bank",
     balance: 10000,
     rewardCurrency: "CHASE_UR",
+    rewardCurrencySource: "record_bound",
     expirationMode: "none",
     status: "active",
     ...overrides,
@@ -64,9 +65,50 @@ describe("loyalty card estimation", () => {
       linkedCardId: "sapphire",
     }], new Date("2026-07-27T12:00:00.000Z"));
 
-    expect(result).toMatchObject({ counted: 0, excluded: 1, updated: true });
+    expect(result).toMatchObject({ counted: 0, excluded: 1, updated: false });
     expect(result.program.cardEstimate?.estimatedPoints).toBe(0);
     expect(result.program.cardEstimate?.entries).toEqual([]);
+  });
+
+  it("withholds and clears card-earned estimates when loyalty identity is not record-bound", () => {
+    const tracked = configureLoyaltyCardEstimate(program({
+      rewardCurrencySource: "catalog_reference",
+    }), {
+      enabled: true,
+      cardId: "sapphire",
+      now: new Date("2026-07-26T08:00:00.000Z"),
+    });
+    const seeded = {
+      ...tracked,
+      cardEstimate: {
+        ...requireCardEstimate(tracked),
+        entries: [{
+          transactionKey: "txn-unbound",
+          sourceFingerprint: "source-unbound",
+          cardId: "sapphire",
+          date: "2026-07-27",
+          points: 300,
+          multiplier: 3,
+          currency: "CHASE_UR",
+          catalogVersion: "legacy",
+          category: "dining",
+        }],
+        estimatedPoints: 300,
+        countedTransactionCount: 1,
+      },
+    };
+
+    const result = updateVerifiedLoyaltyCardEstimate(
+      seeded,
+      [chaseCard],
+      [{ id: "unbound", date: "2026-07-27", amount: 100, category: "dining", linkedCardId: "sapphire" }],
+      new Date("2026-07-27T12:00:00.000Z")
+    );
+
+    expect(result).toMatchObject({ counted: 0, excluded: 1, updated: true });
+    expect(result.program.cardEstimate?.entries).toEqual([]);
+    expect(result.program.cardEstimate?.estimatedPoints).toBe(0);
+    expect(getLoyaltyProgramDisplayBalance(result.program)).toBe(10000);
   });
 
   it("revokes a frozen estimate when its evidence is missing or stale", () => {

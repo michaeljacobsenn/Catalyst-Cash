@@ -1,17 +1,34 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildRewardOfferTermsFingerprint,
   calculateRewardOfferTransactionUsage,
   getBestRewardOfferBoost,
   getManualRewardOfferUsedValue,
   getRewardOfferUsageWindow,
   hydrateRewardOffersWithTransactions,
   isRewardOfferActionable,
+  isRewardOfferTermsDecisionReady,
   isTrackedRewardOfferEvidenceCurrent,
   normalizeRewardOffers,
   rewardOfferMatches,
   rewardOfferTransactionMatches,
+  type RewardOffer,
 } from "./rewardOffers";
+
+function confirmedOffer(offer: RewardOffer, confirmedAt = "2026-01-01") {
+  const draft: RewardOffer = {
+    ...offer,
+    termsSource: "user_confirmed",
+    termsConfirmedAt: confirmedAt,
+  };
+  draft.termsFingerprint = buildRewardOfferTermsFingerprint(draft);
+  return normalizeRewardOffers([draft])[0] as RewardOffer;
+}
+
+function confirmedOffers(offers: RewardOffer[]) {
+  return offers.map((offer) => confirmedOffer(offer));
+}
 
 describe("rewardOffers", () => {
   it("normalizes and filters unusable offers", () => {
@@ -28,9 +45,9 @@ describe("rewardOffers", () => {
     ]);
   });
 
-  it("preserves catalog evidence and expires it on the surface SLA", () => {
-    const [offer] = normalizeRewardOffers([{
-      id: "pub:verified",
+  it("requires an exact unchanged user attestation for decision-ready offer terms", () => {
+    const [selfDeclared] = normalizeRewardOffers([{
+      id: "pub:self-declared",
       merchantName: "Target",
       percentBack: 5,
       verifiedAt: "2026-07-26",
@@ -38,14 +55,19 @@ describe("rewardOffers", () => {
       evidenceScope: "official-benefit-terms",
       source: "https://issuer.example.test/benefits",
     }]);
+    const confirmed = confirmedOffer({
+      id: "manual-confirmed",
+      merchantName: "Target",
+      percentBack: 5,
+      startsAt: "2026-07-01",
+    }, "2026-07-26");
 
-    expect(offer).toMatchObject({
-      evidenceStatus: "VERIFIED",
-      evidenceScope: "official-benefit-terms",
-      source: "https://issuer.example.test/benefits",
-    });
-    expect(isTrackedRewardOfferEvidenceCurrent(offer, new Date("2026-07-27T12:00:00.000Z"))).toBe(true);
-    expect(isTrackedRewardOfferEvidenceCurrent(offer, new Date("2026-07-28T12:00:00.000Z"))).toBe(false);
+    expect(isTrackedRewardOfferEvidenceCurrent(selfDeclared, new Date("2026-07-27T12:00:00.000Z"))).toBe(false);
+    expect(isRewardOfferTermsDecisionReady(confirmed, new Date("2026-07-27T12:00:00.000Z"))).toBe(true);
+    expect(isRewardOfferTermsDecisionReady(
+      { ...confirmed, percentBack: 50 },
+      new Date("2026-07-27T12:00:00.000Z"),
+    )).toBe(false);
   });
 
   it("normalizes used value and treats expired or fully used offers as cleanup items", () => {
@@ -78,10 +100,10 @@ describe("rewardOffers", () => {
   it("computes the best value after minimum spend and caps", () => {
     expect(
       getBestRewardOfferBoost({
-        offers: [
+        offers: confirmedOffers([
           { id: "small", cardId: "prime", merchantName: "Target", percentBack: 5 },
           { id: "best", cardId: "prime", merchantName: "Target", percentBack: 15, maxReward: 12 },
-        ],
+        ]),
         card: { id: "prime", name: "Prime Visa", institution: "Chase" },
         merchantName: "Target",
         category: "shopping",
@@ -99,11 +121,11 @@ describe("rewardOffers", () => {
 
     expect(
       getBestRewardOfferBoost({
-        offers: [
+        offers: confirmedOffers([
           { id: "expired", cardId: "prime", merchantName: "Target", percentBack: 25, expiresAt: "2026-04-01" },
           { id: "too-small", cardId: "prime", merchantName: "Target", fixedValue: 20, minSpend: 75 },
           { id: "eligible", cardId: "prime", merchantName: "Target", percentBack: 6 },
-        ],
+        ]),
         card,
         merchantName: "Target",
         category: "shopping",
@@ -122,10 +144,10 @@ describe("rewardOffers", () => {
 
     expect(
       getBestRewardOfferBoost({
-        offers: [
+        offers: confirmedOffers([
           { id: "used-cap", cardId: "prime", merchantName: "Target", percentBack: 25, maxReward: 20, usedValue: 20 },
           { id: "eligible", cardId: "prime", merchantName: "Target", percentBack: 6 },
-        ],
+        ]),
         card,
         merchantName: "Target",
         category: "shopping",
@@ -142,10 +164,10 @@ describe("rewardOffers", () => {
     const diningCard = { id: "amex", name: "Amex Gold", institution: "American Express" };
     expect(
       getBestRewardOfferBoost({
-        offers: [
+        offers: confirmedOffers([
           { id: "any-dining", category: "dining", percentBack: 10 },
           { id: "gas", category: "gas", percentBack: 20 },
-        ],
+        ]),
         card: diningCard,
         merchantName: "Local Restaurant",
         category: "Food & Drink",
@@ -220,10 +242,44 @@ describe("rewardOffers", () => {
     )).toBe(true);
   });
 
+  it("withholds automatic dollars for unverified offer terms", () => {
+    const [offer] = normalizeRewardOffers([{
+      id: "unverified",
+      merchantName: "Target",
+      percentBack: 10,
+      startsAt: "2026-06-01",
+      termsSource: "catalog_reference",
+    }]);
+    expect(calculateRewardOfferTransactionUsage(offer, [{
+      id: "txn",
+      date: "2026-06-10",
+      amount: 100,
+      merchantName: "Target",
+    }], new Date("2026-06-15T12:00:00"))).toMatchObject({
+      usedValue: 0,
+      remainingValue: null,
+      targetValue: 0,
+      matchedTransactionCount: 0,
+    });
+    expect(getBestRewardOfferBoost({
+      offers: [offer],
+      card: { id: "card", name: "Card", institution: "Issuer" },
+      merchantName: "Target",
+      spendAmount: 100,
+    })).toEqual({ offer: null, value: 0, yieldBoost: 0 });
+  });
+
   it("auto-tracks current-window Plaid usage and remaining benefit for recurring offers", () => {
-    const [offer] = normalizeRewardOffers([
-      { id: "uber", cardId: "amex", merchantName: "Uber", fixedValue: 10, maxReward: 120, period: "monthly", periodLimit: 10, startsAt: "2026-06-01" },
-    ]);
+    const offer = confirmedOffer({
+      id: "uber",
+      cardId: "amex",
+      merchantName: "Uber",
+      fixedValue: 10,
+      maxReward: 120,
+      period: "monthly",
+      periodLimit: 10,
+      startsAt: "2026-06-01",
+    });
     const usage = calculateRewardOfferTransactionUsage(offer, [
       { id: "this-month-small", date: "2026-06-03", amount: 6, merchantName: "Uber Trip", linkedCardId: "amex", category: "travel" },
       { id: "this-month-cap", date: "2026-06-08", amount: 20, merchantName: "Uber", linkedCardId: "amex", category: "travel" },
@@ -244,18 +300,16 @@ describe("rewardOffers", () => {
   });
 
   it("caps Citi Globe Turo usage at $30 per trip and $240 per calendar year", () => {
-    const [offer] = normalizeRewardOffers([
-      {
-        id: "globe-turo",
-        cardId: "globe",
-        merchantName: "Turo",
-        fixedValue: 30,
-        maxReward: 240,
-        period: "annual",
-        periodLimit: 240,
-        startsAt: "2026-01-01",
-      },
-    ]);
+    const offer = confirmedOffer({
+      id: "globe-turo",
+      cardId: "globe",
+      merchantName: "Turo",
+      fixedValue: 30,
+      maxReward: 240,
+      period: "annual",
+      periodLimit: 240,
+      startsAt: "2026-01-01",
+    });
     const transactions = Array.from({ length: 9 }, (_, index) => ({
       id: `trip-${index + 1}`,
       date: `2026-${String(index + 1).padStart(2, "0")}-10`,
@@ -280,7 +334,7 @@ describe("rewardOffers", () => {
 
   it("hydrates offers with derived Plaid usage without persisting calculated fields", () => {
     const [hydrated] = hydrateRewardOffersWithTransactions([
-      { id: "oura", cardId: "amex", merchantName: "Oura Ring", fixedValue: 200, period: "annual", periodLimit: 200, startsAt: "2026-05-01" },
+      confirmedOffer({ id: "oura", cardId: "amex", merchantName: "Oura Ring", fixedValue: 200, period: "annual", periodLimit: 200, startsAt: "2026-05-01" }),
     ], [
       { id: "tx-1", date: "2026-05-20", amount: 349, merchantName: "OURA RING", merchantBrand: "ouraring", linkedCardId: "amex", category: "shopping" },
     ], new Date("2026-06-15T12:00:00"));
@@ -306,7 +360,7 @@ describe("rewardOffers", () => {
   it("limits offer boosts to remaining current-window benefit", () => {
     expect(
       getBestRewardOfferBoost({
-        offers: [{ id: "uber", cardId: "amex", merchantName: "Uber", fixedValue: 10, period: "monthly", periodLimit: 10, autoTrackedValue: 6 }],
+        offers: [{ ...confirmedOffer({ id: "uber", cardId: "amex", merchantName: "Uber", fixedValue: 10, period: "monthly", periodLimit: 10 }), autoTrackedValue: 6 }],
         card: { id: "amex", name: "Amex Platinum", institution: "American Express" },
         merchantName: "Uber",
         category: "travel",

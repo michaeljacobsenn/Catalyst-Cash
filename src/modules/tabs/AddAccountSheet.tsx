@@ -1,10 +1,16 @@
 // ADD ACCOUNT SHEET — Unified bottom sheet for adding accounts
 // Extracted from CardPortfolioTab.jsx for maintainability.
 import { useRef, useState } from "react";
+import type { Card, IssuerCardCatalog } from "../../types/index.js";
 import { createPortal } from "react-dom";
 import SearchableSelect from "../SearchableSelect.js";
 import { getBankNames, getBankProducts } from "../bankCatalog.js";
 import { getCardProductDisplayName } from "../cards.js";
+import {
+  bindCurrentCatalogAnnualFee,
+  normalizeCardAnnualFeeProvenance,
+  setUserConfirmedAnnualFee,
+} from "../cardAnnualFeeProvenance.js";
 import { T } from "../constants.js";
 import DatePickerField from "../DatePickerField.js";
 import { COLLECTION_STATUS_OPTIONS, DEBT_TYPE_OPTIONS, isCollectionsDebtType } from "../debtTypes.js";
@@ -19,7 +25,6 @@ import {
 } from "../manualFinancialInput.js";
 import { withManualCardBalanceEvidence } from "../manualCardBalanceEvidence.js";
 import RewardCategoryPreferenceEditor from "../rewards/RewardCategoryPreferenceEditor.js";
-import { getCardCatalogDefaults } from "../rewardsCatalog.js";
 import { getTickerOptions } from "../tickerCatalog.js";
 import UiGlyph from "../UiGlyph.js";
 import {
@@ -68,6 +73,7 @@ import {
  * @param {string|null} props.plaidError - Plaid error message
  * @param {{ importedCount: number, ambiguousDuplicateCount: number }|null} props.plaidImportNotice - Import review summary
  * @param {Object} props.cardCatalog - Card catalog for issuer card lookup
+ * @param {string} props.currencyCode - Currency used for user-confirmed monetary inputs
  */
 export default function AddAccountSheet({
   show,
@@ -81,16 +87,20 @@ export default function AddAccountSheet({
   onAddDebt,
   onAddAsset,
   onPlaidConnect,
-  plaidLoading,
-  plaidResult,
-  plaidError,
-  plaidImportNotice,
-  cardCatalog,
+  plaidLoading = false,
+  plaidResult = null as string | null,
+  plaidError = null as string | null,
+  plaidImportNotice = null as { importedCount: number; ambiguousDuplicateCount: number } | null,
+  cardCatalog = null as IssuerCardCatalog | null,
+  currencyCode = "USD",
   allowedSteps = undefined as string[] | undefined,
 }) {
   // ── Card form state ──
   const [addForm, setAddForm] = useState(createInitialCardForm);
   const [addCardStep, setAddCardStep] = useState(0);
+  const [annualFeeTouched, setAnnualFeeTouched] = useState(false);
+  const [catalogAnnualFeeCard, setCatalogAnnualFeeCard] = useState<Card | null>(null);
+  const annualFeeCurrencyCode = String(currencyCode || "USD").trim().toUpperCase() || "USD";
   // ── Bank form state ──
   const [addBankForm, setAddBankForm] = useState(createInitialBankForm);
   const [addBankStep, setAddBankStep] = useState(0);
@@ -334,15 +344,20 @@ export default function AddAccountSheet({
                         <div style={{ width: "100%", maxWidth: 180 }}>
                           <SearchableSelect
                             value={addForm.institution}
-                            onChange={v => setAddForm(p => ({
-                              ...p,
-                              institution: v,
-                              cardChoice: "",
-                              customName: "",
-                              selectedBonusCategories: [],
-                              activeRotatingCategories: [],
-                              activeHighestSpendCategories: [],
-                            }))}
+                            onChange={v => {
+                              setAnnualFeeTouched(false);
+                              setCatalogAnnualFeeCard(null);
+                              setAddForm(p => ({
+                                ...p,
+                                institution: v,
+                                cardChoice: "",
+                                customName: "",
+                                annualFee: "",
+                                selectedBonusCategories: [],
+                                activeRotatingCategories: [],
+                                activeHighestSpendCategories: [],
+                              }));
+                            }}
                             placeholder="Select Issuer…"
                             options={INSTITUTIONS.map(i => ({ value: i, label: i }))}
                             allowCustom
@@ -355,14 +370,26 @@ export default function AddAccountSheet({
                           <div style={{ width: "100%", maxWidth: 220 }}>
                             <SearchableSelect
                               value={addForm.cardChoice}
-                              onChange={v => setAddForm(p => ({
-                                ...p,
-                                cardChoice: v,
-                                annualFee: getCardCatalogDefaults(v).annualFee?.toString() || "",
-                                selectedBonusCategories: [],
-                                activeRotatingCategories: [],
-                                activeHighestSpendCategories: [],
-                              }))}
+                              onChange={v => {
+                                const boundCard = v && v !== "__other__" && annualFeeCurrencyCode === "USD"
+                                  ? bindCurrentCatalogAnnualFee({
+                                      id: "pending-card",
+                                      institution: addForm.institution,
+                                      name: v,
+                                      annualFee: null,
+                                    })
+                                  : null;
+                                setAnnualFeeTouched(false);
+                                setCatalogAnnualFeeCard(boundCard);
+                                setAddForm(p => ({
+                                  ...p,
+                                  cardChoice: v,
+                                  annualFee: boundCard?.annualFee?.toString() || "",
+                                  selectedBonusCategories: [],
+                                  activeRotatingCategories: [],
+                                  activeHighestSpendCategories: [],
+                                }));
+                              }}
                               placeholder="Select Card…"
                               displayValue={addForm.cardChoice && addForm.cardChoice !== "__other__" ? cardProductLabel(addForm.cardChoice) : ""}
                               options={cardList}
@@ -429,7 +456,11 @@ export default function AddAccountSheet({
                           type="text"
                           inputMode="decimal"
                           value={addForm.annualFee}
-                          onChange={e => setAddForm(p => ({ ...p, annualFee: e.target.value }))}
+                          onChange={e => {
+                            setAnnualFeeTouched(true);
+                            setCatalogAnnualFeeCard(null);
+                            setAddForm(p => ({ ...p, annualFee: e.target.value }));
+                          }}
                           placeholder="0.00"
                         />
                       </FormRow>
@@ -619,9 +650,10 @@ export default function AddAccountSheet({
                     }}
                     onSubmit={() => {
                       if (!canAdd) return;
-                      onAddCard({
+                      const cardName = (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim();
+                      const baseCard = {
                         institution: addForm.institution,
-                        name: (addForm.cardChoice === "__other__" ? addForm.customName : addForm.cardChoice).trim(),
+                        name: cardName,
                         nickname: addForm.nickname || "",
                         ...withManualCardBalanceEvidence(
                           {},
@@ -644,8 +676,22 @@ export default function AddAccountSheet({
                         selectedBonusCategories: addForm.selectedBonusCategories,
                         activeRotatingCategories: addForm.activeRotatingCategories,
                         activeHighestSpendCategories: addForm.activeHighestSpendCategories,
-                      });
+                      } as Card;
+                      const feeAwareCard = annualFeeTouched
+                        ? setUserConfirmedAnnualFee(baseCard, addForm.annualFee, annualFeeCurrencyCode)
+                        : catalogAnnualFeeCard?.name === cardName
+                          ? normalizeCardAnnualFeeProvenance({
+                              ...baseCard,
+                              annualFee: catalogAnnualFeeCard.annualFee ?? null,
+                              annualFeeSource: catalogAnnualFeeCard.annualFeeSource ?? "legacy_unknown",
+                              annualFeeCurrencyCode: catalogAnnualFeeCard.annualFeeCurrencyCode ?? null,
+                              annualFeeRecordBinding: catalogAnnualFeeCard.annualFeeRecordBinding ?? null,
+                            })
+                          : normalizeCardAnnualFeeProvenance(baseCard);
+                      onAddCard(feeAwareCard);
                       setAddForm(createInitialCardForm());
+                      setAnnualFeeTouched(false);
+                      setCatalogAnnualFeeCard(null);
                       setAddCardStep(0);
                       onClose();
                     }}

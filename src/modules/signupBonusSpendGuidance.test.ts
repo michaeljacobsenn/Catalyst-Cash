@@ -123,7 +123,7 @@ describe("signup bonus spend guidance policy", () => {
     })).toMatchObject({ allowed: false, denialReason });
   });
 
-  it("accepts only the exact current catalog valuation for a noncash reward", () => {
+  it("rejects legacy catalog valuation metadata without a content-bound receipt", () => {
     const progress = safeProgress({
       bonus: { rewardAmount: 60_000, rewardCurrency: "FLYING_BLUE" },
       rewardValue: Math.round(((60_000 * VALUATIONS.FLYING_BLUE) / 100) * 100) / 100,
@@ -136,7 +136,7 @@ describe("signup bonus spend guidance policy", () => {
       progress,
       cardSpendSuitability: "safe",
       referenceDate: "2026-07-27",
-    })).toMatchObject({ allowed: true, rewardValueEvidenceVerified: true });
+    })).toMatchObject({ allowed: false, denialReason: "unverified_value", rewardValueEvidenceVerified: false });
     expect(assessSignupBonusSpendGuidance({
       progress: { ...progress, rewardValue: 900 },
       cardSpendSuitability: "safe",

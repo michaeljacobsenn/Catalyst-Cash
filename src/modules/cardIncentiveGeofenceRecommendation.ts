@@ -1,46 +1,19 @@
 import type { Card as PortfolioCard } from "../types/index.js";
 
+const RECEIPT_REQUIRED_MESSAGE =
+  "Open Catalyst Cash to review cards after merchant category evidence is verified.";
+
 export async function buildCardIncentiveGeofenceRecommendation({
-  store,
-  cards,
-  valuations,
+  store: _store,
+  cards: _cards,
+  valuations: _valuations,
 }: {
   store: string;
   cards: PortfolioCard[];
   valuations: Record<string, unknown> | undefined;
 }) {
-  const [
-    { extractCategoryByKeywords },
-    { rankOptimalCards },
-    { rankCardsWithProjectedIncentives },
-  ] = await Promise.all([
-    import("./merchantDatabase.js"),
-    import("./rewardsCatalog.js"),
-    import("./cardIncentiveRecommendation.js"),
-  ]);
-  const category = extractCategoryByKeywords(store) || "catch-all";
-  const baseRanked = rankOptimalCards(cards || [], category, valuations || {}, {
-    merchantName: store,
-    capMode: "conservative",
-    spendAmount: 100,
-  }) || [];
-  const optimal = rankCardsWithProjectedIncentives({
-    cards: baseRanked,
-    cardIncentives: [],
-    spendAmountUsd: 100,
-    transactionDate: new Date(),
-  })[0] || null;
-
-  if (!optimal?.effectiveYield) {
-    return "Open Catalyst Cash to see the best card in your wallet.";
-  }
-  if (optimal.cardIncentiveProjection) {
-    return `Use ${optimal.name}. Earned now: ${parseFloat(optimal.effectiveYield.toFixed(1))}% back. Projected first-year match: +${parseFloat(optimal.cardIncentiveProjection.projectedMatchYield.toFixed(1))}% after issuer reporting; not realized until Confirmed received.`;
-  }
-
-  const recommendation =
-    `Use ${optimal.name} here for ${parseFloat(optimal.effectiveYield.toFixed(1))}% back.`;
-  return optimal.rewardNotes
-    ? recommendation + " Check Catalyst for issuer-specific conditions."
-    : recommendation;
+  // A store name inferred from geofence text is not category evidence. Keep the
+  // notification nonmonetary until a receipt-backed merchant/category binding
+  // can be passed as an in-memory verified capability.
+  return RECEIPT_REQUIRED_MESSAGE;
 }

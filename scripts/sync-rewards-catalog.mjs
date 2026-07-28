@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
 
+import { REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION } from "../src/modules/rewardsEvidenceReceipt.js";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLED_SOURCE_PATH = path.join(ROOT, "src/modules/rewardsCatalog.js");
 const CATALOG_PATHS = Object.freeze([
@@ -42,7 +44,7 @@ export function validateBundledRewardsPayload(payload) {
     throw new Error("Bundled valuation metadata must be an object");
   }
   if (!isPlainObject(payload.REWARDS_EVIDENCE)
-    || payload.REWARDS_EVIDENCE.schemaVersion !== 1
+    || payload.REWARDS_EVIDENCE.schemaVersion !== REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION
     || payload.REWARDS_EVIDENCE.algorithmVersion !== "rewards-semantic-evidence-v4"
     || payload.REWARDS_EVIDENCE.freshnessSlaDays !== 1
     || !isPlainObject(payload.REWARDS_EVIDENCE.rows)

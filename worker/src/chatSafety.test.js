@@ -64,10 +64,11 @@ describe("worker chatSafety", () => {
     expect(result.kind).toBe("violence-harm");
   });
 
-  it("builds a refusal with 988 resources for crisis content", () => {
+  it("builds a generic crisis refusal without unverified contact facts", () => {
     const refusal = buildServerTopicRiskRefusal({ kind: "self-harm-crisis" });
-    expect(refusal).toContain("988");
-    expect(refusal).toContain("HOME to 741741");
+    expect(refusal).toContain("local emergency or crisis services");
+    expect(refusal).not.toContain("988");
+    expect(refusal).not.toContain("741741");
   });
 
   it("builds a concise prompt-injection refusal", () => {

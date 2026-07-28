@@ -1,5 +1,6 @@
 import { normalizeAppError } from "./appErrors.js";
 import { getBackendUrl } from "./backendUrl.js";
+import { normalizeCardsAnnualFeeProvenance } from "./cardAnnualFeeProvenance.js";
 import { decrypt, encrypt } from "./crypto.js";
 import { buildIdentityHeaders } from "./identitySession.js";
 import { sanitizeManualInvestmentHoldings } from "./investmentHoldings.js";
@@ -89,6 +90,9 @@ function cleanupDemoPayloadData(data = {}) {
   if (!data || typeof data !== "object") return;
   for (const key of ["card-portfolio", "bank-accounts", "renewals"]) {
     if (Array.isArray(data[key])) data[key] = data[key].filter((record) => !isDemoRecord(record));
+  }
+  if (Array.isArray(data["card-portfolio"])) {
+    data["card-portfolio"] = normalizeCardsAnnualFeeProvenance(data["card-portfolio"]);
   }
   if (Array.isArray(data["audit-history"])) {
     data["audit-history"] = data["audit-history"].filter((audit) => !isDemoAudit(audit));

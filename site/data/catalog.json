@@ -14207,16 +14207,13 @@
   "REWARDS_EVIDENCE": {
     "algorithmVersion": "rewards-semantic-evidence-v4",
     "freshnessSlaDays": 1,
-    "generatedAt": "2026-07-27T15:00:00.000Z",
+    "generatedAt": "2026-07-28T15:47:09.021Z",
     "rows": {
       "Alliant Cashback Visa Signature Credit Card": {
         "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
         "contentHash": "e817c95d9d82f5858075ded7665a5c92aed54f683d3df8f4a82c341a2a4ad047",
         "evidenceCaptureHash": "c04434db51b3e16a491fd6da0fb7a0b3a3eb9bd5c28132e67ae448dcf856c476",
-        "inheritanceChain": [
-          "Alliant Cashback Visa Signature Credit Card"
-        ],
-        "observedAt": "2026-07-27T09:42:41.361Z",
+        "observedAt": "2026-07-28T13:24:13.230Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -14231,17 +14228,13 @@
           "source": "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf"
         },
         "rowFactHash": "065a4bb9f3f5201617e3ec0933115ee9e43936ec65238435040a2f26759552a5",
-        "sourcePolicyHash": "de3b5156bbffa528ecf94cc59c49a106524c8466cd8d92cc66c605bfd2d7d91a",
-        "sourceUrl": "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf"
+        "sourcePolicyHash": "de3b5156bbffa528ecf94cc59c49a106524c8466cd8d92cc66c605bfd2d7d91a"
       },
       "American Airlines AAdvantage MileUp Card": {
         "claimSetHash": "b729585c273982dd01182da7aed4b7599ef3bf3bdab1dad9c64b48a594fc29c9",
         "contentHash": "8f23457f2e100d176b69b9feb97a8c6e0d196f1d5ae7bf3451581681bccd597b",
         "evidenceCaptureHash": "9c532ff2263fd921192be6b821e91c0ee27c3f67c2a9d2d2740fb2e93b1238aa",
-        "inheritanceChain": [
-          "American Airlines AAdvantage MileUp Card"
-        ],
-        "observedAt": "2026-07-27T10:01:37.783Z",
+        "observedAt": "2026-07-28T13:24:15.083Z",
         "provedClaimIds": [
           "bonus:0:category:0:travel",
           "rate:catch-all",
@@ -14275,17 +14268,13 @@
           "source": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card"
         },
         "rowFactHash": "2f502dcb6c6b275be7ecbc8828f9e550762fb1ebb302856ddf79658e435964dc",
-        "sourcePolicyHash": "fc52734206c09e3db8aa4a4b7b66ff37fe366cbdddf76b5620c5a56906373847",
-        "sourceUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card"
+        "sourcePolicyHash": "fc52734206c09e3db8aa4a4b7b66ff37fe366cbdddf76b5620c5a56906373847"
       },
       "American Express Blue Business Cash Card": {
         "claimSetHash": "27e209843b0565eeafce0ad71ce7c85de756aea72053dd30768cd7b5e5980f73",
         "contentHash": "30db74a11aa69ef66c7114abf1432173904399082dc0537a470b9531d4282a57",
         "evidenceCaptureHash": "935f83d3d54b57952d9f44228f53c4e98d8e12575e07d2e45b0c9f91385f2e79",
-        "inheritanceChain": [
-          "American Express Blue Business Cash Card"
-        ],
-        "observedAt": "2026-07-27T10:01:38.324Z",
+        "observedAt": "2026-07-28T13:24:17.064Z",
         "provedClaimIds": [
           "annual-fee",
           "cap:catch-all",
@@ -14306,17 +14295,13 @@
           "source": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/"
         },
         "rowFactHash": "ff495c334fbb93f615fd025aeb20c2f73d21e6056668feca8715ca56a84a74ca",
-        "sourcePolicyHash": "8c66615aa85b5aaacdbd7f87a1b188315f4dd80cc121998f45593cfbafaa356f",
-        "sourceUrl": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/"
+        "sourcePolicyHash": "8c66615aa85b5aaacdbd7f87a1b188315f4dd80cc121998f45593cfbafaa356f"
       },
       "American Express Blue Business Plus Card": {
         "claimSetHash": "0ed1a2ba75e0cfc104961b2b80843ed4eac0618d19843d05a62c9e2a3977bc5b",
         "contentHash": "b11ba93cc932b21188acf11e8cc58ecf229939387110895f2dfac810db745fb1",
         "evidenceCaptureHash": "355574bdb7ef403d402d96dad7a096fedb04d9d612cdc6555775d46a6a43dcf3",
-        "inheritanceChain": [
-          "American Express Blue Business Plus Card"
-        ],
-        "observedAt": "2026-07-27T10:01:38.459Z",
+        "observedAt": "2026-07-28T13:24:20.555Z",
         "provedClaimIds": [
           "annual-fee",
           "cap:catch-all",
@@ -14337,17 +14322,13 @@
           "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/"
         },
         "rowFactHash": "fe75a3b5d34f85429000ef3a1fc95e3e31662372bfec0c03e8ec8410bb43469c",
-        "sourcePolicyHash": "797873d36dc1bf949bae4b73ed26c553c23df323c60d1f00599f1125f15e4d1b",
-        "sourceUrl": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/"
+        "sourcePolicyHash": "797873d36dc1bf949bae4b73ed26c553c23df323c60d1f00599f1125f15e4d1b"
       },
       "American Express Graphite Business Cash Unlimited Card": {
         "claimSetHash": "f4ba72f9a28de3a165c94d0479f4eef97b0907a839e9a57d909374224cc9fdf9",
         "contentHash": "c398a7532ba8301d1aa7e77a108ef5acff45bdfec6fd0db18ca313491abf8ba7",
         "evidenceCaptureHash": "dfd930c31065c956bceead3f7bb3bbee70207e58fd41d8be417468d88056abf0",
-        "inheritanceChain": [
-          "American Express Graphite Business Cash Unlimited Card"
-        ],
-        "observedAt": "2026-07-27T10:01:38.699Z",
+        "observedAt": "2026-07-28T13:24:23.346Z",
         "provedClaimIds": [
           "annual-fee",
           "bonus:0:category:0:travel",
@@ -14378,38 +14359,13 @@
           "source": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/"
         },
         "rowFactHash": "7928f56c9b6b2398f26a8dd719a5e2b6ebf1fe7ac21a6a74a91e9b067c208825",
-        "sourcePolicyHash": "9194b74e06a6dec9175d242b1c2b8eef4eb3b08ecd80def2d5a34c20294aa1f7",
-        "sourceUrl": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/"
-      },
-      "AT&T Points Plus Card From Citi": {
-        "claimSetHash": "54202fd81a5b4ecccc4aa49db9c5846eddb5cf52906ebe236e1148e1fa756378",
-        "contentHash": "44b6f5b996c1afa10960c457b9738644cc64e05240ffbfc4ac5b381b15971b1a",
-        "evidenceCaptureHash": "2d1c3ca1d1296a4b7f318bee4ff31e8aad0c20bc8776b4adda2cdcfc5ae95a2a",
-        "inheritanceChain": [
-          "AT&T Points Plus Card From Citi"
-        ],
-        "observedAt": "2026-07-27T14:13:30.922Z",
-        "provedClaimIds": [
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "catch-all": 1,
-          "currency": "CITI_TYP",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.citi.com/credit-cards/citi-att-pointsplus-credit-card"
-        },
-        "rowFactHash": "ded3f5fe074441df31e85b98c35d047ff104c60c2a5602868be73757f542dad4",
-        "sourcePolicyHash": "c29a00e90421fd873a5b0c246338b6e16f83c394f87a04db371d42cdfade4dd8",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-att-pointsplus-credit-card"
+        "sourcePolicyHash": "9194b74e06a6dec9175d242b1c2b8eef4eb3b08ecd80def2d5a34c20294aa1f7"
       },
       "BECU Cash Back Credit Card": {
         "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
-        "contentHash": "bb8eedf725b041c6b2799a1b62fb4c7c2985ee54203ab42cf631b9cfdb677961",
-        "evidenceCaptureHash": "ea6d25e1db90b03db1dc551bdd5a991217be37a07aec3b0fd429501cc74056a5",
-        "inheritanceChain": [
-          "BECU Cash Back Credit Card"
-        ],
-        "observedAt": "2026-07-27T09:42:46.944Z",
+        "contentHash": "dde524313f2947c365e7b71cd5f1feeb0010e4979d04b30ed7d45b8bad470133",
+        "evidenceCaptureHash": "93c224ecf587fbaa996539c501ecad99f05423c023acf80b2bd57728ce9e30cf",
+        "observedAt": "2026-07-28T13:24:26.038Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -14424,208 +14380,13 @@
           "source": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card"
         },
         "rowFactHash": "4c502d321e6c3f9bfe3931e9fd3097482a8b08af4f3d9258d240e5a17f5d5bcf",
-        "sourcePolicyHash": "58f10a71dc54c7088fc066629b02ddd12f5b121fd482b2278f38bda7e77c1392",
-        "sourceUrl": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card"
-      },
-      "Business Advantage Travel Rewards World Mastercard": {
-        "claimSetHash": "383d25a215c37ce5c9b826df63b15da2bd426363d90a1d7d8e4996827cfd1ca1",
-        "contentHash": "f3be33130138fd76e76365d95aeee8a52ac38630e6dddb618c13f317c53b27a7",
-        "evidenceCaptureHash": "82b67c21b0dc459cfcc22ffd09c1af01db3eef9b62ad488443ed1882abd5dca5",
-        "inheritanceChain": [
-          "Business Advantage Travel Rewards World Mastercard"
-        ],
-        "observedAt": "2026-07-27T14:13:31.608Z",
-        "provedClaimIds": [
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "catch-all": 1.5,
-          "currency": "BOFA_POINTS",
-          "lastReviewed": "2026-07-27",
-          "source": "https://business.bankofamerica.com/en/credit-cards/business-advantage-travel-rewards"
-        },
-        "rowFactHash": "419c0d24f8cdfdfc8206c82a7ebd6e418168b3c954f625d29108ac304c636744",
-        "sourcePolicyHash": "e08b11b58752c3575649c9070b5241ce1184ffe1ab623a98ac4b409feadf7863",
-        "sourceUrl": "https://business.bankofamerica.com/en/credit-cards/business-advantage-travel-rewards"
-      },
-      "Citi / AAdvantage Executive World Elite Mastercard": {
-        "claimSetHash": "eeb0deaee8560551ba53f8dbfd1d7d684ea2e8a171ce95f11589151bc128528c",
-        "contentHash": "a317ae64d69fd3e2f362747c6caf232f8ea118ec8de975705a6ed5b29d7605e4",
-        "evidenceCaptureHash": "e44a99bed60a3cfe1aaa85544418cbb2abcf6abf5d595afb552ec5777af1aa17",
-        "inheritanceChain": [
-          "Citi / AAdvantage Executive World Elite Mastercard"
-        ],
-        "observedAt": "2026-07-27T14:13:32.386Z",
-        "provedClaimIds": [
-          "bonus:0:category:0:travel",
-          "bonus:1:category:0:travel",
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "categories": [
-                "travel"
-              ],
-              "directOnly": true,
-              "merchantBrands": [
-                "american_airlines"
-              ],
-              "merchantTypes": [
-                "airline"
-              ],
-              "multiplier": 4
-            },
-            {
-              "categories": [
-                "travel"
-              ],
-              "merchantBrands": [
-                "aadvantage_hotels",
-                "aadvantage_cars"
-              ],
-              "multiplier": 10
-            }
-          ],
-          "catch-all": 1,
-          "currency": "AA_AADVANTAGE",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.citi.com/credit-cards/citi-aadvantage-executive-world-elite-mastercard"
-        },
-        "rowFactHash": "d4a07f7ba48d39b1e1f93a8e4237defbff088cf12a605e8dda3caed8b8d1ef7d",
-        "sourcePolicyHash": "9b950620368ff88ca7ef9670c88e2f6070e68e03dcafab39c30223957ffda2a9",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-aadvantage-executive-world-elite-mastercard"
-      },
-      "Citi / AAdvantage Globe Mastercard": {
-        "claimSetHash": "5c4d287cc56527ce124cd251d61e354f148119fa03a6deabb79d93fb2c5d921f",
-        "contentHash": "67c7d0020eb9a54eafe6453bd81843af139a2d286e83f00b95e6d9128918dbc3",
-        "evidenceCaptureHash": "f005126105c122145b39683539b9e7fe9051a862f9ed4e97085b59270d5c9ee7",
-        "inheritanceChain": [
-          "Citi / AAdvantage Globe Mastercard"
-        ],
-        "observedAt": "2026-07-27T14:13:32.972Z",
-        "provedClaimIds": [
-          "bonus:0:category:0:travel",
-          "bonus:1:category:0:travel",
-          "rate:catch-all",
-          "rate:dining",
-          "rate:transit"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "categories": [
-                "travel"
-              ],
-              "directOnly": true,
-              "merchantBrands": [
-                "american_airlines"
-              ],
-              "merchantTypes": [
-                "airline"
-              ],
-              "multiplier": 3
-            },
-            {
-              "categories": [
-                "travel"
-              ],
-              "merchantBrands": [
-                "aadvantage_hotels"
-              ],
-              "multiplier": 6
-            }
-          ],
-          "catch-all": 1,
-          "currency": "AA_AADVANTAGE",
-          "dining": 2,
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.citi.com/credit-cards/citi-aadvantage-globe-mastercard",
-          "transit": 2
-        },
-        "rowFactHash": "e1e27095a270f0677b2f434fd32c5281bbc915bc43dc3ad2c15150112ff81b52",
-        "sourcePolicyHash": "a7ed969b225148be1685a272deff83dbd6c5adbe76862129a5ab4bf3c5586c6c",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-aadvantage-globe-mastercard"
-      },
-      "Citi / AAdvantage Platinum Select World Elite Mastercard": {
-        "claimSetHash": "4755b529c9c5e8f4fede045cb60195268bd3724c9c6584eb9d311f6427d2fe81",
-        "contentHash": "7482f83c249fefebedf9ab0150f9827844c515002c63cc11ef083c56d4337630",
-        "evidenceCaptureHash": "8dd9f65fbc49f1f63f469d41ed56813f2b8f304ed36bcbb4e7944976ed718823",
-        "inheritanceChain": [
-          "Citi / AAdvantage Platinum Select World Elite Mastercard"
-        ],
-        "observedAt": "2026-07-27T14:13:33.452Z",
-        "provedClaimIds": [
-          "bonus:0:category:0:travel",
-          "rate:catch-all",
-          "rate:dining",
-          "rate:gas"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "categories": [
-                "travel"
-              ],
-              "directOnly": true,
-              "merchantBrands": [
-                "american_airlines"
-              ],
-              "merchantTypes": [
-                "airline"
-              ],
-              "multiplier": 2
-            }
-          ],
-          "catch-all": 1,
-          "currency": "AA_AADVANTAGE",
-          "dining": 2,
-          "gas": 2,
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.citi.com/credit-cards/citi-aadvantage-platinum-select-world-elite-mastercard"
-        },
-        "rowFactHash": "d0a697cc47310b14d837284576f393024030f55c7f698bd35b9e1d2f8e46f28e",
-        "sourcePolicyHash": "9c05ebe37d1d4d5ce6e3eb81c44345c75eb820bc8fb973670cff406308f1faab",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-aadvantage-platinum-select-world-elite-mastercard"
-      },
-      "Citi Strata Premier Card": {
-        "claimSetHash": "97993990259a2642d2e718f448769da764efd95f5305305e13588d22a650e01b",
-        "contentHash": "779dde8917484bb02be0bcebd4083b4e4f0fa3acb7acdd3e91425ae952b1cdfd",
-        "evidenceCaptureHash": "2a29d3ffa56d3758a672c8f7dda77057be1cd37928e27db6f74728c238f0ebf0",
-        "inheritanceChain": [
-          "Citi Strata Premier Card"
-        ],
-        "observedAt": "2026-07-27T14:13:33.971Z",
-        "provedClaimIds": [
-          "rate:catch-all",
-          "rate:dining",
-          "rate:gas",
-          "rate:groceries",
-          "rate:travel"
-        ],
-        "resolvedRow": {
-          "catch-all": 1,
-          "currency": "CITI_TYP",
-          "dining": 3,
-          "gas": 3,
-          "groceries": 3,
-          "lastReviewed": "2026-07-27",
-          "notes": "3x restaurants, supermarkets, gas and EV charging stations, air travel, and hotels. 1x all else.",
-          "source": "https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html",
-          "travel": 3
-        },
-        "rowFactHash": "ec38443fde03c9f5d2204672bd438ac696c12ddaa43caad65374d799ed85b601",
-        "sourcePolicyHash": "d1787917790f885914fc79139b38b5bcc994b14da4e02ff1e4426f3db1690e60",
-        "sourceUrl": "https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html"
+        "sourcePolicyHash": "58f10a71dc54c7088fc066629b02ddd12f5b121fd482b2278f38bda7e77c1392"
       },
       "Costco Anywhere Visa Business Card by Citi": {
         "claimSetHash": "ad1822b5f98a141449ba5ab3bba685623901f750e61939db4e08d44ad54de2d7",
         "contentHash": "a992dcf005b0c590dfe97e528bac7fa1eafe872c01fef1cb612ffe2d482cb410",
         "evidenceCaptureHash": "1b369f2c179f1601d008787d643ca9281612d6c071a4c20f5cecfce50947e6dc",
-        "inheritanceChain": [
-          "Costco Anywhere Visa Business Card by Citi"
-        ],
-        "observedAt": "2026-07-27T09:42:48.512Z",
+        "observedAt": "2026-07-28T13:24:28.375Z",
         "provedClaimIds": [
           "bonus:0:category:0:gas",
           "bonus:1:merchantBrand:0:costco",
@@ -14670,17 +14431,13 @@
           "travel": 3
         },
         "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
-        "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-business-credit-card"
+        "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38"
       },
       "Costco Anywhere Visa Card by Citi": {
         "claimSetHash": "ad1822b5f98a141449ba5ab3bba685623901f750e61939db4e08d44ad54de2d7",
         "contentHash": "ea4b64ee9c253a8c8ef0cec26ec10bb84aa27b38096bbca86658ca495a94538d",
         "evidenceCaptureHash": "9a7b3c0c76fcd3db4908b9be1c69cd833b79ab61f2c0204b145df4ad9153bd46",
-        "inheritanceChain": [
-          "Costco Anywhere Visa Card by Citi"
-        ],
-        "observedAt": "2026-07-27T09:42:48.533Z",
+        "observedAt": "2026-07-28T13:24:30.371Z",
         "provedClaimIds": [
           "bonus:0:category:0:gas",
           "bonus:1:merchantBrand:0:costco",
@@ -14725,17 +14482,13 @@
           "travel": 3
         },
         "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
-        "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card"
+        "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a"
       },
       "FNBO Evergreen Rewards Visa Card": {
         "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
-        "contentHash": "471baf17ee1b35d18cf29eb7cf088a28002d9fbab0a372565e754909d0514194",
-        "evidenceCaptureHash": "4ee0af1338132a4ba17b6f1ad9a320076500d2312af8235a555537d3fed7eb3d",
-        "inheritanceChain": [
-          "FNBO Evergreen Rewards Visa Card"
-        ],
-        "observedAt": "2026-07-27T09:42:52.905Z",
+        "contentHash": "aaaece0343ce8c772dcfe107f93d590cf0581d131b7e7d06330fda463c07f729",
+        "evidenceCaptureHash": "b6523def06e1e085739fd782968ee2dbbe9b38e67ca95def9061be285afd4098",
+        "observedAt": "2026-07-28T13:24:32.348Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -14750,41 +14503,13 @@
           "source": "https://www.fnbo.com/personal-banking/credit-cards"
         },
         "rowFactHash": "f343c35145365e31adbbe9279c9810e25e879720ec244ff74be753953c23390b",
-        "sourcePolicyHash": "e66d468e6b62a052332814a32ab7961d5547666a4597e6fb3de104584fc53c9c",
-        "sourceUrl": "https://www.fnbo.com/personal-banking/credit-cards"
-      },
-      "Ink Business Preferred": {
-        "claimSetHash": "f13318f14ba280465ff43af4be946fed1a4bdeebaf8f32a6fec96f94d11d2d70",
-        "contentHash": "fdea0aa26941a9b81ad9c9f31673f52096109fc1c1925db9970f3270386cdac0",
-        "evidenceCaptureHash": "6f3b41dab929d2a0ebaccdade49fdfb5ea31d737b67509fb6059a6f3b193b448",
-        "inheritanceChain": [
-          "Ink Business Preferred"
-        ],
-        "observedAt": "2026-07-27T14:13:34.445Z",
-        "provedClaimIds": [
-          "rate:catch-all",
-          "rate:travel"
-        ],
-        "resolvedRow": {
-          "catch-all": 1,
-          "currency": "CHASE_UR",
-          "lastReviewed": "2026-07-27",
-          "notes": "3x on travel, shipping, internet/cable/phone, social media advertising (first $150k/yr combined).",
-          "source": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
-          "travel": 3
-        },
-        "rowFactHash": "77adb9b6532c13e438c2eac245677eecbfae9513eebda77fb18155db6d17557a",
-        "sourcePolicyHash": "325e7d356483bac12e47d4b3049e1af895fd0c651d9970db32e36970df714f42",
-        "sourceUrl": "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred"
+        "sourcePolicyHash": "e66d468e6b62a052332814a32ab7961d5547666a4597e6fb3de104584fc53c9c"
       },
       "L.L.Bean Mastercard": {
         "claimSetHash": "6fd7a67bace1e4b0a7e38cbca67b9bbf19f78e1d3844b5e0adfaa666bd63ab38",
         "contentHash": "7ae7d1e9736830ed9450d07144617028df9bb61f5e663b77ebcc9a81f3cde130",
         "evidenceCaptureHash": "1e214b9efb0913dd944664b4167aa3f1dda33bd978febe916e224507db56355d",
-        "inheritanceChain": [
-          "L.L.Bean Mastercard"
-        ],
-        "observedAt": "2026-07-27T10:01:43.418Z",
+        "observedAt": "2026-07-28T13:24:34.240Z",
         "provedClaimIds": [
           "bonus:0:merchantBrand:0:llbean",
           "rate:catch-all",
@@ -14811,17 +14536,13 @@
           "source": "https://www.citi.com/credit-cards/citi-llbean-credit-card"
         },
         "rowFactHash": "a3b71b4bc4d9c8ea818384401a20a819e4104f8b2b4863c9441ab8d440e6d60b",
-        "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958",
-        "sourceUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card"
+        "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958"
       },
       "OnePay CashRewards World Mastercard": {
         "claimSetHash": "a3281e9fab650c499577e088cadb6a5a26de682cfe59057d0865a3269b635d6b",
         "contentHash": "ad18d4b15d0b36ae9f3f5ed4453b2b0218c27fc36783f84c6d3076a122cad833",
         "evidenceCaptureHash": "068b4fb256515e4cb99c8a4a77b9e0ea04b097d44b645ddc4c44b02cf1622f60",
-        "inheritanceChain": [
-          "OnePay CashRewards World Mastercard"
-        ],
-        "observedAt": "2026-07-27T09:42:56.824Z",
+        "observedAt": "2026-07-28T13:24:36.122Z",
         "provedClaimIds": [
           "bonus:0:merchantBrand:0:walmart",
           "rate:catch-all"
@@ -14846,17 +14567,13 @@
           "source": "https://www.onepay.com/credit-card"
         },
         "rowFactHash": "31066d15b3a6ee86df7183fb92b21701a6434c74190c8ce5dbd6429f7fd6cb5c",
-        "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747",
-        "sourceUrl": "https://www.onepay.com/credit-card"
+        "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747"
       },
       "PayPal Cashback Mastercard": {
         "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
         "contentHash": "d5240350537ca583485e3312b649a4f881e5bf5944c0ebf8a2ab0fc919e0d39f",
         "evidenceCaptureHash": "1af799ded11553e364584ba7adc5588e21c4000ffca599e8b8e29fc5f037ec27",
-        "inheritanceChain": [
-          "PayPal Cashback Mastercard"
-        ],
-        "observedAt": "2026-07-27T09:42:57.210Z",
+        "observedAt": "2026-07-28T13:24:38.235Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -14868,17 +14585,13 @@
           "source": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
         },
         "rowFactHash": "361e7b219dfef8982c71db3b8461e0bfe2cd86a64a9565b28dd0e923a68d59ca",
-        "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc",
-        "sourceUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard"
+        "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc"
       },
       "Prime Business Card": {
         "claimSetHash": "26e5c6a858c9a4e83b8cd02d662d46f4c4da334ab5276234470848e86670d568",
         "contentHash": "6ff987bc7eb82c1b5b4bfc535fb9aea8d1979ed38a6dd229321a97ee677ea0bb",
         "evidenceCaptureHash": "1b6e13b56c95c3f83afcc3fba5e49b8982bde1641fc0b3a3cfb0857e2733518d",
-        "inheritanceChain": [
-          "Prime Business Card"
-        ],
-        "observedAt": "2026-07-27T10:01:44.764Z",
+        "observedAt": "2026-07-28T13:24:41.104Z",
         "provedClaimIds": [
           "bonus:0:merchantBrand:0:amazon",
           "bonus:0:merchantBrand:1:aws",
@@ -14913,239 +14626,13 @@
           "source": "https://www.usbank.com/business-banking/business-credit-cards/amazon-business-credit-cards.html"
         },
         "rowFactHash": "2dd6d1d0ac5d1fb82129a28e3a69d525155c68e0cf1579aaa238351bc4bccf32",
-        "sourcePolicyHash": "f1d26b96fd06f7e44b47208a15072eca569bf848f2df356a4c4a1196611f978f",
-        "sourceUrl": "https://www.usbank.com/business-banking/business-credit-cards/amazon-business-credit-cards.html"
-      },
-      "Prime Visa": {
-        "claimSetHash": "ec353b5d2225a79ca30229d06a1f012219541913a515952f8bd564460577de62",
-        "contentHash": "2ee2b810bfc3548784f448821879b1634fe911579812a5757cf039a47e0a014f",
-        "evidenceCaptureHash": "dfce7e0650aebabf0136718246a2ce45f65b5a7cd0c91a2862aa4f4126f456fd",
-        "inheritanceChain": [
-          "Prime Visa"
-        ],
-        "observedAt": "2026-07-27T14:13:35.596Z",
-        "provedClaimIds": [
-          "bonus:0:merchantBrand:0:amazon",
-          "bonus:0:merchantBrand:1:wholefoods",
-          "bonus:1:category:0:travel",
-          "rate:catch-all",
-          "rate:dining",
-          "rate:gas",
-          "rate:transit"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "merchantBrands": [
-                "amazon",
-                "wholefoods"
-              ],
-              "multiplier": 5
-            },
-            {
-              "categories": [
-                "travel"
-              ],
-              "multiplier": 5,
-              "portalOnly": true,
-              "portalPrograms": [
-                "chase_travel"
-              ]
-            }
-          ],
-          "catch-all": 1,
-          "currency": "CASH",
-          "dining": 2,
-          "gas": 2,
-          "lastReviewed": "2026-07-27",
-          "notes": "5% at Amazon.com, Amazon Fresh, Whole Foods Market, and Chase Travel with eligible Prime. 2% gas, restaurants, and local transit/commuting.",
-          "source": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
-          "transit": 2
-        },
-        "rowFactHash": "81015a53ce377d7105ecd608cffbcc5d0ca4b5ebae8d4194fd705b27b968bdc0",
-        "sourcePolicyHash": "d9f27c941ebbfc0636d4f5823b6462cbf3bbca5cfdd9c7671855c04865f177c1",
-        "sourceUrl": "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards"
-      },
-      "Quicksilver Cash Rewards": {
-        "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
-        "contentHash": "1d46410a90fc56f54e5da9a684e3c36271aa3ea22f48b4aa5c846ec09a89c4fd",
-        "evidenceCaptureHash": "48511cd04572acb33df5298b962d3473c1df547c322caf2d0127bbad413ded53",
-        "inheritanceChain": [
-          "Quicksilver Cash Rewards"
-        ],
-        "observedAt": "2026-07-27T14:13:36.546Z",
-        "provedClaimIds": [
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "catch-all": 1.5,
-          "currency": "CASH",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/"
-        },
-        "rowFactHash": "03037d17f2dc3f0489f8cf7c2f0d6dd17739245447c1a6e7a9a18fe1b1840c77",
-        "sourcePolicyHash": "27c647eb5cdb8d3d7bb0422c97e4ae9c8209ce0e8f9dfa6fcbb4b80e1cb2f5fe",
-        "sourceUrl": "https://www.capitalone.com/credit-cards/cash-back/quicksilver/"
-      },
-      "Southwest Rapid Rewards Plus": {
-        "claimSetHash": "a25b9f9aa364ae947c8e5a67ea1159386cd193b9e6cf3f2a17b0c0a6aca7fcd2",
-        "contentHash": "c8f9e84de3922e97a3ef126b374684ba03190abf1522e5539db6a230e0cde572",
-        "evidenceCaptureHash": "aee5740216794e04c78b435ff9bb375911da70677f34370db5ccd2c0dfee848f",
-        "inheritanceChain": [
-          "Southwest Rapid Rewards Plus"
-        ],
-        "observedAt": "2026-07-27T14:13:37.354Z",
-        "provedClaimIds": [
-          "bonus:0:category:0:travel",
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "categories": [
-                "travel"
-              ],
-              "merchantBrands": [
-                "southwest"
-              ],
-              "merchantTypes": [
-                "airline"
-              ],
-              "multiplier": 2
-            }
-          ],
-          "catch-all": 1,
-          "currency": "SOUTHWEST_RR",
-          "lastReviewed": "2026-07-27",
-          "notes": "2x on Southwest and Rapid Rewards hotel/car partners.",
-          "source": "https://creditcards.chase.com/travel-credit-cards/southwest/plus"
-        },
-        "rowFactHash": "a3215e482882d9df422ca6daad9e2f305be92a34abd0ba7cdd16c770af5e3998",
-        "sourcePolicyHash": "c431bbe297240ad8e071ee872e38487c59eda6951a21258a0cc60f6ecf460531",
-        "sourceUrl": "https://creditcards.chase.com/travel-credit-cards/southwest/plus"
-      },
-      "Southwest Rapid Rewards Premier": {
-        "claimSetHash": "a25b9f9aa364ae947c8e5a67ea1159386cd193b9e6cf3f2a17b0c0a6aca7fcd2",
-        "contentHash": "c2ad1f5151027ee8a26dfcf238fee655f7684b141b9fbeac7f1719e4e4e716af",
-        "evidenceCaptureHash": "83511a671112c9a7a60a1b9a333230e26ae40d488736e872951f9f67c01a337b",
-        "inheritanceChain": [
-          "Southwest Rapid Rewards Premier"
-        ],
-        "observedAt": "2026-07-27T14:13:38.002Z",
-        "provedClaimIds": [
-          "bonus:0:category:0:travel",
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "categories": [
-                "travel"
-              ],
-              "merchantBrands": [
-                "southwest"
-              ],
-              "merchantTypes": [
-                "airline"
-              ],
-              "multiplier": 2
-            }
-          ],
-          "catch-all": 1,
-          "currency": "SOUTHWEST_RR",
-          "lastReviewed": "2026-07-27",
-          "source": "https://creditcards.chase.com/travel-credit-cards/southwest/premier"
-        },
-        "rowFactHash": "6957fa157628e28b0fd003666d5d98c389119f55803e58a55615e14840f45c78",
-        "sourcePolicyHash": "47c953da957f77963f72f06eef61e1d426ae7465a26c24f737f28fdca2ccc18e",
-        "sourceUrl": "https://creditcards.chase.com/travel-credit-cards/southwest/premier"
-      },
-      "Southwest Rapid Rewards Priority": {
-        "claimSetHash": "a25b9f9aa364ae947c8e5a67ea1159386cd193b9e6cf3f2a17b0c0a6aca7fcd2",
-        "contentHash": "486bf272f548d206925ceb29d3c11f20c87263ac2b4c8c75560e11cc423fa7d5",
-        "evidenceCaptureHash": "5c1b4c4a9ef0d77d252137c7a8c8c570332378783bdc35884c7be5e55366ff0f",
-        "inheritanceChain": [
-          "Southwest Rapid Rewards Priority"
-        ],
-        "observedAt": "2026-07-27T14:13:38.630Z",
-        "provedClaimIds": [
-          "bonus:0:category:0:travel",
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "bonusRules": [
-            {
-              "categories": [
-                "travel"
-              ],
-              "merchantBrands": [
-                "southwest"
-              ],
-              "merchantTypes": [
-                "airline"
-              ],
-              "multiplier": 2
-            }
-          ],
-          "catch-all": 1,
-          "currency": "SOUTHWEST_RR",
-          "lastReviewed": "2026-07-27",
-          "source": "https://creditcards.chase.com/travel-credit-cards/southwest/priority"
-        },
-        "rowFactHash": "de31ba95af1207ad542aa31bcb9b5ee2e06ab16ddd5ff5772dcb90475f937019",
-        "sourcePolicyHash": "251b7566c96dc6fff9948502a8fabb201f99b56c9ae817cdf1eb33167a568b14",
-        "sourceUrl": "https://creditcards.chase.com/travel-credit-cards/southwest/priority"
-      },
-      "Spark Cash Plus": {
-        "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
-        "contentHash": "a5cab89b61cb7915019845ec6014ab5c998258d9345b77ed2c4c9db8a709fb63",
-        "evidenceCaptureHash": "ea1f531975fb896281fd17032b06d9d0baf5aa88b8c5465d1606a3c7423191c8",
-        "inheritanceChain": [
-          "Spark Cash Plus"
-        ],
-        "observedAt": "2026-07-27T14:13:39.310Z",
-        "provedClaimIds": [
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "catch-all": 2,
-          "currency": "CASH",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/"
-        },
-        "rowFactHash": "6277fe4d446e182975680972ef850713a0a5003b5ae24f77c9123908891bd549",
-        "sourcePolicyHash": "252170b61a6a16db3cbaf9aae41ad27fbb92abd88ee465b22f45c2a0fb963d5a",
-        "sourceUrl": "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/"
-      },
-      "Spark Cash Select": {
-        "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
-        "contentHash": "52f21bb93015aacd8e1eee692b00739656de35c06de76daf0c4fe73c9888852a",
-        "evidenceCaptureHash": "c1314508f46796f73cd3697fd4344d7372ddab4e48e47c626f979be620346b02",
-        "inheritanceChain": [
-          "Spark Cash Select"
-        ],
-        "observedAt": "2026-07-27T14:13:39.717Z",
-        "provedClaimIds": [
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "catch-all": 1.5,
-          "currency": "CASH",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/"
-        },
-        "rowFactHash": "ca1c225809153e23b1eb33b8be503291d4c41a5e9f5198aea8211aa54214c001",
-        "sourcePolicyHash": "ffbf4e9c415ddadb605eb232895ca791118c772315af418ef519d945a0d01da1",
-        "sourceUrl": "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/"
+        "sourcePolicyHash": "f1d26b96fd06f7e44b47208a15072eca569bf848f2df356a4c4a1196611f978f"
       },
       "Synchrony Premier World Mastercard": {
         "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
         "contentHash": "3135d4ae0450a0515648d9882891b320112bf92c893693762acde5bd2c0bcf12",
         "evidenceCaptureHash": "673d38babff29eddd8eccca645a7cdbf26963f5a0319cd6c3358c3a23f83a256",
-        "inheritanceChain": [
-          "Synchrony Premier World Mastercard"
-        ],
-        "observedAt": "2026-07-27T09:42:59.334Z",
+        "observedAt": "2026-07-28T13:24:43.048Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -15157,17 +14644,13 @@
           "source": "https://www.synchrony.com/financing/synchrony-mastercards"
         },
         "rowFactHash": "d6ff7f12d2bdbd40f66374cf64fbca762064ecb8ed1e50e4dc5f33127fcf1dbd",
-        "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e",
-        "sourceUrl": "https://www.synchrony.com/financing/synchrony-mastercards"
+        "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e"
       },
       "T-Mobile Visa": {
         "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
         "contentHash": "b9f295fb2dbfee75ec6a2fae4b60ea39863999e32c5117aa8ac95009f3e5df3d",
         "evidenceCaptureHash": "75aea2534022830b7de90a9a9ebbda3c8d972fea8490e808a3510e90ad9d5beb",
-        "inheritanceChain": [
-          "T-Mobile Visa"
-        ],
-        "observedAt": "2026-07-27T09:42:59.374Z",
+        "observedAt": "2026-07-28T13:24:44.904Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -15184,38 +14667,13 @@
           "source": "https://www.capitalone.com/credit-cards/t-mobile/"
         },
         "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
-        "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa",
-        "sourceUrl": "https://www.capitalone.com/credit-cards/t-mobile/"
-      },
-      "TD Double Up Credit Card": {
-        "claimSetHash": "8d8b9cb2e26b531346437c2e2e93f7980bba2cc08b0adf0b8b4d26b7ce74f9fb",
-        "contentHash": "84d38431fef4ce4c7283ca9e886c6540b604b2d2e074ab1038ada73be86ffc66",
-        "evidenceCaptureHash": "82c75fc35c2efafc20094d0495a8bbac322bdf11543ac54259db065de6b94459",
-        "inheritanceChain": [
-          "TD Double Up Credit Card"
-        ],
-        "observedAt": "2026-07-27T14:13:40.122Z",
-        "provedClaimIds": [
-          "rate:catch-all"
-        ],
-        "resolvedRow": {
-          "catch-all": 2,
-          "currency": "CASH",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.td.com/us/en/personal-banking/credit-cards/double-up"
-        },
-        "rowFactHash": "d52cccf099164ea02a0aa8850877d01a0d95bc8d9ea1d1a5266f45a87915e0cd",
-        "sourcePolicyHash": "abaeeb02c0ddc5d89bb41400425f7b7ac19770b44854d8ab323dea89f3b95b39",
-        "sourceUrl": "https://www.td.com/us/en/personal-banking/credit-cards/double-up"
+        "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa"
       },
       "Upgrade Cash Rewards Visa": {
         "claimSetHash": "b65b42f6d39a0ed4e76a8e4a744ee8fb5431e4f443365cc734b3cee140ca9ed6",
         "contentHash": "7d368e3122b5893f4cb2ece345d134dbaf6d577f5448ca2f941379a1162d588b",
         "evidenceCaptureHash": "ac6bb2b4eb71a0a75ebb33cea251baf4827750a274800ac95b1dfbf914748973",
-        "inheritanceChain": [
-          "Upgrade Cash Rewards Visa"
-        ],
-        "observedAt": "2026-07-27T09:43:01.762Z",
+        "observedAt": "2026-07-28T13:24:46.940Z",
         "provedClaimIds": [
           "rate:catch-all"
         ],
@@ -15227,34 +14685,10 @@
           "source": "https://www.upgrade.com/upgrade-card/cash-rewards/"
         },
         "rowFactHash": "ad54b4ef310d123db0afc757e1855618a685d350b7a0b66e9474049b304ca78b",
-        "sourcePolicyHash": "2feb89e7828cbc6b024989d7901b50e7510449906b3e44ba1176bceca66b56fd",
-        "sourceUrl": "https://www.upgrade.com/upgrade-card/cash-rewards/"
-      },
-      "Venture X Business": {
-        "claimSetHash": "2ad6ed15fae146f535b3469b20b6d15d5de93e46daab48da7372aa8ff54a9d0d",
-        "contentHash": "6787fbc3ddc939ec2038638bf7f190fd9e77a02e111b3382a183fa0e2f45e4be",
-        "evidenceCaptureHash": "5e33ca4c70ad22caa48e0c7a15f0852ca6989a68d4ab3834cdfe4227ef02ca0b",
-        "inheritanceChain": [
-          "Venture X Business"
-        ],
-        "observedAt": "2026-07-27T14:13:40.704Z",
-        "provedClaimIds": [
-          "rate:catch-all",
-          "rate:travel"
-        ],
-        "resolvedRow": {
-          "catch-all": 2,
-          "currency": "CAPITAL_ONE",
-          "lastReviewed": "2026-07-27",
-          "source": "https://www.capitalone.com/small-business/credit-cards/venture-x-business/",
-          "travel": 5
-        },
-        "rowFactHash": "fe298a80ef518cbaa7395bcf34f68063268b5cce6d4780ef5e70fc67687164d6",
-        "sourcePolicyHash": "34ec4e166d43a0cac7e3815b4fd7b901e291e4139425e6e7b6c50d8cd2070d52",
-        "sourceUrl": "https://www.capitalone.com/small-business/credit-cards/venture-x-business/"
+        "sourcePolicyHash": "2feb89e7828cbc6b024989d7901b50e7510449906b3e44ba1176bceca66b56fd"
       }
     },
-    "schemaVersion": 1,
-    "surfaceContractHash": "d507bf300787c559e943d3e8cc893b2040698bd40186aa273b81c75655ee2d5b"
+    "schemaVersion": 2,
+    "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7"
   }
 }

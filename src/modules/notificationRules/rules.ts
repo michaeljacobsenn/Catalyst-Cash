@@ -5,6 +5,7 @@ import { getLoyaltyProgramDaysUntilRisk, getLoyaltyProgramRiskDate, type Loyalty
 import {
   getEffectiveRewardOfferUsedValue,
   getRewardOfferUtilizationTarget,
+  isRewardOfferTermsDecisionReady,
   type RewardOffer,
 } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
@@ -374,6 +375,7 @@ export function evaluateTrackedOfferExpiryRule({
   const daysBefore = Math.max(0, Number(config.daysBefore ?? 21));
   const matches = (Array.isArray(offers) ? offers : [])
     .map((offer) => {
+      if (!isRewardOfferTermsDecisionReady(offer as RewardOffer, now)) return null;
       const deadline = pickSoonestDate(offer?.usageWindowEndsAt, offer?.expiresAt);
       if (!deadline) return null;
       const daysUntilDeadline = daysBetween(new Date(`${today}T12:00:00Z`), deadline);

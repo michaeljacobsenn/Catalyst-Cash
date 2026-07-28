@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCardRetentionReview } from "./cardRetentionReview.js";
+import { buildCardRetentionReview as buildCardRetentionReviewProduction } from "./cardRetentionReview.js";
 
 import type { Card } from "../types/index.js";
 
@@ -13,9 +13,16 @@ const card = (overrides: Partial<Card>): Card =>
     limit: 10000,
     balance: 0,
     annualFee: 0,
+    annualFeeSource: "user_confirmed",
+    annualFeeCurrencyCode: "USD",
     ...overrides,
   }) as Card;
+type CardRetentionOptions = NonNullable<Parameters<typeof buildCardRetentionReviewProduction>[1]>;
 
+const buildCardRetentionReview = (
+  cards: Parameters<typeof buildCardRetentionReviewProduction>[0],
+  options: CardRetentionOptions = {},
+) => buildCardRetentionReviewProduction(cards, { ...options, currencyCode: "USD" });
 const findingFor = (review: ReturnType<typeof buildCardRetentionReview>, name: string) =>
   review?.findings.find((finding) => finding.cardName === name);
 
@@ -443,6 +450,34 @@ describe("buildCardRetentionReview", () => {
     expect(finding?.utilizationIfClosed).toBeNull();
     expect(finding?.verdict).toBe("downgrade_candidate");
     expect(finding?.blockers.join(" ")).toContain("Balance is unknown");
+  });
+
+  it("keeps an untagged legacy 550 fee display-only and out of retention math", () => {
+    const legacyCard = {
+      id: "legacy-fee",
+      institution: "Chase",
+      name: "Chase Sapphire Reserve",
+      limit: 3000,
+      balance: 0,
+      annualFee: 550,
+      ownedSince: "2022-01-01",
+    } as Card;
+    const review = buildCardRetentionReview([legacyCard], {
+      benefitCreditsByCard: new Map([["legacy-fee", { totalValue: 600, usedValue: 600 }]]),
+      spendByCard: new Map([["legacy-fee", { spend: 0, count: 0 }]]),
+      referenceDate: REFERENCE_DATE,
+    });
+
+    const finding = review?.findings[0];
+    expect(legacyCard.annualFee).toBe(550);
+    expect(finding).toMatchObject({
+      annualFee: 0,
+      annualFeeKnown: false,
+      netFeeCost: null,
+      verdict: "monitor",
+    });
+    expect(finding?.reasons.join(" ")).toContain("Annual-fee data is missing");
+    expect(finding?.reasons.join(" ")).not.toContain("known annual fee");
   });
 
   it("treats a missing annual fee as unknown rather than zero", () => {

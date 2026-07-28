@@ -93,11 +93,11 @@ describe("signup bonus tracking", () => {
     expect(progress.trackedSpend).toBe(500);
     expect(progress.totalSpend).toBe(750);
     expect(progress.remainingSpend).toBe(2250);
-    expect(progress.rewardValue).toBe(900);
-    expect(progress.bonusYield).toBe(30);
+    expect(progress.rewardValue).toBe(0);
+    expect(progress.rewardValueEvidenceVerified).toBe(false);
+    expect(progress.bonusYield).toBe(0);
     expect(progress.status).toBe("behind");
   });
-
 
   it("counts Plaid account-id matches when linkedCardId is missing", () => {
     const progress = calculateSignupBonusProgress({

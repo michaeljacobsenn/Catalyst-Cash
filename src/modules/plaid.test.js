@@ -301,7 +301,7 @@ describe("Plaid investment holdings", () => {
 });
 
 describe("Plaid Link errors", () => {
-  it("maps Discover institution outage errors to the known Plaid issue message", () => {
+  it("keeps the live Plaid display message and normal retry semantics for Discover outages", () => {
     const err = normalizePlaidLinkExitError(
       {
         error_code: "INSTITUTION_NOT_RESPONDING",
@@ -316,13 +316,13 @@ describe("Plaid Link errors", () => {
       }
     );
 
-    expect(err.message).toContain("Discover is temporarily unavailable through Plaid");
-    expect(err.message).toContain("KI756737");
+    expect(err.message).toBe("this institution is not currently responding to this request. please try again soon");
+    expect(err.message).not.toContain("KI756737");
     expect(err.code).toBe("INSTITUTION_NOT_RESPONDING");
     expect(err.type).toBe("INSTITUTION_ERROR");
     expect(err.institutionName).toBe("Discover");
-    expect(err.knownIssueId).toBe("KI756737");
-    expect(err.retryable).toBe(false);
+    expect(err.knownIssueId).toBeUndefined();
+    expect(err.retryable).toBeUndefined();
   });
 
   it("keeps the Plaid message for other institution errors", () => {
@@ -516,7 +516,7 @@ describe("Plaid matching", () => {
       institution: "Hudson Valley Credit Union",
       name: "Hudson Valley Credit Union credit card ···9876",
       _plaidReviewRequired: true,
-      _plaidReviewReason: "issuer-catalog-miss,generic-plaid-name",
+      _plaidReviewReason: "issuer-catalog-miss,generic-plaid-name,unverified-card-product",
     });
     expect(newCards[0].notes).toContain("Review card name and rewards");
     expect(connection.accounts[0].linkedCardId).toBe("plaid_acct_local_card");

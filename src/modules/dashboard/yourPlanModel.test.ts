@@ -159,6 +159,32 @@ describe("yourPlanModel", () => {
     expect(receipt.startingPriority?.footnote).toContain("No audit has run.");
   });
 
+  it("withholds unproven annual fees but uses explicit same-currency user confirmations", () => {
+    const legacyReceipt = buildSetupReceipt({
+      profile: profile(["maximize_rewards"]),
+      financialConfig: { currencyCode: "USD" },
+      cards: [{ id: "legacy-card", name: "Legacy Card", annualFee: 550 }],
+    });
+    expect(legacyReceipt.startingPriority).toBeNull();
+
+    const confirmedReceipt = buildSetupReceipt({
+      profile: profile(["maximize_rewards"]),
+      financialConfig: { currencyCode: "USD" },
+      cards: [{
+        id: "confirmed-card",
+        name: "Confirmed Card",
+        annualFee: 95,
+        annualFeeSource: "user_confirmed",
+        annualFeeCurrencyCode: "USD",
+      }],
+    });
+    expect(confirmedReceipt.startingPriority).toMatchObject({
+      id: "maximize_rewards",
+      title: "Review Confirmed Card's Fee Value",
+      metric: "$95/year",
+    });
+  });
+
   it("does not present inventory as personal value and falls back to the first selected focus", () => {
     const receipt = buildSetupReceipt({
       profile: profile(["maximize_rewards", "grow_wealth"]),

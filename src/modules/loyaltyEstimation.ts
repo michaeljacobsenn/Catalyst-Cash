@@ -9,6 +9,7 @@ import {
 } from "./rewardsCatalog.js";
 import {
   getLoyaltyProgramEstimatedPoints,
+  isLoyaltyProgramRecordBound,
   type LoyaltyCardEstimate,
   type LoyaltyEstimateCardLink,
   type LoyaltyEstimateEntry,
@@ -259,6 +260,30 @@ export function updateLoyaltyCardEstimate(
   const tracking = program.cardEstimate;
   if (!tracking?.enabled) {
     return { program, counted: tracking?.countedTransactionCount || 0, excluded: tracking?.excludedTransactionCount || 0, updated: false };
+  }
+  if (!manualPreview && !isLoyaltyProgramRecordBound(program)) {
+    const hasUnboundEstimate = tracking.entries.length > 0
+      || tracking.estimatedPoints > 0
+      || tracking.countedTransactionCount > 0;
+    if (!hasUnboundEstimate) {
+      return { program, counted: 0, excluded: transactions.length, updated: false };
+    }
+    return {
+      program: {
+        ...program,
+        cardEstimate: {
+          ...tracking,
+          entries: [],
+          estimatedPoints: 0,
+          countedTransactionCount: 0,
+          excludedTransactionCount: transactions.length,
+          lastCalculatedAt: now.toISOString(),
+        },
+      },
+      counted: 0,
+      excluded: transactions.length,
+      updated: true,
+    };
   }
 
   const programCurrency = cleanId(program.rewardCurrency);

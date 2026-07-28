@@ -1,6 +1,7 @@
 import { Suspense,lazy,memo,useCallback,useEffect,useMemo,useRef,useState } from "react";
 import type { BankAccount,CatalystCashConfig,NonCardDebt,PlaidInvestmentAccount,Card as PortfolioCard } from "../../types/index.js";
 import { T } from "../constants.js";
+import { mergeCardAnnualFeeProvenance } from "../cardAnnualFeeProvenance.js";
 import { haptic } from "../haptics.js";
 import { clearDeletedManualHolding } from "../investmentHoldings.js";
 import { log } from "../logger.js";
@@ -202,19 +203,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
       + holdingCount
       + manualInvestmentCount;
   }, [bankAccounts.length, cards.length, financialConfig]);
-  const hasManualPortfolioItems = Boolean(
-    cards.length > 0 ||
-    bankAccounts.length > 0 ||
-    renewals.length > 0 ||
-    (Array.isArray(financialConfig?.savingsGoals) && financialConfig.savingsGoals.length > 0) ||
-    (Array.isArray(financialConfig?.nonCardDebts) && financialConfig.nonCardDebts.length > 0) ||
-    (Array.isArray(financialConfig?.otherAssets) && financialConfig.otherAssets.length > 0) ||
-    Object.values(financialConfig?.holdings || {}).some((bucket) => Array.isArray(bucket) && bucket.length > 0) ||
-    Number(financialConfig?.investmentBrokerage || 0) > 0 ||
-    Number(financialConfig?.investmentRoth || 0) > 0 ||
-    Number(financialConfig?.k401Balance || 0) > 0 ||
-    Number(financialConfig?.hsaBalance || 0) > 0
-  );
+  const hasManualPortfolioItems = trackedVaultItemCount > 0 || renewals.length > 0;
   const hasAnyPortfolioItems = hasManualPortfolioItems || hasPlaidLinkedItems;
 
   useEffect(() => {
@@ -1515,7 +1504,14 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
               };
               const duplicateId = reviewManualCardDuplicate(cards, nextCard);
               if (duplicateId) {
-                setCards(cards.map((card) => (card.id === duplicateId ? { ...card, ...nextCard, id: card.id } : card)));
+                setCards(cards.map((card) => (card.id === duplicateId
+                  ? {
+                      ...card,
+                      ...nextCard,
+                      ...mergeCardAnnualFeeProvenance(card, nextCard as PortfolioCard),
+                      id: card.id,
+                    }
+                  : card)));
               } else {
                 setCards([...cards, nextCard]);
               }
@@ -1575,6 +1571,7 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
             plaidError={plaidError}
             plaidImportNotice={plaidImportNotice}
             cardCatalog={cardCatalog}
+            currencyCode={financialConfig.currencyCode}
           />
         </Suspense>
       )}

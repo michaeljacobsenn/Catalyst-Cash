@@ -8,9 +8,6 @@ export { isPlaidOAuthRedirectUri } from "./oauthRedirect.js";
 export const PLAID_OAUTH_REDIRECT_EVENT = "catalyst-plaid-oauth-redirect";
 const PLAID_NATIVE_OAUTH_REDIRECT_URI = "https://catalystcash.app/plaid-oauth";
 const DISCOVER_INSTITUTION_ID = "ins_33";
-const DISCOVER_KNOWN_ISSUE_ID = "KI756737";
-const DISCOVER_KNOWN_ISSUE_MESSAGE =
-  "Discover is temporarily unavailable through Plaid. Plaid is tracking elevated Discover errors (KI756737). Track this card manually for now and try again after Plaid resolves the issue.";
 const DAY_MS = 24 * 60 * 60 * 1000;
 let pendingPlaidOAuthRedirectUri = null;
 
@@ -148,18 +145,12 @@ export function normalizePlaidLinkExitError(err, metadata = {}) {
     "Plaid Link exited";
   const isDiscover =
     institutionId === DISCOVER_INSTITUTION_ID || institutionName.toLowerCase().includes("discover");
-  const isInstitutionOutage =
-    errorCode === "INSTITUTION_NOT_RESPONDING" || errorType === "INSTITUTION_ERROR";
-  const normalized = new Error(isDiscover && isInstitutionOutage ? DISCOVER_KNOWN_ISSUE_MESSAGE : defaultMessage);
+  const normalized = new Error(defaultMessage);
 
   if (errorCode) normalized.code = errorCode;
   if (errorType) normalized.type = errorType;
   if (institutionId) normalized.institutionId = institutionId;
   if (institutionName || isDiscover) normalized.institutionName = institutionName || "Discover";
-  if (isDiscover && isInstitutionOutage) {
-    normalized.knownIssueId = DISCOVER_KNOWN_ISSUE_ID;
-    normalized.retryable = false;
-  }
 
   return normalized;
 }
