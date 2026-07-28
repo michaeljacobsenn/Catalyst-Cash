@@ -1,9 +1,7 @@
   import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { getShortCardLabel } from "../cards.js";
-  import { buildCardIncentivePurchaseProjection } from "../cardIncentiveRecommendation.js";
   import type { CardIncentivePurchaseProjection } from "../cardIncentiveRecommendationTypes.js";
-  import { deriveCardSpendSuitability } from "../potentialOpportunities/financialSuitability.js";
   import BrandMark from "../components/BrandMark.js";
   import InputClearButton from "../components/InputClearButton.js";
   import EmptyState, { EmptyStateActionButton, EmptyStateActionRail } from "../components/EmptyState.js";
@@ -15,7 +13,7 @@
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
   import { useWelcomeBonusOpportunityFocus } from "./cardWizard/useWelcomeBonusOpportunityFocus.js";
-  import { getBestRewardOfferBoost, hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
+  import { hydrateRewardOffersWithTransactions, normalizeRewardOffers } from "../rewardOffers.js";
   import type { RewardOffer } from "../rewardOffers.js";
   import { ACTIVE_OFFERS_KEY, SIGNUP_BONUSES_KEY } from "../rewardsDecisionContext.js";
   import { FREE_REWARD_OFFER_STAGE2_OFF, loadFreeRewardOfferStage2Enrollment } from "../rewardOfferGateEnrollment.js";
@@ -53,7 +51,7 @@
     TrendingUp,
     X
   } from "../icons";
-  import { getCardMultiplier,getRewardsCatalogMetadata,VALUATIONS } from "../rewardsCatalog.js";
+import { getResolvedCatalogCard,getRewardsCatalogMetadata,getVerifiedCardMultiplier,VALUATIONS } from "../rewardsCatalog.js";
   import { REWARDS_RUNTIME_UPDATED_EVENT } from "../rewardsRuntime.js";
   import { Badge,Card,Skeleton } from "../ui.js";
   import { db } from "../utils.js";
@@ -61,7 +59,7 @@
   import { getCategoryLabel, shouldHighlightRewardMiss } from "./transactionFeed/helpers";
 import { analyzeTransactionRewards } from "./transactionFeed/derived";
 import { SECTION_TONES, sectionOpenStyle } from "../sectionFrame.js";
-import { applyTrackedRewardCap } from "./cardWizard/capUsage.js";
+import { applyTrackedRewardCap, resolveTrackedRewardCapUsed } from "./cardWizard/capUsage.js";
 import { RewardsTrackerHeader } from "./cardWizard/components.js";
 import { RewardCapUsagePanel } from "./cardWizard/RewardCapUsagePanel.js";
 import type { RewardsEntryRequest, RewardsEntrySelection } from "./RewardsActionPanel.js";
@@ -84,7 +82,7 @@ import {
   formatValuationLabel,
   readCatalogServerDate,
 } from "./cardWizard/format.js";
-import { getControversialWarning, getIssuerCategoryOverride } from "./cardWizard/merchantNotes.js";
+import { getControversialWarning } from "./cardWizard/merchantNotes.js";
 import { buildRewardsOperationalSummary } from "./cardWizard/operationalSummary.js";
 import {
   addToHistory,
@@ -100,12 +98,7 @@ import {
 import type { MerchantOption } from "./cardWizard/persistence.js";
 import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
 import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
-import {
-  buildBestCardSignupBonusProjection,
-  buildBestCardYieldSemantics,
-  buildEligibleSignupBonusProgressByCard,
-  type SignupBonusPurchaseProjection,
-} from "./cardWizard/signupBonusGuidance.js";
+import type { SignupBonusPurchaseProjection } from "./cardWizard/signupBonusGuidance.js";
 import { useRewardReferenceDate } from "./cardWizard/useRewardReferenceDate.js";
 import { useSignupBonusProgress } from "./cardWizard/useSignupBonusProgress.js";
 import { eyebrowStyle, iconTileStyle, modernFrameStyle } from "./cardWizard/styles.js";
@@ -544,12 +537,6 @@ export default function CardWizardTab({
   const activeCreditCards = useMemo<PortfolioCard[]>(() => {
     return cards.filter(c => !c.isCancelled && (c.type === "credit" || !c.type));
   }, [cards]);
-  const cardSpendSuitability = useMemo(() => deriveCardSpendSuitability({
-    cards: activeCreditCards,
-    currentAudit: current,
-    referenceTime: rewardReferenceDate.toISOString(),
-  }), [activeCreditCards, current, rewardReferenceDate]);
-
   const compactEmbedded = embedded && viewport.height <= 820;
   const denseEmbedded = embedded && viewport.height <= 760;
   const pageGap = denseEmbedded ? 12 : compactEmbedded ? 16 : embedded ? 18 : 24;
@@ -588,12 +575,8 @@ export default function CardWizardTab({
   const walletValuationEntries = useMemo(() => {
     const walletCurrencies = new Set<string>();
     activeCreditCards.forEach((card) => {
-      try {
-        const rewardInfo = getCardMultiplier(card.name, "catch-all", customValuations) as RewardInfo;
-        if (rewardInfo.currency) walletCurrencies.add(rewardInfo.currency);
-      } catch {
-        walletCurrencies.add("CASH");
-      }
+      const catalogCurrency = String(getResolvedCatalogCard(card.name)?.rules?.currency || "").trim();
+      walletCurrencies.add(catalogCurrency || "CASH");
     });
 
     Object.keys(customValuations || {}).forEach((currency) => walletCurrencies.add(currency));
@@ -640,13 +623,6 @@ export default function CardWizardTab({
       />
     </button>
   );
-  const activeSignupBonusByCard = useMemo(() => {
-    return buildEligibleSignupBonusProgressByCard({
-      progressList: signupBonusProgress,
-      cardSpendSuitability,
-      referenceDate: rewardReferenceDate,
-    });
-  }, [cardSpendSuitability, rewardReferenceDate, signupBonusProgress]);
   const trackedActiveOffers = useMemo(
     () => hydrateRewardOffersWithTransactions(activeOffers, rewardTransactions as never[], rewardReferenceDate),
     [activeOffers, rewardReferenceDate, rewardTransactions]
@@ -765,21 +741,23 @@ export default function CardWizardTab({
     return QUICK_CATEGORIES.slice(0, 6)
       .flatMap((category) => {
         const sorted = activeCreditCards
-          .map((card) => {
-            const rewardInfo = getCardMultiplier(card.name, category.id, customValuations, {
-              card,
+          .flatMap((card) => {
+            const rewardInfo = getVerifiedCardMultiplier(card, category.id, {
+              evidenceReferenceDate: rewardReferenceDate,
               usedCaps: { [String(card.id)]: statementCycleSpend[String(card.id)] || {} },
-            }) as RewardInfo;
+            }) as RewardInfo | null;
+            if (!rewardInfo) return [];
+            const trackedUsed = statementCycleSpend[String(card.id)]?.[rewardInfo.capKey || category.id] || 0;
             const capUsage = applyTrackedRewardCap(
               rewardInfo,
-              statementCycleSpend[String(card.id)]?.[rewardInfo.capKey || category.id] || 0,
+              resolveTrackedRewardCapUsed(usedCaps[card.id], trackedUsed),
               0
             );
-            return {
+            return [{
               card,
               effectiveYield: capUsage.effectiveYield,
               rateLabel: formatRewardRateShort(capUsage.currentMultiplier, rewardInfo.currency),
-            };
+            }];
           })
           .sort((left, right) => right.effectiveYield - left.effectiveYield);
         const leader = sorted[0];
@@ -795,7 +773,7 @@ export default function CardWizardTab({
           rateLabel: leader.rateLabel,
         }];
       });
-  }, [activeCreditCards, customValuations, statementCycleSpend]);
+  }, [activeCreditCards, rewardReferenceDate, statementCycleSpend, usedCaps]);
 
   const trackBestCardLookupOnce = (category: string | null, source: string) => {
     if (rewardsTrackerOnly || bestCardLookupTrackedRef.current) return;
@@ -1115,38 +1093,28 @@ export default function CardWizardTab({
       category: resolvedCategory,
     });
 
-    const scored = activeCreditCards.map(card => {
-      // Per-card issuer category: some merchants code differently depending on which bank issues the card
-      const issuerCategory = getIssuerCategoryOverride(merchantName, card.institution);
+    const scored = activeCreditCards.flatMap(card => {
       const identityCategory = merchantIdentity.rewardCategory || null;
-      const baseCategory = identityCategory || resolvedCategory;
-      const effectiveCategory = issuerCategory || baseCategory;
-      const rewardInfo = getCardMultiplier(card.name, effectiveCategory, customValuations, {
-        card,
+      const effectiveCategory = identityCategory || resolvedCategory;
+      const rewardInfo = getVerifiedCardMultiplier(card, effectiveCategory, {
+        evidenceReferenceDate: rewardReferenceDate,
         usedCaps: { [String(card.id)]: statementCycleSpend[String(card.id)] || {} },
         merchantIdentity: {
           ...merchantIdentity,
           rewardCategory: identityCategory || effectiveCategory,
         },
-      }) as RewardInfo;
+      }) as RewardInfo | null;
+      if (!rewardInfo) return [];
       // Business cards don't report utilization to personal bureaus; treat as 0% for tie-breakers to protect personal scores
       const balance = Number(card.balance) || 0;
       const limit = Number(card.limit) || 0;
       const utilization = card.type !== "business" && limit > 0 ? balance / limit : 0;
 
       const spend = parseFloat(spendAmount) || 0;
-      const offerBoost = getBestRewardOfferBoost({
-        offers: trackedActiveOffers,
-        card,
-        category: effectiveCategory,
-        merchantName: merchantName || null,
-        spendAmount: spend,
-      });
-      const signupProgress = proEnabled ? activeSignupBonusByCard.get(String(card.id)) || null : null;
+      // Automatic Best Card guidance is base-receipt only. Offers, incentives, and
+      // welcome-bonus projections remain visible in their dedicated manual surfaces.
       const autoTrackedCap = statementCycleSpend[String(card.id)]?.[rewardInfo.capKey || effectiveCategory] || 0;
-      const usedCapValue = usedCaps[card.id] === "" || usedCaps[card.id] == null
-        ? autoTrackedCap
-        : parseFloat(String(usedCaps[card.id] ?? 0)) || 0;
+      const usedCapValue = resolveTrackedRewardCapUsed(usedCaps[card.id], autoTrackedCap);
       const capUsage = applyTrackedRewardCap(rewardInfo, usedCapValue, spend);
       let finalYield = capUsage.effectiveYield;
       const isCappedOut = capUsage.isCappedOut;
@@ -1157,30 +1125,9 @@ export default function CardWizardTab({
       } else if (rewardInfo.cap != null && capUsage.spendAtBaseRate > 0) {
         blendedMsg = `Blended: $${capUsage.spendAtHighRate} at ${formatRewardRate(rewardInfo.multiplier, rewardInfo.currency)} + $${capUsage.spendAtBaseRate} at ${formatRewardRate(rewardInfo.base, rewardInfo.currency)}.`;
       }
-      if (offerBoost.yieldBoost > 0) {
-        finalYield = parseFloat((finalYield + offerBoost.yieldBoost).toFixed(2));
-      }
-      const incentiveSpend = spend > 0 ? spend : 100;
-      const cardIncentiveProjection = buildCardIncentivePurchaseProjection({
-        card,
-        earnedRewardValueUsd: (incentiveSpend * finalYield) / 100,
-        spendAmountUsd: incentiveSpend,
-        transactionDate: new Date(),
-        cardIncentives,
-      });
-      const signupBonusProjection = buildBestCardSignupBonusProjection({
-        progress: signupProgress,
-        cardSpendSuitability,
-        referenceDate: rewardReferenceDate,
-        spendAmountUsd: spend,
-        category: effectiveCategory,
-        merchantName: merchantName || null,
-      });
-      const yieldSemantics = buildBestCardYieldSemantics({
-        earnedYield: finalYield,
-        cardIncentiveProjection,
-        signupBonusProjection,
-      });
+      const cardIncentiveProjection = null;
+      const signupBonusProjection = null;
+      const yieldSemantics = { effectiveYield: finalYield, guidanceYield: finalYield };
 
       const recommendation: Recommendation = {
         ...card,
@@ -1200,22 +1147,22 @@ export default function CardWizardTab({
         utilization,
         rotating: rewardInfo.rotating,
         mobileWallet: rewardInfo.mobileWallet,
-        rewardOffer: offerBoost.offer,
-        rewardOfferValue: offerBoost.value,
-        rewardOfferYieldBoost: offerBoost.yieldBoost,
+        rewardOffer: null,
+        rewardOfferValue: 0,
+        rewardOfferYieldBoost: 0,
         signupBonusProjection,
         rateAttribution: finalYield === rewardInfo.effectiveYield ? rewardInfo.rateAttribution ?? null : null,
         cardIncentiveProjection,
         guidanceYield: yieldSemantics.guidanceYield,
         // Issuer-specific category scoring
-        issuerCategory: issuerCategory || null,
+        issuerCategory: null,
         effectiveCategory,
       };
       const reviewNote = card._plaidReviewRequired
         ? "Imported card needs review. Confirm the exact product name so Best Card rankings use the right rewards."
         : null;
       const recommendationNotes = [rewardInfo.notes, reviewNote].filter(Boolean).join(" ");
-      return recommendationNotes ? { ...recommendation, notes: recommendationNotes } : recommendation;
+      return recommendationNotes ? [{ ...recommendation, notes: recommendationNotes }] : [recommendation];
     });
 
     scored.sort((a, b) => {
@@ -1226,7 +1173,7 @@ export default function CardWizardTab({
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, activeSignupBonusByCard, cardIncentives, cardSpendSuitability, customValuations, proEnabled, rewardReferenceDate, spendAmount, statementCycleSpend, trackedActiveOffers, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, activeCreditCards, rewardReferenceDate, spendAmount, statementCycleSpend, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);
@@ -1684,7 +1631,7 @@ export default function CardWizardTab({
 
           {/* Auto-Suggest Dropdown */}
           {showSuggestions && query.trim() && filteredMerchants.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp var(--motion-state) var(--motion-ease-out) both" }}>
               <div style={{ padding: "8px 14px 4px", fontSize: 9, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono }}>
                 Best matches
               </div>
@@ -1711,7 +1658,7 @@ export default function CardWizardTab({
 
           {/* Search History Dropdown */}
           {showSuggestions && !query.trim() && searchHistory.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp var(--motion-state) var(--motion-ease-out) both" }}>
               <p style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, padding: "10px 16px 4px", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>Recent</p>
               {searchHistory.map((m, idx) => (
                 <button
@@ -1766,7 +1713,7 @@ export default function CardWizardTab({
                 paywallSource="rewards"
                 onUpgrade={() => setShowPaywall(true)}
                 label="Rewards Wallet Pro"
-                sublabel="Pro unlocks verified rewards browsing, linked progress, and deeper guidance"
+                sublabel="Pro unlocks rewards catalog browsing with evidence status, linked progress, and deeper guidance"
               />
             </Suspense>
           </div>
@@ -2555,24 +2502,26 @@ export default function CardWizardTab({
                 {/* ── Full Earning Profile ── */}
                 {(() => {
                   const allCats = ["dining", "groceries", "gas", "travel", "transit", "online_shopping", "streaming", "wholesale_clubs", "drugstores", "catch-all"];
-                  const profile = allCats.map(cat => {
-                    const info = getCardMultiplier(winner.name, cat, customValuations, {
-                      card: winner,
+                  const profile = allCats.flatMap(cat => {
+                    const info = getVerifiedCardMultiplier(winner, cat, {
+                      evidenceReferenceDate: rewardReferenceDate,
                       usedCaps: { [String(winner.id)]: statementCycleSpend[String(winner.id)] || {} },
-                    }) as RewardInfo;
+                    });
+                    if (!info) return [];
+                    const trackedUsed = statementCycleSpend[String(winner.id)]?.[info.capKey || cat] || 0;
                     const capUsage = applyTrackedRewardCap(
                       info,
-                      statementCycleSpend[String(winner.id)]?.[info.capKey || cat] || 0,
+                      resolveTrackedRewardCapUsed(usedCaps[winner.id], trackedUsed),
                       0
                     );
-                    return {
+                    return [{
                       cat,
                       label: formatRewardCategoryLabel(cat),
                       multiplier: capUsage.currentMultiplier,
                       currency: info.currency,
                       yield: capUsage.effectiveYield,
                       active: cat === (winner.effectiveCategory || resolvedCategory),
-                    };
+                    }];
                   });
                   return (
                     <div className="fade-in" style={{ marginTop: 16, animationDelay: "0.5s", ...sectionOpenStyle(SECTION_TONES.neutral, { gap: 10, padding: "12px 0 0" }) }}>

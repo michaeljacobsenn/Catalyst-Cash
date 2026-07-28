@@ -1,16 +1,15 @@
-// CARD RETENTION REVIEW — native keep / downgrade / close analysis.
+// CARD RETENTION REVIEW — native keep / downgrade / close screening.
 //
 // "Should I close or downgrade any cards?" previously had no native engine behind
 // it, so the AI had to invent a framework from a card name and a balance. This
-// module does the deterministic part — fee against captured credits, a floor on
-// rewards actually earned, the utilization cost of losing a limit, and the age
-// risks that make closing the wrong move — and the prompt narrates the verdict.
+// module does the deterministic part: compare a known fee with tracked credits,
+// project baseline rewards at the recent spend pace, and surface utilization,
+// balance, age, and evidence gaps before the prompt narrates the result.
 //
-// Deliberately conservative: it prefers a product change to a closure, and it
-// never returns close_candidate for a card whose closure would cost credit
-// history or meaningfully raise utilization.
+// Deliberately conservative: it prefers a product change to a closure review and
+// never turns missing benefits, usage, age, or limit data into permission to close.
 
-import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
+import { getKnownVisibleCardBalance } from "./portfolio/cardBalances.js";
 import { getKnownPositiveLimit, isEligibleRevolvingCard } from "./portfolio/creditUtilization.js";
 import { buildCardEarnProfile, type CardEarnProfile } from "./cardEarnProfile.js";
 
@@ -26,10 +25,16 @@ export interface CardRetentionFinding {
   /** Facts that specifically argue against closing, even when the fee does not pay. */
   blockers: string[];
   annualFee: number;
+  annualFeeKnown: boolean;
   annualFeeWaived: boolean;
+  creditsTracked: boolean;
   creditsCaptured: number | null;
   netFeeCost: number | null;
-  /** Lower bound on rewards earned; real value can only be higher. */
+  /**
+   * Annualized baseline-reward estimate at the recent 90-day spend pace.
+   * Kept under its original transport key for backward compatibility; it is a
+   * screening estimate, not a guaranteed floor or an exact annual total.
+   */
   minimumRewardValue: number | null;
   spend90Days: number | null;
   accountAgeMonths: number | null;
@@ -45,7 +50,7 @@ export interface CardRetentionReview {
 
 /** Utilization increase (points) treated as material enough to block a closure. */
 const MATERIAL_UTILIZATION_DELTA = 5;
-/** Below this age, closing risks welcome-bonus clawback and visible AAoA damage. */
+/** Below this age, issuer terms and first-year economics need explicit review. */
 const YOUNG_ACCOUNT_MONTHS = 12;
 
 function round(value: number | null, places = 2): number | null {
@@ -57,19 +62,27 @@ function round(value: number | null, places = 2): number | null {
 interface CardMetrics {
   card: Card;
   name: string;
+  isRevolving: boolean;
   limit: number | null;
-  balance: number;
+  balance: number | null;
 }
 
 function collectMetrics(cards: Card[], reconnectConnectionIds?: ReadonlySet<string>): CardMetrics[] {
   return cards
     .filter((card) => card && !card.isCancelled)
-    .map((card) => ({
-      card,
-      name: String(card.name || "Card"),
-      limit: isEligibleRevolvingCard(card) ? getKnownPositiveLimit(card) : null,
-      balance: Math.max(0, getVisibleCardBalance(card, reconnectConnectionIds)),
-    }));
+    .map((card) => {
+      const isRevolving = isEligibleRevolvingCard(card);
+      return {
+        card,
+        name: String(card.name || "Card"),
+        isRevolving,
+        limit: isRevolving ? getKnownPositiveLimit(card) : null,
+        balance: (() => {
+          const knownBalance = getKnownVisibleCardBalance(card, reconnectConnectionIds);
+          return knownBalance == null ? null : Math.max(0, knownBalance);
+        })(),
+      };
+    });
 }
 
 /**
@@ -99,9 +112,12 @@ export function buildCardRetentionReview(
   const referenceDate = options.referenceDate || new Date();
   const metrics = collectMetrics(cardList, options.reconnectConnectionIds);
   const modeled = metrics.filter((entry) => entry.limit != null);
-  const totalBalance = modeled.reduce((sum, entry) => sum + entry.balance, 0);
+  const unknownModeledBalanceCount = modeled.filter((entry) => entry.balance == null).length;
+  const totalBalance = modeled.reduce((sum, entry) => sum + (entry.balance ?? 0), 0);
   const totalLimit = modeled.reduce((sum, entry) => sum + (entry.limit || 0), 0);
-  const utilizationNow = totalLimit > 0 ? (totalBalance / totalLimit) * 100 : null;
+  const utilizationNow = totalLimit > 0 && unknownModeledBalanceCount === 0
+    ? (totalBalance / totalLimit) * 100
+    : null;
 
   const ownedSinceDates = cardList
     .map((card) => (card.ownedSince ? String(card.ownedSince).slice(0, 10) : ""))
@@ -109,32 +125,54 @@ export function buildCardRetentionReview(
     .sort();
   const oldestOwnedSince = ownedSinceDates[0] || null;
 
-  const notes: string[] = [];
-  if (metrics.length > modeled.length) {
+  const notes: string[] = [
+    "This screening does not predict a credit-score change. Closing can reduce available credit promptly, while a positive closed account may remain on credit reports for years.",
+  ];
+  const revolvingWithoutKnownLimit = metrics.filter((entry) => entry.isRevolving && entry.limit == null).length;
+  if (revolvingWithoutKnownLimit > 0) {
     notes.push(
-      `${metrics.length - modeled.length} card(s) have no known limit, so utilization-if-closed is unavailable for them.`
+      `${revolvingWithoutKnownLimit} revolving card(s) have no known limit, so utilization-if-closed is unavailable for them.`
+    );
+  }
+  if (unknownModeledBalanceCount > 0) {
+    notes.push(
+      `${unknownModeledBalanceCount} card(s) with a known limit have no usable balance, so portfolio utilization and closure impact are unavailable.`
     );
   }
 
   const findings = metrics.map((entry) => {
-    const { card, name, limit, balance } = entry;
-    const annualFee = Math.max(0, Number(card.annualFee) || 0);
+    const { card, name, isRevolving, limit, balance } = entry;
+    const rawAnnualFee = card.annualFee;
+    const parsedAnnualFee =
+      rawAnnualFee == null || (typeof rawAnnualFee === "string" && rawAnnualFee.trim() === "")
+        ? null
+        : Number(rawAnnualFee);
+    const annualFeeKnown =
+      parsedAnnualFee != null && Number.isFinite(parsedAnnualFee) && parsedAnnualFee >= 0;
+    const annualFee = annualFeeKnown ? parsedAnnualFee : 0;
     const annualFeeWaived = Boolean(card.annualFeeWaived);
-    const feeInEffect = annualFee > 0 && !annualFeeWaived;
+    const feeInEffect = annualFeeKnown && annualFee > 0 && !annualFeeWaived;
 
     const credits =
       options.benefitCreditsByCard?.get(String(card.id || "")) ||
       options.benefitCreditsByCard?.get(name.toLowerCase()) ||
       null;
-    const creditsCaptured = credits ? round(credits.usedValue) : null;
-    const netFeeCost = feeInEffect ? round(annualFee - (creditsCaptured || 0)) : null;
+    const creditsTracked = Boolean(
+      credits &&
+        Number.isFinite(Number(credits.totalValue)) &&
+        Number.isFinite(Number(credits.usedValue))
+    );
+    const creditsCaptured = creditsTracked ? round(Number(credits?.usedValue)) : null;
+    const netFeeCost =
+      feeInEffect && creditsCaptured != null ? round(annualFee - creditsCaptured) : null;
 
     const spend = options.spendByCard?.get(String(card.id || "")) || null;
     const spend90Days = spend ? round(spend.spend) : null;
 
-    // Floor on value returned: annualize observed spend and pay it at the card's
-    // baseline rate. Bonus categories can only push the real number higher, so an
-    // underwater verdict computed from this floor stays underwater.
+    // Screening estimate only: annualize the recent 90-day spend pace and apply
+    // the baseline earn rate. Bonus categories can lift value, but seasonality,
+    // exclusions, and a nonrepresentative quarter can move the annual result in
+    // either direction. Never use a shortfall here as proof the card is underwater.
     const earn =
       (card.id ? options.earnProfiles?.get(String(card.id)) : null) ??
       buildCardEarnProfile(card, options.customValuations || {}, referenceDate);
@@ -147,49 +185,93 @@ export function buildCardRetentionReview(
     // Closing removes this card's limit from the denominator; the debt itself does
     // not disappear, so the numerator is unchanged.
     const utilizationIfClosed =
-      limit != null && totalLimit - limit > 0 ? round((totalBalance / (totalLimit - limit)) * 100, 1) : null;
+      utilizationNow != null && limit != null && totalLimit - limit > 0
+        ? round((totalBalance / (totalLimit - limit)) * 100, 1)
+        : null;
     const utilizationDelta =
       utilizationIfClosed != null && utilizationNow != null
         ? round(utilizationIfClosed - utilizationNow, 1)
         : null;
 
     const ownedSince = card.ownedSince ? String(card.ownedSince).slice(0, 10) : null;
-    const ageMonths = ownedSince
+    const calculatedAgeMonths = ownedSince
       ? Math.floor(
           (referenceDate.getTime() - new Date(`${ownedSince}T12:00:00Z`).getTime()) / (86400000 * 30.436875)
         )
       : null;
-    const isOldestAccount = Boolean(ownedSince && oldestOwnedSince && ownedSince === oldestOwnedSince);
+    const ageMonths =
+      calculatedAgeMonths != null &&
+      Number.isFinite(calculatedAgeMonths) &&
+      calculatedAgeMonths >= 0
+        ? calculatedAgeMonths
+        : null;
+    const isOldestAccount = Boolean(
+      ageMonths != null && ownedSince && oldestOwnedSince && ownedSince === oldestOwnedSince
+    );
 
     const reasons: string[] = [];
     const blockers: string[] = [];
 
-    if (isOldestAccount) blockers.push("Oldest tracked account; closing it shortens credit history.");
-    // A future ownedSince is a data-entry error, not a young account; guard the
-    // lower bound so a negative age never reaches the prompt as prose.
-    if (ageMonths != null && ageMonths >= 0 && ageMonths < YOUNG_ACCOUNT_MONTHS) {
-      blockers.push(`Opened ${ageMonths} month(s) ago; closing early risks welcome-bonus clawback.`);
+    if (feeInEffect && !creditsTracked) {
+      blockers.push("Benefit usage is not tracked; verify current credits and perks before changing or closing.");
+    }
+    if (ageMonths == null) {
+      blockers.push("Open date is unknown or invalid; credit-age impact cannot be evaluated.");
+    } else if (card.ownedSinceEstimated) {
+      blockers.push("Open date is estimated; verify account age before closing.");
+    }
+    if (isOldestAccount) {
+      blockers.push(
+        "Oldest tracked account; review long-term credit-age impact before closing (a positive closed account can remain on reports for years)."
+      );
+    }
+    if (ageMonths != null && ageMonths < YOUNG_ACCOUNT_MONTHS) {
+      blockers.push(
+        `Opened ${ageMonths} month(s) ago; review the cardholder agreement, welcome-offer terms, and annual-fee timing before any change.`
+      );
+    }
+    if (isRevolving && limit == null) {
+      blockers.push("Credit limit is unknown; utilization impact cannot be evaluated.");
+    } else if (limit != null && totalLimit - limit <= 0) {
+      blockers.push("Only modeled revolving credit limit; closing would leave no modeled revolving limit.");
     }
     if (utilizationDelta != null && utilizationDelta >= MATERIAL_UTILIZATION_DELTA) {
       blockers.push(
         `Closing raises overall utilization by ${utilizationDelta} points (to ${utilizationIfClosed}%).`
       );
     }
-    if (balance > 0) blockers.push("Carries a balance; clear it before changing the account.");
+    if (balance == null) {
+      blockers.push("Balance is unknown; confirm the current balance before any closure decision.");
+    } else if (balance > 0) {
+      blockers.push("Carries a balance; closing does not erase the debt, so confirm payment and transfer terms.");
+    }
 
     // Reasons carry the *why* only. Every amount they would quote is already a
     // structured field on the finding, which the prompt renderers format in the
     // user's currency — repeating them here produced unlabeled bare numbers
     // sitting next to the same values formatted.
     let verdict: CardRetentionVerdict = "keep";
-    if (feeInEffect) {
-      if (netFeeCost != null && netFeeCost <= 0) {
-        reasons.push("Captured credits already cover the annual fee.");
+    if (!annualFeeKnown) {
+      reasons.push(
+        "Annual-fee data is missing or invalid, so the cost of keeping this card cannot be evaluated."
+      );
+      verdict = "monitor";
+    } else if (feeInEffect) {
+      if (!creditsTracked || netFeeCost == null) {
+        reasons.push(
+          "Pays a known annual fee, but benefit usage is not tracked, so the net cost is unknown."
+        );
+        if (spend90Days === 0) {
+          reasons.push(
+            "No spend is observed in the 90-day window, but missing benefit data prevents an action recommendation."
+          );
+        }
+        verdict = "monitor";
+      } else if (netFeeCost <= 0) {
+        reasons.push("Tracked credits already cover the annual fee.");
         verdict = "keep";
       } else if (spend90Days === 0) {
-        reasons.push("Pays an annual fee with no spend in the last 90 days.");
-        // A 90-day window cannot distinguish a dead card from a seasonal or
-        // annual-use one, so the verdict must carry that limit with it.
+        reasons.push("Pays an annual fee with no spend observed in the last 90 days.");
         reasons.push(
           "Disuse is measured over 90 days only, so confirm this is not a seasonal or once-a-year card before acting."
         );
@@ -201,37 +283,56 @@ export function buildCardRetentionReview(
           "Pays an annual fee, but no usage data is attributed to this card, so whether it pays for itself is unknown."
         );
         verdict = "monitor";
-      } else if (minimumRewardValue != null && netFeeCost != null && minimumRewardValue >= netFeeCost) {
-        reasons.push("Baseline rewards on observed spend cover the net fee after credits.");
+      } else if (minimumRewardValue != null && minimumRewardValue >= netFeeCost) {
+        reasons.push(
+          "At the recent 90-day spend pace, annualized baseline rewards are projected to cover the net fee after tracked credits."
+        );
+        reasons.push("Confirm the recent period is representative before relying on this projection.");
         verdict = "keep";
-      } else if (netFeeCost != null) {
-        reasons.push("Net fee after credits is not covered by baseline rewards on observed spend.");
-        verdict = "downgrade_candidate";
+      } else if (minimumRewardValue != null) {
+        reasons.push(
+          "The annualized baseline estimate is below the tracked net fee, but category bonuses, other perks, and seasonality can change total value; this does not prove the card is underwater."
+        );
+        verdict = "monitor";
+      } else {
+        reasons.push(
+          "The net fee is known, but the card's earn structure is unresolved, so value cannot be evaluated."
+        );
+        verdict = "monitor";
       }
-      if (credits && credits.totalValue > credits.usedValue) {
-        reasons.push("Some credits are still unused; capturing them changes this math.");
+      if (creditsTracked && Number(credits?.totalValue) > Number(credits?.usedValue)) {
+        reasons.push("Some tracked credits are still unused; capturing them changes this screening.");
       }
     } else if (spend90Days === 0) {
-      // No fee means closing saves nothing while costing limit and age.
-      reasons.push("No annual fee and no recent spend; keeping it open costs nothing and preserves limit and age.");
+      reasons.push(
+        "No annual fee is currently in effect and no recent spend is observed; closing saves no fee."
+      );
       verdict = "monitor";
     } else if (spend90Days == null) {
-      // Unknown usage is not evidence of use, so do not assert the card is active.
-      reasons.push("No annual fee, and no usage data is attributed to this card; there is nothing to save by closing it.");
+      reasons.push(
+        "No annual fee is currently in effect, and no usage data is attributed to this card; closing saves no fee."
+      );
       verdict = "keep";
     } else {
-      reasons.push("No annual fee and in active use.");
+      reasons.push("No annual fee is currently in effect and the card has observed recent use.");
       verdict = "keep";
     }
 
-    // A downgrade candidate only becomes a close candidate when nothing argues
-    // against losing the account outright, and only on observed disuse — never on
-    // missing usage data.
-    if (verdict === "downgrade_candidate" && blockers.length === 0 && annualFee > 0 && spend90Days != null) {
-      reasons.push("No age or utilization cost to closing, so a product change or closure both work.");
+    // Closure is only a review candidate: known fee, explicitly tracked benefits,
+    // fresh observable zero spend, known age and limit impact, no balance, and no
+    // closure caution. The product-change path remains preferable.
+    if (
+      verdict === "downgrade_candidate" &&
+      blockers.length === 0 &&
+      feeInEffect &&
+      creditsTracked &&
+      spend90Days === 0
+    ) {
+      reasons.push(
+        "Known fee, tracked benefits, and observable zero spend make both product change and closure worth reviewing; verify issuer eligibility and terms before acting."
+      );
       verdict = "close_candidate";
     }
-    if (verdict === "close_candidate" && blockers.length > 0) verdict = "downgrade_candidate";
 
     if (annualFeeWaived && annualFee > 0) {
       reasons.push("The annual fee is marked waived, so it is not a cost to remove.");
@@ -243,12 +344,14 @@ export function buildCardRetentionReview(
       reasons,
       blockers,
       annualFee,
+      annualFeeKnown,
       annualFeeWaived,
+      creditsTracked,
       creditsCaptured,
       netFeeCost,
       minimumRewardValue,
       spend90Days,
-      accountAgeMonths: ageMonths != null && ageMonths >= 0 ? ageMonths : null,
+      accountAgeMonths: ageMonths,
       utilizationIfClosed,
       utilizationDelta,
     };
@@ -263,7 +366,7 @@ export function buildCardRetentionReview(
   findings.sort((left, right) => {
     const rankDelta = verdictRank[left.verdict] - verdictRank[right.verdict];
     if (rankDelta !== 0) return rankDelta;
-    return (right.netFeeCost || 0) - (left.netFeeCost || 0);
+    return (right.netFeeCost ?? -1) - (left.netFeeCost ?? -1);
   });
 
   return {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { HelpCircle, ShoppingCart } from "../../icons";
 import {
-  analyzeTransactionRewards,
+  analyzeTransactionRewards as analyzeVerifiedTransactionRewards,
   buildCategoryBreakdown,
   buildCategoryPeriodInsights,
   buildRewardReviewTransactions,
@@ -14,6 +14,19 @@ import {
   hydrateTransactionAccounts,
   isExpenseTransaction,
 } from "./derived";
+
+function analyzeTransactionRewards(
+  ...args: Parameters<typeof analyzeVerifiedTransactionRewards>
+) {
+  const [transactions, cards, customValuations, activeOffers, options] = args;
+  return analyzeVerifiedTransactionRewards(
+    transactions,
+    cards,
+    customValuations,
+    activeOffers || [],
+    { ...(options || {}), evidenceMode: "manual-preview" }
+  );
+}
 
 const currentMonthDate = (day = 12) => {
   const now = new Date();
@@ -219,32 +232,36 @@ describe("transaction feed derived state", () => {
     expect(buildCategoryBreakdown(transactions as never[], { ShoppingCart, HelpCircle })).toHaveLength(1);
   });
 
-  it("analyzes rewards into row-level comparisons and a summary", () => {
-    const { transactions, summary } = analyzeTransactionRewards(
+  it("analyzes receipt-qualified rewards into row-level comparisons and an automatic summary", () => {
+    const { transactions, summary } = analyzeVerifiedTransactionRewards(
       [
         {
           id: "txn-1",
-          date: currentMonthDate(12),
+          date: "2026-07-27",
           amount: 100,
-          category: "shopping",
-          accountName: "Quicksilver",
-          institution: "Capital One",
+          category: "dining",
+          description: "Bookshop",
+          accountName: "Alliant Cashback Visa Signature Credit Card",
+          linkedCardId: "alliant",
         },
         {
           id: "txn-2",
-          date: currentMonthDate(11),
+          date: "2026-07-27",
           amount: 75,
-          category: "travel",
-          accountName: "Prime Visa",
-          linkedCardId: "prime",
+          category: "shopping",
+          description: "General purchase",
+          accountName: "T-Mobile Visa",
+          linkedCardId: "tmobile",
         },
       ] as never[],
       [
-        { id: "quicksilver", name: "Quicksilver Cash Rewards" },
-        { id: "prime", name: "Prime Visa" },
-        { id: "best", name: "Apple Card" },
+        { id: "alliant", name: "Alliant Cashback Visa Signature Credit Card" },
+        { id: "costco", name: "Costco Anywhere Visa Card by Citi" },
+        { id: "tmobile", name: "T-Mobile Visa" },
       ] as never[],
-      undefined
+      undefined,
+      [],
+      { referenceDate: "2026-07-27T20:00:00Z" }
     );
 
     expect(transactions[0]?.rewardComparison?.incrementalRewardValue).toBeGreaterThan(0);
@@ -368,7 +385,7 @@ describe("transaction feed derived state", () => {
     expect(summary.totalMissedValue).toBe(0);
   });
 
-  it("uses active card offers when ranking transaction rewards", () => {
+  it("allows offer math only in manual preview without publishing automatic totals", () => {
     const { transactions, summary } = analyzeTransactionRewards(
       [
         {
@@ -386,17 +403,18 @@ describe("transaction feed derived state", () => {
         { id: "target-offer", name: "Prime Visa" },
       ] as never[],
       undefined,
-      [{ id: "offer-1", cardId: "target-offer", merchantName: "Target", percentBack: 10 }]
+      [{ id: "offer-1", cardId: "target-offer", merchantName: "Target", percentBack: 10 }],
+      { evidenceMode: "manual-preview" }
     );
 
     expect(transactions[0]?.optimalCard?.id).toBe("target-offer");
     expect(transactions[0]?.rewardComparison?.recommendationReasoning).toContain("%");
     expect(transactions[0]?.rewardComparison?.optimalYield).toBeGreaterThan(10);
-    expect(summary.badTxns).toBe(1);
+    expect(summary.badTxns).toBe(0);
   });
 
-  it("can analyze missed rewards across a 90-day audit lookback", () => {
-    const { summary } = analyzeTransactionRewards(
+  it("can inspect a 90-day lookback manually without publishing automatic totals", () => {
+    const { transactions, summary } = analyzeTransactionRewards(
       [
         {
           id: "txn-lookback",
@@ -410,12 +428,13 @@ describe("transaction feed derived state", () => {
       [{ id: "best", name: "Apple Card" }] as never[],
       undefined,
       [],
-      { lookbackDays: 90, referenceDate: "2026-05-14" }
+      { lookbackDays: 90, referenceDate: "2026-05-14", evidenceMode: "manual-preview" }
     );
 
     expect(summary.totalTxns).toBe(1);
-    expect(summary.badTxns).toBe(1);
-    expect(summary.totalMissedValue).toBeGreaterThan(0);
+    expect(transactions[0]?.rewardComparison).toBeTruthy();
+    expect(summary.badTxns).toBe(0);
+    expect(summary.totalMissedValue).toBe(0);
   });
 
   it("builds the ledger review list from cleaned better-card callouts sorted by missed delta", () => {
@@ -489,7 +508,7 @@ describe("transaction feed derived state", () => {
     expect(recent?.usedOptimal === true || recent?.optimalCard == null).toBe(true);
   });
 
-  it("keeps projected match guidance out of earned Ledger value and Value Proof inputs", () => {
+  it("keeps tracking-only incentive projections out of ranking and earned value", () => {
     const transactionDate = currentMonthDate(12);
     const { transactions, summary } = analyzeTransactionRewards(
       [{
@@ -508,6 +527,7 @@ describe("transaction feed derived state", () => {
       [],
       {
         referenceDate: transactionDate,
+        evidenceMode: "manual-preview",
         cardIncentives: [{
           id: "tracked-discover",
           definitionId: "incentive:discover-it-cash-back-cashback-match",
@@ -526,11 +546,12 @@ describe("transaction feed derived state", () => {
     );
 
     const comparison = transactions[0]?.rewardComparison;
-    expect(transactions[0]?.optimalCard?.id).toBe("discover");
-    expect(comparison?.optimalYield).toBe(1);
-    expect(comparison?.optimalGuidanceYield).toBe(2);
+    expect(transactions[0]?.optimalCard?.id).toBe("flat");
+    expect(comparison?.optimalYield).toBe(1.5);
+    expect(comparison?.optimalGuidanceYield).toBe(1.5);
     expect(comparison?.incrementalRewardValue).toBe(0);
-    expect(comparison?.projectedGuidanceIncrementalValue).toBe(0.5);
+    expect(comparison?.projectedGuidanceIncrementalValue).toBe(0);
+    expect(comparison?.incentiveProjection).toBeNull();
     expect(summary.totalMissedValue).toBe(0);
     expect(summary.badTxns).toBe(0);
     expect(buildRewardReviewTransactions(transactions)).toEqual([]);

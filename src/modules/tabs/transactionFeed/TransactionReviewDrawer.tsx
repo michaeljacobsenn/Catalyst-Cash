@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import type { Card, Renewal } from "../../../types/index.js";
 import { getShortCardLabel } from "../../cards.js";
 import BrandMark from "../../components/BrandMark.js";
+import { useDialogFocus } from "../../hooks/useDialogFocus.js";
 import { BadgePercent, Check, CreditCard, Link2, ListOrdered, Search, X } from "../../icons";
 import RewardCardVisual from "../../RewardCardVisual.js";
 import { usePrivacyMode } from "../../privacyDisplay.js";
@@ -74,6 +75,7 @@ export function TransactionReviewDrawer({
     () => Array.from(new Set([currentCategory, ...categoryOptions].filter(Boolean))).sort(),
     [categoryOptions, currentCategory]
   );
+  useDialogFocus<HTMLElement>({ open: true, onClose, dialogRef: drawerRef });
 
   useEffect(() => {
     setSelectedCategory(currentCategory);
@@ -89,36 +91,6 @@ export function TransactionReviewDrawer({
     setFutureMatchingApproved(false);
     setExpandedSection("recurring");
   }, [currentCategory, currentExpenseId, transaction.id, transaction.linkedBankAccountId, transaction.linkedCardId]);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const drawer = drawerRef.current;
-    const focusableSelector = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
-    window.requestAnimationFrame(() => drawer?.querySelector<HTMLElement>(focusableSelector)?.focus());
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab" || !drawer) return;
-      const focusable = [...drawer.querySelectorAll<HTMLElement>(focusableSelector)];
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      previousFocus?.focus();
-    };
-  }, [drawerRef, onClose]);
 
   const linkChanged =
     (selectedLink.linkedCardId || null) !== (transaction.linkedCardId || null)
@@ -178,6 +150,7 @@ export function TransactionReviewDrawer({
         aria-modal="true"
         aria-labelledby="transaction-review-title"
         aria-describedby="transaction-review-description"
+        data-dialog-surface="sheet"
         onMouseDown={event => event.stopPropagation()}
         onTouchStart={gestureHandlers.stopTouchPropagation}
         onTouchMove={gestureHandlers.stopTouchPropagation}
@@ -191,7 +164,7 @@ export function TransactionReviewDrawer({
               <h3 id="transaction-review-title">Review Transaction</h3>
               <p id="transaction-review-description">Set its category, payment method, or recurring expense link.</p>
             </div>
-            <button type="button" className="txn-payment-drawer-close" aria-label="Cancel transaction review" onClick={onClose}>
+            <button type="button" className="txn-payment-drawer-close" data-ui-control="button" aria-label="Cancel transaction review" onClick={onClose}>
               <X size={18} />
             </button>
           </div>

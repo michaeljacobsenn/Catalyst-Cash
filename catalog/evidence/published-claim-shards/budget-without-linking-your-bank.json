@@ -1,0 +1,2523 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/budget-without-linking-your-bank.html",
+  "productClaims": [
+    {
+      "claimId": "product:054e83ea873b0ccab1681eb257e379d5",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:093bec5f0bdf29a1c40388bda76b0301",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:10e0232f31e2fad5c5a12d6e0008f1a7",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:133ff739ce82f740b75f7bda3e9ae2c8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:0d1fed5ad608c6a15cf038b8067221a61b83396de15a817c61afe0b564a94f19:0",
+        "occurrence": 0,
+        "contextHash": "0d1fed5ad608c6a15cf038b8067221a61b83396de15a817c61afe0b564a94f19"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "credentials"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "strong",
+        "textHash": "0d1fed5ad608c6a15cf038b8067221a61b83396de15a817c61afe0b564a94f19",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "credentials",
+        "valueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "credentials",
+      "canonicalValueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "renderedValueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:24037b914043061b361b0e732fd00cfc",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "h2:bd9ac7c3239fe64b63c302a01b9b46449a1c4e8f721501d222bc06f9a457d86c:0",
+        "occurrence": 0,
+        "contextHash": "bd9ac7c3239fe64b63c302a01b9b46449a1c4e8f721501d222bc06f9a457d86c"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "bd9ac7c3239fe64b63c302a01b9b46449a1c4e8f721501d222bc06f9a457d86c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "privacy",
+        "valueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "privacy",
+      "canonicalValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+      "renderedValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:28842509cdb343ddb9c4fc03122c809b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:47bc471b7f722fc2f31256a2c09e23f1855558ba1b335ac2ec16fd7554321752:0",
+        "occurrence": 0,
+        "contextHash": "47bc471b7f722fc2f31256a2c09e23f1855558ba1b335ac2ec16fd7554321752"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid is optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "47bc471b7f722fc2f31256a2c09e23f1855558ba1b335ac2ec16fd7554321752",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid is optional",
+        "valueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid is optional",
+      "canonicalValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "renderedValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:41bf8d721803f9d3615d7346c326a7cb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834:0",
+        "occurrence": 0,
+        "contextHash": "e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:451863aaf93281d64a3eff63c40d6f6a",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:40b4592636c418b1d5193aa0864fbb17fb28ffe37804cc39400c47adedc3ad30:0",
+        "occurrence": 0,
+        "contextHash": "40b4592636c418b1d5193aa0864fbb17fb28ffe37804cc39400c47adedc3ad30"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "40b4592636c418b1d5193aa0864fbb17fb28ffe37804cc39400c47adedc3ad30",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4e67bb92c0335977e7342d2921e40481",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:47bc471b7f722fc2f31256a2c09e23f1855558ba1b335ac2ec16fd7554321752:0",
+        "occurrence": 0,
+        "contextHash": "47bc471b7f722fc2f31256a2c09e23f1855558ba1b335ac2ec16fd7554321752"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "47bc471b7f722fc2f31256a2c09e23f1855558ba1b335ac2ec16fd7554321752",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:504e113d1622de5f78d35a2209f89855",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:68814680b13efb18f8ab4f81d7864837d060f02933253d45b5829cfbc839da04:0",
+        "occurrence": 0,
+        "contextHash": "68814680b13efb18f8ab4f81d7864837d060f02933253d45b5829cfbc839da04"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "68814680b13efb18f8ab4f81d7864837d060f02933253d45b5829cfbc839da04",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:5b00715673877ac1d3f6f859f6665a86",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:683edecee62ac7c70f2a2e94dbd95e009a90bf73781c87c05ddfa20266170b81:0",
+        "occurrence": 0,
+        "contextHash": "683edecee62ac7c70f2a2e94dbd95e009a90bf73781c87c05ddfa20266170b81"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "683edecee62ac7c70f2a2e94dbd95e009a90bf73781c87c05ddfa20266170b81",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:5ef3efc2bf3b01142d713429d0ee4e10",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:8673bc2c63fb72f943a586b6a401ae6001a1f5483187fe7cac860a01a63a9fcc:0",
+        "occurrence": 0,
+        "contextHash": "8673bc2c63fb72f943a586b6a401ae6001a1f5483187fe7cac860a01a63a9fcc"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "8673bc2c63fb72f943a586b6a401ae6001a1f5483187fe7cac860a01a63a9fcc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6268941f8b572d7073bb97df8723c2c2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834:0",
+        "occurrence": 0,
+        "contextHash": "e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:62a4b9ff4cdeaa85e60ad2f691ebf1e8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6ad04a6f4b0b35de48e8d3c1cb62d05f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:f726eaf6fdaadf92c8522254c156013399c0c41f00e444abb40d9de05b352bc2:0",
+        "occurrence": 0,
+        "contextHash": "f726eaf6fdaadf92c8522254c156013399c0c41f00e444abb40d9de05b352bc2"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "f726eaf6fdaadf92c8522254c156013399c0c41f00e444abb40d9de05b352bc2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:70932b004bb9d045d807848a6649e056",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834:0",
+        "occurrence": 0,
+        "contextHash": "e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "e0c0e4e9f9bd7f3e04215f32511ec023eea3c0692549b7c6bd3dbb8d3c4dd834",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:753a99323f4ae39fb48ff5a99c00ef53",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "h2:49d9fa83791e22d3686bdd2db6a0e6264bc9a7e59302573e3e47f8a98be93c93:0",
+        "occurrence": 0,
+        "contextHash": "49d9fa83791e22d3686bdd2db6a0e6264bc9a7e59302573e3e47f8a98be93c93"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "49d9fa83791e22d3686bdd2db6a0e6264bc9a7e59302573e3e47f8a98be93c93",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "Manual entry",
+        "valueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "Manual entry",
+      "canonicalValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "renderedValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:7b16ff04aeb4e381d7542e2562892d6d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e5a442aa9f6fbf7e185d46640eecb34e2b78d0605e4ea5ad989828d403ad9322:0",
+        "occurrence": 0,
+        "contextHash": "e5a442aa9f6fbf7e185d46640eecb34e2b78d0605e4ea5ad989828d403ad9322"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "export"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "e5a442aa9f6fbf7e185d46640eecb34e2b78d0605e4ea5ad989828d403ad9322",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "export",
+        "valueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "export",
+      "canonicalValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "renderedValueHash": "d46aee08cc49f6d1eb41800c1d6bab4506c960c700cff0efffe490d7cb1de5e3",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:857193f7e04cb01bad708157d5c794c4",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8a64be957e87746a07619f0e87ae0c74",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:78b301bd30cfdc75759363615c0d0fcd27c68116727caf6f2e2c36bd2013c84b:0",
+        "occurrence": 0,
+        "contextHash": "78b301bd30cfdc75759363615c0d0fcd27c68116727caf6f2e2c36bd2013c84b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "78b301bd30cfdc75759363615c0d0fcd27c68116727caf6f2e2c36bd2013c84b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:95a9c15a4e701720a2acda25e81599c9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:997f13d66c312d5ea29de89a1b20509c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:d728ce5d8f81135151bace9e7e0ecd2718b4f8eeaac13b3db7047ff31a5048b6:0",
+        "occurrence": 0,
+        "contextHash": "d728ce5d8f81135151bace9e7e0ecd2718b4f8eeaac13b3db7047ff31a5048b6"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sync"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "d728ce5d8f81135151bace9e7e0ecd2718b4f8eeaac13b3db7047ff31a5048b6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "canonicalValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:9c6d67cac2ac6d3b2df356a1f2461ef8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "canonicalValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "renderedValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:9d1f7486dc916c0169da571ae5ba6e07",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c:0",
+        "occurrence": 0,
+        "contextHash": "6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry remains complete"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry remains complete",
+        "valueHash": "7b3c614d183ea3e9c9f69de4952a76c02a1f9ca535b2758df3422009ec1f633a",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry remains complete",
+      "canonicalValueHash": "7b3c614d183ea3e9c9f69de4952a76c02a1f9ca535b2758df3422009ec1f633a",
+      "renderedValueHash": "7b3c614d183ea3e9c9f69de4952a76c02a1f9ca535b2758df3422009ec1f633a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:a9f9005d2f786847afed3556ac6292cc",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ad372ba658eb467d29df1c55a3c9da98",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:35b84518b46f399056162b430e191ec8f8539a209bc81880f8069e95c3844285:0",
+        "occurrence": 0,
+        "contextHash": "35b84518b46f399056162b430e191ec8f8539a209bc81880f8069e95c3844285"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "/1"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "35b84518b46f399056162b430e191ec8f8539a209bc81880f8069e95c3844285",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "/1",
+        "valueHash": "3f294bcadec5ab2debdd599b239604122fa1fba47d8a1502397752ac2d4b5198",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "/1",
+      "canonicalValueHash": "3f294bcadec5ab2debdd599b239604122fa1fba47d8a1502397752ac2d4b5198",
+      "renderedValueHash": "3f294bcadec5ab2debdd599b239604122fa1fba47d8a1502397752ac2d4b5198",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b15a3152e759dcfa85594a80f0645cfd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b4b7d5e483d7690ec811b395ab21d4aa",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry first-class",
+        "valueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry first-class",
+      "canonicalValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "renderedValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b6644a7788ef5515516963a216c2089f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b9024f2c5ad9dc70df012fffef19191f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sell spending data"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "sell spending data",
+        "valueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "sell spending data",
+      "canonicalValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "renderedValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:b9ff3231407d975f128e2b114492fe72",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:8673bc2c63fb72f943a586b6a401ae6001a1f5483187fe7cac860a01a63a9fcc:0",
+        "occurrence": 0,
+        "contextHash": "8673bc2c63fb72f943a586b6a401ae6001a1f5483187fe7cac860a01a63a9fcc"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sync"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "8673bc2c63fb72f943a586b6a401ae6001a1f5483187fe7cac860a01a63a9fcc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "canonicalValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "renderedValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:bfe991d6339afe1e86cccfc7a47ccfaf",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:dbdf3e8d19a10432beaaa129e65531abf194635edfb63754e7e5aa3ecb412d8b:0",
+        "occurrence": 0,
+        "contextHash": "dbdf3e8d19a10432beaaa129e65531abf194635edfb63754e7e5aa3ecb412d8b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dbdf3e8d19a10432beaaa129e65531abf194635edfb63754e7e5aa3ecb412d8b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c436c4bbd6023cd9007211db79393897",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:a7bc20b44afa8af7b65d2fc1cc7ff99f8b87b3ba004fdf5b9c22bd67ed724ef9:1",
+        "occurrence": 0,
+        "contextHash": "a7bc20b44afa8af7b65d2fc1cc7ff99f8b87b3ba004fdf5b9c22bd67ed724ef9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7bc20b44afa8af7b65d2fc1cc7ff99f8b87b3ba004fdf5b9c22bd67ed724ef9",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d32ee548b9c5cc2495be8b1d052593eb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:a7bc20b44afa8af7b65d2fc1cc7ff99f8b87b3ba004fdf5b9c22bd67ed724ef9:0",
+        "occurrence": 0,
+        "contextHash": "a7bc20b44afa8af7b65d2fc1cc7ff99f8b87b3ba004fdf5b9c22bd67ed724ef9"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7bc20b44afa8af7b65d2fc1cc7ff99f8b87b3ba004fdf5b9c22bd67ed724ef9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d8b8d0273fbc41c4770c4fa5a337a234",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:222689f2028cbb8155060e61ce203c212809932bb114e7346c62534e24c028a3:0",
+        "occurrence": 0,
+        "contextHash": "222689f2028cbb8155060e61ce203c212809932bb114e7346c62534e24c028a3"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "strong",
+        "textHash": "222689f2028cbb8155060e61ce203c212809932bb114e7346c62534e24c028a3",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d8df5619ea814abbeafbcf787742b73c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb:0",
+        "occurrence": 0,
+        "contextHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ddfa5570d5e26a60108ca11cc20e631e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:eec92ebecddf8c8e910f8ef1ea849c48",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c:0",
+        "occurrence": 0,
+        "contextHash": "6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Local-first",
+        "valueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Local-first",
+      "canonicalValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "renderedValueHash": "610b105f07da700bc79d63b87db47ee698303d88ccae9689cfdf0a929e8cb3b8",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f07f2cb5303678d7132c17abb86ee992",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "h2:49d9fa83791e22d3686bdd2db6a0e6264bc9a7e59302573e3e47f8a98be93c93:0",
+        "occurrence": 0,
+        "contextHash": "49d9fa83791e22d3686bdd2db6a0e6264bc9a7e59302573e3e47f8a98be93c93"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry should be a first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "49d9fa83791e22d3686bdd2db6a0e6264bc9a7e59302573e3e47f8a98be93c93",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Manual entry should be a first-class",
+        "valueHash": "76933c1d21319d87ba2b95c38ff86ed00435d5e1eba8b88afa3b8456a16d0813",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Manual entry should be a first-class",
+      "canonicalValueHash": "76933c1d21319d87ba2b95c38ff86ed00435d5e1eba8b88afa3b8456a16d0813",
+      "renderedValueHash": "76933c1d21319d87ba2b95c38ff86ed00435d5e1eba8b88afa3b8456a16d0813",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f1a56eb299eb4fb5847521ccc0b1cf33",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c:0",
+        "occurrence": 0,
+        "contextHash": "6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "6c0a52df1c99b8c49d5b44d56bd6b92006b342f2cdebb4edc05e95eb7639b82c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:fa44011c6b351a3d4a64be532699f87c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/budget-without-linking-your-bank.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:e5a442aa9f6fbf7e185d46640eecb34e2b78d0605e4ea5ad989828d403ad9322:0",
+        "occurrence": 0,
+        "contextHash": "e5a442aa9f6fbf7e185d46640eecb34e2b78d0605e4ea5ad989828d403ad9322"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "e5a442aa9f6fbf7e185d46640eecb34e2b78d0605e4ea5ad989828d403ad9322",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/budget-without-linking-your-bank.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": [
+    {
+      "claimId": "competitor:07b73313c03366ad22fc7d77a9270986",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "85c9a3e54dcf6819af87db17c0d1efc098d8bba3dccbd0b650b79d45bc323ddc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Mint",
+        "valueHash": "ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Mint",
+      "claimValueHash": "ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.creditkarma.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/budget-without-linking-your-bank.html|td:85c9a3e54dcf6819af87db17c0d1efc098d8bba3dccbd0b650b79d45bc323ddc:0|competitor:ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:07b73313c03366ad22fc7d77a9270986",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.creditkarma.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:13fdb2b3e920ecbb47ed1b75c56e6dea",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "85c9a3e54dcf6819af87db17c0d1efc098d8bba3dccbd0b650b79d45bc323ddc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.creditkarma.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/budget-without-linking-your-bank.html|td:85c9a3e54dcf6819af87db17c0d1efc098d8bba3dccbd0b650b79d45bc323ddc:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:13fdb2b3e920ecbb47ed1b75c56e6dea",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.creditkarma.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:5d32d5c9ed5a0bbb4ebea90e8347d3fb",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "fd06a842e523d0314ea7e430a39d7ced8d5437610d7c858b196c7fa833c399f9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Mint",
+        "valueHash": "ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Mint",
+      "claimValueHash": "ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.creditkarma.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/budget-without-linking-your-bank.html|h2:fd06a842e523d0314ea7e430a39d7ced8d5437610d7c858b196c7fa833c399f9:0|competitor:ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:5d32d5c9ed5a0bbb4ebea90e8347d3fb",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.creditkarma.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:7a3d55ba5332f0de6bcae3bf055615f1",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "659e60461780c2a5ff4063b506f12e47542e9aa6a711292798e00ff02b44ab83",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "claimValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.creditkarma.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/budget-without-linking-your-bank.html|td:659e60461780c2a5ff4063b506f12e47542e9aa6a711292798e00ff02b44ab83:0|categorical-product-claim:75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:7a3d55ba5332f0de6bcae3bf055615f1",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.creditkarma.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c16dd529b913a69a1bc53983ea478d7f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/budget-without-linking-your-bank.html",
+      "mirrorPaths": [
+        "site/budget-without-linking-your-bank/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "659e60461780c2a5ff4063b506f12e47542e9aa6a711292798e00ff02b44ab83",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "Mint",
+        "valueHash": "ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "Mint",
+      "claimValueHash": "ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/budget-without-linking-your-bank.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://www.creditkarma.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/budget-without-linking-your-bank.html|td:659e60461780c2a5ff4063b506f12e47542e9aa6a711292798e00ff02b44ab83:0|competitor:ced97cc4a377b5b4386d9c67bc4f4e14febb561903a27409ce7a2886368b75bb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c16dd529b913a69a1bc53983ea478d7f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://www.creditkarma.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    }
+  ]
+}

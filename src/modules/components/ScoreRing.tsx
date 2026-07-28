@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import type { ReactNode } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { T } from "../constants.js";
 import { getFreedomScorePresentation } from "../dashboard/financialPresentation.js";
-import { motionTransition, prefersReducedMotion } from "./motion.js";
 
 export type ScoreRingSize = "sm" | "md" | "lg" | "xl";
 
@@ -34,32 +34,10 @@ export function ScoreRing({ score, max = 100, size = "md", label, copy }: ScoreR
   const safeMax = Math.max(1, Number(max) || 100);
   const targetScore = Math.max(0, Math.min(Number(score) || 0, safeMax));
   const percent = targetScore / safeMax;
-  const [displayPercent, setDisplayPercent] = useState(() => (prefersReducedMotion() ? percent : 0));
-  const [displayScore, setDisplayScore] = useState(() => (prefersReducedMotion() ? targetScore : 0));
+  const reduceMotion = useReducedMotion();
   const [startColor, endColor] = useMemo(() => tierColors(percent * 100), [percent]);
-  const gradientId = `score-ring-gradient-${size}`;
-
-  useEffect(() => {
-    if (prefersReducedMotion()) {
-      setDisplayPercent(percent);
-      setDisplayScore(targetScore);
-      return undefined;
-    }
-    const duration = T.motion.slowMs * 2;
-    const startedAt = performance.now();
-    let frame = 0;
-    const tick = (now: number) => {
-      const progress = Math.min((now - startedAt) / duration, 1);
-      const eased = 1 - (1 - progress) ** 3;
-      setDisplayPercent(percent * eased);
-      setDisplayScore(targetScore * eased);
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [percent, targetScore]);
-
-  const strokeDashoffset = circumference - circumference * displayPercent;
+  const gradientId = `score-ring-gradient-${useId().replace(/:/g, "")}`;
+  const strokeDashoffset = circumference - circumference * percent;
   const scoreTextSize = size === "xl" ? T.type["4xl"].fontSize : size === "lg" ? T.type["2xl"].fontSize : size === "md" ? T.type.xl.fontSize : T.type.sm.fontSize;
 
   return (
@@ -77,7 +55,7 @@ export function ScoreRing({ score, max = 100, size = "md", label, copy }: ScoreR
             </linearGradient>
           </defs>
           <circle cx={dimension / 2} cy={dimension / 2} r={radius} fill="none" stroke={T.border.default} strokeWidth={stroke} />
-          <circle
+          <motion.circle
             data-ring-percent={String(Math.round(percent * 100))}
             cx={dimension / 2}
             cy={dimension / 2}
@@ -87,13 +65,14 @@ export function ScoreRing({ score, max = 100, size = "md", label, copy }: ScoreR
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={circumference}
-            strokeDashoffset={strokeDashoffset}
-            style={{ transition: motionTransition(["stroke-dashoffset", "stroke"], T.motion.slowMs) }}
+            initial={reduceMotion ? false : { strokeDashoffset: circumference }}
+            animate={{ strokeDashoffset }}
+            transition={reduceMotion ? { duration: 0 } : { duration: T.motion.presentationMs / 1000, ease: [0.16, 1, 0.3, 1] }}
           />
         </svg>
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
           <div style={{ color: startColor, fontFamily: T.font.mono, fontSize: scoreTextSize, fontWeight: 950, lineHeight: 1, fontVariantNumeric: "tabular-nums", fontFeatureSettings: '"tnum" 1' }}>
-            {Math.round(displayScore)}
+            {Math.round(targetScore)}
           </div>
           <div style={{ color: T.text.dim, fontFamily: T.font.mono, fontSize: T.type.xs.fontSize, fontWeight: 800, lineHeight: T.type.xs.lineHeight }}>
             /{safeMax}

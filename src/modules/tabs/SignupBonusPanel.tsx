@@ -21,7 +21,7 @@ import {
   manualEntryPrimaryActionStyle,
   manualEntrySecondaryActionStyle,
 } from "../portfolio/manualEntry.js";
-import { formatPublicWelcomeBonusTitle, getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
+import { getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
 import {
@@ -126,7 +126,6 @@ interface SignupBonusForm {
   catalogSourceUrl: string;
   catalogVersion: string;
   catalogTermsFingerprint: string;
-  verifiedAt: string;
   reviewedAt: string;
 }
 
@@ -151,7 +150,6 @@ const EMPTY_BONUS_FORM: SignupBonusForm = {
   catalogSourceUrl: "",
   catalogVersion: "",
   catalogTermsFingerprint: "",
-  verifiedAt: "",
   reviewedAt: "",
 };
 
@@ -539,7 +537,6 @@ export default function SignupBonusPanel({
       catalogSourceUrl: String(bonus.catalogSourceUrl || ""),
       catalogVersion: String(bonus.catalogVersion || ""),
       catalogTermsFingerprint: String(bonus.catalogTermsFingerprint || ""),
-      verifiedAt: String(bonus.verifiedAt || ""),
       reviewedAt: String(bonus.reviewedAt || ""),
     });
     setEditingBonusId(bonus.id);
@@ -713,7 +710,6 @@ export default function SignupBonusPanel({
       ...(form.catalogSourceUrl ? { catalogSourceUrl: form.catalogSourceUrl } : {}),
       ...(form.catalogVersion ? { catalogVersion: form.catalogVersion } : {}),
       ...(form.catalogTermsFingerprint ? { catalogTermsFingerprint: form.catalogTermsFingerprint } : {}),
-      verifiedAt: form.verifiedAt || null,
       reviewedAt: form.reviewedAt || null,
       notes: form.notes.trim() || null,
       ...(!payoutIdentityChanged && existingBonus?.payoutEvidence
@@ -765,8 +761,8 @@ export default function SignupBonusPanel({
   };
 
   const trackCatalogBonus = (catalogBonus: BrowseablePublicWelcomeBonus) => {
-    const catalogFreshness = catalogBonus as Record<string, unknown>;
-    if (catalogFreshness.instantOffer === true) {
+    const catalogReferenceMetadata = catalogBonus as Record<string, unknown>;
+    if (catalogReferenceMetadata.instantOffer === true) {
       haptic.warning();
       toast.warning("This one's granted on approval, so there's no spend to track.");
       return;
@@ -778,6 +774,7 @@ export default function SignupBonusPanel({
     }
     const spendWindowDays = Math.max(1, Math.round(Number(catalogBonus.spendWindowDays) || 90));
     const noteParts = [
+      "Catalog terms are an unverified reference until you confirm every amount, threshold, and deadline with the issuer.",
       catalogBonus.isVariableOffer ? "Variable/as-high-as public offer; edit the amount if your approved offer differs." : null,
       catalogBonus.notes || null,
       `Public offer window: ${spendWindowDays} days. Use the dates in your approval or issuer offer terms; Catalyst does not infer them.`,
@@ -808,12 +805,11 @@ export default function SignupBonusPanel({
         rewardCurrency: catalogBonus.rewardCurrency,
         spendRequired: catalogBonus.spendRequired,
         spendWindowDays: catalogBonus.spendWindowDays,
-        verifiedAt: catalogBonus.verifiedAt,
+        reviewedAt: catalogBonus.catalogReviewedAt,
         source: catalogBonus.source,
         catalogVersion: catalogBonus.catalogVersion || "runtime-unversioned",
       }),
-      verifiedAt: String(catalogBonus.verifiedAt || ""),
-      reviewedAt: String(catalogFreshness.reviewedAt ?? catalogFreshness.lastReviewed ?? ""),
+      reviewedAt: String(catalogBonus.catalogReviewedAt || ""),
     });
     setEditingBonusId(null);
     setFormStep(1);
@@ -821,7 +817,7 @@ export default function SignupBonusPanel({
     setShowForm(true);
     haptic.selection();
     const cardLabel = catalogBonus.matchedCardName || catalogBonus.cardName || "card";
-    toast.info(`Confirm the actual dates and planned purchases for the ${cardLabel} offer.`);
+    toast.info(`Confirm the actual amount, spend terms, and dates for the ${cardLabel} offer.`);
   };
 
   const savePayoutConfirmation = async (value: SignupBonusPayoutFormValue) => {
@@ -1334,7 +1330,7 @@ export default function SignupBonusPanel({
         onClose={() => setShowBrowseBonuses(false)}
         {...(entryRequest?.target === "bonus" && entryRequest.onBack ? { onBack: entryRequest.onBack } : {})}
         title="Browse Bonuses"
-        description="Choose a verified welcome bonus matched to a card in your Vault."
+        description="Use a recently reviewed issuer reference as a starting point, then confirm every term in your approved offer."
         accent={T.status.purple}
         browseAllowed={!linkedTrackingLocked}
         {...(onUpgrade ? { onUpgrade } : {})}
@@ -1347,10 +1343,10 @@ export default function SignupBonusPanel({
         <div data-rewards-bonus-browse="catalog" style={rewardsCompactBrowseShellStyle}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, display: "flex", alignItems: "center", gap: 6 }}>
-              <Landmark size={14} /> Known Welcome Bonuses
+              <Landmark size={14} /> Issuer Welcome-Bonus References
             </div>
             <div style={{ fontSize: 10, color: T.text.secondary, lineHeight: 1.3, marginTop: 1 }}>
-              Matched to cards already in your Vault.
+              Tracking aids only. Amounts, spend thresholds, and deadlines are unverified until you confirm them.
             </div>
           </div>
           <RewardsCardFilter
@@ -1358,7 +1354,7 @@ export default function SignupBonusPanel({
             selectedCardId={selectedBrowseCardId}
             onChange={setSelectedBrowseCardId}
             accent={T.status.purple}
-            ariaLabel="Filter known welcome bonuses by card"
+            ariaLabel="Filter issuer welcome-bonus references by card"
           />
           {browseableBonuses.length > 0 ? (
             <div style={rewardsCompactListStyle}>
@@ -1374,7 +1370,7 @@ export default function SignupBonusPanel({
           ) : (
             <div data-rewards-bonus-browse-empty="true" style={{ padding: "10px 0 4px", display: "grid", gap: 3 }}>
               <strong style={{ color: T.text.primary, fontSize: 11.5 }}>
-                {selectedBrowseCardId === "all" ? "No Verified Bonus Matches Yet" : "No Verified Bonus for This Card"}
+                {selectedBrowseCardId === "all" ? "No Recent Issuer References Yet" : "No Recent Issuer Reference for This Card"}
               </strong>
               <span style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>
                 {selectedBrowseCardId === "all"
@@ -1424,13 +1420,13 @@ function CatalogBonusRow({
           <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
-              {formatPublicWelcomeBonusTitle(catalogBonus.title) || catalogBonus.cardName || "Welcome bonus"}
+              {catalogBonus.displayTitle || catalogBonus.title || catalogBonus.cardName || "Welcome bonus"}
             </div>
             <div style={{ fontSize: 10.5, fontWeight: 850, color: T.status.purple, marginTop: 2 }}>
-              {rewardLabel} · {spendLabel}
+              Reference only: {rewardLabel} · {spendLabel}
             </div>
             <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
-              {cardLabel} · {issuerLabel}
+              {cardLabel} · {issuerLabel} · terms unverified · reviewed {catalogBonus.catalogReviewedAt}
             </div>
           </div>
         </div>

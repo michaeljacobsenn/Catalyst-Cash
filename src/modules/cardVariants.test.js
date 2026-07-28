@@ -43,6 +43,42 @@ describe("reward card variants", () => {
     expect(getResolvedCatalogCard("Charles Schwab Platinum Card")?.rules.variantOf).toBe("The Platinum Card from American Express");
   });
 
+  it("resolves unambiguous shorthand without guessing between distinct products", () => {
+    // "Amex" never matched "American Express", and most of these are under the
+    // 8-character floor the partial matcher needs, so they fell through to a 1x
+    // heuristic that badly understated the card.
+    expect(resolveCatalogCardKey("Amex Gold", { institution: "American Express" })).toBe("American Express Gold Credit Card");
+    expect(resolveCatalogCardKey("Amex Platinum", { institution: "American Express" })).toBe("The Platinum Card from American Express");
+    expect(resolveCatalogCardKey("Amex Green", { institution: "American Express" })).toBe("American Express Green Card");
+    expect(resolveCatalogCardKey("Amex Blue Cash Preferred", { institution: "American Express" })).toBe("American Express Blue Cash Preferred Card");
+
+    // Capital One catalog keys omit the issuer prefix.
+    expect(resolveCatalogCardKey("Capital One Venture", { institution: "Capital One" })).toBe("Venture Rewards");
+    // Generic "Savor" can mean today's no-fee 3% product or a grandfathered 4%
+    // product. Resolving it to the legacy catalog row would silently attach the
+    // wrong fee and earn rates.
+    expect(resolveCatalogCardKey("Capital One Savor", { institution: "Capital One" })).toBeNull();
+    expect(resolveCatalogCardKey("Citi Premier", { institution: "Citi" })).toBe("Citi Strata Premier Card");
+  });
+
+  it("keeps business and X/One variants distinct from their base products", () => {
+    // The whole risk of aliasing shorthand is collapsing a variant into its base
+    // and attaching the wrong fee and earn rates.
+    expect(resolveCatalogCardKey("Amex Business Gold", { institution: "American Express" })).toBe("American Express Business Gold Card");
+    expect(resolveCatalogCardKey("Amex Business Platinum", { institution: "American Express" })).toBe("The Business Platinum Card from American Express");
+    expect(resolveCatalogCardKey("Capital One Venture X", { institution: "Capital One" })).toBe("Venture X Rewards");
+    expect(resolveCatalogCardKey("Capital One VentureOne", { institution: "Capital One" })).toBe("VentureOne Rewards");
+    expect(resolveCatalogCardKey("Capital One SavorOne", { institution: "Capital One" })).toBe("SavorOne Cash Rewards");
+    expect(resolveCatalogCardKey("Capital One QuicksilverOne", { institution: "Capital One" })).toBe("QuicksilverOne Cash Rewards");
+  });
+
+  it("models Amex Gold at its real category rate instead of the unknown-card floor", () => {
+    // The user-visible payoff: 4x dining rather than a 1x fallback.
+    expect(getCardMultiplier("Amex Gold", "dining").multiplier).toBe(4);
+    expect(getCardMultiplier("Amex Gold", "groceries").multiplier).toBe(4);
+    expect(getCardCatalogDefaults("Amex Gold").annualFee).toBeGreaterThan(0);
+  });
+
   it("exposes all three variants to manual setup and Plaid matching", () => {
     const amexNames = getIssuerCards("American Express", DEFAULT_CATALOG).map((card) => card.name);
     const chaseNames = getIssuerCards("Chase", DEFAULT_CATALOG).map((card) => card.name);

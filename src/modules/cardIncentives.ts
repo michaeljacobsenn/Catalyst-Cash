@@ -166,7 +166,9 @@ export function normalizeCardIncentive(value: unknown, index = 0): TrackedCardIn
     return null;
   }
 
-  const projection = normalizeProjection(raw.projection);
+  // Catalog-backed projections stay blocked until their surface ships content-bound terms receipts.
+  // Manual projections remain user-provided planning inputs and never count as realized value.
+  const projection = kind === "manual" ? normalizeProjection(raw.projection) : undefined;
   const confirmedPayout = normalizeConfirmedPayout(raw.confirmedPayout);
   const accountOpenedAt = normalizeIsoDate(raw.accountOpenedAt);
   const matchEndsAt = normalizeIsoDate(raw.matchEndsAt);

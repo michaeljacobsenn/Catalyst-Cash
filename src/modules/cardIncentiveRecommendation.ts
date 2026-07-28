@@ -8,7 +8,7 @@ import {
   normalizeCardIncentives,
   type TrackedCardIncentive,
 } from "./cardIncentives.js";
-import { getActivePublicCardIncentives } from "./publicCardIncentiveCatalog.js";
+import { getDecisionEligiblePublicCardIncentives } from "./publicCardIncentiveCatalog.js";
 import type { TransactionRecord } from "./tabs/transactionFeed/types.js";
 import {
   EARNED_NOW_LABEL,
@@ -30,6 +30,8 @@ export {
 type IncentiveDefinition = {
   id?: string;
   kind?: string;
+  termsEvidenceStatus?: "verified" | "unverified";
+  decisionEligible?: boolean;
   reward?: {
     type?: string;
     rate?: number;
@@ -116,6 +118,8 @@ function findEligibleEarningsMatch({
     const definition = definitionsById.get(incentive.definitionId);
     if (
       definition?.kind !== "earnings_match" ||
+      definition.termsEvidenceStatus !== "verified" ||
+      definition.decisionEligible !== true ||
       definition.reward?.type !== "match" ||
       !Number.isFinite(Number(definition.reward.rate)) ||
       Number(definition.reward.rate) <= 0
@@ -134,7 +138,7 @@ export function buildCardIncentivePurchaseProjection({
   transactionDate,
   transaction,
   cardIncentives = [],
-  definitions = getActivePublicCardIncentives() as IncentiveDefinition[],
+  definitions = getDecisionEligiblePublicCardIncentives() as IncentiveDefinition[],
 }: BuildPurchaseProjectionOptions): CardIncentivePurchaseProjection | null {
   const cardId = String(card?.id || "").trim();
   const spend = money(spendAmountUsd);

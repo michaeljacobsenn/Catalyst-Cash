@@ -1,11 +1,10 @@
 import { useMemo, type CSSProperties } from "react";
 
 import type { Card as PortfolioCard } from "../../types/index.js";
-import { getShortCardLabel } from "../cards.js";
+import { buildCardSelectionGroups, getShortCardLabel } from "../cards.js";
 import { T } from "../constants.js";
 import { haptic } from "../haptics.js";
 import { CreditCard } from "../icons";
-import { rewardsHorizontalRailStyle } from "./rewardsResponsiveStyles.js";
 
 interface RewardsCardFilterProps {
   cards: PortfolioCard[];
@@ -22,20 +21,26 @@ export default function RewardsCardFilter({
   accent,
   ariaLabel,
 }: RewardsCardFilterProps) {
-  const options = useMemo(() => {
+  const groups = useMemo(() => {
     const seen = new Set<string>();
-    return cards.flatMap((card) => {
+    const uniqueCards = cards.filter((card) => {
       const id = String(card.id || "").trim();
-      if (!id || seen.has(id)) return [];
+      if (!id || seen.has(id)) return false;
       seen.add(id);
-      return [{
-        id,
-        label: getShortCardLabel(cards, card) || card.nickname || card.name || "Card",
-      }];
+      return true;
     });
+    return buildCardSelectionGroups(uniqueCards, getShortCardLabel) as Array<{
+      label: string;
+      cards: PortfolioCard[];
+    }>;
   }, [cards]);
 
-  if (options.length === 0) return null;
+  const hasCards = groups.some((group) => group.cards.length > 0);
+  if (!hasCards) return null;
+
+  const selectedValue = groups.some((group) =>
+    group.cards.some((card) => String(card.id) === selectedCardId)
+  ) ? selectedCardId : "all";
 
   return (
     <div data-rewards-card-filter="true" style={{ minWidth: 0, display: "grid", gap: 5 }}>
@@ -43,27 +48,29 @@ export default function RewardsCardFilter({
         <CreditCard size={12} aria-hidden="true" />
         Filter by card
       </div>
-      <div role="tablist" aria-label={ariaLabel} style={filterRailStyle}>
-        {[{ id: "all", label: "All cards" }, ...options].map((option) => {
-          const active = selectedCardId === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-rewards-card-filter-option={option.id}
-              onClick={() => {
-                onChange(option.id);
-                haptic.selection();
-              }}
-              style={filterButtonStyle(accent, active)}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* A real select lets WKWebView present the native iOS popup. */}
+      <select
+        value={selectedValue}
+        onChange={(event) => {
+          onChange(event.currentTarget.value || "all");
+          haptic.selection();
+        }}
+        aria-label={ariaLabel}
+        data-rewards-card-filter-select="true"
+        data-align="left"
+        style={filterSelectStyle(accent, selectedValue !== "all")}
+      >
+        <option value="all">All Cards</option>
+        {groups.map((group) => (
+          <optgroup key={group.label} label={group.label}>
+            {group.cards.map((card) => (
+              <option key={String(card.id)} value={String(card.id)}>
+                {getShortCardLabel(cards, card) || card.nickname || card.name || "Card"}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
     </div>
   );
 }
@@ -80,29 +87,22 @@ const filterLabelStyle: CSSProperties = {
   textTransform: "uppercase",
 };
 
-const filterRailStyle: CSSProperties = {
-  ...rewardsHorizontalRailStyle,
-  display: "flex",
-  alignItems: "center",
-  gap: 6,
-  paddingBottom: 2,
-};
-
-function filterButtonStyle(accent: string, active: boolean): CSSProperties {
+function filterSelectStyle(accent: string, filtered: boolean): CSSProperties {
   return {
-    flex: "0 0 auto",
-    minHeight: 30,
-    maxWidth: 190,
-    padding: "0 10px",
-    borderRadius: 999,
-    border: `1px solid ${active ? `${accent}42` : T.border.subtle}`,
-    background: active ? `${accent}12` : "transparent",
-    color: active ? accent : T.text.secondary,
-    fontSize: 11,
-    fontWeight: 900,
-    cursor: "pointer",
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
+    maxWidth: 420,
+    minHeight: 44,
+    padding: "10px 36px 10px 12px",
+    borderRadius: 14,
+    border: `1px solid ${filtered ? `${accent}55` : T.border.default}`,
+    background: filtered
+      ? `linear-gradient(180deg, ${accent}14, ${T.bg.card})`
+      : `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`,
+    color: T.text.primary,
+    fontSize: 12,
+    fontWeight: 850,
+    lineHeight: 1.2,
+    appearance: "auto",
+    WebkitAppearance: "menulist",
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
   };
 }

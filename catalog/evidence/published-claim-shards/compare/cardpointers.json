@@ -1,0 +1,2992 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/compare/cardpointers.html",
+  "productClaims": [
+    {
+      "claimId": "product:00af09c28504193927d693fe586b31e2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:b999049419938e8be67c8e250111efdcde28e92ecb3aaea40931ad1e03169cd7:0",
+        "occurrence": 0,
+        "contextHash": "b999049419938e8be67c8e250111efdcde28e92ecb3aaea40931ad1e03169cd7"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b999049419938e8be67c8e250111efdcde28e92ecb3aaea40931ad1e03169cd7",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:073f57e56f79e458662a0db1d023e128",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead:0",
+        "occurrence": 0,
+        "contextHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "Manual entry",
+        "valueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "Manual entry",
+      "canonicalValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "renderedValueHash": "a0d10c151dfff02e20e4e3b7ee1b2dcff1c27029bcf7c37deec49f2750ae8f0e",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:089285a398a880b25cd680c89a9a5e29",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry first-class",
+        "valueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry first-class",
+      "canonicalValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "renderedValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:089d0dade2ca4b0a41c22de4b376860e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:10b1af5a50285c8a0f94ce29ddb15d16",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead:0",
+        "occurrence": 0,
+        "contextHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid is optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid is optional",
+        "valueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid is optional",
+      "canonicalValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "renderedValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:118fef36624b03ac17d6c2f19fb03e89",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:5be836c51d67f6f503953a140e744166818e4c2debcb4b46688e46382be7d409:0",
+        "occurrence": 0,
+        "contextHash": "5be836c51d67f6f503953a140e744166818e4c2debcb4b46688e46382be7d409"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "5be836c51d67f6f503953a140e744166818e4c2debcb4b46688e46382be7d409",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1386d752655f3b8177fb501c2edaa8e0",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead:0",
+        "occurrence": 0,
+        "contextHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Manual entry is first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Manual entry is first-class",
+        "valueHash": "0d19be5efecda85630f73df9c5d5ffa6aafbdd75c5dfc2141a8bd7f14d2207e0",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Manual entry is first-class",
+      "canonicalValueHash": "0d19be5efecda85630f73df9c5d5ffa6aafbdd75c5dfc2141a8bd7f14d2207e0",
+      "renderedValueHash": "0d19be5efecda85630f73df9c5d5ffa6aafbdd75c5dfc2141a8bd7f14d2207e0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1e07f0b5289d439bf36f27a9ef7cbe9f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:20475067939f281b1101aca7e12c73ec",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:226e99425d6b1842138405a5d6ad21ec",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2d8b718bc2538bdb14d94f2a9d66296d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:39eae5a729ec14c4edb39816f0bfcca9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "canonicalValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "renderedValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:4219295b5c7203a79628f67d69e705a6",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:2625996d33528d84d9ac2f029b1c7b8de0dadfd29d596a686d263b6dd2d83d4c:0",
+        "occurrence": 0,
+        "contextHash": "2625996d33528d84d9ac2f029b1c7b8de0dadfd29d596a686d263b6dd2d83d4c"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "2625996d33528d84d9ac2f029b1c7b8de0dadfd29d596a686d263b6dd2d83d4c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:47d7772f66b1175141fc5ef14edada8a",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "strong:e0180c419947ff8f1e3ca0a8f205a59ba646aa0c7fe21cc56cb266f28a3a427b:0",
+        "occurrence": 0,
+        "contextHash": "e0180c419947ff8f1e3ca0a8f205a59ba646aa0c7fe21cc56cb266f28a3a427b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "strong",
+        "textHash": "e0180c419947ff8f1e3ca0a8f205a59ba646aa0c7fe21cc56cb266f28a3a427b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "Weekly",
+        "valueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "Weekly",
+      "canonicalValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "renderedValueHash": "2975132481a7a6957cfa95055d04e706f21f1a613f448d0a17463f2eacca4636",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:5f8739818d73aaea8fffda3103748b72",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:62b7b310a46a6bfa5e7a9fe4c6f0de47",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:76512187ad982280d27d5749e33fdab3",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:77f05adf69da1a9d0fe71c87cca83be0",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:a042b28e6de4e6fd11e8a740293a8da9",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "AI_PROVIDER_AND_PRICING_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:eed375810a106493e3da35a2d6a5d6722b6ccc45a379057c64e43424462c7607:0",
+        "occurrence": 0,
+        "contextHash": "eed375810a106493e3da35a2d6a5d6722b6ccc45a379057c64e43424462c7607"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Apple"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "eed375810a106493e3da35a2d6a5d6722b6ccc45a379057c64e43424462c7607",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Apple",
+        "valueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Apple",
+      "canonicalValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
+      "renderedValueHash": "f223faa96f22916294922b171a2696d868fd1f9129302eb41a45b2a2ea2ebbfd",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:ce4478c5f821c8c0551078bb48acfa4d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:c5ab672632ec91a7d7b03d580447ea3a3d54b92d6fcde026dfb2f80a5350db17:0",
+        "occurrence": 0,
+        "contextHash": "c5ab672632ec91a7d7b03d580447ea3a3d54b92d6fcde026dfb2f80a5350db17"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "annual"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "c5ab672632ec91a7d7b03d580447ea3a3d54b92d6fcde026dfb2f80a5350db17",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "annual",
+        "valueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "annual",
+      "canonicalValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "renderedValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:cf241a092f593a1add4a2cf856dc84a1",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d765c1c42cac813180c41f651e73be23",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sell spending data"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "sell spending data",
+        "valueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "sell spending data",
+      "canonicalValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "renderedValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e2170b5a17a5b8b9285c7934e3e85026",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb:0",
+        "occurrence": 0,
+        "contextHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f6a80e7bd7e4f1956be2e06100a078fe",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/cardpointers.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead:0",
+        "occurrence": 0,
+        "contextHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "07a2d87a0ed57daf337ca29b96bba59762287a97803e60abb1eabe5bccf98ead",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/cardpointers.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": [
+    {
+      "claimId": "competitor:03c6ab4516f8f8c1094329809ec0d012",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "c833f9212be1bd5aa253a3fe62eb2da55e0edfa9f3b8c488259a9cc56458cb50",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "cardpointers",
+        "valueHash": "5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "cardpointers",
+      "claimValueHash": "5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:c833f9212be1bd5aa253a3fe62eb2da55e0edfa9f3b8c488259a9cc56458cb50:0|competitor:5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:03c6ab4516f8f8c1094329809ec0d012",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:04182355e656d5b665ea91646fb5e51b",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "73fc7e8102cb33e82fc3e11ad31bcaf15756f3d7f98147e778b8acd0e443ee76",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:73fc7e8102cb33e82fc3e11ad31bcaf15756f3d7f98147e778b8acd0e443ee76:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:04182355e656d5b665ea91646fb5e51b",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:04b05eeebe2edab265f2ab05bf6c1984",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "4249e03e673ac0c3a9852273b318525e8f397b79352268248cbd9a3b22168707",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:4249e03e673ac0c3a9852273b318525e8f397b79352268248cbd9a3b22168707:1|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:04b05eeebe2edab265f2ab05bf6c1984",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:16da367ac5669c0ce9768adf48d0695a",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "8ae319c10c8cdb6cdb4d2640b5e1ea378339ed2d1c7cb62bf3f2912558ce71ae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 1
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|title:8ae319c10c8cdb6cdb4d2640b5e1ea378339ed2d1c7cb62bf3f2912558ce71ae:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:1",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:16da367ac5669c0ce9768adf48d0695a",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:1f197fcd66b4f2ced7c5e3360287f39f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a3c15c024d02bbd894e9374def32896350e10b9c8c260f987a1be9951592fc17",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:a3c15c024d02bbd894e9374def32896350e10b9c8c260f987a1be9951592fc17:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:1f197fcd66b4f2ced7c5e3360287f39f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:21f413d3d2b828a37356233b2c031c56",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "50f2dc568443a31eb44d25f8244f871683eb6757b7a8e9d091599b46dfe1a820",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:50f2dc568443a31eb44d25f8244f871683eb6757b7a8e9d091599b46dfe1a820:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:21f413d3d2b828a37356233b2c031c56",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:28bb424167b0a3cac4db6b5123f229cc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "50f2dc568443a31eb44d25f8244f871683eb6757b7a8e9d091599b46dfe1a820",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:50f2dc568443a31eb44d25f8244f871683eb6757b7a8e9d091599b46dfe1a820:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:28bb424167b0a3cac4db6b5123f229cc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2a67c67b6e70415f9a961847f84c06c1",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1b016574f40436ef44ec25c9e12af7ac22c978c53c83cca5a3e32c9213775857",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "annual",
+        "valueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "annual",
+      "claimValueHash": "ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|p:1b016574f40436ef44ec25c9e12af7ac22c978c53c83cca5a3e32c9213775857:0|duration:ee5e2878c48558bcbd8d057f09e42c622d08d5107b7933e354c69781177785fd:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2a67c67b6e70415f9a961847f84c06c1",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2e4a17b625bf2e98f5e92b188ec0eebc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "4e18528a7cd68e398ddf15deb403b9fc56293cc405ffcb85d14e3c2b0b7b326f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:4e18528a7cd68e398ddf15deb403b9fc56293cc405ffcb85d14e3c2b0b7b326f:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2e4a17b625bf2e98f5e92b188ec0eebc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:432da68dbf157b80613067cbe5953f6a",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dd13bad7e3255967a193ff17bfb33212cbcfcfedf790732d2a7418ab2918f8b1",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:dd13bad7e3255967a193ff17bfb33212cbcfcfedf790732d2a7418ab2918f8b1:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:432da68dbf157b80613067cbe5953f6a",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:495edb824d7e3328c0e5daa24f625142",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "8ae319c10c8cdb6cdb4d2640b5e1ea378339ed2d1c7cb62bf3f2912558ce71ae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|title:8ae319c10c8cdb6cdb4d2640b5e1ea378339ed2d1c7cb62bf3f2912558ce71ae:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:495edb824d7e3328c0e5daa24f625142",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:5b04c947200ffef1bf3c1113d6e4af49",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a3c15c024d02bbd894e9374def32896350e10b9c8c260f987a1be9951592fc17",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:a3c15c024d02bbd894e9374def32896350e10b9c8c260f987a1be9951592fc17:1|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:5b04c947200ffef1bf3c1113d6e4af49",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:6c34d373ae9d9c91034ff7dd5af4cdba",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "163f2cbe776ca28d7b5d3885bc63fd19e0046f8b158cf769297da0db9391914a",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:163f2cbe776ca28d7b5d3885bc63fd19e0046f8b158cf769297da0db9391914a:1|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:6c34d373ae9d9c91034ff7dd5af4cdba",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:7df9ae1bd6b48d7d5bbd3110cf34c095",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "4249e03e673ac0c3a9852273b318525e8f397b79352268248cbd9a3b22168707",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:4249e03e673ac0c3a9852273b318525e8f397b79352268248cbd9a3b22168707:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:7df9ae1bd6b48d7d5bbd3110cf34c095",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:8b6b886305c71aab040ab7b4120bd45e",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "73617c4a0b7f67439cb2e0f41d0ec9a2219801736cd690fc1bdba22bee9ab44e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:73617c4a0b7f67439cb2e0f41d0ec9a2219801736cd690fc1bdba22bee9ab44e:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:8b6b886305c71aab040ab7b4120bd45e",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:96d1d84a8b17df98edd841ba4da4c2df",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "th",
+        "textHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|th:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:96d1d84a8b17df98edd841ba4da4c2df",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a039bb3e25ba90874ca70916fd5e5676",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "9e5556df731281a42d409312796c48085091142a4c20d555faa3315246269c1b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|li:9e5556df731281a42d409312796c48085091142a4c20d555faa3315246269c1b:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a039bb3e25ba90874ca70916fd5e5676",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a35af77beef48a56dc66b6dbdf6271d4",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "25e9d140c3f9ea6421ec04c163934cf8d8030a6c1bb3fce85ab9627ee3cfa0b6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:25e9d140c3f9ea6421ec04c163934cf8d8030a6c1bb3fce85ab9627ee3cfa0b6:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a35af77beef48a56dc66b6dbdf6271d4",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a887de7244853591d82400e78d75a875",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "73617c4a0b7f67439cb2e0f41d0ec9a2219801736cd690fc1bdba22bee9ab44e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:73617c4a0b7f67439cb2e0f41d0ec9a2219801736cd690fc1bdba22bee9ab44e:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a887de7244853591d82400e78d75a875",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b1004d4bce91f9fff354abbedf97a038",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "327ca580a997ae91a1b88efaace807375787dc869c97d3e396fc9330a37db5c9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "cardpointers",
+        "valueHash": "5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "cardpointers",
+      "claimValueHash": "5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:327ca580a997ae91a1b88efaace807375787dc869c97d3e396fc9330a37db5c9:0|competitor:5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b1004d4bce91f9fff354abbedf97a038",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b6458c327a20b0d5b36925f7044ca488",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "span",
+        "textHash": "d53ac7479312959fedc66ec7f965c88204499c0ac0ce66ae6570cead1f12dc6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|span:d53ac7479312959fedc66ec7f965c88204499c0ac0ce66ae6570cead1f12dc6f:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b6458c327a20b0d5b36925f7044ca488",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b94f5a0084e94282749d1eec7dabda5c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "1b016574f40436ef44ec25c9e12af7ac22c978c53c83cca5a3e32c9213775857",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|p:1b016574f40436ef44ec25c9e12af7ac22c978c53c83cca5a3e32c9213775857:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b94f5a0084e94282749d1eec7dabda5c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:bf4c6ef79a3eba9c45ae3a53cbf702e5",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "5dfe2d1566b5e9f7ad0499c9978b053b230aacba80ea5b138d00c42ea25504cd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "cardpointers",
+        "valueHash": "5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "cardpointers",
+      "claimValueHash": "5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:5dfe2d1566b5e9f7ad0499c9978b053b230aacba80ea5b138d00c42ea25504cd:0|competitor:5efd3742b252e31fbf36c4128243709618cabf604b0ea49f18d085a9b2704be4:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:bf4c6ef79a3eba9c45ae3a53cbf702e5",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:cd6a763c9a463a6c4674c5d909f1d1c9",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "327ca580a997ae91a1b88efaace807375787dc869c97d3e396fc9330a37db5c9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "/38",
+        "valueHash": "472c226d11f726b2cc85a50fe4910392a777bcdf4870b722471e2251c17c9682",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "/38",
+      "claimValueHash": "472c226d11f726b2cc85a50fe4910392a777bcdf4870b722471e2251c17c9682",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:327ca580a997ae91a1b88efaace807375787dc869c97d3e396fc9330a37db5c9:0|numeric:472c226d11f726b2cc85a50fe4910392a777bcdf4870b722471e2251c17c9682:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:cd6a763c9a463a6c4674c5d909f1d1c9",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d7e032f3eacdbaef2ba07958e14aecf5",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "0573bebe678ab9b4bf0ee43e3cd2f6b25d7f206fff0da88f32662fff202bfc65",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|h2:0573bebe678ab9b4bf0ee43e3cd2f6b25d7f206fff0da88f32662fff202bfc65:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d7e032f3eacdbaef2ba07958e14aecf5",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d872ce61bd3c31bf4495e8f3c3fe3a5d",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "163f2cbe776ca28d7b5d3885bc63fd19e0046f8b158cf769297da0db9391914a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:163f2cbe776ca28d7b5d3885bc63fd19e0046f8b158cf769297da0db9391914a:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d872ce61bd3c31bf4495e8f3c3fe3a5d",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:dced5f4006eea71b54a7420ac04f7afa",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "bdb7976440d7b540b62a5765189541d0fea3ab7a8f00c8a58fc137e69dcf5954",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:bdb7976440d7b540b62a5765189541d0fea3ab7a8f00c8a58fc137e69dcf5954:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:dced5f4006eea71b54a7420ac04f7afa",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:dfe50dc788c15229cec764158361d825",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "a943501f4292c64ee52e118dc04548a96955f642f1bf32e67291c180af711632",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|p:a943501f4292c64ee52e118dc04548a96955f642f1bf32e67291c180af711632:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:dfe50dc788c15229cec764158361d825",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f4ecda5143e3a043c1b18a3828935c19",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "25e9d140c3f9ea6421ec04c163934cf8d8030a6c1bb3fce85ab9627ee3cfa0b6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:25e9d140c3f9ea6421ec04c163934cf8d8030a6c1bb3fce85ab9627ee3cfa0b6:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f4ecda5143e3a043c1b18a3828935c19",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f717b7e50c68a0f231b1018304f4ce15",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "a943501f4292c64ee52e118dc04548a96955f642f1bf32e67291c180af711632",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|p:a943501f4292c64ee52e118dc04548a96955f642f1bf32e67291c180af711632:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f717b7e50c68a0f231b1018304f4ce15",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f96e3b2335c643c7b91a7d44f445743b",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "47f5057782c117b6ee8f45b29125e261ba56cfdb862c88e44f036300e056299b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "CardPointers",
+        "valueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "CardPointers",
+      "claimValueHash": "4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|td:47f5057782c117b6ee8f45b29125e261ba56cfdb862c88e44f036300e056299b:0|competitor:4f439391b8199cef32c321e68b8ebb3383738c83b85feac711d11b40c3d68b07:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f96e3b2335c643c7b91a7d44f445743b",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:faff1902d69c36eb20b470ac2cfa6f7f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/cardpointers.html",
+      "mirrorPaths": [
+        "site/compare/cardpointers/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "4e18528a7cd68e398ddf15deb403b9fc56293cc405ffcb85d14e3c2b0b7b326f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "claimValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/cardpointers.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://cardpointers.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/cardpointers.html|meta:4e18528a7cd68e398ddf15deb403b9fc56293cc405ffcb85d14e3c2b0b7b326f:0|duration:8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:faff1902d69c36eb20b470ac2cfa6f7f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://cardpointers.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    }
+  ]
+}

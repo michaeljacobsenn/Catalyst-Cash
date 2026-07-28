@@ -16,6 +16,18 @@ export type TrackedRewardCapResult = {
   spendAtBaseRate: number;
 };
 
+export function resolveTrackedRewardCapUsed(
+  manualValue: number | "" | null | undefined,
+  trackedUsed = 0
+) {
+  const trackedAmount = Math.max(0, Number(trackedUsed) || 0);
+  if (manualValue === "" || manualValue == null) return trackedAmount;
+  const parsedManualValue = Number(manualValue);
+  return Number.isFinite(parsedManualValue)
+    ? Math.max(0, parsedManualValue)
+    : trackedAmount;
+}
+
 export function applyTrackedRewardCap(
   rewardInfo: CappedRewardInfo,
   used: number,

@@ -1,29 +1,33 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { injectOTACatalog, rankOptimalCards } from "./rewardsCatalog.js";
+import { REWARDS_CATALOG, rankOptimalCards } from "./rewardsCatalog.js";
+
+const SYNTHETIC_CARD_NAME = "Synthetic Platinum Flight Cap";
+
+afterEach(() => {
+  delete REWARDS_CATALOG[SYNTHETIC_CARD_NAME];
+});
 
 describe("shared annual reward cap ranking", () => {
   it("honors a $500,000 flight cap at every purchase boundary and booking channel", () => {
-    const cardName = "Synthetic Platinum Flight Cap";
-    const card = { id: "synthetic-platinum", name: cardName };
-    injectOTACatalog({
-      [cardName]: {
-        currency: "AMEX_MR",
-        travel: 1,
-        "catch-all": 1,
-        caps: {
-          "platinum-flight-5x": { amount: 500_000, period: "year" },
-        },
-        bonusRules: [
-          { merchantBrands: ["delta"], multiplier: 5, capKey: "platinum-flight-5x" },
-          { merchantBrands: ["amex_travel"], mccs: [4511], multiplier: 5, capKey: "platinum-flight-5x" },
-          { merchantBrands: ["amex_travel"], mccs: [7011], multiplier: 5 },
-        ],
+    const card = { id: "synthetic-platinum", name: SYNTHETIC_CARD_NAME };
+    REWARDS_CATALOG[SYNTHETIC_CARD_NAME] = {
+      currency: "AMEX_MR",
+      travel: 1,
+      "catch-all": 1,
+      caps: {
+        "platinum-flight-5x": { amount: 500_000, period: "year" },
       },
-    });
+      bonusRules: [
+        { merchantBrands: ["delta"], multiplier: 5, capKey: "platinum-flight-5x" },
+        { merchantBrands: ["amex_travel"], mccs: [4511], multiplier: 5, capKey: "platinum-flight-5x" },
+        { merchantBrands: ["amex_travel"], mccs: [7011], multiplier: 5 },
+      ],
+    };
 
     const rankFlight = (used, spend, merchantName = "Delta Air Lines", merchantMcc) =>
       rankOptimalCards([card], "travel", {}, {
+        evidenceMode: "manual-preview",
         merchantName,
         merchantMcc,
         spendAmount: spend,

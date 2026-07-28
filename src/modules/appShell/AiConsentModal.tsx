@@ -1,18 +1,11 @@
-import { lazy, Suspense, useEffect, useId, useRef } from "react";
+import { lazy, Suspense, useId, useRef } from "react";
 import type { LucideIcon } from "../icons";
 import { Bot, EyeOff, Lock, ShieldCheck, X } from "../icons";
 import { T } from "../constants.js";
+import { Button } from "../components/Button.js";
+import { useDialogFocus } from "../hooks/useDialogFocus.js";
 
 const LazyTrustSummarySheet = lazy(() => import("../trust/TrustSummarySheet.js"));
-
-const FOCUSABLE_SELECTOR = [
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[href]",
-  '[tabindex]:not([tabindex="-1"])',
-].join(",");
 
 interface AiConsentModalProps {
   open: boolean;
@@ -21,63 +14,21 @@ interface AiConsentModalProps {
 }
 
 export default function AiConsentModal({ open, onCancel, onConfirm }: AiConsentModalProps) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
-  const onCancelRef = useRef(onCancel);
   const titleId = useId();
   const descriptionId = useId();
-
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-
-  useEffect(() => {
-    if (!open || typeof document === "undefined") return undefined;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusHandle = window.setTimeout(() => {
-      (cancelButtonRef.current || dialogRef.current)?.focus();
-    }, 0);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCancelRef.current();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const activeElement = document.activeElement;
-      if (!dialogRef.current.contains(activeElement)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      } else if (event.shiftKey && activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusHandle);
-      document.removeEventListener("keydown", handleKeyDown);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [open]);
+  const dialogRef = useDialogFocus<HTMLDivElement>({
+    open,
+    onClose: onCancel,
+    initialFocusRef: cancelButtonRef,
+  });
 
   if (!open) return null;
   const consentRows: Array<{ icon: LucideIcon; title: string; body: string; tone: string }> = [
     {
       icon: Bot,
       title: "Sent only after consent",
-      body: "Your question plus minimized balances, merchants, bills, renewals, goals, preferences, and recent audit context.",
+      body: "Your question plus minimized context: card product names, balances, merchants, bills, renewals, goals, preferences, and recent audit details.",
       tone: T.accent.emerald,
     },
     {
@@ -97,10 +48,11 @@ export default function AiConsentModal({ open, onCancel, onConfirm }: AiConsentM
   return (
     <div
       role="presentation"
+      className="fade-in"
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 100,
+        zIndex: T.zIndex.modal,
         background: "rgba(4, 7, 12, 0.72)",
         backdropFilter: "blur(10px) saturate(1.08)",
         WebkitBackdropFilter: "blur(10px) saturate(1.08)",
@@ -117,6 +69,8 @@ export default function AiConsentModal({ open, onCancel, onConfirm }: AiConsentM
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
+        className="scale-in"
+        data-dialog-surface="dialog"
         style={{
           width: "100%",
           maxWidth: 390,
@@ -152,27 +106,14 @@ export default function AiConsentModal({ open, onCancel, onConfirm }: AiConsentM
                 <div style={{ fontSize: 12, color: T.text.dim, fontFamily: T.font.mono, marginTop: 3 }}>Permission before AI analysis</div>
               </div>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="icon"
+              size="small"
               onClick={onCancel}
               aria-label="Close AI Data Consent"
-              style={{
-                width: 34,
-                minWidth: 34,
-                height: 34,
-                minHeight: 34,
-                borderRadius: 12,
-                border: `1px solid ${T.border.subtle}`,
-                background: "rgba(255,255,255,0.02)",
-                color: T.text.secondary,
-                display: "grid",
-                placeItems: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              <X size={16} />
-            </button>
+              icon={<X size={16} />}
+              style={{ flexShrink: 0 }}
+            />
           </div>
           <p id={descriptionId} style={{ fontSize: 13, color: T.text.secondary, lineHeight: 1.55, margin: "16px 0 0" }}>
             Catalyst asks first before an audit, Ask AI, or AI merchant lookup sends financial context to OpenAI.
@@ -226,39 +167,17 @@ export default function AiConsentModal({ open, onCancel, onConfirm }: AiConsentM
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.1fr)", gap: 10 }}>
-            <button
-              type="button"
-              ref={cancelButtonRef}
-              onClick={onCancel}
-              style={{
-                minHeight: 46,
-                borderRadius: 15,
-                border: `1px solid ${T.border.default}`,
-                background: "rgba(255,255,255,0.02)",
-                color: T.text.secondary,
-                fontWeight: 800,
-                cursor: "pointer",
-                fontSize: 13,
-              }}
-            >
+            <Button ref={cancelButtonRef} variant="secondary" size="medium" onClick={onCancel} style={{ width: "100%" }}>
               Keep Local
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="medium"
               onClick={() => void onConfirm()}
-              style={{
-                minHeight: 46,
-                borderRadius: 15,
-                border: `1px solid ${T.accent.emeraldSoft}`,
-                background: T.accent.emeraldDim,
-                color: T.accent.emerald,
-                fontWeight: 850,
-                cursor: "pointer",
-                fontSize: 13,
-              }}
+              style={{ width: "100%", borderColor: T.accent.emeraldSoft, background: T.accent.emeraldDim, color: T.accent.emerald }}
             >
               I Agree
-            </button>
+            </Button>
           </div>
         </div>
       </div>

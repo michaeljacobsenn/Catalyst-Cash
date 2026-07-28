@@ -294,6 +294,7 @@ export function buildNearbyRewardIntelligence({
   usedCaps,
   spendAmount,
   referenceDate = new Date(),
+  evidenceMode,
 }: {
   candidate: NearbyMerchantCandidate;
   cards: Card[];
@@ -304,14 +305,17 @@ export function buildNearbyRewardIntelligence({
   usedCaps?: Record<string, unknown>;
   spendAmount?: number;
   referenceDate?: Date;
+  evidenceMode?: "verified" | "manual-preview";
 }): NearbyRewardIntelligence {
+  const manualPreview = evidenceMode === "manual-preview";
   const merchantIdentity = inferMerchantIdentity({
     merchantName: candidate.name,
     category: candidate.category,
   });
   const rewardCategory = normalizeCategory(merchantIdentity.rewardCategory || candidate.category);
   const baseRanked = (rankOptimalCards(cards, rewardCategory, customValuations, {
-    activeOffers,
+    activeOffers: manualPreview ? activeOffers : [],
+    evidenceMode,
     capMode: "conservative",
     merchantIdentity,
     merchantName: candidate.name,
@@ -321,16 +325,16 @@ export function buildNearbyRewardIntelligence({
   }) || []) as RankedRewardCard[];
   const ranked = includeSignupBonusYield(rankCardsWithProjectedIncentives({
     cards: baseRanked,
-    cardIncentives,
+    cardIncentives: manualPreview ? cardIncentives : [],
     ...(spendAmount !== undefined ? { spendAmountUsd: spendAmount } : {}),
     transactionDate: referenceDate,
-  }), signupBonusProgress, spendAmount);
+  }), manualPreview ? signupBonusProgress : [], spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
   const activeOfferLabel = bestCard?.rewardOffer
     ? `Activated offer${bestCard.rewardOfferValue ? `: about $${Number(bestCard.rewardOfferValue).toFixed(2)} back` : ""}`
     : null;
-  const activeSignupBonus = findActiveSignupBonus(bestCard, signupBonusProgress);
+  const activeSignupBonus = findActiveSignupBonus(bestCard, manualPreview ? signupBonusProgress : []);
   const signupBonusLabel = activeSignupBonus
     ? `Welcome bonus in progress: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;
@@ -428,6 +432,7 @@ export function buildBillRewardRecommendation({
   cardIncentives = [],
   usedCaps,
   referenceDate = new Date(),
+  evidenceMode,
 }: {
   bill: BillRewardCandidate;
   cards: Card[];
@@ -437,9 +442,11 @@ export function buildBillRewardRecommendation({
   cardIncentives?: unknown;
   usedCaps?: Record<string, unknown>;
   referenceDate?: Date;
+  evidenceMode?: "verified" | "manual-preview";
 }): BillRewardRecommendation {
   const billName = String(bill?.name || "Recurring bill").trim() || "Recurring bill";
   const spendAmount = Math.max(0, Number(String(bill?.amount ?? 0).replace(/[^0-9.-]/g, "")) || 0);
+  const manualPreview = evidenceMode === "manual-preview";
   const merchantIdentity = inferMerchantIdentity({
     merchantName: billName,
     category: bill?.category,
@@ -470,7 +477,8 @@ export function buildBillRewardRecommendation({
   }
   const hasCategoryReasoningContext = hasSpecificRewardContext(merchantIdentity, bill?.category, rewardCategory);
   const baseRanked = (rankOptimalCards(cards, rewardCategory, customValuations, {
-    activeOffers,
+    activeOffers: manualPreview ? activeOffers : [],
+    evidenceMode,
     capMode: "conservative",
     merchantIdentity,
     merchantName: billName,
@@ -480,17 +488,17 @@ export function buildBillRewardRecommendation({
   }) || []) as RankedRewardCard[];
   const ranked = includeSignupBonusYield(rankCardsWithProjectedIncentives({
     cards: baseRanked,
-    cardIncentives,
+    cardIncentives: manualPreview ? cardIncentives : [],
     spendAmountUsd: spendAmount,
     transactionDate: referenceDate,
-  }), signupBonusProgress, spendAmount);
+  }), manualPreview ? signupBonusProgress : [], spendAmount);
   const bestCard = ranked[0] || null;
   const runnerUp = ranked[1] || null;
   const currentCard = currentRaw ? ranked.find((card) => card.id === currentRaw.id) || currentRaw : null;
   const activeOfferLabel = bestCard?.rewardOffer
     ? `Activated offer${bestCard.rewardOfferValue ? `: about ${formatBillValue(Number(bestCard.rewardOfferValue))} back` : ""}`
     : null;
-  const activeSignupBonus = findActiveSignupBonus(bestCard, signupBonusProgress);
+  const activeSignupBonus = findActiveSignupBonus(bestCard, manualPreview ? signupBonusProgress : []);
   const signupBonusLabel = activeSignupBonus
     ? `Welcome bonus: $${Math.round(activeSignupBonus.remainingSpend).toLocaleString()} remaining`
     : null;

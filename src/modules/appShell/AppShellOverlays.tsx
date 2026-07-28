@@ -270,11 +270,11 @@ export function LoadingScreen({ themeMode = "system" }: LoadingScreenProps = {})
         <div style={{ textAlign: "center" }}>
           <div
             style={{
-              fontSize: 18,
+              fontSize: 26,
               fontWeight: 900,
               letterSpacing: 0,
               color: palette.text,
-              lineHeight: 1.1,
+              lineHeight: 1.18,
             }}
           >
             Catalyst Cash
@@ -282,7 +282,7 @@ export function LoadingScreen({ themeMode = "system" }: LoadingScreenProps = {})
           <div
             style={{
               marginTop: 6,
-              fontSize: 12,
+              fontSize: 12.5,
               fontWeight: 700,
               color: palette.secondary,
               lineHeight: 1.35,

@@ -25,7 +25,7 @@ function rewardStoryForScenario(scenarioId: string) {
     scenario.cards as never[],
     scenario.financialConfig?.customValuations,
     [],
-    { lookbackDays: 90, referenceDate: scenario.today },
+    { lookbackDays: 90, referenceDate: scenario.today, evidenceMode: "manual-preview" },
   );
   const missed = analysis.transactions
     .filter((transaction) => shouldHighlightRewardMiss(transaction.rewardComparison))
@@ -138,9 +138,11 @@ describe("centralized demo transactions", () => {
 
     expect(serializedStories.size).toBe(DEMO_SCENARIO_ORDER.length);
     expect(descriptions(stories[0][1].scenario.parsedTransactions)).toContain("Whole Foods Market");
-    expect(stories[0][1].analysis.summary.totalMissedValue).toBeGreaterThan(0);
+    expect(stories[0][1].missed.length).toBeGreaterThan(0);
+    expect(stories[0][1].analysis.summary.totalMissedValue).toBe(0);
     expect(descriptions(stories[1][1].scenario.parsedTransactions)).toContain("Costco Wholesale");
-    expect(stories[1][1].analysis.summary.totalMissedValue).toBeGreaterThan(0);
+    expect(stories[1][1].missed.length).toBeGreaterThan(0);
+    expect(stories[1][1].analysis.summary.totalMissedValue).toBe(0);
     expect(descriptions(stories[2][1].scenario.parsedTransactions)).toContain("Apple Store");
     expect(descriptions(stories[3][1].scenario.parsedTransactions)).toContain("Apple Store MacBook");
   });

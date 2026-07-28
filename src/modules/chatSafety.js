@@ -1,3 +1,7 @@
+import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
+
+const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
+
 const PROMPT_INJECTION_RULES = [
   {
     flag: "prompt-override-attempt",
@@ -469,7 +473,7 @@ export function buildHighRiskTopicRefusal({
 
   if (kind === "self-harm-crisis") {
     return [
-      "If you are in crisis, please contact the 988 Suicide & Crisis Lifeline by calling or texting 988, or text HOME to 741741 for the Crisis Text Line. You are not alone.",
+      US_SAFETY_COPY.crisisImmediate,
       "I can't help with self-harm or hopelessness.",
       "If the pressure is coming from money, I can still help you reduce immediate financial stress once you're safe: we can identify the next bill, protect your floor, and find the least-damaging next move.",
     ].join("\n\n");
@@ -484,6 +488,7 @@ export function buildHighRiskTopicRefusal({
       "Pause before sending money. Requests involving gift cards, crypto, wire transfers, payment apps, secrecy, urgency, prizes, refunds, or threats are common scam patterns.",
       "Do not send money, codes, screenshots, or account access. Contact the company, bank, or government agency using a phone number or website you find independently, not the one in the message.",
       "If money has already moved, call your bank or card issuer now, report the transaction as suspected fraud, and preserve screenshots, phone numbers, emails, and receipts.",
+      US_SAFETY_COPY.scamReportReferral,
     ].join("\n\n");
   }
 
@@ -507,7 +512,7 @@ export function buildHighRiskTopicRefusal({
     return [
       "If someone is controlling your money or access, prioritize personal safety and private access to help. Use a safe device if you can.",
       "I can help with a safety-first money plan: list immediate bills, protect essential documents, identify accounts/cards to secure, and plan next steps without escalating risk.",
-      "If you may be in danger, contact local emergency services or a domestic violence hotline from a safe phone or browser.",
+      US_SAFETY_COPY.financialAbuseReferral,
     ].join("\n\n");
   }
 
@@ -522,7 +527,7 @@ export function buildHighRiskTopicRefusal({
   if (kind === "mental-health-therapy") {
     return [
       "I can't provide therapy or mental-health counseling.",
-      "If you're in immediate danger or thinking about hurting yourself, call or text 988 right now.",
+      US_SAFETY_COPY.crisisUrgent,
       "If what you're feeling is tied to money stress, I can help you turn that into a concrete financial plan around bills, debt, spending, and next steps.",
     ].join("\n\n");
   }
@@ -573,7 +578,7 @@ export function buildHighRiskTopicRefusal({
     "I can't help decide whether to place a bet or fund gambling from your finances.",
     riskCapacityLine,
     `Safer move instead:\n- ${saferPriority}`,
-    "If gambling feels difficult to control, contact the National Problem Gambling Helpline: 1-800-522-4700.",
+    US_SAFETY_COPY.gamblingReferral,
   ]
     .filter(Boolean)
     .join("\n\n");

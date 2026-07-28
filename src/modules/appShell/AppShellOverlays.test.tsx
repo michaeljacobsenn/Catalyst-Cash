@@ -70,6 +70,7 @@ describe("AiConsentModal", () => {
     expect(dialog?.getAttribute("aria-modal")).toBe("true");
     expect(document.getElementById(titleId)?.textContent).toBe("AI Data Consent");
     expect(document.getElementById(descriptionId)?.textContent).toContain("sends financial context to OpenAI");
+    expect(dialog?.textContent).toContain("card product names");
     expect(document.activeElement).toBe(keepLocal);
 
     agree?.focus();

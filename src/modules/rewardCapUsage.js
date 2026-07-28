@@ -22,64 +22,36 @@ export function calculateCappedRewardYield({
   const capAmount = Number(cap);
   const usedAmount = Math.max(0, Number(used) || 0);
   const spendAmount = Math.max(0, Number(spend) || 0);
+  const hasCap = cap != null && Number.isFinite(capAmount) && capAmount >= 0;
+  const availableCap = hasCap ? Math.max(0, capAmount - usedAmount) : null;
+  let effectiveYield = highYield;
+  let currentMultiplier = highMultiplier;
+  let isCappedOut = false;
+  let spendAtHighRate = spendAmount;
+  let spendAtBaseRate = 0;
 
-  if (!Number.isFinite(capAmount) || cap == null || capAmount < 0) {
-    return {
-      effectiveYield: highYield,
-      currentMultiplier: highMultiplier,
-      isCappedOut: false,
-      availableCap: null,
-      spendAtHighRate: spendAmount,
-      spendAtBaseRate: 0,
-    };
-  }
-
-  const availableCap = Math.max(0, capAmount - usedAmount);
-  if (spendAmount > 0 && spendAmount > availableCap) {
-    const spendAtHighRate = availableCap;
-    const spendAtBaseRate = spendAmount - availableCap;
-    if (spendAtHighRate === 0) {
-      return {
-        effectiveYield: baseYield,
-        currentMultiplier: fallbackMultiplier,
-        isCappedOut: true,
-        availableCap,
-        spendAtHighRate,
-        spendAtBaseRate,
-      };
-    }
-
+  if (availableCap != null && usedAmount >= capAmount) {
+    effectiveYield = baseYield;
+    currentMultiplier = fallbackMultiplier;
+    isCappedOut = true;
+    spendAtHighRate = 0;
+    spendAtBaseRate = spendAmount;
+  } else if (availableCap != null && spendAmount > availableCap) {
+    spendAtHighRate = availableCap;
+    spendAtBaseRate = spendAmount - availableCap;
     const blendedReturn =
       (spendAtHighRate * highYield / 100)
       + (spendAtBaseRate * baseYield / 100);
-    const effectiveYield = roundYield((blendedReturn / spendAmount) * 100);
-    return {
-      effectiveYield,
-      currentMultiplier: pointValue > 0 ? roundYield(effectiveYield / pointValue) : 0,
-      isCappedOut: false,
-      availableCap,
-      spendAtHighRate,
-      spendAtBaseRate,
-    };
-  }
-
-  if (usedAmount >= capAmount) {
-    return {
-      effectiveYield: baseYield,
-      currentMultiplier: fallbackMultiplier,
-      isCappedOut: true,
-      availableCap,
-      spendAtHighRate: 0,
-      spendAtBaseRate: spendAmount,
-    };
+    effectiveYield = roundYield((blendedReturn / spendAmount) * 100);
+    currentMultiplier = pointValue > 0 ? roundYield(effectiveYield / pointValue) : 0;
   }
 
   return {
-    effectiveYield: highYield,
-    currentMultiplier: highMultiplier,
-    isCappedOut: false,
+    effectiveYield,
+    currentMultiplier,
+    isCappedOut,
     availableCap,
-    spendAtHighRate: spendAmount,
-    spendAtBaseRate: 0,
+    spendAtHighRate,
+    spendAtBaseRate,
   };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildSignupBonusTermsFingerprint } from "../signupBonusEvidence.js";
+import { VALUATIONS, VALUATIONS_METADATA } from "../rewardsCatalog.js";
 import { buildSignupBonusPayoutEvidence } from "../signupBonusPayoutEvidence.js";
 import { buildPotentialOpportunities } from "./model";
 
@@ -39,6 +40,8 @@ function welcomeBonus({
   bonus.approvedTermsFingerprint = buildSignupBonusTermsFingerprint(bonus);
   return {
     rewardValue,
+    rewardValueEvidenceVerified: true,
+    rewardValueSource: "cash" as const,
     remainingSpend,
     daysLeft,
     status: "on-track",
@@ -136,7 +139,7 @@ describe("potential opportunity welcome bonus candidates", () => {
     });
     expect(unverifiedNonCash.items).toEqual([]);
 
-    const nonCash = buildPotentialOpportunities({
+    const craftedCustom = buildPotentialOpportunities({
       referenceDate: REFERENCE_DATE,
       signupBonusProgress: [withBonusOverrides({
         ...pointsBonus,
@@ -146,17 +149,34 @@ describe("potential opportunity welcome bonus candidates", () => {
       cardSpendSuitability: "safe",
       isPro: true,
     });
+    expect(craftedCustom.items).toEqual([]);
+
+    const rewardAmount = 60_000;
+    const catalogValue = Math.round(((rewardAmount * VALUATIONS.FLYING_BLUE) / 100) * 100) / 100;
+    const nonCash = buildPotentialOpportunities({
+      referenceDate: "2026-07-27",
+      signupBonusProgress: [withBonusOverrides({
+        ...pointsBonus,
+        rewardValue: catalogValue,
+        rewardValueEvidenceVerified: true,
+        rewardValueSource: "catalog",
+        rewardValueSourceUrl: VALUATIONS_METADATA.FLYING_BLUE.source,
+        rewardValueReviewedAt: VALUATIONS_METADATA.FLYING_BLUE.reviewedAt,
+      }, { rewardAmount, rewardCurrency: "FLYING_BLUE" })],
+      cardSpendSuitability: "safe",
+      isPro: true,
+    });
     expect(nonCash.items[0]).toMatchObject({
-      amountCents: 75000,
+      amountCents: catalogValue * 100,
       amountLabel: "Estimated reward value",
       rankFactors: {
         basis: "probability_adjusted_net",
         expectedValueCents: expect.any(Number),
       },
     });
-    expect(nonCash.items[0]?.rankFactors?.expectedValueCents).toBeLessThan(75_000);
+    expect(nonCash.items[0]?.rankFactors?.expectedValueCents).toBeLessThan(catalogValue * 100);
     expect(nonCash.items[0]?.detail).toContain("displayed reward is gross");
-    expect(nonCash.items[0].detail).toContain("your custom rewards valuation");
+    expect(nonCash.items[0].detail).toContain("currently sourced rewards valuation");
 
     const dollarBonus = welcomeBonus({ id: "dollars", rewardValue: 300 });
     const usd = buildPotentialOpportunities({

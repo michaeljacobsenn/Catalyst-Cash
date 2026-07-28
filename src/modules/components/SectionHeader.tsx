@@ -74,37 +74,27 @@ export function SectionHeader({
         ) : null}
         {action}
         {collapsible ? (
-          <button
-            type="button"
-            aria-label={`${expanded ? "Collapse" : "Expand"} ${String(title)} stack`}
-            aria-expanded={expanded}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggle?.();
-            }}
+          <span
+            aria-hidden="true"
+            data-section-toggle-indicator="true"
             style={{
               width: T.buttonHeight.sm - T.spacing.sm,
               height: T.buttonHeight.sm - T.spacing.sm,
-              border: 0,
-              padding: 0,
               borderRadius: T.radius.sm,
-              background: "transparent",
               color: T.text.muted,
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
-              cursor: "pointer",
             }}
           >
             <ChevronDown
-              aria-hidden="true"
               size={T.spacing.lg}
               style={{
                 transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
                 transition: motionTransition(["transform"], T.motion.baseMs),
               }}
             />
-          </button>
+          </span>
         ) : null}
       </div>
     </div>

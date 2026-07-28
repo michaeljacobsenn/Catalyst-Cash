@@ -34,6 +34,27 @@ describe("system routes", () => {
     vi.useRealTimers();
   });
 
+  it("keeps detailed catalog-control readiness errors off the public health route", async () => {
+    const request = new Request("https://api.catalystcash.app/health", { method: "GET" });
+    const options = makeRouteOptions(request);
+    options.getCatalogControlReadiness = async () => ({
+      ready: false,
+      errors: ["storage_schema_invalid:catalog_control_runs"],
+    });
+
+    const response = await handleSystemRoute(options);
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload).toMatchObject({
+      status: "degraded",
+      catalogControlReady: false,
+      catalogControlStatus: "unavailable",
+    });
+    expect(payload).not.toHaveProperty("catalogControlErrors");
+    expect(JSON.stringify(payload)).not.toContain("storage_schema_invalid");
+  });
+
   it("derives /config rotating categories from the bundled current-quarter catalog", async () => {
     const referenceDate = new Date("2026-07-02T12:00:00Z");
     vi.useFakeTimers();
@@ -44,11 +65,9 @@ describe("system routes", () => {
     const payload = await response.json();
 
     expect(payload.rotatingCategories).toEqual(buildRotatingCategoriesConfig(referenceDate));
-    expect(payload.rotatingCategories).toMatchObject({
-      "Chase Freedom Flex": ["gas", "transit", "entertainment"],
-      "Discover it Cash Back": ["gas", "transit", "drugstores"],
-    });
-    expect(payload.rotatingCategories["Chase Freedom Flex"]).not.toContain("online_shopping");
+    expect(payload.rotatingCategories).toEqual({});
+    expect(payload.rotatingCategories).not.toHaveProperty("Chase Freedom Flex");
+    expect(payload.rotatingCategories).not.toHaveProperty("Discover it Cash Back");
   });
 
   it("rate limits identity challenge creation before writing more challenges", async () => {

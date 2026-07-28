@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, CSSProperties, FC, ReactNode } from "react";
 import { T } from "../constants.js";
+import { motionTransition } from "./motion.js";
 
 export type EmptyStateVariant = "firstUse" | "noResults" | "completedTask" | "error";
 export type EmptyStateGlowTone = "green" | "purple";
@@ -59,7 +60,7 @@ export function EmptyStateActionRail({ children, style }: EmptyStateActionRailPr
         flexWrap: "wrap",
         gap: 0,
         maxWidth: "100%",
-        minHeight: 40,
+        minHeight: T.buttonHeight.sm,
         borderTop: `1px solid ${T.accent.primary}4A`,
         borderBottom: `1px solid ${T.accent.primary}4A`,
         background: "transparent",
@@ -90,8 +91,9 @@ export function EmptyStateActionButton({
       disabled={disabled}
       className={`hover-btn ${props.className || ""}`.trim()}
       data-empty-state-action-button={variant}
+      data-ui-control="empty-state-action"
       style={{
-        minHeight: 40,
+        minHeight: T.buttonHeight.sm,
         padding: "0 15px",
         border: "none",
         borderLeft: withDivider ? `1px solid ${T.border.subtle}` : "none",
@@ -109,7 +111,7 @@ export function EmptyStateActionButton({
         gap: 7,
         whiteSpace: "nowrap",
         boxShadow: "none",
-        transition: "color 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease",
+        transition: motionTransition(["color", "opacity", "background-color", "transform"], T.motion.fastMs),
         ...style,
       }}
     >

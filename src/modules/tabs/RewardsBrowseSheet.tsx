@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { T } from "../constants.js";
-import { ChevronRight, Lock, Plus } from "../icons";
+import { Lock } from "../icons";
 import { haptic } from "../haptics.js";
 import RewardsEntrySheet from "./RewardsEntrySheet.js";
 
@@ -54,6 +54,10 @@ export default function RewardsBrowseSheet({
     haptic.selection();
   };
 
+  const manualOptionLabel = addManuallyDisabled
+    ? `Add Manually — ${addManuallyDisabledReason}`
+    : "Add Manually (Free)";
+
   return (
     <RewardsEntrySheet
       open={open}
@@ -65,48 +69,28 @@ export default function RewardsBrowseSheet({
       accent={accent}
       ariaLabel={title}
       closeLabel={`Close ${title}`}
-      contentStyle={{ gap: 16 }}
+      contentStyle={{ gap: 12 }}
     >
-      <button
-        type="button"
-        autoFocus
-        data-rewards-add-manually="true"
-        disabled={addManuallyDisabled}
-        onClick={openManualEntry}
-        style={manualButtonStyle(accent, addManuallyDisabled)}
-      >
-        <span aria-hidden="true" style={manualIconStyle(accent, addManuallyDisabled)}>
-          <Plus size={16} strokeWidth={2.4} />
-        </span>
-        <span style={{ minWidth: 0, display: "grid", gap: 3, textAlign: "left" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-            <strong style={{ color: addManuallyDisabled ? T.text.dim : T.text.primary, fontSize: 12.5, fontWeight: 950 }}>
-              Add Manually
-            </strong>
-            <span style={tierBadgeStyle(T.status.green)}>Free</span>
-          </span>
-          <span style={{ color: T.text.secondary, fontSize: 10.5, fontWeight: 650, lineHeight: 1.4 }}>
-            {addManuallyDisabled
-              ? addManuallyDisabledReason
-              : "Enter the details from your issuer or loyalty account yourself."}
-          </span>
-        </span>
-        <ChevronRight size={15} color={addManuallyDisabled ? T.text.muted : T.text.dim} aria-hidden="true" />
-      </button>
+      <div data-rewards-entry-path="true" style={entryPathStyle}>
+        <div style={entryPathLabelStyle}>Entry path</div>
+        {/* A native select keeps the manual route out of the browse workspace until requested. */}
+        <select
+          data-rewards-entry-path-select="true"
+          aria-label={`${title} entry path`}
+          value="browse"
+          onChange={(event) => {
+            if (event.currentTarget.value === "manual") openManualEntry();
+          }}
+          style={entryPathSelectStyle(accent)}
+        >
+          <option value="browse">Browse Catalog (Pro)</option>
+          <option value="manual" disabled={addManuallyDisabled}>
+            {manualOptionLabel}
+          </option>
+        </select>
+      </div>
 
       <section data-rewards-browse-workspace="true" style={{ display: "grid", gap: 10 }}>
-        <div style={{ display: "grid", gap: 4 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-            <strong style={{ color: T.text.primary, fontSize: 12.5, fontWeight: 950 }}>
-              Browse Verified
-            </strong>
-            <span style={tierBadgeStyle(T.accent.primary)}>Pro</span>
-          </div>
-          <span style={{ color: T.text.secondary, fontSize: 10.5, fontWeight: 650, lineHeight: 1.4 }}>
-            Explore verified matches and narrow the results by card.
-          </span>
-        </div>
-
         {browseAllowed ? (
           children
         ) : (
@@ -116,10 +100,10 @@ export default function RewardsBrowseSheet({
             </span>
             <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
               <strong style={{ color: T.text.primary, fontSize: 12, fontWeight: 900 }}>
-                Browse verified matches with Pro
+                Browse Catalog Matches with Pro
               </strong>
               <span style={{ color: T.text.secondary, fontSize: 10.5, lineHeight: 1.4 }}>
-                Manual entry stays available with Free.
+                Use Entry path above to choose how you want to continue.
               </span>
             </span>
             {onUpgrade ? (
@@ -134,48 +118,37 @@ export default function RewardsBrowseSheet({
   );
 }
 
-function manualButtonStyle(accent: string, disabled: boolean): CSSProperties {
+const entryPathStyle: CSSProperties = {
+  minWidth: 0,
+  display: "grid",
+  gap: 5,
+};
+
+const entryPathLabelStyle: CSSProperties = {
+  color: T.text.dim,
+  fontFamily: T.font.mono,
+  fontSize: 9,
+  fontWeight: 900,
+  letterSpacing: "0.09em",
+  textTransform: "uppercase",
+};
+
+function entryPathSelectStyle(accent: string): CSSProperties {
   return {
     width: "100%",
-    minHeight: 72,
-    padding: "11px 10px",
-    borderRadius: 12,
-    border: "1px solid " + (disabled ? T.border.subtle : accent + "30"),
-    background: disabled ? T.bg.surface : accent + "0B",
-    display: "grid",
-    gridTemplateColumns: "32px minmax(0, 1fr) auto",
-    alignItems: "center",
-    gap: 9,
-    cursor: disabled ? "not-allowed" : "pointer",
-    opacity: disabled ? 0.64 : 1,
-  };
-}
-
-function manualIconStyle(accent: string, disabled: boolean): CSSProperties {
-  return {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    display: "grid",
-    placeItems: "center",
-    color: disabled ? T.text.dim : accent,
-    border: "1px solid " + (disabled ? T.border.subtle : accent + "30"),
-    background: disabled ? T.bg.card : accent + "10",
-  };
-}
-
-function tierBadgeStyle(color: string): CSSProperties {
-  return {
-    padding: "2px 6px",
-    borderRadius: 999,
-    border: "1px solid " + color + "34",
-    background: color + "0D",
-    color,
-    fontFamily: T.font.mono,
-    fontSize: 8.5,
-    fontWeight: 950,
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
+    maxWidth: 420,
+    minHeight: 44,
+    padding: "10px 36px 10px 12px",
+    borderRadius: 14,
+    border: `1px solid ${accent}42`,
+    background: `linear-gradient(180deg, ${accent}12, ${T.bg.card})`,
+    color: T.text.primary,
+    fontSize: 12,
+    fontWeight: 850,
+    lineHeight: 1.2,
+    appearance: "auto",
+    WebkitAppearance: "menulist",
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
   };
 }
 

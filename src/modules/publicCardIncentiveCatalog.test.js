@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS,
   getActivePublicCardIncentives,
+  getDecisionEligiblePublicCardIncentives,
   getBrowseablePublicCardIncentivesForCards,
   getBundledPublicCardIncentivesPayloadEnvelope,
   injectOTAPublicCardIncentives,
+  isPublicCardIncentiveReviewCurrent,
   resetPublicCardIncentivesToBundled,
   validatePublicCardIncentiveDefinition,
   validatePublicCardIncentivesOtaEnvelope,
@@ -87,7 +90,7 @@ afterEach(() => {
 });
 
 describe("public card incentive catalog", () => {
-  it("bundles only issuer-confirmed products for build-first rollout", () => {
+  it("bundles legacy issuer references for tracking continuity", () => {
     const envelope = getBundledPublicCardIncentivesPayloadEnvelope();
     expect(envelope.payload.PUBLIC_CARD_INCENTIVES).toHaveLength(7);
     expect(envelope.payload.PUBLIC_CARD_INCENTIVES.map((entry) => entry.cardName)).not.toContain("Discover it Secured");
@@ -102,6 +105,14 @@ describe("public card incentive catalog", () => {
     expect(validatePublicCardIncentivesOtaEnvelope(envelope, {
       now: new Date(new Date(envelope.generatedAt).getTime() + 60_000),
     })).toMatchObject({ valid: true, count: 7 });
+  });
+
+  it("keeps URL-and-date-only rows out of decisions and enforces the one-day browse SLA", () => {
+    expect(PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS).toBe(1);
+    expect(getDecisionEligiblePublicCardIncentives()).toEqual([]);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-14T12:00:00Z"))).toBe(true);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-15T12:00:00Z"))).toBe(false);
+    expect(isPublicCardIncentiveReviewCurrent(EARNINGS_MATCH, new Date("2026-07-12T12:00:00Z"))).toBe(false);
   });
 
   it("validates earnings-match and task-chain definitions", () => {
@@ -140,9 +151,17 @@ describe("public card incentive catalog", () => {
       { id: "miles", institution: "Discover", name: "Discover it Miles" },
       { id: "generic", institution: "Discover", name: "Discover Card" },
       { id: "secured", institution: "Discover", name: "Discover it Secured" },
-    ]);
+    ], new Date("2026-07-14T12:00:00Z"));
 
     expect(matches.map((entry) => entry.matchedCardId).sort()).toEqual(["cash", "miles"]);
+    expect(matches[0]).toMatchObject({
+      catalogReviewedAt: "2026-07-13",
+      termsEvidenceStatus: "unverified",
+      evidenceDebtReason: "content_bound_surface_receipt_missing",
+      trackingOnly: true,
+      decisionEligible: false,
+    });
+    expect(matches[0]).not.toHaveProperty("verifiedAt");
   });
 
   it("accepts the exact fixed-day Miles window and rejects mixed fixed-day metadata", () => {
@@ -173,5 +192,77 @@ describe("public card incentive catalog", () => {
 
     resetPublicCardIncentivesToBundled();
     expect(getActivePublicCardIncentives()).toHaveLength(7);
+  });
+});
+
+describe("public card incentive matcher compatibility", () => {
+  it("preserves validated display casing verbatim", () => {
+    const incentive = {
+      ...EARNINGS_MATCH,
+      issuer: "BECU",
+      cardName: "BECU Visa",
+      title: "ChatGPT Business Reward",
+      cardMatchers: [{ issuer: "BECU", exactNames: ["BECU Visa"] }],
+    };
+    expect(injectOTAPublicCardIncentives([incentive])).toBe(true);
+    expect(getActivePublicCardIncentives()[0]).toMatchObject({
+      issuer: "BECU",
+      cardName: "BECU Visa",
+      title: "ChatGPT Business Reward",
+    });
+  });
+
+  it("uses shared exact, exclusion, and fail-closed audience semantics", () => {
+    const incentives = [
+      {
+        ...EARNINGS_MATCH,
+        id: "incentive:test-premium-rewards",
+        issuer: "Bank of America",
+        cardName: "Bank of America Premium Rewards",
+        title: "Premium Rewards match",
+        cardMatchers: [{
+          issuer: "Bank of America",
+          names: ["Premium Rewards"],
+          excludedTokens: ["elite"],
+        }],
+      },
+      {
+        ...EARNINGS_MATCH,
+        id: "incentive:test-amex-gold",
+        issuer: "American Express",
+        cardName: "American Express Gold Card",
+        title: "Gold match",
+        cardMatchers: [{
+          issuer: "American Express",
+          exactNames: ["American Express Gold Card"],
+          audience: "personal",
+        }],
+      },
+    ];
+    expect(injectOTAPublicCardIncentives(incentives)).toBe(true);
+
+    const matches = getBrowseablePublicCardIncentivesForCards([
+      { id: "premium", institution: "Bank of America", name: "Bank of America Premium Rewards" },
+      { id: "premium-elite", institution: "Bank of America", name: "Bank of America Premium Rewards Elite" },
+      { id: "gold-personal", institution: "American Express", name: "American Express Gold Card", type: "personal" },
+      { id: "gold-business", institution: "American Express", name: "American Express Business Gold Card", type: "business" },
+      { id: "gold-unknown", institution: "American Express", name: "American Express Gold Card" },
+    ], new Date("2026-07-14T12:00:00Z"));
+
+    expect(matches.map((incentive) => [incentive.id, incentive.matchedCardId])).toEqual([
+      ["incentive:test-amex-gold", "gold-personal"],
+      ["incentive:test-premium-rewards", "premium"],
+    ]);
+  });
+
+  it("rejects unknown audiences and malformed exclusions", () => {
+    expect(validatePublicCardIncentiveDefinition({
+      ...EARNINGS_MATCH,
+      cardMatchers: [{ issuer: "Issuer", audience: "consumer" }],
+    })).toBe(false);
+    expect(validatePublicCardIncentiveDefinition({
+      ...EARNINGS_MATCH,
+      cardMatchers: [{ issuer: "Issuer", excludedTokens: ["small business"] }],
+    })).toBe(false);
   });
 });

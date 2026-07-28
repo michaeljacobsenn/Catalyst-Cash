@@ -162,6 +162,22 @@ async function click(button: HTMLButtonElement | undefined) {
   await act(async () => button?.click());
 }
 
+function entryPathSelect() {
+  const select = document.querySelector<HTMLSelectElement>(
+    'select[data-rewards-entry-path-select="true"]',
+  );
+  expect(select).toBeTruthy();
+  return select as HTMLSelectElement;
+}
+
+async function chooseEntryPath(value: "browse" | "manual") {
+  const select = entryPathSelect();
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 async function requestOfferEntry() {
   expect(setEntryRequestExternally).toBeTruthy();
   entryRequestId += 1;
@@ -172,7 +188,7 @@ async function requestOfferEntry() {
 
 async function openManualOffer() {
   await requestOfferEntry();
-  await click(document.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]') || undefined);
+  await chooseEntryPath("manual");
 }
 
 async function setInput(input: HTMLInputElement | null | undefined, value: string) {
@@ -195,6 +211,9 @@ describe("RewardOffersPanel browse and Stage 2 gating", () => {
 
     await setInput(document.querySelector("input[aria-label='Offer merchant']"), "Target");
     await click(buttonWithText("Continue"));
+    const resetPeriod = document.querySelector<HTMLSelectElement>('select[data-native-select="true"]');
+    expect(resetPeriod?.tagName).toBe("SELECT");
+    expect(resetPeriod?.dataset.nativeSelect).toBe("true");
     await click(buttonWithText("Save offer"));
     expect(mocks.toastWarning).toHaveBeenLastCalledWith("Add either a percent-back or dollar-back value.");
 
@@ -208,17 +227,20 @@ describe("RewardOffersPanel browse and Stage 2 gating", () => {
     expect(onChangeSpy).toHaveBeenCalledWith([expect.objectContaining({ merchantName: "Target", percentBack: 10 })]);
   });
 
-  it("shows Free users a locked standalone browser with Add Manually still available", async () => {
+  it("shows Free users a locked standalone browser with manual entry in the native Entry path selector", async () => {
     const { onUpgrade } = await renderPanel();
 
     await requestOfferEntry();
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Browse Offers"]');
-    const manualButton = document.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]');
+    const select = entryPathSelect();
+    const manualOption = select.querySelector<HTMLOptionElement>('option[value="manual"]');
     expect(dialog).toBeTruthy();
     expect(document.querySelector('[data-rewards-browse-pro-gate="true"]')).toBeTruthy();
     expect(document.querySelector('[data-rewards-offer-browse="catalog"]')).toBeNull();
-    expect(manualButton?.disabled).toBe(false);
+    expect(document.querySelector('[data-rewards-add-manually="true"]')).toBeNull();
+    expect(select.value).toBe("browse");
+    expect(manualOption?.disabled).toBe(false);
 
     await click(buttonWithText("See Pro"));
     expect(onUpgrade).toHaveBeenCalledTimes(1);
@@ -278,8 +300,9 @@ describe("RewardOffersPanel browse and Stage 2 gating", () => {
 
     await requestOfferEntry();
 
-    const manualButton = document.querySelector<HTMLButtonElement>('[data-rewards-add-manually="true"]');
-    expect(manualButton?.disabled).toBe(true);
+    const manualOption = entryPathSelect().querySelector<HTMLOptionElement>('option[value="manual"]');
+    expect(manualOption?.disabled).toBe(true);
+    expect(manualOption?.textContent).toContain("maximum of 20 offers");
     expect(document.querySelector("input[aria-label='Offer merchant']")).toBeNull();
   });
 

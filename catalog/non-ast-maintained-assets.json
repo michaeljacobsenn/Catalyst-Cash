@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "registryVersion": "2026-07-25.1",
+  "scanRoots": [
+    "assets",
+    "public",
+    "site",
+    "ios/App/App",
+    "ios/App/App.xcodeproj",
+    "capacitor.config.json",
+    "catalog/evidence/app-store-connect-storefront-proof.json",
+    "catalog/evidence/published-pages-delivery-proof.json"
+  ],
+  "groups": [
+    {
+      "id": "card-art-binaries",
+      "signal": "asset-group:card-art-binaries",
+      "surfaceId": "CARD_ART",
+      "include": [
+        "assets/card-art-raw/**",
+        "public/assets/card-art/**",
+        "site/img/card-art/**"
+      ]
+    },
+    {
+      "id": "loyalty-logo-binaries",
+      "signal": "asset-group:loyalty-logo-binaries",
+      "surfaceId": "LOYALTY_PROGRAM_LOGO_ASSETS",
+      "include": [
+        "assets/loyalty-logo-raw/**",
+        "site/img/loyalty-logos/**"
+      ]
+    },
+    {
+      "id": "setup-import-templates",
+      "signal": "asset-group:setup-import-templates",
+      "surfaceId": "SETUP_DEFAULT_REGISTRY",
+      "include": [
+        "public/CatalystCash-Setup-Template.csv",
+        "public/CatalystCash-Setup-Template.xlsx"
+      ]
+    },
+    {
+      "id": "published-page-content",
+      "signal": "asset-group:published-page-content",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "include": [
+        "public/*.html",
+        "site/**/*.html",
+        "site/main.js",
+        "site/style.css"
+      ]
+    },
+    {
+      "id": "published-delivery-config",
+      "signal": "asset-group:published-delivery-config",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "include": [
+        "site/CNAME",
+        "site/_headers",
+        "site/_redirects",
+        "site/robots.txt",
+        "site/sitemap.xml"
+      ]
+    },
+    {
+      "id": "published-delivery-proof",
+      "signal": "asset-group:published-delivery-proof",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "include": [
+        "catalog/evidence/app-store-connect-storefront-proof.json",
+        "catalog/evidence/published-pages-delivery-proof.json"
+      ]
+    },
+    {
+      "id": "app-link-delivery-config",
+      "signal": "asset-group:app-link-delivery-config",
+      "surfaceId": "APP_RUNTIME_CONFIG",
+      "include": [
+        "capacitor.config.json",
+        "public/manifest.json",
+        "site/.well-known/apple-app-site-association",
+        "site/aasa.json",
+        "site/apple-app-site-association"
+      ]
+    },
+    {
+      "id": "native-runtime-config",
+      "signal": "asset-group:native-runtime-config",
+      "surfaceId": "APP_RUNTIME_CONFIG",
+      "include": [
+        "ios/App/App.xcodeproj/**",
+        "ios/App/App/AppDelegate.swift",
+        "ios/App/App/Base.lproj/**"
+      ]
+    },
+    {
+      "id": "native-data-policy",
+      "signal": "asset-group:native-data-policy",
+      "surfaceId": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
+      "include": [
+        "ios/App/App/App.entitlements",
+        "ios/App/App/App.release.entitlements",
+        "ios/App/App/Info.plist",
+        "ios/App/App/*Plugin.m",
+        "ios/App/App/*Plugin.swift"
+      ]
+    },
+    {
+      "id": "brand-binaries",
+      "signal": "asset-group:brand-binaries",
+      "surfaceId": "BRAND_ASSET_REGISTRY",
+      "include": [
+        "assets/*",
+        "public/*.png",
+        "site/*.png",
+        "site/img/**",
+        "ios/App/App/Assets.xcassets/**"
+      ],
+      "exclude": [
+        "site/img/card-art/**",
+        "site/img/loyalty-logos/**"
+      ]
+    }
+  ],
+  "coveredElsewhere": [
+    {
+      "include": [
+        "public/data/**",
+        "site/data/**"
+      ],
+      "coverage": "mirrored-payload discovery with exact semantic entity hashing",
+      "reason": "These JSON payloads are already mandatory catalog roots and are rejected on mirror drift."
+    }
+  ]
+}

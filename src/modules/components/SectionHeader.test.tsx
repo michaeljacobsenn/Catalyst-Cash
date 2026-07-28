@@ -42,6 +42,8 @@ describe("SectionHeader", () => {
     const header = container?.querySelector("[data-section-header='true']");
     expect(header?.getAttribute("role")).toBe("button");
     expect(header?.getAttribute("aria-expanded")).toBe("false");
+    expect(header?.querySelector("button")).toBeNull();
+    expect(header?.querySelector("[data-section-toggle-indicator='true']")).toBeTruthy();
     act(() => header?.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })));
     expect(onToggle).toHaveBeenCalledTimes(1);
   });

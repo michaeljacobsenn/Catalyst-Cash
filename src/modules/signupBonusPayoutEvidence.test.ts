@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSignupBonusPayoutEvidence,
   buildSignupBonusPayoutSubjectFingerprint,
+  isSignupBonusPayoutValuationEvidenceVerified,
   normalizeSignupBonusPayoutEvidence,
 } from "./signupBonusPayoutEvidence";
 import { normalizeSignupBonuses } from "./signupBonuses";
@@ -28,7 +29,7 @@ function buildPointsEvidence() {
       centsPerPoint: 1.25,
       source: "catalog",
       sourceUrl: "https://issuer.example/rewards/value",
-      reviewedAt: "2026-07-10",
+      reviewedAt: "2026-07-15",
       valuedAt: "2026-07-20T14:59:00.000Z",
     },
   });
@@ -51,7 +52,7 @@ describe("signup bonus payout evidence", () => {
         centsPerPoint: 1.25,
         source: "catalog",
         sourceUrl: "https://issuer.example/rewards/value",
-        reviewedAt: "2026-07-10",
+        reviewedAt: "2026-07-15",
         valuedAt: "2026-07-20T14:59:00.000Z",
         fingerprint: expect.stringMatching(/^sbv1-[0-9a-f]{16}$/),
       },
@@ -72,6 +73,42 @@ describe("signup bonus payout evidence", () => {
     });
   });
 
+  it("preserves custom CPP only as a manual estimate outside automatic guidance", () => {
+    const custom = buildSignupBonusPayoutEvidence({
+      ...SUBJECT,
+      postedRewardAmount: 60_000,
+      postedAt: "2026-07-18",
+      confirmedAt: CONFIRMED_AT,
+      referenceTime: REFERENCE_TIME,
+      valuation: {
+        valueUsd: 900,
+        centsPerPoint: 1.5,
+        source: "custom",
+        valuedAt: "2026-07-20T14:59:00.000Z",
+      },
+    });
+    expect(custom?.valuation).toMatchObject({ valueUsd: 900, source: "custom" });
+    expect(isSignupBonusPayoutValuationEvidenceVerified(custom)).toBe(false);
+
+    const craftedCatalog = buildSignupBonusPayoutEvidence({
+      ...SUBJECT,
+      postedRewardAmount: 60_000,
+      postedAt: "2026-07-18",
+      confirmedAt: CONFIRMED_AT,
+      referenceTime: REFERENCE_TIME,
+      valuation: {
+        valueUsd: 900,
+        centsPerPoint: 1.5,
+        source: "catalog",
+        sourceUrl: "https://attacker.example/value",
+        reviewedAt: "2026-07-15",
+        valuedAt: "2026-07-20T14:59:00.000Z",
+      },
+    });
+    expect(craftedCatalog).toBeTruthy();
+    expect(isSignupBonusPayoutValuationEvidenceVerified(craftedCatalog)).toBe(false);
+  });
+
   it("requires exact cash math and does not accept cash semantics for points", () => {
     const cash = buildSignupBonusPayoutEvidence({
       bonusId: "cash-bonus",
@@ -90,6 +127,7 @@ describe("signup bonus payout evidence", () => {
       },
     });
     expect(cash?.valuation).toMatchObject({ valueUsd: 250, source: "cash" });
+    expect(isSignupBonusPayoutValuationEvidenceVerified(cash)).toBe(true);
     expect(buildSignupBonusPayoutEvidence({
       ...SUBJECT,
       postedRewardAmount: 60_000,
@@ -120,7 +158,7 @@ describe("signup bonus payout evidence", () => {
         centsPerPoint: 1.25,
         source: "catalog",
         sourceUrl: "https://issuer.example/rewards/value",
-        reviewedAt: "2026-07-10",
+        reviewedAt: "2026-07-15",
         valuedAt: CONFIRMED_AT,
       },
     })).toBeNull();
@@ -131,7 +169,7 @@ describe("signup bonus payout evidence", () => {
         centsPerPoint: 1.25,
         source: "catalog",
         sourceUrl: "http://issuer.example/rewards/value",
-        reviewedAt: "2026-07-10",
+        reviewedAt: "2026-07-15",
         valuedAt: CONFIRMED_AT,
       },
     })).toBeNull();
@@ -145,6 +183,32 @@ describe("signup bonus payout evidence", () => {
         reviewedAt: "2026-05-01",
         valuedAt: CONFIRMED_AT,
       },
+    })).toBeNull();
+  });
+
+  it("enforces the seven-day valuation freshness SLA at snapshot creation", () => {
+    const base = {
+      ...SUBJECT,
+      postedRewardAmount: 60_000,
+      postedAt: "2026-07-18",
+      confirmedAt: CONFIRMED_AT,
+      referenceTime: REFERENCE_TIME,
+    };
+    const valuation = (reviewedAt: string) => ({
+      valueUsd: 750,
+      centsPerPoint: 1.25,
+      source: "catalog",
+      sourceUrl: "https://issuer.example/rewards/value",
+      reviewedAt,
+      valuedAt: CONFIRMED_AT,
+    });
+    expect(buildSignupBonusPayoutEvidence({
+      ...base,
+      valuation: valuation("2026-07-13"),
+    })).toBeTruthy();
+    expect(buildSignupBonusPayoutEvidence({
+      ...base,
+      valuation: valuation("2026-07-12"),
     })).toBeNull();
   });
 

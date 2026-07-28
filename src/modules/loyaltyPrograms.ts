@@ -1,11 +1,14 @@
 import type { CustomValuations } from "../types/index.js";
 import { getActiveLoyaltyProgramCatalog } from "./loyaltyProgramCatalog.js";
-import { VALUATIONS } from "./rewardsCatalog.js";
+import { getHomeRewardRuleEvidence, VALUATIONS } from "./rewardsCatalog.js";
 
 export type LoyaltyProgramType = "bank" | "hotel" | "airline" | "rental" | "other";
 export type LoyaltyExpirationMode = "none" | "fixed" | "inactivity";
 export type LoyaltyProgramStatus = "active" | "archived";
 export type LoyaltyEstimateAnchorReason = "initial" | "official_update" | "restore";
+export type LoyaltyValuationMode = "verified" | "manual-preview";
+export type LoyaltyValuationStatus = "verified" | "manual_estimate" | "unavailable";
+export type LoyaltyValuationSource = "cash_identity" | "custom" | "catalog_default" | "program_default" | "unavailable";
 
 export interface LoyaltyEstimateCardLink {
   cardId: string;
@@ -23,6 +26,12 @@ export interface LoyaltyEstimateEntry {
   currency: string;
   catalogVersion: string | null;
   category: string | null;
+  evidenceCardKey?: string | null;
+  evidenceObservedAt?: string | null;
+  evidenceAlgorithmVersion?: string | null;
+  evidenceRowFactHash?: string | null;
+  evidenceClaimSetHash?: string | null;
+  evidenceSourcePolicyHash?: string | null;
 }
 
 export interface LoyaltyCardEstimate {
@@ -66,6 +75,13 @@ export interface LoyaltyProgramCatalogEntry {
   defaultCentsPerPoint: number | null;
   aliases?: string[];
   logoUrl?: string | null;
+  source?: string;
+  secondarySource?: string;
+  lastReviewed?: string;
+  status: "active" | "archived";
+  evidenceScope?: string;
+  evidenceStatus: "VERIFIED" | "EVIDENCE_DEBT";
+  evidenceDebtReason?: string;
 }
 
 export const LOYALTY_PROGRAMS_KEY = "loyalty-programs";
@@ -172,11 +188,16 @@ function normalizeCardEstimate(value: unknown): LoyaltyCardEstimate | null {
       currency,
       catalogVersion: cleanText(entry.catalogVersion, 80),
       category: cleanText(entry.category, 80),
+      evidenceCardKey: cleanText(entry.evidenceCardKey, 200),
+      evidenceObservedAt: cleanTimestamp(entry.evidenceObservedAt),
+      evidenceAlgorithmVersion: cleanText(entry.evidenceAlgorithmVersion, 120),
+      evidenceRowFactHash: cleanText(entry.evidenceRowFactHash, 128),
+      evidenceClaimSetHash: cleanText(entry.evidenceClaimSetHash, 128),
+      evidenceSourcePolicyHash: cleanText(entry.evidenceSourcePolicyHash, 128),
     }];
   });
 
   const derivedPoints = Math.round(entries.reduce((sum, entry) => sum + entry.points, 0) * 100) / 100;
-  const fallbackPoints = cleanPoints(raw.estimatedPoints);
   return {
     enabled: raw.enabled === true,
     anchorId,
@@ -185,8 +206,8 @@ function normalizeCardEstimate(value: unknown): LoyaltyCardEstimate | null {
     anchorReason: cleanAnchorReason(raw.anchorReason),
     cardLinks,
     entries,
-    estimatedPoints: entries.length > 0 ? derivedPoints : fallbackPoints,
-    countedTransactionCount: entries.length > 0 ? entries.length : Math.max(0, Math.floor(Number(raw.countedTransactionCount) || 0)),
+    estimatedPoints: derivedPoints,
+    countedTransactionCount: entries.length,
     excludedTransactionCount: Math.max(0, Math.floor(Number(raw.excludedTransactionCount) || 0)),
     lastCalculatedAt: cleanTimestamp(raw.lastCalculatedAt),
   };
@@ -271,12 +292,39 @@ export function getLoyaltyProgramDaysUntilRisk(program: LoyaltyProgram, referenc
   return Math.round((risk.getTime() - today) / 86400000);
 }
 
-export function getLoyaltyProgramEstimatedPoints(program: LoyaltyProgram) {
-  return cleanPoints(program.cardEstimate?.estimatedPoints);
+function loyaltyEstimateEntryHasCurrentEvidence(entry: LoyaltyEstimateEntry, referenceDate = new Date()) {
+  if (!entry.evidenceCardKey || !entry.evidenceObservedAt) return false;
+  const evidence = getHomeRewardRuleEvidence(entry.evidenceCardKey, referenceDate);
+  if (!evidence.eligible) return false;
+  const entryObservedAt = Date.parse(entry.evidenceObservedAt);
+  const currentObservedAt = Date.parse(String(evidence.evidenceObservedAt || ""));
+  return Number.isFinite(entryObservedAt)
+    && Number.isFinite(currentObservedAt)
+    && entryObservedAt <= currentObservedAt
+    && entry.evidenceAlgorithmVersion === evidence.evidenceAlgorithmVersion
+    && entry.evidenceRowFactHash === evidence.rowFactHash
+    && entry.evidenceClaimSetHash === evidence.claimSetHash
+    && entry.evidenceSourcePolicyHash === evidence.sourcePolicyHash;
 }
 
-export function getLoyaltyProgramDisplayBalance(program: LoyaltyProgram) {
-  return Math.round((cleanPoints(program.balance) + getLoyaltyProgramEstimatedPoints(program)) * 100) / 100;
+export function getLoyaltyProgramEstimatedPoints(
+  program: LoyaltyProgram,
+  referenceDate = new Date(),
+  options: { evidenceMode?: "verified" | "manual-preview" } = {}
+) {
+  const entries = program.cardEstimate?.entries || [];
+  const eligibleEntries = options.evidenceMode === "manual-preview"
+    ? entries
+    : entries.filter((entry) => loyaltyEstimateEntryHasCurrentEvidence(entry, referenceDate));
+  return Math.round(eligibleEntries.reduce((sum, entry) => sum + cleanPoints(entry.points), 0) * 100) / 100;
+}
+
+export function getLoyaltyProgramDisplayBalance(
+  program: LoyaltyProgram,
+  referenceDate = new Date(),
+  options: { evidenceMode?: "verified" | "manual-preview" } = {}
+) {
+  return Math.round((cleanPoints(program.balance) + getLoyaltyProgramEstimatedPoints(program, referenceDate, options)) * 100) / 100;
 }
 
 function findCatalogEntry(program: LoyaltyProgram, catalog: LoyaltyProgramCatalogEntry[]) {
@@ -286,45 +334,109 @@ function findCatalogEntry(program: LoyaltyProgram, catalog: LoyaltyProgramCatalo
 export function getLoyaltyProgramEstimatedValue(
   program: LoyaltyProgram,
   customValuations: CustomValuations = {},
-  catalog = getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[]
+  catalog = getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[],
+  options: { referenceDate?: Date; evidenceMode?: LoyaltyValuationMode } = {}
 ) {
   const entry = findCatalogEntry(program, catalog);
   const currency = program.rewardCurrency || entry?.currency || null;
+  const referenceDate = options.referenceDate || new Date();
+  const evidenceMode: LoyaltyValuationMode = options.evidenceMode === "manual-preview"
+    ? "manual-preview"
+    : "verified";
+  const displayBalance = getLoyaltyProgramDisplayBalance(program, referenceDate, { evidenceMode });
+
+  if (currency === "CASH" || currency === "USD") {
+    return {
+      currency,
+      centsPerPoint: 100,
+      value: displayBalance,
+      hasEstimate: true,
+      usesCustomValuation: false,
+      verified: true,
+      valuationStatus: "verified" as LoyaltyValuationStatus,
+      valuationSource: "cash_identity" as LoyaltyValuationSource,
+      label: "Verified cash value",
+    };
+  }
+
+  // A review date or source URL does not prove a cents-per-point fact. Until
+  // the VALUATIONS surface ships a generated, content-bound receipt, automatic
+  // dollar values must remain unavailable.
+  if (evidenceMode !== "manual-preview") {
+    return {
+      currency,
+      centsPerPoint: null,
+      value: 0,
+      hasEstimate: false,
+      usesCustomValuation: false,
+      verified: false,
+      valuationStatus: "unavailable" as LoyaltyValuationStatus,
+      valuationSource: "unavailable" as LoyaltyValuationSource,
+      label: "Estimate unavailable - valuation receipt required",
+    };
+  }
+
   const overridden = currency ? customValuations[currency] : undefined;
   const sharedValuation = currency ? VALUATIONS[currency] : undefined;
-  const centsPerPoint = overridden !== undefined
+  const candidate = overridden !== undefined
     ? Number(overridden)
     : sharedValuation !== undefined
       ? Number(sharedValuation)
       : Number(entry?.defaultCentsPerPoint);
-  const hasEstimate = Number.isFinite(centsPerPoint) && centsPerPoint > 0;
+  const hasEstimate = Number.isFinite(candidate) && candidate > 0;
+  const valuationSource: LoyaltyValuationSource = !hasEstimate
+    ? "unavailable"
+    : overridden !== undefined
+      ? "custom"
+      : sharedValuation !== undefined
+        ? "catalog_default"
+        : "program_default";
+
   return {
     currency,
-    centsPerPoint: hasEstimate ? centsPerPoint : null,
-    value: hasEstimate ? Math.round(getLoyaltyProgramDisplayBalance(program) * centsPerPoint) / 100 : 0,
+    centsPerPoint: hasEstimate ? candidate : null,
+    value: hasEstimate ? Math.round(displayBalance * candidate) / 100 : 0,
     hasEstimate,
-    usesCustomValuation: overridden !== undefined,
+    usesCustomValuation: hasEstimate && overridden !== undefined,
+    verified: false,
+    valuationStatus: (hasEstimate ? "manual_estimate" : "unavailable") as LoyaltyValuationStatus,
+    valuationSource,
+    label: hasEstimate ? "Manual estimate" : "Estimate unavailable",
   };
 }
 
 export function summarizeLoyaltyPrograms(
   value: unknown,
   customValuations: CustomValuations = {},
-  referenceDate = new Date()
+  referenceDate = new Date(),
+  options: { evidenceMode?: LoyaltyValuationMode } = {}
 ) {
+  const evidenceMode: LoyaltyValuationMode = options.evidenceMode === "manual-preview"
+    ? "manual-preview"
+    : "verified";
   const programs = normalizeLoyaltyPrograms(value).filter((program) => program.status === "active");
   const risks = programs
     .map((program) => ({ program, daysUntilRisk: getLoyaltyProgramDaysUntilRisk(program, referenceDate) }))
     .filter((item): item is { program: LoyaltyProgram; daysUntilRisk: number } => item.daysUntilRisk != null)
     .sort((left, right) => left.daysUntilRisk - right.daysUntilRisk);
-  const estimatedValue = programs.reduce(
-    (sum, program) => sum + getLoyaltyProgramEstimatedValue(program, customValuations).value,
-    0
+  const valuations = programs.map((program) =>
+    getLoyaltyProgramEstimatedValue(program, customValuations, undefined, { referenceDate, evidenceMode })
   );
+  const estimatedValue = valuations.reduce((sum, valuation) => sum + valuation.value, 0);
+  const estimatedValueStatus: LoyaltyValuationStatus = valuations.length > 0
+    && valuations.every((valuation) => valuation.verified)
+    ? "verified"
+    : evidenceMode === "manual-preview" && valuations.some((valuation) => valuation.hasEstimate)
+      ? "manual_estimate"
+      : "unavailable";
   return {
     total: programs.length,
-    totalPoints: Math.round(programs.reduce((sum, program) => sum + getLoyaltyProgramDisplayBalance(program), 0) * 100) / 100,
+    totalPoints: Math.round(programs.reduce(
+      (sum, program) => sum + getLoyaltyProgramDisplayBalance(program, referenceDate, { evidenceMode }),
+      0
+    ) * 100) / 100,
     estimatedValue: Math.round(estimatedValue * 100) / 100,
+    estimatedValueStatus,
     nearestRisk: risks[0] || null,
   };
 }

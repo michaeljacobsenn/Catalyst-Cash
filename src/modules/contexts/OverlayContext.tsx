@@ -39,6 +39,11 @@ interface OverlayContextValue {
   renewals: Renewal[];
   cardAnnualFees: Renewal[];
   current: AuditRecord | null;
+  viewing: AuditRecord | null;
+  setViewing: Dispatch<SetStateAction<AuditRecord | null>>;
+  setCurrent: Dispatch<SetStateAction<AuditRecord | null>>;
+  history: AuditRecord[];
+  setHistory: Dispatch<SetStateAction<AuditRecord[]>>;
   financialConfig: CatalystCashConfig;
   personalRules: string;
   setPersonalRules: (value: string) => void;

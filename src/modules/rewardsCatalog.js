@@ -10,9 +10,12 @@
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import { resolveKnownCardProductIdentity } from "./cardProductIdentity.js";
 import { getBestRewardOfferBoost } from "./rewardOffers.js";
-import { calculateCappedRewardYield } from "./rewardCapUsage.js";
 import { formatIssuerBoostAttribution, getActiveIssuerBoosts, resolveIssuerBoost } from "./issuerBoosts.js";
 import { REWARDS_CATALOG_JULY_2026_ENTRIES } from "./rewardsCatalogJuly2026Entries.js";
+import {
+  REWARDS_EVIDENCE_RECEIPT,
+  REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
+} from "./rewardsEvidenceReceipt.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
@@ -31,6 +34,36 @@ const CARD_CATALOG_ALIASES = {
   "amazon business american express": "Amazon Business Card",
   "amazon business amex": "Amazon Business Card",
   "chase apple card": "Apple Card",
+  // "Amex" is how users type these, but it never matches "American Express", and
+  // the shorthand is usually under the 8-character floor the partial matcher
+  // requires. Unmatched cards fall back to a 1x heuristic, so an Amex Gold holder
+  // was being modeled at 1x on categories that actually earn 4x.
+  "amex gold": "American Express Gold Credit Card",
+  "amex gold card": "American Express Gold Credit Card",
+  "american express gold": "American Express Gold Credit Card",
+  "amex business gold": "American Express Business Gold Card",
+  "amex platinum": "The Platinum Card from American Express",
+  "amex platinum card": "The Platinum Card from American Express",
+  "american express platinum": "The Platinum Card from American Express",
+  "amex business platinum": "The Business Platinum Card from American Express",
+  "amex green": "American Express Green Card",
+  "amex blue cash preferred": "American Express Blue Cash Preferred Card",
+  "amex blue cash everyday": "American Express Blue Cash Everyday Card",
+  // Capital One catalog keys omit the issuer prefix, so "Capital One <product>"
+  // matches nothing. Venture X and VentureOne are distinct products and are
+  // mapped separately rather than collapsed into Venture.
+  "capital one venture": "Venture Rewards",
+  "capital one venture rewards": "Venture Rewards",
+  "capital one venture x": "Venture X Rewards",
+  "capital one ventureone": "VentureOne Rewards",
+  // "Capital One Savor" is intentionally unresolved: the current no-fee Savor
+  // and the grandfathered 4% Savor Cash Rewards have materially different terms.
+  // A generic label cannot safely identify which product the user holds.
+  "capital one savorone": "SavorOne Cash Rewards",
+  "capital one quicksilver": "Quicksilver Cash Rewards",
+  "capital one quicksilverone": "QuicksilverOne Cash Rewards",
+  // Citi Premier was renamed Strata Premier; holders still type the old name.
+  "citi premier": "Citi Strata Premier Card",
 };
 const AMBIGUOUS_PARTIAL_CATALOG_NAMES = new Set(["cash rewards", "platinum rewards", "rewards mastercard", "rewards visa", "travel rewards", "travel rewards plus"]);
 const CARD_FAMILY_VARIANT_TOKENS = new Set(["business", "elite", "flex", "infinite", "plus", "preferred", "premium", "reserve", "secured", "student", "unlimited"]);
@@ -51,7 +84,7 @@ const travelPortalBonus = (merchantTypes, portalPrograms, multiplier) => travelT
 
 // Point Valuations (Cents Per Point/Mile)
 // Used to normalize 3x points vs 3% cash back.
-// May 2026 practical-average defaults: these intentionally avoid high-end
+// July 2026 practical-average defaults: these intentionally avoid high-end
 // aspirational redemptions and remain user-overridable in Best Card.
 export let VALUATIONS = {
   CHASE_UR: 1.5,
@@ -60,6 +93,7 @@ export let VALUATIONS = {
   CITI_TYP: 1.5,
   BILT: 1.55,
   CASH: 1.0,
+  ONEKEY_CASH: 1.0,
   // Airline & Hotel Currencies
   DELTA_SKYMILES: 1.1,
   UNITED_MILES: 1.3,
@@ -86,24 +120,53 @@ export let VALUATIONS = {
   AMTRAK_GUEST_REWARDS: 2.5,
 };
 
+const TPG_MONTHLY_VALUATIONS_SOURCE = "https://thepointsguy.com/loyalty-programs/monthly-valuations/";
+const TPG_JULY_2026_BENCHMARKS = Object.freeze({
+  CHASE_UR: 2.05,
+  AMEX_MR: 2.0,
+  CAPITAL_ONE: 1.85,
+  CITI_TYP: 1.9,
+  HILTON_HONORS: 0.4,
+  MARRIOTT_BONVOY: 0.8,
+  HYATT_POINTS: 1.6,
+  FLYING_BLUE: 1.55,
+  EMIRATES_SKYWARDS: 1.2,
+});
+
 export let VALUATIONS_METADATA = Object.fromEntries(
   Object.keys(VALUATIONS).map((currency) => [
     currency,
     {
       reviewedAt: "2026-05-25",
-      source: ["CHASE_UR", "AMEX_MR", "CAPITAL_ONE", "CITI_TYP", "HILTON_HONORS", "MARRIOTT_BONVOY", "HYATT_POINTS"].includes(currency)
-        ? "https://thepointsguy.com/points-and-miles/monthly-valuations/"
-        : "Catalyst Cash practical-average defaults",
+      source: null,
+      evidenceStatus: "EVIDENCE_DEBT",
+      methodology: "Catalyst Cash practical-average default awaiting a current approved benchmark.",
     },
   ])
 );
 
-for (const currency of ["FLYING_BLUE", "EMIRATES_SKYWARDS", "MILES_AND_MORE"]) {
+for (const [currency, benchmarkCentsPerPoint] of Object.entries(TPG_JULY_2026_BENCHMARKS)) {
   VALUATIONS_METADATA[currency] = {
-    reviewedAt: "2026-07-10",
-    source: "https://thepointsguy.com/points-and-miles/monthly-valuations/",
+    reviewedAt: "2026-07-26",
+    source: TPG_MONTHLY_VALUATIONS_SOURCE,
+    benchmarkCentsPerPoint,
+    benchmarkLabel: "TPG July 2026",
+    methodology: "Catalyst Cash conservative practical-average default; the cited TPG value is stored as an aspirational redemption benchmark and is not copied into the default.",
   };
 }
+
+VALUATIONS_METADATA.MILES_AND_MORE = {
+  reviewedAt: "2026-07-26",
+  source: null,
+  evidenceStatus: "EVIDENCE_DEBT",
+  methodology: "Catalyst Cash practical-average default excluded from evidence-gated recommendations because the current TPG monthly valuation page does not publish a Miles & More value.",
+};
+
+VALUATIONS_METADATA.ONEKEY_CASH = {
+  reviewedAt: "2026-07-26",
+  source: "https://creditcards.wellsfargo.com/compare-one-key-credit-cards/",
+  methodology: "OneKeyCash is modeled at its nominal eligible-booking value, not as cash; redemption is restricted to Expedia, Hotels.com, and Vrbo.",
+};
 
 VALUATIONS_METADATA.AMTRAK_GUEST_REWARDS = {
   reviewedAt: "2026-07-10",
@@ -204,7 +267,7 @@ function buildRewardReasoning(card, rewardInfo, category, spendAmount = 0) {
     ? " including an activated offer"
     : rewardInfo?.rotating
       ? " while the rotating category is active"
-      : rewardInfo?.cap
+      : rewardInfo?.cap != null
         ? " subject to tracked category caps"
         : "";
   return `${cardName} earns about ${rate}% on ${categoryLabel}${qualifier}.${annualEstimate}`.trim();
@@ -598,7 +661,12 @@ export function getRewardCategoryPreferenceConfig(cardName, options = {}) {
       title: "Current top-spend categories",
       description: "Choose the categories currently earning the top-spend rate so Best Card does not overstate rewards.",
       categories: categoriesFromSet(eligibleHighestSpendCategories, DEFAULT_HIGHEST_SPEND_CATEGORIES),
-      maxSelections: catalogKey === "American Express Business Gold Card" ? 2 : 1,
+      maxSelections:
+        catalogKey === "World of Hyatt Business"
+          ? 3
+          : catalogKey === "American Express Business Gold Card"
+            ? 2
+            : 1,
     });
   }
 
@@ -702,6 +770,8 @@ export let REWARDS_CATALOG = {
     notes: "Closed to new applicants; modeled for existing holders. Earns 5% on activated rotating categories on up to $1,500 in combined purchases each quarter and 1% otherwise. No welcome offer."
   },
   "Prime Visa": {
+    source: "https://creditcards.chase.com/cash-back-credit-cards/amazon-prime-rewards",
+    lastReviewed: "2026-07-27",
     currency: "CASH",
     dining: 2, gas: 2, transit: 2, "catch-all": 1,
     bonusRules: [
@@ -737,6 +807,8 @@ export let REWARDS_CATALOG = {
   },
   // Southwest
   "Southwest Rapid Rewards Plus": {
+    source: "https://creditcards.chase.com/travel-credit-cards/southwest/plus",
+    lastReviewed: "2026-07-27",
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
       airlineBonus("southwest", 2),
@@ -744,12 +816,16 @@ export let REWARDS_CATALOG = {
     notes: "2x on Southwest and Rapid Rewards hotel/car partners."
   },
   "Southwest Rapid Rewards Priority": {
+    source: "https://creditcards.chase.com/travel-credit-cards/southwest/priority",
+    lastReviewed: "2026-07-27",
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
       airlineBonus("southwest", 2),
     ]
   },
   "Southwest Rapid Rewards Premier": {
+    source: "https://creditcards.chase.com/travel-credit-cards/southwest/premier",
+    lastReviewed: "2026-07-27",
     currency: "SOUTHWEST_RR", "catch-all": 1,
     bonusRules: [
       airlineBonus("southwest", 2),
@@ -896,6 +972,8 @@ export let REWARDS_CATALOG = {
     currency: "CHASE_UR", dining: 3, travel: 3, "catch-all": 1
   },
   "Ink Business Preferred": {
+    source: "https://creditcards.chase.com/small-business-credit-cards/ink-business-preferred",
+    lastReviewed: "2026-07-27",
     currency: "CHASE_UR", travel: 3, "catch-all": 1,
     notes: "3x on travel, shipping, internet/cable/phone, social media advertising (first $150k/yr combined)."
   },
@@ -946,10 +1024,13 @@ export let REWARDS_CATALOG = {
   "World of Hyatt Business": {
     currency: "HYATT_POINTS", "catch-all": 1,
     "highest-spend": 2,
-    highestSpendCategories: ["dining", "shipping", "transit", "gas", "utilities"],
+    highestSpendCategories: ["dining", "shipping", "transit", "gas"],
     bonusRules: [
       directHotelBonus("hyatt", 4),
-    ]
+    ],
+    source: "https://creditcards.chase.com/business-credit-cards/world-of-hyatt/hyatt-business-card",
+    lastReviewed: "2026-07-26",
+    notes: "4x at Hyatt and 2x in the cardholder's top three eligible categories each quarter. Chase's full list is dining, shipping, direct airline purchases, local transit and commuting, social-media and search-engine advertising, car rentals, gas, and internet/cable/phone services; fitness clubs and gym memberships separately earn 2x. Catalyst safely automates only dining, shipping, transit, and gas. Direct-airline, rental-car, advertising, telecom, and fitness distinctions remain at 1x because the current category schema cannot isolate them without overstating rewards.",
   },
 
   // ════════════════════════════════════════════════════════════
@@ -1231,8 +1312,20 @@ export let REWARDS_CATALOG = {
     ]
   },
   "Lowe's Business Rewards Card": {
-    currency: "CASH", "catch-all": 2,
-    notes: "2% on Lowe's purchases."
+    currency: "CASH", dining: 2, office_supply: 2, "catch-all": 1,
+    aliases: ["Lowe's Business Rewards Card from American Express"],
+    availability: "grandfathered",
+    bonusRules: [{ merchantBrands: ["lowes"], multiplier: 2 }],
+    source: "https://global.americanexpress.com/card-benefits/terms/lowes-business-rewards",
+    lastReviewed: "2026-07-26",
+    notes: "Legacy American Express-issued product: 2% back at Lowe's, U.S. restaurants, and U.S. office-supply stores, plus 1% otherwise. Direct U.S. wireless-service purchases also earn 2%, but Catalyst leaves the broad utilities category at 1% because it cannot safely distinguish eligible service from equipment or non-wireless utilities.",
+  },
+  "MyLowe's Pro Rewards American Express Card": {
+    currency: "CASH", "catch-all": 0,
+    bonusRules: [{ merchantBrands: ["lowes"], multiplier: 5 }],
+    source: "https://www.lowes.com/l/Credit/business-credit-center",
+    lastReviewed: "2026-07-26",
+    notes: "Current Synchrony-issued product on the American Express network. Catalyst models only the durable 5% Lowe's point-of-sale discount. The separate 2x dining, office-supply, and wireless-service points and 1x other-purchase points are restricted MyLowe's Pro Rewards points with no cash value under the program terms, so they are omitted from cash rankings until a restricted-reward currency is supported.",
   },
   "Lowe's Business Credit Card": {
     currency: "CASH", "catch-all": 1,
@@ -1271,7 +1364,11 @@ export let REWARDS_CATALOG = {
     ],
     notes: "10x hotels and rental cars plus 5x flights through Capital One Travel. 2x elsewhere."
   },
-  "Quicksilver Cash Rewards": { currency: "CASH", "catch-all": 1.5 },
+  "Quicksilver Cash Rewards": {
+    source: "https://www.capitalone.com/credit-cards/cash-back/quicksilver/",
+    lastReviewed: "2026-07-27",
+    currency: "CASH", "catch-all": 1.5
+  },
   "QuicksilverOne Cash Rewards": { currency: "CASH", "catch-all": 1.5 },
   "VentureOne Rewards": {
     currency: "CAPITAL_ONE",
@@ -1289,8 +1386,16 @@ export let REWARDS_CATALOG = {
     notes: "Capital One credit-building card with no rewards program."
   },
   // Capital One Business
-  "Spark Cash Plus": { currency: "CASH", "catch-all": 2 },
-  "Spark Cash Select": { currency: "CASH", "catch-all": 1.5 },
+  "Spark Cash Plus": {
+    source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-plus/",
+    lastReviewed: "2026-07-27",
+    currency: "CASH", "catch-all": 2
+  },
+  "Spark Cash Select": {
+    source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
+    lastReviewed: "2026-07-27",
+    currency: "CASH", "catch-all": 1.5
+  },
   "Capital One Spark Classic for Business": {
     currency: "CASH", "catch-all": 1,
     bonusRules: [travelPortalBonus(["hotel", "rental_car"], "capital_one_travel", 5)],
@@ -1300,7 +1405,11 @@ export let REWARDS_CATALOG = {
   },
   "Spark Miles for Business": { currency: "CAPITAL_ONE", "catch-all": 2 },
   "Spark Miles Select": { currency: "CAPITAL_ONE", "catch-all": 1.5 },
-  "Venture X Business": { currency: "CAPITAL_ONE", travel: 5, "catch-all": 2 },
+  "Venture X Business": {
+    source: "https://www.capitalone.com/small-business/credit-cards/venture-x-business/",
+    lastReviewed: "2026-07-27",
+    currency: "CAPITAL_ONE", travel: 5, "catch-all": 2
+  },
 
   // ════════════════════════════════════════════════════════════
   // CITI
@@ -1318,6 +1427,8 @@ export let REWARDS_CATALOG = {
     notes: "5x on the eligible category with the highest posted spend each billing cycle (up to $500). 1x all else. Closed to new applicants as of May 28, 2026; existing cardmembers are not impacted, and Citi offers the card only by product change."
   },
   "Citi Strata Premier Card": {
+    source: "https://www.citi.com/usc/lpaca/citi/rewards/stratapremier/external_1sp25/index.html",
+    lastReviewed: "2026-07-27",
     currency: "CITI_TYP",
     dining: 3, groceries: 3, gas: 3, travel: 3, "catch-all": 1,
     notes: "3x restaurants, supermarkets, gas and EV charging stations, air travel, and hotels. 1x all else."
@@ -1363,6 +1474,8 @@ export let REWARDS_CATALOG = {
     notes: "5% at Costco gas and 4% on other eligible gas and EV charging purchases on the first $7,000 combined each year, then 1%. 3% dining and eligible travel. 2% at Costco and Costco.com. 1% otherwise."
   },
   "Citi / AAdvantage Platinum Select World Elite Mastercard": {
+    source: "https://www.citi.com/credit-cards/citi-aadvantage-platinum-select-world-elite-mastercard",
+    lastReviewed: "2026-07-27",
     currency: "AA_AADVANTAGE", dining: 2, gas: 2, "catch-all": 1,
     bonusRules: [
       directAirlineBonus("american_airlines", 2),
@@ -1379,6 +1492,8 @@ export let REWARDS_CATALOG = {
     notes: "2x at grocery stores and on eligible American Airlines purchases; 1x otherwise."
   },
   "Citi / AAdvantage Executive World Elite Mastercard": {
+    source: "https://www.citi.com/credit-cards/citi-aadvantage-executive-world-elite-mastercard",
+    lastReviewed: "2026-07-27",
     currency: "AA_AADVANTAGE", "catch-all": 1,
     bonusRules: [
       directAirlineBonus("american_airlines", 4),
@@ -1386,6 +1501,8 @@ export let REWARDS_CATALOG = {
     ]
   },
   "Citi / AAdvantage Globe Mastercard": {
+    source: "https://www.citi.com/credit-cards/citi-aadvantage-globe-mastercard",
+    lastReviewed: "2026-07-27",
     currency: "AA_AADVANTAGE", dining: 2, transit: 2, "catch-all": 1,
     bonusRules: [
       directAirlineBonus("american_airlines", 3),
@@ -1420,7 +1537,11 @@ export let REWARDS_CATALOG = {
     notes: "Closed to new applicants; modeled for existing holders. 5x at airlines, travel agencies, and restaurants; 3x at hotels and cruise lines; 1x otherwise. Generic travel is modeled conservatively at 3x. No welcome offer."
   },
   // Citi co-brand/store cards (minimal rewards)
-  "AT&T Points Plus Card From Citi": { currency: "CITI_TYP", "catch-all": 1 },
+  "AT&T Points Plus Card From Citi": {
+    source: "https://www.citi.com/credit-cards/citi-att-pointsplus-credit-card",
+    lastReviewed: "2026-07-27",
+    currency: "CITI_TYP", "catch-all": 1
+  },
   "Bloomingdale's Credit Cards": { currency: "CASH", "catch-all": 1 },
   "Exxon Mobil Smart Card+ Credit Card": {
     currency: "CASH", "catch-all": 0,
@@ -1454,16 +1575,16 @@ export let REWARDS_CATALOG = {
     currency: "CASH", "catch-all": 0,
     aliases: ["Tractor Supply Credit Card", "Tractor Supply Store Card"],
     bonusRules: [{ merchantBrands: ["tractor_supply"], multiplier: 5 }],
-    source: "https://www.tractorsupply.com/tsc/cms/credit",
-    lastReviewed: "2026-07-10",
+    source: "https://www.citi.com/credit-cards/citi-tractor-supply-credit-cards",
+    lastReviewed: "2026-07-26",
     notes: "5% back in Neighbor's Club rewards on eligible Tractor Supply purchases. Store-only card issued by Citi."
   },
   "TSC Visa Card": {
     currency: "CASH", gas: 3, groceries: 3, "catch-all": 1,
     aliases: ["Tractor Supply Co. Visa", "Tractor Supply Visa Card"],
     bonusRules: [{ merchantBrands: ["tractor_supply"], multiplier: 5 }],
-    source: "https://www.tractorsupply.com/tsc/cms/credit",
-    lastReviewed: "2026-07-10",
+    source: "https://www.citi.com/credit-cards/citi-tractor-supply-credit-cards",
+    lastReviewed: "2026-07-26",
     notes: "5% back in Neighbor's Club rewards at Tractor Supply, 3% at gas stations, grocery stores, and eligible veterinary services, and 1% otherwise. Veterinary MCCs are not a fixed catalog category. Issued by Citi."
   },
   "Wayfair's Credit Cards": {
@@ -1636,6 +1757,8 @@ export let REWARDS_CATALOG = {
     currency: "CASH", "catch-all": 1.5
   },
   "Business Advantage Travel Rewards World Mastercard": {
+    source: "https://business.bankofamerica.com/en/credit-cards/business-advantage-travel-rewards",
+    lastReviewed: "2026-07-27",
     currency: "BOFA_POINTS", "catch-all": 1.5
   },
   "Alaska Airlines Visa Business card": {
@@ -1793,20 +1916,24 @@ export let REWARDS_CATALOG = {
     notes: "Retired after February 6, 2026. Transactions on the former Wells Fargo Bilt Mastercard are declined; Wells Fargo accounts that remained open converted to Wells Fargo Autograph cards. This legacy key remains for old portfolio resolution."
   },
   "One Key Card": {
-    currency: "CASH",
+    currency: "ONEKEY_CASH",
     dining: 3, groceries: 3, gas: 3, "catch-all": 1.5,
     bonusRules: [
       travelBrandBonus(["expedia", "hotelsdotcom", "vrbo"], 3),
     ],
-    notes: "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 1.5% elsewhere."
+    source: "https://creditcards.wellsfargo.com/one-key-credit-card/",
+    lastReviewed: "2026-07-26",
+    notes: "Earns 3% in OneKeyCash on Expedia, Hotels.com, Vrbo, dining, groceries, and gas, and 1.5% elsewhere. OneKeyCash is not cash and can only be redeemed for eligible bookings on Expedia, Hotels.com, and Vrbo; its 1-cent nominal booking value does not imply cash liquidity."
   },
   "One Key+ Card": {
-    currency: "CASH",
+    currency: "ONEKEY_CASH",
     dining: 3, groceries: 3, gas: 3, "catch-all": 2,
     bonusRules: [
       travelBrandBonus(["expedia", "hotelsdotcom", "vrbo"], 3),
     ],
-    notes: "Modeled as OneKeyCash at cash-like value: 3% on Expedia, Hotels.com, Vrbo, dining, groceries, and gas; 2% elsewhere."
+    source: "https://creditcards.wellsfargo.com/one-key-plus-credit-card/",
+    lastReviewed: "2026-07-26",
+    notes: "Earns 3% in OneKeyCash on Expedia, Hotels.com, Vrbo, dining, groceries, and gas, and 2% elsewhere. OneKeyCash is not cash and can only be redeemed for eligible bookings on Expedia, Hotels.com, and Vrbo; its 1-cent nominal booking value does not imply cash liquidity."
   },
   // Wells Fargo Business
   "Signify Business Cash Card by Wells Fargo": {
@@ -1932,8 +2059,8 @@ export let REWARDS_CATALOG = {
   },
   "Synchrony Premier World Mastercard": {
     currency: "CASH", "catch-all": 2,
-    source: "https://www.synchrony.com/marketplace",
-    lastReviewed: "2026-07-10",
+    source: "https://www.synchrony.com/financing/synchrony-mastercards",
+    lastReviewed: "2026-07-26",
     notes: "Unlimited 2% cash back on eligible purchases."
   },
   "BP Rewards Visa Signature Card": {
@@ -1977,10 +2104,11 @@ export let REWARDS_CATALOG = {
   "Rakuten Cash Back Visa": {
     currency: "CASH", "catch-all": 1,
     cardStatus: "discontinued",
-    discontinuedAt: "2022-09-18",
-    source: "https://help.ebates.com/hc/en-us/articles/7990044444691-Rakuten-Cash-Back-Visa-Credit-Card-Program-FAQ",
-    lastReviewed: "2026-07-10",
-    notes: "The Synchrony-issued Rakuten Cash Back Visa program ended after September 17, 2022. Rakuten's current U.S. card is a distinct American Express product."
+    historicalSource: "https://help.ebates.com/hc/en-us/articles/7990044444691-Rakuten-Cash-Back-Visa-Credit-Card-Program-FAQ",
+    currentDistinctProductSource: "https://www.rakuten.com/help/article/rakuten-card-faq-41496840335891",
+    evidenceStatus: "EVIDENCE_DEBT",
+    lastReviewed: "2026-07-26",
+    notes: "The legacy Synchrony-issued Rakuten Cash Back Visa is retired, but its former first-party FAQ is no longer available. The exact retirement date remains historical evidence debt. Rakuten's current U.S. American Express card is a distinct product and is not used as replacement evidence for this Visa."
   },
   "Amazon Store Card": {
     currency: "CASH", "catch-all": 0,
@@ -2018,7 +2146,11 @@ export let REWARDS_CATALOG = {
   // ════════════════════════════════════════════════════════════
   // TD BANK
   // ════════════════════════════════════════════════════════════
-  "TD Double Up Credit Card": { currency: "CASH", "catch-all": 2 },
+  "TD Double Up Credit Card": {
+    source: "https://www.td.com/us/en/personal-banking/credit-cards/double-up",
+    lastReviewed: "2026-07-27",
+    currency: "CASH", "catch-all": 2
+  },
   "TD Clear Credit Card": {
     currency: "CASH", "catch-all": 1,
     notes: "No rewards. Low APR card."
@@ -2163,11 +2295,9 @@ export let REWARDS_CATALOG = {
   "Alliant Cashback Visa Signature Credit Card": {
     currency: "CASH", "catch-all": 1.5,
     aliases: ["Alliant Visa Signature Card"],
-    bonusRules: [{ multiplier: 2.5, capKey: "tier_one" }],
-    caps: { tier_one: 10000 }, capPeriods: { tier_one: "statement" },
-    source: "https://www.alliantcreditunion.org/images/uploads/files/VisaSignatureCreditCardDisclosure.pdf",
-    lastReviewed: "2026-07-10",
-    notes: "Tier One earns 2.5% cash back on up to $10,000 in qualifying purchases per billing cycle, then 1.5%; checking and deposit requirements apply. Tier Two earns 1.5%."
+    source: "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf",
+    lastReviewed: "2026-07-26",
+    notes: "Unlimited 1.5% cash back on all eligible purchases per billing cycle. The former 2.5% checking-balance tier and $10,000 billing-cycle cap no longer apply."
   },
   "Amex EveryDay Credit Card": {
     currency: "AMEX_MR", groceries: 2, "catch-all": 1,
@@ -2599,10 +2729,10 @@ export let REWARDS_CATALOG = {
     currency: "CASH",
     "catch-all": 1.5,
     cardStatus: "discontinued",
-    discontinuedAt: "2022-11-11",
-    source: "https://www.getevolved.com/important-information/",
-    lastReviewed: "2026-07-10",
-    notes: "Purchasing privileges were suspended in November 2022 and the BlockFi-branded card program was wound down after BlockFi's bankruptcy. The legacy key remains for old portfolio resolution.",
+    source: "https://blockfi.com/wp-content/uploads/2023/08/BlockFi_Rewards_Program_and_Crypto_Account_Terms_and_Conditions_-FINAL-.pdf",
+    retirementSource: "https://blockfi.com/blockfi-platform-shutdown/",
+    lastReviewed: "2026-07-26",
+    notes: "Official historical terms preserve the legacy 1.5 rewards-per-dollar rate, and BlockFi's shutdown notice proves the platform is retired. The exact card-suspension day remains historical evidence debt, so no unsupported discontinuation date is encoded. This key remains only for old portfolio resolution.",
   },
   "Gemini Credit Card": { currency: "CASH", dining: 3, groceries: 2, "catch-all": 1, notes: "Rewards paid in crypto." },
   "Crypto.com Visa Card": { currency: "CASH", "catch-all": 1, notes: "Up to 5% in CRO based on staking tier." },
@@ -2956,14 +3086,37 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
     website: options?.merchantWebsite,
   });
   const resolvedCategory = resolveRewardCategoryForMerchant(category, merchantIdentity);
+  const manualPreview = options?.evidenceMode === "manual-preview";
+  const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
 
   const scored = cards.map(card => {
     if (isRewardsCatalogCardDiscontinued(card?.name)) return null;
     if (!wasCardOwnedOn(card, options?.transactionDate)) return null;
-    const rewardInfo = getCardMultiplier(card.name, resolvedCategory, customValuations, { ...options, card, merchantIdentity });
+    const rewardRuleEvidence = manualPreview
+      ? null
+      : getHomeRewardRuleEvidence(card?.name, evidenceReferenceDate);
+    if (!manualPreview && !rewardRuleEvidence?.eligible) return null;
+    const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = card || {};
+    const rankingCard = manualPreview ? card : evidenceSafeCard;
+    const rankingValuations = manualPreview ? customValuations : {};
+    const rankingOptions = manualPreview
+      ? { ...options, card: rankingCard, merchantIdentity }
+      : {
+          ...options,
+          activeOffers: [],
+          card: rankingCard,
+          issuerBoosts: {},
+          merchantIdentity,
+        };
+    const rewardInfo = getCardMultiplier(
+      card.name,
+      resolvedCategory,
+      rankingValuations,
+      rankingOptions
+    );
     let finalYield = rewardInfo.effectiveYield;
     const offerBoost = getBestRewardOfferBoost({
-      offers: options?.activeOffers,
+      offers: manualPreview ? options?.activeOffers : [],
       card,
       category: resolvedCategory,
       merchantName:
@@ -2977,18 +3130,22 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
     if (rewardInfo.cap != null) {
       const capKeys = [rewardInfo.capKey, resolvedCategory, merchantIdentity?.rewardCategory].filter(Boolean);
       const { used, hasTrackedCap } = readTrackedCapAmount(usedCaps, card.id, capKeys);
+      const availableCap = Math.max(0, rewardInfo.cap - used);
 
       if (capMode === "conservative" && !hasTrackedCap && rewardInfo.cap < HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE) {
         finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
-      } else {
-        finalYield = calculateCappedRewardYield({
-          cap: rewardInfo.cap,
-          used,
-          spend: spendAmount,
-          multiplier: rewardInfo.multiplier,
-          baseMultiplier: rewardInfo.base,
-          cpp: rewardInfo.cpp,
-        }).effectiveYield;
+      } else if (spendAmount > 0 && spendAmount > availableCap) {
+        const spendAtHighRate = availableCap;
+        const spendAtBaseRate = spendAmount - availableCap;
+
+        if (spendAtHighRate === 0) {
+          finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
+        } else {
+          const blendedReturn = (spendAtHighRate * rewardInfo.multiplier * rewardInfo.cpp / 100) + (spendAtBaseRate * rewardInfo.base * rewardInfo.cpp / 100);
+          finalYield = parseFloat(((blendedReturn / spendAmount) * 100).toFixed(2));
+        }
+      } else if (used >= rewardInfo.cap) {
+        finalYield = parseFloat((rewardInfo.base * rewardInfo.cpp).toFixed(2));
       }
     }
     if (offerBoost.yieldBoost > 0) {
@@ -3030,6 +3187,9 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       capKey: rewardInfo.capKey,
       merchantBrand: rewardInfo.merchantBrand,
       merchantType: rewardInfo.merchantType,
+      evidenceMode: manualPreview ? "manual-preview" : "verified",
+      evidenceQualified: Boolean(rewardRuleEvidence?.eligible),
+      rewardRuleEvidence,
       availableCredit:
         Number(card?.limit ?? card?.creditLimit) > 0
           ? Math.max(0, Number(card?.limit ?? card?.creditLimit) - (Number(card?.balance) || 0))
@@ -3053,8 +3213,20 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
   return scored;
 }
 
+export function rankOptimalCardsForManualPreview(cards, category, customValuations = {}, options = {}) {
+  return rankOptimalCards(cards, category, customValuations, {
+    ...options,
+    evidenceMode: "manual-preview",
+  });
+}
+
 export function getOptimalCard(cards, category, customValuations = {}, options = {}) {
   const scored = rankOptimalCards(cards, category, customValuations, options);
+  return scored?.[0] || null;
+}
+
+export function getOptimalCardForManualPreview(cards, category, customValuations = {}, options = {}) {
+  const scored = rankOptimalCardsForManualPreview(cards, category, customValuations, options);
   return scored?.[0] || null;
 }
 
@@ -3066,7 +3238,11 @@ export const REWARDS_CATALOG_METADATA = {
   staleWindowDays: 90,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS = 45;
+const REWARDS_EVIDENCE_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const EVIDENCE_HASH_PATTERN = /^[a-f0-9]{64}$/;
+export const SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION = "rewards-semantic-evidence-v4";
+export const HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS = 1;
+let activeRewardsEvidenceReceipt = REWARDS_EVIDENCE_RECEIPT;
 
 function strictHttpsEvidenceUrl(value) {
   if (typeof value !== "string" || !value || value.trim() !== value) return null;
@@ -3078,73 +3254,128 @@ function strictHttpsEvidenceUrl(value) {
   }
 }
 
-function strictUtcDateKey(value) {
-  const key = String(value || "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
-  const [year, month, day] = key.split("-").map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
-    ? key
-    : null;
+function isPlainEvidenceObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function currentEvidencePair(source, reviewedAt, referenceDate, maxAgeDays) {
-  const sourceUrl = strictHttpsEvidenceUrl(source);
-  const reviewedDate = strictUtcDateKey(reviewedAt);
-  const reference = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
-  const referenceKey = Number.isFinite(reference.getTime()) ? strictUtcDateKey(reference.toISOString()) : null;
-  if (!sourceUrl || !reviewedDate || !referenceKey) return null;
-  const reviewedTime = Date.parse(`${reviewedDate}T00:00:00.000Z`);
-  const referenceTime = Date.parse(`${referenceKey}T00:00:00.000Z`);
-  const ageDays = Math.round((referenceTime - reviewedTime) / DAY_MS);
-  return ageDays >= 0 && ageDays <= maxAgeDays
-    ? { sourceUrl, reviewedAt: reviewedDate, ageDays }
-    : null;
+function sortEvidenceValue(value) {
+  if (Array.isArray(value)) return value.map(sortEvidenceValue);
+  if (!isPlainEvidenceObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, nested]) => [key, sortEvidenceValue(nested)])
+  );
+}
+
+function canonicalEvidenceJson(value) {
+  return JSON.stringify(sortEvidenceValue(value));
+}
+
+function resolveEvidenceReceiptRow(catalog, cardName, visited = new Set()) {
+  if (visited.has(cardName)) return null;
+  const directRow = catalog?.[cardName];
+  if (!isPlainEvidenceObject(directRow)) return null;
+  const nextVisited = new Set(visited);
+  nextVisited.add(cardName);
+  if (!directRow.variantOf) {
+    return { row: { ...directRow }, inheritanceChain: [cardName] };
+  }
+  const parent = resolveEvidenceReceiptRow(catalog, String(directRow.variantOf), nextVisited);
+  return parent
+    ? {
+        row: { ...parent.row, ...directRow },
+        inheritanceChain: [...parent.inheritanceChain, cardName],
+      }
+    : { row: { ...directRow }, inheritanceChain: [cardName] };
+}
+
+function receiptRowMatchesCatalog(cardName, receiptRow, catalog) {
+  if (!isPlainEvidenceObject(receiptRow) || !isPlainEvidenceObject(receiptRow.resolvedRow)) return false;
+  if (!Array.isArray(receiptRow.inheritanceChain) || receiptRow.inheritanceChain.length === 0) return false;
+  if (!Array.isArray(receiptRow.provedClaimIds) || receiptRow.provedClaimIds.length === 0) return false;
+  if (new Set(receiptRow.provedClaimIds).size !== receiptRow.provedClaimIds.length) return false;
+  if (!receiptRow.provedClaimIds.every((claimId) => typeof claimId === "string" && claimId.length > 0)) return false;
+  if (!Number.isFinite(Date.parse(String(receiptRow.observedAt || "")))) return false;
+  if (!strictHttpsEvidenceUrl(receiptRow.sourceUrl)) return false;
+  for (const hash of [
+    receiptRow.claimSetHash,
+    receiptRow.contentHash,
+    receiptRow.evidenceCaptureHash,
+    receiptRow.rowFactHash,
+    receiptRow.sourcePolicyHash,
+  ]) {
+    if (!EVIDENCE_HASH_PATTERN.test(String(hash || ""))) return false;
+  }
+  const resolved = resolveEvidenceReceiptRow(catalog, cardName);
+  return Boolean(
+    resolved
+    && canonicalEvidenceJson(resolved.inheritanceChain) === canonicalEvidenceJson(receiptRow.inheritanceChain)
+    && canonicalEvidenceJson(resolved.row) === canonicalEvidenceJson(receiptRow.resolvedRow)
+    && String(resolved.row.source || "") === receiptRow.sourceUrl
+  );
+}
+
+export function validateRewardsEvidenceReceipt(receipt, catalog = REWARDS_CATALOG) {
+  if (!isPlainEvidenceObject(receipt) || !isPlainEvidenceObject(catalog)) return false;
+  if (receipt.schemaVersion !== REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION) return false;
+  if (receipt.algorithmVersion !== SUPPORTED_REWARDS_EVIDENCE_ALGORITHM_VERSION) return false;
+  if (receipt.freshnessSlaDays !== HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS) return false;
+  if (receipt.surfaceContractHash !== REWARDS_EVIDENCE_RECEIPT.surfaceContractHash) return false;
+  if (!Number.isFinite(Date.parse(String(receipt.generatedAt || "")))) return false;
+  if (!isPlainEvidenceObject(receipt.rows) || Object.keys(receipt.rows).length === 0) return false;
+  return Object.entries(receipt.rows).every(([cardName, receiptRow]) =>
+    receiptRowMatchesCatalog(cardName, receiptRow, catalog)
+  );
+}
+
+export function validateRewardsCatalogEvidencePackage(newCatalog, receipt) {
+  if (!isPlainEvidenceObject(receipt)) return false;
+  const candidateCatalog = newCatalog
+    ? { ...REWARDS_CATALOG, ...newCatalog }
+    : REWARDS_CATALOG;
+  return validateRewardsEvidenceReceipt(receipt, candidateCatalog);
+}
+
+export function getActiveRewardsEvidenceReceipt() {
+  return activeRewardsEvidenceReceipt;
 }
 
 export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Date()) {
   const cardKey = resolveCatalogCardKey(cardNameOrKey);
-  const directRules = cardKey ? REWARDS_CATALOG[cardKey] : null;
-  const resolvedRules = cardKey ? resolveCatalogRulesByKey(cardKey) : null;
-  const ruleEvidence = directRules
-    ? currentEvidencePair(
-        directRules.source,
-        directRules.lastReviewed,
-        referenceDate,
-        HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS
-      )
-    : null;
-  if (!cardKey || !directRules || !resolvedRules || !ruleEvidence) {
-    return { eligible: false, cardKey: cardKey || null, reason: "reward_rule_unverified" };
+  if (!cardKey) {
+    return { eligible: false, cardKey: null, reason: "reward_rule_unverified" };
+  }
+  if (!validateRewardsEvidenceReceipt(activeRewardsEvidenceReceipt, REWARDS_CATALOG)) {
+    return { eligible: false, cardKey, reason: "evidence_receipt_invalid" };
+  }
+  const receiptRow = activeRewardsEvidenceReceipt.rows[cardKey];
+  if (!receiptRow) {
+    return { eligible: false, cardKey, reason: "reward_rule_unverified" };
+  }
+  const reference = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const referenceMs = reference.getTime();
+  const observedMs = Date.parse(receiptRow.observedAt);
+  if (!Number.isFinite(referenceMs) || !Number.isFinite(observedMs)) {
+    return { eligible: false, cardKey, reason: "evidence_receipt_invalid" };
+  }
+  const ageMs = referenceMs - observedMs;
+  if (ageMs < -REWARDS_EVIDENCE_MAX_FUTURE_SKEW_MS) {
+    return { eligible: false, cardKey, reason: "evidence_receipt_from_future" };
+  }
+  if (ageMs > activeRewardsEvidenceReceipt.freshnessSlaDays * DAY_MS) {
+    return { eligible: false, cardKey, reason: "evidence_receipt_stale" };
   }
 
-  if (Number(resolvedRules.rotating) > 0) {
-    const rotatingEntry = getCurrentRotatingCalendarEntry(cardKey, referenceDate);
-    const rotatingEvidence = rotatingEntry
-      ? currentEvidencePair(
-          rotatingEntry.source,
-          rotatingEntry.verifiedAt || rotatingEntry.reviewedAt,
-          referenceDate,
-          HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS
-        )
-      : null;
-    if (!rotatingEvidence || collectCategories(rotatingEntry?.categories).size === 0) {
-      return { eligible: false, cardKey, reason: "rotating_rule_unverified" };
-    }
+  const resolvedRules = resolveCatalogRulesByKey(cardKey);
+  const currency = String(resolvedRules?.currency || "CASH").trim() || "CASH";
+  if (currency !== "CASH") {
+    return { eligible: false, cardKey, currency, reason: "valuation_unverified" };
   }
-
-  const currency = String(resolvedRules.currency || "CASH").trim() || "CASH";
-  let valuationEvidence = null;
-  if (currency !== "CASH" && !(Number.isFinite(Number(resolvedRules.pointValuation)) && Number(resolvedRules.pointValuation) > 0)) {
-    const metadata = VALUATIONS_METADATA[currency];
-    valuationEvidence = currentEvidencePair(
-      metadata?.source,
-      metadata?.reviewedAt,
-      referenceDate,
-      HOME_REWARD_RULE_EVIDENCE_MAX_AGE_DAYS
-    );
-    if (!valuationEvidence) {
-      return { eligible: false, cardKey, reason: "valuation_unverified" };
+  if (Number(resolvedRules?.rotating) > 0) {
+    const quarterPrefix = `rotating:${getCurrentRewardQuarter(reference)}:`;
+    if (!receiptRow.provedClaimIds.some((claimId) => claimId.startsWith(quarterPrefix))) {
+      return { eligible: false, cardKey, currency, reason: "rotating_rule_unverified" };
     }
   }
 
@@ -3152,10 +3383,37 @@ export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Dat
     eligible: true,
     cardKey,
     currency,
-    ruleSourceUrl: ruleEvidence.sourceUrl,
-    ruleReviewedAt: ruleEvidence.reviewedAt,
-    valuationSourceUrl: valuationEvidence?.sourceUrl || null,
-    valuationReviewedAt: valuationEvidence?.reviewedAt || null,
+    ruleSourceUrl: receiptRow.sourceUrl,
+    ruleReviewedAt: receiptRow.observedAt.slice(0, 10),
+    evidenceObservedAt: receiptRow.observedAt,
+    evidenceAlgorithmVersion: activeRewardsEvidenceReceipt.algorithmVersion,
+    rowFactHash: receiptRow.rowFactHash,
+    claimSetHash: receiptRow.claimSetHash,
+    sourcePolicyHash: receiptRow.sourcePolicyHash,
+    valuationSourceUrl: null,
+    valuationReviewedAt: null,
+  };
+}
+
+export function getVerifiedCardMultiplier(card, category, options = {}) {
+  const sourceCard = typeof card === "string" ? { name: card } : card;
+  const cardName = String(sourceCard?.name || "").trim();
+  const evidenceReferenceDate = options?.evidenceReferenceDate || options?.referenceDate || new Date();
+  const rewardRuleEvidence = getHomeRewardRuleEvidence(cardName, evidenceReferenceDate);
+  if (!rewardRuleEvidence.eligible) return null;
+
+  const { rewardRateOverrides: _ignoredRewardRateOverrides, ...evidenceSafeCard } = sourceCard || {};
+  const rewardInfo = getCardMultiplier(cardName, category, {}, {
+    ...options,
+    activeOffers: [],
+    card: evidenceSafeCard,
+    issuerBoosts: {},
+  });
+  return {
+    ...rewardInfo,
+    evidenceMode: "verified",
+    evidenceQualified: true,
+    rewardRuleEvidence,
   };
 }
 
@@ -3221,7 +3479,7 @@ export function getRewardsCatalogMetadata(referenceDate = new Date(), options = 
   const otaSyncedAt = readCatalogStorage("ota_catalog_synced_at");
   const otaReviewedAt = readCatalogStorage("ota_catalog_reviewed_at");
   const failedAt = readCatalogStorage("ota_catalog_sync_failed_at");
-  const runtimeReviewedAt = newestCatalogDate(otaReviewedAt, otaSyncedAt);
+  const runtimeReviewedAt = newestCatalogDate(otaReviewedAt);
   const effectiveReviewedAt =
     newestCatalogDate(runtimeReviewedAt, REWARDS_CATALOG_METADATA.builtInReviewedAt) ||
     REWARDS_CATALOG_METADATA.builtInReviewedAt;
@@ -3280,8 +3538,22 @@ export function getRewardsCatalogMetadata(referenceDate = new Date(), options = 
 /**
  * Updates local constants using an Over-The-Air JSON payload.
  */
-export function injectOTACatalog(newCatalog, newValuations, newValuationsMetadata) {
-  if (newCatalog) REWARDS_CATALOG = { ...REWARDS_CATALOG, ...newCatalog };
+export function injectOTACatalog(
+  newCatalog,
+  newValuations,
+  newValuationsMetadata,
+  newEvidenceReceipt = null
+) {
+  if (newCatalog || newEvidenceReceipt) {
+    if (!newEvidenceReceipt) return false;
+    const candidateCatalog = newCatalog
+      ? { ...REWARDS_CATALOG, ...newCatalog }
+      : REWARDS_CATALOG;
+    if (!validateRewardsEvidenceReceipt(newEvidenceReceipt, candidateCatalog)) return false;
+    if (newCatalog) REWARDS_CATALOG = candidateCatalog;
+    activeRewardsEvidenceReceipt = newEvidenceReceipt;
+  }
   if (newValuations) VALUATIONS = { ...VALUATIONS, ...newValuations };
   if (newValuationsMetadata) VALUATIONS_METADATA = { ...VALUATIONS_METADATA, ...newValuationsMetadata };
+  return true;
 }

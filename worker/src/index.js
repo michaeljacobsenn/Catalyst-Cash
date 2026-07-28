@@ -42,11 +42,7 @@ import { validateRequiredWorkerSecrets } from "./lib/runtimeConfig.js";
 
 
 
-import {
-  purgeExpiredAuditLogs,
-  resolveAuditLogRetentionDays,
-  updateAuditLogRow,
-} from "./lib/auditLogStore.js";
+import { updateAuditLogRow } from "./lib/auditLogStore.js";
 import { handleHouseholdRoute } from "./routes/householdRoutes.js";
 import { handleMarketRoute } from "./routes/marketRoutes.js";
 import { handleBrandAssetRoute } from "./routes/brandAssetRoutes.js";
@@ -56,7 +52,12 @@ import { handleTrialRoute } from "./routes/trialRoutes.js";
 import { handleReferralRoute } from "./routes/referralRoutes.js";
 import { handleDiscordRoute } from "./routes/discordRoutes.js";
 import { handleRevenueCatWebhookRoute } from "./routes/revenueCatWebhookRoutes.js";
-import { handleCatalogRoute, publishLatestPublicCatalog } from "./routes/catalogRoutes.js";
+import {
+  getCatalogControlReadiness,
+  handleCatalogControlRoute,
+} from "./routes/catalogControlRoutes.js";
+import { runCatalogControlScheduled } from "./routes/catalogControlScheduled.js";
+import { handleCatalogRoute } from "./routes/catalogRoutes.js";
 import { handlePlaidRoute } from "./routes/plaidRoutes.js";
 import { handleAuditRoute } from "./routes/aiRoutes.js";
 
@@ -133,6 +134,14 @@ export default {
     });
     if (revenueCatWebhookResponse) return revenueCatWebhookResponse;
 
+    const catalogControlResponse = await handleCatalogControlRoute({
+      request,
+      url,
+      env,
+      workerLog,
+    });
+    if (catalogControlResponse) return catalogControlResponse;
+
     const systemResponse = await handleSystemRoute({
       request,
       url,
@@ -141,6 +150,7 @@ export default {
       buildHeaders,
       DEFAULTS,
       getWorkerGatingMode,
+      getCatalogControlReadiness,
       resolveAuthenticatedActor,
       resolveVerifiedRevenueCatAppUserId,
       createIdentityChallenge,
@@ -260,11 +270,7 @@ export default {
       });
     }
   },
-  async scheduled(_controller, env, ctx) {
-    const retentionDays = resolveAuditLogRetentionDays(env);
-    ctx.waitUntil(Promise.allSettled([
-      purgeExpiredAuditLogs(env.DB, retentionDays),
-      publishLatestPublicCatalog(env, { fetchWithTimeout, workerLog }),
-    ]));
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runCatalogControlScheduled(controller, env));
   },
 };

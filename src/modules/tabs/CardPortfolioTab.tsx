@@ -1409,8 +1409,10 @@ export default memo(function CardPortfolioTab({ proEnabled = false, embedded = f
                 0%   { background-position: -200% center; }
                 100% { background-position: 200% center; }
             }
-            .hover-lift { transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important; cursor: pointer; }
-            .hover-lift:hover { transform: translateY(-2px) scale(1.01); box-shadow: none !important; z-index: 5; }
+            .hover-lift { transition: transform var(--motion-feedback) var(--motion-ease-out) !important; cursor: pointer; }
+            @media (hover: hover) and (pointer: fine) {
+              .hover-lift:hover { transform: translateY(-2px) scale(1.01); box-shadow: none !important; z-index: 5; }
+            }
             @keyframes setupSurfaceGlow {
               0%, 100% { box-shadow: none; }
               18%, 72% {

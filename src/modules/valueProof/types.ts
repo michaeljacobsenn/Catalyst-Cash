@@ -43,6 +43,7 @@ export interface SignupBonusArchiveEntry {
   bonusId?: string | null;
   cardId?: string | null;
   status?: string | null;
+  rewardAmount?: number | string | null;
   rewardValue?: number | string | null;
   rewardValueEvidenceVerified?: boolean | null;
   rewardValueSource?: string | null;

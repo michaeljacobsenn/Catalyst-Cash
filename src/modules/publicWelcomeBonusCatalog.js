@@ -7,28 +7,29 @@
  * can edit terms before relying on an offer.
  */
 
+import {
+  publicCatalogCardMatcherMatches,
+  validatePublicCatalogCardMatchers,
+} from "./publicCatalogCardMatcher.js";
 import { PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS } from "./publicWelcomeBonusExpansionData.js";
 
 export const PUBLIC_WELCOME_BONUSES_PAYLOAD_SCHEMA_VERSION = 1;
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-22.2";
-export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-22T20:58:56.000Z";
-export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 60;
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_VERSION = "2026-07-26.1";
+export const PUBLIC_WELCOME_BONUSES_PAYLOAD_GENERATED_AT = "2026-07-27T03:00:51.000Z";
+export const PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS = 1;
+export const RETIRED_PUBLIC_WELCOME_BONUS_IDS = Object.freeze([
+  "bonus:amex-gold-100000-6000-180",
+  "bonus:andrews-titanium-10000-1500-90",
+  "bonus:barclays-princess-20000-1000-90",
+  "bonus:us-bank-business-altitude-connect-75000-6000-180",
+]);
+
+const RETIRED_PUBLIC_WELCOME_BONUS_ID_SET = new Set(RETIRED_PUBLIC_WELCOME_BONUS_IDS);
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const PUBLIC_WELCOME_BONUSES_MAX_AGE_MS = 65 * 24 * 60 * 60 * 1000;
 const PUBLIC_WELCOME_BONUSES_MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 const MAX_PUBLIC_WELCOME_BONUSES = 300;
-
-const ISSUER_ALIASES = {
-  "american express": ["amex", "american express"],
-  chase: ["chase", "jpmorgan chase", "jp morgan chase", "j.p. morgan"],
-  "capital one": ["capital one", "capitalone"],
-  citi: ["citi", "citibank", "citi bank"],
-  "bank of america": ["bank of america", "bofa", "boa"],
-  "us bank": ["us bank", "u s bank", "u.s. bank"],
-  "wells fargo": ["wells fargo"],
-  discover: ["discover"],
-};
 
 const TITLE_CASE_OVERRIDES = new Map([
   ["aaa", "AAA"],
@@ -54,9 +55,11 @@ const TITLE_CASE_OVERRIDES = new Map([
 /**
  * @typedef {Object} PublicWelcomeBonus
  * @property {string} id Stable catalog id, prefixed with `bonus:`.
- * @property {string} issuer Institution issuing the offer.
+ * @property {string} issuer Legacy institution name.
+ * @property {string} [displayIssuer] Optional validated institution display name whose casing is preserved verbatim.
  * @property {string} cardName Card product the offer applies to.
- * @property {string} title Display title.
+ * @property {string} title Legacy display title.
+ * @property {string} [displayTitle] Optional validated display title whose casing is preserved verbatim.
  * @property {number} rewardAmount Numeric reward amount.
  * @property {string} rewardCurrency Rewards currency key used by signupBonuses.ts.
  * @property {number} spendRequired Required net purchases.
@@ -66,10 +69,17 @@ const TITLE_CASE_OVERRIDES = new Map([
  * @property {boolean} [instantOffer] True for granted-on-approval offers with no spend goal; spendRequired and spendWindowDays must be 0 and the entry is browse-only (not trackable).
  * @property {string} [startsAt] ISO yyyy-mm-dd if the public offer has a published start.
  * @property {string} [endsAt] ISO yyyy-mm-dd if the public offer has a published end.
- * @property {string} [verifiedAt] ISO date when manually reviewed.
- * @property {string} [source] Public source page.
+ * @property {string} [endsAtInstant] Exact UTC ISO instant when issuer terms publish a time zone.
+ * @property {string} [supersedesId] Retired catalog definition replaced by this materially different offer.
+ * @property {Array<{rewardAmount: number, rewardCurrency: string, cumulativeSpendRequired: number, incrementalSpendRequired?: number, spendWindowDays: number}>} [spendStages] Source-published cumulative spend stages.
+ * @property {{amountUsd: number, kind: "method_specific"|"maximum", methods: string[]}} [redemptionValue] Issuer-stated redemption value without converting the primary reward to cash.
+ * @property {{amountUsd: number, spendRequired: number, spendWindowDays: number}} [statementCredit] Additional statement-credit component.
+ * @property {{firstYearAmountUsd: number, ongoingAmountUsd: number, introductoryPeriodMonths: number}} [annualFee] Promotional and ongoing annual fee.
+ * @property {string} [verifiedAt] Legacy ISO date when the row was reviewed; this metadata does not prove the monetary terms.
+ * @property {string} [source] Primary public source page.
+ * @property {string[]} [supportingSources] Additional official sources needed to prove distinct terms.
  * @property {string} [notes] Short user-facing caveat.
- * @property {Array<{issuer?: string, names?: string[], requiresProductMatch?: boolean}>} [cardMatchers]
+ * @property {Array<{issuer?: string, names?: string[], exactNames?: string[], excludedNames?: string[], excludedTokens?: string[], audience?: "personal"|"business", requiresProductMatch?: boolean}>} [cardMatchers]
  */
 
 /** @type {PublicWelcomeBonus[]} */
@@ -324,7 +334,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CAPITAL_ONE",
     spendRequired: 10000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-27",
     source: "https://www.capitalone.com/small-business/credit-cards/venture-business/",
     cardMatchers: [{ issuer: "Capital One", names: ["Venture Business", "Capital One Venture Business"] }],
     notes: "Public Capital One page showed 100,000 bonus miles after $10,000 in the first 3 months. Purchase APR shown on the source page was 24.49% variable. Business-card eligibility applies.",
@@ -338,7 +348,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CAPITAL_ONE",
     spendRequired: 4500,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-27",
     source: "https://www.capitalone.com/small-business/credit-cards/ventureone-business/",
     cardMatchers: [{ issuer: "Capital One", names: ["VentureOne Business", "Capital One VentureOne Business"] }],
     notes: "Public Capital One page showed 50,000 miles after $4,500 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",
@@ -352,7 +362,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 10000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-27",
     source: "https://www.capitalone.com/small-business/credit-cards/spark-cash/",
     cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash", "Capital One Spark Cash"] }],
     notes: "Public Capital One page showed a $1,000 cash bonus after $10,000 in the first 3 months. Purchase APR shown on the source page was 24.49% variable. Business-card eligibility applies.",
@@ -366,7 +376,7 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "CASH",
     spendRequired: 6000,
     spendWindowDays: 90,
-    verifiedAt: "2026-06-11",
+    verifiedAt: "2026-07-27",
     source: "https://www.capitalone.com/small-business/credit-cards/spark-cash-select/",
     cardMatchers: [{ issuer: "Capital One", names: ["Spark Cash Select", "Capital One Spark Cash Select"] }],
     notes: "Public Capital One page showed a $750 cash bonus after $6,000 in the first 3 months. Purchase APR shown on the source page was 16.74% to 22.74% variable. Business-card eligibility applies.",
@@ -443,19 +453,20 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public Amex page showed an as-high-as 175,000 point offer after $12,000 in 6 months. Edit amount if your approved offer differs.",
   },
   {
-    id: "bonus:amex-gold-100000-6000-180",
+    id: "bonus:amex-gold-100000-8000-180",
+    supersedesId: "bonus:amex-gold-100000-6000-180",
     issuer: "American Express",
     cardName: "American Express Gold Card",
     title: "Gold Card welcome offer",
     rewardAmount: 100000,
     rewardCurrency: "AMEX_MR",
-    spendRequired: 6000,
+    spendRequired: 8000,
     spendWindowDays: 180,
     isVariableOffer: true,
-    verifiedAt: "2026-07-18",
-    source: "https://www.americanexpress.com/us/credit-cards/card/gold-card/",
+    verifiedAt: "2026-07-26",
+    source: "https://www.americanexpress.com/en-us/credit-cards/apply/terms/personal/gold-card/25330-10-0/",
     cardMatchers: [{ issuer: "American Express", names: ["American Express Gold", "Amex Gold", "Gold Card"] }],
-    notes: "Public Amex page showed an as-high-as 100,000 point offer after $6,000 in 6 months. Edit amount if approved offer differs.",
+    notes: "Amex terms showed an as-high-as 100,000 Membership Rewards offer after $8,000 in 6 months. Approved offers vary; confirm your exact offer before tracking.",
   },
   {
     id: "bonus:amex-blue-cash-preferred-300-3000-180",
@@ -541,12 +552,14 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "HILTON_HONORS",
     spendRequired: 2000,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-15",
+    verifiedAt: "2026-07-26",
     limitedTime: true,
     endsAt: "2026-07-29",
-    source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+    endsAtInstant: "2026-07-30T06:59:00.000Z",
+    statementCredit: { amountUsd: 100, spendRequired: 2000, spendWindowDays: 180 },
+    source: "https://www.americanexpress.com/us/credit-cards/card-application/apply/prospect/terms/hilton-honors-credit-card/25330-10-0",
     cardMatchers: [{ issuer: "American Express", names: ["Hilton Honors American Express Card"] }],
-    notes: "Limited-time public Amex page showed 100,000 Hilton points plus a $100 statement credit after $2,000 in 6 months.",
+    notes: "Amex terms showed 100,000 Hilton points plus a $100 statement credit after $2,000 in 6 months. Offer ends July 29, 2026 at 11:59 PM MST.",
   },
   {
     id: "bonus:amex-hilton-surpass-130000-3000-180",
@@ -557,12 +570,14 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "HILTON_HONORS",
     spendRequired: 3000,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-15",
+    verifiedAt: "2026-07-26",
     limitedTime: true,
     endsAt: "2026-07-29",
-    source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+    endsAtInstant: "2026-07-30T06:59:00.000Z",
+    annualFee: { firstYearAmountUsd: 0, ongoingAmountUsd: 150, introductoryPeriodMonths: 12 },
+    source: "https://www.americanexpress.com/us/credit-cards/card-application/apply/prospect/terms/hilton-honors-surpass-credit-card/25330-10-0",
     cardMatchers: [{ issuer: "American Express", names: ["Hilton Honors American Express Surpass", "Hilton Surpass"] }],
-    notes: "Limited-time public Amex page showed 130,000 Hilton points after $3,000 in 6 months. Offer ends July 29, 2026.",
+    notes: "Amex terms showed 130,000 Hilton points after $3,000 in 6 months, with a $0 first-year annual fee then $150. Offer ends July 29, 2026 at 11:59 PM MST.",
   },
   {
     id: "bonus:amex-hilton-aspire-175000-6000-180",
@@ -573,12 +588,13 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "HILTON_HONORS",
     spendRequired: 6000,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-15",
+    verifiedAt: "2026-07-26",
     limitedTime: true,
     endsAt: "2026-07-29",
-    source: "https://www.americanexpress.com/us/credit-cards/category/rewards-hilton-honors/",
+    endsAtInstant: "2026-07-30T06:59:00.000Z",
+    source: "https://www.americanexpress.com/us/credit-cards/card-application/apply/prospect/terms/hilton-honors-aspire-credit-card/25330-10-0",
     cardMatchers: [{ issuer: "American Express", names: ["Hilton Honors American Express Aspire", "Hilton Aspire"] }],
-    notes: "Limited-time public Amex page showed 175,000 Hilton points after $6,000 in 6 months. Offer ends July 29, 2026.",
+    notes: "Amex terms showed 175,000 Hilton points after $6,000 in 6 months. Offer ends July 29, 2026 at 11:59 PM MST.",
   },
   {
     id: "bonus:amex-marriott-brilliant-150000-8000-180",
@@ -589,10 +605,14 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     rewardCurrency: "MARRIOTT_BONVOY",
     spendRequired: 8000,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-18",
-    source: "https://www.marriott.com/credit-cards/marriott-bonvoy-brilliant-american-express-card.mi",
+    spendStages: [
+      { rewardAmount: 100000, rewardCurrency: "MARRIOTT_BONVOY", cumulativeSpendRequired: 6000, spendWindowDays: 180 },
+      { rewardAmount: 50000, rewardCurrency: "MARRIOTT_BONVOY", cumulativeSpendRequired: 8000, incrementalSpendRequired: 2000, spendWindowDays: 180 },
+    ],
+    verifiedAt: "2026-07-26",
+    source: "https://www.marriott.com/credit-cards/american-express-credit-cards.mi",
     cardMatchers: [{ issuer: "American Express", names: ["Marriott Bonvoy Brilliant", "Bonvoy Brilliant"] }],
-    notes: "Official Marriott/Amex co-brand page showed 100,000 Marriott points after $6,000 plus 50,000 more after an additional $2,000 in 6 months.",
+    notes: "Official Marriott page showed 100,000 points after $6,000 plus 50,000 more after an additional $2,000, all within 6 months (150,000 points after $8,000 total).",
   },
   {
     id: "bonus:amex-business-platinum-300000-20000-90",
@@ -1004,18 +1024,24 @@ const BUNDLED_PUBLIC_WELCOME_BONUSES = [
     notes: "Public U.S. Bank page showed $750 cash back after $6,000 in eligible purchases within 180 days.",
   },
   {
-    id: "bonus:us-bank-business-altitude-connect-75000-6000-180",
+    id: "bonus:us-bank-business-altitude-connect-75000-us-bank-points-6000-180",
+    supersedesId: "bonus:us-bank-business-altitude-connect-75000-6000-180",
     issuer: "US Bank",
     cardName: "U.S. Bank Business Altitude Connect Visa Signature Card",
     title: "Business Altitude Connect bonus",
-    rewardAmount: 750,
-    rewardCurrency: "CASH",
+    rewardAmount: 75000,
+    rewardCurrency: "US_BANK_POINTS",
     spendRequired: 6000,
     spendWindowDays: 180,
-    verifiedAt: "2026-07-18",
+    redemptionValue: {
+      amountUsd: 750,
+      kind: "maximum",
+      methods: ["eligible_travel", "real_time_rewards_travel", "eligible_us_bank_deposit"],
+    },
+    verifiedAt: "2026-07-26",
     source: "https://www.usbank.com/business-banking/business-credit-cards/business-altitude-connect-credit-card.html",
     cardMatchers: [{ issuer: "US Bank", names: ["U.S. Bank Business Altitude Connect", "Business Altitude Connect"] }],
-    notes: "Public U.S. Bank page showed 75,000 bonus points after $6,000 in 180 days, represented as a maximum $750 deposit-or-travel-equivalent value.",
+    notes: "U.S. Bank showed 75,000 points after $6,000 in 180 days, worth up to $750 only through listed travel or eligible U.S. Bank deposit redemptions. Points are not modeled as cash.",
   },
   {
     id: "bonus:us-bank-business-leverage-60000-6000-120",
@@ -1058,17 +1084,6 @@ function normalizeText(value) {
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9+]+/g, " ")
     .trim();
-}
-
-function normalizeIssuer(value) {
-  const normalized = normalizeText(value);
-  if (!normalized) return "";
-  for (const [issuer, aliases] of Object.entries(ISSUER_ALIASES)) {
-    if (aliases.some((alias) => normalized === normalizeText(alias) || normalized.includes(normalizeText(alias)))) {
-      return issuer;
-    }
-  }
-  return normalized;
 }
 
 function titleCaseWord(word) {
@@ -1130,72 +1145,111 @@ function isSafeUrlOrNull(value) {
   }
 }
 
-function isValidCardMatcher(matcher) {
-  if (!isPlainObject(matcher)) return false;
-  if (matcher.issuer != null && !isSafeOfferText(matcher.issuer, 80)) return false;
-  if (matcher.requiresProductMatch != null && typeof matcher.requiresProductMatch !== "boolean") return false;
-  if (matcher.names != null) {
-    if (!Array.isArray(matcher.names) || matcher.names.length === 0 || matcher.names.length > 16) return false;
-    if (!matcher.names.every((name) => isSafeOfferText(name, 120))) return false;
-  }
-  return Boolean(matcher.issuer || matcher.names?.length);
+function hasOnlyKeys(value, allowedKeys) {
+  return Object.keys(value).every((key) => allowedKeys.has(key));
 }
 
-function isValidCardMatchers(value) {
+function isIsoInstantOrNull(value) {
   if (value == null) return true;
-  if (!Array.isArray(value) || value.length === 0 || value.length > 12) return false;
-  return value.every(isValidCardMatcher);
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return false;
+  const normalized = new Date(timestamp).toISOString();
+  return normalized === value || normalized === value.replace(/Z$/, ".000Z");
 }
 
-function isGenericPlaidCardName(value) {
-  const text = normalizeText(value);
-  return !text || /^card(?:\s+[x0-9*]+)?$/.test(text) || /^credit card(?:\s+[x0-9*]+)?$/.test(text);
-}
-
-function getCardProductText(card) {
-  return [card?.name, card?.nickname].map((value) => normalizeText(value)).filter(Boolean).join(" ");
-}
-
-function containsNormalizedPhrase(text, phrase) {
-  const textTokens = normalizeText(text).split(/\s+/).filter(Boolean);
-  const phraseTokens = normalizeText(phrase).split(/\s+/).filter(Boolean);
-  if (!textTokens.length || !phraseTokens.length || phraseTokens.length > textTokens.length) return false;
-  for (let index = 0; index <= textTokens.length - phraseTokens.length; index += 1) {
-    if (phraseTokens.every((token, offset) => textTokens[index + offset] === token)) return true;
-  }
-  return false;
-}
-
-function cardIssuerMatches(card, issuer) {
-  const expectedIssuer = normalizeIssuer(issuer);
-  if (!expectedIssuer) return true;
-  const candidates = [card?.issuer, card?.institution, card?.name, card?.nickname].map(normalizeIssuer).filter(Boolean);
-  return candidates.some((candidate) => candidate === expectedIssuer || candidate.includes(expectedIssuer) || expectedIssuer.includes(candidate));
-}
-
-function cardProductMatches(card, names = []) {
-  const productText = getCardProductText(card);
-  if (!productText || isGenericPlaidCardName(card?.name)) return false;
-  return names.some((name) => {
-    const key = normalizeText(name);
-    return Boolean(key && containsNormalizedPhrase(productText, key));
+function isValidSupportingSources(value) {
+  if (value == null) return true;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 4) return false;
+  const seen = new Set();
+  return value.every((source) => {
+    if (!isSafeUrlOrNull(source)) return false;
+    const normalized = source.toLowerCase();
+    if (seen.has(normalized)) return false;
+    seen.add(normalized);
+    return true;
   });
 }
 
-function bonusCardMatcherMatches(card, matcher) {
-  if (!card || !isPlainObject(matcher)) return false;
-  if (!cardIssuerMatches(card, matcher.issuer)) return false;
-  const names = Array.isArray(matcher.names) ? matcher.names : [];
-  const requiresProductMatch = matcher.requiresProductMatch !== false && names.length > 0;
-  if (!requiresProductMatch) return true;
-  return cardProductMatches(card, names);
+function isValidSpendStages(value, bonus) {
+  if (value == null) return true;
+  if (!Array.isArray(value) || value.length < 2 || value.length > 6) return false;
+  let cumulativeReward = 0;
+  let priorSpend = 0;
+  for (const stage of value) {
+    if (!isPlainObject(stage) || !hasOnlyKeys(stage, new Set([
+      "rewardAmount",
+      "rewardCurrency",
+      "cumulativeSpendRequired",
+      "incrementalSpendRequired",
+      "spendWindowDays",
+    ]))) return false;
+    if (!isNonNegativeNumberOrNull(stage.rewardAmount) || Number(stage.rewardAmount) <= 0) return false;
+    if (stage.rewardCurrency !== bonus.rewardCurrency) return false;
+    if (!isNonNegativeNumberOrNull(stage.cumulativeSpendRequired) || Number(stage.cumulativeSpendRequired) <= priorSpend) return false;
+    const increment = Number(stage.cumulativeSpendRequired) - priorSpend;
+    if (stage.incrementalSpendRequired != null && Number(stage.incrementalSpendRequired) !== increment) return false;
+    if (!isNonNegativeNumberOrNull(stage.spendWindowDays) || Number(stage.spendWindowDays) !== Number(bonus.spendWindowDays)) return false;
+    cumulativeReward += Number(stage.rewardAmount);
+    priorSpend = Number(stage.cumulativeSpendRequired);
+  }
+  return cumulativeReward === Number(bonus.rewardAmount) && priorSpend === Number(bonus.spendRequired);
+}
+
+function isValidRedemptionValue(value) {
+  if (value == null) return true;
+  if (!isPlainObject(value) || !hasOnlyKeys(value, new Set(["amountUsd", "kind", "methods"]))) return false;
+  if (!isNonNegativeNumberOrNull(value.amountUsd) || Number(value.amountUsd) <= 0) return false;
+  if (!["method_specific", "maximum"].includes(value.kind)) return false;
+  if (!Array.isArray(value.methods) || value.methods.length === 0 || value.methods.length > 8) return false;
+  const seen = new Set();
+  return value.methods.every((method) => {
+    if (typeof method !== "string" || !/^[a-z0-9_]{1,60}$/.test(method) || seen.has(method)) return false;
+    seen.add(method);
+    return true;
+  });
+}
+
+function isValidStatementCredit(value) {
+  if (value == null) return true;
+  if (!isPlainObject(value) || !hasOnlyKeys(value, new Set(["amountUsd", "spendRequired", "spendWindowDays"]))) return false;
+  return isNonNegativeNumberOrNull(value.amountUsd) &&
+    Number(value.amountUsd) > 0 &&
+    isNonNegativeNumberOrNull(value.spendRequired) &&
+    isNonNegativeNumberOrNull(value.spendWindowDays) &&
+    Number(value.spendWindowDays) > 0 &&
+    Number(value.spendWindowDays) <= 730;
+}
+
+function isValidAnnualFee(value) {
+  if (value == null) return true;
+  if (!isPlainObject(value) || !hasOnlyKeys(value, new Set([
+    "firstYearAmountUsd",
+    "ongoingAmountUsd",
+    "introductoryPeriodMonths",
+  ]))) return false;
+  return isNonNegativeNumberOrNull(value.firstYearAmountUsd) &&
+    isNonNegativeNumberOrNull(value.ongoingAmountUsd) &&
+    Number.isInteger(value.introductoryPeriodMonths) &&
+    value.introductoryPeriodMonths > 0 &&
+    value.introductoryPeriodMonths <= 24;
 }
 
 function copyPublicWelcomeBonuses(bonuses = BUNDLED_PUBLIC_WELCOME_BONUSES) {
   return bonuses.map((bonus) => ({
     ...bonus,
-    title: formatPublicWelcomeBonusTitle(bonus.title),
-    issuer: formatPublicWelcomeBonusTitle(bonus.issuer),
+    title: bonus.displayTitle ?? formatPublicWelcomeBonusTitle(bonus.title),
+    issuer: bonus.displayIssuer ?? formatPublicWelcomeBonusTitle(bonus.issuer),
+    ...(Array.isArray(bonus.spendStages) ? { spendStages: bonus.spendStages.map((stage) => ({ ...stage })) } : {}),
+    ...(bonus.redemptionValue ? {
+      redemptionValue: {
+        ...bonus.redemptionValue,
+        methods: [...bonus.redemptionValue.methods],
+      },
+    } : {}),
+    ...(bonus.statementCredit ? { statementCredit: { ...bonus.statementCredit } } : {}),
+    ...(bonus.annualFee ? { annualFee: { ...bonus.annualFee } } : {}),
+    ...(Array.isArray(bonus.supportingSources) ? { supportingSources: [...bonus.supportingSources] } : {}),
   }));
 }
 
@@ -1203,20 +1257,41 @@ function isValidPublicWelcomeBonus(bonus) {
   if (!isPlainObject(bonus)) return false;
   if (!isSafeOfferText(bonus.id, 140) || !bonus.id.startsWith("bonus:")) return false;
   if (!isSafeOfferText(bonus.title, 140)) return false;
+  if (bonus.displayTitle != null && !isSafeOfferText(bonus.displayTitle, 140)) return false;
   if (!isSafeOfferText(bonus.issuer, 100)) return false;
+  if (bonus.displayIssuer != null && !isSafeOfferText(bonus.displayIssuer, 100)) return false;
   if (!isSafeOfferText(bonus.cardName, 140)) return false;
   if (!isSafeOfferText(bonus.rewardCurrency, 60)) return false;
   if (bonus.notes != null && !isSafeOfferText(bonus.notes, 320)) return false;
   if (!isSafeUrlOrNull(bonus.source)) return false;
-  if (!isValidCardMatchers(bonus.cardMatchers)) return false;
+  if (!isValidSupportingSources(bonus.supportingSources)) return false;
+  if (bonus.supersedesId != null && (
+    !isSafeOfferText(bonus.supersedesId, 140) ||
+    !bonus.supersedesId.startsWith("bonus:") ||
+    bonus.supersedesId === bonus.id ||
+    !RETIRED_PUBLIC_WELCOME_BONUS_ID_SET.has(bonus.supersedesId)
+  )) return false;
+  if (RETIRED_PUBLIC_WELCOME_BONUS_ID_SET.has(bonus.id)) return false;
+  if (!validatePublicCatalogCardMatchers(bonus.cardMatchers, {
+    maxMatchers: 12,
+    maxIssuerLength: 80,
+    maxNameLength: 120,
+  })) return false;
   if (!isNonNegativeNumberOrNull(bonus.rewardAmount) || Number(bonus.rewardAmount) <= 0) return false;
   if (!isNonNegativeNumberOrNull(bonus.spendRequired)) return false;
   if (!isNonNegativeNumberOrNull(bonus.spendWindowDays) || Number(bonus.spendWindowDays) > 730) return false;
   if (!isIsoDateOrNull(bonus.startsAt)) return false;
   if (!isIsoDateOrNull(bonus.endsAt)) return false;
+  if (!isIsoInstantOrNull(bonus.endsAtInstant)) return false;
+  if (bonus.endsAtInstant != null && bonus.endsAt == null) return false;
+  if (!isValidSpendStages(bonus.spendStages, bonus)) return false;
+  if (!isValidRedemptionValue(bonus.redemptionValue)) return false;
+  if (!isValidStatementCredit(bonus.statementCredit)) return false;
+  if (!isValidAnnualFee(bonus.annualFee)) return false;
   if (!isIsoDateOrNull(bonus.verifiedAt)) return false;
   if (bonus.isVariableOffer != null && typeof bonus.isVariableOffer !== "boolean") return false;
   if (bonus.limitedTime != null && typeof bonus.limitedTime !== "boolean") return false;
+  if (bonus.limitedTime === true && bonus.endsAt == null && bonus.endsAtInstant == null) return false;
   if (bonus.instantOffer != null && typeof bonus.instantOffer !== "boolean") return false;
   return true;
 }
@@ -1242,12 +1317,18 @@ export function getActivePublicWelcomeBonuses() {
 
 export function isPublicWelcomeBonusActive(bonus, referenceDate = new Date()) {
   const startsAt = bonus?.startsAt ? new Date(`${bonus.startsAt}T00:00:00`) : null;
-  const endsAt = bonus?.endsAt ? new Date(`${bonus.endsAt}T23:59:59`) : null;
+  const exactEndsAt = bonus?.endsAtInstant ? new Date(String(bonus.endsAtInstant)) : null;
+  const fallbackEndsAt = bonus?.endsAt ? new Date(`${bonus.endsAt}T23:59:59.999`) : null;
+  const endsAt = exactEndsAt && Number.isFinite(exactEndsAt.getTime()) ? exactEndsAt : fallbackEndsAt;
   if (startsAt && Number.isFinite(startsAt.getTime()) && startsAt.getTime() > referenceDate.getTime()) return false;
   if (endsAt && Number.isFinite(endsAt.getTime()) && endsAt.getTime() < referenceDate.getTime()) return false;
   return true;
 }
 
+/**
+ * Enforces the PUBLIC_WELCOME_BONUSES one-day review SLA for browse references.
+ * A recent review date and reachable URL are not content-bound terms evidence.
+ */
 export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
   const verifiedAt = String(bonus?.verifiedAt || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(verifiedAt)) return false;
@@ -1259,7 +1340,7 @@ export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
       parsedVerifiedAt.getUTCMonth() !== month - 1 ||
       parsedVerifiedAt.getUTCDate() !== day ||
       !Number.isFinite(referenceDate.getTime())) return false;
-  const referenceDay = Date.UTC(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const referenceDay = Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate());
   const ageDays = Math.floor((referenceDay - verifiedDay) / (24 * 60 * 60 * 1000));
   return ageDays >= 0 && ageDays <= PUBLIC_WELCOME_BONUS_ROW_MAX_AGE_DAYS;
 }
@@ -1267,7 +1348,7 @@ export function isPublicWelcomeBonusFresh(bonus, referenceDate = new Date()) {
 export function getPublicWelcomeBonusVaultMatches(bonus, cards = []) {
   const matchers = Array.isArray(bonus?.cardMatchers) ? bonus.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
-  return cards.filter((card) => matchers.some((matcher) => bonusCardMatcherMatches(card, matcher)));
+  return cards.filter((card) => matchers.some((matcher) => publicCatalogCardMatcherMatches(card, matcher)));
 }
 
 export function getBrowseablePublicWelcomeBonusesForCards(cards = [], referenceDate = new Date()) {
@@ -1277,9 +1358,15 @@ export function getBrowseablePublicWelcomeBonusesForCards(cards = [], referenceD
       const matches = getPublicWelcomeBonusVaultMatches(bonus, cards);
       if (!matches.length) return [];
       const primary = matches[0];
+      const { verifiedAt: catalogReviewedAt, ...trackingReference } = bonus;
       return [{
-        ...bonus,
+        ...trackingReference,
         catalogVersion: RUNTIME_PUBLIC_WELCOME_BONUSES_VERSION,
+        catalogReviewedAt,
+        termsEvidenceStatus: "unverified",
+        evidenceDebtReason: "content_bound_surface_receipt_missing",
+        trackingOnly: true,
+        decisionEligible: false,
         matchedCardId: primary?.id == null ? null : String(primary.id),
         matchedCardName: primary?.nickname || primary?.name || bonus.cardName || null,
         matchedCardCount: matches.length,

@@ -216,7 +216,7 @@ export const DEFAULT_FINANCIAL_CONFIG: CatalystCashConfig = {
   trackHSA: false,
   hsaBalance: 0,
   hsaContributedYTD: 0,
-  hsaAnnualLimit: 4300,
+  hsaAnnualLimit: 0,
   overrideHSAValue: false,
   paydayReminderEnabled: true,
   trackBrokerage: false,

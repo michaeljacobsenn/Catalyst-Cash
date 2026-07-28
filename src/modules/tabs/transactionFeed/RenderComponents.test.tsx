@@ -355,7 +355,7 @@ describe("transaction feed render components", () => {
     mocks.privacyMode = true;
     render(
       <TransactionResultsList
-        grouped={[{ date: "2026-06-01", total: 45.67, creditTotal: 0, txns: [{ id: "txn_1", date: "2026-06-01", amount: 45.67, description: "Bookstore", category: "shopping", rewardComparison: { usedDisplayName: "Card", actualYield: 1, optimalYield: 3, actualRewardValue: 0.45, optimalRewardValue: 1.37, incrementalRewardValue: 0.92, usedCardMatched: false }, optimalCard: { name: "Savor" } }] }]}
+        grouped={[{ date: "2026-06-01", total: 45.67, creditTotal: 0, txns: [{ id: "txn_1", date: "2026-06-01", amount: 45.67, description: "Bookstore", category: "shopping", rewardComparison: { usedDisplayName: "Card", actualYield: 1, optimalYield: 3, actualRewardValue: 0.45, optimalRewardValue: 1.37, incrementalRewardValue: 0.92, usedCardMatched: false, usedCardMatchConfidence: "bank", usedCardEvidenceQualified: true, homeEvidenceQualified: true, evidenceMode: "verified" }, optimalCard: { name: "Savor" } }] }]}
         stats={{ totalSpent: 45.67, totalReceived: 0, count: 1 }}
         fetchedAt="2026-06-01T12:00:00.000Z"
         filteredCount={3}

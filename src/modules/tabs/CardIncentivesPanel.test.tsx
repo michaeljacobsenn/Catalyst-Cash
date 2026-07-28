@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { dbStore, toast } = vi.hoisted(() => ({
@@ -105,16 +106,20 @@ describe("CardIncentivesPanel", () => {
     const browseSheet = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Browse Incentives"]'
     );
-    const discoverFilter = browseSheet?.querySelector<HTMLButtonElement>(
-      '[data-rewards-card-filter-option="discover"]'
+    const cardFilter = browseSheet?.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filter available card incentives by card"]'
     );
     expect(browseSheet).toBeTruthy();
     expect(container?.querySelector("[data-card-incentive-browse]")).toBeNull();
-    expect(discoverFilter).toBeTruthy();
-    click(discoverFilter as HTMLButtonElement);
-    expect(discoverFilter?.getAttribute("aria-selected")).toBe("true");
+    expect(cardFilter?.value).toBe("all");
+    act(() => {
+      if (!cardFilter) return;
+      cardFilter.value = "discover";
+      cardFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(cardFilter?.value).toBe("discover");
     expect(browseSheet?.querySelector(
-      '[aria-label="Track $25 automatic payments statement credit for Chase Freedom Rise"]'
+      '[aria-label="Track $25 Automatic Payments Statement Credit for Chase Freedom Rise"]'
     )).toBeNull();
 
     click(byLabel<HTMLButtonElement>("Track Unlimited Cashback Match for Discover it Cash Back"));
@@ -142,9 +147,10 @@ describe("CardIncentivesPanel", () => {
       matchEndsAt: "2026-07-13",
       status: "tracking",
     });
-    expect(summarizeCardIncentiveValues(stored).realizedValueUsd).toBe(0);
-    expect(container?.textContent).toContain("Estimate — not realized");
-    expect(container?.textContent).toContain("Not included in realized Value Proof");
+    expect(stored[0]).not.toHaveProperty("projection");
+    expect(summarizeCardIncentiveValues(stored)).toEqual({ projectedValueUsd: 0, realizedValueUsd: 0 });
+    expect(container?.textContent).toContain("Tracking only · catalog value withheld");
+    expect(container?.textContent).toContain("Catalog monetary terms do not have content-bound evidence");
 
     click(buttonByText("Edit"));
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
@@ -191,14 +197,14 @@ describe("CardIncentivesPanel", () => {
     await flush();
 
     click(byLabel<HTMLButtonElement>(
-      "Track $25 automatic payments statement credit for Chase Freedom Rise"
+      "Track $25 Automatic Payments Statement Credit for Chase Freedom Rise"
     ));
     expect(document.querySelector('[role="dialog"][aria-label="Browse Incentives"]')).toBeNull();
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
       "Track card incentive"
     );
-    expect(document.body.textContent).toContain("Auto-pay enrollment deadline: Jul 13, 2026");
+    expect(document.body.textContent).toContain("Reference enrollment deadline: Jul 13, 2026 · verify with the issuer");
 
     click(buttonByText("Start tracking"));
     expect(toast.warning).toHaveBeenCalledWith("Confirm this account received the issuer incentive.");
@@ -223,13 +229,14 @@ describe("CardIncentivesPanel", () => {
       cardId: "rise",
       status: "action_required",
       accountOpenedAt: "2026-04-13",
-      projection: { estimatedValueUsd: 25, label: "estimate" },
     });
+    expect(stored[0]).not.toHaveProperty("projection");
     expect(summarizeCardIncentiveValues(stored)).toEqual({
-      projectedValueUsd: 25,
+      projectedValueUsd: 0,
       realizedValueUsd: 0,
     });
-    expect(container?.textContent).toContain("Expected issuer credit — not realized: $25.00");
+    expect(container?.textContent).toContain("Tracking only · catalog value withheld");
+    expect(container?.textContent).not.toContain("$25.00");
 
     click(buttonByText("Mark auto-pay enrolled"));
     expect(document.querySelector('[data-rewards-entry-sheet="true"]')?.getAttribute("aria-label")).toBe(
@@ -295,8 +302,9 @@ describe("CardIncentivesPanel", () => {
         { taskId: "remain-enrolled", completedAt: "2026-07-13" },
       ],
     });
+    expect(stored[0]).not.toHaveProperty("projection");
     expect(summarizeCardIncentiveValues(stored)).toEqual({
-      projectedValueUsd: 25,
+      projectedValueUsd: 0,
       realizedValueUsd: 0,
     });
     expect(container?.textContent).toContain("Posting window: Aug 23, 2026 to Sep 6, 2026");

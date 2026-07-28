@@ -56,7 +56,6 @@ function getRewardCalloutLabel(confidence: TransactionRewardComparison["usedCard
 
 export interface TransactionRowProps {
   txn: TransactionRecord;
-  animationDelay: string;
   categoryIconMap: Record<string, IconComponent>;
   isReviewing: boolean;
   onToggleReview: () => void;
@@ -65,7 +64,6 @@ export interface TransactionRowProps {
 
 export function TransactionRow({
   txn,
-  animationDelay,
   categoryIconMap,
   isReviewing,
   onToggleReview,
@@ -81,7 +79,9 @@ export function TransactionRow({
   const brandIdentifier = txn.merchantBrand || (isPeerTransfer ? "" : title);
   const brandDomain = !isPeerTransfer || txn.merchantBrand ? txn.merchantWebsite : null;
   const shouldShowRewardCallout = !txn.isCredit && Boolean(txn.optimalCard) && shouldHighlightRewardMiss(txn.rewardComparison);
-  const deltaRewardText = txn.rewardComparison?.incrementalRewardValue.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const deltaRewardText = shouldShowRewardCallout
+    ? Number(txn.rewardComparison?.incrementalRewardValue || 0).toLocaleString("en-US", { style: "currency", currency: "USD" })
+    : null;
   const displayDeltaRewardText = deltaRewardText && privacyMode ? maskCurrencyText(deltaRewardText) : deltaRewardText;
   const shouldShowProjectedMatch = !txn.isCredit && shouldHighlightProjectedIncentiveOpportunity(txn.rewardComparison);
   const projectedMatchText = Number(txn.rewardComparison?.projectedOptimalMatchValue || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -271,7 +271,6 @@ export function TransactionRow({
         background: "transparent",
         boxShadow: "none",
         transform: "none",
-        animationDelay,
       }}
     >
         {shouldShowProjectedMatch && txn.optimalCard && txn.rewardComparison ? (

@@ -5,12 +5,21 @@ import {
   getCurrentLoyaltyEstimateCardId,
   getEligibleLoyaltyEstimateCards,
   rebaselineLoyaltyProgramEstimate,
-  updateLoyaltyCardEstimate,
+  updateLoyaltyCardEstimate as updateVerifiedLoyaltyCardEstimate,
 } from "./loyaltyEstimation.js";
 import {
   getLoyaltyProgramDisplayBalance,
   normalizeLoyaltyPrograms,
 } from "./loyaltyPrograms.js";
+
+function updateLoyaltyCardEstimate(
+  ...args: Parameters<typeof updateVerifiedLoyaltyCardEstimate>
+) {
+  const [trackedProgram, cards, transactions, now] = args;
+  return updateVerifiedLoyaltyCardEstimate(trackedProgram, cards, transactions, now, {
+    evidenceMode: "manual-preview",
+  });
+}
 
 function program(overrides: Record<string, unknown> = {}) {
   const normalized = normalizeLoyaltyPrograms([{
@@ -41,6 +50,57 @@ const chaseCard = {
 };
 
 describe("loyalty card estimation", () => {
+  it("does not manufacture loyalty points without rule and valuation receipts", () => {
+    const tracked = configureLoyaltyCardEstimate(program(), {
+      enabled: true,
+      cardId: "sapphire",
+      now: new Date("2026-07-26T08:00:00.000Z"),
+    });
+    const result = updateVerifiedLoyaltyCardEstimate(tracked, [chaseCard], [{
+      id: "unproved-points",
+      date: "2026-07-27",
+      amount: 100,
+      category: "dining",
+      linkedCardId: "sapphire",
+    }], new Date("2026-07-27T12:00:00.000Z"));
+
+    expect(result).toMatchObject({ counted: 0, excluded: 1, updated: true });
+    expect(result.program.cardEstimate?.estimatedPoints).toBe(0);
+    expect(result.program.cardEstimate?.entries).toEqual([]);
+  });
+
+  it("revokes a frozen estimate when its evidence is missing or stale", () => {
+    const tracked = configureLoyaltyCardEstimate(program(), {
+      enabled: true,
+      cardId: "sapphire",
+      now: new Date("2026-07-26T08:00:00.000Z"),
+    });
+    const transaction = {
+      id: "same-fingerprint",
+      date: "2026-07-27",
+      amount: 100,
+      category: "dining",
+      linkedCardId: "sapphire",
+    };
+    const legacy = updateLoyaltyCardEstimate(
+      tracked,
+      [chaseCard],
+      [transaction],
+      new Date("2026-07-27T12:00:00.000Z")
+    );
+    expect(legacy.program.cardEstimate?.estimatedPoints).toBe(300);
+
+    const revoked = updateVerifiedLoyaltyCardEstimate(
+      legacy.program,
+      [chaseCard],
+      [transaction],
+      new Date("2026-07-27T12:05:00.000Z")
+    );
+    expect(revoked).toMatchObject({ counted: 0, excluded: 1, updated: true });
+    expect(revoked.program.cardEstimate?.entries).toEqual([]);
+    expect(getLoyaltyProgramDisplayBalance(revoked.program)).toBe(10000);
+  });
+
   it("offers only linked cards that directly earn the balance currency", () => {
     const cards = [
       chaseCard,
@@ -142,7 +202,11 @@ describe("loyalty card estimation", () => {
       multiplier: 3,
       currency: "CHASE_UR",
     });
-    expect(getLoyaltyProgramDisplayBalance(result.program)).toBe(10300);
+    expect(getLoyaltyProgramDisplayBalance(
+      result.program,
+      new Date("2026-07-20T16:00:00.000Z"),
+      { evidenceMode: "manual-preview" }
+    )).toBe(10300);
   });
 
   it("freezes unchanged rate snapshots but recomputes a user category correction", () => {

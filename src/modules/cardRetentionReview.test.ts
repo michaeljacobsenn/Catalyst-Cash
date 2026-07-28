@@ -6,7 +6,15 @@ import type { Card } from "../types/index.js";
 const REFERENCE_DATE = new Date("2026-07-24T12:00:00Z");
 
 const card = (overrides: Partial<Card>): Card =>
-  ({ id: "card_1", institution: "Chase", name: "Chase Freedom Unlimited", limit: 10000, balance: 0, ...overrides }) as Card;
+  ({
+    id: "card_1",
+    institution: "Chase",
+    name: "Chase Freedom Unlimited",
+    limit: 10000,
+    balance: 0,
+    annualFee: 0,
+    ...overrides,
+  }) as Card;
 
 const findingFor = (review: ReturnType<typeof buildCardRetentionReview>, name: string) =>
   review?.findings.find((finding) => finding.cardName === name);
@@ -19,6 +27,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "csr", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2023-01-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["keeper", { spend: 3000, count: 40 }],
           ["csr", { spend: 0, count: 0 }],
@@ -29,7 +38,7 @@ describe("buildCardRetentionReview", () => {
 
     const csr = findingFor(review, "Chase Sapphire Reserve");
     expect(csr?.verdict).toBe("close_candidate");
-    expect(csr?.reasons.join(" ")).toContain("no spend in the last 90 days");
+    expect(csr?.reasons.join(" ")).toContain("no spend observed in the last 90 days");
     expect(csr?.blockers).toEqual([]);
   });
 
@@ -41,6 +50,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "csr", name: "Chase Sapphire Reserve", limit: 20000, annualFee: 550, ownedSince: "2023-01-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["small", { spend: 500, count: 8 }],
           ["csr", { spend: 0, count: 0 }],
@@ -62,6 +72,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "newer", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2024-01-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["oldest", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["oldest", { spend: 0, count: 0 }],
           ["newer", { spend: 2000, count: 30 }],
@@ -82,6 +93,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "new", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2026-03-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["new", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["old", { spend: 1000, count: 20 }],
           ["new", { spend: 0, count: 0 }],
@@ -92,7 +104,8 @@ describe("buildCardRetentionReview", () => {
 
     const younger = findingFor(review, "Chase Sapphire Reserve");
     expect(younger?.verdict).toBe("downgrade_candidate");
-    expect(younger?.blockers.join(" ")).toContain("clawback");
+    expect(younger?.blockers.join(" ")).toContain("cardholder agreement");
+    expect(younger?.blockers.join(" ")).not.toContain("clawback");
   });
 
   it("keeps a fee card whose captured credits already cover the fee", () => {
@@ -138,19 +151,23 @@ describe("buildCardRetentionReview", () => {
 
     const free = findingFor(review, "Chase Freedom Unlimited");
     expect(free?.verdict).toBe("monitor");
-    expect(free?.reasons.join(" ")).toContain("costs nothing");
+    expect(free?.reasons.join(" ")).toContain("closing saves no fee");
   });
 
-  it("keeps a fee card whose baseline rewards clear the net fee", () => {
+  it("withholds an unverified catalog baseline from fee-card retention guidance", () => {
     const review = buildCardRetentionReview(
-      // 1.5x baseline on $6k/quarter annualizes to $24k -> $360 floor vs a $95 fee.
       [card({ id: "cfu", name: "Chase Freedom Unlimited", limit: 20000, annualFee: 95, ownedSince: "2020-01-01" })],
-      { spendByCard: new Map([["cfu", { spend: 6000, count: 90 }]]), referenceDate: REFERENCE_DATE }
+      {
+        benefitCreditsByCard: new Map([["cfu", { totalValue: 0, usedValue: 0 }]]),
+        spendByCard: new Map([["cfu", { spend: 6000, count: 90 }]]),
+        referenceDate: REFERENCE_DATE,
+      }
     );
 
     const cfu = findingFor(review, "Chase Freedom Unlimited");
-    expect(cfu?.verdict).toBe("keep");
-    expect(cfu?.minimumRewardValue).toBeGreaterThan(95);
+    expect(cfu?.verdict).toBe("monitor");
+    expect(cfu?.minimumRewardValue).toBeNull();
+    expect(cfu?.reasons.join(" ")).toContain("earn structure is unresolved");
   });
 
   it("says so when no ledger is available instead of assuming disuse", () => {
@@ -161,7 +178,10 @@ describe("buildCardRetentionReview", () => {
         card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2010-01-01" }),
         card({ id: "csr", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2022-01-01" }),
       ],
-      { referenceDate: REFERENCE_DATE }
+      {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 0, usedValue: 0 }]]),
+        referenceDate: REFERENCE_DATE,
+      }
     );
 
     const csr = findingFor(review, "Chase Sapphire Reserve");
@@ -182,6 +202,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "csr", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2023-01-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["keeper", { spend: 3000, count: 40 }],
           ["csr", { spend: 0, count: 0 }],
@@ -200,6 +221,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "csr", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2022-01-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["csr", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["old", { spend: 1000, count: 20 }],
           ["csr", { spend: 0, count: 0 }],
@@ -220,6 +242,7 @@ describe("buildCardRetentionReview", () => {
     const review = buildCardRetentionReview(
       [card({ id: "cfu", name: "Chase Freedom Unlimited", limit: 20000, annualFee: 550, ownedSince: "2020-01-01" })],
       {
+        benefitCreditsByCard: new Map([["cfu", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([["cfu", { spend: 1000, count: 10 }]]),
         earnProfiles: new Map([
           [
@@ -268,6 +291,7 @@ describe("buildCardRetentionReview", () => {
         card({ id: "typo", name: "Chase Sapphire Reserve", limit: 1000, annualFee: 550, ownedSince: "2027-01-01" }),
       ],
       {
+        benefitCreditsByCard: new Map([["typo", { totalValue: 0, usedValue: 0 }]]),
         spendByCard: new Map([
           ["real", { spend: 1000, count: 20 }],
           ["typo", { spend: 0, count: 0 }],
@@ -278,8 +302,10 @@ describe("buildCardRetentionReview", () => {
 
     const typo = findingFor(review, "Chase Sapphire Reserve");
     expect(typo?.accountAgeMonths).toBeNull();
-    expect(typo?.blockers.join(" ")).not.toContain("-");
+    expect(typo?.blockers.join(" ")).toContain("Open date is unknown or invalid");
+    expect(typo?.blockers.join(" ")).not.toContain("Opened -");
     expect(typo?.blockers.join(" ")).not.toContain("month(s) ago");
+    expect(typo?.verdict).not.toBe("close_candidate");
   });
 
   it("keeps money out of reason prose so currency formatting stays consistent", () => {
@@ -308,6 +334,127 @@ describe("buildCardRetentionReview", () => {
     for (const amount of ["550", "450", "300", "100", "40"]) {
       expect(prose).not.toContain(amount);
     }
+  });
+
+  it("does not treat a supplied baseline estimate below the fee as proof the card is underwater", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2012-01-01" }),
+        card({ id: "fee", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2022-01-01" }),
+      ],
+      {
+        benefitCreditsByCard: new Map([["fee", { totalValue: 0, usedValue: 0 }]]),
+        spendByCard: new Map([
+          ["old", { spend: 1000, count: 20 }],
+          ["fee", { spend: 40, count: 1 }],
+        ]),
+        earnProfiles: new Map([["fee", {
+          catalogKey: "Chase Sapphire Reserve",
+          catalogMatched: true,
+          currency: "CASH",
+          centsPerPoint: 1,
+          catchAllMultiplier: 1,
+          catchAllYield: 1,
+          bonusRates: [],
+          rotatingCategories: [],
+          requiresCategorySelection: false,
+        }]]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const fee = findingFor(review, "Chase Sapphire Reserve");
+    expect(fee?.minimumRewardValue).toBeLessThan(550);
+    expect(fee?.verdict).toBe("monitor");
+    expect(fee?.reasons.join(" ")).toContain("does not prove the card is underwater");
+  });
+
+  it("keeps missing benefit usage from becoming a downgrade or closure recommendation", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "old", name: "Chase Freedom Unlimited", limit: 20000, ownedSince: "2012-01-01" }),
+        card({ id: "fee", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2022-01-01" }),
+      ],
+      {
+        spendByCard: new Map([
+          ["old", { spend: 1000, count: 20 }],
+          ["fee", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const fee = findingFor(review, "Chase Sapphire Reserve");
+    expect(fee).toMatchObject({
+      creditsTracked: false,
+      creditsCaptured: null,
+      netFeeCost: null,
+      verdict: "monitor",
+    });
+    expect(fee?.blockers.join(" ")).toContain("Benefit usage is not tracked");
+  });
+
+  it("blocks closure when the card is the only modeled revolving limit", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({
+          id: "charge",
+          name: "American Express Gold Credit Card",
+          cardType: "charge",
+          limit: 0,
+          annualFee: 0,
+          ownedSince: "2010-01-01",
+        }),
+        card({ id: "fee", name: "Chase Sapphire Reserve", limit: 3000, annualFee: 550, ownedSince: "2022-01-01" }),
+      ],
+      {
+        benefitCreditsByCard: new Map([["fee", { totalValue: 0, usedValue: 0 }]]),
+        spendByCard: new Map([
+          ["charge", { spend: 1000, count: 20 }],
+          ["fee", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const fee = findingFor(review, "Chase Sapphire Reserve");
+    expect(fee?.verdict).toBe("downgrade_candidate");
+    expect(fee?.blockers.join(" ")).toContain("Only modeled revolving credit limit");
+  });
+
+  it("blocks closure and suppresses utilization math when a card balance is unknown", () => {
+    const review = buildCardRetentionReview(
+      [
+        card({ id: "keeper", name: "Chase Freedom Unlimited", limit: 20000, balance: 0, ownedSince: "2015-01-01" }),
+        card({ id: "fee", name: "Chase Sapphire Reserve", limit: 3000, balance: undefined, annualFee: 550, ownedSince: "2023-01-01" }),
+      ],
+      {
+        benefitCreditsByCard: new Map([["fee", { totalValue: 0, usedValue: 0 }]]),
+        spendByCard: new Map([
+          ["keeper", { spend: 3000, count: 40 }],
+          ["fee", { spend: 0, count: 0 }],
+        ]),
+        referenceDate: REFERENCE_DATE,
+      }
+    );
+
+    const finding = findingFor(review, "Chase Sapphire Reserve");
+    expect(review?.utilizationNow).toBeNull();
+    expect(finding?.utilizationIfClosed).toBeNull();
+    expect(finding?.verdict).toBe("downgrade_candidate");
+    expect(finding?.blockers.join(" ")).toContain("Balance is unknown");
+  });
+
+  it("treats a missing annual fee as unknown rather than zero", () => {
+    const review = buildCardRetentionReview([
+      card({ id: "unknown-fee", annualFee: undefined, ownedSince: "2020-01-01" }),
+    ], { referenceDate: REFERENCE_DATE });
+
+    const finding = review?.findings[0];
+    expect(finding?.annualFeeKnown).toBe(false);
+    expect(finding?.verdict).toBe("monitor");
+    expect(finding?.reasons.join(" ")).toContain("Annual-fee data is missing");
+    expect(finding?.reasons.join(" ")).not.toContain("No annual fee is currently in effect");
   });
 
   it("returns null for an empty portfolio", () => {

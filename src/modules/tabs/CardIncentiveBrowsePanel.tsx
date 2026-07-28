@@ -2,6 +2,7 @@ import type { Card as PortfolioCard } from "../../types/index.js";
 import BrandMark from "../components/BrandMark.js";
 import { T } from "../constants.js";
 import { Gift } from "../icons";
+import { titleCaseHeading } from "../textCase.js";
 import {
   rewardsCatalogRowHeaderStyle,
   rewardsCatalogRowIdentityStyle,
@@ -46,7 +47,7 @@ export default function CardIncentiveBrowsePanel({
             gap: 6,
           }}
         >
-          <Gift size={14} /> Available card incentives
+          <Gift size={14} /> Card Incentive References
         </div>
         <div
           style={{
@@ -56,7 +57,7 @@ export default function CardIncentiveBrowsePanel({
             marginTop: 1,
           }}
         >
-          Verified public programs matched to credit cards in your Vault.
+          Recently reviewed issuer links matched to your Vault. Terms remain unverified tracking references.
         </div>
       </div>
       <RewardsCardFilter
@@ -71,6 +72,7 @@ export default function CardIncentiveBrowsePanel({
           {browseable.map((definition) => {
             const issuerLabel =
               definition.issuer || definition.matchedCardName || definition.cardName;
+            const definitionTitle = titleCaseHeading(definition.title);
             return (
               <div
                 key={`${definition.id}:${definition.matchedCardId}`}
@@ -105,18 +107,18 @@ export default function CardIncentiveBrowsePanel({
                           overflowWrap: "anywhere",
                         }}
                       >
-                        {definition.title}
+                        {definitionTitle}
                       </div>
                       <div style={{ ...rewardsCompactMetaStyle, marginTop: 2 }}>
-                        {definition.matchedCardName || definition.cardName} · verified{" "}
-                        {definition.verifiedAt}
+                        {definition.matchedCardName || definition.cardName} · terms unverified · reviewed{" "}
+                        {definition.catalogReviewedAt}
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => openTrack(definition)}
-                    aria-label={`Track ${definition.title} for ${
+                    aria-label={`Track ${definitionTitle} for ${
                       definition.matchedCardName || definition.cardName
                     }`}
                     style={rewardsCompactTrackButtonStyle(T.status.purple, false)}
@@ -139,12 +141,12 @@ export default function CardIncentiveBrowsePanel({
           }}
         >
           <strong style={{ color: T.text.primary, fontSize: 11.5 }}>
-            {hasCards ? "No verified Card Incentive matches yet" : "Add a card to browse"}
+            {hasCards ? "No recent Card Incentive references yet" : "Add a card to browse"}
           </strong>
           <span style={{ fontSize: 10.5, lineHeight: 1.4 }}>
             {hasCards
-              ? "Welcome bonuses stay in Track Bonuses. Use Add for an issuer program you confirmed in your card account."
-              : "Add a credit card to your Vault, then return here to see verified issuer programs."}
+              ? "Welcome bonuses stay in Track Bonuses. Add the exact issuer program manually when no recent reference is available."
+              : "Add a credit card to your Vault, then return here to see recent issuer references."}
           </span>
         </div>
       )}

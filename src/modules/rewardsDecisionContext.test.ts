@@ -244,7 +244,7 @@ describe("rewards decision context", () => {
     });
   });
 
-  it("summarizes activated offers and welcome bonuses for AI and audit decisions", () => {
+  it("keeps offer and welcome-bonus context tracking-only for AI and audit decisions", () => {
     const context = buildRewardDecisionPromptContext({
       referenceDate: new Date("2026-06-07T12:00:00"),
       activeOffers: [
@@ -291,22 +291,28 @@ describe("rewards decision context", () => {
         expect.objectContaining({
           cardName: "Freedom Unlimited",
           target: "Target",
-          benefit: "10% back",
-          minSpend: 50,
-          maxReward: 12,
+          termsEvidenceVerified: false,
+          valueStatus: "tracking_only",
         }),
       ],
       welcomeBonuses: [
         expect.objectContaining({
           cardName: "Sapphire Preferred",
-          reward: "60,000 CHASE_UR",
-          rewardValue: 900,
-          spendRemaining: 1200,
-          effectiveBonusYield: 22.5,
+          termsEvidenceVerified: false,
+          valueStatus: "tracking_only",
         }),
       ],
     });
-    expect(context?.rankingInstruction).toContain("does not encourage unnecessary spending");
+    expect(context?.offers[0]).not.toHaveProperty("benefit");
+    expect(context?.offers[0]).not.toHaveProperty("minSpend");
+    expect(context?.offers[0]).not.toHaveProperty("maxReward");
+    expect(context?.offers[0]).not.toHaveProperty("note");
+    expect(context?.welcomeBonuses[0]).not.toHaveProperty("reward");
+    expect(context?.welcomeBonuses[0]).not.toHaveProperty("rewardValue");
+    expect(context?.welcomeBonuses[0]).not.toHaveProperty("spendRemaining");
+    expect(context?.welcomeBonuses[0]).not.toHaveProperty("effectiveBonusYield");
+    expect(context?.rankingInstruction).toContain("tracking state only");
+    expect(context?.rankingInstruction).toContain("must never change card ranking");
   });
 
   it("keeps target-reached and expired welcome bonuses out of active ranking value", () => {
@@ -359,7 +365,7 @@ describe("rewards decision context", () => {
       welcomeBonuses: [expect.objectContaining({ cardName: "Freedom" })],
       retiredWelcomeBonuses: [expect.objectContaining({ cardName: "SavorOne", status: "target_reached" })],
     });
-    expect(context?.rankingInstruction).toContain("Spend-target-reached or expired welcome bonus trackers are follow-up cleanup items");
+    expect(context?.rankingInstruction).toContain("welcome bonuses are cleanup items");
   });
 
   it("hides expired, future, and fully used activated offers from Best Card ranking context", () => {
@@ -411,71 +417,6 @@ describe("rewards decision context", () => {
       activeOfferCount: 1,
       offers: [expect.objectContaining({ cardName: "Freedom Flex", target: "Walgreens", expiresAt: "2026-06-07" })],
     });
-    expect(context?.rankingInstruction).toContain("Expired or fully used activated offers are hidden");
-  });
-
-  it("gives Ask AI projected-vs-confirmed labels without turning checklist credit into purchase yield", () => {
-    const context = buildRewardDecisionPromptContext({
-      referenceDate: new Date("2026-07-20T12:00:00.000Z"),
-      cardIncentives: [
-        {
-          id: "tracked-discover",
-          definitionId: "incentive:discover-it-cash-back-cashback-match",
-          kind: "earnings_match",
-          cardId: "discover",
-          cardName: "Discover it Cash Back",
-          issuer: "Discover",
-          status: "tracking",
-          createdAt: "2026-07-13T20:00:00.000Z",
-          updatedAt: "2026-07-13T20:00:00.000Z",
-          accountOpenedAt: "2026-07-01",
-          matchEndsAt: "2027-07-01",
-          eligibilityConfirmedAt: "2026-07-13T20:00:00.000Z",
-          projection: {
-            estimatedValueUsd: 120,
-            calculatedAt: "2026-07-13T20:00:00.000Z",
-            label: "estimate",
-          },
-        },
-        {
-          id: "tracked-rise",
-          definitionId: "incentive:chase-freedom-rise-autopay-25",
-          kind: "task_chain",
-          cardId: "rise",
-          cardName: "Chase Freedom Rise",
-          issuer: "Chase",
-          status: "holding",
-          createdAt: "2026-07-13T20:00:00.000Z",
-          updatedAt: "2026-07-13T20:00:00.000Z",
-          projection: {
-            estimatedValueUsd: 25,
-            calculatedAt: "2026-07-13T20:00:00.000Z",
-            label: "estimate",
-          },
-        },
-      ],
-    });
-
-    expect(context?.cardIncentives).toEqual([
-      expect.objectContaining({
-        cardName: "Discover it Cash Back",
-        earnedNowLabel: "Earned now",
-        projectedLabel: "Projected first-year match",
-        issuerReportedLabel: "Issuer-reported",
-        confirmedLabel: "Confirmed received",
-        projectedValue: 120,
-        confirmedValue: 0,
-        purchaseProjectionEligible: true,
-      }),
-      expect.objectContaining({
-        cardName: "Chase Freedom Rise",
-        projectedLabel: "Projected checklist credit — not realized",
-        projectedValue: 25,
-        confirmedValue: 0,
-        purchaseProjectionEligible: false,
-      }),
-    ]);
-    expect(context?.rankingInstruction).toContain("Projected value is never realized");
-    expect(context?.rankingInstruction).toContain("Never turn a fixed checklist credit into per-purchase yield");
+    expect(context?.rankingInstruction).toContain("Expired or fully used offers");
   });
 });

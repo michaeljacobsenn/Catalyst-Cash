@@ -2,6 +2,8 @@ import type { Card } from "../types/index.js";
 import { inferMerchantIdentity } from "../../shared/merchantIdentity.js";
 import {
   getCardMultiplier,
+  getHomeRewardRuleEvidence,
+  getVerifiedCardMultiplier,
   getResolvedCatalogCard,
   getRewardsCatalogMetadata,
 } from "./rewardsCatalog.js";
@@ -232,12 +234,28 @@ function roundPoints(value: number) {
   return Math.round(value * 100) / 100;
 }
 
+function estimateEntryMatchesEvidence(entry: LoyaltyEstimateEntry, evidence: ReturnType<typeof getHomeRewardRuleEvidence>) {
+  if (!evidence.eligible) return false;
+  const entryObservedAt = Date.parse(String(entry.evidenceObservedAt || ""));
+  const currentObservedAt = Date.parse(String(evidence.evidenceObservedAt || ""));
+  return Number.isFinite(entryObservedAt)
+    && Number.isFinite(currentObservedAt)
+    && entryObservedAt <= currentObservedAt
+    && entry.evidenceCardKey === evidence.cardKey
+    && entry.evidenceAlgorithmVersion === evidence.evidenceAlgorithmVersion
+    && entry.evidenceRowFactHash === evidence.rowFactHash
+    && entry.evidenceClaimSetHash === evidence.claimSetHash
+    && entry.evidenceSourcePolicyHash === evidence.sourcePolicyHash;
+}
+
 export function updateLoyaltyCardEstimate(
   program: LoyaltyProgram,
   cards: Card[] = [],
   transactions: LoyaltyEstimateTransaction[] = [],
-  now = new Date()
+  now = new Date(),
+  options: { evidenceMode?: "verified" | "manual-preview" } = {}
 ) {
+  const manualPreview = options.evidenceMode === "manual-preview";
   const tracking = program.cardEstimate;
   if (!tracking?.enabled) {
     return { program, counted: tracking?.countedTransactionCount || 0, excluded: tracking?.excludedTransactionCount || 0, updated: false };
@@ -273,9 +291,22 @@ export function updateLoyaltyCardEstimate(
       continue;
     }
 
+    const referenceDate = new Date(`${transactionDate}T12:00:00.000Z`);
+    const rewardRuleEvidence = manualPreview
+      ? null
+      : getHomeRewardRuleEvidence(card.name, referenceDate);
+    if (!manualPreview && !rewardRuleEvidence?.eligible) {
+      entriesByKey.delete(transactionKey);
+      excluded += 1;
+      continue;
+    }
+
     const sourceFingerprint = getSourceFingerprint(transaction, card);
     const existing = entriesByKey.get(transactionKey);
-    if (existing?.sourceFingerprint === sourceFingerprint) continue;
+    if (
+      existing?.sourceFingerprint === sourceFingerprint
+      && (manualPreview || (rewardRuleEvidence && estimateEntryMatchesEvidence(existing, rewardRuleEvidence)))
+    ) continue;
 
     const merchantIdentity = inferMerchantIdentity({
       merchantId: transaction.merchantId,
@@ -285,19 +316,20 @@ export function updateLoyaltyCardEstimate(
       subcategory: transaction.subcategory || "",
       mcc: transaction.merchantMcc,
     });
-    const referenceDate = new Date(`${transactionDate}T12:00:00.000Z`);
-    const reward = getCardMultiplier(
-      card.name,
-      merchantIdentity.rewardCategory || transaction.category || "catch-all",
-      {},
-      {
-        card,
-        merchantIdentity,
-        transactionDate,
-        referenceDate,
-      }
-    ) as RewardRateInfo;
-    if (reward.currency !== programCurrency) {
+    const rewardCategory = merchantIdentity.rewardCategory || transaction.category || "catch-all";
+    const reward = (manualPreview
+      ? getCardMultiplier(card.name, rewardCategory, {}, {
+          card,
+          merchantIdentity,
+          transactionDate,
+          referenceDate,
+        })
+      : getVerifiedCardMultiplier(card, rewardCategory, {
+          evidenceReferenceDate: referenceDate,
+          merchantIdentity,
+          transactionDate,
+        })) as RewardRateInfo | null;
+    if (!reward || reward.currency !== programCurrency) {
       entriesByKey.delete(transactionKey);
       excluded += 1;
       continue;
@@ -324,6 +356,12 @@ export function updateLoyaltyCardEstimate(
       currency: programCurrency,
       catalogVersion: metadata.version || null,
       category: merchantIdentity.rewardCategory || transaction.category || null,
+      evidenceCardKey: rewardRuleEvidence?.cardKey || null,
+      evidenceObservedAt: rewardRuleEvidence?.evidenceObservedAt || null,
+      evidenceAlgorithmVersion: rewardRuleEvidence?.evidenceAlgorithmVersion || null,
+      evidenceRowFactHash: rewardRuleEvidence?.rowFactHash || null,
+      evidenceClaimSetHash: rewardRuleEvidence?.claimSetHash || null,
+      evidenceSourcePolicyHash: rewardRuleEvidence?.sourcePolicyHash || null,
     };
     entriesByKey.set(transactionKey, entry);
   }

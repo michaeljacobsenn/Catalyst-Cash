@@ -143,7 +143,15 @@ function validateValuations(payload, filePath, errors) {
     assert(entry && typeof entry === "object" && !Array.isArray(entry), `${filePath} VALUATIONS_METADATA.${currency} is missing`, errors);
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     assert(Boolean(parseIsoDate(entry.reviewedAt)), `${filePath} VALUATIONS_METADATA.${currency}.reviewedAt must be a valid date`, errors);
-    assert(typeof entry.source === "string" && entry.source.trim().length > 0, `${filePath} VALUATIONS_METADATA.${currency}.source is required`, errors);
+    const hasSource = typeof entry.source === "string" && entry.source.trim().length > 0;
+    const isExplicitEvidenceDebt = entry.source === null &&
+      entry.evidenceStatus === "EVIDENCE_DEBT" &&
+      typeof entry.methodology === "string" && entry.methodology.trim().length > 0;
+    assert(
+      hasSource || isExplicitEvidenceDebt,
+      `${filePath} VALUATIONS_METADATA.${currency} needs a source or explicit EVIDENCE_DEBT`,
+      errors
+    );
   }
 }
 

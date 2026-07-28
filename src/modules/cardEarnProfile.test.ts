@@ -1,12 +1,35 @@
 import { describe, it, expect } from "vitest";
-import { buildCardEarnProfile } from "./cardEarnProfile.js";
+import { buildCardEarnProfile as buildVerifiedCardEarnProfile } from "./cardEarnProfile.js";
 
 import type { Card } from "../types/index.js";
 
 const card = (overrides: Partial<Card>): Card =>
   ({ id: "card_1", institution: "Chase", name: "Chase Sapphire Preferred", ...overrides }) as Card;
 
+function buildCardEarnProfile(
+  input: Card | null,
+  customValuations: Record<string, number | undefined> = {},
+  referenceDate: Date = new Date()
+) {
+  return buildVerifiedCardEarnProfile(input, customValuations, referenceDate, {
+    evidenceMode: "manual-preview",
+  });
+}
+
 describe("buildCardEarnProfile", () => {
+  it("fails automatic AI earn profiles closed to fresh receipt-backed rows", () => {
+    expect(buildVerifiedCardEarnProfile(
+      card({ name: "Alliant Cashback Visa Signature Credit Card" }),
+      {},
+      new Date("2026-07-27T12:00:00.000Z")
+    )?.catchAllYield).toBe(1.5);
+    expect(buildVerifiedCardEarnProfile(
+      card({ name: "Chase Sapphire Preferred" }),
+      {},
+      new Date("2026-07-27T12:00:00.000Z")
+    )).toBeNull();
+  });
+
   it("summarizes a catalog card's baseline and bonus categories", () => {
     const profile = buildCardEarnProfile(card({ name: "Chase Sapphire Preferred" }));
 

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "deliveryTarget": "pages",
+  "baseUrl": "https://catalystcash.app",
+  "status": "missing-production-receipt",
+  "capturedAt": null,
+  "expiresAt": null,
+  "pages": []
+}

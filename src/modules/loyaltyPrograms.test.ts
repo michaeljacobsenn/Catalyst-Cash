@@ -30,7 +30,7 @@ describe("loyalty programs", () => {
     expect(normalizeLoyaltyPrograms([{ name: "Unsafe", logoUrl: "javascript:alert(1)" }])[0]?.logoUrl).toBeNull();
   });
 
-  it("normalizes bank rewards and derives the displayed balance from frozen estimate entries", () => {
+  it("normalizes legacy estimate entries but excludes them from automatic value", () => {
     const program = normalizeLoyaltyPrograms([{
       id: "ur",
       name: "Chase Ultimate Rewards",
@@ -69,7 +69,36 @@ describe("loyalty programs", () => {
         excludedTransactionCount: 2,
       },
     });
-    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(154.5);
+    expect(program && getLoyaltyProgramEstimatedValue(
+      program,
+      {},
+      undefined,
+      { referenceDate: new Date("2026-07-27T12:00:00.000Z") }
+    )).toMatchObject({
+      value: 0,
+      centsPerPoint: null,
+      hasEstimate: false,
+      verified: false,
+      valuationStatus: "unavailable",
+      valuationSource: "unavailable",
+    });
+    expect(program && getLoyaltyProgramEstimatedValue(
+      program,
+      {},
+      undefined,
+      {
+        referenceDate: new Date("2026-07-27T12:00:00.000Z"),
+        evidenceMode: "manual-preview",
+      }
+    )).toMatchObject({
+      value: 154.5,
+      centsPerPoint: 1.5,
+      hasEstimate: true,
+      verified: false,
+      valuationStatus: "manual_estimate",
+      valuationSource: "catalog_default",
+      label: "Manual estimate",
+    });
   });
 
   it("migrates saved Alaska Mileage Plan identities to Atmos without dropping balances or currency", () => {
@@ -119,8 +148,28 @@ describe("loyalty programs", () => {
       { name: "Choice Privileges", catalogId: "choice-privileges", rewardCurrency: "CHOICE_POINTS", balance: 10000 },
       { name: "Amtrak Guest Rewards", catalogId: "amtrak-guest-rewards", rewardCurrency: "AMTRAK_POINTS", balance: 2500 },
     ]);
-    expect(choice && getLoyaltyProgramEstimatedValue(choice).value).toBe(50);
-    expect(amtrak && getLoyaltyProgramEstimatedValue(amtrak).value).toBe(25);
+    expect(choice && getLoyaltyProgramEstimatedValue(choice)).toMatchObject({
+      value: 0,
+      hasEstimate: false,
+      valuationStatus: "unavailable",
+    });
+    expect(amtrak && getLoyaltyProgramEstimatedValue(amtrak)).toMatchObject({
+      value: 0,
+      hasEstimate: false,
+      valuationStatus: "unavailable",
+    });
+    expect(choice && getLoyaltyProgramEstimatedValue(
+      choice,
+      {},
+      undefined,
+      { evidenceMode: "manual-preview" }
+    )).toMatchObject({ value: 50, verified: false, valuationStatus: "manual_estimate" });
+    expect(amtrak && getLoyaltyProgramEstimatedValue(
+      amtrak,
+      {},
+      undefined,
+      { evidenceMode: "manual-preview" }
+    )).toMatchObject({ value: 25, verified: false, valuationStatus: "manual_estimate" });
   });
 
   it("computes inactivity risk dates deterministically across month ends", () => {
@@ -133,15 +182,61 @@ describe("loyalty programs", () => {
     expect(program && getLoyaltyProgramRiskDate(program)).toBe("2026-02-28");
   });
 
-  it("uses shared custom valuations before catalog defaults", () => {
+  it("keeps custom and catalog CPP values behind explicit manual preview", () => {
     const program = normalizeLoyaltyPrograms([{
       name: "Hyatt",
       catalogId: "world-of-hyatt",
       rewardCurrency: "HYATT_POINTS",
       balance: 10000,
     }])[0];
-    expect(program && getLoyaltyProgramEstimatedValue(program).value).toBe(165);
-    expect(program && getLoyaltyProgramEstimatedValue(program, { HYATT_POINTS: 2 }).value).toBe(200);
+    expect(program && getLoyaltyProgramEstimatedValue(program)).toMatchObject({
+      value: 0,
+      hasEstimate: false,
+      verified: false,
+      valuationStatus: "unavailable",
+    });
+    expect(program && getLoyaltyProgramEstimatedValue(
+      program,
+      {},
+      undefined,
+      { evidenceMode: "manual-preview" }
+    )).toMatchObject({
+      value: 165,
+      verified: false,
+      valuationStatus: "manual_estimate",
+      valuationSource: "catalog_default",
+    });
+    expect(program && getLoyaltyProgramEstimatedValue(
+      program,
+      { HYATT_POINTS: 2 },
+      undefined,
+      { evidenceMode: "manual-preview" }
+    )).toMatchObject({
+      value: 200,
+      verified: false,
+      usesCustomValuation: true,
+      valuationStatus: "manual_estimate",
+      valuationSource: "custom",
+      label: "Manual estimate",
+    });
+  });
+
+  it("treats a cash-denominated balance as identity-valued rather than estimated", () => {
+    const program = normalizeLoyaltyPrograms([{
+      name: "Cash rewards",
+      rewardCurrency: "USD",
+      balance: 250,
+    }])[0];
+
+    expect(program && getLoyaltyProgramEstimatedValue(program)).toMatchObject({
+      value: 250,
+      centsPerPoint: 100,
+      hasEstimate: true,
+      verified: true,
+      valuationStatus: "verified",
+      valuationSource: "cash_identity",
+      label: "Verified cash value",
+    });
   });
 
   it("summarizes estimate value and nearest expiration risk", () => {
@@ -149,8 +244,16 @@ describe("loyalty programs", () => {
       { name: "Hyatt", catalogId: "world-of-hyatt", balance: 10000, expirationMode: "fixed", expiresAt: "2026-08-01" },
       { name: "Marriott", catalogId: "marriott-bonvoy", balance: 20000, expirationMode: "fixed", expiresAt: "2026-07-20" },
     ], {}, new Date("2026-07-09T12:00:00Z"));
-    expect(summary.estimatedValue).toBe(319);
+    expect(summary.estimatedValue).toBe(0);
+    expect(summary.estimatedValueStatus).toBe("unavailable");
     expect(summary.nearestRisk?.program.name).toBe("Marriott");
+
+    const manualPreview = summarizeLoyaltyPrograms([
+      { name: "Hyatt", catalogId: "world-of-hyatt", balance: 10000, expirationMode: "fixed", expiresAt: "2026-08-01" },
+      { name: "Marriott", catalogId: "marriott-bonvoy", balance: 20000, expirationMode: "fixed", expiresAt: "2026-07-20" },
+    ], {}, new Date("2026-07-09T12:00:00Z"), { evidenceMode: "manual-preview" });
+    expect(manualPreview.estimatedValue).toBe(319);
+    expect(manualPreview.estimatedValueStatus).toBe("manual_estimate");
   });
 
   it("enforces the free program limit and Pro-only inactivity mode", () => {

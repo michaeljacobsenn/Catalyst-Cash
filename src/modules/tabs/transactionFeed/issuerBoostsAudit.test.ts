@@ -18,7 +18,7 @@ describe("issuer boosts in missed-rewards audit math", () => {
       { id: "bofa", name: "Bank of America Customized Cash Rewards credit card", institution: "Bank of America", selectedBonusCategories: ["dining"] },
       { id: "altitude", name: "U.S. Bank Altitude Go Visa Signature Card", institution: "U.S. Bank" },
     ] as never[];
-    const options = { usedCaps: { bofa: { choice: 0 } } };
+    const options = { usedCaps: { bofa: { choice: 0 } }, evidenceMode: "manual-preview" as const };
 
     expect(buildRewardComparison(transaction, cards, undefined, options)?.bestCard.id).toBe("altitude");
     setActiveIssuerBoosts({ bank_of_america: { program: "bofa_preferred_rewards", tier: "platinum_honors" } });

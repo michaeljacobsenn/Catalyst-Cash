@@ -11,21 +11,31 @@ export function buildCardRetentionData(cardRetentionReview = null, cSym = "$") {
   if (findings.length === 0) return null;
 
   const lines = [];
-  const actionable = findings.filter(
+  const reviewCandidates = findings.filter(
     f => f?.verdict === "close_candidate" || f?.verdict === "downgrade_candidate"
   );
   lines.push(
-    `  Overall utilization now: ${cardRetentionReview.utilizationNow != null ? `${cardRetentionReview.utilizationNow}%` : "unknown"} | action candidates: ${actionable.length}`
+    `  Overall utilization now: ${cardRetentionReview.utilizationNow != null ? `${cardRetentionReview.utilizationNow}%` : "unknown"} | review candidates: ${reviewCandidates.length}`
   );
-  if (actionable.length === 0) {
-    lines.push("  No card is underwater on its fee. Do not invent a closure or downgrade recommendation.");
+  if (reviewCandidates.length === 0) {
+    lines.push("  No card has enough evidence for a downgrade or closure review. Do not invent one.");
   }
   for (const finding of findings) {
     const detail = [
-      finding.annualFee > 0 ? `AF ${cSym}${finding.annualFee}${finding.annualFeeWaived ? " WAIVED" : ""}` : "no AF",
-      finding.creditsCaptured != null ? `credits used ${cSym}${finding.creditsCaptured}` : null,
+      finding.annualFeeKnown === false
+        ? "AF unknown"
+        : finding.annualFee > 0
+          ? `AF ${cSym}${finding.annualFee}${finding.annualFeeWaived ? " WAIVED" : ""}`
+          : "no AF",
+      finding.creditsTracked === false
+        ? "benefits untracked"
+        : finding.creditsCaptured != null
+          ? `credits used ${cSym}${finding.creditsCaptured}`
+          : null,
       finding.netFeeCost != null ? `net fee ${cSym}${finding.netFeeCost}` : null,
-      finding.minimumRewardValue != null ? `rewards floor ${cSym}${finding.minimumRewardValue}/yr` : null,
+      finding.minimumRewardValue != null
+        ? `annualized baseline estimate ${cSym}${finding.minimumRewardValue}/yr`
+        : null,
       finding.spend90Days != null ? `90d spend ${cSym}${finding.spend90Days}` : "90d spend unknown",
       finding.accountAgeMonths != null ? `age ${finding.accountAgeMonths}mo` : null,
       // Guard the delta separately: this renders client-supplied JSON, so do not
@@ -46,14 +56,14 @@ export function buildCardRetentionData(cardRetentionReview = null, cSym = "$") {
       lines.push(`      why: ${finding.reasons.join(" ")}`);
     }
     if (Array.isArray(finding.blockers) && finding.blockers.length > 0) {
-      lines.push(`      DO NOT CLOSE: ${finding.blockers.join(" ")}`);
+      lines.push(`      CLOSURE CAUTIONS: ${finding.blockers.join(" ")}`);
     }
   }
   for (const note of Array.isArray(cardRetentionReview.notes) ? cardRetentionReview.notes : []) {
     lines.push(`  Note: ${note}`);
   }
   lines.push(
-    "  Rules: prefer a product change to a closure whenever a DO NOT CLOSE fact is listed. Never recommend closing the oldest account. The rewards floor is a lower bound, so a card above it is safe to keep. Always state the utilization cost when discussing a closure. Spend is a 90-day window, so zero spend can mean a seasonal or annual-use card rather than a dead one; when a verdict rests on disuse alone, flag that limit instead of presenting it as settled."
+    "  Rules: treat each verdict as deterministic screening, not issuer-specific truth. Never turn missing fee, benefit, usage, age, or limit data into an action recommendation. A close_candidate means review the option; it is not an instruction to close. Resolve every CLOSURE CAUTION and prefer an eligible product change before closure. Verify current issuer benefits, product-change eligibility, the cardholder agreement, welcome-offer terms, and annual-fee timing; do not claim a clawback without issuer-specific terms. The annualized baseline estimate extrapolates a 90-day spend pace and is neither a guaranteed floor nor an exact annual total. State known utilization impact, flag seasonal-use uncertainty, and never execute or imply an account change."
   );
   return lines.join("\n");
 }

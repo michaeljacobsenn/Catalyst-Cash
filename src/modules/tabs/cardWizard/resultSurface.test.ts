@@ -26,4 +26,20 @@ describe("Best Card result formatting", () => {
       detail: "Tracked $499,900 used.",
     });
   });
+
+  it("shows a zero cap as exhausted instead of uncapped", () => {
+    const slot = buildContextSlot({
+      cap: 0,
+      capPeriod: "year",
+      rotating: null,
+      usedCap: 0,
+      isCappedOut: true,
+    } as BestCardResultCard);
+
+    expect(slot).toMatchObject({
+      label: "Cap status",
+      value: "$0/yr category cap",
+      detail: "Cap exhausted.",
+    });
+  });
 });

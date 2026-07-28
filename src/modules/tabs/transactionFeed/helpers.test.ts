@@ -17,6 +17,14 @@ import {
 } from "./helpers";
 import { inferMerchantIdentity } from "../../../../shared/merchantIdentity";
 
+function buildManualRewardComparison(...args: Parameters<typeof buildRewardComparison>) {
+  const [transaction, cards, customValuations, options] = args;
+  return buildRewardComparison(transaction, cards, customValuations, {
+    ...(options || {}),
+    evidenceMode: "manual-preview",
+  });
+}
+
 describe("transaction feed helpers", () => {
   it("normalizes legacy transaction payloads", () => {
     expect(normalizeTransactionResult({ transactions: [{ id: "1" }], fetchedAt: "now" })).toEqual({
@@ -131,7 +139,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("matches real ledger issuer-name variants before realized rewards are counted", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 25.02,
         category: "shopping",
@@ -172,12 +180,12 @@ describe("transaction feed helpers", () => {
 
     for (const transaction of nonPurchases) {
       expect(isRewardEligibleTransaction(transaction)).toBe(false);
-      expect(buildRewardComparison(transaction, cards, undefined)).toBeNull();
+      expect(buildManualRewardComparison(transaction, cards, undefined)).toBeNull();
     }
   });
 
   it("preserves best-card caveats in reward comparisons", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 140,
         category: "travel",
@@ -192,7 +200,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("falls back to a baseline estimate when the used card cannot be matched", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 80,
         category: "shopping",
@@ -210,7 +218,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("does not guess the used card from institution alone when multiple cards share the issuer", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 75,
         category: "travel",
@@ -228,7 +236,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("prefers a stable linkedCardId over issuer-level heuristics", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 60,
         category: "shopping",
@@ -248,7 +256,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("matches the used card by Plaid account id when the linked card id is not present", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 100,
         category: "online_shopping",
@@ -269,7 +277,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("does not show a missed Amazon opportunity when Prime Visa already earns the same rate", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 19.6,
         category: "shopping",
@@ -292,7 +300,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("keeps the non-Prime Amazon Visa below the Prime Amazon cards on Amazon purchases", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 19.6,
         category: "shopping",
@@ -320,7 +328,7 @@ describe("transaction feed helpers", () => {
     // letting Venture's 2x CAPITAL_ONE (~2.9% effective) beat raw 3% cash
     // dining cards. With explicit brand aliases for major chains, the
     // dining card should now win on these ledger comparisons.
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 13.32,
         category: "Food and Drink",
@@ -347,7 +355,7 @@ describe("transaction feed helpers", () => {
     });
     expect(shell.rewardCategory).toBe("gas");
 
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 44.7,
         category: "Transport",
@@ -367,7 +375,7 @@ describe("transaction feed helpers", () => {
   });
 
   it("uses zero baseline rewards when the transaction is linked to a bank account instead of a card", () => {
-    const comparison = buildRewardComparison(
+    const comparison = buildManualRewardComparison(
       {
         amount: 80,
         category: "shopping",
@@ -414,7 +422,8 @@ describe("transaction feed helpers", () => {
           linkedCardId: "custom",
         },
       ],
-      new Date("2026-03-26T12:00:00")
+      new Date("2026-03-26T12:00:00"),
+      { evidenceMode: "manual-preview" }
     );
 
     expect(spendMap).toEqual({
@@ -422,6 +431,20 @@ describe("transaction feed helpers", () => {
         "highest-spend": 72,
       },
     });
+  });
+
+  it("does not accrue cap state from unverified automatic catalog rules", () => {
+    expect(estimateRewardCapUsage(
+      [{ id: "custom", name: "Citi Custom Cash Card", statementCloseDay: 20 }] as never[],
+      [{
+        date: "2026-07-27",
+        amount: 72,
+        category: "dining",
+        merchantName: "Local Cafe",
+        linkedCardId: "custom",
+      }],
+      new Date("2026-07-27T12:00:00.000Z")
+    )).toEqual({});
   });
 
   it("uses the correct cap period for annual and statement-cycle cards", () => {
@@ -460,7 +483,8 @@ describe("transaction feed helpers", () => {
           linkedCardId: "custom",
         },
       ],
-      new Date("2026-03-26T12:00:00")
+      new Date("2026-03-26T12:00:00"),
+      { evidenceMode: "manual-preview" }
     );
 
     expect(spendMap).toEqual({
@@ -472,5 +496,4 @@ describe("transaction feed helpers", () => {
       },
     });
   });
-
 });

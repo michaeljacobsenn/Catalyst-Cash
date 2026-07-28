@@ -1,0 +1,4839 @@
+{
+  "schemaVersion": 1,
+  "canonicalPath": "site/compare/maxrewards.html",
+  "productClaims": [
+    {
+      "claimId": "product:0b4ee27e648bb6155c2778f7a0cbce34",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f:0",
+        "occurrence": 0,
+        "contextHash": "4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": ".2.0"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": ".2.0",
+        "valueHash": "5dc1ee3aa19b5436a52062289394244fa88facd107a40a40bea235cfc652939f",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": ".2.0",
+      "canonicalValueHash": "5dc1ee3aa19b5436a52062289394244fa88facd107a40a40bea235cfc652939f",
+      "renderedValueHash": "5dc1ee3aa19b5436a52062289394244fa88facd107a40a40bea235cfc652939f",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0e81ff30e7bcb99c3ff64fe8aa9cefe8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "read-only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "read-only",
+        "valueHash": "4fed3970dcc0d31dccddbf69ef55b00f32d2ca787f1757894914bc0365ea7aa5",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "read-only",
+      "canonicalValueHash": "4fed3970dcc0d31dccddbf69ef55b00f32d2ca787f1757894914bc0365ea7aa5",
+      "renderedValueHash": "4fed3970dcc0d31dccddbf69ef55b00f32d2ca787f1757894914bc0365ea7aa5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:0ef2675bb954c3a90d1b86ae1bdabb2d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid is optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid is optional",
+        "valueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid is optional",
+      "canonicalValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "renderedValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:10d370c6ce44a541dcf8277461d48dc8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb:0",
+        "occurrence": 0,
+        "contextHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026-07-09"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "3cb7ea430f6134bad72bad5947ca2b80c0b36aa70b802459a2c3143446ca3ffb",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "canonicalValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "renderedValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:1458f440e809b008248a34357c732b7f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a:0",
+        "occurrence": 0,
+        "contextHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "506ff394621596dd88138642eddfc1e41833b3ae92d95e5c77c94327098abd9a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:2e95bf6bc0485cd71a571176aae2d092",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry first-class"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry first-class",
+        "valueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry first-class",
+      "canonicalValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "renderedValueHash": "f3c23866e5d1f77d9e6b8a0216600bb6e2fa4d4ed2d9b920fcc5aaac4fd71174",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:3b316ec5925f24359aa308661d9843ec",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d:0",
+        "occurrence": 0,
+        "contextHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "local-first"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "canonicalValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "renderedValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:47403e0a5ba19f25c900572a2616d86d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d:0",
+        "occurrence": 0,
+        "contextHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Privacy"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "Privacy",
+        "valueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "Privacy",
+      "canonicalValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "renderedValueHash": "54a57c3147c49f33de5898b87084ad2b14c4ab308f762454bf92aca907478ad5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:477ba9740e9a271df55e2500f170c324",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f:0",
+        "occurrence": 0,
+        "contextHash": "4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "2",
+        "valueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "2",
+      "canonicalValueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "renderedValueHash": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:52a84de1c0bbe9879e9b986560148291",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry works"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "manual entry works",
+        "valueHash": "f8a7f04dacc3d01baa217b624fbb13775b015e1c2f6142eb6010b162367bf7a0",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "manual entry works",
+      "canonicalValueHash": "f8a7f04dacc3d01baa217b624fbb13775b015e1c2f6142eb6010b162367bf7a0",
+      "renderedValueHash": "f8a7f04dacc3d01baa217b624fbb13775b015e1c2f6142eb6010b162367bf7a0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:5a1e9617d2267df5d1b40450e747e2ab",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6337a159b7e80ac4955fbc2cb70ab81b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255:0",
+        "occurrence": 0,
+        "contextHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "630"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "630",
+        "valueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "630",
+      "canonicalValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "renderedValueHash": "21900f41ecb7b8e6cfd9250f096aad2fe7f6d8fbec9436b2d28e48c304ff8255",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:6b339801d2169a50c540c988186fe100",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:73816c770b659386b643917e955d8228",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "canonicalValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "renderedValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:738ee1ad759c1b2311be6a01220af8fb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "meta:15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43:0",
+        "occurrence": 0,
+        "contextHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "1200"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "1200",
+        "valueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "1200",
+      "canonicalValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "renderedValueHash": "15197cf7214b58e67cae565e573ffd9aa44bcb81f8ee5d7185dfe8da0a16ef43",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:876089a2a71d8db960f309a11a7901a2",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "a:ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e:0",
+        "occurrence": 0,
+        "contextHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "App Store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "a",
+        "textHash": "ccd534e0d967abf1ad3fdbfb48fdbb86bbcce702b83f9dca9bf549d92818367e",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "app-store",
+        "value": "App Store",
+        "valueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+        "occurrence": 0
+      },
+      "claimType": "app-store",
+      "claimValue": "App Store",
+      "canonicalValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "renderedValueHash": "c4424d160bca806534e4fe98593c558007d9e4080167ff7192d15b057e92ed1d",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8b3106cdf9a7eb074b81f6605c8ca959",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "manual entry"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "manual entry",
+        "valueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "manual entry",
+      "canonicalValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "renderedValueHash": "699838038def582701451192238a841bc0716bb7591750567715c558383147f9",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8dd700afd469d8b9d84a3e5d8a03e0be",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "educational information only"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "legal-financial-policy",
+        "value": "educational information only",
+        "valueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+        "occurrence": 0
+      },
+      "claimType": "legal-financial-policy",
+      "claimValue": "educational information only",
+      "canonicalValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "renderedValueHash": "6e14817f21ebec270a8b87b4a6e95fa30164eb05293d713783d7045faff17788",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:8e5c82f54dc26876c4be9f76e0fe195e",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:2cea7cb3c6f12dfeb325f570c166a9eb79d6cdce495708d5dd4a9ca23b6cd08b:0",
+        "occurrence": 0,
+        "contextHash": "2cea7cb3c6f12dfeb325f570c166a9eb79d6cdce495708d5dd4a9ca23b6cd08b"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "2cea7cb3c6f12dfeb325f570c166a9eb79d6cdce495708d5dd4a9ca23b6cd08b",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:954dfdef36e1751ee146060327b7bd0b",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "sell spending data"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "sell spending data",
+        "valueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "sell spending data",
+      "canonicalValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "renderedValueHash": "15e1545c0fb738ec7f46553b10cdfee44c3f775862649cf0bd920ad08b2fdcc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:9a9a56599398c673b7daf418270c2dcd",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d:0",
+        "occurrence": 0,
+        "contextHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid is optional"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid is optional",
+        "valueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid is optional",
+      "canonicalValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "renderedValueHash": "2f4d90ae7dc5b8877d13c04b03b9ba6293412007ae4e5328357178061e89a638",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c31bf629bb6942422d0acd0bad7eb771",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:c90a8d6d7b1fbb87a92b33f532c9173c",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845:0",
+        "occurrence": 0,
+        "contextHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "7776b9d13cfc7186d2dbe423ece7e6882f08329c032bfa4433dc2fd3401b3845",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:cf9b57bea154530b7cf50003cd6f15e7",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:4f2ae5ed8e89356624b591029efecaff4707ff92200d74d1500fb1cfce4692bc:0",
+        "occurrence": 0,
+        "contextHash": "4f2ae5ed8e89356624b591029efecaff4707ff92200d74d1500fb1cfce4692bc"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "4f2ae5ed8e89356624b591029efecaff4707ff92200d74d1500fb1cfce4692bc",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:cfcc6b272c80670615c3726dee457abb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:3ee9dd04d2f6f551f7acb5314cf6d6096e4fb5ea56f46389863f34ec52f0fa23:0",
+        "occurrence": 0,
+        "contextHash": "3ee9dd04d2f6f551f7acb5314cf6d6096e4fb5ea56f46389863f34ec52f0fa23"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "weekly"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "3ee9dd04d2f6f551f7acb5314cf6d6096e4fb5ea56f46389863f34ec52f0fa23",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "duration",
+        "value": "weekly",
+        "valueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+        "occurrence": 0
+      },
+      "claimType": "duration",
+      "claimValue": "weekly",
+      "canonicalValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "renderedValueHash": "8850eced986ec360f9b350835a621bcfaf8d5ce779db0110f7b824f05036a705",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:d97d5557bff593b79a180777dd73860f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e19f66303d9c0bb3ac8467f4b8174acb",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "li:8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d:0",
+        "occurrence": 0,
+        "contextHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "Plaid"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "8962077bd29ba50032a3966633b8214857ba36585e621b187d3878d4536fd44d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "canonicalValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "renderedValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e457de33b5468c0e866c21b2a486514d",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "APP_RUNTIME_CONFIG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f:0",
+        "occurrence": 0,
+        "contextHash": "4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "4b84242b6cc362f13281adf70d1a5df98d19e6734b6773c3653001246f62156f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e6e0c12d650fc6954fbfa1e317f80abc",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771:0",
+        "occurrence": 0,
+        "contextHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6b185d8f038b11d7374f4c7288accf11ed099db5ac5b40b9a848b1dc882fe771",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:e9d17c0716f0965a23963b5ba5d45508",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:88f7d0062f6c71e4973983f1e517b2945e3924dc9e43d194e84e4731ac0d3fbd:0",
+        "occurrence": 0,
+        "contextHash": "88f7d0062f6c71e4973983f1e517b2945e3924dc9e43d194e84e4731ac0d3fbd"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "14"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "88f7d0062f6c71e4973983f1e517b2945e3924dc9e43d194e84e4731ac0d3fbd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "14",
+        "valueHash": "8527a891e224136950ff32ca212b45bc93f69fbb801c3b1ebedac52775f99e61",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "14",
+      "canonicalValueHash": "8527a891e224136950ff32ca212b45bc93f69fbb801c3b1ebedac52775f99e61",
+      "renderedValueHash": "8527a891e224136950ff32ca212b45bc93f69fbb801c3b1ebedac52775f99e61",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f126c4fe7a39602eec55b942a677b53f",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "does not store",
+        "valueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "does not store",
+      "canonicalValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "renderedValueHash": "2bc11b84730c1d418035120861f93b42ba61467c3771bad7af051527c1a2ef6b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f2b295a97318d1b8fa55af32236c85f8",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAN_CATALOG",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "td:88f7d0062f6c71e4973983f1e517b2945e3924dc9e43d194e84e4731ac0d3fbd:0",
+        "occurrence": 0,
+        "contextHash": "88f7d0062f6c71e4973983f1e517b2945e3924dc9e43d194e84e4731ac0d3fbd"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "2026"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "88f7d0062f6c71e4973983f1e517b2945e3924dc9e43d194e84e4731ac0d3fbd",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "canonicalValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "renderedValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    },
+    {
+      "claimId": "product:f847344c0c7b44919b5bf3e14f23c5ac",
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "canonicalTruthSurfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "deliveryTarget": "pages",
+      "sourcePath": "site/compare/maxrewards.html",
+      "canonicalLocator": {
+        "kind": "html-block",
+        "selector": "p:645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11:0",
+        "occurrence": 0,
+        "contextHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11"
+      },
+      "canonicalExtractor": {
+        "kind": "literal-substring",
+        "argument": "does not store bank"
+      },
+      "comparisonTransformId": "exact-normalized-text",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "645bc540867d687370e18f29732bda4efcd8d995e8108b9b44dd4750e0945c11",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "does not store bank",
+        "valueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "does not store bank",
+      "canonicalValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "renderedValueHash": "9831d7cf30efe7e61e92f5d9c136da02e4c8135b2a8e51fc6ee34c5480e524f1",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "repo",
+          "ref": "site/compare/maxrewards.html",
+          "role": "primary"
+        }
+      ],
+      "verifiedAt": "2026-07-25",
+      "effectiveFrom": "2026-07-25",
+      "expiresAt": "2026-08-01",
+      "status": "current"
+    }
+  ],
+  "competitorClaims": [
+    {
+      "claimId": "competitor:07ea6652414cf5cc4cfd860232397409",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "ef45e10c0007c83872ab3eaba3320ddc4edac81223dd29b303fa7fd91c3e452a",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:ef45e10c0007c83872ab3eaba3320ddc4edac81223dd29b303fa7fd91c3e452a:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:07ea6652414cf5cc4cfd860232397409",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:1312ba92b15e96baecc3b927168bb02c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "1d01aa4d8260d03a03022a31994368a471e83f24c1540152d9de36351c0e3166",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|title:1d01aa4d8260d03a03022a31994368a471e83f24c1540152d9de36351c0e3166:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:1312ba92b15e96baecc3b927168bb02c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:132c65c0743597c506f8de1d4444fb6a",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0a44707dd7979c4aeb299bacc69f0c00337f13663c955d80b5a01af388b8e480",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0a44707dd7979c4aeb299bacc69f0c00337f13663c955d80b5a01af388b8e480:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:132c65c0743597c506f8de1d4444fb6a",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:15598b0ff46a8b7283294c08e12fbd65",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "b116000a2c1b75dc507cd1a003fc7d888449e9db669114b9bfc4cf5c6d74cc66",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "maxrewards",
+        "valueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "maxrewards",
+      "claimValueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:b116000a2c1b75dc507cd1a003fc7d888449e9db669114b9bfc4cf5c6d74cc66:0|competitor:398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:15598b0ff46a8b7283294c08e12fbd65",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:17ae734cf597865cef4482a579eca5ff",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "c0b60f909ecbe31f2e9fc9d9bfafd5ce15f227d9ad4b3b8d8d954659fbacfb57",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "claimValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|p:c0b60f909ecbe31f2e9fc9d9bfafd5ce15f227d9ad4b3b8d8d954659fbacfb57:0|categorical-product-claim:75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:17ae734cf597865cef4482a579eca5ff",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:1a5b0066780cd1fd66e42c96d8171a80",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6be452ba34db9f5e321040e68c04f6f894cfbd4d32ba3850395135fde4ac0659",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "claimValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:6be452ba34db9f5e321040e68c04f6f894cfbd4d32ba3850395135fde4ac0659:0|calendar-date:158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:1a5b0066780cd1fd66e42c96d8171a80",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:24c195f7c7ad8828d2a59f91672cb258",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "4b29da9d2aa3f6cdc1ec917ac947cd25253c3c4dcaaf8c67cba7ccb3d2c7696d",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "maxrewards",
+        "valueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "maxrewards",
+      "claimValueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:4b29da9d2aa3f6cdc1ec917ac947cd25253c3c4dcaaf8c67cba7ccb3d2c7696d:0|competitor:398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:24c195f7c7ad8828d2a59f91672cb258",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:282da97da6e5025a0ef162914989d767",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6be452ba34db9f5e321040e68c04f6f894cfbd4d32ba3850395135fde4ac0659",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "credentials",
+        "valueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "credentials",
+      "claimValueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:6be452ba34db9f5e321040e68c04f6f894cfbd4d32ba3850395135fde4ac0659:0|privacy-security:631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:282da97da6e5025a0ef162914989d767",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2bcf34ffe42e9ec8941bcf9e5b4131aa",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0a44707dd7979c4aeb299bacc69f0c00337f13663c955d80b5a01af388b8e480",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0a44707dd7979c4aeb299bacc69f0c00337f13663c955d80b5a01af388b8e480:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2bcf34ffe42e9ec8941bcf9e5b4131aa",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:2eb26f0c92ece1a207d88176b07a9be0",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "c0b60f909ecbe31f2e9fc9d9bfafd5ce15f227d9ad4b3b8d8d954659fbacfb57",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|p:c0b60f909ecbe31f2e9fc9d9bfafd5ce15f227d9ad4b3b8d8d954659fbacfb57:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:2eb26f0c92ece1a207d88176b07a9be0",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:3699770423b5da51e7819f33eb376365",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "bank credentials",
+        "valueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "bank credentials",
+      "claimValueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:0|privacy-security:7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:3699770423b5da51e7819f33eb376365",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:482a1ade55d1f8e09f761f781bb40090",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "c0b60f909ecbe31f2e9fc9d9bfafd5ce15f227d9ad4b3b8d8d954659fbacfb57",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "credentials",
+        "valueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "credentials",
+      "claimValueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|p:c0b60f909ecbe31f2e9fc9d9bfafd5ce15f227d9ad4b3b8d8d954659fbacfb57:0|privacy-security:631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:482a1ade55d1f8e09f761f781bb40090",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:49770de1eded27a0fbe14fe22acec7d1",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "maxrewards",
+        "valueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "maxrewards",
+      "claimValueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f:0|competitor:398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:49770de1eded27a0fbe14fe22acec7d1",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:4e4ccbeb285a03d968d8cdfdbe0ada7f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0f204e82c3f639810aa6b6fd9e94c632e9b18b03d00ed938336e5190b096eb3c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "claimValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0f204e82c3f639810aa6b6fd9e94c632e9b18b03d00ed938336e5190b096eb3c:0|categorical-product-claim:75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:4e4ccbeb285a03d968d8cdfdbe0ada7f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:58fc7264ed3cbde39e2b427b69cb7532",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:58fc7264ed3cbde39e2b427b69cb7532",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:5ff6cdc37c5c1004a2d4d6b22431bb5e",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "587f559d835701e698d837629e4bb543f6bfe33a3ebea450ecaf3c87ede32479",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:587f559d835701e698d837629e4bb543f6bfe33a3ebea450ecaf3c87ede32479:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:5ff6cdc37c5c1004a2d4d6b22431bb5e",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:606d4106ec0c96b6a1ced09a0cfb3d45",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:1|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:606d4106ec0c96b6a1ced09a0cfb3d45",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:623bbde50ad963d84c6904314b100112",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "h2",
+        "textHash": "5a668301e099174d5ffb1e2d02d1d779998dd99c5d3fff722758aad9066ce4d6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|h2:5a668301e099174d5ffb1e2d02d1d779998dd99c5d3fff722758aad9066ce4d6:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:623bbde50ad963d84c6904314b100112",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:651bfb5faa7d26a6bfa5343a0b7484dc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "f4634c7e8dc026897beb34f7ea2db423733746ce440a4cb96e4f27ca3178aa34",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:f4634c7e8dc026897beb34f7ea2db423733746ce440a4cb96e4f27ca3178aa34:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:651bfb5faa7d26a6bfa5343a0b7484dc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:7817e4cfbd18b1b53c8f3ed91f062e95",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0239d93d99b336892ce3acdb694ba184e0d4cf08d9c809e8c82d8d348fa71629",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0239d93d99b336892ce3acdb694ba184e0d4cf08d9c809e8c82d8d348fa71629:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:7817e4cfbd18b1b53c8f3ed91f062e95",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:7b80f1b59097d93687c55435c2f08173",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "privacy",
+        "valueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "privacy",
+      "claimValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005:1|privacy-security:a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:7b80f1b59097d93687c55435c2f08173",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:7d823145fd50e7e8b644183515b5dc44",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "d023d1c28cb459ae7ed4c3cc39c513141cfb690620b7031fdd82e0a090b52aa0",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026-07-09",
+        "valueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026-07-09",
+      "claimValueHash": "94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:d023d1c28cb459ae7ed4c3cc39c513141cfb690620b7031fdd82e0a090b52aa0:0|calendar-date:94f4bb99a4ef4d4eba82b021a5534f9afd7b56e83eb4f57e7132e20f07c7ccc5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:7d823145fd50e7e8b644183515b5dc44",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:80580ad9822c55c2937c8c927ec81949",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "16384e6902ed7e1f137f3f95149dde69bac820ea93ee48240025dfa304fc8341",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:16384e6902ed7e1f137f3f95149dde69bac820ea93ee48240025dfa304fc8341:1|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:80580ad9822c55c2937c8c927ec81949",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:856ca64233d33c61049be36ded619332",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "span",
+        "textHash": "74a56649eff3a9fef10b6025a0ec101952c07bd56c2aa548e1b6d1537d20bb7c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|span:74a56649eff3a9fef10b6025a0ec101952c07bd56c2aa548e1b6d1537d20bb7c:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:856ca64233d33c61049be36ded619332",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:883992b4a7869d78e2ed3881763a1985",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "bank credentials",
+        "valueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "bank credentials",
+      "claimValueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:1|privacy-security:7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:883992b4a7869d78e2ed3881763a1985",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:8b3e36aa81c8f38f9bdc40868561db8c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:8b3e36aa81c8f38f9bdc40868561db8c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:8c57a4bde5a4792a7119843f0a1d21d0",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "a9a4a577faae100a34795eff639fb00ae993d5108e5562238fe34735f5e1329f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "credentials",
+        "valueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "credentials",
+      "claimValueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:a9a4a577faae100a34795eff639fb00ae993d5108e5562238fe34735f5e1329f:0|privacy-security:631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:8c57a4bde5a4792a7119843f0a1d21d0",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:8dd716311c57f9e4874290a3a81bf0f3",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "64f8e0e4b14bbf573049bacebe720e0e62b121bfcaa4a37e7642c623a2008c61",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "claimValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|p:64f8e0e4b14bbf573049bacebe720e0e62b121bfcaa4a37e7642c623a2008c61:0|provider:147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:8dd716311c57f9e4874290a3a81bf0f3",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:8eee43a70b5039664781fa1253bb1072",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dcb2e3b7989c8a333ef7aa4fa6b93ced79f99d10587c82df336660a557c49cd6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "maxrewards",
+        "valueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "maxrewards",
+      "claimValueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:dcb2e3b7989c8a333ef7aa4fa6b93ced79f99d10587c82df336660a557c49cd6:0|competitor:398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:8eee43a70b5039664781fa1253bb1072",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:9007274a9223ad662cf10ae110619a85",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "claimValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:0|privacy-security:f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:9007274a9223ad662cf10ae110619a85",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:9e32c2c3e353fb95d019ab05c9531c61",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "claimValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:0|product-policy:58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:9e32c2c3e353fb95d019ab05c9531c61",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:9e624906b8b0cd2e62a1fea8db1da48f",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "numeric",
+        "value": "/5356681",
+        "valueHash": "04667a870b7daf3517e3ee9236cb23bdf8b78aeda9d83f8fb7ad4d1b33e62a27",
+        "occurrence": 0
+      },
+      "claimType": "numeric",
+      "claimValue": "/5356681",
+      "claimValueHash": "04667a870b7daf3517e3ee9236cb23bdf8b78aeda9d83f8fb7ad4d1b33e62a27",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f:0|numeric:04667a870b7daf3517e3ee9236cb23bdf8b78aeda9d83f8fb7ad4d1b33e62a27:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:9e624906b8b0cd2e62a1fea8db1da48f",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a223b88e2389c5ed91d774163b36aa52",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "a9a4a577faae100a34795eff639fb00ae993d5108e5562238fe34735f5e1329f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:a9a4a577faae100a34795eff639fb00ae993d5108e5562238fe34735f5e1329f:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a223b88e2389c5ed91d774163b36aa52",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a2533cfc1972110ef4605b5780b6d08e",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "16384e6902ed7e1f137f3f95149dde69bac820ea93ee48240025dfa304fc8341",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:16384e6902ed7e1f137f3f95149dde69bac820ea93ee48240025dfa304fc8341:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a2533cfc1972110ef4605b5780b6d08e",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:a6a949275f8bc196d416ecdc5c7752e9",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "privacy",
+        "valueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "privacy",
+      "claimValueHash": "a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005:0|privacy-security:a4cc6bc01a927e2a78fd3bec51e865ac0d85e4daab6f988d5d33d056e125b1c3:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:a6a949275f8bc196d416ecdc5c7752e9",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:aa5bcf6cdfb71a607dc3fc5acc89c5cf",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "li",
+        "textHash": "6d4da25a56cda85f43f6516c095b6bdbc2a4ade89f2a290d51ad4966e44ba6e9",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|li:6d4da25a56cda85f43f6516c095b6bdbc2a4ade89f2a290d51ad4966e44ba6e9:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:aa5bcf6cdfb71a607dc3fc5acc89c5cf",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:abb69cbc23f268598c93722f429b0124",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "claimValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:1|product-policy:58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:abb69cbc23f268598c93722f429b0124",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:b8e16cc108ee534776dc597db90d5157",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "claimValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:1|provider:147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:b8e16cc108ee534776dc597db90d5157",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:bde331c095abb9ea2e6ddb711ee79acc",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0f204e82c3f639810aa6b6fd9e94c632e9b18b03d00ed938336e5190b096eb3c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0f204e82c3f639810aa6b6fd9e94c632e9b18b03d00ed938336e5190b096eb3c:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:bde331c095abb9ea2e6ddb711ee79acc",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c3a975e0168715be6a4581fd65071a6e",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "th",
+        "textHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|th:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c3a975e0168715be6a4581fd65071a6e",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c46a6ebb322e0e2118329aaf723a6b3b",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "f4634c7e8dc026897beb34f7ea2db423733746ce440a4cb96e4f27ca3178aa34",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "bank credentials",
+        "valueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "bank credentials",
+      "claimValueHash": "7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:f4634c7e8dc026897beb34f7ea2db423733746ce440a4cb96e4f27ca3178aa34:0|privacy-security:7674f4e0abe63d24b1a3256e7bc1b8f2e3c3211cdb22293eee85cff32c097b4b:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c46a6ebb322e0e2118329aaf723a6b3b",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c4e428bc17eac47ba62171fd4adf0427",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "64f8e0e4b14bbf573049bacebe720e0e62b121bfcaa4a37e7642c623a2008c61",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|p:64f8e0e4b14bbf573049bacebe720e0e62b121bfcaa4a37e7642c623a2008c61:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c4e428bc17eac47ba62171fd4adf0427",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:c8ef0175d33e0fffdb3f0b6136c64eef",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "f4634c7e8dc026897beb34f7ea2db423733746ce440a4cb96e4f27ca3178aa34",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "claimValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:f4634c7e8dc026897beb34f7ea2db423733746ce440a4cb96e4f27ca3178aa34:0|categorical-product-claim:75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:c8ef0175d33e0fffdb3f0b6136c64eef",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:cb3d7c9a3955deaf3035f54995004fe5",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "570ddb1d09c6d3286eced0c129a9b9f1186f0c0f21b27177d892763e4bdd16ae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:570ddb1d09c6d3286eced0c129a9b9f1186f0c0f21b27177d892763e4bdd16ae:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:cb3d7c9a3955deaf3035f54995004fe5",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:cd7e3012181c447322da7fb8f5ffa57c",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "587f559d835701e698d837629e4bb543f6bfe33a3ebea450ecaf3c87ede32479",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:587f559d835701e698d837629e4bb543f6bfe33a3ebea450ecaf3c87ede32479:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:cd7e3012181c447322da7fb8f5ffa57c",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d3d31ba513dcbccb654666f90153f955",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0239d93d99b336892ce3acdb694ba184e0d4cf08d9c809e8c82d8d348fa71629",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0239d93d99b336892ce3acdb694ba184e0d4cf08d9c809e8c82d8d348fa71629:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d3d31ba513dcbccb654666f90153f955",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d570a000c044acd18a3231684525fd12",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:0f47c7d1264060783e9c373835b298cf733833b086ff71deb87213d53ff4a005:1|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d570a000c044acd18a3231684525fd12",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d758955c0440299f1e80cc02abf9c9b5",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "570ddb1d09c6d3286eced0c129a9b9f1186f0c0f21b27177d892763e4bdd16ae",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "claimValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:570ddb1d09c6d3286eced0c129a9b9f1186f0c0f21b27177d892763e4bdd16ae:0|categorical-product-claim:75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d758955c0440299f1e80cc02abf9c9b5",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d892c444e26bdf280eb7c455e5429299",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "6be452ba34db9f5e321040e68c04f6f894cfbd4d32ba3850395135fde4ac0659",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:6be452ba34db9f5e321040e68c04f6f894cfbd4d32ba3850395135fde4ac0659:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d892c444e26bdf280eb7c455e5429299",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:d8d36c099dafc7e6c59bb44b35f6cc7b",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "maxrewards",
+        "valueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+        "occurrence": 1
+      },
+      "claimType": "competitor",
+      "claimValue": "maxrewards",
+      "claimValueHash": "398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f:0|competitor:398084d0da03ac91728e4c526eb087ea9aedfee3b61403c63a05f43b18f4f0f0:1",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:d8d36c099dafc7e6c59bb44b35f6cc7b",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e6fad0817723a77357fc4922c0f82f37",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "title",
+        "textHash": "1d01aa4d8260d03a03022a31994368a471e83f24c1540152d9de36351c0e3166",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 1
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|title:1d01aa4d8260d03a03022a31994368a471e83f24c1540152d9de36351c0e3166:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:1",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e6fad0817723a77357fc4922c0f82f37",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e75bb8e3cbbb9d2f7dfe6b8b7cba1715",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 1
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "local-first",
+        "valueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "local-first",
+      "claimValueHash": "f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:1|privacy-security:f56487a629550848508cbd6305d814f6008a1705ab4e215d926f6fda5e9c94dc:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e75bb8e3cbbb9d2f7dfe6b8b7cba1715",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:e868a9d54671bfca4b93e7088ad4ee8d",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "d023d1c28cb459ae7ed4c3cc39c513141cfb690620b7031fdd82e0a090b52aa0",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "competitor",
+        "value": "MaxRewards",
+        "valueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+        "occurrence": 0
+      },
+      "claimType": "competitor",
+      "claimValue": "MaxRewards",
+      "claimValueHash": "367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:d023d1c28cb459ae7ed4c3cc39c513141cfb690620b7031fdd82e0a090b52aa0:0|competitor:367be710490b6748a512ac368ed5cbce66af60db2e3af7fb148bd8a9a4ba9445:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:e868a9d54671bfca4b93e7088ad4ee8d",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:ea078964e6b7e94bf31ae4bd5df7bbc6",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "dcb2e3b7989c8a333ef7aa4fa6b93ced79f99d10587c82df336660a557c49cd6",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "categorical-product-claim",
+        "value": "sync",
+        "valueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+        "occurrence": 0
+      },
+      "claimType": "categorical-product-claim",
+      "claimValue": "sync",
+      "claimValueHash": "75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:dcb2e3b7989c8a333ef7aa4fa6b93ced79f99d10587c82df336660a557c49cd6:0|categorical-product-claim:75c75efe327a8ef35a072f25117961f5b99e35035dc9bd86493dd29fd7bc07eb:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:ea078964e6b7e94bf31ae4bd5df7bbc6",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:ede395955e0146fbb07e451a4e0c54c8",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "p",
+        "textHash": "64f8e0e4b14bbf573049bacebe720e0e62b121bfcaa4a37e7642c623a2008c61",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "product-policy",
+        "value": "Plaid optional",
+        "valueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+        "occurrence": 0
+      },
+      "claimType": "product-policy",
+      "claimValue": "Plaid optional",
+      "claimValueHash": "58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|p:64f8e0e4b14bbf573049bacebe720e0e62b121bfcaa4a37e7642c623a2008c61:0|product-policy:58a659499685fde5da1d6015493c0578bfcbed17dff8db424a582431cecee9c5:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:ede395955e0146fbb07e451a4e0c54c8",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:f38034e4c7a239ed0657fd48ce1340fe",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "privacy-security",
+        "value": "credentials",
+        "valueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+        "occurrence": 0
+      },
+      "claimType": "privacy-security",
+      "claimValue": "credentials",
+      "claimValueHash": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:de358a753e66f42243eac2ccfe27f5ce1d129602290b5103e0c4c04942693a6f:0|privacy-security:631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:f38034e4c7a239ed0657fd48ce1340fe",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:fbf61945f1f3dc154ea253a6922ce6c5",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "meta",
+        "textHash": "a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "provider",
+        "value": "Plaid",
+        "valueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+        "occurrence": 0
+      },
+      "claimType": "provider",
+      "claimValue": "Plaid",
+      "claimValueHash": "147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|meta:a7fb0cecb259b5c086ba5d885b4b6b3878d6e1064f80641c2ef1b057deeb2dc2:0|provider:147d7f24c074010d582812ca1b7673d09d9ed7683295d9096fbaecf61477bd5a:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:fbf61945f1f3dc154ea253a6922ce6c5",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    },
+    {
+      "claimId": "competitor:fc79a99c57717d974f7f52e63a834f85",
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "deliveryTarget": "pages",
+      "renderedPath": "site/compare/maxrewards.html",
+      "mirrorPaths": [
+        "site/compare/maxrewards/index.html"
+      ],
+      "locator": {
+        "tag": "td",
+        "textHash": "0f204e82c3f639810aa6b6fd9e94c632e9b18b03d00ed938336e5190b096eb3c",
+        "occurrence": 0
+      },
+      "candidateFact": {
+        "candidateClass": "calendar-date",
+        "value": "2026",
+        "valueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+        "occurrence": 0
+      },
+      "claimType": "calendar-date",
+      "claimValue": "2026",
+      "claimValueHash": "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      "deliveryProof": {
+        "mode": "byte-identical-canonical-mirrors",
+        "pageSha256": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641",
+        "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
+        "liveUrl": "https://catalystcash.app/compare/maxrewards.html",
+        "liveContentSha256": null
+      },
+      "officialSourceUrl": "https://maxrewards.com/",
+      "officialSourceLocator": "Atomic rendered fact pending registered watcher observation: site/compare/maxrewards.html|td:0f204e82c3f639810aa6b6fd9e94c632e9b18b03d00ed938336e5190b096eb3c:0|calendar-date:158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab:0",
+      "watcherBinding": {
+        "registryId": null,
+        "sourceId": null,
+        "factId": "published:competitor:fc79a99c57717d974f7f52e63a834f85",
+        "observationId": null,
+        "observedAt": null,
+        "expiresAt": null,
+        "status": "missing-registration"
+      },
+      "primarySourceRefs": [
+        {
+          "kind": "url",
+          "ref": "https://maxrewards.com/",
+          "role": "primary"
+        }
+      ],
+      "observedAt": null,
+      "effectiveFrom": null,
+      "expiresAt": null,
+      "status": "evidence-debt"
+    }
+  ]
+}

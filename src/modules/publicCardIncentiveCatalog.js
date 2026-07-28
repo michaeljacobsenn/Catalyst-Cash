@@ -4,9 +4,15 @@
  * progress and payout confirmations live under cw-card-incentives.
  */
 
+import {
+  publicCatalogCardMatcherMatches,
+  validatePublicCatalogCardMatchers,
+} from "./publicCatalogCardMatcher.js";
+
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_SCHEMA_VERSION = 1;
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_VERSION = "2026-07-13.4";
 export const PUBLIC_CARD_INCENTIVES_PAYLOAD_GENERATED_AT = "2026-07-13T22:09:28.000Z";
+export const PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS = 1;
 
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
 const MAX_PUBLIC_CARD_INCENTIVES = 100;
@@ -181,18 +187,11 @@ function isNonNegativeNumberOrNull(value, maximum = Number.MAX_SAFE_INTEGER) {
 }
 
 function isValidCardMatchers(matchers) {
-  if (!Array.isArray(matchers) || matchers.length === 0 || matchers.length > 16) return false;
-  return matchers.every((matcher) => {
-    if (!isPlainObject(matcher)) return false;
-    const hasIssuer = isSafeText(matcher.issuer, 100);
-    const hasNames =
-      Array.isArray(matcher.names) &&
-      matcher.names.length > 0 &&
-      matcher.names.length <= 16 &&
-      matcher.names.every((name) => isSafeText(name, 140));
-    if (!hasIssuer && !hasNames) return false;
-    if (matcher.requiresProductMatch != null && typeof matcher.requiresProductMatch !== "boolean") return false;
-    return true;
+  return validatePublicCatalogCardMatchers(matchers, {
+    required: true,
+    maxMatchers: 16,
+    maxIssuerLength: 100,
+    maxNameLength: 140,
   });
 }
 
@@ -338,61 +337,83 @@ export function getActivePublicCardIncentives() {
   return copyIncentives(RUNTIME_PUBLIC_CARD_INCENTIVES);
 }
 
-function normalizeMatcherText(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+function toTrackingReference(incentive) {
+  const { verifiedAt: catalogReviewedAt, ...trackingReference } = incentive;
+  return {
+    ...trackingReference,
+    catalogReviewedAt,
+    termsEvidenceStatus: "unverified",
+    evidenceDebtReason: "content_bound_surface_receipt_missing",
+    trackingOnly: true,
+    decisionEligible: false,
+  };
 }
 
-function cardMatchesIncentiveMatcher(card, matcher) {
-  if (!isPlainObject(card) || !isPlainObject(matcher)) return false;
-  const issuerKey = normalizeMatcherText(matcher.issuer);
-  const issuerCandidates = [card.issuer, card.institution, card.name, card.nickname]
-    .map(normalizeMatcherText)
-    .filter(Boolean);
-  if (
-    issuerKey &&
-    !issuerCandidates.some(
-      (candidate) =>
-        candidate === issuerKey ||
-        candidate.includes(issuerKey) ||
-        issuerKey.includes(candidate)
-    )
-  ) return false;
+/**
+ * PUBLIC_CARD_INCENTIVES does not yet ship a content-bound terms receipt.
+ * URL reachability and a review date must never unlock financial decisions.
+ */
+export function hasContentBoundPublicCardIncentiveEvidence(_incentive) {
+  return false;
+}
 
-  const names = Array.isArray(matcher.names) ? matcher.names : [];
-  if (names.length === 0 || matcher.requiresProductMatch === false) return true;
-  const productText = normalizeMatcherText(`${card.name || ""} ${card.nickname || ""}`);
-  return names.some((name) => {
-    const nameKey = normalizeMatcherText(name);
-    return Boolean(
-      nameKey &&
-        (productText === nameKey ||
-          productText.includes(nameKey) ||
-          nameKey.includes(productText))
-    );
-  });
+export function getDecisionEligiblePublicCardIncentives() {
+  return getActivePublicCardIncentives()
+    .filter(hasContentBoundPublicCardIncentiveEvidence)
+    .map((incentive) => ({
+      ...incentive,
+      termsEvidenceStatus: "verified",
+      decisionEligible: true,
+    }));
+}
+
+export function getPublicCardIncentiveTrackingReferenceById(incentiveId) {
+  const incentive = getActivePublicCardIncentives().find(
+    (candidate) => candidate.id === incentiveId
+  );
+  return incentive ? toTrackingReference(incentive) : null;
+}
+
+export function isPublicCardIncentiveReviewCurrent(incentive, referenceDate = new Date()) {
+  const reviewedAt = String(incentive?.verifiedAt || incentive?.catalogReviewedAt || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reviewedAt) || !Number.isFinite(referenceDate.getTime())) return false;
+  const [year, month, day] = reviewedAt.split("-").map(Number);
+  const reviewedDay = Date.UTC(year, month - 1, day);
+  const parsed = new Date(reviewedDay);
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) return false;
+  const referenceDay = Date.UTC(
+    referenceDate.getUTCFullYear(),
+    referenceDate.getUTCMonth(),
+    referenceDate.getUTCDate()
+  );
+  const ageDays = Math.floor((referenceDay - reviewedDay) / (24 * 60 * 60 * 1000));
+  return ageDays >= 0 && ageDays <= PUBLIC_CARD_INCENTIVE_ROW_MAX_AGE_DAYS;
 }
 
 export function getPublicCardIncentiveVaultMatches(incentive, cards = []) {
   const matchers = Array.isArray(incentive?.cardMatchers) ? incentive.cardMatchers : [];
   if (!matchers.length || !Array.isArray(cards) || !cards.length) return [];
   return cards.filter((card) =>
-    matchers.some((matcher) => cardMatchesIncentiveMatcher(card, matcher))
+    matchers.some((matcher) => publicCatalogCardMatcherMatches(card, matcher))
   );
 }
 
 export function getBrowseablePublicCardIncentivesForCards(cards = [], referenceDate = new Date()) {
   return getActivePublicCardIncentives()
-    .filter((incentive) => isPublicCardIncentiveActive(incentive, referenceDate))
+    .filter((incentive) =>
+      isPublicCardIncentiveActive(incentive, referenceDate) &&
+      isPublicCardIncentiveReviewCurrent(incentive, referenceDate)
+    )
     .flatMap((incentive) => {
       const matches = getPublicCardIncentiveVaultMatches(incentive, cards);
       if (!matches.length) return [];
       const primary = matches[0];
       return [{
-        ...incentive,
+        ...toTrackingReference(incentive),
         matchedCardId: primary?.id == null ? null : String(primary.id),
         matchedCardName: primary?.nickname || primary?.name || incentive.cardName || null,
         matchedCardCount: matches.length,

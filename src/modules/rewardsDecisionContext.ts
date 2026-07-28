@@ -2,10 +2,7 @@ import type { Card as PortfolioCard, CustomValuations } from "../types/index.js"
 
 import {
   CONFIRMED_RECEIVED_LABEL,
-  EARNED_NOW_LABEL,
   ISSUER_REPORTED_LABEL,
-  PROJECTED_MATCH_CAVEAT,
-  PROJECTED_MATCH_LABEL,
 } from "./cardIncentiveRecommendation.js";
 import { loadCardIncentives, normalizeCardIncentives } from "./cardIncentives.js";
 import { buildDemoRewardArtifacts, buildDemoTransactions, DEMO_SCENARIO_ORDER } from "./demoScenario.js";
@@ -14,11 +11,9 @@ import {
   isHomeRewardSourceFresh,
 } from "./homeRewardOpportunityEvidence.js";
 import {
-  getEffectiveRewardOfferUsedValue,
-  getRewardOfferPeriod,
-  getRewardOfferUtilizationTarget,
   hydrateRewardOffersWithTransactions,
   isRewardOfferActionable,
+  isTrackedRewardOfferEvidenceCurrent,
   normalizeRewardOffers,
 } from "./rewardOffers.js";
 import type { RewardOffer } from "./rewardOffers.js";
@@ -101,15 +96,6 @@ export function prepareHomeRewardAnalysisScope({
 function money(value: unknown) {
   const number = Number(value) || 0;
   return Math.round(number * 100) / 100;
-}
-
-function offerBenefit(offer: RewardOffer) {
-  const percentBack = Number(offer.percentBack) || 0;
-  const fixedValue = Number(offer.fixedValue) || 0;
-  if (percentBack > 0 && fixedValue > 0) return `${percentBack}% back plus $${money(fixedValue)}`;
-  if (percentBack > 0) return `${percentBack}% back`;
-  if (fixedValue > 0) return `$${money(fixedValue)} back`;
-  return "tracked offer";
 }
 
 function mapMissedRewardTransactions({
@@ -305,31 +291,25 @@ export function buildRewardDecisionPromptContext({
     totalMissedValue?: number;
     totalTransactionsEvaluated?: number;
     missedTransactionCount?: number;
+    ruleEvidenceVerified?: boolean;
     monthlyTotals?: Array<{ month: string; missedValue: number }>;
     details?: unknown[];
   } | null;
   referenceDate?: Date;
 }) {
-  const offers = (Array.isArray(activeOffers) ? activeOffers : []).filter((offer) => isRewardOfferActionable(offer, referenceDate)).slice(0, 12).map((offer) => {
-    const utilizationTarget = getRewardOfferUtilizationTarget(offer);
-    const usedValue = getEffectiveRewardOfferUsedValue(offer, referenceDate);
-    return {
+  const offers = (Array.isArray(activeOffers) ? activeOffers : [])
+    .filter((offer) => isRewardOfferActionable(offer, referenceDate))
+    .slice(0, 12)
+    .map((offer) => ({
       cardId: offer.cardId || null,
       cardName: offer.cardName || null,
       target: offer.merchantName || offer.category || "eligible purchase",
       category: offer.category || null,
-      benefit: offerBenefit(offer),
-      minSpend: money(offer.minSpend),
-      maxReward: money(offer.maxReward),
-      period: getRewardOfferPeriod(offer),
-      periodLimit: money(offer.periodLimit),
-      usedValue: money(usedValue),
-      remainingValue: utilizationTarget > 0 ? money(Math.max(0, utilizationTarget - usedValue)) : null,
       startsAt: offer.startsAt || null,
       expiresAt: offer.expiresAt || null,
-      note: offer.notes || null,
-    };
-  });
+      termsEvidenceVerified: isTrackedRewardOfferEvidenceCurrent(offer, referenceDate),
+      valueStatus: "tracking_only",
+    }));
 
   const progressItems = Array.isArray(signupBonusProgress) ? signupBonusProgress : [];
   const isRetiredBonus = (progress: { status?: unknown }) => {
@@ -339,17 +319,11 @@ export function buildRewardDecisionPromptContext({
   const mapWelcomeBonus = (progress: typeof progressItems[number]) => ({
     cardId: progress.bonus.cardId,
     cardName: progress.card?.name || progress.bonus.cardName || "Card",
-    reward: `${Math.round(progress.bonus.rewardAmount).toLocaleString("en-US")} ${progress.bonus.rewardCurrency}`,
-    rewardValue: money(progress.rewardValue),
-    spendRequired: money(progress.bonus.spendRequired),
-    spendRemaining: money(progress.remainingSpend),
-    progressPct: progress.progressPct,
-    daysLeft: progress.daysLeft,
-    requiredDailySpend: money(progress.requiredDailySpend),
-    effectiveBonusYield: progress.bonusYield,
     status: progress.status,
     dataStatus: progress.dataStatus,
     deadline: progress.bonus.endDate || null,
+    termsEvidenceVerified: false,
+    valueStatus: "tracking_only",
   });
   const welcomeBonuses = progressItems.filter((progress) => !isRetiredBonus(progress)).slice(0, 8).map(mapWelcomeBonus);
   const retiredWelcomeBonuses = progressItems.filter(isRetiredBonus).slice(0, 6).map(mapWelcomeBonus);
@@ -358,16 +332,8 @@ export function buildRewardDecisionPromptContext({
     .filter((incentive) => !incentive.archivedAt)
     .slice(0, 12)
     .map((incentive) => {
-      const confirmedValue =
-        incentive.status === "received" ? money(incentive.confirmedPayout?.valueUsd) : 0;
-      const projectedValue =
-        confirmedValue > 0 || incentive.status === "cancelled" || incentive.status === "missed"
-          ? 0
-          : money(incentive.projection?.estimatedValueUsd);
-      const projectedLabel =
-        incentive.kind === "earnings_match"
-          ? PROJECTED_MATCH_LABEL
-          : "Projected checklist credit — not realized";
+      const confirmedPayout =
+        incentive.status === "received" ? incentive.confirmedPayout : undefined;
       return {
         kind: incentive.kind,
         cardId: incentive.cardId,
@@ -376,35 +342,23 @@ export function buildRewardDecisionPromptContext({
         status: incentive.status,
         accountOpenedAt: incentive.accountOpenedAt || null,
         matchEndsAt: incentive.matchEndsAt || null,
-        earnedNowLabel: EARNED_NOW_LABEL,
-        projectedLabel,
         issuerReportedLabel: ISSUER_REPORTED_LABEL,
         confirmedLabel: CONFIRMED_RECEIVED_LABEL,
-        projectedValue,
-        confirmedValue,
+        ...(confirmedPayout ? { confirmedPayout } : {}),
         valueStatus:
-          confirmedValue > 0
+          confirmedPayout
             ? CONFIRMED_RECEIVED_LABEL
             : incentive.status === "awaiting_post"
-              ? ISSUER_REPORTED_LABEL
-              : projectedValue > 0
-                ? projectedLabel
-                : "Tracking only",
-        purchaseProjectionEligible: Boolean(
-          incentive.kind === "earnings_match" &&
-          incentive.eligibilityConfirmedAt &&
-          incentive.accountOpenedAt &&
-          incentive.matchEndsAt &&
-          !incentive.archivedAt &&
-          incentive.status !== "received" &&
-          incentive.status !== "cancelled" &&
-          incentive.status !== "missed"
-        ),
-        delayedPostingCaveat: PROJECTED_MATCH_CAVEAT,
+              ? ISSUER_REPORTED_LABEL + " — uncounted"
+              : "Tracking only",
+        termsEvidenceVerified: false,
+        purchaseProjectionEligible: false,
       };
     });
 
-  const hasMissedRewards = Number(missedRewards?.totalMissedValue || 0) > 0;
+  const hasMissedRewards =
+    missedRewards?.ruleEvidenceVerified === true &&
+    Number(missedRewards.totalMissedValue || 0) > 0;
   if (offers.length === 0 && welcomeBonuses.length === 0 && retiredWelcomeBonuses.length === 0 && incentiveItems.length === 0 && !hasMissedRewards) return null;
   return {
     activeOfferCount: offers.length,
@@ -412,19 +366,24 @@ export function buildRewardDecisionPromptContext({
     retiredWelcomeBonusCount: retiredWelcomeBonuses.length,
     activeCardIncentiveCount: incentiveItems.length,
     rankingInstruction:
-      "When recommending card use, include activated offers and active welcome bonus spend only when the purchase is eligible, practical, and does not encourage unnecessary spending. Apply an eligible earnings-match projection only after normal catalog, cap, and activated-offer math. Label base purchase rewards Earned now and the delayed estimate Projected first-year match. Projected value is never realized; issuer-reported value remains uncounted until the user marks it Confirmed received. Never turn a fixed checklist credit into per-purchase yield. Expired or fully used activated offers are hidden from active ranking value. Spend-target-reached or expired welcome bonus trackers are follow-up cleanup items, not active ranking value.",
+      "Offer, welcome-bonus, and card-incentive entries are tracking state only. Their terms and projected values are not receipt-backed and must never change card ranking, purchase choice, or spending. Only a user-confirmed received incentive payout may be described as received. Expired or fully used offers and spend-target-reached or expired welcome bonuses are cleanup items. Missed-reward dollars may be used only when ruleEvidenceVerified is true.",
     offers,
     welcomeBonuses,
     retiredWelcomeBonuses,
     cardIncentives: incentiveItems,
     missedRewards: hasMissedRewards
       ? {
-          lookbackDays: missedRewards?.lookbackDays || 90,
-          totalMissedValue: money(missedRewards?.totalMissedValue),
-          totalTransactionsEvaluated: Number(missedRewards?.totalTransactionsEvaluated) || 0,
-          missedTransactionCount: Number(missedRewards?.missedTransactionCount) || 0,
-          monthlyTotals: Array.isArray(missedRewards?.monthlyTotals) ? missedRewards.monthlyTotals : [],
-          details: Array.isArray(missedRewards?.details) ? missedRewards.details.slice(0, 25) : [],
+          lookbackDays: missedRewards.lookbackDays || 90,
+          totalMissedValue: money(missedRewards.totalMissedValue),
+          totalTransactionsEvaluated: Number(missedRewards.totalTransactionsEvaluated) || 0,
+          missedTransactionCount: Number(missedRewards.missedTransactionCount) || 0,
+          ruleEvidenceVerified: true,
+          monthlyTotals: Array.isArray(missedRewards.monthlyTotals) ? missedRewards.monthlyTotals : [],
+          details: Array.isArray(missedRewards.details)
+            ? missedRewards.details.filter((detail) =>
+                Boolean(detail && typeof detail === "object" && (detail as { ruleEvidenceVerified?: unknown }).ruleEvidenceVerified === true)
+              ).slice(0, 25)
+            : [],
         }
       : null,
   };

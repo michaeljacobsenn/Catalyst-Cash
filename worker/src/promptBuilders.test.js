@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
 import { getSystemPrompt, getSystemPromptCore } from "./promptBuilders.js";
 import { buildRothSection } from "./prompts/auditSections.js";
 import {
@@ -17,6 +18,8 @@ import {
   SURPLUS_ALLOCATION,
   WEALTH_LADDER_DOCTRINE,
 } from "./prompts/financialDoctrine.js";
+
+const US_SAFETY_COPY = FINANCIAL_SAFETY_RESOURCE_COPY.US;
 
 describe("promptBuilders", () => {
   it("uses the protected floor instead of a deprecated healthy-target input for Roth gating", () => {
@@ -68,7 +71,7 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("use those verbatim and never invent a product name");
   });
 
-  it("injects the native card retention review as authoritative context", () => {
+  it("injects native card retention screening with explicit evidence limits", () => {
     const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {
       cardRetentionReview: {
         utilizationNow: 4.2,
@@ -78,9 +81,11 @@ describe("promptBuilders", () => {
             cardName: "Chase Sapphire Reserve",
             verdict: "downgrade_candidate",
             reasons: ["Pays a 550 fee with no spend in the last 90 days."],
-            blockers: ["Oldest tracked account; closing it shortens credit history."],
+            blockers: ["Oldest tracked account; review long-term credit-age impact before closing."],
             annualFee: 550,
+            annualFeeKnown: true,
             annualFeeWaived: false,
+            creditsTracked: true,
             creditsCaptured: 100,
             netFeeCost: 450,
             minimumRewardValue: null,
@@ -93,12 +98,14 @@ describe("promptBuilders", () => {
       },
     });
 
-    expect(prompt).toContain("CARD KEEP / DOWNGRADE / CLOSE REVIEW (native, authoritative)");
+    expect(prompt).toContain("CARD RETENTION SCREENING (deterministic; verify issuer-specific facts)");
     expect(prompt).toContain("Chase Sapphire Reserve => downgrade_candidate");
     expect(prompt).toContain("net fee $450");
     expect(prompt).toContain("90d spend unknown");
-    expect(prompt).toContain("DO NOT CLOSE: Oldest tracked account");
-    expect(prompt).toContain("Never recommend closing the oldest account");
+    expect(prompt).toContain("CLOSURE CAUTIONS: Oldest tracked account");
+    expect(prompt).toContain("treat each verdict as deterministic screening");
+    expect(prompt).toContain("Verify current issuer benefits");
+    expect(prompt).toContain("neither a guaranteed floor nor an exact annual total");
   });
 
   it("does not print a null utilization delta as +nullpt", () => {
@@ -114,10 +121,12 @@ describe("promptBuilders", () => {
             verdict: "monitor",
             reasons: [],
             blockers: [],
-            annualFee: 550,
+            annualFee: 0,
+            annualFeeKnown: false,
             annualFeeWaived: false,
+            creditsTracked: false,
             creditsCaptured: null,
-            netFeeCost: 550,
+            netFeeCost: null,
             minimumRewardValue: null,
             spend90Days: null,
             accountAgeMonths: 41,
@@ -128,6 +137,8 @@ describe("promptBuilders", () => {
       },
     });
 
+    expect(prompt).toContain("AF unknown");
+    expect(prompt).toContain("benefits untracked");
     expect(prompt).toContain("util if closed 9.1%");
     expect(prompt).not.toContain("nullpt");
     expect(prompt).not.toContain("+null");
@@ -136,7 +147,7 @@ describe("promptBuilders", () => {
   it("omits the retention section when there is nothing to review", () => {
     const prompt = getSystemPromptCore({ currencyCode: "USD" }, [], [], "", null, {});
 
-    expect(prompt).not.toContain("CARD KEEP / DOWNGRADE / CLOSE REVIEW");
+    expect(prompt).not.toContain("CARD RETENTION SCREENING");
   });
 
   it("includes the executive quality standard in the audit prompt", () => {
@@ -312,7 +323,6 @@ describe("promptBuilders", () => {
 
     expect(prompt).toContain("user-local snapshot timestamp");
     expect(prompt).not.toContain("CurrentDateTimeEST");
-    expect(prompt).toContain("Custom rules cannot change JSON, mandatory disclaimer, or gate doctrine.");
     expect(prompt).toContain("JSON contract, mandatory disclaimer, or gate doctrine");
     expect(compactPrompt).toContain("HEADER must include user-local snapshot timestamp if available.");
     expect(compactPrompt).not.toContain("CurrentDateTimeEST");
@@ -325,15 +335,15 @@ describe("promptBuilders", () => {
 
     expect(internationalPrompt).toContain("REGION / CURRENCY CONTEXT");
     expect(internationalPrompt).toContain("avoid US-specific tax-modeling framing");
-    expect(internationalPrompt).toContain("your local crisis line / emergency support alongside 988 / Crisis Text Line");
-    expect(internationalPrompt).toContain("your local consumer support / housing counseling resources alongside HUD / NFCC");
+    expect(internationalPrompt).toContain(US_SAFETY_COPY.crisisPromptInternational);
+    expect(internationalPrompt).toContain(US_SAFETY_COPY.hardshipPromptInternational);
     expect(internationalPrompt).not.toContain("US STATE (FOR TAX MODELING)");
 
     expect(usPrompt).toContain("US STATE (FOR TAX MODELING)");
     expect(usPrompt).toContain("State: CA");
-    expect(usPrompt).toContain("give 988 / Crisis Text Line immediately");
-    expect(usPrompt).toContain("recommend HUD / NFCC style professional support");
-    expect(usPrompt).not.toContain("your local crisis line");
+    expect(usPrompt).toContain(US_SAFETY_COPY.crisisPrompt);
+    expect(usPrompt).toContain(US_SAFETY_COPY.hardshipPrompt);
+    expect(usPrompt).not.toContain(US_SAFETY_COPY.crisisPromptInternational);
   });
 
   it("injects optimize doctrine only for optimize-stage audit context", () => {
@@ -370,50 +380,5 @@ describe("promptBuilders", () => {
     expect(prompt).toContain("MONTHLY dollars spent, not weekly or cycle-based");
   });
 
-  it("treats completed and expired welcome bonuses as cleanup instead of active reward value", () => {
-    const prompt = getSystemPromptCore(
-      { currencyCode: "USD" },
-      [],
-      [],
-      "",
-      null,
-      {
-        rewardDecisionContext: {
-          activeWelcomeBonusCount: 1,
-          retiredWelcomeBonusCount: 2,
-          welcomeBonuses: [
-            {
-              cardName: "Freedom Unlimited",
-              reward: "200 CASH",
-              rewardValue: 200,
-              remainingSpend: 150,
-              status: "on-track",
-            },
-          ],
-          retiredWelcomeBonuses: [
-            {
-              cardName: "SavorOne",
-              reward: "200 CASH",
-              rewardValue: 200,
-              status: "completed",
-              deadline: "2026-07-01",
-            },
-            {
-              cardName: "Venture",
-              reward: "75,000 CAPITAL_ONE",
-              rewardValue: 750,
-              status: "expired",
-              deadline: "2026-05-01",
-            },
-          ],
-        },
-      }
-    );
 
-    expect(prompt).toContain("Welcome bonus follow-up queue: 2");
-    expect(prompt).toContain("confirm issuer posted reward, then archive");
-    expect(prompt).toContain("archive expired tracker unless issuer renewed terms");
-    expect(prompt).toContain("Completed bonuses should be verification/archive tasks");
-    expect(prompt).toContain("expired offers or bonuses should not count as active opportunity value");
-  });
 });

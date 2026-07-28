@@ -733,7 +733,7 @@ describe("RenewalsTab redesign", () => {
     expect(utilityAlert?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
-    expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
+    expect(document.body.textContent).toContain("$79.99/mo · Negotiation playbook");
     expect(document.body.textContent).toContain("Proven Tactic");
   });
 
@@ -814,7 +814,7 @@ describe("RenewalsTab redesign", () => {
     expect(utilityRow?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
-    expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
+    expect(document.body.textContent).toContain("$79.99/mo · Negotiation playbook");
     expect(document.body.textContent).toContain("Proven Tactic");
   });
 
@@ -986,6 +986,7 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("toggles visible best-card callouts from the status action", async () => {
+    vi.setSystemTime(new Date("2026-07-27T20:00:00Z"));
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 
@@ -1011,6 +1012,7 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("shows best-card recommendations inside expanded stacks", async () => {
+    vi.setSystemTime(new Date("2026-07-27T20:00:00Z"));
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
 

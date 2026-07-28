@@ -666,7 +666,17 @@ export default memo(function AIChatTab({
       abortRef.current = abort;
 
       let accumulated = "";
-      const assistantMsg: ChatHistoryMessage = { role: "assistant", content: "", ts: Date.now() };
+      const assistantDataUse = (transport.promptContext.financialBrief as { dataUse?: ChatHistoryMessage["dataUse"] } | undefined)?.dataUse;
+      const assistantMsg: ChatHistoryMessage = {
+        role: "assistant",
+        content: "",
+        ts: Date.now(),
+        ...(assistantDataUse ? { dataUse: assistantDataUse } : {}),
+      };
+      const createContextualAssistantMessage = (content: string): ChatHistoryMessage => ({
+        ...createChatMessage("assistant", content),
+        ...(assistantDataUse ? { dataUse: assistantDataUse } : {}),
+      });
       const preferNonStreamingChat = /gemini/i.test(String(effectiveChatModel || ""));
 
       const finalizeAssistantResponse = async (
@@ -841,7 +851,7 @@ export default memo(function AIChatTab({
                 decisionRecommendations,
                 error: "empty-or-malformed-chat-output",
               });
-              const finalMsgs = [...newMsgs, createChatMessage("assistant", fallbackText)];
+              const finalMsgs = [...newMsgs, createContextualAssistantMessage(fallbackText)];
               setMessages(finalMsgs);
               void persistMessages(finalMsgs);
               setError("AI response was incomplete. Showing native fallback guidance instead.");
@@ -856,7 +866,7 @@ export default memo(function AIChatTab({
             decisionRecommendations,
             error: "empty-chat-output",
           });
-          const finalMsgs = [...newMsgs, createChatMessage("assistant", fallbackText)];
+          const finalMsgs = [...newMsgs, createContextualAssistantMessage(fallbackText)];
           setMessages(finalMsgs);
           void persistMessages(finalMsgs);
           setError("AI response was empty. Showing native fallback guidance instead.");
@@ -871,7 +881,7 @@ export default memo(function AIChatTab({
             setMessages(finalMsgs);
             void persistMessages(finalMsgs);
           } else {
-            const finalMsgs = [...newMsgs, createChatMessage("assistant", "Response stopped.")];
+            const finalMsgs = [...newMsgs, createContextualAssistantMessage("Response stopped.")];
             setMessages(finalMsgs);
             void persistMessages(finalMsgs);
           }
@@ -893,7 +903,7 @@ export default memo(function AIChatTab({
             decisionRecommendations,
             error: failure.userMessage,
           });
-          const finalMsgs = [...newMsgs, createChatMessage("assistant", fallbackText)];
+          const finalMsgs = [...newMsgs, createContextualAssistantMessage(fallbackText)];
           setError(`${failure.userMessage} Showing native fallback guidance.`);
           setMessages(finalMsgs);
           void persistMessages(finalMsgs);
@@ -1427,6 +1437,30 @@ export default memo(function AIChatTab({
                       </div>
                     )}
                   </div>
+                  {!isUser && !isLatestAssistant && msg.dataUse && (
+                    <details
+                      style={{
+                        marginTop: 7,
+                        marginLeft: 6,
+                        maxWidth: "88%",
+                        color: T.text.dim,
+                        fontSize: 10.5,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      <summary style={{ cursor: "pointer", fontWeight: 750, listStylePosition: "inside" }}>
+                        Data used: {msg.dataUse.includedSections
+                          .filter((section) => !["profile", "snapshot"].includes(section))
+                          .slice(0, 8)
+                          .map((section) => section.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase()))
+                          .join(", ") || "financial snapshot"}
+                      </summary>
+                      <div style={{ marginTop: 4 }}>
+                        {msg.dataUse.disclosure}
+                        {msg.dataUse.omittedSections.length > 0 ? ` Unrelated sections omitted: ${msg.dataUse.omittedSections.length}.` : ""}
+                      </div>
+                    </details>
+                  )}
                   {shouldShowFeedback && feedbackMessageId && (
                     <div
                       style={{
@@ -1731,11 +1765,14 @@ export default memo(function AIChatTab({
               <div style={{ marginTop: compactEmbedded ? 4 : 5, width: "100%", height: 4, background: T.border.subtle, borderRadius: 999, overflow: "hidden" }}>
                 <div
                   style={{
+                    width: "100%",
                     height: "100%",
-                    width: `${Math.max(0, Math.min(100, (chatQuota.remaining / Math.max(chatQuota.limit, 1)) * 100))}%`,
-                    background: chatQuotaTone,
                     borderRadius: 999,
-                    transition: "width 0.5s var(--spring-elastic), background 0.3s ease",
+                    backgroundColor: chatQuotaTone,
+                    transform: `scaleX(${Math.max(0, Math.min(1, chatQuota.remaining / Math.max(chatQuota.limit, 1)))})`,
+                    transformOrigin: "left center",
+                    transition: "transform var(--motion-presentation) var(--motion-ease-in-out), background-color var(--motion-state) var(--motion-ease-out)",
+                    willChange: "transform",
                   }}
                 />
               </div>
@@ -1817,8 +1854,6 @@ export default memo(function AIChatTab({
                 onClick={cancelStream}
                 aria-label="Stop generating response"
                 title="Stop generating response"
-                onMouseOver={e => e.currentTarget.style.transform = "scale(0.95)"}
-                onMouseOut={e => e.currentTarget.style.transform = "scale(1)"}
                 style={{
                 width: compactEmbedded ? 32 : 34,
                 minWidth: compactEmbedded ? 32 : 34,
@@ -1832,7 +1867,7 @@ export default memo(function AIChatTab({
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: "pointer",
-                  transition: "transform .3s var(--spring-elastic), opacity .3s var(--spring-elastic), background-color .3s var(--spring-elastic), border-color .3s var(--spring-elastic), color .3s var(--spring-elastic), box-shadow .3s var(--spring-elastic)",
+                  transition: "opacity var(--motion-feedback) var(--motion-ease-out), background-color var(--motion-feedback) var(--motion-ease-out), border-color var(--motion-feedback) var(--motion-ease-out)",
                 }}
               >
                 <div
@@ -1864,8 +1899,7 @@ export default memo(function AIChatTab({
                   alignItems: "center",
                   justifyContent: "center",
                   cursor: input.trim() && online ? "pointer" : "default",
-                  transition: "transform .4s var(--spring-elastic), opacity .4s var(--spring-elastic), background-color .4s var(--spring-elastic), border-color .4s var(--spring-elastic), color .4s var(--spring-elastic), box-shadow .4s var(--spring-elastic)",
-                  transform: input.trim() && online ? "scale(1)" : "scale(0.9)",
+                  transition: "opacity var(--motion-feedback) var(--motion-ease-out), background-color var(--motion-feedback) var(--motion-ease-out), border-color var(--motion-feedback) var(--motion-ease-out)",
                   opacity: input.trim() && online ? 1 : 0.5,
                 }}
               >

@@ -1,9 +1,25 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { buildBillRewardRecommendation, buildNearbyRewardIntelligence, getRewardCatalogFreshness } from "./rewardsBillsIntelligence";
+import {
+  buildBillRewardRecommendation as buildVerifiedBillRewardRecommendation,
+  buildNearbyRewardIntelligence as buildVerifiedNearbyRewardIntelligence,
+  getRewardCatalogFreshness,
+} from "./rewardsBillsIntelligence";
 import type { SignupBonusProgress } from "./signupBonuses";
 
 const storage = new Map<string, string>();
+
+function buildBillRewardRecommendation(
+  input: Parameters<typeof buildVerifiedBillRewardRecommendation>[0]
+) {
+  return buildVerifiedBillRewardRecommendation({ ...input, evidenceMode: "manual-preview" });
+}
+
+function buildNearbyRewardIntelligence(
+  input: Parameters<typeof buildVerifiedNearbyRewardIntelligence>[0]
+) {
+  return buildVerifiedNearbyRewardIntelligence({ ...input, evidenceMode: "manual-preview" });
+}
 
 globalThis.localStorage = {
   getItem(key: string) {
@@ -20,6 +36,28 @@ globalThis.localStorage = {
 describe("rewards and bills intelligence", () => {
   afterEach(() => {
     storage.clear();
+  });
+
+  it("keeps automatic bill advice inside the fresh receipt-backed subset", () => {
+    const recommendation = buildVerifiedBillRewardRecommendation({
+      bill: {
+        name: "General purchase",
+        amount: 100,
+        category: "shopping",
+        chargedToId: "verified",
+      },
+      cards: [
+        { id: "verified", institution: "Alliant", name: "Alliant Cashback Visa Signature Credit Card" },
+        { id: "unverified", institution: "Chase", name: "Chase Freedom Unlimited" },
+      ],
+      referenceDate: new Date("2026-07-27T12:00:00.000Z"),
+    });
+
+    expect(recommendation.bestCard?.id).toBe("verified");
+    expect(recommendation.runnerUp).toBeNull();
+    expect(recommendation.activeOfferLabel).toBeNull();
+    expect(recommendation.signupBonusLabel).toBeNull();
+    expect(recommendation.incentiveLabel).toBeNull();
   });
 
   it("builds a nearby recommendation with runner-up context", () => {
@@ -358,7 +396,7 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.valueEstimate).toBe(19.25);
   });
 
-  it("keeps nearby and bill match projections separate from earned-now value", () => {
+  it("keeps unproved catalog incentive terms out of nearby and bill decisions", () => {
     const referenceDate = new Date("2026-07-20T12:00:00.000Z");
     const cardIncentives = [{
       id: "tracked-discover",
@@ -396,11 +434,11 @@ describe("rewards and bills intelligence", () => {
       spendAmount: 100,
       referenceDate,
     });
-    expect(nearby.bestCard?.id).toBe("discover");
-    expect(nearby.bestCard?.effectiveYield).toBe(1);
-    expect(nearby.bestCard?.guidanceYield).toBe(2);
-    expect(nearby.incentiveLabel).toBe("Earned now: 1.0% · Projected first-year match: +1.0%");
-    expect(nearby.incentiveCaveat).toContain("not realized until Confirmed received");
+    expect(nearby.bestCard?.id).toBe("flat");
+    expect(nearby.bestCard?.effectiveYield).toBe(1.5);
+    expect(nearby.bestCard?.guidanceYield).toBe(1.5);
+    expect(nearby.incentiveLabel).toBeNull();
+    expect(nearby.incentiveCaveat).toBeNull();
 
     const bill = buildBillRewardRecommendation({
       bill: {
@@ -413,12 +451,12 @@ describe("rewards and bills intelligence", () => {
       cardIncentives,
       referenceDate,
     });
-    expect(bill.action).toBe("move");
-    expect(bill.bestCard?.id).toBe("discover");
+    expect(bill.action).toBe("keep");
+    expect(bill.bestCard?.id).toBe("flat");
     expect(bill.valueEstimate).toBe(0);
-    expect(bill.projectedValueEstimate).toBe(0.5);
-    expect(bill.incentiveLabel).toContain("Earned now: $1.00");
-    expect(bill.incentiveLabel).toContain("Projected first-year match: +$1.00");
-    expect(bill.detail).toContain("Issuer-reported later; not realized until Confirmed received");
+    expect(bill.projectedValueEstimate).toBe(0);
+    expect(bill.incentiveLabel).toBeNull();
+    expect(bill.incentiveCaveat).toBeNull();
+    expect(bill.detail).not.toContain("Projected first-year match");
   });
 });

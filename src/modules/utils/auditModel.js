@@ -161,6 +161,44 @@ export function buildReserveInstruction({ sourceLabel, targetLabel, amount, due 
   return `Keep ${normalizedAmount} in ${sourceLabel || "cash"} for ${label}. It is reserved for ${due}.`;
 }
 
+function normalizeEvidenceRef(value) {
+  const ref = String(value || "").trim().slice(0, 140);
+  if (!ref) return null;
+  if (/^(?:snapshot|scenario|native):[a-z0-9_.:-]+$/i.test(ref)) return ref;
+  if (/^(?:cash|bank|card|debt|credit|portfolio|policy)\.[a-z0-9_.:-]+$/i.test(ref)) return `snapshot:${ref}`;
+  const legacyPromo = ref.match(/^promoCliff:([a-z0-9_.:-]+)$/i);
+  return legacyPromo ? `scenario:promoCliffs.${legacyPromo[1]}` : null;
+}
+
+function normalizeEvidenceExpiry(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const normalized = value.trim();
+  const parsed = new Date(normalized);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : parsed.toISOString();
+}
+
+export function normalizeDecisionEvidence(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const confidence = ["high", "medium", "low"].includes(value.confidence) ? value.confidence : "low";
+  const optionalText = (item) => typeof item === "string" && item.trim() ? sanitizeVisibleAuditCopy(item) : null;
+  const evidenceRefs = [...new Set(
+    (Array.isArray(value.evidenceRefs) ? value.evidenceRefs : [])
+      .map(normalizeEvidenceRef)
+      .filter(Boolean)
+  )].slice(0, 8);
+  return {
+    evidenceRefs,
+    confidence,
+    expectedImpact: optionalText(value.expectedImpact),
+    keyAssumption: optionalText(value.keyAssumption),
+    blocker: optionalText(value.blocker),
+    alternative: optionalText(value.alternative),
+    expiresAt: normalizeEvidenceExpiry(value.expiresAt),
+    confirmationRequired: value.confirmationRequired === true || evidenceRefs.length === 0,
+  };
+}
+
 export function normalizeWeeklyMoveEntries(value) {
   if (!Array.isArray(value)) return { weeklyMoves: [], moveItems: [], moveCards: [] };
 
@@ -197,6 +235,7 @@ export function normalizeWeeklyMoveEntries(value) {
               targetKey: null,
               contributionKey: null,
               transactional: undefined,
+              decisionEvidence: null,
             }
           : [];
       }
@@ -229,6 +268,7 @@ export function normalizeWeeklyMoveEntries(value) {
         targetKey: typeof item.targetKey === "string" ? item.targetKey.trim() : null,
         contributionKey: typeof item.contributionKey === "string" ? item.contributionKey.trim() : null,
         transactional: typeof item.transactional === "boolean" ? item.transactional : undefined,
+        decisionEvidence: normalizeDecisionEvidence(item.decisionEvidence),
       };
       const allocationRows = extractCompoundAllocationRows(normalizedItem.detail);
       if (allocationRows.length >= 2) {
@@ -272,6 +312,7 @@ export function normalizeWeeklyMoveEntries(value) {
     targetKey: item.targetKey,
     contributionKey: item.contributionKey,
     transactional: item.transactional,
+    decisionEvidence: item.decisionEvidence,
   }));
 
   return {
@@ -402,6 +443,8 @@ export function coerceNextAction(value) {
     if (normalized) next[field] = normalized;
   }
   if (typeof action.transactional === "boolean") next.transactional = action.transactional;
+  const decisionEvidence = normalizeDecisionEvidence(action.decisionEvidence);
+  if (decisionEvidence) next.decisionEvidence = decisionEvidence;
   return next;
 }
 

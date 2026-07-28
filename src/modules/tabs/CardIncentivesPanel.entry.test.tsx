@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
 
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { dbStore, toast } = vi.hoisted(() => ({
@@ -42,6 +43,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function entryPathSelect(sheet: HTMLElement | null | undefined) {
+  const select = sheet?.querySelector<HTMLSelectElement>(
+    'select[data-rewards-entry-path-select="true"]',
+  );
+  expect(select).toBeTruthy();
+  return select as HTMLSelectElement;
+}
+
+function chooseEntryPath(sheet: HTMLElement, value: "browse" | "manual") {
+  const select = entryPathSelect(sheet);
+  act(() => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 6, 13, 12, 0, 0), toFake: ["Date"] });
   dbStore.clear();
@@ -73,7 +90,7 @@ describe("CardIncentivesPanel entry flows", () => {
     expect(window.localStorage.getItem("rewards-section-expanded:card-incentives")).toBeNull();
   });
 
-  it("opens Pro browse in a standalone sheet and explains when a Vault card has no verified match", async () => {
+  it("opens Pro browse in a standalone sheet and explains when a Vault card has no recent reference", async () => {
     await renderPanel([{
       id: "freedom-unlimited",
       institution: "Chase",
@@ -90,16 +107,19 @@ describe("CardIncentivesPanel entry flows", () => {
     const browseEmpty = browseSheet?.querySelector<HTMLElement>(
       '[data-card-incentive-browse-empty="true"]'
     );
-    const cardFilter = browseSheet?.querySelector<HTMLElement>(
-      '[role="tablist"][aria-label="Filter available card incentives by card"]'
+    const cardFilter = browseSheet?.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filter available card incentives by card"]'
     );
     expect(browseSheet).toBeTruthy();
-    expect(browseSheet?.querySelector('[data-rewards-add-manually="true"]')).toBeTruthy();
+    expect(browseSheet?.querySelector('[data-rewards-add-manually="true"]')).toBeNull();
+    expect(entryPathSelect(browseSheet).value).toBe("browse");
     expect(browseEmpty).toBeTruthy();
-    expect(browseEmpty?.textContent).toContain("No verified Card Incentive matches yet");
+    expect(browseEmpty?.textContent).toContain("No recent Card Incentive references yet");
+    expect(browseEmpty?.textContent).not.toContain("No verified Card Incentive");
+    expect(browseSheet?.textContent).toContain("recent issuer references");
     expect(browseEmpty?.textContent).toContain("Welcome bonuses stay in Track Bonuses");
-    expect(cardFilter).toBeTruthy();
-    expect(buttonByText("All cards", cardFilter as HTMLElement).getAttribute("aria-selected")).toBe("true");
+    expect(cardFilter?.dataset.rewardsCardFilterSelect).toBe("true");
+    expect(cardFilter?.value).toBe("all");
     expect(container?.querySelector("[data-card-incentive-browse]")).toBeNull();
     expect(container?.querySelector('[data-rewards-tracker-section-header="card-incentives"]')).toBeNull();
   });
@@ -125,10 +145,11 @@ describe("CardIncentivesPanel entry flows", () => {
     expect(browseSheet).toBeTruthy();
     expect(browseSheet?.querySelector('[data-rewards-browse-pro-gate="true"]')).toBeTruthy();
     expect(browseSheet?.querySelector("[data-card-incentive-browse]")).toBeNull();
-    const manualButton = browseSheet?.querySelector<HTMLButtonElement>(
-      '[data-rewards-add-manually="true"]'
-    );
-    expect(manualButton?.disabled).toBe(false);
+    const select = entryPathSelect(browseSheet);
+    const manualOption = select.querySelector<HTMLOptionElement>('option[value="manual"]');
+    expect(select.value).toBe("browse");
+    expect(manualOption?.disabled).toBe(false);
+    expect(browseSheet?.querySelector('[data-rewards-add-manually="true"]')).toBeNull();
 
     click(buttonByText("See Pro", browseSheet as HTMLElement));
     expect(onUpgrade).toHaveBeenCalledTimes(1);
@@ -154,11 +175,9 @@ describe("CardIncentivesPanel entry flows", () => {
     const browseSheet = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Browse Incentives"]'
     );
-    const manualButton = browseSheet?.querySelector<HTMLButtonElement>(
-      '[data-rewards-add-manually="true"]'
-    );
-    expect(manualButton).toBeTruthy();
-    click(manualButton as HTMLButtonElement);
+    expect(browseSheet).toBeTruthy();
+    expect(browseSheet?.querySelector('[data-rewards-add-manually="true"]')).toBeNull();
+    chooseEntryPath(browseSheet as HTMLElement, "manual");
 
     expect(document.querySelector('[role="dialog"][aria-label="Browse Incentives"]')).toBeNull();
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
@@ -174,6 +193,9 @@ describe("CardIncentivesPanel entry flows", () => {
     expect(toast.warning).toHaveBeenCalledWith(
       "Choose a card and enter the issuer program name."
     );
+    const incentiveType = byLabel<HTMLSelectElement>("Card incentive type");
+    expect(incentiveType.tagName).toBe("SELECT");
+    expect(incentiveType.dataset.nativeSelect).toBe("true");
 
     change(byLabel<HTMLInputElement>("Manual incentive name"), "Annual Travel Credit");
     change(byLabel<HTMLInputElement>("Manual incentive estimated value"), "300");

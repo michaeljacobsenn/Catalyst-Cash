@@ -1,5 +1,6 @@
   import type { CSSProperties } from "react";
   import { memo } from "react";
+  import { Button } from "./components/Button.js";
   import { T } from "./constants.js";
   import { Check } from "./icons.js";
 
@@ -19,7 +20,7 @@ const Coachmark = memo(function Coachmark({ text, onDismiss, position = "below",
 
   return (
     <div
-      role="tooltip"
+      role="status"
       aria-live="polite"
       className="fade-in"
       style={{
@@ -50,28 +51,23 @@ const Coachmark = memo(function Coachmark({ text, onDismiss, position = "below",
         }}
       >
         <span style={{ flex: 1 }}>{text}</span>
-        <button type="button"
-          onClick={e => {
-            e.stopPropagation();
+        <Button
+          variant="icon"
+          size="small"
+          onClick={(event) => {
+            event.stopPropagation();
             onDismiss();
           }}
           aria-label="Dismiss tip"
+          icon={<Check size={14} color="#fff" strokeWidth={3} />}
           style={{
             background: "rgba(255,255,255,0.2)",
             border: "none",
-            borderRadius: 6,
+            borderRadius: 10,
             color: "#fff",
-            fontSize: 11,
-            fontWeight: 800,
-            padding: "4px 8px",
-            cursor: "pointer",
             flexShrink: 0,
-            minHeight: 28,
-            minWidth: 28,
           }}
-        >
-          <Check size={11} color="#fff" strokeWidth={3} />
-        </button>
+        />
       </div>
       {/* Arrow */}
       <div

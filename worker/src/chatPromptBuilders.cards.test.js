@@ -144,9 +144,11 @@ describe("chatPromptBuilders card portfolio and retention", () => {
               cardName: "Chase Sapphire Reserve",
               verdict: "downgrade_candidate",
               reasons: ["Pays a 550 fee with no spend in the last 90 days."],
-              blockers: ["Oldest tracked account; closing it shortens credit history."],
+              blockers: ["Oldest tracked account; review long-term credit-age impact before closing."],
               annualFee: 550,
+              annualFeeKnown: true,
               annualFeeWaived: false,
+              creditsTracked: true,
               creditsCaptured: 0,
               netFeeCost: 550,
               minimumRewardValue: 0,
@@ -164,9 +166,12 @@ describe("chatPromptBuilders card portfolio and retention", () => {
     expect(prompt).toContain("card_retention_review:");
     expect(prompt).toContain("Chase Sapphire Reserve -> downgrade_candidate");
     expect(prompt).toContain("net fee $550.00");
-    expect(prompt).toContain("DO-NOT-CLOSE: Oldest tracked account");
-    // The doctrine that keeps the model from inventing a closure.
-    expect(prompt).toContain("Never recommend closing the oldest account");
+    expect(prompt).toContain("annualized baseline estimate $0.00/yr");
+    expect(prompt).toContain("CLOSURE-CAUTIONS: Oldest tracked account");
+    expect(prompt).toContain("treat each verdict as deterministic screening");
+    expect(prompt).toContain("Verify current issuer benefits");
+    expect(prompt).toContain("neither a guaranteed floor nor an exact annual total");
+    expect(prompt).not.toContain("rewards floor");
   });
 
   it("does not print a null utilization delta as +nullpt", () => {
@@ -205,10 +210,12 @@ describe("chatPromptBuilders card portfolio and retention", () => {
               verdict: "monitor",
               reasons: [],
               blockers: [],
-              annualFee: 550,
+              annualFee: 0,
+              annualFeeKnown: false,
               annualFeeWaived: false,
+              creditsTracked: false,
               creditsCaptured: null,
-              netFeeCost: 550,
+              netFeeCost: null,
               minimumRewardValue: null,
               spend90Days: null,
               accountAgeMonths: 41,
@@ -221,6 +228,8 @@ describe("chatPromptBuilders card portfolio and retention", () => {
       "Should I close any cards?"
     );
 
+    expect(prompt).toContain("fee unknown");
+    expect(prompt).toContain("benefits untracked");
     expect(prompt).toContain("util if closed 9.1%");
     expect(prompt).not.toContain("nullpt");
     expect(prompt).not.toContain("+null");

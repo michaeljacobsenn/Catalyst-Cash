@@ -200,14 +200,14 @@ describe("renewals helpers", () => {
   it("validates and extracts the bundled cancellation links payload envelope", () => {
     const envelope = getBundledCancellationLinksPayloadEnvelope();
     const result = validateCancellationLinksOtaEnvelope(envelope, {
-      now: new Date("2026-07-23T12:00:00.000Z"),
+      now: new Date("2026-07-28T12:00:00.000Z"),
     });
     const links = getCancellationLinksFromOtaEnvelope(envelope);
 
     expect(result).toMatchObject({
       valid: true,
       schemaVersion: 1,
-      cancellationLinksVersion: "2026-07-22.1",
+      cancellationLinksVersion: "2026-07-27.1",
       signed: false,
     });
     expect(result.count).toBeGreaterThan(100);
