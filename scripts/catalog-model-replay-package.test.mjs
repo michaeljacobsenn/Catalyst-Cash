@@ -9,6 +9,7 @@ import {
 } from "./catalog-maintenance-adapter-contracts.mjs";
 import {
   importImmutableModelReplayDirectory,
+  MODEL_REPLAY_TRUST_POLICY,
   serializeImmutableModelReplayCapability,
   validateSerializedImmutableModelReplayPackage,
 } from "./catalog-model-replay-package.mjs";
@@ -49,6 +50,19 @@ afterEach(() => {
 });
 
 describe("immutable model replay package trust closure", () => {
+  it("pins the exact live five-role model configuration", () => {
+    expect(MODEL_REPLAY_TRUST_POLICY.roles.map((item) => ({
+      role: item.role,
+      ...item.current,
+    }))).toEqual([
+      { role: "catalog-independent-safety-net", model: "gpt-5.6-sol", reasoningEffort: "high" },
+      { role: "catalog-daily-investigator", model: "gpt-5.6-terra", reasoningEffort: "high" },
+      { role: "catalog-weekly-expansion", model: "gpt-5.6-sol", reasoningEffort: "high" },
+      { role: "catalog-maintenance-judge", model: "gpt-5.6-terra", reasoningEffort: "xhigh" },
+      { role: "catalog-sole-writer", model: "gpt-5.6-sol", reasoningEffort: "xhigh" },
+    ]);
+  });
+
   it("imports the exact 5-role x 2-setting tree and independently revalidates it", () => {
     const fixture = createFixture();
     const capability = importModelReplayFixture(fixture);

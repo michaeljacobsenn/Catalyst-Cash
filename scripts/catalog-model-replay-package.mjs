@@ -186,7 +186,7 @@ export const MODEL_REPLAY_TRUST_POLICY = deepFreeze({
       role: "catalog-independent-safety-net",
       promptPath: "automation-prompts/safety-net.md",
       previous: { model: "gpt-5.6-sol", reasoningEffort: "ultra" },
-      current: { model: "gpt-5.6-sol", reasoningEffort: "xhigh" },
+      current: { model: "gpt-5.6-sol", reasoningEffort: "high" },
     },
     {
       role: "catalog-daily-investigator",
