@@ -1,0 +1,30 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "4ETPMUFF46.com.jacobsen.portfoliopro"
+        ],
+        "components": [
+          {
+            "/": "/ref/*",
+            "comment": "Referral links open the installed app and preserve the referral code."
+          },
+          {
+            "/": "/ref",
+            "comment": "Referral query-string fallback for shared and Smart App Banner links."
+          },
+          {
+            "/": "/plaid-oauth",
+            "comment": "Plaid OAuth return path only. The rest of catalystcash.app stays website-first."
+          },
+          {
+            "/": "/plaid-oauth/",
+            "comment": "Trailing-slash fallback for the Plaid OAuth return path."
+          }
+        ]
+      }
+    ]
+  }
+}

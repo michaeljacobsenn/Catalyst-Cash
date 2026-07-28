@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="apple-itunes-app" content="app-id=6759579655, app-argument=catalystcash://ref" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#05070D" />
+    <title>You were invited to Catalyst Cash</title>
+    <meta name="description"
+        content="Use your Catalyst Cash referral code to start with a private money audit and find value across recurring costs, card rewards, and everyday money decisions." />
+    <meta property="og:title" content="You were invited to Catalyst Cash" />
+    <meta property="og:description"
+        content="Join the privacy-first iPhone money system with local-first records, a useful free tier, Today Brief, Spend Check, weekly audits, bills, rewards, and Ask AI." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://catalystcash.app/ref" />
+    <meta property="og:image" content="https://catalystcash.app/img/share-ref-dark-20260716-3.png" />
+    <meta property="og:image:secure_url" content="https://catalystcash.app/img/share-ref-dark-20260716-3.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt"
+        content="Catalyst Cash referral invite: join the privacy-first iPhone money system with Today Brief, weekly audits, rewards, and Ask AI." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@catalystcashapp" />
+    <meta name="twitter:creator" content="@catalystcashapp" />
+    <meta name="twitter:title" content="You were invited to Catalyst Cash" />
+    <meta name="twitter:description"
+        content="A privacy-first iPhone money system with local-first records and a serious free tier." />
+    <meta name="twitter:image" content="https://catalystcash.app/img/share-ref-dark-20260716-3.png" />
+    <meta name="twitter:image:alt" content="Catalyst Cash referral invite: join the privacy-first iPhone money system with Today Brief, weekly audits, rewards, and Ask AI." />
+    <link rel="canonical" href="https://catalystcash.app/ref" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://api.fontshare.com" />
+    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600&f[]=switzer@400,500,600&display=swap"
+        rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="/style.css?v=20260726-ux-unification" />
+</head>
+
+<body>
+    <main style="min-height:100vh;display:grid;place-items:center;padding:48px 0;">
+        <section class="wrap page-hero" style="text-align:center;padding-top:0;">
+            <span class="eyebrow" style="justify-content:center;">Referral invite</span>
+            <h1 style="margin-inline:auto;">You were invited to find more value in your money.</h1>
+            <p class="lede" style="margin-inline:auto;">
+                Catalyst starts with a private money audit, then helps you review recurring costs, card rewards,
+                cash timing, and the next move worth considering. Your referral code is ready to redeem inside
+                the app.
+            </p>
+            <div class="legal-item" style="max-width:440px;margin:32px auto 0;text-align:center;">
+                <span>Referral code</span>
+                <strong id="ref-code"
+                    style="display:block;margin-top:10px;font-family:var(--font-m);font-size:clamp(2rem,7vw,3.4rem);letter-spacing:.08em;color:var(--text);">CC-------</strong>
+                <p style="margin-top:12px;">Already installed? Open the app and we'll carry the code in. New here?
+                    Copy it before downloading.</p>
+            </div>
+            <div class="cta-row" style="justify-content:center;margin-top:28px;flex-wrap:wrap;">
+                <a id="open-app-link" href="catalystcash://ref" class="btn btn-ink">Open app with code</a>
+                <button id="copy-code-button" type="button" class="btn btn-ghost">Copy referral code</button>
+                <a id="app-store-link" href="https://apps.apple.com/us/app/catalyst-cash/id6759579655"
+                    class="btn btn-ghost">Copy code &amp; download</a>
+            </div>
+            <p id="ref-status" role="status" aria-live="polite"
+                style="margin-top:16px;color:var(--muted);min-height:1.5em;font-size:15px;"></p>
+            <div class="cta-row" style="justify-content:center;">
+                <a href="/privacy.html" class="btn btn-ghost">Read privacy</a>
+                <a href="/guide.html" class="btn btn-ghost">See how it works</a>
+            </div>
+        </section>
+    </main>
+    <script>
+        (function () {
+            var match = window.location.pathname.match(/\/ref\/([^/?#]+)/i);
+            var params = new URLSearchParams(window.location.search);
+            var rawCode = (match && match[1]) || params.get("code") || "";
+            var code = rawCode ? decodeURIComponent(rawCode).toUpperCase() : "";
+            var appLink = "catalystcash://ref";
+            if (/^CC-[A-Z0-9]{6}$/.test(code)) {
+                document.getElementById("ref-code").textContent = code;
+                document.title = "Use referral " + code + " | Catalyst Cash";
+                appLink = "catalystcash://ref/" + encodeURIComponent(code);
+                var banner = document.querySelector('meta[name="apple-itunes-app"]');
+                if (banner) banner.setAttribute("content", "app-id=6759579655, app-argument=" + appLink);
+            }
+            document.getElementById("open-app-link").setAttribute("href", appLink);
+
+            function copyReferralCode() {
+                if (!/^CC-[A-Z0-9]{6}$/.test(code)) return Promise.resolve(false);
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    return navigator.clipboard.writeText(code).then(function () { return true; }).catch(function () { return false; });
+                }
+                var field = document.createElement("textarea");
+                field.value = code;
+                field.setAttribute("readonly", "true");
+                field.style.position = "fixed";
+                field.style.opacity = "0";
+                document.body.appendChild(field);
+                field.select();
+                var copied = document.execCommand("copy");
+                field.remove();
+                return Promise.resolve(copied);
+            }
+
+            document.getElementById("copy-code-button").addEventListener("click", function () {
+                copyReferralCode().then(function (copied) {
+                    document.getElementById("ref-status").textContent = copied
+                        ? "Code copied. Paste it in Settings, under Refer a Friend."
+                        : "Copy the code shown above, then enter it in the app.";
+                });
+            });
+
+            document.getElementById("app-store-link").addEventListener("click", function (event) {
+                event.preventDefault();
+                var destination = event.currentTarget.href;
+                copyReferralCode().finally(function () { window.location.href = destination; });
+            });
+        }());
+    </script>
+</body>
+
+</html>
