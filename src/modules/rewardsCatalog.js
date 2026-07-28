@@ -267,7 +267,7 @@ function buildRewardReasoning(card, rewardInfo, category, spendAmount = 0) {
     ? " including an activated offer"
     : rewardInfo?.rotating
       ? " while the rotating category is active"
-      : rewardInfo?.cap
+      : rewardInfo?.cap != null
         ? " subject to tracked category caps"
         : "";
   return `${cardName} earns about ${rate}% on ${categoryLabel}${qualifier}.${annualEstimate}`.trim();
@@ -3127,7 +3127,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
       spendAmount,
       referenceDate: options?.referenceDate,
     });
-    if (rewardInfo.cap) {
+    if (rewardInfo.cap != null) {
       const capKeys = [rewardInfo.capKey, resolvedCategory, merchantIdentity?.rewardCategory].filter(Boolean);
       const { used, hasTrackedCap } = readTrackedCapAmount(usedCaps, card.id, capKeys);
       const availableCap = Math.max(0, rewardInfo.cap - used);

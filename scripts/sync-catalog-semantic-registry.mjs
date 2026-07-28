@@ -25,7 +25,11 @@ const ALLOWED_DISCOVERY_DRIFT_PREFIXES = Object.freeze([
 ]);
 
 export const DEFAULT_SEMANTIC_OWNERSHIP_RULES = Object.freeze([
+  { path: "src/modules/ota.js", binding: "MAX_REWARD_CAP_AMOUNT", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/ota.js", binding: "REWARD_CAP_PERIOD_VALUES", surface: "REWARDS_CATALOG" },
   { path: "src/modules/ota/rewardsCatalogPackage.js", binding: "OTA_REWARDS_PACKAGE_KEY", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/tabs/cardWizard/capPresentation.ts", binding: "LONG_CAP_PERIOD_LABELS", surface: "REWARDS_CATALOG" },
+  { path: "src/modules/tabs/cardWizard/capPresentation.ts", binding: "SHORT_CAP_PERIOD_LABELS", surface: "REWARDS_CATALOG" },
   { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: true", surface: "PUBLIC_CARD_INCENTIVES" },
   { path: "src/modules/publicCardIncentiveCatalog.js", locator: "decisionEligible: false", surface: "PUBLIC_CARD_INCENTIVES" },
   { path: "src/modules/publicOfferEvidencePolicy.js", binding: "PUBLIC_OFFERS_EVIDENCE_SLA_DAYS", surface: "PUBLIC_OFFERS" },

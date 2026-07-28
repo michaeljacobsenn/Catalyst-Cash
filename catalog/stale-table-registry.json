@@ -5336,6 +5336,16 @@
     },
     {
       "path": "src/modules/ota.js",
+      "binding": "MAX_REWARD_CAP_AMOUNT",
+      "kind": "claim",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic claim is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-28"
+    },
+    {
+      "path": "src/modules/ota.js",
       "binding": "OTA_DATA_SECTION_HANDLERS",
       "kind": "table",
       "scope": "auto",
@@ -5353,6 +5363,16 @@
       "surface": "CATALOG_ENDPOINT_ALLOWLIST",
       "reason": "OTA_ENDPOINTS changes facts or behavior governed by CATALOG_ENDPOINT_ALLOWLIST; it must pass that surface's evidence, parity, expansion, and currentness gates.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/ota.js",
+      "binding": "REWARD_CAP_PERIOD_VALUES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-28"
     },
     {
       "path": "src/modules/ota.js",
@@ -10445,6 +10465,26 @@
       "locator": "Actual balances stay authoritative. Planned changes show the remaining effect of checked moves so Portfolio still helps between sync windows.\n          ",
       "reason": "Nested factual or app-facing claim is owned by deterministic published-product parity; every change requires matched producer and consumer release proof.",
       "reviewedAt": "2026-07-25"
+    },
+    {
+      "path": "src/modules/tabs/cardWizard/capPresentation.ts",
+      "binding": "LONG_CAP_PERIOD_LABELS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-28"
+    },
+    {
+      "path": "src/modules/tabs/cardWizard/capPresentation.ts",
+      "binding": "SHORT_CAP_PERIOD_LABELS",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "REWARDS_CATALOG",
+      "reason": "AST-discovered semantic table is owned by REWARDS_CATALOG; changes require that surface's evidence, parity, expansion, and currentness gates.",
+      "reviewedAt": "2026-07-28"
     },
     {
       "path": "src/modules/tabs/cardWizard/constants.ts",
