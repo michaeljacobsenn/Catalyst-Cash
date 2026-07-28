@@ -99,7 +99,6 @@ describe("signup bonus tracking", () => {
     expect(progress.status).toBe("behind");
   });
 
-
   it("counts Plaid account-id matches when linkedCardId is missing", () => {
     const progress = calculateSignupBonusProgress({
       bonus: {

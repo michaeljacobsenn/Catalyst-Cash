@@ -1,19 +1,13 @@
 import { webcrypto } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
-  getMerchantDatabaseFromOtaEnvelope,
   injectCachedOTA,
   syncOTAData,
-  validateCatalogPayload,
-  validateMerchantOtaEnvelope,
   validateSignedOtaCatalogEnvelope,
 } from "./ota.js";
 import {
-  extractCategoryByKeywords,
-  getBundledMerchantPayloadEnvelope,
   MERCHANT_DATABASE,
   resetMerchantDatabaseToBundled,
 } from "./merchantDatabase.js";
@@ -40,14 +34,46 @@ import {
 import {
   BUNDLED_IDLE_CASH_RATE_POLICY,
   getIdleCashRatePolicy,
+  isIdleCashRatePolicyDecisionReady,
   resetIdleCashRatePolicyForTests,
 } from "./idleCashRatePolicy.js";
+import {
+  getActiveCancellationLinks,
+  resetCancellationLinksToBundled,
+} from "./tabs/renewals/helpers.ts";
+import {
+  getActiveNegotiableMerchants,
+  resetNegotiationTemplatesToBundled,
+} from "./negotiation.js";
 import {
   signCatalogEnvelope,
 } from "../../shared/catalogEnvelopeSignature.js";
 import {
   ACTIVE_CATALOG_SIGNING_KEY_ID,
 } from "../../shared/catalogSigningKeys.js";
+import {
+  DECISION_SECTION_SURFACES,
+  hashCatalogValue,
+} from "../../shared/recordCurrentness.js";
+import {
+  DECISION_RUNTIME_PAYLOAD_KEYS,
+  grantDecisionSectionRuntimeAuthorization,
+  isDecisionSectionRuntimeAuthorized,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../shared/recordCurrentnessRuntime.js";
+import {
+  clearScheduledDecisionStateRevocationForTests,
+} from "./ota/decisionStateRevocation.js";
+import {
+  FINANCIAL_POLICY_CATALOG,
+  resetFinancialPolicyCatalog,
+  resolveFinancialPolicy,
+} from "../../shared/financialPolicy.js";
+import {
+  FINANCIAL_SAFETY_RESOURCE_COPY,
+  FINANCIAL_SAFETY_SUPPORT_RESOURCES,
+  resetFinancialSafetySupportResources,
+} from "../../shared/financialSafetySupportResources.js";
 
 const storage = new Map();
 const TEST_SUBTLE = webcrypto.subtle;
@@ -149,6 +175,15 @@ const TEST_LOYALTY_PROGRAMS_PAYLOAD = [
     defaultCentsPerPoint: 1.2,
   },
 ];
+const TEST_CANCELLATION_LINKS = {
+  "test provider": "https://example.com/test-provider/account",
+};
+const TEST_NEGOTIATION_TEMPLATES = [{
+  merchant: "Test Provider",
+  aliases: ["Test Provider"],
+  type: "Subscription",
+  tactic: "Review the current account options before making a change.",
+}];
 const TEST_IDLE_CASH_RATE_POLICY = {
   ...BUNDLED_IDLE_CASH_RATE_POLICY,
   lastUpdated: "2026-07-27",
@@ -223,20 +258,63 @@ function verificationOptions(overrides = {}) {
   };
 }
 
-function structuralCandidate(overrides = {}) {
-  const generatedAt = new Date().toISOString();
+async function buildRecordCurrentness(sectionPayloads) {
+  const generatedAt = new Date();
+  const allPayloads = Object.fromEntries(
+    Object.keys(DECISION_SECTION_SURFACES).map((payloadKey) => [
+      payloadKey,
+      Object.hasOwn(sectionPayloads, payloadKey)
+        ? sectionPayloads[payloadKey]
+        : { placeholder: payloadKey },
+    ]),
+  );
+  const sections = [];
+  for (const payloadKey of Object.keys(DECISION_SECTION_SURFACES).sort()) {
+    const surfaceStates = DECISION_SECTION_SURFACES[payloadKey].map((descriptor, index) => {
+      const external = descriptor.maintenanceClass === "EXTERNAL_RECORD";
+      return {
+        surfaceId: descriptor.surfaceId,
+        maintenanceClass: descriptor.maintenanceClass,
+        current: true,
+        verifiedRecords: external ? 1 : 0,
+        recordDenominator: external ? 1 : 0,
+        evidenceHash: (index % 2 === 0 ? "a" : "b").repeat(64),
+      };
+    });
+    const recordDenominator = surfaceStates.reduce(
+      (sum, state) => sum + state.recordDenominator,
+      0,
+    );
+    const receiptBackedRecordCount = surfaceStates.reduce(
+      (sum, state) => sum + state.verifiedRecords,
+      0,
+    );
+    const payloadPresent = Object.hasOwn(sectionPayloads, payloadKey);
+    sections.push({
+      payloadKey,
+      payloadPresent,
+      payloadValueHash: payloadPresent
+        ? await hashCatalogValue(allPayloads[payloadKey], TEST_SUBTLE)
+        : null,
+      surfaceStates,
+      recordDenominator,
+      receiptBackedRecordCount,
+      withheldRecordCount: recordDenominator - receiptBackedRecordCount,
+      current: payloadPresent,
+    });
+  }
   return {
-    schemaVersion: 2,
-    version: "2026-07-27.test",
-    generatedAt,
-    reviewedAt: generatedAt,
-    CARD_ART: TEST_CARD_ART_PAYLOAD,
-    signature: {
-      algorithm: "ECDSA-P256-SHA256",
-      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-      value: "A".repeat(86),
-    },
-    ...overrides,
+    schemaVersion: 1,
+    type: "catalog-record-currentness",
+    recordMetricVersion: "catalog-external-records-v2",
+    releaseId: "ota-record-currentness-test",
+    appSnapshotCommit: "d".repeat(40),
+    generatedAt: generatedAt.toISOString(),
+    expiresAt: new Date(generatedAt.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+    recordContractHash: "a".repeat(64),
+    evidenceRowsHash: "b".repeat(64),
+    nonExternalMaintenanceContractHash: "c".repeat(64),
+    sections,
   };
 }
 
@@ -269,6 +347,8 @@ async function syncWithResponses({
 }
 
 afterEach(() => {
+  clearScheduledDecisionStateRevocationForTests();
+  revokeAllDecisionSectionRuntimeAuthorizations();
   storage.clear();
   resetMerchantDatabaseToBundled();
   resetPublicOffersToBundled();
@@ -277,255 +357,13 @@ afterEach(() => {
   resetLoyaltyProgramCatalogToBundled();
   resetCardArtToBundled();
   resetIdleCashRatePolicyForTests();
+  resetCancellationLinksToBundled();
+  resetNegotiationTemplatesToBundled();
+  resetFinancialPolicyCatalog();
+  resetFinancialSafetySupportResources();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-describe("signed OTA catalog envelope validation", () => {
-  it("cryptographically verifies a pinned P-256 envelope without applying it", async () => {
-    const envelope = await signTestEnvelope(createUnsignedEnvelope({
-      CARD_ART: TEST_CARD_ART_PAYLOAD,
-    }));
-    const result = await validateSignedOtaCatalogEnvelope(
-      envelope,
-      verificationOptions({ now: new Date(envelope.generatedAt) }),
-    );
-
-    expect(result).toMatchObject({
-      valid: true,
-      schemaVersion: 2,
-      catalogVersion: "2026-07-27.test",
-      signed: true,
-      signatureVerified: true,
-      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-    });
-    expect(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeNull();
-    expect(getActiveCardArtManifest()["Test Card"]).toBeUndefined();
-  });
-
-  it("rejects unsigned, HMAC, Ed25519, extra-metadata, and unknown-key signatures", async () => {
-    const unsigned = createUnsignedEnvelope({ CARD_ART: TEST_CARD_ART_PAYLOAD });
-    expect((await validateSignedOtaCatalogEnvelope(unsigned)).reason)
-      .toBe("signature_required_or_invalid");
-    expect((await validateSignedOtaCatalogEnvelope({
-      ...unsigned,
-      signature: {
-        algorithm: "HMAC-SHA256",
-        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-        value: "A".repeat(86),
-      },
-    })).reason).toBe("signature_required_or_invalid");
-    expect((await validateSignedOtaCatalogEnvelope({
-      ...unsigned,
-      signature: {
-        algorithm: "Ed25519",
-        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-        value: "A".repeat(86),
-      },
-    })).reason).toBe("signature_required_or_invalid");
-    expect((await validateSignedOtaCatalogEnvelope({
-      ...unsigned,
-      signature: {
-        algorithm: "ECDSA-P256-SHA256",
-        keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
-        value: "A".repeat(86),
-        signedAt: unsigned.generatedAt,
-      },
-    })).reason).toBe("signature_required_or_invalid");
-    expect((await validateSignedOtaCatalogEnvelope({
-      ...unsigned,
-      signature: {
-        algorithm: "ECDSA-P256-SHA256",
-        keyId: "attacker-key",
-        value: "A".repeat(86),
-      },
-    })).reason).toBe("signature_required_or_invalid");
-  });
-
-  it("rejects self-declared public keys before cryptographic verification", async () => {
-    const envelope = await signTestEnvelope(createUnsignedEnvelope({
-      CARD_ART: TEST_CARD_ART_PAYLOAD,
-    }));
-    envelope.publicKey = testPinnedKeys[ACTIVE_CATALOG_SIGNING_KEY_ID];
-
-    expect((await validateSignedOtaCatalogEnvelope(
-      envelope,
-      verificationOptions(),
-    )).reason).toBe("self_declared_public_key_forbidden");
-  });
-
-  it("rejects a valid signature when the active key is not pinned", async () => {
-    const envelope = await signTestEnvelope(createUnsignedEnvelope({
-      CARD_ART: TEST_CARD_ART_PAYLOAD,
-    }));
-
-    expect((await validateSignedOtaCatalogEnvelope(envelope, {
-      pinnedKeys: {},
-      subtle: TEST_SUBTLE,
-    })).reason).toBe("signature_key_unpinned");
-  });
-
-  it("rejects a one-byte payload mutation after signing", async () => {
-    const envelope = await signTestEnvelope(createUnsignedEnvelope({
-      CARD_ART: TEST_CARD_ART_PAYLOAD,
-    }));
-    envelope.CARD_ART["Test Card"].accent = "#654321";
-
-    expect((await validateSignedOtaCatalogEnvelope(
-      envelope,
-      verificationOptions(),
-    )).reason).toBe("signature_verification_failed");
-  });
-
-  it("rejects invalid, stale, and far-future generated timestamps", async () => {
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ generatedAt: "not-a-date" }),
-    )).reason).toBe("invalid_generated_at");
-
-    const stale = await signTestEnvelope(createUnsignedEnvelope(
-      { CARD_ART: TEST_CARD_ART_PAYLOAD },
-      { generatedAt: "2026-01-01T00:00:00.000Z" },
-    ));
-    expect((await validateSignedOtaCatalogEnvelope(
-      stale,
-      verificationOptions({ now: new Date("2026-07-27T00:00:00.000Z") }),
-    )).reason).toBe("generated_at_stale");
-
-    const future = await signTestEnvelope(createUnsignedEnvelope(
-      { CARD_ART: TEST_CARD_ART_PAYLOAD },
-      { generatedAt: "2026-07-27T01:00:00.000Z" },
-    ));
-    expect((await validateSignedOtaCatalogEnvelope(
-      future,
-      verificationOptions({ now: new Date("2026-07-27T00:00:00.000Z") }),
-    )).reason).toBe("generated_at_in_future");
-  });
-
-  it("rejects malformed schema, version, payload, and known-section shapes", async () => {
-    expect((await validateSignedOtaCatalogEnvelope(null)).reason)
-      .toBe("envelope_not_object");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ schemaVersion: "2" }),
-    )).reason).toBe("unsupported_schema_version");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ catalogVersion: "../bad" }),
-    )).reason).toBe("invalid_catalog_version");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ CARD_ART: undefined, payload: [] }),
-    )).reason).toBe("payload_not_object");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ CARD_ART: undefined, payload: {} }),
-    )).reason).toBe("payload_empty");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ CARD_ART: undefined, payload: { REWARDS_CATALOG: [] } }),
-    )).reason).toBe("catalog_payload_not_object");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ CARD_ART: undefined, PUBLIC_WELCOME_BONUSES: {} }),
-    )).reason).toBe("public_welcome_bonuses_payload_not_array");
-    expect((await validateSignedOtaCatalogEnvelope(
-      structuralCandidate({ CARD_ART: undefined, RECORD_CURRENTNESS: [] }),
-    )).reason).toBe("record_currentness_payload_not_object");
-  });
-
-  it("fails closed when WebCrypto verification is unavailable", async () => {
-    const envelope = await signTestEnvelope(createUnsignedEnvelope({
-      CARD_ART: TEST_CARD_ART_PAYLOAD,
-    }));
-    expect((await validateSignedOtaCatalogEnvelope(envelope, {
-      pinnedKeys: testPinnedKeys,
-      subtle: {},
-    })).reason).toBe("signature_verifier_unavailable");
-  });
-});
-
-describe("rewards catalog payload validation", () => {
-  it("accepts the complete bundled production rewards catalog", async () => {
-    const envelope = JSON.parse(await readFile("public/data/catalog.json", "utf8"));
-    expect(validateCatalogPayload(envelope.REWARDS_CATALOG)).toBe(true);
-  });
-
-  it("accepts cards with a direct currency", () => {
-    expect(validateCatalogPayload({
-      "Direct Card": { currency: "CASH", "catch-all": 2 },
-    })).toBe(true);
-  });
-
-  it("accepts a variant whose currency resolves through an in-payload parent", () => {
-    expect(validateCatalogPayload({
-      "Chase Marriott premium co-brand family": {
-        abstract: true,
-        currency: "MARRIOTT_BONVOY",
-        "catch-all": 2,
-      },
-      "The Ritz-Carlton Credit Card": {
-        variantOf: "Chase Marriott premium co-brand family",
-        annualFee: 450,
-      },
-    })).toBe(true);
-  });
-
-  it("resolves variant parents by a unique catalog alias", () => {
-    expect(validateCatalogPayload({
-      "Premium Family": {
-        currency: "POINTS",
-        aliases: ["Legacy Premium Family"],
-      },
-      "Premium Variant": { variantOf: "Legacy Premium Family" },
-    })).toBe(true);
-  });
-
-  it("rejects variants whose parent is missing", () => {
-    expect(validateCatalogPayload({
-      "Orphan Variant": { variantOf: "Missing Family" },
-    })).toBe(false);
-  });
-
-  it("rejects inheritance cycles that never resolve a currency", () => {
-    expect(validateCatalogPayload({
-      "Cycle A": { variantOf: "Cycle B" },
-      "Cycle B": { variantOf: "Cycle A" },
-    })).toBe(false);
-  });
-
-  it("still rejects non-variant cards without a currency", () => {
-    expect(validateCatalogPayload({
-      "Incomplete Card": { "catch-all": 1 },
-    })).toBe(false);
-  });
-
-  it("does not exempt mobile-wallet reward multipliers from bounds checks", () => {
-    expect(validateCatalogPayload({
-      "Invalid Wallet Card": { currency: "CASH", mobileWallet: 25 },
-    })).toBe(false);
-  });
-});
-
-describe("standalone merchant OTA payloads", () => {
-  it("keeps bundled merchant extraction available as a read-only helper", () => {
-    const bundledEnvelope = getBundledMerchantPayloadEnvelope();
-    expect(getMerchantDatabaseFromOtaEnvelope(bundledEnvelope)?.length)
-      .toBe(MERCHANT_DATABASE.length);
-    expect(MERCHANT_DATABASE.find((merchant) => merchant.id === "starbucks")?.category)
-      .toBe("dining");
-    expect(extractCategoryByKeywords("Local Pizza Cafe")).toBe("dining");
-  });
-
-  it("extracts nested merchant arrays without granting trust", () => {
-    const envelope = { payload: { MERCHANT_DATABASE: TEST_MERCHANT_PAYLOAD } };
-    expect(getMerchantDatabaseFromOtaEnvelope(envelope)).toEqual(TEST_MERCHANT_PAYLOAD);
-  });
-
-  it("rejects bundled, unsigned, and versioned standalone merchant envelopes", async () => {
-    expect(await validateMerchantOtaEnvelope(getBundledMerchantPayloadEnvelope()))
-      .toEqual({ valid: false, reason: "standalone_merchant_catalog_disabled" });
-    expect(await validateMerchantOtaEnvelope(TEST_MERCHANT_PAYLOAD))
-      .toEqual({ valid: false, reason: "standalone_merchant_catalog_disabled" });
-    expect(await validateMerchantOtaEnvelope({
-      schemaVersion: 1,
-      merchantVersion: "2026-07-27.test",
-      payload: { MERCHANT_DATABASE: TEST_MERCHANT_PAYLOAD },
-    })).toEqual({ valid: false, reason: "standalone_merchant_catalog_disabled" });
-  });
+  vi.useRealTimers();
 });
 
 describe("OTA catalog synchronization", () => {
@@ -600,6 +438,10 @@ describe("OTA catalog synchronization", () => {
       PUBLIC_CARD_INCENTIVES: TEST_PUBLIC_CARD_INCENTIVES_PAYLOAD,
       LOYALTY_PROGRAMS: TEST_LOYALTY_PROGRAMS_PAYLOAD,
       IDLE_CASH_RATE_POLICY: TEST_IDLE_CASH_RATE_POLICY,
+      CANCELLATION_LINKS: TEST_CANCELLATION_LINKS,
+      NEGOTIATION_TEMPLATES: TEST_NEGOTIATION_TEMPLATES,
+      FINANCIAL_POLICY_CATALOG,
+      FINANCIAL_SAFETY_SUPPORT_RESOURCES,
       MERCHANT_DATABASE: TEST_MERCHANT_PAYLOAD,
       CARD_ART: TEST_CARD_ART_PAYLOAD,
     }));
@@ -619,9 +461,124 @@ describe("OTA catalog synchronization", () => {
       (program) => program.id === TEST_LOYALTY_PROGRAMS_PAYLOAD[0].id,
     )).toBe(false);
     expect(getIdleCashRatePolicy()).toBe(BUNDLED_IDLE_CASH_RATE_POLICY);
+    expect(getActiveCancellationLinks()).toEqual({});
+    expect(getActiveNegotiableMerchants()).toEqual([]);
+    expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 }))
+      .toMatchObject({ status: "evidence_debt", policy: null });
+    expect(FINANCIAL_SAFETY_RESOURCE_COPY.US.crisisImmediate)
+      .not.toContain(FINANCIAL_SAFETY_SUPPORT_RESOURCES.US.crisis988.callOrText);
+    expect(FINANCIAL_SAFETY_RESOURCE_COPY.US.crisisImmediate)
+      .toContain("local emergency or crisis services");
     expect(MERCHANT_DATABASE.some((merchant) => merchant.id === TEST_MERCHANT_PAYLOAD[0].id))
       .toBe(false);
     expect(getActiveCardArtManifest()["Test Card"]).toBeDefined();
+  });
+
+  it("applies a decision-sensitive section only with fresh exact record authorization", async () => {
+    const sections = {
+      PUBLIC_OFFERS: TEST_PUBLIC_OFFERS_PAYLOAD,
+      IDLE_CASH_RATE_POLICY: TEST_IDLE_CASH_RATE_POLICY,
+      FINANCIAL_POLICY_CATALOG,
+      FINANCIAL_SAFETY_SUPPORT_RESOURCES,
+      CANCELLATION_LINKS: TEST_CANCELLATION_LINKS,
+      NEGOTIATION_TEMPLATES: TEST_NEGOTIATION_TEMPLATES,
+      CARD_ART: TEST_CARD_ART_PAYLOAD,
+    };
+    const envelope = await signTestEnvelope(createUnsignedEnvelope({
+      ...sections,
+      RECORD_CURRENTNESS: await buildRecordCurrentness(sections),
+    }));
+
+    await syncWithResponses({ primaryCatalog: envelope });
+
+    expect(getActivePublicOffers().some((offer) =>
+      offer.id === TEST_PUBLIC_OFFERS_PAYLOAD[0].id)).toBe(true);
+    expect(getIdleCashRatePolicy()).toMatchObject({ benchmarkRates: [{ apy: 3.5 }] });
+    expect(isIdleCashRatePolicyDecisionReady()).toBe(true);
+    expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 }))
+      .toMatchObject({ status: "verified", verifiedAt: "2026-07-25" });
+    expect(FINANCIAL_SAFETY_RESOURCE_COPY.US.crisisImmediate)
+      .toContain(FINANCIAL_SAFETY_SUPPORT_RESOURCES.US.crisis988.callOrText);
+    expect(getActiveCancellationLinks()).toEqual(TEST_CANCELLATION_LINKS);
+    expect(getActiveNegotiableMerchants()).toEqual(TEST_NEGOTIATION_TEMPLATES);
+    expect(getActiveCardArtManifest()["Test Card"]).toBeDefined();
+    expect([
+      "CANCELLATION_LINKS",
+      "FINANCIAL_POLICY_CATALOG",
+      "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "IDLE_CASH_RATE_POLICY",
+      "NEGOTIATION_TEMPLATES",
+      "PUBLIC_OFFERS",
+    ].every((payloadKey) => isDecisionSectionRuntimeAuthorized(payloadKey))).toBe(true);
+  });
+
+  it("revokes all 13 prior capabilities before a newer withholding release", async () => {
+    for (const payloadKey of DECISION_RUNTIME_PAYLOAD_KEYS) {
+      expect(grantDecisionSectionRuntimeAuthorization({
+        payloadKey,
+        releaseId: "prior-release",
+        payloadValueHash: "a".repeat(64),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      })).toBe(true);
+    }
+    expect(DECISION_RUNTIME_PAYLOAD_KEYS.every(
+      (payloadKey) => isDecisionSectionRuntimeAuthorized(payloadKey),
+    )).toBe(true);
+
+    const envelope = await signTestEnvelope(createUnsignedEnvelope({
+      CARD_ART: TEST_CARD_ART_PAYLOAD,
+    }));
+    await syncWithResponses({ primaryCatalog: envelope });
+
+    expect(DECISION_RUNTIME_PAYLOAD_KEYS.every(
+      (payloadKey) => !isDecisionSectionRuntimeAuthorized(payloadKey),
+    )).toBe(true);
+    expect(getActiveCardArtManifest()["Test Card"]).toBeDefined();
+  });
+
+  it("closes automatic entrypoints at signed expiry without another sync", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-28T12:00:00.000Z"));
+    const sections = {
+      FINANCIAL_POLICY_CATALOG,
+      FINANCIAL_SAFETY_SUPPORT_RESOURCES,
+      CANCELLATION_LINKS: TEST_CANCELLATION_LINKS,
+    };
+    const currentness = await buildRecordCurrentness(sections);
+    const envelope = await signTestEnvelope(createUnsignedEnvelope({
+      ...sections,
+      RECORD_CURRENTNESS: currentness,
+    }));
+
+    await syncWithResponses({ primaryCatalog: envelope });
+    expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 }))
+      .toMatchObject({ status: "verified" });
+    expect(getActiveCancellationLinks()).toEqual(TEST_CANCELLATION_LINKS);
+
+    vi.setSystemTime(new Date(currentness.expiresAt));
+    expect(resolveFinancialPolicy({ currencyCode: "USD", stateCode: "NY", taxYear: 2026 }))
+      .toMatchObject({ status: "evidence_debt", policy: null });
+    expect(getActiveCancellationLinks()).toEqual({});
+    expect(FINANCIAL_SAFETY_RESOURCE_COPY.US.crisisImmediate)
+      .toContain("local emergency or crisis services");
+  });
+
+  it("rolls back all decision state when a later authorized injector rejects", async () => {
+    const sections = {
+      CANCELLATION_LINKS: TEST_CANCELLATION_LINKS,
+      NEGOTIATION_TEMPLATES: [{ merchant: "Incomplete" }],
+    };
+    const envelope = await signTestEnvelope(createUnsignedEnvelope({
+      ...sections,
+      RECORD_CURRENTNESS: await buildRecordCurrentness(sections),
+    }));
+
+    await syncWithResponses({ primaryCatalog: envelope });
+
+    expect(localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY)).toBeNull();
+    expect(getActiveCancellationLinks()).toEqual({});
+    expect(isDecisionSectionRuntimeAuthorized("CANCELLATION_LINKS")).toBe(false);
+    expect(isDecisionSectionRuntimeAuthorized("NEGOTIATION_TEMPLATES")).toBe(false);
   });
 
   it("rejects a tampered network envelope before caching or applying it", async () => {

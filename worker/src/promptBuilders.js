@@ -35,6 +35,7 @@ import {
   renderAuditDoctrineSection,
 } from "./prompts/financialDoctrine.js";
 import { FINANCIAL_SAFETY_RESOURCE_COPY } from "../../shared/financialSafetySupportResources.js";
+import { sanitizeAnnualFeePromptContext } from "./lib/cardAnnualFeeSafety.js";
 
 export { estimatePromptTokens, sanitizePersonalRules } from "./prompts/auditSections.js";
 export { buildRewardsDecisionData };
@@ -234,6 +235,20 @@ function buildAnnualObligationMap(renewals = [], cSym = "$") {
 }
 
 export const getSystemPromptCore = (config, cards = [], renewals = [], personalRules = "", computedStrategy = null, context = {}) => {
+  const annualFeeSafeContext = sanitizeAnnualFeePromptContext({
+    financialConfig: config,
+    cards,
+    renewals,
+    computedStrategy,
+    cardRetentionReview: context?.cardRetentionReview,
+  }, config?.currencyCode);
+  cards = annualFeeSafeContext.cards;
+  renewals = annualFeeSafeContext.renewals;
+  computedStrategy = annualFeeSafeContext.computedStrategy;
+  context = {
+    ...context,
+    cardRetentionReview: annualFeeSafeContext.cardRetentionReview,
+  };
   const weeklySpendAllowance = Number.isFinite(config?.weeklySpendAllowance) ? config.weeklySpendAllowance : 0;
   const emergencyFloor = Number.isFinite(config?.emergencyFloor) ? config.emergencyFloor : 0;
   const cSym = getCurrencySymbol(config);

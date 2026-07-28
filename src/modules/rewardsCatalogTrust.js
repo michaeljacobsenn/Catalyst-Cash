@@ -88,6 +88,8 @@ function requiredProofUnits(receiptRow) {
 
 function validateSources(binding, receiptRow) {
   if (!Array.isArray(binding.sources) || binding.sources.length === 0) return null;
+  const receiptSourceUrl = String(receiptRow?.resolvedRow?.source || "");
+  if (!parseHttps(receiptSourceUrl)) return null;
   const controlledHosts = new Set();
   const contentHashes = new Set();
 
@@ -106,7 +108,7 @@ function validateSources(binding, receiptRow) {
     const final = parseHttps(source.finalUrl);
     if (!requested || !final) return null;
     if (
-      source.url !== receiptRow.sourceUrl ||
+      source.url !== receiptSourceUrl ||
       source.contentHash !== receiptRow.contentHash ||
       source.captureHash !== receiptRow.evidenceCaptureHash
     ) {

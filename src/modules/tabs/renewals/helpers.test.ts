@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../../../shared/recordCurrentnessRuntime.js";
+
+import {
   buildNewRenewal,
   buildRenewalDraft,
   buildRenewalPrimaryActionPlan,
@@ -16,12 +21,36 @@ import {
 
 afterEach(() => {
   resetCancellationLinksToBundled();
+  revokeAllDecisionSectionRuntimeAuthorizations();
 });
+
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
+
+function activateBundledCancellationLinks() {
+  const links = getCancellationLinksFromOtaEnvelope(
+    getBundledCancellationLinksPayloadEnvelope(),
+  );
+  expect(injectOTACancellationLinks(links)).toBe(true);
+  authorizeDecisionSection("CANCELLATION_LINKS");
+}
 
 describe("OTA cancellation link injection", () => {
   it("applies a validated links map and getCancelUrl reflects it", () => {
     const applied = injectOTACancellationLinks({ "faketestco": "https://faketestco.example/cancel" });
     expect(applied).toBe(true);
+    expect(getCancelUrl("FakeTestCo Premium")).toBeNull();
+    authorizeDecisionSection("CANCELLATION_LINKS");
     expect(getCancelUrl("FakeTestCo Premium")).toBe("https://faketestco.example/cancel");
     expect(getActiveCancellationLinks().faketestco).toBe("https://faketestco.example/cancel");
   });
@@ -31,22 +60,25 @@ describe("OTA cancellation link injection", () => {
       payload: { CANCELLATION_LINKS: { "envelopeco": "https://envelopeco.example/account" } },
     });
     expect(applied).toBe(true);
+    expect(getCancelUrl("envelopeco")).toBeNull();
+    authorizeDecisionSection("CANCELLATION_LINKS");
     expect(getCancelUrl("envelopeco")).toBe("https://envelopeco.example/account");
   });
 
-  it("rejects non-https or malformed links and keeps the bundled map", () => {
+  it("rejects non-https or malformed links and preserves fail-closed state", () => {
     expect(injectOTACancellationLinks({ "evilco": "http://insecure.example/cancel" })).toBe(false);
     expect(injectOTACancellationLinks({})).toBe(false);
     expect(injectOTACancellationLinks(null)).toBe(false);
-    // Bundled links still resolve after a rejected payload.
-    expect(getCancelUrl("Netflix")).not.toBeNull();
+    expect(getCancelUrl("Netflix")).toBeNull();
   });
 
-  it("resetCancellationLinksToBundled restores the bundled map", () => {
+  it("resetCancellationLinksToBundled clears runtime cancellation links", () => {
     injectOTACancellationLinks({ "tempco": "https://tempco.example/cancel" });
+    authorizeDecisionSection("CANCELLATION_LINKS");
+    expect(getCancelUrl("tempco")).toBe("https://tempco.example/cancel");
     resetCancellationLinksToBundled();
     expect(getCancelUrl("tempco")).toBeNull();
-    expect(getCancelUrl("Netflix")).not.toBeNull();
+    expect(getCancelUrl("Netflix")).toBeNull();
   });
 });
 
@@ -183,9 +215,10 @@ describe("renewals helpers", () => {
     expect(result).not.toHaveProperty("nextDue");
   });
 
-  it("getCancelUrl resolves exact and fuzzy merchant matches", () => {
+  it("getCancelUrl resolves exact provider phrases and refuses typos", () => {
+    activateBundledCancellationLinks();
     expect(getCancelUrl("Netflix")).toContain("netflix");
-    expect(getCancelUrl("Netflx")).toContain("netflix");
+    expect(getCancelUrl("Netflx")).toBeNull();
     expect(getCancelUrl("Spotify Premium Family")).toContain("spotify");
     expect(getCancelUrl("Uber One")).toContain("uber.com/membership");
     expect(getCancelUrl("DoorDash DashPass")).toContain("doordash");
@@ -211,7 +244,7 @@ describe("renewals helpers", () => {
     expect(links?.netflix).toContain("netflix");
     expect(links?.spotify).toContain("spotify");
     expect(links?.["24 hour fitness"]).toBe("https://www.24hourfitness.com/members/cancel/");
-    expect(getCancelUrl("Netflix")).toContain("netflix");
+    expect(getCancelUrl("Netflix")).toBeNull();
   });
 
   it("rejects malformed or unsigned cancellation-link payloads fail-closed", async () => {
@@ -237,7 +270,7 @@ describe("renewals helpers", () => {
     );
   });
 
-  it("falls back to bundled cancellation links for malformed envelopes", async () => {
+  it("keeps cancellation routing unavailable for malformed envelopes", async () => {
     const links = await getCancellationLinksWithBundledFallback(
       {
         schemaVersion: 1,
@@ -248,13 +281,14 @@ describe("renewals helpers", () => {
       { now: new Date("2026-05-14T12:00:00.000Z") }
     );
 
-    expect(links.netflix).toContain("netflix");
-    expect(getCancelUrl("Netflx")).toContain("netflix");
-    expect(getCancelUrl("BetterHelp weekly plan")).toContain("betterhelp");
+    expect(links).toEqual({});
+    expect(getCancelUrl("Netflx")).toBeNull();
+    expect(getCancelUrl("BetterHelp weekly plan")).toBeNull();
     expect(getCancelUrl("Totally Unknown Service")).toBeNull();
   });
 
   it("chooses one primary renewal action instead of stacking cancel, email, and negotiation", () => {
+    activateBundledCancellationLinks();
     expect(
       buildRenewalPrimaryActionPlan({
         amount: 15.49,

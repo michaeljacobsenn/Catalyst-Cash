@@ -12,6 +12,10 @@ import {
 import { buildHeaders, fetchWithTimeout } from "../lib/http.js";
 import { verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
+import {
+  DECISION_SECTION_SURFACES,
+  hashCatalogValue,
+} from "../../../shared/recordCurrentness.js";
 import { FDIC_STANDARD_DEPOSIT_INSURANCE } from "../../../shared/idleCashRatePolicy.js";
 
 class CatalogFakeD1 {
@@ -56,15 +60,6 @@ const OTA_DATA_SECTIONS = {
   BRAND_ASSET_REGISTRY: readOtaDataSection("brand-asset-registry.json"),
   ISSUER_CARD_PICKER: readOtaDataSection("issuer-card-picker.json"),
 };
-
-const OFFICIAL_IDLE_CASH_FIXTURE = `
-  <main>
-    <h2>Online Savings Account</h2>
-    <strong>3.55%</strong><span>Annual Percentage Yield</span>
-    <p>Annual Percentage Yield as of June 7, 2026. APY may change at any time.</p>
-    <h2>High-Yield CD</h2><strong>4.10%</strong>
-  </main>
-`;
 
 const SOURCE_CATALOG = {
   schemaVersion: 2,
@@ -202,11 +197,66 @@ beforeAll(async () => {
   };
 });
 
-async function governedCatalogEnv(overrides = {}) {
+async function withRecordCurrentness(envelope, nowInput) {
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+  const sections = [];
+  for (const payloadKey of Object.keys(DECISION_SECTION_SURFACES).sort()) {
+    const payloadPresent = Object.hasOwn(envelope, payloadKey);
+    const surfaceStates = DECISION_SECTION_SURFACES[payloadKey].map((descriptor) => {
+      const external = descriptor.maintenanceClass === "EXTERNAL_RECORD";
+      return {
+        surfaceId: descriptor.surfaceId,
+        maintenanceClass: descriptor.maintenanceClass,
+        current: payloadPresent,
+        verifiedRecords: external && payloadPresent ? 1 : 0,
+        recordDenominator: external && payloadPresent ? 1 : 0,
+        evidenceHash: payloadPresent ? "a".repeat(64) : null,
+      };
+    });
+    const recordDenominator = surfaceStates.reduce(
+      (sum, state) => sum + state.recordDenominator,
+      0,
+    );
+    const receiptBackedRecordCount = surfaceStates.reduce(
+      (sum, state) => sum + state.verifiedRecords,
+      0,
+    );
+    sections.push({
+      payloadKey,
+      payloadPresent,
+      payloadValueHash: payloadPresent
+        ? await hashCatalogValue(envelope[payloadKey])
+        : null,
+      surfaceStates,
+      recordDenominator,
+      receiptBackedRecordCount,
+      withheldRecordCount: recordDenominator - receiptBackedRecordCount,
+      current: payloadPresent,
+    });
+  }
+  return {
+    ...envelope,
+    RECORD_CURRENTNESS: {
+      schemaVersion: 1,
+      type: "catalog-record-currentness",
+      recordMetricVersion: "catalog-external-records-v2",
+      releaseId: "worker-catalog-route-test",
+      appSnapshotCommit: "f".repeat(40),
+      generatedAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+      recordContractHash: "b".repeat(64),
+      evidenceRowsHash: "c".repeat(64),
+      nonExternalMaintenanceContractHash: "d".repeat(64),
+      sections,
+    },
+  };
+}
+
+async function governedCatalogEnv(overrides = {}, sourceCatalog = SOURCE_CATALOG) {
   return {
     ...TEST_SIGNING_ENV,
     CATALOG_PUBLIC_SOURCE_CANONICAL_HASH:
-      await catalogSourceCanonicalHash(SOURCE_CATALOG),
+      await catalogSourceCanonicalHash(sourceCatalog),
     ...overrides,
   };
 }
@@ -322,10 +372,12 @@ describe("Worker public catalog route", () => {
     const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
       now: new Date("2026-06-07T12:00:00.000Z"),
     });
+    const now = new Date("2026-06-07T12:01:00.000Z");
+    const governedEnvelope = await withRecordCurrentness(envelope, now);
     const signed = await signPublicCatalogEnvelope(
-      envelope,
+      governedEnvelope,
       TEST_SIGNING_ENV,
-      { now: new Date("2026-06-07T12:01:00.000Z") }
+      { now }
     );
 
     expect(signed.signature).toMatchObject({
@@ -342,7 +394,9 @@ describe("Worker public catalog route", () => {
     const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
       now: new Date("2026-06-07T12:00:00.000Z"),
     });
-    await expect(signPublicCatalogEnvelope(envelope, {}))
+    const now = new Date("2026-06-07T12:01:00.000Z");
+    const governedEnvelope = await withRecordCurrentness(envelope, now);
+    await expect(signPublicCatalogEnvelope(governedEnvelope, {}, { now }))
       .rejects.toThrow("catalog_signing_private_key_missing");
   });
 
@@ -366,7 +420,9 @@ describe("Worker public catalog route", () => {
       },
     }, { now: new Date("2026-06-07T12:00:00.000Z") });
 
-    await expect(signPublicCatalogEnvelope(envelope, TEST_SIGNING_ENV))
+    const now = new Date("2026-06-07T12:01:00.000Z");
+    const governedEnvelope = await withRecordCurrentness(envelope, now);
+    await expect(signPublicCatalogEnvelope(governedEnvelope, TEST_SIGNING_ENV, { now }))
       .rejects.toThrow("catalog_idle_cash_rate_policy_invalid");
   });
 
@@ -415,8 +471,10 @@ describe("Worker public catalog route", () => {
     }, {
       now: new Date("2026-07-19T12:00:00.000Z"),
     });
-    await expect(signPublicCatalogEnvelope(envelope, TEST_SIGNING_ENV, {
-      now: new Date("2026-07-19T12:01:00.000Z"),
+    const now = new Date("2026-07-19T12:01:00.000Z");
+    const governedEnvelope = await withRecordCurrentness(envelope, now);
+    await expect(signPublicCatalogEnvelope(governedEnvelope, TEST_SIGNING_ENV, {
+      now,
     })).resolves.toMatchObject({
       signature: { algorithm: "ECDSA-P256-SHA256" },
     });
@@ -425,64 +483,53 @@ describe("Worker public catalog route", () => {
     truncated.ISSUER_CARD_PICKER.issuers = Object.fromEntries(
       Object.entries(truncated.ISSUER_CARD_PICKER.issuers).slice(0, 2),
     );
-    await expect(signPublicCatalogEnvelope(truncated, TEST_SIGNING_ENV, {
-      now: new Date("2026-07-19T12:01:00.000Z"),
+    const governedTruncated = await withRecordCurrentness(truncated, now);
+    await expect(signPublicCatalogEnvelope(governedTruncated, TEST_SIGNING_ENV, {
+      now,
     })).rejects.toThrow("catalog_ota_data_sections_invalid");
   });
 
-  it("publishes a pruned signed catalog to D1", async () => {
+  it("publishes an exact currentness-bound release to D1 without post-release decision mutation", async () => {
+    const now = new Date("2026-06-07T12:00:00.000Z");
     const db = new CatalogFakeD1();
-    const fetcher = vi.fn(async () => new Response(OFFICIAL_IDLE_CASH_FIXTURE, {
-      status: 200,
-      headers: { "Content-Type": "text/html" },
-    }));
+    const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+    const sourceCatalog = await withRecordCurrentness(pruned, now);
+    const fetcher = vi.fn();
     const result = await publishLatestPublicCatalog(await governedCatalogEnv({
       DB: db,
-      PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
-    }), {
-      now: new Date("2026-06-07T12:00:00.000Z"),
+      PUBLIC_CATALOG_JSON: JSON.stringify(sourceCatalog),
+    }, sourceCatalog), {
+      now,
       fetchWithTimeout: fetcher,
     });
 
     expect(result.stored).toBe(true);
+    expect(fetcher).not.toHaveBeenCalled();
     expect(db.snapshot.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
     expect(db.snapshot.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
-    expect(db.snapshot.IDLE_CASH_RATE_POLICY).toMatchObject({
-      lastUpdated: "2026-06-07",
-      benchmarkRates: [{ apy: 3.55, asOf: "2026-06-07" }],
-    });
+    expect(db.snapshot.IDLE_CASH_RATE_POLICY).toEqual(sourceCatalog.IDLE_CASH_RATE_POLICY);
     expect(db.snapshot.serverCatalog.idleCashRatePolicy).toMatchObject({
       present: true,
       ageDays: 0,
       needsReview: 0,
-      refreshStatus: "official_live",
+      refreshStatus: "source_policy",
       fallbackReason: null,
     });
     expect(db.snapshot.signature.algorithm).toBe("ECDSA-P256-SHA256");
   });
 
-  it("preserves the last source policy fail-closed when the official refresh fails", async () => {
-    const workerLog = vi.fn();
-    const result = await publishLatestPublicCatalog(await governedCatalogEnv({
-      PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
-    }), {
-      now: new Date("2026-06-07T12:00:00.000Z"),
-      fetchWithTimeout: vi.fn(async () => new Response("unparseable", { status: 200 })),
-      workerLog,
-    });
-
-    expect(result.envelope.IDLE_CASH_RATE_POLICY).toEqual(SOURCE_CATALOG.IDLE_CASH_RATE_POLICY);
-    expect(result.stats.idleCashRatePolicy).toMatchObject({
-      needsReview: 0,
-      refreshStatus: "source_fallback",
-      fallbackReason: "idle_cash_rate_source_parse_failed",
-    });
-    expect(workerLog).toHaveBeenCalledWith(
-      expect.anything(),
-      "warn",
-      "catalog",
-      expect.stringContaining("refresh failed"),
-      expect.objectContaining({ error: expect.any(Error) }),
+  it("refuses a canonical-hash-pinned source when a decision child changed after currentness approval", async () => {
+    const now = new Date("2026-06-07T12:00:00.000Z");
+    const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+    const governed = await withRecordCurrentness(pruned, now);
+    const mutated = {
+      ...governed,
+      PUBLIC_OFFERS: [{ ...governed.PUBLIC_OFFERS[0], percentBack: 99 }],
+    };
+    await expect(publishLatestPublicCatalog(await governedCatalogEnv({
+      PUBLIC_CATALOG_JSON: JSON.stringify(mutated),
+    }, mutated), { now })).rejects.toThrow(
+      "catalog_record_currentness_invalid:record_currentness_envelope:PUBLIC_OFFERS:payload_hash_mismatch",
     );
   });
 
@@ -490,21 +537,19 @@ describe("Worker public catalog route", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-07T12:00:00.000Z"));
     try {
-      const fetcher = vi.fn(async (url) => String(url).includes("marcus.com")
-        ? new Response(OFFICIAL_IDLE_CASH_FIXTURE, {
-            status: 200,
-            headers: { "Content-Type": "text/html" },
-          })
-        : new Response(JSON.stringify(SOURCE_CATALOG), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }));
+      const now = new Date("2026-06-07T12:00:00.000Z");
+      const pruned = prunePublicCatalog(SOURCE_CATALOG, { now }).envelope;
+      const sourceCatalog = await withRecordCurrentness(pruned, now);
+      const fetcher = vi.fn(async () => new Response(JSON.stringify(sourceCatalog), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }));
       const response = await handleCatalogRoute({
         request: new Request("https://api.catalystcash.app/data/catalog.json"),
         url: new URL("https://api.catalystcash.app/data/catalog.json"),
         env: await governedCatalogEnv({
           DB: new CatalogFakeD1(),
-        }),
+        }, sourceCatalog),
         ctx: { waitUntil: vi.fn() },
         cors: { "Access-Control-Allow-Origin": "*" },
         buildHeaders,
@@ -521,10 +566,7 @@ describe("Worker public catalog route", () => {
       const body = await response.json();
       expect(body.PUBLIC_OFFERS.map((offer) => offer.id)).toEqual(["pub:today", "pub:no-expiry"]);
       expect(body.PUBLIC_CARD_INCENTIVES.map((incentive) => incentive.id)).toEqual(["incentive:active"]);
-      expect(body.IDLE_CASH_RATE_POLICY).toMatchObject({
-        lastUpdated: "2026-06-07",
-        benchmarkRates: [{ apy: 3.55 }],
-      });
+      expect(body.IDLE_CASH_RATE_POLICY).toEqual(sourceCatalog.IDLE_CASH_RATE_POLICY);
       expect(body.signature.algorithm).toBe("ECDSA-P256-SHA256");
     } finally {
       vi.useRealTimers();

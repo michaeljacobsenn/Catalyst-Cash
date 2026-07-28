@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-07-28.3",
+  "semantics": {
+    "policyReadyIsNotCurrent": "A configured maintenance policy is architecture closure only. Current status requires a fresh, contract-bound receipt with every required assertion passing.",
+    "nonExternalNeverInflatesRawBreadth": true,
+    "evidenceDebtFailsClosed": true
+  },
+  "classPolicies": {
+    "ASSET": {
+      "policyId": "asset-integrity-v1",
+      "requiredAssertions": [
+        "ASSET_AVAILABILITY",
+        "ASSET_BYTE_HASH",
+        "ASSET_DELIVERY_PARITY",
+        "ASSET_DIMENSIONS_WHEN_RASTER",
+        "ASSET_IDENTITY",
+        "ASSET_SOURCE_APPROVAL"
+      ],
+      "canonicalSurfaceCardinality": "one",
+      "reviewerApproverRequired": true
+    },
+    "DERIVED_DELIVERY": {
+      "policyId": "derived-delivery-v1",
+      "requiredAssertions": [
+        "CANONICAL_INPUT_HASH",
+        "DELIVERY_PARITY",
+        "DERIVATION_TEST"
+      ],
+      "canonicalSurfaceCardinality": "one-or-more",
+      "reviewerApproverRequired": false
+    },
+    "DETERMINISTIC_POLICY": {
+      "policyId": "deterministic-policy-v1",
+      "requiredAssertions": [
+        "APPROVED_CONFIG_HASH",
+        "DELIVERY_PARITY",
+        "DETERMINISTIC_TEST"
+      ],
+      "canonicalSurfaceCardinality": "zero",
+      "reviewerApproverRequired": false
+    },
+    "EDITORIAL_OR_BUSINESS": {
+      "policyId": "editorial-business-approval-v1",
+      "requiredAssertions": [
+        "APPROVED_ARTIFACT_HASH",
+        "DELIVERY_PARITY",
+        "SCHEDULED_REVIEW"
+      ],
+      "canonicalSurfaceCardinality": "zero",
+      "reviewerApproverRequired": true
+    },
+    "INACTIVE_FUTURE": {
+      "policyId": "inactive-future-v1",
+      "requiredAssertions": [
+        "ACTIVATION_GATE_DISABLED",
+        "ZERO_ACTIVE_RECORDS"
+      ],
+      "canonicalSurfaceCardinality": "zero",
+      "reviewerApproverRequired": false
+    },
+    "REPLICA": {
+      "policyId": "canonical-replica-v1",
+      "requiredAssertions": [
+        "CANONICAL_RECORD_IDENTITY_PARITY",
+        "CANONICAL_RECORD_VALUE_PARITY",
+        "DELIVERY_PARITY"
+      ],
+      "canonicalSurfaceCardinality": "one",
+      "reviewerApproverRequired": false
+    }
+  },
+  "surfaces": [
+    {
+      "surfaceId": "APP_RUNTIME_CONFIG",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "product-runtime-governance-approver"
+    },
+    {
+      "surfaceId": "BRAND_ASSET_REGISTRY",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 14,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "CARD_ART",
+      "maintenanceClass": "ASSET",
+      "policyId": "asset-integrity-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 30,
+      "canonicalSurfaceIds": [
+        "REWARDS_CATALOG"
+      ],
+      "reviewerRole": "catalog-asset-reviewer",
+      "approverRole": "catalog-asset-approver"
+    },
+    {
+      "surfaceId": "CARD_PRODUCT_VISUAL_THEMES",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 30,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "catalog-product-design-approver"
+    },
+    {
+      "surfaceId": "CATALOG_ENDPOINT_ALLOWLIST",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "maintenanceClass": "DERIVED_DELIVERY",
+      "policyId": "derived-delivery-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [
+        "AI_PROVIDER_AND_PRICING_CATALOG",
+        "BANK_CATALOG",
+        "BRAND_ASSET_REGISTRY",
+        "CANCELLATION_LINKS",
+        "COMPETITOR_REFERENCE_CLAIMS",
+        "CURRENCY_REFERENCE_DATA",
+        "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+        "IDLE_CASH_RATE_POLICY",
+        "ISSUER_BOOST_PROGRAMS",
+        "LOYALTY_PROGRAMS",
+        "MARKET_QUICK_ADD_UNIVERSE",
+        "MERCHANT_DATABASE",
+        "PLAID_COST_AND_ACCESS_POLICY",
+        "PUBLIC_CARD_INCENTIVES",
+        "PUBLIC_OFFERS",
+        "PUBLIC_WELCOME_BONUSES",
+        "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+        "REWARDS_CATALOG",
+        "ROTATING_CATEGORIES",
+        "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG",
+        "TAX_POLICY_TABLES"
+      ],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "FINANCIAL_GUIDANCE_POLICY",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 7,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "HARDCODED_APP_FACTUAL_CLAIMS",
+      "maintenanceClass": "DERIVED_DELIVERY",
+      "policyId": "derived-delivery-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [
+        "AI_PROVIDER_AND_PRICING_CATALOG",
+        "APP_RUNTIME_CONFIG",
+        "FINANCIAL_GUIDANCE_POLICY",
+        "PLAID_COST_AND_ACCESS_POLICY",
+        "PLAN_CATALOG",
+        "REWARDS_CATALOG"
+      ],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "INSTITUTION_IDENTITY_ALIASES",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "ISSUER_CARD_PICKER",
+      "maintenanceClass": "REPLICA",
+      "policyId": "canonical-replica-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [
+        "REWARDS_CATALOG"
+      ],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "LEGACY_MERCHANT_CATEGORY_MAP",
+      "maintenanceClass": "REPLICA",
+      "policyId": "canonical-replica-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [
+        "MERCHANT_DATABASE"
+      ],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "LOYALTY_PROGRAM_LOGO_ASSETS",
+      "maintenanceClass": "ASSET",
+      "policyId": "asset-integrity-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 30,
+      "canonicalSurfaceIds": [
+        "LOYALTY_PROGRAMS"
+      ],
+      "reviewerRole": "catalog-asset-reviewer",
+      "approverRole": "catalog-asset-approver"
+    },
+    {
+      "surfaceId": "MERCHANT_DATABASE",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 7,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "MERCHANT_IDENTITY_RULES",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "NEGOTIATION_TEMPLATES",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 14,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "catalog-subscription-editorial-approver"
+    },
+    {
+      "surfaceId": "PLAN_CATALOG",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "product-monetization-approver"
+    },
+    {
+      "surfaceId": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "product-trust-security-approver"
+    },
+    {
+      "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS",
+      "maintenanceClass": "DERIVED_DELIVERY",
+      "policyId": "derived-delivery-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [
+        "AI_PROVIDER_AND_PRICING_CATALOG",
+        "APP_RUNTIME_CONFIG",
+        "FINANCIAL_GUIDANCE_POLICY",
+        "PLAID_COST_AND_ACCESS_POLICY",
+        "PLAN_CATALOG",
+        "REWARDS_CATALOG"
+      ],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "RECURRING_DETECTION_POLICY",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 7,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "SETUP_DEFAULT_REGISTRY",
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "policyId": "deterministic-policy-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 30,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": null,
+      "approverRole": null
+    },
+    {
+      "surfaceId": "VALUATIONS",
+      "maintenanceClass": "EDITORIAL_OR_BUSINESS",
+      "policyId": "editorial-business-approval-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 7,
+      "canonicalSurfaceIds": [],
+      "reviewerRole": "catalog-release-judge",
+      "approverRole": "catalog-valuations-cfo-approver"
+    },
+    {
+      "surfaceId": "VALUATIONS_METADATA",
+      "maintenanceClass": "REPLICA",
+      "policyId": "canonical-replica-v1",
+      "activationPolicy": "active",
+      "reviewCadenceDays": 1,
+      "canonicalSurfaceIds": [
+        "VALUATIONS"
+      ],
+      "reviewerRole": null,
+      "approverRole": null
+    }
+  ]
+}

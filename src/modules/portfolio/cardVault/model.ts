@@ -1,4 +1,5 @@
 import type { BankAccount, Card as PortfolioCard, Renewal } from "../../../types/index.js";
+import { mergeCardAnnualFeeProvenance } from "../../cardAnnualFeeProvenance.js";
 
 export function mergeUniqueById<T extends { id?: string | null }>(existing: T[] = [], incoming: T[] = []) {
   if (!incoming.length) return existing;
@@ -41,6 +42,7 @@ export function mergePlaidCardDuplicate(keepCard: PortfolioCard, removeCard: Por
   return {
     ...removeCard,
     ...keepCard,
+    ...mergeCardAnnualFeeProvenance(keepCard, removeCard),
     id: keepCard.id,
     institution: keepCard.institution || removeCard.institution,
     name: (removeCard._nameUserSet && !keepCard._nameUserSet ? removeCard.name : keepCard.name) || removeCard.name,

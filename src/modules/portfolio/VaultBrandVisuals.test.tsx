@@ -76,6 +76,7 @@ beforeEach(() => {
     plaidInvestments: [],
     trackBrokerage: true,
     trackHSA: true,
+    currencyCode: "USD",
   } as unknown as CatalystCashConfig;
   mockState.settings.setFinancialConfig = vi.fn();
 });
@@ -277,6 +278,79 @@ describe("Vault brand visuals", () => {
     const chip = container?.querySelector("[data-card-last4='true']");
     expect(chip?.textContent).toContain("4211");
     expect(container?.querySelector("[data-card-brand-visual='true'] [data-card-last4='true']")).toBeNull();
+  });
+
+  it("preserves an untouched legacy fee as non-guidance provenance", async () => {
+    mockState.portfolio.cards = [{
+      id: "legacy-fee",
+      institution: "Chase",
+      issuer: "Chase",
+      name: "Chase Sapphire Preferred",
+      balance: 0,
+      limit: 5000,
+      annualFee: 550,
+    }];
+
+    renderCreditCards();
+    const issuerButton = Array.from(container?.querySelectorAll("button") || [])
+      .find((button) => button.textContent?.includes("Chase"));
+    await act(async () => issuerButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const editButton = container?.querySelector<HTMLButtonElement>("button[aria-label^='Edit']");
+    await act(async () => editButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const saveButton = Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Save"));
+    await act(async () => saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    const nextCards = mockState.portfolio.setCards.mock.calls.at(-1)?.[0] as Card[];
+    expect(nextCards?.[0]).toMatchObject({
+      annualFee: 550,
+      annualFeeSource: "legacy_unknown",
+      annualFeeCurrencyCode: null,
+      annualFeeRecordBinding: null,
+    });
+  });
+
+  it("stamps a touched fee with the active user currency", async () => {
+    mockState.settings.financialConfig = {
+      ...mockState.settings.financialConfig,
+      currencyCode: "CHF",
+    } as CatalystCashConfig;
+    mockState.portfolio.cards = [{
+      id: "edited-fee",
+      institution: "Chase",
+      issuer: "Chase",
+      name: "Chase Sapphire Preferred",
+      balance: 0,
+      limit: 5000,
+      annualFee: 550,
+    }];
+
+    renderCreditCards();
+    const issuerButton = Array.from(container?.querySelectorAll("button") || [])
+      .find((button) => button.textContent?.includes("Chase"));
+    await act(async () => issuerButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const editButton = container?.querySelector<HTMLButtonElement>("button[aria-label^='Edit']");
+    await act(async () => editButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const nextButton = Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent?.trim() === "Next");
+    await act(async () => nextButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    const feeInput = document.body.querySelector<HTMLInputElement>("input[aria-label='Annual fee']");
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      valueSetter?.call(feeInput, "95");
+      feeInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saveButton = Array.from(document.body.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Save"));
+    await act(async () => saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+    const nextCards = mockState.portfolio.setCards.mock.calls.at(-1)?.[0] as Card[];
+    expect(nextCards?.[0]).toMatchObject({
+      annualFee: 95,
+      annualFeeSource: "user_confirmed",
+      annualFeeCurrencyCode: "CHF",
+      annualFeeRecordBinding: null,
+    });
   });
 
   it("saves linked credit cards as cancelled manual records from the edit form", async () => {

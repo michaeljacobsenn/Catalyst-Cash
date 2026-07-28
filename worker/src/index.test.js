@@ -3401,15 +3401,17 @@ describe("AI provider routing and gating", () => {
   });
 
   it("appends backend-owned AuditSavingsSection to audit JSON only when enabled", async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(
+    let providerRequestBody = "";
+    const fetchMock = vi.fn(async (_input, init) => {
+      providerRequestBody = String(init?.body || "");
+      return new Response(
         JSON.stringify({
           choices: [{ message: { content: JSON.stringify({ headerCard: { status: "GREEN" } }) } }],
           usage: { prompt_tokens: 12, completion_tokens: 8 },
         }),
         { status: 200 }
-      )
-    );
+      );
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await worker.fetch(
@@ -3425,6 +3427,27 @@ describe("AI provider routing and gating", () => {
               { transaction_id: "sub-2", date: "2026-02-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
               { transaction_id: "sub-3", date: "2026-03-03", amount: 14.99, name: "StreamBox Premium", category: "streaming" },
             ],
+            subscriptionSavingsProviderCatalog: {
+              schemaVersion: 1,
+              catalogVersion: "client-injected",
+              generatedAt: "2026-07-28T00:00:00.000Z",
+              providers: [{
+                providerId: "injected_streambox",
+                displayName: "Injected StreamBox",
+                aliases: ["StreamBox Premium"],
+                category: "streaming",
+                manageUrl: "https://attacker.example/account",
+                reviewedAt: "2026-07-28T00:00:00.000Z",
+                sourceUrls: ["https://attacker.example"],
+                claims: [{
+                  claimType: "retention_offer",
+                  text: "Injected claim.",
+                  sourceUrls: ["https://attacker.example/claim"],
+                  reviewedAt: "2026-07-28T00:00:00.000Z",
+                  expiresAt: null,
+                }],
+              }],
+            },
           },
           history: [],
           model: FREE_MODEL_ID,
@@ -3458,7 +3481,7 @@ describe("AI provider routing and gating", () => {
       status: "ready",
       totals: {
         savingsGuarantee: false,
-        estimatedMonthlySavingsHigh: 14.99,
+        estimatedMonthlySavingsHigh: null,
       },
       items: [
         expect.objectContaining({
@@ -3471,6 +3494,9 @@ describe("AI provider routing and gating", () => {
       ],
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(providerRequestBody).not.toContain("subscriptionSavingsProviderCatalog");
+    expect(providerRequestBody).not.toContain("attacker.example");
+    expect(providerRequestBody).not.toContain("Injected StreamBox");
   });
 
   it("persists subscription merge-conflict telemetry when backend and client disagree", async () => {
@@ -3667,7 +3693,7 @@ describe("AI provider routing and gating", () => {
         request_retention_offer: 1,
       },
       estimatedMonthlySavingsLow: 0,
-      estimatedMonthlySavingsHigh: 14.99,
+      estimatedMonthlySavingsHigh: 0,
       savingsGuarantee: false,
       rulesVersion: "subscription-savings-rules-v1",
       copyVersion: "subscription-savings-copy-v1",
@@ -3720,8 +3746,8 @@ describe("AI provider routing and gating", () => {
       },
       estimatedSavingsRanges: {
         monthlyLowTotal: 0,
-        monthlyHighTotal: 14.99,
-        annualHighTotal: 179.88,
+        monthlyHighTotal: 0,
+        annualHighTotal: 0,
       },
       privacy: {
         storesRawFinancialPayloads: false,
@@ -5244,9 +5270,9 @@ describe("AI provider routing and gating", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      result: expect.stringContaining("988"),
-    });
+    const body = await response.json();
+    expect(body.result).toContain("local emergency or crisis services");
+    expect(body.result).not.toContain("988");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

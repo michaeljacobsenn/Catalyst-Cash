@@ -70,7 +70,6 @@ const loadSharePlugin = () => import("@capacitor/share");
 
 type ProviderModel = (typeof AI_PROVIDERS)[number]["models"][number];
 type ProviderConfig = (typeof AI_PROVIDERS)[number];
-type SettingsActiveSegment = "app";
 type SettingsMenu = "finance" | "profile" | "ai" | "backup" | "dev" | "security" | "plaid" | "trust" | null;
 type SettingsSetupTarget = {
   settingsMenu?: SettingsMenu;
@@ -304,7 +303,7 @@ export default function SettingsTab({
         scopes: "email name",
       });
       const userIdentifier = result.response.user;
-      const identityToken = String(result.response.identityToken || "").trim();
+      const identityToken = result.response.identityToken?.trim() || "";
       setAppleLinkedId(userIdentifier);
       let verifiedRestoreReady = false;
       if (identityToken) {
@@ -331,7 +330,7 @@ export default function SettingsTab({
     } catch (error) {
       const failure = normalizeAppError(error, { context: "security" });
       log.warn("security", "Apple Sign-In failed", { error: failure.rawMessage, kind: failure.kind });
-      const raw = String(failure.rawMessage || "").toLowerCase();
+      const raw = failure.rawMessage.toLowerCase();
       window.toast?.error?.(
         raw.includes("not implemented") || raw.includes("unimplemented")
           ? "Apple Sign-In is not enabled in this build."
@@ -366,14 +365,13 @@ export default function SettingsTab({
   const [restoreStatus, setRestoreStatus] = useState<string | null>(null);
   const [restoreReadiness, setRestoreReadiness] = useState<Record<string, unknown> | null>(null);
   const [isCheckingRestoreReadiness, setIsCheckingRestoreReadiness] = useState(false);
-  const [activeSegment] = useState<SettingsActiveSegment>("app");
   const [activeMenu, setActiveMenu] = useState<SettingsMenu>(null);
   const [highlightedSettingsTarget, setHighlightedSettingsTarget] = useState<string | null>(null);
   const [goalUpdateSource, setGoalUpdateSource] = useState<GoalsUpdatedSource>("settings_direct");
   const [rawTierId, setRawTierId] = useState<"free" | "pro">("free");
   const [ppModal, setPpModal] = useState<PassphraseModalState>({ open: false, mode: "export", label: "", resolve: null, value: "" });
   const [setupDismissed, setSetupDismissed] = useState(() => !!localStorage.getItem("setup-progress-dismissed"));
-  const [showApiSetup, setShowApiSetup] = useState(Boolean((apiKey || "").trim()));
+  const [showApiSetup, setShowApiSetup] = useState(!!apiKey.trim());
   const [showPaywall, setShowPaywall] = useState(false);
 
   const activeBodyRef = useRef<HTMLDivElement | null>(null);
@@ -792,7 +790,7 @@ export default function SettingsTab({
     if (activeBodyRef.current) {
       activeBodyRef.current.scrollTop = 0;
     }
-  }, [activeMenu, activeSegment]);
+  }, [activeMenu]);
 
   useEffect(() => {
     const requested = navState as SettingsSetupTarget | null;
@@ -807,7 +805,7 @@ export default function SettingsTab({
 
   useEffect(() => {
     const handleHighlightTarget = (event: Event) => {
-      const target = String((event as CustomEvent<string>).detail || "").trim();
+      const target = ((event as CustomEvent<string>).detail || "").trim();
       if (target) setHighlightedSettingsTarget(target);
     };
     window.addEventListener("catalyst:settings-highlight-target", handleHighlightTarget);
@@ -986,7 +984,7 @@ export default function SettingsTab({
   }
   const selectedModel: ProviderModel = selectedModelCandidate;
   const isNonGemini = (aiProvider || "gemini") !== "gemini";
-  const hasApiKey = Boolean((apiKey || "").trim());
+  const hasApiKey = !!apiKey.trim();
   const gatingVisible = shouldShowGating();
   const hasPremiumModelAccess = proEnabled || !gatingVisible;
   const currencyLabel = CURRENCIES.find(currency => currency.code === (financialConfig?.currencyCode || "USD"))?.label || "USD ($)";
@@ -1304,7 +1302,7 @@ export default function SettingsTab({
   );
 
   const detailSettingsContent = (
-    <div style={{ display: activeSegment === "app" ? "block" : "none" }}>
+    <div>
       {activeMenu === "finance" && (
         <Suspense fallback={sectionFallback}>
           <LazyFinanceProfileSection

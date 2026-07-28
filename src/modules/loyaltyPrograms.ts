@@ -1,4 +1,5 @@
 import type { CustomValuations } from "../types/index.js";
+import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 import { getActiveLoyaltyProgramCatalog } from "./loyaltyProgramCatalog.js";
 import { getHomeRewardRuleEvidence, VALUATIONS } from "./rewardsCatalog.js";
 
@@ -84,6 +85,7 @@ export interface LoyaltyProgramCatalogEntry {
   evidenceScope?: string;
   evidenceStatus: "VERIFIED" | "EVIDENCE_DEBT";
   evidenceDebtReason?: string;
+  recordBound?: boolean;
 }
 
 export const LOYALTY_PROGRAMS_KEY = "loyalty-programs";
@@ -121,7 +123,7 @@ function cleanStatus(value: unknown): LoyaltyProgramStatus {
 }
 
 function cleanRewardCurrencySource(value: unknown): LoyaltyRewardCurrencySource {
-  if (value === "user_confirmed" || value === "record_bound" || value === "catalog_reference") return value;
+  if (value === "user_confirmed" || value === "catalog_reference") return value;
   return "legacy_unknown";
 }
 
@@ -321,6 +323,10 @@ export function getLoyaltyProgramEstimatedPoints(
   options: { evidenceMode?: "verified" | "manual-preview" } = {}
 ) {
   const entries = program.cardEstimate?.entries || [];
+  if (options.evidenceMode !== "manual-preview"
+    && !isLoyaltyProgramRecordBound(program)) {
+    return 0;
+  }
   const eligibleEntries = options.evidenceMode === "manual-preview"
     ? entries
     : entries.filter((entry) => loyaltyEstimateEntryHasCurrentEvidence(entry, referenceDate));
@@ -339,6 +345,18 @@ function findCatalogEntry(program: LoyaltyProgram, catalog: LoyaltyProgramCatalo
   return catalog.find((entry) => entry.id === program.catalogId) || null;
 }
 
+export function isLoyaltyProgramRecordBound(
+  program: LoyaltyProgram,
+  catalog = getActiveLoyaltyProgramCatalog() as LoyaltyProgramCatalogEntry[]
+) {
+  if (!isDecisionSectionRuntimeAuthorized("LOYALTY_PROGRAMS")) return false;
+  const entry = findCatalogEntry(program, catalog);
+  return entry?.recordBound === true
+    && Boolean(program.catalogId)
+    && Boolean(program.rewardCurrency)
+    && entry.currency === program.rewardCurrency;
+}
+
 export function getLoyaltyProgramEstimatedValue(
   program: LoyaltyProgram,
   customValuations: CustomValuations = {},
@@ -354,9 +372,10 @@ export function getLoyaltyProgramEstimatedValue(
   const currencySource = program.rewardCurrencySource || "legacy_unknown";
   const currency = explicitCurrency || (evidenceMode === "manual-preview" ? entry?.currency || null : null);
   const displayBalance = getLoyaltyProgramDisplayBalance(program, referenceDate, { evidenceMode });
+  const recordBoundIdentity = isLoyaltyProgramRecordBound(program, catalog);
 
   if (explicitCurrency
-    && (currencySource === "user_confirmed" || currencySource === "record_bound")
+    && (currencySource === "user_confirmed" || recordBoundIdentity)
     && (currency === "CASH" || currency === "USD")) {
     return {
       currency,

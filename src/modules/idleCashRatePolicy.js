@@ -4,6 +4,7 @@ import {
   MARCUS_SAVINGS_BENCHMARK,
   normalizeIdleCashRatePolicy,
 } from "../../shared/idleCashRatePolicy.js";
+import { isDecisionSectionRuntimeAuthorized } from "../../shared/recordCurrentnessRuntime.js";
 
 export { normalizeIdleCashRatePolicy } from "../../shared/idleCashRatePolicy.js";
 
@@ -34,17 +35,23 @@ export function getIdleCashRatePolicy() {
 }
 
 export function isIdleCashRatePolicyDecisionReady(policy = activePolicy) {
-  return Boolean(policy) && typeof policy === "object" &&
-    decisionReadyPolicies.has(policy);
+  return Boolean(policy) && typeof policy === "object"
+    && decisionReadyPolicies.has(policy)
+    && isDecisionSectionRuntimeAuthorized("IDLE_CASH_RATE_POLICY");
 }
 
-export function injectOTAIdleCashRatePolicy(value) {
+export function injectOTAIdleCashRatePolicy(value, options = {}) {
   const normalized = normalizeIdleCashRatePolicy(value);
   if (!normalized) return false;
   activePolicy = normalized;
+  if (options.decisionReady === true) decisionReadyPolicies.add(normalized);
   return true;
 }
 
-export function resetIdleCashRatePolicyForTests() {
+export function resetIdleCashRatePolicyToBundled() {
   activePolicy = BUNDLED_IDLE_CASH_RATE_POLICY;
+}
+
+export function resetIdleCashRatePolicyForTests() {
+  resetIdleCashRatePolicyToBundled();
 }

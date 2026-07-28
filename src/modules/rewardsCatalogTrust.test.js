@@ -52,7 +52,7 @@ function receiptRow() {
     contentHash: HASH_B,
     evidenceCaptureHash: HASH_C,
     observedAt,
-    sourceUrl: "https://official.example/terms",
+    resolvedRow: { source: "https://official.example/terms" },
     recordEvidenceBinding: {
       schemaVersion: 1,
       adapterId: "rewards-semantic-evidence-v4",
@@ -105,6 +105,16 @@ describe("Rewards decision record binding", () => {
       row,
       REFERENCE_DATE,
     )).toBe("record_evidence_binding_missing");
+  });
+
+  it("rejects a binding whose official source drifts from the resolved catalog row", () => {
+    const row = receiptRow();
+    row.resolvedRow.source = "https://other.example/terms";
+    expect(getRewardsDecisionBindingFailure(
+      CARD_NAME,
+      row,
+      REFERENCE_DATE,
+    )).toBe("record_evidence_sources_invalid");
   });
 
   it("rejects a binding missing any required risk-critical claim", () => {

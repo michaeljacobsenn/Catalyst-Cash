@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "algorithmVersion": "rewards-semantic-evidence-v4",
   "catalogVersion": "2026-07-27.1",
-  "generatedAt": "2026-07-28T04:15:06.931Z",
+  "generatedAt": "2026-07-28T13:24:47.509Z",
   "rewardsCatalogHash": "f7df5de03ea6805858bf1819de10c50068fbe11d83504131196fbe5637d67f96",
   "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7",
   "sourceRegistryHash": "46003503f43b00dbc80797ab367f1bf43525fa33510ad52f42fda89adeaf17f7",
@@ -89,8 +89,8 @@
     },
     "hostPolicy": "Redirects are limited to the source-specific reviewed issuer host group",
     "defaultBatchLimit": 200,
-    "concurrency": 3,
-    "timeoutMs": 8000,
+    "concurrency": 1,
+    "timeoutMs": 12000,
     "maxRedirects": 4,
     "maxResponseBytes": 8388608,
     "maxResponseHeaderBytes": 65536,
@@ -3661,9 +3661,9 @@
       "rowFactHash": "065a4bb9f3f5201617e3ec0933115ee9e43936ec65238435040a2f26759552a5",
       "sourcePolicyHash": "de3b5156bbffa528ecf94cc59c49a106524c8466cd8d92cc66c605bfd2d7d91a",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:41.361Z",
+      "observedAt": "2026-07-28T13:24:13.230Z",
       "fetchStatus": "OK",
-      "httpStatus": 200,
+      "httpStatus": 304,
       "finalUrl": "https://www.alliantcreditunion.org/images/uploads/files/CashbackVisaSignatureProgramTermsConditions.pdf",
       "finalHost": "www.alliantcreditunion.org",
       "redirectCount": 0,
@@ -3728,7 +3728,8 @@
           "evidenceBlockHash": "5004b9e3c329bd724748b1e18cdbf0fef9d5a8ab47bce7b239595aa368961dec"
         }
       ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4",
+      "conditionalRevalidation": "NOT_MODIFIED"
     },
     {
       "cardName": "Allways Rewards Visa Card",
@@ -4094,7 +4095,7 @@
       "rowFactHash": "2f502dcb6c6b275be7ecbc8828f9e550762fb1ebb302856ddf79658e435964dc",
       "sourcePolicyHash": "fc52734206c09e3db8aa4a4b7b66ff37fe366cbdddf76b5620c5a56906373847",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T10:01:37.783Z",
+      "observedAt": "2026-07-28T13:24:15.083Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.citi.com/credit-cards/aadvantage-mile-up-credit-card",
@@ -4104,7 +4105,7 @@
         "www.citi.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 635087,
+      "contentBytes": 635088,
       "etag": "W/\"9b05e-k9zgczKmkVJOXr0iaylB05yFj1I\"",
       "lastModified": null,
       "evidenceCapture": {
@@ -4186,8 +4187,7 @@
           "excerptHash": "0b21fceaac9e380c3a80a6dbbbc8f9c46156366750b7f728dad92f5c52176ec7",
           "evidenceBlockHash": "7cd76b88a02ad7864895c83557aada3a68a69ac84a0b27984584ab99d5599305"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "American Express Blue Business Cash Card",
@@ -4198,7 +4198,7 @@
       "rowFactHash": "ff495c334fbb93f615fd025aeb20c2f73d21e6056668feca8715ca56a84a74ca",
       "sourcePolicyHash": "8c66615aa85b5aaacdbd7f87a1b188315f4dd80cc121998f45593cfbafaa356f",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T10:01:38.324Z",
+      "observedAt": "2026-07-28T13:24:17.064Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.americanexpress.com/en-us/business/credit-cards/blue-business-cash/",
@@ -4208,8 +4208,8 @@
         "www.americanexpress.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 2483849,
-      "etag": "W/\"25e616-MRbDkJY3hNgHpRUOdgkdwgxsTFo\"",
+      "contentBytes": 2483839,
+      "etag": "W/\"25e611-Xd9bVxq4/mTnvW88IiTfnaUjOfI\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -4290,8 +4290,7 @@
           "excerptHash": "2beda1ec88aa88682ddfa950d89a862197a32d15059087a01ed38e5b70ac94b9",
           "evidenceBlockHash": "29ddcad3f0decea82b10863b9b319ef0300e129699f01e860be1d3ee33bf71a0"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "American Express Blue Business Plus Card",
@@ -4302,7 +4301,7 @@
       "rowFactHash": "fe75a3b5d34f85429000ef3a1fc95e3e31662372bfec0c03e8ec8410bb43469c",
       "sourcePolicyHash": "797873d36dc1bf949bae4b73ed26c553c23df323c60d1f00599f1125f15e4d1b",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T10:01:38.459Z",
+      "observedAt": "2026-07-28T13:24:20.555Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/american-express-blue-business-plus-credit-card-amex/",
@@ -4312,8 +4311,8 @@
         "www.americanexpress.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 2489449,
-      "etag": "W/\"25fbf6-rfYs5ry9iWtpH3XHiCYW4BmkVxU\"",
+      "contentBytes": 2489439,
+      "etag": "W/\"25fbf1-PlnRo2sYI+WORQOBIvKxdNfm/u0\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -4394,8 +4393,7 @@
           "excerptHash": "967cea51d0a63ec530ceaee384d285ba3754b4c7bf97258e41b7c7adb21bd707",
           "evidenceBlockHash": "cd279e74ade00dbc8c4d0f363101eba4cacb237a3a36d44ecf66ddfa4037f7a8"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "American Express Blue Cash Everyday Card",
@@ -4895,7 +4893,7 @@
       "rowFactHash": "7928f56c9b6b2398f26a8dd719a5e2b6ebf1fe7ac21a6a74a91e9b067c208825",
       "sourcePolicyHash": "9194b74e06a6dec9175d242b1c2b8eef4eb3b08ecd80def2d5a34c20294aa1f7",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T10:01:38.699Z",
+      "observedAt": "2026-07-28T13:24:23.346Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/graphite-business-cash-unlimited-card/",
@@ -4905,8 +4903,8 @@
         "www.americanexpress.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 2531437,
-      "etag": "W/\"269ffa-hd5EJYZFKRJoC9NBPFiylL/4dqk\"",
+      "contentBytes": 2531427,
+      "etag": "W/\"269ff5-62K1gvI03LVFfbFN8l0GdprIs5E\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -4995,8 +4993,7 @@
           "excerptHash": "86224fc15a1b2528ecd3a031a4bbdcd6819686e85669f302e3ba480d4bc20862",
           "evidenceBlockHash": "23d20bba8a8770b6e00b5c44bf5ba4559dac9917d58e591bb34f244e8c24428e"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "Amex EveryDay Credit Card",
@@ -6365,7 +6362,7 @@
       "rowFactHash": "4c502d321e6c3f9bfe3931e9fd3097482a8b08af4f3d9258d240e5a17f5d5bcf",
       "sourcePolicyHash": "58f10a71dc54c7088fc066629b02ddd12f5b121fd482b2278f38bda7e77c1392",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:46.944Z",
+      "observedAt": "2026-07-28T13:24:26.038Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.becu.org/everyday-banking/credit-card/low-rate-credit-card",
@@ -6375,21 +6372,21 @@
         "www.becu.org"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 155058,
+      "contentBytes": 270753,
       "etag": null,
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
         "captureVersion": "rewards-normalized-capture-v3",
-        "uncompressedBytes": 87724,
-        "captureHash": "ea6d25e1db90b03db1dc551bdd5a991217be37a07aec3b0fd429501cc74056a5",
-        "payload": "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"
+        "uncompressedBytes": 67216,
+        "captureHash": "93c224ecf587fbaa996539c501ecad99f05423c023acf80b2bd57728ce9e30cf",
+        "payload": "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"
       },
       "semanticStatus": "VERIFIED",
       "semanticReason": null,
-      "contentHash": "bb8eedf725b041c6b2799a1b62fb4c7c2985ee54203ab42cf631b9cfdb677961",
-      "normalizedTextLength": 15527,
-      "normalizedBlockCount": 273,
+      "contentHash": "dde524313f2947c365e7b71cd5f1feeb0010e4979d04b30ed7d45b8bad470133",
+      "normalizedTextLength": 16520,
+      "normalizedBlockCount": 158,
       "identityProof": {
         "status": "PROVED",
         "expectedTerms": [
@@ -6412,20 +6409,20 @@
           {
             "term": "becu",
             "status": "PROVED",
-            "excerpt": "low rate credit card | no balance transfer fee | becu | everyday banking checking checking teen checking open an account member advantage savings savings youth savings money market cd ira credit debit cards low rate credit card cash back credit card affinity partner credit cards secured credit card debit cards online m",
-            "excerptHash": "0a75030ca0ab29158e6e7f025db04be5a46d3226825f2780ae5ca930fe34fce2"
+            "excerpt": "low rate credit card | no balance transfer fee | becu | cash back credit card earn 1.5% cash back on purchases",
+            "excerptHash": "170f4afce28978bbb277c555827e87f32265c61b641e4fde91f2e2e862b966f4"
           },
           {
             "term": "cash",
             "status": "PROVED",
-            "excerpt": "king checking checking teen checking open an account member advantage savings savings youth savings money market cd ira credit debit cards low rate credit card cash back credit card affinity partner credit cards secured credit card debit cards online mobile banking login enroll zelle mobile app bank anywhere how can we",
-            "excerptHash": "6e2238dee26e189b947fd7c4695ab041282ecc2eb17b2ee0d1d136be381e0ae3"
+            "excerpt": "low rate credit card | no balance transfer fee | becu | cash back credit card earn 1.5% cash back on purchases",
+            "excerptHash": "170f4afce28978bbb277c555827e87f32265c61b641e4fde91f2e2e862b966f4"
           },
           {
             "term": "back",
             "status": "PROVED",
-            "excerpt": "checking checking teen checking open an account member advantage savings savings youth savings money market cd ira credit debit cards low rate credit card cash back credit card affinity partner credit cards secured credit card debit cards online mobile banking login enroll zelle mobile app bank anywhere how can we help",
-            "excerptHash": "a230d4ba6f87103cc03173d7435ad34ba700c27deb226a270403dece6dec44c3"
+            "excerpt": "low rate credit card | no balance transfer fee | becu | cash back credit card earn 1.5% cash back on purchases",
+            "excerptHash": "170f4afce28978bbb277c555827e87f32265c61b641e4fde91f2e2e862b966f4"
           }
         ]
       },
@@ -6439,8 +6436,7 @@
           "excerptHash": "75118aea2b51a6c5723c5de8be64203f949fec8bddd2c3a23f297ea5a4da7e62",
           "evidenceBlockHash": "f4318c3559e0e8d9806f0550d56fc834ae3e6b4ce142700f4f8459c858f82a31"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "BECU Low Rate Credit Card",
@@ -9737,7 +9733,7 @@
       "rowFactHash": "bdc303be7c7f802c1ea3a5285147d3cf6f2df89664fd5f2fff3c30abd666ef5f",
       "sourcePolicyHash": "0491f9e03dfe421f57b47f43b165fceba961cc117c83fb8d66f533f7ad5aff38",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:48.512Z",
+      "observedAt": "2026-07-28T13:24:28.375Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-business-card",
@@ -9748,8 +9744,8 @@
         "www.citi.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 648422,
-      "etag": "W/\"9e475-XYKakPoKhg2o7tZZ7WJFGxT1RBQ\"",
+      "contentBytes": 648423,
+      "etag": "W/\"9e475-u127u7xDKgKndMbHLs9A5VJs/cc\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -9868,8 +9864,7 @@
           "excerptHash": "6dbad258235b4156cbff759dba3240bd570be43ce6c14b9bf68612a6fe3b162f",
           "evidenceBlockHash": "68f693bec04b8ab2175199c889cb1fadb5b6aaf5f0e22e4a571343b2409d6443"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "Costco Anywhere Visa Card by Citi",
@@ -9880,7 +9875,7 @@
       "rowFactHash": "53e8b7ea3716bc38284131ba7bff28cc253188b56b5b6a8f23f2af9ea1c524ef",
       "sourcePolicyHash": "6964b0b659ee0bd5368370bcc5fd7cf82be22f65e66fa72c31d54818424a679a",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:48.533Z",
+      "observedAt": "2026-07-28T13:24:30.371Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.citi.com/credit-cards/costco-anywhere-visa-card",
@@ -9891,7 +9886,7 @@
         "www.citi.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 625932,
+      "contentBytes": 625933,
       "etag": "W/\"98c9b-Qmd8hKAigtMuqVP7HoYTGzCFzRM\"",
       "lastModified": null,
       "evidenceCapture": {
@@ -10011,8 +10006,7 @@
           "excerptHash": "6dbad258235b4156cbff759dba3240bd570be43ce6c14b9bf68612a6fe3b162f",
           "evidenceBlockHash": "41c8112819c0cf7ae271960e5e1443912285c51c7d3f9572656ac8c68c35234c"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "Delta SkyMiles Blue American Express Card",
@@ -11792,7 +11786,7 @@
       "rowFactHash": "f343c35145365e31adbbe9279c9810e25e879720ec244ff74be753953c23390b",
       "sourcePolicyHash": "e66d468e6b62a052332814a32ab7961d5547666a4597e6fb3de104584fc53c9c",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:52.905Z",
+      "observedAt": "2026-07-28T13:24:32.348Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.fnbo.com/personal-banking/credit-cards",
@@ -11802,21 +11796,21 @@
         "www.fnbo.com"
       ],
       "contentType": "text/html;charset=utf-8",
-      "contentBytes": 175032,
-      "etag": "\"2abb8-657919c5e3e4b\"",
-      "lastModified": "Mon, 27 Jul 2026 06:12:45 GMT",
+      "contentBytes": 174610,
+      "etag": "\"2aa12-657a5bcd9039a\"",
+      "lastModified": "Tue, 28 Jul 2026 06:13:29 GMT",
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
         "captureVersion": "rewards-normalized-capture-v3",
-        "uncompressedBytes": 43772,
-        "captureHash": "4ee0af1338132a4ba17b6f1ad9a320076500d2312af8235a555537d3fed7eb3d",
-        "payload": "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"
+        "uncompressedBytes": 43578,
+        "captureHash": "b6523def06e1e085739fd782968ee2dbbe9b38e67ca95def9061be285afd4098",
+        "payload": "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"
       },
       "semanticStatus": "VERIFIED",
       "semanticReason": null,
-      "contentHash": "471baf17ee1b35d18cf29eb7cf088a28002d9fbab0a372565e754909d0514194",
-      "normalizedTextLength": 9350,
-      "normalizedBlockCount": 204,
+      "contentHash": "aaaece0343ce8c772dcfe107f93d590cf0581d131b7e7d06330fda463c07f729",
+      "normalizedTextLength": 9345,
+      "normalizedBlockCount": 202,
       "identityProof": {
         "status": "PROVED",
         "expectedTerms": [
@@ -11858,8 +11852,7 @@
           "excerptHash": "42b27d9e700f4d72ca484f033898c11e85152d71161657c45d2b5856b8028345",
           "evidenceBlockHash": "93334cb20e0f9c74ff16bf66b0444f360aa122e8403dd39c527748f0299e20df"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "FNBO Getaway Rewards Visa Card",
@@ -13892,7 +13885,7 @@
       "rowFactHash": "a3b71b4bc4d9c8ea818384401a20a819e4104f8b2b4863c9441ab8d440e6d60b",
       "sourcePolicyHash": "8f3fbc67c3bd345619158dd252fbd8026a20abca49b3ae5d3d9e023acf4ed958",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T10:01:43.418Z",
+      "observedAt": "2026-07-28T13:24:34.240Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.citi.com/credit-cards/citi-llbean-credit-card",
@@ -13902,7 +13895,7 @@
         "www.citi.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 458858,
+      "contentBytes": 458859,
       "etag": "W/\"6fff9-WemWDD5QsE/vNb4VJeSWSjaYBjI\"",
       "lastModified": null,
       "evidenceCapture": {
@@ -13970,8 +13963,7 @@
           "excerptHash": "1a3d0cfa3fcfd185bc6c38ded41b97d950b7f0ae8d05d77ab37deac42f572ac5",
           "evidenceBlockHash": "1c0c8fedb070d436550312eb8c56e4093773e3bbda4298aec22e1a7ead38234c"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "Lowe's Advantage Card",
@@ -15576,7 +15568,7 @@
       "rowFactHash": "31066d15b3a6ee86df7183fb92b21701a6434c74190c8ce5dbd6429f7fd6cb5c",
       "sourcePolicyHash": "cc2cc15787792c2054c8ee6d056073c58e2a20e27c4654b0d8603572c0944747",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:56.824Z",
+      "observedAt": "2026-07-28T13:24:36.122Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.onepay.com/credit-card",
@@ -15586,7 +15578,7 @@
         "www.onepay.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 471300,
+      "contentBytes": 471386,
       "etag": null,
       "lastModified": null,
       "evidenceCapture": {
@@ -15659,8 +15651,7 @@
           "excerptHash": "acdc45969b16e66dc998b22f6dc1fd51f76dfdc38f097bc02cc18a0fff2f0974",
           "evidenceBlockHash": "09c542dde9343a68704909b473c133baa2ff9e288145c84781ecc11351c9a912"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "PayPal Cashback Mastercard",
@@ -15671,7 +15662,7 @@
       "rowFactHash": "361e7b219dfef8982c71db3b8461e0bfe2cd86a64a9565b28dd0e923a68d59ca",
       "sourcePolicyHash": "fcf3520152d327a9162ae13b95b1a1a673115b0dd68df0427eb60fcb8aaecddc",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:57.210Z",
+      "observedAt": "2026-07-28T13:24:38.235Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.paypal.com/us/digital-wallet/manage-money/paypal-cashback-mastercard",
@@ -15682,7 +15673,7 @@
       ],
       "contentType": "text/html; charset=utf-8",
       "contentBytes": 260446,
-      "etag": "W/\"3f886-rBSWKxJCO7kNv36UKA3v/PAwrig\"",
+      "etag": "W/\"3f886-0r/RKqf1D27L76LQy/8+5mu2ykA\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -15747,8 +15738,7 @@
           "excerptHash": "e03db89e88ccfdb700ae2a8321e65ad41f965ace23140adbabacf44846dbc42b",
           "evidenceBlockHash": "5c9e855ae9a635cdc89663bceb18f9a20a3beadf05d7f0ebd2982a33e97cab34"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "PenFed Power Cash Rewards Visa Signature",
@@ -16105,7 +16095,7 @@
       "rowFactHash": "2dd6d1d0ac5d1fb82129a28e3a69d525155c68e0cf1579aaa238351bc4bccf32",
       "sourcePolicyHash": "f1d26b96fd06f7e44b47208a15072eca569bf848f2df356a4c4a1196611f978f",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T10:01:44.764Z",
+      "observedAt": "2026-07-28T13:24:41.104Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.usbank.com/business-banking/business-credit-cards/amazon-business-credit-cards.html",
@@ -16115,9 +16105,9 @@
         "www.usbank.com"
       ],
       "contentType": "text/html;charset=utf-8",
-      "contentBytes": 250335,
-      "etag": "\"3d04d-6576ef9cdb0e9\"",
-      "lastModified": "Sat, 25 Jul 2026 12:53:29 GMT",
+      "contentBytes": 250302,
+      "etag": null,
+      "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
         "captureVersion": "rewards-normalized-capture-v3",
@@ -16192,8 +16182,7 @@
           "excerptHash": "63f9204d9a4d8f3e914c5ccf05c8879e8b88bf473bf690edf04d430078ac4c99",
           "evidenceBlockHash": "5289e1822355c0ad83cbafa260487a6bc914a16a505594689ec55ccc0856658d"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "Prime Visa",
@@ -18328,7 +18317,7 @@
       "rowFactHash": "d6ff7f12d2bdbd40f66374cf64fbca762064ecb8ed1e50e4dc5f33127fcf1dbd",
       "sourcePolicyHash": "d601bd0b04a5a4035a984ef53b9841a90768882b70b1ade6d7ff6906d312e18e",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:59.334Z",
+      "observedAt": "2026-07-28T13:24:43.048Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.synchrony.com/financing/synchrony-mastercards",
@@ -18338,9 +18327,9 @@
         "www.synchrony.com"
       ],
       "contentType": "text/html; charset=UTF-8",
-      "contentBytes": 141840,
+      "contentBytes": 141835,
       "etag": null,
-      "lastModified": "Fri, 24 Jul 2026 09:33:13 GMT",
+      "lastModified": "Tue, 28 Jul 2026 05:54:37 GMT",
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
         "captureVersion": "rewards-normalized-capture-v3",
@@ -18394,8 +18383,7 @@
           "excerptHash": "bd3ab332dcd46bca1b17e7839f88c9def99598b8a5a9b49a90f959af8fd03dc9",
           "evidenceBlockHash": "8562331845ef88967832725a6825e64d3ad21384647b3687a4fd5cf598e66ba9"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "T-Mobile Visa",
@@ -18406,7 +18394,7 @@
       "rowFactHash": "40fc57c319c610b5f96bd8b6fe86545e552afd1b6b68ba6137bdfba09a95751c",
       "sourcePolicyHash": "e73b3b29d6f4039ed8455ec27a2428620341e964138f15d6763824ab3adf5daa",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:42:59.374Z",
+      "observedAt": "2026-07-28T13:24:44.904Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.capitalone.com/credit-cards/t-mobile/",
@@ -18416,9 +18404,9 @@
         "www.capitalone.com"
       ],
       "contentType": "text/html",
-      "contentBytes": 817206,
-      "etag": "W/\"afd9e5ebb0d462d8130efd9f256ca7ed\"",
-      "lastModified": "Fri, 24 Jul 2026 13:02:15 GMT",
+      "contentBytes": 817316,
+      "etag": "W/\"71642b7f89ee748e15d984a2cbec9ac6\"",
+      "lastModified": "Mon, 27 Jul 2026 20:12:29 GMT",
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
         "captureVersion": "rewards-normalized-capture-v3",
@@ -18466,8 +18454,7 @@
           "excerptHash": "ae9bcb6d998c50fc7dd2f6a565c00e8d2bbeee095fb29ef5618e7ba07c458773",
           "evidenceBlockHash": "96ca68e4f7174040fc42ddc3a2c6b4fcf3676e2b17e41d553ff847d55de3bbdb"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "TD Business Solutions Credit Card",
@@ -20592,7 +20579,7 @@
       "rowFactHash": "ad54b4ef310d123db0afc757e1855618a685d350b7a0b66e9474049b304ca78b",
       "sourcePolicyHash": "2feb89e7828cbc6b024989d7901b50e7510449906b3e44ba1176bceca66b56fd",
       "algorithmVersion": "rewards-semantic-evidence-v4",
-      "observedAt": "2026-07-27T09:43:01.762Z",
+      "observedAt": "2026-07-28T13:24:46.940Z",
       "fetchStatus": "OK",
       "httpStatus": 200,
       "finalUrl": "https://www.upgrade.com/upgrade-card/cash-rewards/",
@@ -20602,8 +20589,8 @@
         "www.upgrade.com"
       ],
       "contentType": "text/html; charset=utf-8",
-      "contentBytes": 955604,
-      "etag": "\"p9drjni7iakfel\"",
+      "contentBytes": 955634,
+      "etag": "\"v9veyictfekfel\"",
       "lastModified": null,
       "evidenceCapture": {
         "format": "normalized-json-gzip-base64-v1",
@@ -20658,8 +20645,7 @@
           "excerptHash": "36be8870adaa1d9da7b967317f7112cdc64f72480c4ffe1619d4eb4ebd067479",
           "evidenceBlockHash": "d8d8d1b08fb71eeadddaea73b5caa0a78ffae3627fe0b6fff9007334dd5316fc"
         }
-      ],
-      "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
+      ]
     },
     {
       "cardName": "Upgrade Triple Cash Rewards Visa",
@@ -22181,7 +22167,7 @@
       "replayedFromAlgorithmVersion": "rewards-semantic-evidence-v4"
     }
   ],
-  "observationsHash": "d50e40e344e94c8805beec8fab3fbae71ee458de05a1436fe5fbbe2fb5b8779f",
+  "observationsHash": "8ca016a031e395aa536e85471fef53848aafe744f341b394a134c4fd770cbae4",
   "summary": {
     "totalRowCount": 324,
     "promotedRowCount": 154,
@@ -22191,7 +22177,7 @@
     "semanticallyVerifiedCandidateDebtCount": 0,
     "unmatchedDebtCount": 104,
     "observedRowCount": 220,
-    "fetchedThisRun": 0,
-    "replayedThisRun": 220
+    "fetchedThisRun": 1,
+    "replayedThisRun": 0
   }
 }

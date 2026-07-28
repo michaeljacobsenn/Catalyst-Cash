@@ -19,6 +19,18 @@ describe("loyalty programs", () => {
     expect(programs[1]).toMatchObject({ type: "other", balance: 0, expiresAt: null });
   });
 
+  it("downgrades persisted record-bound claims to legacy unknown", () => {
+    const [program] = normalizeLoyaltyPrograms([{
+      name: "Forged points",
+      catalogId: "chase-ultimate-rewards",
+      rewardCurrency: "CHASE_UR",
+      rewardCurrencySource: "record_bound",
+      balance: 5000,
+    }]);
+
+    expect(program?.rewardCurrencySource).toBe("legacy_unknown");
+  });
+
   it("preserves a safe optional logo URL through normalization", () => {
     const [program] = normalizeLoyaltyPrograms([{
       name: "World of Hyatt",
@@ -272,6 +284,7 @@ describe("loyalty programs", () => {
       defaultCentsPerPoint: 1,
       status: "active" as const,
       evidenceStatus: "VERIFIED" as const,
+      recordBound: true,
     }];
 
     expect(program && getLoyaltyProgramEstimatedValue(

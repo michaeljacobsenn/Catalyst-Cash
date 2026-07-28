@@ -37,6 +37,38 @@ const BASELINE_POLICY =
   "runtime currentness false.";
 
 const NEW_SECTION_TEMPLATES = Object.freeze({
+  FINANCIAL_POLICY_CATALOG: Object.freeze({
+    surfaceId: "FINANCIAL_GUIDANCE_POLICY",
+    publication: "compatibility-gated",
+    payloadFile: "catalog.json",
+    rowAdapter: null,
+    rowIdField: null,
+    evidence: null,
+    evidenceExemptRowIds: Object.freeze([]),
+    rowIds: Object.freeze([]),
+    debt: Object.freeze({
+      missingSourceRowIds: Object.freeze([]),
+      invalidSourceRowIds: Object.freeze([]),
+      missingVerificationDateRowIds: Object.freeze([]),
+      invalidVerificationDateRowIds: Object.freeze([]),
+    }),
+  }),
+  FINANCIAL_SAFETY_SUPPORT_RESOURCES: Object.freeze({
+    surfaceId: "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+    publication: "compatibility-gated",
+    payloadFile: "catalog.json",
+    rowAdapter: null,
+    rowIdField: null,
+    evidence: null,
+    evidenceExemptRowIds: Object.freeze([]),
+    rowIds: Object.freeze([]),
+    debt: Object.freeze({
+      missingSourceRowIds: Object.freeze([]),
+      invalidSourceRowIds: Object.freeze([]),
+      missingVerificationDateRowIds: Object.freeze([]),
+      invalidVerificationDateRowIds: Object.freeze([]),
+    }),
+  }),
   RECORD_CURRENTNESS: Object.freeze({
     surfaceId: "CATALOG_SOURCE_COVERAGE_BASELINE",
     publication: "compatibility-gated",

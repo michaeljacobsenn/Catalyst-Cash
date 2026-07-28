@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "contractVersion": "2026-07-27.4",
+  "contractVersion": "2026-07-28.1",
   "policy": "Every discovered catalog signal, semantic or published claim, root-row coverage unit, typed external fact, privacy/security protocol, and production delivery artifact belongs to exactly one surface. Published first-party, hardcoded app, competitor, and privacy implementation claims are separate exact inventories. Each field declares provenance, constraints, and validation mode; closure requires exact coverage-set, canonical-truth target, source-atom assertion, relationship, lifecycle, promoted-release, delivery, and currentness proof.",
   "discoveryRules": [
     "TypeScript AST discovery across all production src, Worker, and shared roots, excluding only explicit test, build, coverage, dist, and generated directories",
@@ -798,19 +798,19 @@
     {
       "id": "BRAND_ASSET_REGISTRY",
       "name": "Merchant, institution, issuer, and asset brand registry",
-      "classification": "external",
+      "classification": "derived",
       "risk": "medium",
       "owner": "catalog-asset-integrity",
-      "maintenanceAdapter": "brand-domain-icon-and-alias-validation",
-      "evidenceClass": "official-domain-and-licensed-icon-source",
+      "maintenanceAdapter": "deterministic-brand-config-and-asset-parity",
+      "evidenceClass": "approved-brand-config-hash-and-asset-integrity",
       "inventory": {
         "kind": "composite",
-        "enumerator": "Enumerate brand keys, kinds, domains, aliases, icon provenance, metadata, and resolution behavior."
+        "enumerator": "Enumerate deterministic brand kind, key, and domain config bindings plus aliases, metadata, icon config, and binary asset delivery; assets and replicas never count as external records."
       },
       "sources": {
-        "minimumPrimarySources": 1,
+        "minimumPrimarySources": 0,
         "officialOnly": false,
-        "singleSourcePolicy": "documented-tight-fallback"
+        "singleSourcePolicy": "not-applicable"
       },
       "freshness": {
         "tightDays": 14,
@@ -832,14 +832,13 @@
         "semantic-registry:BRAND_ASSET_REGISTRY"
       ],
       "lifecycleFields": [
-        "lastReviewed",
-        "source",
-        "status"
+        "approvalVersion",
+        "dataVersion"
       ],
       "execution": {
-        "upkeepExecutor": "ai-external-research",
-        "expansionExecutor": "ai-external-research",
-        "aiResearchPolicy": "change-or-frontier-gated",
+        "upkeepExecutor": "deterministic-runtime-parity",
+        "expansionExecutor": "deterministic-census",
+        "aiResearchPolicy": "forbidden",
         "closurePolicy": "proof-or-debt-required",
         "activationPolicy": "active"
       },
@@ -858,115 +857,67 @@
           },
           {
             "allowNotApplicable": false,
-            "path": "brand.name",
-            "type": "string",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "brand.canonicalDomain",
-            "type": "string",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "asset.url",
-            "type": "https-url",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash",
-            "constraints": {
-              "hostnamePattern": "^[a-z0-9](?:[a-z0-9.-]{1,251})[a-z0-9]$"
-            }
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "asset.canonicalIdentity",
-            "type": "string",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "availability.regions",
-            "type": "string-array",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash",
-            "constraints": {
-              "itemPattern": "^[A-Za-z0-9][A-Za-z0-9 ._:/&+()-]{0,127}$",
-              "minItems": 1,
-              "maxItems": 512
-            }
-          },
-          {
-            "allowNotApplicable": true,
-            "path": "startsAt",
-            "type": "iso-date",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": true,
-            "path": "expiresAt",
-            "type": "iso-date",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "status",
+            "path": "config.kind",
             "type": "string",
             "provenance": "deterministic-derived",
             "validationMode": "declared-relation",
             "constraints": {
               "enum": [
-                "active",
-                "current",
-                "expired",
-                "inactive",
-                "pending",
-                "scheduled",
-                "unavailable",
-                "withdrawn"
+                "asset",
+                "institution",
+                "issuer",
+                "merchant"
               ]
+            }
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.key",
+            "type": "string",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation",
+            "constraints": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.value",
+            "type": "object",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation"
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.valueHash",
+            "type": "string",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation",
+            "constraints": {
+              "pattern": "^[a-f0-9]{64}$"
             }
           }
         ],
         "relations": [
           {
             "fields": [
-              "availability.regions"
+              "config.value",
+              "config.valueHash"
             ],
-            "id": "region-uniqueness",
-            "operator": "unique-array"
-          },
-          {
-            "fields": [
-              "startsAt",
-              "expiresAt",
-              "status"
-            ],
-            "id": "availability-window",
-            "operator": "active-window-consistency"
+            "id": "config-value-hash",
+            "operator": "value-hash-match"
           }
         ]
       },
       "lifecycleSchema": [
         {
-          "path": "lastReviewed",
-          "provenance": "evidence-metadata",
-          "validationMode": "artifact-observed-at",
+          "path": "approvalVersion",
+          "provenance": "business-approval",
+          "validationMode": "approval-artifact-hash",
           "type": "string"
         },
         {
-          "path": "source",
-          "provenance": "registry-url",
-          "validationMode": "registry-url-equality",
-          "type": "https-url"
-        },
-        {
-          "path": "status",
+          "path": "dataVersion",
           "provenance": "deterministic-derived",
           "validationMode": "declared-relation",
           "type": "string"
@@ -983,7 +934,7 @@
           "role": "DERIVED"
         },
         "payload:BRAND_ASSET_REGISTRY": {
-          "role": "CANONICAL_FACT"
+          "role": "CANONICAL_DETERMINISTIC"
         },
         "semantic-registry:BRAND_ASSET_REGISTRY": {
           "role": "DERIVED"
@@ -2030,6 +1981,7 @@
       "signals": [
         "collection:shared/catalogSigningKeys.js#PINNED_CATALOG_PUBLIC_KEYS",
         "collection:src/modules/ota.js#LEGACY_CATALOG_CACHE_KEYS",
+        "payload:FINANCIAL_POLICY_CATALOG",
         "semantic-registry:FINANCIAL_GUIDANCE_POLICY"
       ],
       "execution": {
@@ -2059,6 +2011,9 @@
         },
         "collection:src/modules/ota.js#LEGACY_CATALOG_CACHE_KEYS": {
           "role": "CANONICAL_DETERMINISTIC"
+        },
+        "payload:FINANCIAL_POLICY_CATALOG": {
+          "role": "DERIVED"
         },
         "semantic-registry:FINANCIAL_GUIDANCE_POLICY": {
           "role": "DERIVED"
@@ -2100,6 +2055,7 @@
         "verifiedAt"
       ],
       "signals": [
+        "payload:FINANCIAL_SAFETY_SUPPORT_RESOURCES",
         "semantic-registry:FINANCIAL_SAFETY_SUPPORT_RESOURCES"
       ],
       "execution": {
@@ -2221,6 +2177,9 @@
         }
       ],
       "signalRoles": {
+        "payload:FINANCIAL_SAFETY_SUPPORT_RESOURCES": {
+          "role": "DERIVED"
+        },
         "semantic-registry:FINANCIAL_SAFETY_SUPPORT_RESOURCES": {
           "role": "DERIVED"
         }
@@ -3904,19 +3863,19 @@
     {
       "id": "MERCHANT_DATABASE",
       "name": "Nearby and searchable merchant directory",
-      "classification": "external",
+      "classification": "derived",
       "risk": "medium",
       "owner": "catalog-merchant-coverage",
-      "maintenanceAdapter": "merchant-domain-and-availability",
-      "evidenceClass": "official-merchant-or-location-provider",
+      "maintenanceAdapter": "deterministic-merchant-config-and-delivery-parity",
+      "evidenceClass": "approved-merchant-config-hash-and-deterministic-tests",
       "inventory": {
         "kind": "array",
-        "enumerator": "Enumerate stable merchant IDs, names, categories, domains, and location-search identifiers."
+        "enumerator": "Enumerate deterministic merchant IDs, display names, reward-category policy assignments, and presentation metadata; delivery replicas never count as external records."
       },
       "sources": {
-        "minimumPrimarySources": 1,
+        "minimumPrimarySources": 0,
         "officialOnly": false,
-        "singleSourcePolicy": "documented-tight-fallback"
+        "singleSourcePolicy": "not-applicable"
       },
       "freshness": {
         "tightDays": 7,
@@ -3937,14 +3896,13 @@
         "semantic-registry:MERCHANT_DATABASE"
       ],
       "lifecycleFields": [
-        "availability",
-        "lastVerifiedAt",
-        "source"
+        "approvalVersion",
+        "merchantVersion"
       ],
       "execution": {
-        "upkeepExecutor": "ai-external-research",
-        "expansionExecutor": "ai-external-research",
-        "aiResearchPolicy": "change-or-frontier-gated",
+        "upkeepExecutor": "deterministic-runtime-parity",
+        "expansionExecutor": "deterministic-census",
+        "aiResearchPolicy": "forbidden",
         "closurePolicy": "proof-or-debt-required",
         "activationPolicy": "active"
       },
@@ -3963,113 +3921,77 @@
           },
           {
             "allowNotApplicable": false,
-            "path": "merchant.name",
-            "type": "string",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": true,
-            "path": "merchant.canonicalDomain",
-            "type": "string",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "merchant.category",
-            "type": "string",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "availability.regions",
-            "type": "string-array",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash",
-            "constraints": {
-              "itemPattern": "^[A-Za-z0-9][A-Za-z0-9 ._:/&+()-]{0,127}$",
-              "minItems": 1,
-              "maxItems": 512
-            }
-          },
-          {
-            "allowNotApplicable": true,
-            "path": "startsAt",
-            "type": "iso-date",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": true,
-            "path": "expiresAt",
-            "type": "iso-date",
-            "provenance": "source-content",
-            "validationMode": "content-locator-value-hash"
-          },
-          {
-            "allowNotApplicable": false,
-            "path": "status",
+            "path": "config.merchantId",
             "type": "string",
             "provenance": "deterministic-derived",
             "validationMode": "declared-relation",
             "constraints": {
-              "enum": [
-                "active",
-                "current",
-                "expired",
-                "inactive",
-                "pending",
-                "scheduled",
-                "unavailable",
-                "withdrawn"
-              ]
+              "pattern": "^[a-z0-9][a-z0-9_]{0,127}$"
+            }
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.displayName",
+            "type": "string",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation"
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.rewardCategory",
+            "type": "string",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation",
+            "constraints": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.value",
+            "type": "object",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation"
+          },
+          {
+            "allowNotApplicable": false,
+            "path": "config.valueHash",
+            "type": "string",
+            "provenance": "deterministic-derived",
+            "validationMode": "declared-relation",
+            "constraints": {
+              "pattern": "^[a-f0-9]{64}$"
             }
           }
         ],
         "relations": [
           {
             "fields": [
-              "availability.regions"
+              "config.value",
+              "config.valueHash"
             ],
-            "id": "region-uniqueness",
-            "operator": "unique-array"
-          },
-          {
-            "fields": [
-              "startsAt",
-              "expiresAt",
-              "status"
-            ],
-            "id": "availability-window",
-            "operator": "active-window-consistency"
+            "id": "config-value-hash",
+            "operator": "value-hash-match"
           }
         ]
       },
       "lifecycleSchema": [
         {
-          "path": "availability",
-          "provenance": "deterministic-derived",
-          "validationMode": "declared-relation",
+          "path": "approvalVersion",
+          "provenance": "business-approval",
+          "validationMode": "approval-artifact-hash",
           "type": "string"
         },
         {
-          "path": "lastVerifiedAt",
-          "provenance": "evidence-metadata",
-          "validationMode": "artifact-observed-at",
-          "type": "iso-temporal"
-        },
-        {
-          "path": "source",
-          "provenance": "registry-url",
-          "validationMode": "registry-url-equality",
-          "type": "https-url"
+          "path": "merchantVersion",
+          "provenance": "deterministic-derived",
+          "validationMode": "declared-relation",
+          "type": "string"
         }
       ],
       "signalRoles": {
         "collection:src/modules/merchantDatabase.js#MERCHANT_DATABASE": {
-          "role": "CANONICAL_FACT"
+          "role": "CANONICAL_DETERMINISTIC"
         },
         "module:src/modules/merchantDatabase.js": {
           "role": "DERIVED"

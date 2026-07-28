@@ -30,6 +30,10 @@ import {
   injectOTACardArt,
   resetCardArtToBundled,
 } from "./cardArt/index.ts";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../shared/recordCurrentnessRuntime.js";
 
 // Loads the actually-published catalog so the embedded CANCELLATION_LINKS and
 // NEGOTIATION_TEMPLATES payloads are verified end-to-end against the real OTA
@@ -39,12 +43,26 @@ const CATALOG_PATH = path.resolve(process.cwd(), "site/data/catalog.json");
 const publicCatalog = JSON.parse(fs.readFileSync(PUBLIC_CATALOG_PATH, "utf8"));
 const catalog = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
 
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
+
 afterEach(() => {
   resetCancellationLinksToBundled();
   resetNegotiationTemplatesToBundled();
   resetPublicOffersToBundled();
   resetPublicWelcomeBonusesToBundled();
   resetCardArtToBundled();
+  revokeAllDecisionSectionRuntimeAuthorizations();
 });
 
 describe("published catalog.json embedded OTA payloads", () => {
@@ -65,6 +83,10 @@ describe("published catalog.json embedded OTA payloads", () => {
   it("CANCELLATION_LINKS payload is accepted by injectOTACancellationLinks and resolves via getCancelUrl", () => {
     const applied = injectOTACancellationLinks(catalog.CANCELLATION_LINKS);
     expect(applied).toBe(true);
+    expect(getActiveCancellationLinks()).toEqual({});
+    expect(getCancelUrl("Netflix")).toBeNull();
+
+    authorizeDecisionSection("CANCELLATION_LINKS");
     const active = getActiveCancellationLinks();
     expect(Object.keys(active).length).toBe(Object.keys(catalog.CANCELLATION_LINKS).length);
     // Every published link is https-only (validator guarantees this on accept).
@@ -78,6 +100,10 @@ describe("published catalog.json embedded OTA payloads", () => {
   it("NEGOTIATION_TEMPLATES payload is accepted by injectOTANegotiationTemplates and matches via getNegotiableMerchant", () => {
     const applied = injectOTANegotiationTemplates(catalog.NEGOTIATION_TEMPLATES);
     expect(applied).toBe(true);
+    expect(getActiveNegotiableMerchants()).toEqual([]);
+    expect(getNegotiableMerchant("Comcast Xfinity autopay")).toBeNull();
+
+    authorizeDecisionSection("NEGOTIATION_TEMPLATES");
     expect(getActiveNegotiableMerchants().length).toBe(catalog.NEGOTIATION_TEMPLATES.length);
     // A known negotiable merchant still matches after applying the published set.
     const match = getNegotiableMerchant("Comcast Xfinity autopay");

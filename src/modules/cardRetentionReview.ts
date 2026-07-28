@@ -12,6 +12,7 @@
 import { getKnownVisibleCardBalance } from "./portfolio/cardBalances.js";
 import { getKnownPositiveLimit, isEligibleRevolvingCard } from "./portfolio/creditUtilization.js";
 import { buildCardEarnProfile, type CardEarnProfile } from "./cardEarnProfile.js";
+import { getDecisionEligibleAnnualFee } from "./cardAnnualFeeProvenance.js";
 
 import type { Card } from "../types/index.js";
 
@@ -104,6 +105,7 @@ export function buildCardRetentionReview(
     earnProfiles?: Map<string, CardEarnProfile | null>;
     reconnectConnectionIds?: ReadonlySet<string> | undefined;
     referenceDate?: Date;
+    currencyCode?: string | null | undefined;
   } = {}
 ): CardRetentionReview | null {
   const cardList = Array.isArray(cards) ? cards.filter(Boolean) : [];
@@ -142,14 +144,12 @@ export function buildCardRetentionReview(
 
   const findings = metrics.map((entry) => {
     const { card, name, isRevolving, limit, balance } = entry;
-    const rawAnnualFee = card.annualFee;
-    const parsedAnnualFee =
-      rawAnnualFee == null || (typeof rawAnnualFee === "string" && rawAnnualFee.trim() === "")
-        ? null
-        : Number(rawAnnualFee);
-    const annualFeeKnown =
-      parsedAnnualFee != null && Number.isFinite(parsedAnnualFee) && parsedAnnualFee >= 0;
-    const annualFee = annualFeeKnown ? parsedAnnualFee : 0;
+    const annualFeeDecision = getDecisionEligibleAnnualFee(card, {
+      currencyCode: options.currencyCode,
+      referenceDate,
+    });
+    const annualFeeKnown = annualFeeDecision != null;
+    const annualFee = annualFeeDecision?.amount ?? 0;
     const annualFeeWaived = Boolean(card.annualFeeWaived);
     const feeInEffect = annualFeeKnown && annualFee > 0 && !annualFeeWaived;
 

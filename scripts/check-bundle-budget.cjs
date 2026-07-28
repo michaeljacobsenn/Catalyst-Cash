@@ -25,9 +25,11 @@ const budgets = {
   shellBootJs: 521500, // union of onboarding unify + renewal-ledger merge shifted shared chunks, confirmed at 521053 B merged (2026-07-19)
   negotiation: 45000,
   decisionRules: 30000,
+  recordCurrentness: 16000, // shared fail-closed release/currentness validator, independently capped (2026-07-28)
   merchantIdentity: 4800, // Data extracted to OTA snapshot; engine confirmed at 4563 B (2026-07-13)
   merchantIdentityData: 21500, // Bundled offline fallback confirmed at 20714 B (2026-07-13)
   rewardsCatalog: 126400, // +v6 Tier 1-4 expansion and reviewed family consistency fixes, confirmed at 126035 B (2026-07-10)
+  rewardsEvidenceRuntime: 7000, // fail-closed receipt and annual-fee runtime, independently capped (2026-07-28)
   rewardsEvidenceReceipt: 35000, // immutable receipt data, split from engine and independently capped (2026-07-27)
   rewardsCatalogWithEvidence: 161400, // prevents chunk splitting from hiding aggregate rewards payload growth
   rewardOffers: 18000,
@@ -94,9 +96,11 @@ function main() {
     auditHtmlFallback: findByPrefix(assets, "auditHtmlDocument-"),
     negotiation: findByPrefix(assets, "negotiation-"),
     decisionRules: findByPrefix(assets, "decision-rules-"),
+    recordCurrentness: findByPrefix(assets, "record-currentness-"),
     merchantIdentity: findByPrefix(assets, "merchant-identity-", ["mi-data-"]),
     merchantIdentityData: findByPrefix(assets, "mi-data-"),
     rewardsCatalog: findByPrefix(assets, "rewards-catalog-"),
+    rewardsEvidenceRuntime: findByPrefix(assets, "rewards-evidence-runtime-"),
     rewardsEvidenceReceipt: findByPrefix(assets, "rewards-evidence-receipt-"),
     rewardOffers: findByPrefix(assets, "reward-offers-"),
     merchantDatabase: findByPrefix(assets, "merchant-database-"),
@@ -109,7 +113,7 @@ function main() {
 
   const shellBootJs = selected.mainEntry.bytes + selected.appChunk.bytes + selected.vendorReact.bytes + selected.vendorCapacitor.bytes;
   const onboardingFirstRender = selected.setupWizard.bytes + selected.welcomePrimitives.bytes;
-  const rewardsCatalogWithEvidence = selected.rewardsCatalog.bytes + selected.rewardsEvidenceReceipt.bytes;
+  const rewardsCatalogWithEvidence = selected.rewardsCatalog.bytes + selected.rewardsEvidenceRuntime.bytes + selected.rewardsEvidenceReceipt.bytes;
 
   const rows = [
     { metric: "mainEntry", file: selected.mainEntry.name, size: formatKb(selected.mainEntry.bytes), budget: formatKb(budgets.mainEntry) },
@@ -130,11 +134,13 @@ function main() {
     { metric: "auditHtmlFallback", file: selected.auditHtmlFallback.name, size: formatKb(selected.auditHtmlFallback.bytes), budget: formatKb(budgets.auditHtmlFallback) },
     { metric: "negotiation", file: selected.negotiation.name, size: formatKb(selected.negotiation.bytes), budget: formatKb(budgets.negotiation) },
     { metric: "decisionRules", file: selected.decisionRules.name, size: formatKb(selected.decisionRules.bytes), budget: formatKb(budgets.decisionRules) },
+    { metric: "recordCurrentness", file: selected.recordCurrentness.name, size: formatKb(selected.recordCurrentness.bytes), budget: formatKb(budgets.recordCurrentness) },
     { metric: "merchantIdentity", file: selected.merchantIdentity.name, size: formatKb(selected.merchantIdentity.bytes), budget: formatKb(budgets.merchantIdentity) },
     { metric: "merchantIdentityData", file: selected.merchantIdentityData.name, size: formatKb(selected.merchantIdentityData.bytes), budget: formatKb(budgets.merchantIdentityData) },
     { metric: "rewardsCatalog", file: selected.rewardsCatalog.name, size: formatKb(selected.rewardsCatalog.bytes), budget: formatKb(budgets.rewardsCatalog) },
+    { metric: "rewardsEvidenceRuntime", file: selected.rewardsEvidenceRuntime.name, size: formatKb(selected.rewardsEvidenceRuntime.bytes), budget: formatKb(budgets.rewardsEvidenceRuntime) },
     { metric: "rewardsEvidenceReceipt", file: selected.rewardsEvidenceReceipt.name, size: formatKb(selected.rewardsEvidenceReceipt.bytes), budget: formatKb(budgets.rewardsEvidenceReceipt) },
-    { metric: "rewardsCatalogWithEvidence", file: "rewardsCatalog + rewardsEvidenceReceipt", size: formatKb(rewardsCatalogWithEvidence), budget: formatKb(budgets.rewardsCatalogWithEvidence) },
+    { metric: "rewardsCatalogWithEvidence", file: "rewardsCatalog + rewardsEvidenceRuntime + rewardsEvidenceReceipt", size: formatKb(rewardsCatalogWithEvidence), budget: formatKb(budgets.rewardsCatalogWithEvidence) },
     { metric: "rewardOffers", file: selected.rewardOffers.name, size: formatKb(selected.rewardOffers.bytes), budget: formatKb(budgets.rewardOffers) },
     { metric: "merchantDatabase", file: selected.merchantDatabase.name, size: formatKb(selected.merchantDatabase.bytes), budget: formatKb(budgets.merchantDatabase) },
     { metric: "tickerCatalog", file: selected.tickerCatalog.name, size: formatKb(selected.tickerCatalog.bytes), budget: formatKb(budgets.tickerCatalog) },
@@ -169,9 +175,11 @@ function main() {
     auditHtmlFallback: selected.auditHtmlFallback.bytes,
     negotiation: selected.negotiation.bytes,
     decisionRules: selected.decisionRules.bytes,
+    recordCurrentness: selected.recordCurrentness.bytes,
     merchantIdentity: selected.merchantIdentity.bytes,
     merchantIdentityData: selected.merchantIdentityData.bytes,
     rewardsCatalog: selected.rewardsCatalog.bytes,
+    rewardsEvidenceRuntime: selected.rewardsEvidenceRuntime.bytes,
     rewardsEvidenceReceipt: selected.rewardsEvidenceReceipt.bytes,
     rewardsCatalogWithEvidence,
     rewardOffers: selected.rewardOffers.bytes,

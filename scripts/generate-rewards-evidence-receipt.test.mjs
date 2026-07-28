@@ -113,9 +113,12 @@ describe("rewards evidence receipt generation", () => {
       "schemaVersion",
       "surfaceContractHash",
     ]);
+    expect(receipt.schemaVersion).toBe(2);
     expect(receipt.freshnessSlaDays).toBe(1);
+    expect(receipt.generatedAt).toBe("2026-07-27T13:00:00.000Z");
     expect(Object.keys(receipt.rows)).toEqual(["Parent Card", "Variant Card"]);
     expect(receipt.rows).not.toHaveProperty("Unpromoted Card");
+    expect(receipt.rows["Parent Card"]).not.toHaveProperty("inheritanceChain");
     expect(receipt.rows["Variant Card"].inheritanceChain).toEqual(["Parent Card", "Variant Card"]);
     expect(receipt.rows["Variant Card"].resolvedRow).toMatchObject({
       variantOf: "Parent Card",
@@ -130,9 +133,10 @@ describe("rewards evidence receipt generation", () => {
       rowFactHash: variantTarget.rowFactHash,
       claimSetHash: variantTarget.claimSetHash,
       sourcePolicyHash: variantTarget.sourcePolicyHash,
-      sourceUrl: variantTarget.sourceUrl,
       provedClaimIds: variantTarget.claims.map((claim) => claim.id).sort(),
     });
+    expect(receipt.rows["Variant Card"]).not.toHaveProperty("sourceUrl");
+    expect(receipt.rows["Variant Card"].resolvedRow.source).toBe(variantTarget.sourceUrl);
   });
 
   it("refuses to trust VERIFIED labels without an independent validator selection", () => {
@@ -148,6 +152,7 @@ describe("rewards evidence receipt generation", () => {
       now: new Date("2026-07-28T12:00:00.001Z"),
     });
     expect(receipt.rows).toEqual({});
+    expect(receipt.generatedAt).toBe("2026-07-28T12:00:00.001Z");
   });
 
   it("fails closed when a selected observation no longer binds to the resolved row", () => {

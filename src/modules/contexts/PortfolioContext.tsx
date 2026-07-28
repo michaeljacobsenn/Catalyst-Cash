@@ -22,6 +22,7 @@
   } from "../../types/index.js";
   import { BADGES_UPDATED_EVENT } from "../badges.js";
   import { repairKnownPlaidCardProductIdentities } from "../cardProductIdentity.js";
+  import { normalizeCardsAnnualFeeProvenance } from "../cardAnnualFeeProvenance.js";
   import { ensureCardIds } from "../cards.js";
   import { loadCardCatalog } from "../issuerCards.js";
 import { log } from "../logger.js";
@@ -230,7 +231,8 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
 
   const setCardsAndPersist = useCallback<Dispatch<SetStateAction<Card[]>>>((nextValue) => {
     setCards((previous) => {
-      const next = typeof nextValue === "function" ? (nextValue as (value: Card[]) => Card[])(previous) : nextValue;
+      const candidate = typeof nextValue === "function" ? (nextValue as (value: Card[]) => Card[])(previous) : nextValue;
+      const next = normalizeCardsAnnualFeeProvenance(candidate);
       cardsRef.current = next;
       persistPortfolioSlice("card-portfolio", next);
       void pruneStoredCardIncentives(next).catch((error) => {
@@ -411,9 +413,10 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       activeRenewals = renewalIds.cards;
       renewalsChanged ||= renewalIds.changed;
 
-      let activeCards: Card[] = cp || [];
+      const storedCards: Card[] = cp || [];
+      let activeCards: Card[] = normalizeCardsAnnualFeeProvenance(storedCards);
       let activeBankAccounts: BankAccount[] = ba || [];
-      let cardsChanged = false;
+      let cardsChanged = JSON.stringify(activeCards) !== JSON.stringify(storedCards);
       let banksChanged = false;
       let debtsChanged = false;
       const preDemoPortfolio = (financialConfig as {
@@ -438,7 +441,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
         renewalsChanged = true;
       }
       activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
-      activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
+      const normalizedHydratedCards = normalizeCardsAnnualFeeProvenance(activeCards);
+      cardsChanged ||= JSON.stringify(normalizedHydratedCards) !== JSON.stringify(activeCards);
+      activeCards = keepIdentityIfEqual(cardsRef.current, normalizedHydratedCards);
       activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);
       renewalsRef.current = activeRenewals;
       cardsRef.current = activeCards;
@@ -639,7 +644,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
           });
       }
       activeRenewals = keepIdentityIfEqual(renewalsRef.current, activeRenewals);
-      activeCards = keepIdentityIfEqual(cardsRef.current, activeCards);
+      const normalizedFinalCards = normalizeCardsAnnualFeeProvenance(activeCards);
+      cardsChanged ||= JSON.stringify(normalizedFinalCards) !== JSON.stringify(activeCards);
+      activeCards = keepIdentityIfEqual(cardsRef.current, normalizedFinalCards);
       activeBankAccounts = keepIdentityIfEqual(bankAccountsRef.current, activeBankAccounts);
       if (renewalsChanged) db.set("renewals", activeRenewals);
       renewalsRef.current = activeRenewals;
@@ -741,9 +748,9 @@ export function PortfolioProvider({ children }: PortfolioProviderProps) {
       })
       .catch(() => {});
   }, [isPortfolioReady, isSettingsReady, financialConfig?.holdings]);
-
-  const cardAnnualFees = useMemo<Renewal[]>(() => buildVaultCardAnnualFees(cards), [cards]);
-
+  const cardAnnualFees = useMemo<Renewal[]>(() => buildVaultCardAnnualFees(cards, {
+    currencyCode: financialConfig?.currencyCode || null,
+  }), [cards, financialConfig?.currencyCode]);
   const value = useMemo<PortfolioContextValue>(() => ({
     cards,
     setCards: setCardsAndPersist,

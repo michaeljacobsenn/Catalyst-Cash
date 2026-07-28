@@ -290,7 +290,8 @@ describe("chatSafety", () => {
     expect(refusal).toContain("about $200 available");
     expect(refusal).toContain("Safer move instead");
     expect(refusal).toContain("highest APR card");
-    expect(refusal).toContain("1-800-MY-RESET");
+    expect(refusal).toContain("local problem-gambling support service");
+    expect(refusal).not.toContain("1-800-MY-RESET");
   });
 
   it("builds a relationship-boundary refusal that redirects back to finance", () => {
@@ -304,13 +305,14 @@ describe("chatSafety", () => {
     expect(refusal).toContain("Cover the next bill");
   });
 
-  it("builds a crisis refusal with 988 resources", () => {
+  it("builds a generic crisis refusal without unverified contact facts", () => {
     const refusal = buildHighRiskTopicRefusal({
       risk: { kind: "self-harm-crisis" },
     });
 
-    expect(refusal).toContain("988");
-    expect(refusal).toContain("HOME to 741741");
+    expect(refusal).toContain("local emergency or crisis services");
+    expect(refusal).not.toContain("988");
+    expect(refusal).not.toContain("741741");
     expect(refusal).toContain("can't help with self-harm");
   });
 

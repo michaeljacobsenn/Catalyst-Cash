@@ -1,8 +1,11 @@
 {
   "schemaVersion": 1,
-  "registryVersion": "2026-07-27.1",
-  "recordMetricVersion": "catalog-external-records-v1",
+  "registryVersion": "2026-07-28.5",
+  "recordMetricVersion": "catalog-external-records-v4",
   "surfaceContractPath": "catalog/surface-contract.json",
+  "typedRecordAdapterPinsPath": "catalog/typed-record-adapter-pins.json",
+  "nonExternalMaintenancePoliciesPath": "catalog/non-external-maintenance-policies.json",
+  "maintenanceReclassificationPath": "catalog/record-maintenance-reclassification-v19.1.json",
   "policy": {
     "externalCurrentnessDenominator": "Only canonical external catalog records selected by EXTERNAL_RECORD surfaces count. Deterministic policy, derived delivery, assets, editorial or business approvals, replicas, and inactive future capacity remain maintained but never inflate this denominator.",
     "recordEvidence": "A receipt may bind one typed record only when every risk-critical field required by the surface contract validates under that surface's source policy.",
@@ -53,17 +56,6 @@
       ],
       "tombstones": []
     },
-    "brand-domains-v1": {
-      "selectorVersion": 1,
-      "roots": [
-        { "file": "catalog/sections/brand-asset-registry.json", "binding": "/domains/{merchant,institution,issuer,asset}/*" }
-      ],
-      "idStrategy": "brand-domain:<kind>:<key>",
-      "expectedCount": 1068,
-      "expectedIdHash": "e8e10e285fdb5bbfbdc9dd2060c10da2861482e347e5c5bd4a088c10e3e7163c",
-      "exclusions": [],
-      "tombstones": []
-    },
     "cancellation-links-v1": {
       "selectorVersion": 1,
       "roots": [
@@ -112,8 +104,7 @@
     "idle-cash-policy-v1": {
       "selectorVersion": 1,
       "roots": [
-        { "file": "shared/idleCashRatePolicy.js", "binding": "MARCUS_SAVINGS_BENCHMARK" },
-        { "file": "shared/idleCashRatePolicy.js", "binding": "FDIC_STANDARD_DEPOSIT_INSURANCE" }
+        { "file": "src/modules/idleCashRatePolicy.js", "binding": "BUNDLED_IDLE_CASH_RATE_POLICY" }
       ],
       "idStrategy": "stable benchmark or deposit-insurance policy id",
       "expectedCount": 2,
@@ -157,30 +148,25 @@
       "exclusions": [],
       "tombstones": []
     },
-    "merchant-database-v1": {
-      "selectorVersion": 1,
-      "roots": [
-        { "file": "src/modules/merchantDatabase.js", "binding": "BUNDLED_MERCHANT_DATABASE" }
-      ],
-      "idStrategy": "merchant:<id>",
-      "expectedCount": 586,
-      "expectedIdHash": "24f05eec5e3a154633f57f00d89dc8bee9d41fcf62518c919077150577530e3b",
-      "exclusions": [],
-      "tombstones": []
-    },
     "plaid-cost-access-v1": {
       "selectorVersion": 1,
       "roots": [
-        { "file": "worker/src/lib/plaidRoi.js", "binding": "DEFAULT_PLAID_PRICING" },
-        { "file": "src/modules/plaid/linkOAuth.js", "binding": "DISCOVER_KNOWN_ISSUE_ID" },
-        { "file": "src/modules/plaid/linkOAuth.js", "binding": "DISCOVER_INSTITUTION_ID" },
-        { "file": "src/modules/plaid/linkOAuth.js", "binding": "DISCOVER_KNOWN_ISSUE_MESSAGE" }
+        { "file": "worker/src/lib/plaidRoi.js", "binding": "DEFAULT_PLAID_PRICING" }
       ],
-      "idStrategy": "plaid-price:<unit-key> or plaid-incident:<known-issue-id>",
+      "idStrategy": "plaid-price:<unit-key> or retained plaid-incident:<known-issue-id> tombstone",
       "expectedCount": 6,
       "expectedIdHash": "8647fdbeddaf22f30a45e13d868c075d5d45dae0584ac6c053171328838a8e26",
       "exclusions": [],
-      "tombstones": []
+      "tombstones": [
+        {
+          "cohortId": "retired-plaid-incidents",
+          "reason": "Retain the removed static Discover incident as lifecycle history without serving stale issue guidance.",
+          "recordIds": [
+            "plaid-incident:KI756737"
+          ],
+          "expectedIdHash": "801f31c00a8c49ed3446a5369778b35315ef0bcebcb3404c48a7c79d006dd35c"
+        }
+      ]
     },
     "public-card-incentives-v1": {
       "selectorVersion": 1,
@@ -288,6 +274,17 @@
       ],
       "tombstones": []
     },
+    "subscription-provider-catalog-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "worker/src/lib/subscriptionSavingsFoundation.js", "binding": "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED.providers" }
+      ],
+      "idStrategy": "subscription-provider:<provider-id>",
+      "expectedCount": 0,
+      "expectedIdHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "exclusions": [],
+      "tombstones": []
+    },
     "tax-policy-records-v1": {
       "selectorVersion": 1,
       "roots": [
@@ -323,10 +320,8 @@
     },
     {
       "surfaceId": "BRAND_ASSET_REGISTRY",
-      "maintenanceClass": "EXTERNAL_RECORD",
-      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
-      "recordSelectorId": "brand-domains-v1",
-      "sourcePolicy": { "authority": "official-operator-domain-or-authoritative-domain-control", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+      "maintenanceClass": "DETERMINISTIC_POLICY",
+      "maintenanceGate": "deterministic-regression-and-parity"
     },
     {
       "surfaceId": "CANCELLATION_LINKS",
@@ -394,13 +389,7 @@
       "recordSelectorId": "market-quick-add-v1",
       "sourcePolicy": { "authority": "official-exchange-issuer-or-asset-operator", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
-    {
-      "surfaceId": "MERCHANT_DATABASE",
-      "maintenanceClass": "EXTERNAL_RECORD",
-      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
-      "recordSelectorId": "merchant-database-v1",
-      "sourcePolicy": { "authority": "official-merchant-domain-or-operator-page", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
-    },
+    { "surfaceId": "MERCHANT_DATABASE", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
     { "surfaceId": "MERCHANT_IDENTITY_RULES", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
     { "surfaceId": "NEGOTIATION_TEMPLATES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
     {
@@ -457,7 +446,13 @@
       "sourcePolicy": { "authority": "official-issuer-calendar-or-program-terms", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
     },
     { "surfaceId": "SETUP_DEFAULT_REGISTRY", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
-    { "surfaceId": "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG", "maintenanceClass": "INACTIVE_FUTURE", "maintenanceGate": "kill-switch-and-zero-active-record-assertion" },
+    {
+      "surfaceId": "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "subscription-provider-catalog-v1",
+      "sourcePolicy": { "authority": "official-provider-account-pricing-or-support-page", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
     {
       "surfaceId": "TAX_POLICY_TABLES",
       "maintenanceClass": "EXTERNAL_RECORD",

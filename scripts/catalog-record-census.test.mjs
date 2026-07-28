@@ -28,24 +28,35 @@ function realExtraction() {
 }
 
 describe("record-level catalog census", () => {
-  it("classifies all 41 surfaces while deriving exactly 3,678 external records", async () => {
+  it("classifies all 41 surfaces while deriving exactly 2,024 external records", async () => {
     const census = await realCensus();
     expect(census.errors).toEqual([]);
     expect(census.surfaceCount).toBe(41);
-    expect(census.externalRecordSurfaceCount).toBe(20);
-    expect(census.externalRecordDenominator).toBe(3678);
+    expect(census.externalRecordSurfaceCount).toBe(19);
+    expect(census.externalRecordDenominator).toBe(2024);
+    expect(census.nonExternalMaintenanceSurfaceCount).toBe(22);
+    expect(census.nonExternalPolicyConfiguredSurfaceCount).toBe(22);
+    expect(census.nonExternalMaintenanceContractHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(census.nonExternalMaintenanceSurfaceSummaries.every((surface) =>
+      surface.policyConfigured && !surface.current)).toBe(true);
     expect(census.maintenanceClassSurfaceCounts).toEqual({
       ASSET: 2,
       DERIVED_DELIVERY: 3,
-      DETERMINISTIC_POLICY: 6,
+      DETERMINISTIC_POLICY: 8,
       EDITORIAL_OR_BUSINESS: 6,
-      EXTERNAL_RECORD: 20,
-      INACTIVE_FUTURE: 1,
+      EXTERNAL_RECORD: 19,
+      INACTIVE_FUTURE: 0,
       REPLICA: 3,
     });
     expect(census.recordIdHash).toMatch(/^[a-f0-9]{64}$/);
     expect(census.recordValueHash).toMatch(/^[a-f0-9]{64}$/);
     expect(census.contractHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(census.maintenanceReclassification).toMatchObject({
+      reclassifiedUnitCount: 1654,
+      sourceExternalRecordCount: 3678,
+      targetExternalRecordCount: 2024,
+      errors: [],
+    });
   });
 
   it("derives the denominator from pinned per-surface contracts instead of an aggregate literal", async () => {
@@ -54,7 +65,7 @@ describe("record-level catalog census", () => {
       .filter((surface) => surface.maintenanceClass === "EXTERNAL_RECORD")
       .reduce((sum, surface) => sum + registry.recordSelectors[surface.recordSelectorId].expectedCount, 0);
     expect(registry).not.toHaveProperty("aggregateExpectedCount");
-    expect(expected).toBe(3678);
+    expect(expected).toBe(2024);
     expect((await realCensus()).externalRecordDenominator).toBe(expected);
     expect((await realCensus()).surfaceSummaries.reduce((sum, surface) => sum + surface.recordCount, 0))
       .toBe(expected);
@@ -116,7 +127,7 @@ describe("record-level catalog census", () => {
       contract: CONTRACT,
       selectorResults: missingOne,
     });
-    expect(validation.rows).toHaveLength(3677);
+    expect(validation.rows).toHaveLength(2023);
     expect(validation.rows.some((row) => row.recordId === removed.recordId)).toBe(false);
     expect(validation.errors).toContain("public-offers-v1:RECORD_COUNT_DRIFT:104/105");
     expect(validation.errors).toContain("public-offers-v1:RECORD_ID_HASH_DRIFT");
@@ -133,9 +144,18 @@ describe("record-level catalog census", () => {
     expect(selectorResults["rotating-categories-v1"].records).toHaveLength(15);
     expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"])
       .toHaveLength(5);
+    expect(selectorResults["subscription-provider-catalog-v1"].records).toHaveLength(0);
     expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(138);
     expect(selectorResults["public-welcome-bonuses-v1"].tombstones["retired-public-welcome-bonuses"])
       .toHaveLength(4);
+    expect(selectorResults["plaid-cost-access-v1"].tombstones["retired-plaid-incidents"])
+      .toEqual(["plaid-incident:KI756737"]);
+    expect(selectorResults["plaid-cost-access-v1"].records.find(
+      (record) => record.recordId === "plaid-incident:KI756737",
+    )).toMatchObject({
+      tombstone: true,
+      value: { institutionId: "ins_33", knownIssueId: "KI756737", status: "retired" },
+    });
     for (const selector of Object.values(registry.recordSelectors)) {
       expect(selector.expectedIdHash).toMatch(/^[a-f0-9]{64}$/);
       for (const cohort of [...selector.exclusions, ...selector.tombstones]) {
@@ -160,7 +180,7 @@ describe("record-level catalog census", () => {
     const { registry } = await realExtraction();
     const externalSurfaces = registry.surfaces.filter((surface) =>
       surface.maintenanceClass === "EXTERNAL_RECORD");
-    expect(externalSurfaces).toHaveLength(20);
+    expect(externalSurfaces).toHaveLength(19);
     expect(new Set(externalSurfaces.map((surface) => surface.sourcePolicy.authority)).size)
       .toBeGreaterThan(10);
     for (const surface of externalSurfaces) {

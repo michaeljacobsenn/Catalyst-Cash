@@ -1,14 +1,14 @@
 import type React from "react";
-import type { Card as PortfolioCard, CustomValuations, MerchantCategory } from "../../../types/index.js";
+import type { Card as PortfolioCard, CustomValuations } from "../../../types/index.js";
 
 import { T } from "../../constants.js";
 import { formatIsoDateMmDdYyyy } from "../../dateDisplay.js";
-import { inferMerchantIdentity } from "../../../../shared/merchantIdentity.js";
 import { rankCardsWithProjectedIncentives } from "../../cardIncentiveRecommendation.js";
-import { categoryEvidenceQualifies, type CategoryEvidenceProvenance } from "../../nearbyMerchants.js";
+import type { CategoryEvidenceProvenance } from "../../nearbyMerchants.js";
 import { getCardMultiplier, getOptimalCard, getVerifiedCardMultiplier, rankOptimalCards } from "../../rewardsCatalog.js";
 import type { RewardOffer } from "../../rewardOffers.js";
 import { evaluateRewardComparisonEvidence, type RewardComparisonEvidenceMode } from "./rewardEvidence";
+import { resolveTransactionRewardCategoryEvidence } from "./transactionRewardCategoryEvidence";
 import type { CategoryMeta } from "./types";
 
 interface TransactionRewardInput {
@@ -476,66 +476,6 @@ function findUsedCard(txn: TransactionRewardInput, cards: PortfolioCard[]): Used
   }
 
   return { card: null, confidence: "none", source: "none" };
-}
-
-function applySuperstoreRewardOverride(merchantIdentity: ReturnType<typeof inferMerchantIdentity>) {
-  if (merchantIdentity.merchantBrand === "target" || merchantIdentity.merchantBrand === "walmart") {
-    merchantIdentity.rewardCategory = "catch-all";
-  }
-  return merchantIdentity;
-}
-
-function resolveTransactionRewardCategoryEvidence(txn: TransactionRewardInput, manualPreview: boolean) {
-  const inferredMerchantIdentity = applySuperstoreRewardOverride(inferMerchantIdentity({
-    merchantId: txn.merchantId,
-    merchantName: txn.merchantName || txn.description || txn.name || txn.accountName || "",
-    description: txn.description || txn.name || txn.accountName || "",
-    category: txn.category || "catch-all",
-    subcategory: txn.subcategory || "",
-    mcc: txn.merchantMcc,
-  }));
-  const mccIdentity = txn.merchantMcc == null
-    ? null
-    : inferMerchantIdentity({ mcc: txn.merchantMcc });
-  const categoryIdentity = inferMerchantIdentity({
-    category: txn.category || "",
-    subcategory: txn.subcategory || "",
-  });
-  const evidence = txn.categoryEvidence;
-  const providerUsesMcc = Boolean(
-    evidence?.origin === "provider-receipt" &&
-    evidence.provider === "plaid" &&
-    txn.merchantMcc != null
-  );
-  const expectedCategory = (providerUsesMcc
-    ? mccIdentity?.rewardCategory
-    : categoryIdentity.rewardCategory) || "catch-all";
-  const categoryEvidenceQualified = categoryEvidenceQualifies(evidence, {
-    category: expectedCategory as MerchantCategory,
-    recordId: txn.id,
-    ...(providerUsesMcc ? { providerCategoryCode: txn.merchantMcc } : {}),
-  });
-  const qualifiedRewardCategory = categoryEvidenceQualified ? evidence.category : null;
-  const mccEvidenceQualified = Boolean(categoryEvidenceQualified && providerUsesMcc);
-  const rewardCategory = manualPreview
-    ? inferredMerchantIdentity.rewardCategory || txn.category || "catch-all"
-    : qualifiedRewardCategory || "catch-all";
-  const merchantIdentity = manualPreview
-    ? inferredMerchantIdentity
-    : {
-        ...inferredMerchantIdentity,
-        merchantId: null,
-        merchantKey: null,
-        merchantBrand: null,
-        merchantType: mccEvidenceQualified ? mccIdentity?.merchantType || null : null,
-        merchantMcc: mccEvidenceQualified ? mccIdentity?.merchantMcc ?? null : null,
-        rewardCategory,
-        isTravelPortal: false,
-        travelPortalBrand: null,
-        isDirectTravelMerchant: Boolean(mccEvidenceQualified && mccIdentity?.isDirectTravelMerchant),
-      };
-
-  return { merchantIdentity, rewardCategory, categoryEvidenceQualified };
 }
 
 export function buildRewardComparison(

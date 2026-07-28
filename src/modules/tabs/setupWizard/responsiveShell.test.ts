@@ -26,12 +26,12 @@ describe("responsive setup shell", () => {
       }),
     ));
 
-    const shell = view.querySelector<HTMLElement>(".wizard-shell");
+    const shellStyles = layoutStyles.match(/\.wizard-shell\s*\{[^}]*\}/s)?.[0] || "";
     const row = view.querySelector<HTMLElement>(".wizard-page-header-row");
     const meta = view.querySelector<HTMLElement>(".wizard-header-meta");
     const responsiveStyles = layoutStyles;
 
-    expect(shell?.getAttribute("style")).toContain("max-width:100vw");
+    expect(shellStyles).toContain("max-width: 100vw");
     expect(row?.style.minWidth).toBe("0px");
     expect((row?.firstElementChild as HTMLElement | null)?.getAttribute("style")).toContain("flex:1 1 0");
     expect(meta?.style.maxWidth).toBe("42%");

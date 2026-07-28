@@ -82,6 +82,10 @@ describe("PageCards progressive card setup", () => {
       name: "Chase Sapphire Preferred",
       balance: null,
       limit: null,
+      annualFee: null,
+      annualFeeSource: "legacy_unknown",
+      annualFeeCurrencyCode: null,
+      annualFeeRecordBinding: null,
     }));
     expect(onChange.mock.calls[0]?.[0]?.[0]).not.toHaveProperty("nickname");
     expect(screen.queryByRole("dialog", { name: "Add a card manually" })).toBeNull();

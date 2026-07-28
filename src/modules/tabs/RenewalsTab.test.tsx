@@ -12,6 +12,7 @@ let container: HTMLDivElement | null = null;
 const settingsFinancialConfig = {
   income: "6000",
   payFrequency: "monthly",
+  currencyCode: "USD",
   customValuations: {},
 };
 const demoCards: any[] = [{ id: "prime", name: "Prime Visa", issuer: "Chase" }];
@@ -200,7 +201,28 @@ vi.mock("../rewardsDecisionContext.js", () => ({
 }));
 
 import { loadRewardDecisionContext } from "../rewardsDecisionContext.js";
+import {
+  injectOTANegotiationTemplates,
+  resetNegotiationTemplatesToBundled,
+} from "../negotiation.js";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeDecisionSectionRuntimeAuthorization,
+} from "../../../shared/recordCurrentnessRuntime.js";
 import RenewalsTab from "./RenewalsTab";
+
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "renewals-tab-test-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey: string) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
 
 afterEach(() => {
   if (root) {
@@ -212,6 +234,8 @@ afterEach(() => {
   container?.remove();
   container = null;
   document.body.innerHTML = "";
+  resetNegotiationTemplatesToBundled();
+  revokeDecisionSectionRuntimeAuthorization("NEGOTIATION_TEMPLATES");
   vi.useRealTimers();
 });
 
@@ -417,6 +441,8 @@ describe("RenewalsTab redesign", () => {
       institution: "Chase",
       issuer: "Chase",
       annualFee: 95,
+      annualFeeSource: "user_confirmed",
+      annualFeeCurrencyCode: "USD",
     });
 
     await renderRenewals();
@@ -703,6 +729,13 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("offers the alert playbook for Comcast but not City Electric", async () => {
+    expect(injectOTANegotiationTemplates([{
+      merchant: "Comcast",
+      aliases: ["Comcast"],
+      type: "ISP",
+      tactic: "Review the current account options before making a change.",
+    }])).toBe(true);
+    authorizeDecisionSection("NEGOTIATION_TEMPLATES");
     renewals.splice(0, renewals.length,
       { id: "comcast", name: "Comcast", amount: 79.99, interval: 1, intervalUnit: "months", category: "subs", nextDue: "2026-08-18" },
       { id: "city-electric", name: "City Electric", amount: 91.22, interval: 1, intervalUnit: "months", category: "housing", nextDue: "2026-08-10" },
@@ -738,6 +771,13 @@ describe("RenewalsTab redesign", () => {
   });
 
   it("offers the ledger price-review playbook for Comcast but not City Electric through parent wiring", async () => {
+    expect(injectOTANegotiationTemplates([{
+      merchant: "Comcast",
+      aliases: ["Comcast"],
+      type: "ISP",
+      tactic: "Review the current account options before making a change.",
+    }])).toBe(true);
+    authorizeDecisionSection("NEGOTIATION_TEMPLATES");
     renewals.splice(0, renewals.length,
       { id: "comcast", name: "Comcast", amount: 79.99, interval: 1, intervalUnit: "months", category: "subs", nextDue: "2026-08-18" },
       { id: "city-electric", name: "City Electric", amount: 91.22, interval: 1, intervalUnit: "months", category: "housing", nextDue: "2026-08-10" },

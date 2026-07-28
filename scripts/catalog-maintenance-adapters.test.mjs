@@ -646,6 +646,26 @@ describe("catalog maintenance adapter registry", () => {
       typeof entry.evaluate === "function")).toBe(true);
   });
 
+  it("uses non-source gates for deterministic brand and merchant configuration", () => {
+    const brand = Object.values(MAINTENANCE_ADAPTER_REGISTRY)
+      .find((entry) => entry.surfaceId === "BRAND_ASSET_REGISTRY");
+    const merchants = Object.values(MAINTENANCE_ADAPTER_REGISTRY)
+      .find((entry) => entry.surfaceId === "MERCHANT_DATABASE");
+
+    expect(brand.adapter).toBe("deterministic-brand-config-and-asset-parity");
+    expect(brand.groups).toEqual([
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.BUSINESS_PARITY_APPROVAL,
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.ASSETS,
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.DELIVERY_PARITY,
+    ]);
+    expect(merchants.adapter).toBe("deterministic-merchant-config-and-delivery-parity");
+    expect(merchants.groups).toEqual([
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.BUSINESS_PARITY_APPROVAL,
+      CATALOG_MAINTENANCE_ADAPTER_GROUPS.DELIVERY_PARITY,
+    ]);
+    expect(merchants.requirements.telemetryRequired).toBe(false);
+  });
+
   it("fails closed when an adapter is absent or throws", async () => {
     const first = realContract.surfaces[0];
     const { [first.maintenanceAdapter]: removed, ...missingRegistry } =

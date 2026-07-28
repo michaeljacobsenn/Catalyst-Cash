@@ -1040,7 +1040,10 @@ describe("governed catalog release artifact pipeline", () => {
       },
       REWARDS_EVIDENCE: {
         rows: {
-          "Proof Card": { sourceUrl: url, observedAt: "2026-07-24" },
+          "Proof Card": {
+            resolvedRow: { source: url },
+            observedAt: "2026-07-24",
+          },
         },
       },
     };

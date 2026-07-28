@@ -4,7 +4,10 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
+import {
+  REWARDS_EVIDENCE_RECEIPT,
+  REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
+} from "../src/modules/rewardsEvidenceReceipt.js";
 
 import {
   loadBundledRewardsPayload,
@@ -22,7 +25,7 @@ function fixturePayload() {
       ]),
     ),
     REWARDS_EVIDENCE: {
-      schemaVersion: 1,
+      schemaVersion: REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
       algorithmVersion: "rewards-semantic-evidence-v4",
       generatedAt: "2026-07-27T10:15:00.844Z",
       freshnessSlaDays: 1,

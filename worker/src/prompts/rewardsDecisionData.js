@@ -115,7 +115,10 @@ export function buildRewardsDecisionData(rewardDecisionContext = null, cSym = "$
     return null;
   }
 
-  const currencySymbol = ["$", "€", "£", "¥", "₹", "₩", "C$", "A$"].includes(cSym) ? cSym : "$";
+  const currencySymbol = ["$", "€", "£", "¥", "₹", "₩", "C$", "A$"].includes(cSym)
+    || /^[A-Z]{3} $/.test(cSym)
+    ? cSym
+    : "$";
   const confirmedPayouts = cardIncentives.flatMap((incentive) => {
     const payout = getUserConfirmedIncentivePayout(incentive);
     return payout ? [payout] : [];

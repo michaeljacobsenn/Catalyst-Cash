@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   REWARDS_CATALOG,
   getActiveRewardsEvidenceReceipt,
+  getCardAnnualFeeEvidence,
+  getCardCatalogDefaults,
   getCardMultiplier,
   getHomeRewardRuleEvidence,
   getVerifiedCardMultiplier,
@@ -11,11 +13,41 @@ import {
   rankOptimalCardsForManualPreview,
   validateRewardsEvidenceReceipt,
 } from "./rewardsCatalog.js";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "../../shared/recordCurrentnessRuntime.js";
+
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeDecisionSection(payloadKey) {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey,
+  })).toBe(true);
+}
+
+afterEach(() => {
+  revokeAllDecisionSectionRuntimeAuthorizations();
+});
 
 describe("Home reward rule evidence", () => {
-  const currentReference = new Date("2026-07-27T12:00:00.000Z");
+  const currentReference = new Date("2026-07-28T13:30:00.000Z");
 
   it("withholds every partial receipt row until its complete record binding exists", () => {
+    expect(getHomeRewardRuleEvidence(
+      "Alliant Cashback Visa Signature Credit Card",
+      currentReference,
+    )).toMatchObject({
+      eligible: false,
+      cardKey: null,
+      reason: "record_currentness_not_authorized",
+    });
+    authorizeDecisionSection("REWARDS_CATALOG");
     expect(getHomeRewardRuleEvidence(
       "Alliant Cashback Visa Signature Credit Card",
       currentReference,
@@ -33,7 +65,7 @@ describe("Home reward rule evidence", () => {
     });
     expect(getHomeRewardRuleEvidence(
       "Alliant Cashback Visa Signature Credit Card",
-      new Date("2026-07-29T12:00:00.000Z"),
+      new Date("2026-07-30T13:30:00.000Z"),
     )).toMatchObject({
       eligible: false,
       reason: "evidence_receipt_stale",
@@ -47,7 +79,39 @@ describe("Home reward rule evidence", () => {
     });
   });
 
+  it("withholds bundled annual fees without a fresh complete annual-fee binding", () => {
+    const cardName = "American Express Graphite Business Cash Unlimited Card";
+    expect(REWARDS_CATALOG[cardName].annualFee).toBe(295);
+    expect(getCardAnnualFeeEvidence(cardName, currentReference)).toMatchObject({
+      eligible: false,
+      cardKey: null,
+      annualFee: null,
+      reason: "record_currentness_not_authorized",
+    });
+    authorizeDecisionSection("REWARDS_CATALOG");
+    expect(getCardAnnualFeeEvidence(cardName, currentReference)).toMatchObject({
+      eligible: false,
+      cardKey: cardName,
+      annualFee: null,
+      reason: "record_evidence_binding_missing",
+    });
+    expect(getCardCatalogDefaults(cardName, { evidenceReferenceDate: currentReference })).toMatchObject({
+      annualFee: null,
+      pointValuation: null,
+    });
+  });
+
   it("keeps the automatic multiplier entrypoint closed without a complete binding", () => {
+    expect(getVerifiedCardMultiplier({
+      id: "partial",
+      name: "Alliant Cashback Visa Signature Credit Card",
+      rewardRateOverrides: { dining: 9 },
+    }, "dining", {
+      evidenceReferenceDate: currentReference,
+      issuerBoosts: { dining: { factor: 10 } },
+    })).toBeNull();
+    authorizeDecisionSection("REWARDS_CATALOG");
+    authorizeDecisionSection("VALUATIONS");
     expect(getVerifiedCardMultiplier({
       id: "partial",
       name: "Alliant Cashback Visa Signature Credit Card",
@@ -71,6 +135,15 @@ describe("Home reward rule evidence", () => {
     tamperedReceipt.rows["Alliant Cashback Visa Signature Credit Card"]
       .resolvedRow["catch-all"] = 9;
     expect(validateRewardsEvidenceReceipt(tamperedReceipt)).toBe(false);
+
+    const shadowedReceipt = structuredClone(receipt);
+    shadowedReceipt.rows["Alliant Cashback Visa Signature Credit Card"].sourceUrl =
+      shadowedReceipt.rows["Alliant Cashback Visa Signature Credit Card"].resolvedRow.source;
+    expect(validateRewardsEvidenceReceipt(shadowedReceipt)).toBe(false);
+
+    const legacyReceipt = structuredClone(receipt);
+    legacyReceipt.schemaVersion = 1;
+    expect(validateRewardsEvidenceReceipt(legacyReceipt)).toBe(false);
 
     expect(injectOTACatalog({
       "Alliant Cashback Visa Signature Credit Card": {
@@ -123,6 +196,8 @@ describe("Home reward rule evidence", () => {
       { id: "unknown", name: "Unknown Unlimited Card" },
       { id: "unvalued", name: "American Airlines AAdvantage MileUp Card" },
     ];
+    authorizeDecisionSection("REWARDS_CATALOG");
+    authorizeDecisionSection("VALUATIONS");
     expect(rankOptimalCards(cards, "dining", { CASH: 4 }, {
       evidenceReferenceDate: currentReference,
     })).toEqual([]);
@@ -130,7 +205,7 @@ describe("Home reward rule evidence", () => {
     expect(rankOptimalCardsForManualPreview(cards, "dining")?.map((card) => card.id))
       .toContain("unknown");
     expect(rankOptimalCards(cards, "dining", {}, {
-      evidenceReferenceDate: new Date("2026-07-29T12:00:00.000Z"),
+      evidenceReferenceDate: new Date("2026-07-30T13:30:00.000Z"),
     })).toEqual([]);
   });
 

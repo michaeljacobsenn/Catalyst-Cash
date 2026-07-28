@@ -107,6 +107,8 @@ export interface CompactFinancialBrief {
     promoMonthlyPayoffNeeded: number | null;
     minPayment: number | null;
     annualFee: number | null;
+    annualFeeSource: "user_confirmed" | "record_bound" | null;
+    annualFeeCurrencyCode: string | null;
     annualFeeDue: string | null;
     annualFeeWaived: boolean;
     annualFeeDaysAway: number | null;
@@ -188,6 +190,9 @@ export interface CompactFinancialBrief {
       status?: string;
       originalRenewalDate?: string | null;
       nextActiveRenewalDate?: string | null;
+      isCardAF?: boolean;
+      annualFeeSource?: "user_confirmed" | "record_bound" | null;
+      currencyCode?: string | null;
     }>;
     stacks?: Array<{
       parentMerchant: string;
@@ -320,6 +325,9 @@ export interface CompactFinancialBrief {
       nextDue: string | null;
       chargedTo: string | null;
       chargedToType: string | null;
+      isCardAF?: boolean;
+      annualFeeSource?: "user_confirmed" | "record_bound" | null;
+      currencyCode?: string | null;
     }>;
   };
   trends: Array<{

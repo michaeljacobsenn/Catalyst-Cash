@@ -8,7 +8,14 @@ import {
   sha256Bytes,
   sha256Canonical,
 } from "./catalog-maintenance-adapter-contracts.mjs";
+import {
+  canonicalIdleCashBenchmarkValue,
+  canonicalRewardsRecordParts,
+} from "./catalog-decision-record-values.mjs";
+import { buildNonExternalMaintenanceContract } from "./catalog-non-external-maintenance.mjs";
+import { auditRecordMaintenanceReclassification } from "./catalog-record-maintenance-reclassification.mjs";
 import { readStaticCatalogBinding } from "./catalog-surface-inventory.mjs";
+import { buildTypedRecordAdapterAudit } from "./catalog-typed-record-adapters.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_REGISTRY_PATH = "catalog/maintenance-surface-registry.json";
@@ -228,10 +235,15 @@ async function selectFinancialSafetyResources(root) {
 }
 
 async function selectIdleCashPolicy(root) {
-  const module = await importRootModule(root, "shared/idleCashRatePolicy.js");
+  const module = await importRootModule(root, "src/modules/idleCashRatePolicy.js");
+  const policy = module.BUNDLED_IDLE_CASH_RATE_POLICY;
   return selectorResult([
-    makeRecord("idle-benchmark:marcus:online-savings", module.MARCUS_SAVINGS_BENCHMARK),
-    makeRecord("deposit-insurance:US:FDIC", module.FDIC_STANDARD_DEPOSIT_INSURANCE),
+    ...policy.benchmarkRates.map((benchmark) =>
+      makeRecord(
+        "idle-benchmark:marcus:online-savings",
+        canonicalIdleCashBenchmarkValue(policy, benchmark),
+      )),
+    makeRecord("deposit-insurance:US:FDIC", policy.depositInsurance),
   ]);
 }
 
@@ -282,13 +294,19 @@ async function selectPlaidCostAccess(root) {
   const pricingModule = await importRootModule(root, "worker/src/lib/plaidRoi.js");
   const pricingRecords = Object.entries(pricingModule.getPlaidPricing({})).map(([unitKey, price]) =>
     makeRecord(`plaid-price:${unitKey}`, { unitKey, price }));
-  const knownIssueId = staticBinding(root, "src/modules/plaid/linkOAuth.js", "DISCOVER_KNOWN_ISSUE_ID");
-  const institutionId = staticBinding(root, "src/modules/plaid/linkOAuth.js", "DISCOVER_INSTITUTION_ID");
-  const message = staticBinding(root, "src/modules/plaid/linkOAuth.js", "DISCOVER_KNOWN_ISSUE_MESSAGE");
-  return selectorResult([
-    ...pricingRecords,
-    makeRecord(`plaid-incident:${knownIssueId}`, { knownIssueId, institutionId, message }),
-  ]);
+  const retiredIncidentIds = ["plaid-incident:KI756737"];
+  return selectorResult(
+    [
+      ...pricingRecords,
+      makeRecord(
+        retiredIncidentIds[0],
+        { knownIssueId: "KI756737", institutionId: "ins_33", status: "retired" },
+        { tombstone: true },
+      ),
+    ],
+    {},
+    { "retired-plaid-incidents": retiredIncidentIds },
+  );
 }
 
 async function selectPublicCardIncentives(root) {
@@ -336,8 +354,8 @@ async function selectRewardsCatalog(root) {
       excluded.push(recordId);
       continue;
     }
-    const { rotatingCalendar: _separateRecordFamily, ...cardRules } = rules || {};
-    records.push(makeRecord(recordId, { cardKey, ...cardRules }));
+    const { recordValue } = canonicalRewardsRecordParts(REWARDS_CATALOG, cardKey);
+    records.push(makeRecord(recordId, recordValue));
   }
   return selectorResult(records, { "abstract-rewards-family-template": excluded });
 }
@@ -347,8 +365,10 @@ async function selectRotatingCategories(root) {
   const records = [];
   const excluded = [];
   for (const [cardKey, rules] of Object.entries(REWARDS_CATALOG)) {
-    if (rules?.abstract === true || !rules?.rotatingCalendar) continue;
-    for (const [quarter, terms] of Object.entries(rules.rotatingCalendar)) {
+    if (rules?.abstract === true) continue;
+    const { rotatingCalendar } = canonicalRewardsRecordParts(REWARDS_CATALOG, cardKey);
+    if (!rotatingCalendar) continue;
+    for (const [quarter, terms] of Object.entries(rotatingCalendar)) {
       const recordId = `rotating:${normalizeIdentity(cardKey)}:${quarter}`;
       if (terms?.status === "tba" && Array.isArray(terms.categories) && terms.categories.length === 0) {
         excluded.push(recordId);
@@ -358,6 +378,15 @@ async function selectRotatingCategories(root) {
     }
   }
   return selectorResult(records, { "unannounced-2026-q4-rotating-slots": excluded });
+}
+
+async function selectSubscriptionSavingsProviders(root) {
+  const { SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED } = await importRootModule(
+    root,
+    "worker/src/lib/subscriptionSavingsFoundation.js",
+  );
+  return selectorResult((SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG_SEED.providers || []).map((provider) =>
+    makeRecord(`subscription-provider:${provider.providerId}`, provider)));
 }
 
 async function selectTaxPolicyRecords(root) {
@@ -417,6 +446,7 @@ const SELECTOR_IMPLEMENTATIONS = Object.freeze({
   "retirement-public-benefit-policy-v1": selectRetirementBenefits,
   "rewards-catalog-v1": selectRewardsCatalog,
   "rotating-categories-v1": selectRotatingCategories,
+  "subscription-provider-catalog-v1": selectSubscriptionSavingsProviders,
   "tax-policy-records-v1": selectTaxPolicyRecords,
 });
 
@@ -459,6 +489,18 @@ function compareCohorts({ selectorId, kind, declared, actual, allowUnpinnedHashe
 function validateRegistry({ root, registry, contract, selectorResults, allowUnpinnedHashes, errors }) {
   if (registry.schemaVersion !== 1) errors.push("REGISTRY_SCHEMA_VERSION_UNSUPPORTED");
   if (!registry.recordMetricVersion) errors.push("RECORD_METRIC_VERSION_REQUIRED");
+  if (!registry.typedRecordAdapterPinsPath
+    || !fs.existsSync(path.join(root, registry.typedRecordAdapterPinsPath))) {
+    errors.push("TYPED_RECORD_ADAPTER_PINS_REQUIRED");
+  }
+  if (!registry.nonExternalMaintenancePoliciesPath
+    || !fs.existsSync(path.join(root, registry.nonExternalMaintenancePoliciesPath))) {
+    errors.push("NON_EXTERNAL_MAINTENANCE_POLICIES_REQUIRED");
+  }
+  if (!registry.maintenanceReclassificationPath
+    || !fs.existsSync(path.join(root, registry.maintenanceReclassificationPath))) {
+    errors.push("MAINTENANCE_RECLASSIFICATION_REQUIRED");
+  }
   const surfaces = registry.surfaces || [];
   const ids = surfaces.map((surface) => surface.surfaceId);
   if (new Set(ids).size !== ids.length) errors.push("DUPLICATE_MAINTENANCE_SURFACE_ID");
@@ -499,7 +541,7 @@ function validateRegistry({ root, registry, contract, selectorResults, allowUnpi
   for (const [selectorId, selector] of Object.entries(registry.recordSelectors || {})) {
     if (!referencedSelectors.has(selectorId)) errors.push(`${selectorId}:ORPHAN_RECORD_SELECTOR`);
     if (!SELECTOR_IMPLEMENTATIONS[selectorId]) errors.push(`${selectorId}:SELECTOR_IMPLEMENTATION_MISSING`);
-    if (!Number.isInteger(selector.expectedCount) || selector.expectedCount < 1) {
+    if (!Number.isInteger(selector.expectedCount) || selector.expectedCount < 0) {
       errors.push(`${selectorId}:EXPECTED_COUNT_INVALID`);
     }
     for (const rootDescriptor of selector.roots || []) {
@@ -608,12 +650,26 @@ export async function buildCatalogRecordCensus({
 } = {}) {
   const { registry, selectorResults, errors: extractionErrors } = await extractCatalogRecordSelectors({ root });
   const contract = readJson(root, registry.surfaceContractPath);
+  const maintenanceReclassification = await auditRecordMaintenanceReclassification({ root, registry });
   const validation = validateCatalogRecordResults({
     root,
     registry,
     contract,
     selectorResults,
     allowUnpinnedHashes,
+  });
+  const nonExternalMaintenance = buildNonExternalMaintenanceContract({
+    root,
+    registry,
+    contract,
+  });
+  const typedAdapterPins = readJson(root, registry.typedRecordAdapterPinsPath);
+  const typedAdapterAudit = buildTypedRecordAdapterAudit({
+    records: validation.rows,
+    pins: typedAdapterPins,
+    externalSurfaceIds: (registry.surfaces || [])
+      .filter((surface) => surface.maintenanceClass === "EXTERNAL_RECORD")
+      .map((surface) => surface.surfaceId),
   });
   const rows = validation.rows.map(({ value, ...record }) => ({
     ...record,
@@ -644,9 +700,20 @@ export async function buildCatalogRecordCensus({
   const contractHash = sha256Canonical({
     recordMetricVersion: registry.recordMetricVersion,
     registryVersion: registry.registryVersion,
+    maintenanceRegistryHash: sha256Canonical(registry),
+    surfaceContractHash: sha256Canonical(contract),
+    typedAdapterContractHash: typedAdapterAudit.contractHash,
+    nonExternalMaintenanceContractHash: nonExternalMaintenance.contractHash,
+    maintenanceReclassificationHash: maintenanceReclassification.mappingCanonicalHash,
     surfaceSummaries,
   });
-  const errors = [...new Set([...extractionErrors, ...validation.errors])].sort();
+  const errors = [...new Set([
+    ...extractionErrors,
+    ...validation.errors,
+    ...typedAdapterAudit.errors,
+    ...nonExternalMaintenance.errors,
+    ...maintenanceReclassification.errors,
+  ])].sort();
   return {
     schemaVersion: 1,
     recordMetricVersion: registry.recordMetricVersion,
@@ -658,6 +725,14 @@ export async function buildCatalogRecordCensus({
     recordIdHash,
     recordValueHash,
     contractHash,
+    typedAdapterContractHash: typedAdapterAudit.contractHash,
+    typedAdapterSurfaceSummaries: typedAdapterAudit.surfaceSummaries,
+    nonExternalMaintenanceContractHash: nonExternalMaintenance.contractHash,
+    nonExternalMaintenanceSurfaceCount: nonExternalMaintenance.surfaceCount,
+    nonExternalPolicyConfiguredSurfaceCount: nonExternalMaintenance.policyConfiguredSurfaceCount,
+    nonExternalMaintenanceClassSummaries: nonExternalMaintenance.classSummaries,
+    nonExternalMaintenanceSurfaceSummaries: nonExternalMaintenance.surfaceSummaries,
+    maintenanceReclassification,
     surfaceSummaries,
     records: rows,
     pins: selectorPins(registry, selectorResults),
@@ -677,6 +752,14 @@ function summaryForCli(census, includePins) {
     recordIdHash: census.recordIdHash,
     recordValueHash: census.recordValueHash,
     contractHash: census.contractHash,
+    typedAdapterContractHash: census.typedAdapterContractHash,
+    typedAdapterSurfaceSummaries: census.typedAdapterSurfaceSummaries,
+    nonExternalMaintenanceContractHash: census.nonExternalMaintenanceContractHash,
+    nonExternalMaintenanceSurfaceCount: census.nonExternalMaintenanceSurfaceCount,
+    nonExternalPolicyConfiguredSurfaceCount: census.nonExternalPolicyConfiguredSurfaceCount,
+    nonExternalMaintenanceClassSummaries: census.nonExternalMaintenanceClassSummaries,
+    nonExternalMaintenanceSurfaceSummaries: census.nonExternalMaintenanceSurfaceSummaries,
+    maintenanceReclassification: census.maintenanceReclassification,
     surfaceSummaries: census.surfaceSummaries,
     errors: census.errors,
   };

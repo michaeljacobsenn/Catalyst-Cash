@@ -402,7 +402,7 @@ describe("LoyaltyProgramsPanel", () => {
 
     expect(row?.textContent).toContain("10,000 pts");
     expect(row?.textContent).toContain("10,000 official + 0 est.");
-    expect(row?.textContent).toContain("1 not counted");
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("1 not counted"));
     expect(row?.textContent).not.toContain("10,300 pts");
 
     click(byLabel<HTMLButtonElement>("Set official Chase Ultimate Rewards balance"));

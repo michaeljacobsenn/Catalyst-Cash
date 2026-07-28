@@ -1,4 +1,4 @@
-  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState } from "react";
+  import React,{ lazy,Suspense,useEffect,useMemo,useRef,useState,useSyncExternalStore } from "react";
   import type { CatalystCashConfig,Card as PortfolioCard } from "../../types/index.js";
   import { getShortCardLabel } from "../cards.js";
   import type { CardIncentivePurchaseProjection } from "../cardIncentiveRecommendationTypes.js";
@@ -8,7 +8,11 @@
   import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
   import { T } from "../constants.js";
   import { getPriorRealAuditCountBucket, trackFirstBestCardLookup } from "../funnelAnalytics.js";
-  import { inferMerchantIdentity } from "../../../shared/merchantIdentity.js";
+  import { isMerchantIdentityRulesDecisionReady } from "../../../shared/merchantIdentityRules.js";
+  import {
+    getDecisionRuntimeRevision,
+    subscribeDecisionRuntimeAuthorizations,
+  } from "../../../shared/recordCurrentnessRuntime.js";
   import { usePortfolio } from "../contexts/PortfolioContext.js";
   import { useAudit } from "../contexts/AuditContext.js";
   import { useSettings } from "../contexts/SettingsContext.js";
@@ -92,7 +96,11 @@ import {
   type UsedCaps,
 } from "./cardWizard/persistence.js";
 import type { MerchantOption } from "./cardWizard/persistence.js";
-import { getMerchantSuggestions, resolveMerchantCategorization } from "./cardWizard/merchantCategorization";
+import {
+  getMerchantSuggestions,
+  resolveAutomaticGuidanceMerchantIdentity,
+  resolveMerchantCategorization,
+} from "./cardWizard/merchantCategorization";
 import { useLearnedMerchantPreferences } from "./cardWizard/useLearnedMerchantPreferences";
 import type { SignupBonusPurchaseProjection } from "./cardWizard/signupBonusGuidance.js";
 import { useRewardReferenceDate } from "./cardWizard/useRewardReferenceDate.js";
@@ -1068,14 +1076,21 @@ export default function CardWizardTab({
     </div>
   );
 
+  const catalogAuthorizationRevision = useSyncExternalStore(
+    subscribeDecisionRuntimeAuthorizations,
+    getDecisionRuntimeRevision,
+    getDecisionRuntimeRevision,
+  );
+  const merchantIdentityRulesReady = isMerchantIdentityRulesDecisionReady();
   const recommendations = useMemo<Recommendation[]>(() => {
+    if (getDecisionRuntimeRevision() !== catalogAuthorizationRevision) return [];
     if (!resolvedCategory || activeCreditCards.length === 0) return [];
 
     const merchantName = resolvedMerchant?.name;
-    const merchantIdentity = inferMerchantIdentity({
+    const merchantIdentity = resolveAutomaticGuidanceMerchantIdentity({
       merchantName: merchantName || "",
       category: resolvedCategory,
-    });
+    }, resolvedCategory, merchantIdentityRulesReady);
 
     const scored = activeCreditCards.flatMap(card => {
       const identityCategory = merchantIdentity.rewardCategory || null;
@@ -1176,7 +1191,7 @@ export default function CardWizardTab({
     });
 
     return scored;
-  }, [resolvedCategory, resolvedMerchant, activeCreditCards, rewardReferenceDate, spendAmount, statementCycleSpend, usedCaps]);
+  }, [resolvedCategory, resolvedMerchant, catalogAuthorizationRevision, merchantIdentityRulesReady, activeCreditCards, rewardReferenceDate, spendAmount, statementCycleSpend, usedCaps]);
 
   const dollarReturn = (yield_: number) => {
     const amt = parseFloat(spendAmount);

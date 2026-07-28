@@ -549,6 +549,7 @@ export function AuditProvider({ children }: AuditProviderProps) {
             customValuations: financialConfig?.customValuations || {},
             reconnectConnectionIds,
             snapshotDate: formData?.date,
+            currencyCode: financialConfig?.currencyCode || null,
           }).catch((error) => {
             log.warn("audit", "Failed to build card retention review", { error });
             return null;

@@ -8,6 +8,21 @@
     PINNED_CATALOG_PUBLIC_KEYS,
   } from "../../shared/catalogSigningKeys.js";
   import { validateOtaDataSections } from "../../shared/otaDataSections.js";
+  import {
+    isDecisionSectionReleaseAuthorized as isRecordDecisionSectionReleaseAuthorized,
+  } from "../../shared/recordCurrentness.js";
+  import {
+    DECISION_RUNTIME_PAYLOAD_KEYS,
+    grantDecisionSectionRuntimeAuthorization,
+  } from "../../shared/recordCurrentnessRuntime.js";
+  import {
+    injectVerifiedFinancialPolicyCatalog,
+    validateFinancialPolicyCatalog,
+  } from "../../shared/financialPolicy.js";
+  import {
+    injectVerifiedFinancialSafetySupportResources,
+    validateFinancialSafetySupportResources,
+  } from "../../shared/financialSafetySupportResources.js";
   import { injectOTAMerchants } from "./merchantDatabase.js";
   import { applyAppConfig,cacheAppConfig,injectCachedAppConfig,sanitizeAppConfig } from "./appConfig.js";
   import { injectMerchantIdentityRulesPayload } from "../../shared/merchantIdentityRulesOta.js";
@@ -18,6 +33,10 @@
   import { log } from "./logger.js";
   import { emitRewardsRuntimeUpdated } from "./rewardsRuntime.js";
   import { IDLE_CASH_RATE_POLICY_OTA_HANDLER } from "./ota/idleCashRatePolicySection.js";
+  import {
+    revokeDecisionSensitiveCatalogState,
+    scheduleDecisionStateRevocation,
+  } from "./ota/decisionStateRevocation.js";
   import {
     OTA_CATALOG_FAILED_AT_KEY,
     OTA_VALUATIONS_METADATA_KEY,
@@ -58,6 +77,8 @@ const CATALOG_ENDPOINT_PAYLOAD_KEYS = [
   "BRAND_ASSET_REGISTRY",
   "ISSUER_CARD_PICKER",
   "IDLE_CASH_RATE_POLICY",
+  "FINANCIAL_POLICY_CATALOG",
+  "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
   "RECORD_CURRENTNESS",
 ];
 
@@ -245,13 +266,24 @@ function validateOtaCatalogEnvelopeStructure(envelope, options = {}) {
   if (payload.ISSUER_CARD_PICKER != null && !isPlainObject(payload.ISSUER_CARD_PICKER)) {
     return signedCatalogValidationFailure("issuer_card_picker_payload_not_object");
   }
+  if (payload.FINANCIAL_POLICY_CATALOG != null
+    && (!isPlainObject(payload.FINANCIAL_POLICY_CATALOG)
+      || !validateFinancialPolicyCatalog(payload.FINANCIAL_POLICY_CATALOG))) {
+    return signedCatalogValidationFailure("financial_policy_catalog_invalid");
+  }
+  if (payload.FINANCIAL_SAFETY_SUPPORT_RESOURCES != null
+    && !validateFinancialSafetySupportResources(
+      payload.FINANCIAL_SAFETY_SUPPORT_RESOURCES,
+    )) {
+    return signedCatalogValidationFailure("financial_safety_support_resources_invalid");
+  }
   if (payload.IDLE_CASH_RATE_POLICY != null && !isPlainObject(payload.IDLE_CASH_RATE_POLICY)) {
     return signedCatalogValidationFailure("idle_cash_rate_policy_payload_not_object");
   }
   if (payload.RECORD_CURRENTNESS != null && !isPlainObject(payload.RECORD_CURRENTNESS)) {
     return signedCatalogValidationFailure("record_currentness_payload_not_object");
   }
-  if (!payload.REWARDS_CATALOG && !payload.REWARDS_EVIDENCE && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART && !payload.MERCHANT_IDENTITY_RULES && !payload.BRAND_ASSET_REGISTRY && !payload.ISSUER_CARD_PICKER && !payload.IDLE_CASH_RATE_POLICY && !payload.RECORD_CURRENTNESS) {
+  if (!payload.REWARDS_CATALOG && !payload.REWARDS_EVIDENCE && !payload.VALUATIONS && !payload.MERCHANT_DATABASE && !payload.CANCELLATION_LINKS && !payload.NEGOTIATION_TEMPLATES && !payload.PUBLIC_OFFERS && !payload.PUBLIC_WELCOME_BONUSES && !payload.PUBLIC_CARD_INCENTIVES && !payload.LOYALTY_PROGRAMS && !payload.CARD_ART && !payload.MERCHANT_IDENTITY_RULES && !payload.BRAND_ASSET_REGISTRY && !payload.ISSUER_CARD_PICKER && !payload.FINANCIAL_POLICY_CATALOG && !payload.FINANCIAL_SAFETY_SUPPORT_RESOURCES && !payload.IDLE_CASH_RATE_POLICY && !payload.RECORD_CURRENTNESS) {
     return signedCatalogValidationFailure("payload_empty");
   }
 
@@ -555,35 +587,37 @@ const LEGACY_CATALOG_CACHE_KEYS = Object.freeze([
   OTA_VALUATIONS_METADATA_KEY,
 ]);
 
-const DECISION_SENSITIVE_PAYLOAD_KEYS = new Set([
-  "IDLE_CASH_RATE_POLICY",
-  "LOYALTY_PROGRAMS",
-  "MERCHANT_DATABASE",
-  "MERCHANT_IDENTITY_RULES",
-  "PUBLIC_CARD_INCENTIVES",
-  "PUBLIC_OFFERS",
-  "PUBLIC_WELCOME_BONUSES",
-  "REWARDS_CATALOG",
-  "VALUATIONS",
-]);
+const DECISION_SENSITIVE_PAYLOAD_KEYS = new Set(DECISION_RUNTIME_PAYLOAD_KEYS);
 
 function clearLegacyCatalogCaches() {
   injectCachedRewardsPackage();
   for (const key of LEGACY_CATALOG_CACHE_KEYS) localStorage.removeItem(key);
 }
 
-function isDecisionSectionReleaseAuthorized() {
-  // Transport authenticity cannot promote record evidence. This stays closed
-  // until the typed runtime recomputes exact record/value/receipt bindings.
-  return false;
+function getRecordCurrentnessSection(envelope, payloadKey) {
+  return envelope?.RECORD_CURRENTNESS?.sections?.find(
+    (section) => section?.payloadKey === payloadKey,
+  ) || null;
 }
 
-function shouldApplySection(payload, payloadKey) {
-  return !DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey) ||
-    isDecisionSectionReleaseAuthorized(payload, payloadKey);
+function grantAppliedDecisionSection(envelope, payloadKey, options = {}) {
+  const currentness = envelope?.RECORD_CURRENTNESS;
+  const section = getRecordCurrentnessSection(envelope, payloadKey);
+  return grantDecisionSectionRuntimeAuthorization({
+    payloadKey,
+    releaseId: currentness?.releaseId,
+    payloadValueHash: section?.payloadValueHash,
+    expiresAt: currentness?.expiresAt,
+  }, { now: options.now });
+}
+
+async function shouldApplySection(payload, payloadKey, options = {}) {
+  return !DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)
+    || await isRecordDecisionSectionReleaseAuthorized(payload, payloadKey, options);
 }
 
 async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
+  await revokeDecisionSensitiveCatalogState();
   if (!isVerifiedCatalogEnvelope(envelope)) {
     return { accepted: false, hotApplied: false, catalogVersion: null };
   }
@@ -598,29 +632,47 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
 
   let accepted = true;
   let hotApplied = false;
+  const pendingDecisionGrants = new Set();
   const catalogVersion = envelope.version || envelope.catalogVersion || null;
   const withhold = (payloadKey) => {
     log.warn(
       "ota",
-      `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`
+      `Withheld ${payloadKey}: no exact release-bound record currentness authorization.`,
     );
+  };
+  const authorize = async (payloadKey) => {
+    const authorized = await shouldApplySection(envelope, payloadKey, options);
+    if (!authorized) withhold(payloadKey);
+    return authorized;
+  };
+  const stageDecisionGrant = (payloadKey) => {
+    if (DECISION_SENSITIVE_PAYLOAD_KEYS.has(payloadKey)) {
+      pendingDecisionGrants.add(payloadKey);
+    }
   };
 
   if (envelope.REWARDS_CATALOG != null) {
-    if (shouldApplySection(envelope, "REWARDS_CATALOG") &&
-      (!envelope.VALUATIONS || shouldApplySection(envelope, "VALUATIONS"))) {
+    const rewardsAuthorized = await authorize("REWARDS_CATALOG");
+    const valuationsAuthorized = envelope.VALUATIONS == null
+      || await authorize("VALUATIONS");
+    if (rewardsAuthorized && valuationsAuthorized) {
       const rewardsResult = applyRemoteRewardsPackage(envelope, envelope);
       accepted = accepted && rewardsResult.applied;
       hotApplied = hotApplied || rewardsResult.applied;
-    } else {
-      withhold("REWARDS_CATALOG");
+      if (rewardsResult.applied) {
+        stageDecisionGrant("REWARDS_CATALOG");
+        if (envelope.VALUATIONS != null) stageDecisionGrant("VALUATIONS");
+      }
     }
   } else if (envelope.VALUATIONS != null) {
     withhold("VALUATIONS");
+    accepted = false;
   }
 
   const asyncSections = [
     ["CANCELLATION_LINKS", injectCancellationLinksPayload],
+    ["FINANCIAL_POLICY_CATALOG", injectVerifiedFinancialPolicyCatalog],
+    ["FINANCIAL_SAFETY_SUPPORT_RESOURCES", injectVerifiedFinancialSafetySupportResources],
     ["NEGOTIATION_TEMPLATES", injectNegotiationTemplatesPayload],
     ["PUBLIC_OFFERS", injectPublicOffersPayload],
     ["PUBLIC_WELCOME_BONUSES", injectPublicWelcomeBonusesPayload],
@@ -629,29 +681,28 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   ];
   for (const [payloadKey, inject] of asyncSections) {
     if (envelope[payloadKey] == null) continue;
-    if (!shouldApplySection(envelope, payloadKey)) {
-      withhold(payloadKey);
-      continue;
-    }
+    if (!await authorize(payloadKey)) continue;
     const applied = await inject(envelope[payloadKey]);
     accepted = accepted && applied;
     hotApplied = hotApplied || applied;
+    if (applied) stageDecisionGrant(payloadKey);
   }
 
   if (envelope.MERCHANT_DATABASE != null) {
-    if (!shouldApplySection(envelope, "MERCHANT_DATABASE")) {
-      withhold("MERCHANT_DATABASE");
-    } else if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
-      injectOTAMerchants(envelope.MERCHANT_DATABASE);
-      hotApplied = true;
-    } else {
-      accepted = false;
+    if (await authorize("MERCHANT_DATABASE")) {
+      if (validateMerchantsPayload(envelope.MERCHANT_DATABASE)) {
+        injectOTAMerchants(envelope.MERCHANT_DATABASE);
+        hotApplied = true;
+        stageDecisionGrant("MERCHANT_DATABASE");
+      } else {
+        accepted = false;
+      }
     }
   }
 
   if (envelope.CARD_ART != null) {
-    const applied = validateCardArtPayload(envelope.CARD_ART) &&
-      await injectCardArtPayload(envelope.CARD_ART);
+    const applied = validateCardArtPayload(envelope.CARD_ART)
+      && await injectCardArtPayload(envelope.CARD_ART);
     accepted = accepted && applied;
     hotApplied = hotApplied || applied;
   }
@@ -659,22 +710,34 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
   for (const handler of OTA_DATA_SECTION_HANDLERS) {
     const sectionPayload = envelope[handler.payloadKey];
     if (sectionPayload == null) continue;
-    if (!shouldApplySection(envelope, handler.payloadKey)) {
-      withhold(handler.payloadKey);
-      continue;
-    }
-    const applied = handler.inject(sectionPayload);
+    if (!await authorize(handler.payloadKey)) continue;
+    const applied = await handler.inject(sectionPayload);
     accepted = accepted && applied;
     hotApplied = hotApplied || applied;
+    if (applied) stageDecisionGrant(handler.payloadKey);
   }
 
   if (!accepted) {
-    return { accepted: false, hotApplied, catalogVersion: null };
+    await revokeDecisionSensitiveCatalogState();
+    return { accepted: false, hotApplied: false, catalogVersion: null };
   }
+
+  for (const payloadKey of pendingDecisionGrants) {
+    if (!grantAppliedDecisionSection(envelope, payloadKey, options)) {
+      await revokeDecisionSensitiveCatalogState();
+      return { accepted: false, hotApplied: false, catalogVersion: null };
+    }
+  }
+  if (pendingDecisionGrants.size > 0
+    && !scheduleDecisionStateRevocation(envelope, options)) {
+    await revokeDecisionSensitiveCatalogState();
+    return { accepted: false, hotApplied: false, catalogVersion: null };
+  }
+
   if (options.cache === true) {
     localStorage.setItem(
       OTA_VERIFIED_CATALOG_ENVELOPE_KEY,
-      JSON.stringify(envelope)
+      JSON.stringify(envelope),
     );
   }
   localStorage.removeItem(OTA_CATALOG_FAILED_AT_KEY);
@@ -687,6 +750,7 @@ async function applyVerifiedCatalogEnvelope(envelope, options = {}) {
  */
 export async function injectCachedOTA(options = {}) {
   try {
+    await revokeDecisionSensitiveCatalogState();
     injectCachedAppConfig();
     clearLegacyCatalogCaches();
     const cached = localStorage.getItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
@@ -697,7 +761,7 @@ export async function injectCachedOTA(options = {}) {
       localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
       return false;
     }
-    const result = await applyVerifiedCatalogEnvelope(envelope);
+    const result = await applyVerifiedCatalogEnvelope(envelope, options);
     if (!result.accepted) {
       localStorage.removeItem(OTA_VERIFIED_CATALOG_ENVELOPE_KEY);
       return false;
@@ -726,6 +790,7 @@ export async function injectCachedOTA(options = {}) {
  */
 export async function syncOTAData(options = {}) {
   try {
+    await revokeDecisionSensitiveCatalogState();
     clearLegacyCatalogCaches();
     const [configResult, catalogResult] = await Promise.allSettled([
       fetchJsonOrNull(OTA_ENDPOINTS.CONFIG),
@@ -753,7 +818,7 @@ export async function syncOTAData(options = {}) {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
       return;
     }
-    const result = await applyVerifiedCatalogEnvelope(envelope, { cache: true });
+    const result = await applyVerifiedCatalogEnvelope(envelope, { ...options, cache: true });
     if (!result.accepted) {
       localStorage.setItem(OTA_CATALOG_FAILED_AT_KEY, new Date().toISOString());
       return;

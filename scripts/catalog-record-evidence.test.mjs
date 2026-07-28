@@ -10,13 +10,16 @@ import {
 } from "./catalog-rewards-evidence-audit.mjs";
 import {
   buildCatalogRecordEvidence,
+  hashCatalogRecordEvidenceState,
   validateRecordEvidenceBinding,
 } from "./catalog-record-evidence.mjs";
 import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { buildTypedRecordProofPolicy } from "./catalog-typed-record-adapters.mjs";
 import { REWARDS_EVIDENCE_RECEIPT } from "../src/modules/rewardsEvidenceReceipt.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const AS_OF = "2026-07-28T04:00:00.000Z";
+const AS_OF = REWARDS_EVIDENCE_RECEIPT.generatedAt;
+const RECEIPT_ROW_COUNT = Object.keys(REWARDS_EVIDENCE_RECEIPT.rows).length;
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 let cachedArtifact;
@@ -28,37 +31,50 @@ function realArtifact() {
 
 function fixture() {
   const record = {
-    surfaceId: "TEST_SURFACE",
-    recordId: "test:record",
+    surfaceId: "AI_PROVIDER_AND_PRICING_CATALOG",
+    recordId: "ai-price:test-model",
     value: {
-      id: "test",
-      amount: 25,
-      source: "https://official.example/terms",
-      status: "current",
+      modelId: "test-model",
+      inputPerMillion: 0.25,
+      outputPerMillion: 2,
     },
   };
-  const proofPolicy = {
-    adapterId: "generic-record-receipt-v1",
-    riskCriticalProofUnits: ["/amount", "/id"],
-    lifecycleProofUnits: [
-      "/source",
-      "/status",
-      "receipt:expiresAt",
-      "receipt:observedAt",
-      "receipt:sourceAuthority",
-    ],
-    proofTargetHash: HASH_A,
-  };
+  const proofPolicy = buildTypedRecordProofPolicy(record, {
+    adapterContractHash: HASH_A,
+  });
   const surface = {
     sourcePolicy: {
-      authority: "official-test-operator",
+      authority: "official-provider-pricing",
       minimumAuthoritativeSources: 1,
     },
   };
   const observedAt = "2026-07-28T03:00:00.000Z";
+  const source = {
+    url: "https://official.example/pricing",
+    finalUrl: "https://official.example/pricing",
+    contentHash: HASH_A,
+    captureHash: HASH_B,
+    observedAt,
+    redirectHosts: ["official.example"],
+  };
+  const assertions = proofPolicy.requiredAssertions.map((assertion) => {
+    const locator = "pricing-table " + assertion.proofUnit;
+    return {
+      proofUnit: assertion.proofUnit,
+      valueHash: assertion.valueHash,
+      sourceIndex: 0,
+      sourceContentHash: source.contentHash,
+      locator,
+      locatorHash: sha256Canonical({
+        sourceContentHash: source.contentHash,
+        locator,
+      }),
+    };
+  });
   const binding = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     adapterId: proofPolicy.adapterId,
+    adapterContractHash: proofPolicy.adapterContractHash,
     surfaceId: record.surfaceId,
     recordId: record.recordId,
     recordValueHash: sha256Canonical(record.value),
@@ -66,18 +82,8 @@ function fixture() {
     observedAt,
     expiresAt: "2026-07-29T03:00:00.000Z",
     sourceAuthority: surface.sourcePolicy.authority,
-    sources: [{
-      url: "https://official.example/terms",
-      finalUrl: "https://official.example/terms",
-      contentHash: HASH_A,
-      captureHash: HASH_B,
-      observedAt,
-      redirectHosts: ["official.example"],
-    }],
-    coveredProofUnits: [
-      ...proofPolicy.riskCriticalProofUnits,
-      ...proofPolicy.lifecycleProofUnits,
-    ].sort(),
+    sources: [source],
+    assertions,
     officialHostAttestations: [{
       hostname: "official.example",
       reviewedBy: OFFICIAL_HOST_ATTESTATION_OWNERS.reviewer,
@@ -93,33 +99,78 @@ describe("record-level catalog evidence", () => {
     const artifact = await realArtifact();
     expect(artifact.errors).toEqual([]);
     expect(artifact.surfaceCount).toBe(41);
-    expect(artifact.externalRecordSurfaceCount).toBe(20);
-    expect(artifact.externalRecordDenominator).toBe(3678);
-    expect(artifact.rows).toHaveLength(3678);
+    expect(artifact.externalRecordSurfaceCount).toBe(19);
+    expect(artifact.externalRecordDenominator).toBe(2024);
+    expect(artifact.rows).toHaveLength(2024);
     expect(new Set(artifact.rows.map((row) => row.surfaceId + "\u0000" + row.recordId)).size)
-      .toBe(3678);
-    expect(artifact.surfaceSummaries).toHaveLength(20);
+      .toBe(2024);
+    expect(artifact.surfaceSummaries).toHaveLength(19);
     expect(artifact.surfaceSummaries.reduce((sum, surface) => sum + surface.denominator, 0))
-      .toBe(3678);
+      .toBe(2024);
+    expect(artifact.surfaceSummaries.find((surface) =>
+      surface.surfaceId === "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG")).toMatchObject({
+        denominator: 0,
+        emptyActiveFrontier: true,
+        fullyCurrent: false,
+      });
+    expect(artifact.nonExternalMaintenance).toMatchObject({
+      surfaceCount: 22,
+      currentSurfaceCount: 0,
+      evidenceDebtSurfaceCount: 22,
+      receiptValidationErrorSurfaceCount: 0,
+    });
+    expect(artifact.maintenanceReclassification).toMatchObject({
+      reclassifiedUnitCount: 1654,
+      sourceExternalRecordCount: 3678,
+      targetExternalRecordCount: 2024,
+      errors: [],
+    });
+    expect(artifact.evidenceCurrentness).toEqual({
+      currentSurfaceCount: 0,
+      surfaceDenominator: 41,
+      percent: 0,
+      fullCurrent: false,
+    });
+  });
+
+  it("binds the evidence generation timestamp and row state into one closure hash", async () => {
+    const artifact = await realArtifact();
+    expect(artifact.evidenceRowsHash).toBe(hashCatalogRecordEvidenceState({
+      generatedAt: artifact.generatedAt,
+      rows: artifact.rows,
+    }));
+
+    const replayedAt = new Date(Date.parse(artifact.generatedAt) + 1).toISOString();
+    expect(hashCatalogRecordEvidenceState({
+      generatedAt: replayedAt,
+      rows: artifact.rows,
+    })).not.toBe(artifact.evidenceRowsHash);
+
+    const changedRows = structuredClone(artifact.rows);
+    changedRows[0].reasonCodes = ["STATE_TAMPER_TEST"];
+    expect(hashCatalogRecordEvidenceState({
+      generatedAt: artifact.generatedAt,
+      rows: changedRows,
+    })).not.toBe(artifact.evidenceRowsHash);
   });
 
   it("reports raw evidence, debt, inaccessible records, and serving disposition separately", async () => {
     const artifact = await realArtifact();
     const states = artifact.evidenceStateCounts;
-    expect(states.VERIFIED + states.EVIDENCE_DEBT + states.INACCESSIBLE).toBe(3678);
+    expect(states.VERIFIED + states.EVIDENCE_DEBT + states.INACCESSIBLE).toBe(2024);
     expect(artifact.rawEvidence.numerator).toBe(states.VERIFIED);
-    expect(artifact.rawEvidence.denominator).toBe(3678);
+    expect(artifact.rawEvidence.denominator).toBe(2024);
     expect(artifact.serving.receiptBacked).toBe(states.VERIFIED);
     expect(artifact.serving.withheld).toBe(states.EVIDENCE_DEBT + states.INACCESSIBLE);
-    expect(artifact.serving.policyCovered).toBe(3678);
+    expect(artifact.serving.policyCovered).toBe(2024);
     expect(artifact.rows.every((row) =>
       !row.automaticMonetaryGuidanceEligible || row.state === "VERIFIED")).toBe(true);
-    expect(artifact.partialEvidenceRecordCount).toBe(32);
+    expect(artifact.partialEvidenceRecordCount).toBe(RECEIPT_ROW_COUNT);
     expect(artifact.automaticMonetaryGuidance).toEqual({
       eligible: 0,
       verifiedButIneligible: 0,
-      withheldUnverified: 3678,
-      denominator: 3678,
+      withheldUnverified: 2024,
+      denominator: 2024,
     });
     expect(artifact.rows.every((row) =>
       row.servingDisposition === (row.state === "VERIFIED" ? "RECEIPT_BACKED" : "WITHHOLD")))
@@ -148,8 +199,7 @@ describe("record-level catalog evidence", () => {
     const partial = rewardRows.filter((row) => row.partialEvidence);
     expect(rewardRows).toHaveLength(324);
     expect(verified).toHaveLength(0);
-    expect(partial).toHaveLength(Object.keys(REWARDS_EVIDENCE_RECEIPT.rows).length);
-    expect(partial).toHaveLength(32);
+    expect(partial).toHaveLength(RECEIPT_ROW_COUNT);
     expect(partial.every((row) =>
       row.reasonCodes.includes("REQUIRED_RISK_FIELDS_INCOMPLETE")
       && row.reasonCodes.includes("OFFICIAL_HOST_ATTESTATION_INCOMPLETE"))).toBe(true);
@@ -164,6 +214,7 @@ describe("record-level catalog evidence", () => {
       record,
       proofPolicy,
       surface,
+      freshnessSlaDays: 7,
       asOf: AS_OF,
     })).toEqual([]);
   });
@@ -171,14 +222,15 @@ describe("record-level catalog evidence", () => {
   it("rejects incomplete risk-field coverage and record-value drift", () => {
     const { record, proofPolicy, surface, binding } = fixture();
     const incomplete = structuredClone(binding);
-    incomplete.coveredProofUnits = incomplete.coveredProofUnits.filter((unit) => unit !== "/amount");
+    incomplete.assertions = incomplete.assertions.slice(1);
     expect(validateRecordEvidenceBinding({
       binding: incomplete,
       record,
       proofPolicy,
       surface,
+      freshnessSlaDays: 7,
       asOf: AS_OF,
-    })).toContain("REQUIRED_PROOF_UNITS_INCOMPLETE");
+    })).toContain("REQUIRED_FIELD_ASSERTIONS_INCOMPLETE");
 
     const drifted = structuredClone(binding);
     drifted.recordValueHash = HASH_B;
@@ -187,11 +239,12 @@ describe("record-level catalog evidence", () => {
       record,
       proofPolicy,
       surface,
+      freshnessSlaDays: 7,
       asOf: AS_OF,
     })).toContain("RECORD_VALUE_HASH_MISMATCH");
   });
 
-  it("rejects stale receipts and incomplete or colliding official-host ownership", () => {
+  it("rejects stale or boundary-expired receipts and incomplete or colliding official-host ownership", () => {
     const { record, proofPolicy, surface, binding } = fixture();
     const stale = structuredClone(binding);
     stale.expiresAt = "2026-07-28T02:00:00.000Z";
@@ -200,6 +253,18 @@ describe("record-level catalog evidence", () => {
       record,
       proofPolicy,
       surface,
+      freshnessSlaDays: 7,
+      asOf: AS_OF,
+    })).toContain("BINDING_STALE");
+
+    const boundaryExpired = structuredClone(binding);
+    boundaryExpired.expiresAt = AS_OF;
+    expect(validateRecordEvidenceBinding({
+      binding: boundaryExpired,
+      record,
+      proofPolicy,
+      surface,
+      freshnessSlaDays: 7,
       asOf: AS_OF,
     })).toContain("BINDING_STALE");
 
@@ -211,6 +276,7 @@ describe("record-level catalog evidence", () => {
       record,
       proofPolicy,
       surface,
+      freshnessSlaDays: 7,
       asOf: AS_OF,
     })).toContain("officialHostAttestations[0]:ATTESTATION_OWNERSHIP_INVALID");
 
@@ -221,6 +287,7 @@ describe("record-level catalog evidence", () => {
       record,
       proofPolicy,
       surface,
+      freshnessSlaDays: 7,
       asOf: AS_OF,
     })).toContain("OFFICIAL_HOST_ATTESTATION_COVERAGE_INCOMPLETE");
   });

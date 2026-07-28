@@ -1,6 +1,7 @@
 import type { Card, Renewal } from "../../../types/index.js";
 
 import { advanceExpiredDate } from "../../format.js";
+import { getDecisionEligibleAnnualFee } from "../../cardAnnualFeeProvenance.js";
 import { addRenewalInterval } from "../../renewalSchedule.js";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,13 +30,15 @@ function deriveNextFeeDue(card: Card): string {
  * These rows are never persisted separately; editing or removing the source card
  * therefore updates or removes the expense automatically.
  */
-export function buildVaultCardAnnualFees(cards: Card[] = []): Renewal[] {
+export function buildVaultCardAnnualFees(
+  cards: Card[] = [],
+  options: { currencyCode?: string | null; referenceDate?: Date } = {},
+): Renewal[] {
   return cards.flatMap((card) => {
     const cardId = card.id;
-    const amount = Number(
-      typeof card?.annualFee === "string" ? card.annualFee.replace(/[$,\s]/g, "") : card?.annualFee
-    );
-    if (!cardId || !Number.isFinite(amount) || amount <= 1 || card.isCancelled) {
+    const annualFeeDecision = getDecisionEligibleAnnualFee(card, options);
+    const amount = annualFeeDecision?.amount ?? null;
+    if (!cardId || !annualFeeDecision || amount == null || amount <= 1 || card.isCancelled) {
       return [];
     }
 
@@ -53,6 +56,8 @@ export function buildVaultCardAnnualFees(cards: Card[] = []): Renewal[] {
       linkedCardId: cardId,
       name: `${cardName} Annual Fee`,
       amount,
+      currencyCode: annualFeeDecision.currencyCode,
+      annualFeeSource: annualFeeDecision.source,
       ...(nextDue ? { nextDue } : {}),
       interval: 1,
       intervalUnit: "years",

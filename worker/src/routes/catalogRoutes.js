@@ -1,9 +1,14 @@
 import {
   CATALOG_SIGNATURE_ALGORITHM,
-  canonicalCatalogJson,
   signCatalogEnvelope,
   verifyCatalogEnvelopeSignature,
 } from "../../../shared/catalogEnvelopeSignature.js";
+import {
+  assertGovernedCatalogSource,
+  catalogSourceCanonicalHash,
+} from "../lib/catalogSourceIntegrity.js";
+export { catalogSourceCanonicalHash };
+import { validateRecordCurrentnessEnvelopeBinding } from "../../../shared/recordCurrentness.js";
 import {
   ACTIVE_CATALOG_SIGNING_KEY_ID,
   PINNED_CATALOG_PUBLIC_KEYS,
@@ -14,7 +19,6 @@ import {
   reviewIdleCashRatePolicy,
   strictIdleCashDateKey,
 } from "../../../shared/idleCashRatePolicy.js";
-import { fetchOfficialIdleCashRatePolicy } from "../lib/idleCashRatePolicy.js";
 
 const PUBLIC_CATALOG_ID = "public";
 const DEFAULT_PUBLIC_CATALOG_SOURCE_URL = "https://catalystcash.app/data/catalog.json";
@@ -241,38 +245,15 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
   };
 }
 
-function bytesToHex(bytes) {
-  return [...bytes]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-export async function catalogSourceCanonicalHash(catalog) {
-  if (!isPlainObject(catalog)) throw new Error("catalog_source_not_object");
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(canonicalCatalogJson(catalog))
-  );
-  return bytesToHex(new Uint8Array(digest));
-}
-
-async function assertGovernedCatalogSource(catalog, env) {
-  if (Object.hasOwn(catalog, "signature") || Object.hasOwn(catalog, "publicKey")) {
-    throw new Error("catalog_source_transport_metadata_forbidden");
-  }
-  const expectedHash = String(env?.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH || "")
-    .trim()
-    .toLowerCase();
-  if (!/^[a-f0-9]{64}$/.test(expectedHash)) {
-    throw new Error("catalog_source_hash_missing_or_invalid");
-  }
-  const actualHash = await catalogSourceCanonicalHash(catalog);
-  if (actualHash !== expectedHash) throw new Error("catalog_source_hash_mismatch");
-  return actualHash;
-}
-
 export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
+  const recordCurrentnessErrors = await validateRecordCurrentnessEnvelopeBinding(
+    envelope,
+    { now },
+  );
+  if (recordCurrentnessErrors.length > 0) {
+    throw new Error("catalog_record_currentness_invalid:" + recordCurrentnessErrors[0]);
+  }
   const otaDataSections = validateOtaDataSections(envelope, { now });
   if (!otaDataSections.ok) throw new Error("catalog_ota_data_sections_invalid");
   if (
@@ -385,29 +366,10 @@ export async function publishLatestPublicCatalog(env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const { catalog, sourceUrl } = await loadSourceCatalog(env, options);
   const sourceCanonicalHash = await assertGovernedCatalogSource(catalog, env);
-  let publishCatalog = catalog;
-  let idleCashRefresh = { status: "source_policy", fallbackReason: null };
-  try {
-    const idleCashRatePolicy = await fetchOfficialIdleCashRatePolicy({
-      fetchWithTimeout: options.fetchWithTimeout,
-      now,
-      timeoutMs: options.timeoutMs || PUBLIC_CATALOG_SOURCE_TIMEOUT_MS,
-    });
-    publishCatalog = { ...catalog, IDLE_CASH_RATE_POLICY: idleCashRatePolicy };
-    idleCashRefresh = { status: "official_live", fallbackReason: null };
-  } catch (error) {
-    const errorCode = String(error?.message || "idle_cash_rate_refresh_failed");
-    idleCashRefresh = {
-      status: "source_fallback",
-      fallbackReason: /^idle_cash_rate_[a-z_]+$/.test(errorCode)
-        ? errorCode
-        : "idle_cash_rate_refresh_failed",
-    };
-    if (typeof options.workerLog === "function") {
-      options.workerLog(env, "warn", "catalog", "Official idle-cash rate refresh failed; preserving fail-closed source policy", { error });
-    }
-  }
-  const { envelope, stats } = prunePublicCatalog(publishCatalog, { now, idleCashRefresh });
+  const { envelope, stats } = prunePublicCatalog(catalog, {
+    now,
+    idleCashRefresh: { status: "source_policy", fallbackReason: null },
+  });
   const signedEnvelope = await signPublicCatalogEnvelope(envelope, env, { now });
   const stored = await storePublicCatalogSnapshot(env?.DB, signedEnvelope, stats, sourceUrl);
   return {

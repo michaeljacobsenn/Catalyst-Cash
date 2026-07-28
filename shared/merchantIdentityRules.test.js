@@ -7,13 +7,31 @@ import {
   resetMerchantIdentityRulesForTests,
 } from "./merchantIdentity.js";
 import { injectMerchantIdentityRulesPayload } from "./merchantIdentityRulesOta.js";
+import {
+  grantDecisionSectionRuntimeAuthorization,
+  revokeAllDecisionSectionRuntimeAuthorizations,
+} from "./recordCurrentnessRuntime.js";
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+const TEST_RUNTIME_AUTHORIZATION = Object.freeze({
+  releaseId: "test-runtime-release",
+  payloadValueHash: "a".repeat(64),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+});
+
+function authorizeMerchantIdentityRules() {
+  expect(grantDecisionSectionRuntimeAuthorization({
+    ...TEST_RUNTIME_AUTHORIZATION,
+    payloadKey: "MERCHANT_IDENTITY_RULES",
+  })).toBe(true);
+}
+
 afterEach(() => {
   resetMerchantIdentityRulesForTests();
+  revokeAllDecisionSectionRuntimeAuthorizations();
 });
 
 describe("merchant identity OTA reader", () => {
@@ -34,6 +52,12 @@ describe("merchant identity OTA reader", () => {
     payload.brandRewardCategory.amazon = "dining";
 
     expect(injectMerchantIdentityRulesPayload(payload)).toBe(true);
+    expect(getMerchantIdentityRules()).toBe(before);
+    expect(inferMerchantIdentity({ merchantName: "AMAZON MARKETPLACE" }).rewardCategory).toBe(
+      "online_shopping",
+    );
+
+    authorizeMerchantIdentityRules();
     const after = getMerchantIdentityRules();
     expect(after).not.toBe(before);
     expect(after.dataVersion).toBe("test-merchant-rules.1");
@@ -57,6 +81,9 @@ describe("merchant identity OTA reader", () => {
     payload.dataVersion = "test-merchant-rules.2";
     payload.brandRewardCategory.amazon = "dining";
     expect(injectMerchantIdentityRulesPayload(payload)).toBe(true);
+    expect(getMerchantIdentityRules().dataVersion).toBe(bundledPayload.dataVersion);
+    authorizeMerchantIdentityRules();
+    expect(getMerchantIdentityRules().dataVersion).toBe("test-merchant-rules.2");
 
     resetMerchantIdentityRulesForTests();
 
@@ -72,6 +99,10 @@ describe("merchant identity OTA reader", () => {
     payload.brandRewardCategory.amazon = "insurance";
 
     expect(injectMerchantIdentityRulesPayload(payload)).toBe(true);
+    expect(inferMerchantIdentity({ merchantName: "AMAZON MARKETPLACE" }).rewardCategory).toBe(
+      "online_shopping",
+    );
+    authorizeMerchantIdentityRules();
     expect(inferMerchantIdentity({ merchantName: "AMAZON MARKETPLACE" })).toMatchObject({
       merchantBrand: "amazon",
       rewardCategory: null,
