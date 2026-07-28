@@ -1,12 +1,8 @@
-import { createPortal } from "react-dom";
-import { useEffect } from "react";
-
-import type { CatalystCashConfig } from "../../../types/index.js";
-
 import type { AppTab, NavViewState } from "../../contexts/NavigationContext.js";
-import { Bot, X } from "../../icons";
+import { Button } from "../../components/Button.js";
+import { DialogSurface } from "../../components/DialogSurface.js";
+import { Bot } from "../../icons.js";
 import { T } from "../../constants.js";
-import { haptic } from "../../haptics.js";
 import { shouldShowGating } from "../../subscription.js";
 
 export interface NegotiationSheetState {
@@ -17,29 +13,12 @@ export interface NegotiationSheetState {
   name: string;
 }
 
-interface NegotiationFlowPayload {
-  merchant: string;
-  amount: number;
-  tactic: string;
-  financialContext?: Partial<CatalystCashConfig> | null;
-}
-
 interface NegotiationSheetProps {
   sheet: NegotiationSheetState | null;
   proEnabled: boolean;
   navTo: (destination: AppTab, state?: NavViewState | null) => void;
   onClose: () => void;
   onShowPaywall: () => void;
-}
-
-function ScrollLock() {
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, []);
-  return null;
 }
 
 export default function NegotiationSheet({
@@ -49,165 +28,98 @@ export default function NegotiationSheet({
   onClose,
   onShowPaywall,
 }: NegotiationSheetProps) {
-  if (!sheet || typeof document === "undefined") return null;
+  if (!sheet) return null;
 
-  const closeLightly = () => {
+  const openPhoneScript = () => {
+    if (shouldShowGating() && !proEnabled) {
+      onShowPaywall();
+      return;
+    }
+
     onClose();
-    haptic.light();
+    navTo("chat", {
+      negotiateBill: {
+        merchant: sheet.merchant,
+        amount: sheet.amount,
+        tactic: sheet.tactic,
+      },
+    });
   };
 
-  return createPortal(
-    <>
-      <ScrollLock />
-      <div
-        onClick={closeLightly}
-        style={{
-          position: "fixed", inset: 0, zIndex: 200,
-          background: "rgba(0,0,0,0.55)",
-          backdropFilter: "blur(4px)",
-          WebkitBackdropFilter: "blur(4px)",
-          animation: "fadeIn .2s ease",
-          touchAction: "none",
-        }}
-      />
-      <div
-        style={{
-          position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 201,
-          background: T.bg.card,
-          borderTop: `1px solid ${T.border.default}`,
-          borderRadius: `${T.radius.xl}px ${T.radius.xl}px 0 0`,
-          padding: "0 0 env(safe-area-inset-bottom, 20px)",
-          maxHeight: "82vh",
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "0 -8px 40px rgba(0,0,0,0.45)",
-          animation: "slideUp .3s cubic-bezier(.16,1,.3,1)",
-          overscrollBehavior: "contain",
-        }}
-      >
-        <style>{`
-          @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-          @keyframes fadeIn  { from { opacity:0; } to { opacity:1; } }
-        `}</style>
-
-        <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 4px" }}>
-          <div style={{ width: 36, height: 4, borderRadius: 2, background: T.border.default }} />
-        </div>
-
-        <div style={{
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-          padding: "8px 20px 12px",
-          borderBottom: `1px solid ${T.border.subtle}`,
-        }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Bot size={16} color={T.accent.primary} />
-              <span style={{ fontSize: 16, fontWeight: 800, color: T.text.primary, letterSpacing: "-0.02em" }}>
-                {sheet.merchant}
-              </span>
-              <span style={{
-                fontSize: 10, fontWeight: 700, letterSpacing: 0, textTransform: "none",
-                color: T.accent.primary, background: T.accent.primaryDim,
-                border: `1px solid ${T.accent.primary}30`,
-                padding: "2px 7px", borderRadius: 99,
-                fontFamily: T.font.sans,
-              }}>{ sheet.type }</span>
-            </div>
-            <div style={{ fontSize: 12, color: T.text.dim, marginTop: 3 }}>
-              ${(sheet.amount || 0).toFixed(2)}/mo · Negotiation Playbook
-            </div>
-          </div>
-          <button type="button"
-            onClick={closeLightly}
+  return (
+    <DialogSurface
+      open
+      variant="sheet"
+      onClose={onClose}
+      showCloseButton
+      title={(
+        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <Bot size={17} color={T.accent.primary} aria-hidden="true" />
+          <span>{sheet.merchant}</span>
+          <span
             style={{
-              width: 32, minWidth: 32, height: 32, minHeight: 32, borderRadius: "50%",
-              background: T.bg.elevated, border: `1px solid ${T.border.default}`,
-              display: "flex", alignItems: "center", justifyContent: "center",
-              cursor: "pointer", color: T.text.dim,
+              padding: "3px 8px",
+              borderRadius: 999,
+              border: `1px solid ${T.accent.primary}30`,
+              background: T.accent.primaryDim,
+              color: T.accent.primary,
+              fontFamily: T.font.sans,
+              fontSize: 11,
+              fontWeight: 750,
             }}
           >
-            <X size={14} />
-          </button>
+            {sheet.type}
+          </span>
+        </span>
+      )}
+      description={`$${(sheet.amount || 0).toFixed(2)}/mo · Negotiation playbook`}
+      surfaceStyle={{ maxHeight: "82dvh" }}
+      contentStyle={{ padding: "16px 20px" }}
+      footer={(
+        <>
+          <Button
+            variant="primary"
+            size="medium"
+            icon={<Bot size={16} aria-hidden="true" />}
+            onClick={openPhoneScript}
+            style={{ width: "100%" }}
+          >
+            Generate Full AI Phone Script
+          </Button>
+          <Button variant="secondary" size="medium" onClick={onClose} style={{ width: "100%" }}>
+            Got It
+          </Button>
+        </>
+      )}
+    >
+      <section
+        aria-label="Proven tactic"
+        style={{
+          padding: "14px 16px",
+          border: `1px solid ${T.border.default}`,
+          borderRadius: T.radius.lg,
+          background: T.bg.elevated,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            marginBottom: 10,
+            color: T.status.green,
+            fontFamily: T.font.sans,
+            fontSize: 11,
+            fontWeight: 800,
+          }}
+        >
+          <span aria-hidden="true" style={{ width: 14, height: 1, background: T.status.green }} />
+          Proven Tactic
         </div>
-
-        <div style={{ overflowY: "auto", padding: "16px 20px", flex: 1 }}>
-          <div style={{
-            background: T.bg.elevated,
-            border: `1px solid ${T.border.default}`,
-            borderRadius: T.radius.lg,
-            padding: "14px 16px",
-            marginBottom: 16,
-          }}>
-            <div style={{
-              fontSize: 11, fontWeight: 800, letterSpacing: 0, textTransform: "none",
-              color: T.status.green, fontFamily: T.font.sans, marginBottom: 10,
-              display: "flex", alignItems: "center", gap: 6,
-            }}>
-              <span style={{ display: "inline-block", width: 14, height: 1, background: T.status.green }} />
-              Proven Tactic
-            </div>
-            <p style={{
-              fontSize: 14, lineHeight: 1.75, color: T.text.secondary,
-              margin: 0, whiteSpace: "pre-wrap",
-            }}>
-              {sheet.tactic}
-            </p>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <button type="button"
-              onClick={() => {
-                if (shouldShowGating() && !proEnabled) {
-                  haptic.selection();
-                  onShowPaywall();
-                  return;
-                }
-                haptic.success();
-                onClose();
-                const payload: NegotiationFlowPayload = {
-                  merchant: sheet.merchant,
-                  amount: sheet.amount,
-                  tactic: sheet.tactic,
-                  financialContext: null,
-                };
-                navTo("chat", {
-                  negotiateBill: {
-                    merchant: payload.merchant,
-                    amount: payload.amount,
-                    tactic: payload.tactic,
-                  }
-                });
-              }}
-              style={{
-                width: "100%", padding: "14px",
-                borderRadius: T.radius.md, border: "none",
-                background: T.accent.primary,
-                color: "#fff", fontSize: 14, fontWeight: 800,
-                cursor: "pointer", display: "flex",
-                alignItems: "center", justifyContent: "center", gap: 8,
-                boxShadow: `0 4px 16px ${T.accent.primary}40`,
-              }}
-            >
-              <Bot size={15} />
-              Generate Full AI Phone Script
-            </button>
-            <button type="button"
-              onClick={closeLightly}
-              style={{
-                width: "100%", padding: "12px",
-                borderRadius: T.radius.md,
-                border: `1px solid ${T.border.default}`,
-                background: "transparent",
-                color: T.text.secondary, fontSize: 13, fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              Got It
-            </button>
-          </div>
-        </div>
-      </div>
-    </>,
-    document.body
+        <p style={{ margin: 0, color: T.text.secondary, fontSize: 14, lineHeight: 1.7, whiteSpace: "pre-wrap" }}>
+          {sheet.tactic}
+        </p>
+      </section>
+    </DialogSurface>
   );
 }

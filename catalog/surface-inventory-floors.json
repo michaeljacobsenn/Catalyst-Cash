@@ -4,9 +4,9 @@
   "policy": "semantic-entity-and-value-acceptance-v2",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-07-27.1",
-  "acceptedInventoryHash": "8f2decec439df84d36f404918763f37496905d0b9b29ebd64a17c4e664ced108",
+  "acceptedInventoryHash": "48eab57dd04d2ddd476265b0aa2927edaeaf2f28f4bff66fe75092265c23f6ea",
   "reachability": {
-    "acceptedPathHash": "02badf065ee5b1ed8f51716cfc80caeec99e14b7723c65da25594745b15be841",
+    "acceptedPathHash": "17a7790951cbbe2e110adc0892567051cf26f70920bcccebbb78512d146f076e",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -903,6 +903,7 @@
       "src/modules/components/CardArtImage.tsx",
       "src/modules/components/CollapsibleGroup.tsx",
       "src/modules/components/CustomSelect.tsx",
+      "src/modules/components/DialogSurface.tsx",
       "src/modules/components/DynamicFitText.tsx",
       "src/modules/components/EmptyState.tsx",
       "src/modules/components/EmptyStateTopAnchor.tsx",
@@ -1020,6 +1021,7 @@
       "src/modules/guides/renderGuideHtml.js",
       "src/modules/haptics.js",
       "src/modules/homeRewardOpportunityEvidence.ts",
+      "src/modules/hooks/useDialogFocus.ts",
       "src/modules/hooks/usePersistentImageSource.ts",
       "src/modules/hooks/useResponsiveLayout.js",
       "src/modules/hooks/useSwipeGesture.ts",
@@ -1363,6 +1365,7 @@
       "src/modules/tabs/proPaywall/pricing.ts",
       "src/modules/tabs/proPaywall/PurchaseSection.tsx",
       "src/modules/tabs/proPaywall/TrialExperience.tsx",
+      "src/modules/tabs/proPaywall/usePaywallSheetMotion.ts",
       "src/modules/tabs/renewals/BillsCardOptions.tsx",
       "src/modules/tabs/renewals/cardAnnualFees.ts",
       "src/modules/tabs/renewals/DetectedRenewalSaveError.tsx",
@@ -36547,7 +36550,7 @@
                 "ZwxoWq95K2tPB2YY",
                 "zxj36NpSHrF1LjfL"
               ],
-              "acceptedValueHash": "6f003e95543a6388ac63fe5ef728f65cebfd26a7b21e0c1ecef619276696cbdf"
+              "acceptedValueHash": "cda4c03700cadeaf64a67ef4e0f0b2689fb223b6aa195d5a5dc7805d186e3f5a"
             }
           ]
         }
@@ -72240,7 +72243,7 @@
               "requiredEntityIds": [
                 "TXD0k_XwMPezXRPt"
               ],
-              "acceptedValueHash": "049d22f8b698e6be4d561e88707f028e978f2f42348661a7b03d66c319c55e16"
+              "acceptedValueHash": "efc2c898b40758a9de2f0d36f5669af4a378c1fc732277a30feb41054a4ca3a5"
             },
             {
               "origin": "public/CatalystCash-Guide-Pro.html",
@@ -72249,7 +72252,7 @@
               "requiredEntityIds": [
                 "B0EsWWy72dMFK0YC"
               ],
-              "acceptedValueHash": "1d924d06d59e593be5e141605fb41e2ad80b262e3a26ea2431e253a21e35ecb1"
+              "acceptedValueHash": "ad868bc2a9764e5d097f11437c166472eee86451781f76127361973d1b8a4dac"
             },
             {
               "origin": "public/CatalystCash-Privacy.html",
@@ -72276,7 +72279,7 @@
               "requiredEntityIds": [
                 "4DAPOr_VeGF0oD_e"
               ],
-              "acceptedValueHash": "9541d8a1fae0f09909ea9f612cfc6ec820f7d21f2bd92953e9b6995eb673d384"
+              "acceptedValueHash": "f2d6a660078f47da40b27a3008daf00c6255a22a119d6173b93dba4f8fe99830"
             },
             {
               "origin": "site/about.html",
@@ -72285,7 +72288,7 @@
               "requiredEntityIds": [
                 "W0SQa9a956mD5A1O"
               ],
-              "acceptedValueHash": "072c3f66a53206405ba2cad640694b32cf3096a528e0bced21ab068725ead99c"
+              "acceptedValueHash": "863e17dcde91c857ae45b4a76f96575d16976e917b345baec09de5eb350f9dd3"
             },
             {
               "origin": "site/about/index.html",
@@ -72294,7 +72297,7 @@
               "requiredEntityIds": [
                 "OhxQ8WKC2SB68Eu9"
               ],
-              "acceptedValueHash": "072c3f66a53206405ba2cad640694b32cf3096a528e0bced21ab068725ead99c"
+              "acceptedValueHash": "863e17dcde91c857ae45b4a76f96575d16976e917b345baec09de5eb350f9dd3"
             },
             {
               "origin": "site/budget-without-linking-your-bank.html",
@@ -72303,7 +72306,7 @@
               "requiredEntityIds": [
                 "cSCjxXE3oInY6zGE"
               ],
-              "acceptedValueHash": "04758ba499cd743fee416aba1079b39b771c628d71a92aaa0dd3043f9d32d198"
+              "acceptedValueHash": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb"
             },
             {
               "origin": "site/budget-without-linking-your-bank/index.html",
@@ -72312,7 +72315,7 @@
               "requiredEntityIds": [
                 "Ymu3THbQfxo9-cb9"
               ],
-              "acceptedValueHash": "04758ba499cd743fee416aba1079b39b771c628d71a92aaa0dd3043f9d32d198"
+              "acceptedValueHash": "1b527b77efa7136752be4e6bb22aec80954caf39d58bea6e4daa74b2771fc8eb"
             },
             {
               "origin": "site/compare.html",
@@ -72321,7 +72324,7 @@
               "requiredEntityIds": [
                 "nAXmBNYjPVtteE_r"
               ],
-              "acceptedValueHash": "29162c8887c78b8fc7a401af85c92b0372d3841d7e076589c27cd2957e38c180"
+              "acceptedValueHash": "d5796afcef551dc711cc39fe1b3b60380ad20776a14c1ca09e30d292c0e82fac"
             },
             {
               "origin": "site/compare/cardpointers.html",
@@ -72330,7 +72333,7 @@
               "requiredEntityIds": [
                 "8fGcJR-te2oF7D1L"
               ],
-              "acceptedValueHash": "ae71bf1f7f9d7174110ebad533efc8cd99ce8e6ddb8067818734f0a3be0d7f5b"
+              "acceptedValueHash": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1"
             },
             {
               "origin": "site/compare/cardpointers/index.html",
@@ -72339,7 +72342,7 @@
               "requiredEntityIds": [
                 "r81FH9fE0s3iO-sv"
               ],
-              "acceptedValueHash": "ae71bf1f7f9d7174110ebad533efc8cd99ce8e6ddb8067818734f0a3be0d7f5b"
+              "acceptedValueHash": "6c9e9f03e689bb7dd30d2a781a8c14f7e040d8cb690d41845bac258f9cf02bc1"
             },
             {
               "origin": "site/compare/index.html",
@@ -72348,7 +72351,7 @@
               "requiredEntityIds": [
                 "QrvMf-P1AttcK3Tq"
               ],
-              "acceptedValueHash": "29162c8887c78b8fc7a401af85c92b0372d3841d7e076589c27cd2957e38c180"
+              "acceptedValueHash": "d5796afcef551dc711cc39fe1b3b60380ad20776a14c1ca09e30d292c0e82fac"
             },
             {
               "origin": "site/compare/maxrewards.html",
@@ -72357,7 +72360,7 @@
               "requiredEntityIds": [
                 "cHbaxRU647zngxs1"
               ],
-              "acceptedValueHash": "d40ae7917dd0fdd7af8e1df781e25c16e2519741a3bc9daeb7faaac26f4a92c7"
+              "acceptedValueHash": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641"
             },
             {
               "origin": "site/compare/maxrewards/index.html",
@@ -72366,7 +72369,7 @@
               "requiredEntityIds": [
                 "pBomFqooF_HBHb0P"
               ],
-              "acceptedValueHash": "d40ae7917dd0fdd7af8e1df781e25c16e2519741a3bc9daeb7faaac26f4a92c7"
+              "acceptedValueHash": "02b789ff727272b0742c1347837b2c1486a30a0dd37970040ee833160bedd641"
             },
             {
               "origin": "site/compare/rocket-money.html",
@@ -72375,7 +72378,7 @@
               "requiredEntityIds": [
                 "nG1NcQ3TLTiYbT-4"
               ],
-              "acceptedValueHash": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553"
+              "acceptedValueHash": "0a36fc8315c3c072c7ca4f36d133ef6a13ddd72d0c85d33ef0a454d1ec74f0d8"
             },
             {
               "origin": "site/compare/rocket-money/index.html",
@@ -72384,7 +72387,7 @@
               "requiredEntityIds": [
                 "bVeyqYfbhzFFZij4"
               ],
-              "acceptedValueHash": "b0500085b4f1bc2ddef742517f503a1664531a8bbe9c9ca9e4f030f7445a2553"
+              "acceptedValueHash": "0a36fc8315c3c072c7ca4f36d133ef6a13ddd72d0c85d33ef0a454d1ec74f0d8"
             },
             {
               "origin": "site/compare/ynab.html",
@@ -72393,7 +72396,7 @@
               "requiredEntityIds": [
                 "dKQxMJBzNoore0jz"
               ],
-              "acceptedValueHash": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc"
+              "acceptedValueHash": "74fc70330a8d23cdc390aa5f16e3214992941565f85682b9701dae9ab6d53165"
             },
             {
               "origin": "site/compare/ynab/index.html",
@@ -72402,7 +72405,7 @@
               "requiredEntityIds": [
                 "Vborx32yvwGR32ia"
               ],
-              "acceptedValueHash": "3dea3077a912073c5532e0c775e117185cdf1f9d39a038e94ede7fb194e966fc"
+              "acceptedValueHash": "74fc70330a8d23cdc390aa5f16e3214992941565f85682b9701dae9ab6d53165"
             },
             {
               "origin": "site/faq.html",
@@ -72411,7 +72414,7 @@
               "requiredEntityIds": [
                 "xL00tdItNhqINzch"
               ],
-              "acceptedValueHash": "356e5a425c321c459d3b5f007f8f41cd4304a126c4c4a6dd989a841ff91c1154"
+              "acceptedValueHash": "175b4b31007b55a3a0a0a1c524a56a54e930351a02417be2a4bdf2a9bafa5bd0"
             },
             {
               "origin": "site/faq/index.html",
@@ -72420,7 +72423,7 @@
               "requiredEntityIds": [
                 "KZEKx6F3Sa9pmhSy"
               ],
-              "acceptedValueHash": "356e5a425c321c459d3b5f007f8f41cd4304a126c4c4a6dd989a841ff91c1154"
+              "acceptedValueHash": "175b4b31007b55a3a0a0a1c524a56a54e930351a02417be2a4bdf2a9bafa5bd0"
             },
             {
               "origin": "site/guide.html",
@@ -72429,7 +72432,7 @@
               "requiredEntityIds": [
                 "K1Xe64lMZ06HPTmq"
               ],
-              "acceptedValueHash": "f20e4e24673185212844b3eb672c37ad3d725eaa55a50d19b2559bf82e0f6a02"
+              "acceptedValueHash": "b160078fc19671838a5cad6de52e7ca7a60262f17a4c17eacb99bbc5abcd3608"
             },
             {
               "origin": "site/guide/index.html",
@@ -72438,7 +72441,7 @@
               "requiredEntityIds": [
                 "CDg07KhgbH9aY1-X"
               ],
-              "acceptedValueHash": "f20e4e24673185212844b3eb672c37ad3d725eaa55a50d19b2559bf82e0f6a02"
+              "acceptedValueHash": "b160078fc19671838a5cad6de52e7ca7a60262f17a4c17eacb99bbc5abcd3608"
             },
             {
               "origin": "site/index.html",
@@ -72447,7 +72450,7 @@
               "requiredEntityIds": [
                 "9OtX6p6BH4Hty_sn"
               ],
-              "acceptedValueHash": "38d7f6800510119c3f1f5fe14db997b2996e6203b8f33476ba94c8c797b71c3d"
+              "acceptedValueHash": "703a5a167e9fe8297c882014e4982b1e2c1ee111b4f8a2c3d036215d303e1312"
             },
             {
               "origin": "site/main.js",
@@ -72456,7 +72459,7 @@
               "requiredEntityIds": [
                 "I6czVkXguGoiN9Il"
               ],
-              "acceptedValueHash": "9e8926be0b61aeb8938d234445a5bbbdd31cddce2bf8e5ae49d1a47de52bc2a8"
+              "acceptedValueHash": "6d6ae894ae0c1abddf6c7e54435ac6cb96557a265325d29add96fdf3a3a93407"
             },
             {
               "origin": "site/plaid-oauth/index.html",
@@ -72474,7 +72477,7 @@
               "requiredEntityIds": [
                 "uH1t_gnEhMb9EjiP"
               ],
-              "acceptedValueHash": "d2a7958f3292416558bf586145cf5cd6cc52a4b3a9fff2f31dc9a873038aa192"
+              "acceptedValueHash": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a"
             },
             {
               "origin": "site/privacy/index.html",
@@ -72483,7 +72486,7 @@
               "requiredEntityIds": [
                 "JjlIfcp830IwaaoH"
               ],
-              "acceptedValueHash": "d2a7958f3292416558bf586145cf5cd6cc52a4b3a9fff2f31dc9a873038aa192"
+              "acceptedValueHash": "06695ea9947b93807959fc80e309b08e7ad5021587f8eff2f0c382b99757850a"
             },
             {
               "origin": "site/ref.html",
@@ -72492,7 +72495,7 @@
               "requiredEntityIds": [
                 "tvnd7lK-QjU8wtct"
               ],
-              "acceptedValueHash": "8a10621f5f43ff38cd297dc18afb9b4f9758d79e03d22a4dcdb150d7c80ad61d"
+              "acceptedValueHash": "f2cb65f47ef6d32c51df1af55dab707512e89dcc1f24ac2d02c8dc7d494ec9ae"
             },
             {
               "origin": "site/ref/index.html",
@@ -72501,7 +72504,7 @@
               "requiredEntityIds": [
                 "TaIVsTD2-s7_ler2"
               ],
-              "acceptedValueHash": "8a10621f5f43ff38cd297dc18afb9b4f9758d79e03d22a4dcdb150d7c80ad61d"
+              "acceptedValueHash": "f2cb65f47ef6d32c51df1af55dab707512e89dcc1f24ac2d02c8dc7d494ec9ae"
             },
             {
               "origin": "site/security.html",
@@ -72510,7 +72513,7 @@
               "requiredEntityIds": [
                 "HAbDegqXOoVonF3-"
               ],
-              "acceptedValueHash": "d810d572bab86d19a85919d3ec1dc683eb9f828638685014586d6d8d17acaa0f"
+              "acceptedValueHash": "6e2eb32097ba20f769d04f4563edcf28d3ae75bfa5d82f56c949b15ba1d1b848"
             },
             {
               "origin": "site/security/index.html",
@@ -72519,7 +72522,7 @@
               "requiredEntityIds": [
                 "Ghfg0RtJLGmamY0U"
               ],
-              "acceptedValueHash": "d810d572bab86d19a85919d3ec1dc683eb9f828638685014586d6d8d17acaa0f"
+              "acceptedValueHash": "6e2eb32097ba20f769d04f4563edcf28d3ae75bfa5d82f56c949b15ba1d1b848"
             },
             {
               "origin": "site/simple-safe-to-spend-replacement.html",
@@ -72528,7 +72531,7 @@
               "requiredEntityIds": [
                 "vNnToYPPImNM-lhb"
               ],
-              "acceptedValueHash": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67"
+              "acceptedValueHash": "243521fa4bf8f88577947a37fe829dcfddcbf3f5c9b463a64424d59947519930"
             },
             {
               "origin": "site/simple-safe-to-spend-replacement/index.html",
@@ -72537,7 +72540,7 @@
               "requiredEntityIds": [
                 "wPqL1fSb2Ut725tY"
               ],
-              "acceptedValueHash": "b81fd68f573b1c3b1f0370473300f1a392e8ae34418e67c447f188ec56cecc67"
+              "acceptedValueHash": "243521fa4bf8f88577947a37fe829dcfddcbf3f5c9b463a64424d59947519930"
             },
             {
               "origin": "site/style.css",
@@ -72546,7 +72549,7 @@
               "requiredEntityIds": [
                 "3avrmOwBXkyBFhcK"
               ],
-              "acceptedValueHash": "e382fe5eee73b5393cd368cb97bcc6f45994a50670d4aa912a2a5bda713c1b10"
+              "acceptedValueHash": "abfe1964273187b9ced696b59cb0b68a50e92742855034a39dede757e78463cc"
             },
             {
               "origin": "site/terms.html",
@@ -72555,7 +72558,7 @@
               "requiredEntityIds": [
                 "gwAHsv23N2cy2kkj"
               ],
-              "acceptedValueHash": "acbef1b04f0dcead474978817dd5f0cb3a52bab39dec979dad75055c2e6b9ddb"
+              "acceptedValueHash": "3d96d35c923fe2bd1976cbb1465a7c4e5be3b7bfd8e4af5e42f74eb73fa0abe1"
             },
             {
               "origin": "site/terms/index.html",
@@ -72564,7 +72567,7 @@
               "requiredEntityIds": [
                 "kNh0RfNiVp_MROP4"
               ],
-              "acceptedValueHash": "acbef1b04f0dcead474978817dd5f0cb3a52bab39dec979dad75055c2e6b9ddb"
+              "acceptedValueHash": "3d96d35c923fe2bd1976cbb1465a7c4e5be3b7bfd8e4af5e42f74eb73fa0abe1"
             },
             {
               "origin": "site/trust.html",
@@ -72573,7 +72576,7 @@
               "requiredEntityIds": [
                 "JK1QVjHBsrrFBGgi"
               ],
-              "acceptedValueHash": "83c8e493b0eab810986568117f96fe58c26a2d4f5a6338b1384d481feef7e716"
+              "acceptedValueHash": "a17e045fd9d2d2c598a12a8f1dbe92cbd87bf09619fba05358409261fa63faa3"
             },
             {
               "origin": "site/trust/index.html",
@@ -72582,7 +72585,7 @@
               "requiredEntityIds": [
                 "gCTk5G-5o3dJLpEO"
               ],
-              "acceptedValueHash": "83c8e493b0eab810986568117f96fe58c26a2d4f5a6338b1384d481feef7e716"
+              "acceptedValueHash": "a17e045fd9d2d2c598a12a8f1dbe92cbd87bf09619fba05358409261fa63faa3"
             }
           ]
         },
@@ -73430,7 +73433,7 @@
                 "zyiTRXbS9Tu1ub8t",
                 "ZZv1FV-XHwSkcAPl"
               ],
-              "acceptedValueHash": "30867864fb7da6a5e6bd61316e2cee26372310c0b45289af6dd1d448925c8a00"
+              "acceptedValueHash": "a4d4b5d7d43c2c9d4a7cc5f9a97d34098e26089cef483f623877f09728708259"
             }
           ]
         },

@@ -1642,7 +1642,7 @@ export default function CardWizardTab({
 
           {/* Auto-Suggest Dropdown */}
           {showSuggestions && query.trim() && filteredMerchants.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp var(--motion-state) var(--motion-ease-out) both" }}>
               <div style={{ padding: "8px 14px 4px", fontSize: 9, fontWeight: 800, color: T.text.dim, textTransform: "uppercase", letterSpacing: "0.08em", fontFamily: T.font.mono }}>
                 Best matches
               </div>
@@ -1669,7 +1669,7 @@ export default function CardWizardTab({
 
           {/* Search History Dropdown */}
           {showSuggestions && !query.trim() && searchHistory.length > 0 && (
-            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp .2s cubic-bezier(0.34,1.56,0.64,1) both" }}>
+            <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8, background: `linear-gradient(180deg, ${T.bg.elevated}, ${T.bg.card})`, borderRadius: T.radius.lg, border: `1px solid ${T.border.subtle}`, boxShadow: T.shadow.card, overflow: "hidden", display: "flex", flexDirection: "column", animation: "slideUp var(--motion-state) var(--motion-ease-out) both" }}>
               <p style={{ fontSize: 10, fontWeight: 800, color: T.text.dim, padding: "10px 16px 4px", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>Recent</p>
               {searchHistory.map((m, idx) => (
                 <button

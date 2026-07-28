@@ -1,7 +1,6 @@
 import { Suspense, lazy } from "react";
 
 import { ChevronDown, Lock } from "../../icons";
-import { haptic } from "../../haptics.js";
 import { T } from "../../constants.js";
 import { maskCurrencyText, usePrivacyMode } from "../../privacyDisplay.js";
 import { Card } from "../../ui.js";
@@ -58,9 +57,9 @@ export function TransactionResultsList({
 
   return (
     <>
-      {grouped.map((group, gi) => (
+      {grouped.map((group) => (
         <div key={group.date}>
-          <div className="txn-date-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 16px", background: T.bg.navGlass, borderBottom: `1px solid ${T.border.subtle}`, animationDelay: `${gi * 0.03}s` }}>
+          <div className="txn-date-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 16px", background: T.bg.navGlass, borderBottom: `1px solid ${T.border.subtle}` }}>
             <span style={{ fontSize: 12, fontWeight: 800, color: T.text.primary, letterSpacing: "0.01em" }}>{formatDateHeader(group.date)}</span>
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
               {group.creditTotal > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: T.status.green, fontVariantNumeric: "tabular-nums" }}>+{displayGroupTotal(group.creditTotal)}</span>}
@@ -72,7 +71,6 @@ export function TransactionResultsList({
             <TransactionRow
               key={txn.id || `${group.date}-${ti}`}
               txn={txn}
-              animationDelay={`${(gi * 5 + ti) * 0.02}s`}
               categoryIconMap={categoryIconMap}
               isReviewing={reviewingTransactionId === txn.id}
               onRemove={onRemoveTransaction}
@@ -99,7 +97,7 @@ export function TransactionResultsList({
             </p>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <div style={{ fontSize: 11, color: T.text.dim, lineHeight: 1.45 }}>Better for cleanup, audits, and recurring-spend analysis.</div>
-              <button type="button" onClick={() => { haptic.medium(); onShowPaywall(); }} style={{ padding: "10px 14px", borderRadius: 12, border: `1px solid ${T.accent.primary}2a`, background: `${T.accent.primary}14`, color: T.accent.primary, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
+              <button type="button" data-ui-control="button" onClick={onShowPaywall} style={{ padding: "10px 14px", borderRadius: 12, border: `1px solid ${T.accent.primary}2a`, background: `${T.accent.primary}14`, color: T.accent.primary, fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
                 See Pro
               </button>
             </div>

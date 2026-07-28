@@ -38,7 +38,7 @@
       "renderedValueHash": "6b3c238ebcf1f3c07cf0e556faa82c6b8fe96840ff4b6b7e9962a2d855843a0b",
       "deliveryProof": {
         "mode": "canonical-page-hash",
-        "pageSha256": "9541d8a1fae0f09909ea9f612cfc6ec820f7d21f2bd92953e9b6995eb673d384",
+        "pageSha256": "f2d6a660078f47da40b27a3008daf00c6255a22a119d6173b93dba4f8fe99830",
         "liveProofPath": "catalog/evidence/published-pages-delivery-proof.json",
         "liveUrl": "https://catalystcash.app/404.html",
         "liveContentSha256": null

@@ -1,6 +1,8 @@
   import type { FC,ReactNode } from "react";
-  import { createContext,useCallback,useContext,useEffect,useState } from "react";
+  import { createContext,forwardRef,useCallback,useContext,useState } from "react";
+  import { AnimatePresence,motion,useReducedMotion } from "framer-motion";
   import { T } from "./constants.js";
+  import { Button } from "./components/Button.js";
   import { AlertTriangle,CheckCircle,Clipboard,Info,X } from "./icons";
 
 // TOAST CONTEXT — app-wide snackbar system
@@ -98,7 +100,6 @@ const ICONS = {
 };
 
 const ToastContainer: FC<ToastContainerProps> = ({ toasts, onRemove }) => {
-  if (!toasts.length) return null;
   return (
     <div
       role="status"
@@ -110,30 +111,34 @@ const ToastContainer: FC<ToastContainerProps> = ({ toasts, onRemove }) => {
         top: `calc(env(safe-area-inset-top, 12px) + 8px)`,
         left: 16,
         right: 16,
-        zIndex: 100100,
+        zIndex: T.zIndex.tooltip,
         display: "flex",
         flexDirection: "column",
         gap: 8,
         pointerEvents: "none",
       }}
     >
-      {toasts.map(t => (
-        <Toast key={t.id} toast={t} onRemove={() => onRemove(t.id)} />
-      ))}
+      <AnimatePresence initial={false} mode="popLayout">
+        {toasts.map(t => (
+          <Toast key={t.id} toast={t} onRemove={() => onRemove(t.id)} />
+        ))}
+      </AnimatePresence>
     </div>
   );
 };
 
-const Toast: FC<ToastProps> = ({ toast, onRemove }) => {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    requestAnimationFrame(() => setVisible(true));
-  }, []);
-
+const Toast = forwardRef<HTMLDivElement, ToastProps>(function Toast({ toast, onRemove }, ref) {
+  const reduceMotion = useReducedMotion();
   const { Icon, color, bg } = ICONS[toast.type] || ICONS.info;
 
   return (
-    <div
+    <motion.div
+      ref={ref}
+      layout="position"
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.985 }}
+      transition={{ duration: (reduceMotion ? T.motion.instantMs : T.motion.baseMs) / 1000, ease: [0.16, 1, 0.3, 1], layout: { duration: T.motion.baseMs / 1000 } }}
       style={{
         display: "flex",
         alignItems: "center",
@@ -145,9 +150,6 @@ const Toast: FC<ToastProps> = ({ toast, onRemove }) => {
         boxShadow: `0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px ${T.border.subtle}`,
         backdropFilter: "blur(20px)",
         WebkitBackdropFilter: "blur(20px)",
-        transform: visible ? "translateY(0)" : "translateY(-20px)",
-        opacity: visible ? 1 : 0,
-        transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
         pointerEvents: "auto",
       }}
     >
@@ -169,43 +171,33 @@ const Toast: FC<ToastProps> = ({ toast, onRemove }) => {
         {toast.message}
       </span>
       {toast.action && (
-        <button type="button"
+        <Button
+          variant="secondary"
+          size="small"
+          data-ui-control="toast-action"
           onClick={toast.action.fn}
           style={{
-            padding: "6px 12px",
-            borderRadius: 8,
+            padding: "0 12px",
+            borderRadius: 10,
             border: `1px solid ${color}30`,
             background: bg,
             color,
             fontSize: 11,
             fontWeight: 700,
-            cursor: "pointer",
             whiteSpace: "nowrap",
           }}
         >
           {toast.action.label}
-        </button>
+        </Button>
       )}
-      <button type="button"
+      <Button
+        variant="icon"
+        size="small"
+        aria-label="Dismiss notification"
         onClick={onRemove}
-        style={{
-          width: 24,
-          minWidth: 24,
-          height: 24,
-          minHeight: 24,
-          borderRadius: 6,
-          border: "none",
-          background: "transparent",
-          color: T.text.muted,
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <X size={12} />
-      </button>
-    </div>
+        icon={<X size={14} />}
+        style={{ border: "none", background: "transparent", color: T.text.muted, flexShrink: 0 }}
+      />
+    </motion.div>
   );
-};
+});

@@ -309,6 +309,42 @@ describe("catalog surface census", () => {
     );
   });
 
+  it("preserves a registered nested-claim identity when UI wrappers change", () => {
+    const root = createFixture();
+    const claimPath = "src/modules/PrivacyNotice.tsx";
+    const claimBinding = "NESTED_CLAIM_0123456789ABCDEFFEDC";
+    const claimLocator = "We do not sell your personal data.";
+    write(root, claimPath, [
+      "export function PrivacyNotice() {",
+      "  return <p>We do not sell your personal data.</p>;",
+      "}",
+      "",
+    ].join("\n"));
+    writeRegistry(root, [staleTableEntry({
+      path: claimPath,
+      binding: claimBinding,
+      kind: "claim",
+      disposition: "owned",
+      surface: "TEST_SURFACE",
+      locator: claimLocator,
+    })]);
+
+    const before = discoverCatalogSignals(root);
+    expect(before.errors).toEqual([]);
+    expect(before.semanticTables.map((entry) => entry.binding)).toContain(claimBinding);
+
+    write(root, claimPath, [
+      "export function PrivacyNotice() {",
+      "  return <DialogSurface><section><p>We do not sell your personal data.</p></section></DialogSurface>;",
+      "}",
+      "",
+    ].join("\n"));
+    const after = discoverCatalogSignals(root);
+    expect(after.errors).toEqual([]);
+    expect(after.semanticTables.map((entry) => entry.binding)).toContain(claimBinding);
+    expect(after.signals.has("claim:" + claimPath + "#" + claimBinding)).toBe(true);
+  });
+
   it("accepts a narrow semantic exemption and rejects registry-to-contract owner drift", () => {
     const root = createFixture();
     write(root, "src/modules/semanticFixture.js", "export const PRICE_BADGE_TIERS = [{ label: 'Plus' }];\n");

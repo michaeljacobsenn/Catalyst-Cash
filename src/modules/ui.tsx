@@ -1,6 +1,7 @@
   import type { CSSProperties,KeyboardEvent as ReactKeyboardEvent,MouseEvent as ReactMouseEvent,ReactNode } from "react";
   import React,{ useEffect, useState } from "react";
   import { T } from "./constants.js";
+  import { motionTransition } from "./components/motion.js";
   import { useTheme } from "./contexts/ThemeContext.js";
 
 type FontWeight = "regular" | "bold" | number;
@@ -310,15 +311,15 @@ export const GlobalStyles = () => {
 
     /* Keyframe animations */
     @keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
-    @keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-    @keyframes slideUpMenu{from{opacity:0;transform:translate(-50%, 16px)}to{opacity:1;transform:translate(-50%, 0)}}
+    @keyframes slideUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes slideUpMenu{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
     @keyframes fadeIn{from{opacity:0}to{opacity:1}}
-    @keyframes scaleIn{from{opacity:0;transform:scale(0.92)}to{opacity:1;transform:scale(1)}}
+    @keyframes scaleIn{from{opacity:0;transform:scale(0.97)}to{opacity:1;transform:scale(1)}}
     @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
     @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-    @keyframes progressFill{from{width:0%}}
-    @keyframes scorePop{0%{opacity:0;transform:scale(0.85)}60%{opacity:1;transform:scale(1.05)}100%{opacity:1;transform:scale(1)}}
-    @keyframes tabSlideIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes progressFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+    @keyframes scorePop{from{opacity:0;transform:scale(0.96)}to{opacity:1;transform:scale(1)}}
+    @keyframes tabSlideIn{from{opacity:0}to{opacity:1}}
     /* fadeInUp ends at transform:none so a forwards-filling run does not
        retain a transform and pin a stacking context on the animated element.
        NOTE: Chrome still reports a retained identity matrix under
@@ -333,43 +334,35 @@ export const GlobalStyles = () => {
     @keyframes paneSlideToRight{from{transform:translateX(0);opacity:1}to{transform:translateX(100%);opacity:0.6}}
     @keyframes modalSlideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
     @keyframes modalSlideDown{from{transform:translateY(0)}to{transform:translateY(100%);opacity:0}}
-    @keyframes audit-btn-glow{0%,100%{box-shadow:0 6px 18px rgba(136,112,217,0.18)}50%{box-shadow:0 8px 22px rgba(136,112,217,0.24)}}
     @keyframes fadeSlideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 
     /* ── Native iOS-style horizontal swipe transitions ── */
     /* REMOVED: tabSlideFromRight and tabSlideFromLeft are replaced by native scroll-snap */
 
-    /* Native Apple Spring Physics (UISpringTimingParameters equivalent) */
+    /* Shared motion grammar: feedback 120ms, state 180ms, presentation 240ms. */
     :root {
-      --spring-soft: cubic-bezier(0.175, 0.885, 0.32, 1.15);
-      --spring-stiff: cubic-bezier(0.25, 1, 0.5, 1);
-      --spring-elastic: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --motion-feedback: ${T.motion.fastMs}ms;
+      --motion-state: ${T.motion.baseMs}ms;
+      --motion-presentation: ${T.motion.presentationMs}ms;
+      --motion-ease-out: ${T.motion.easeOut};
+      --motion-ease-in-out: ${T.motion.easeInOut};
+      --motion-drawer: ${T.motion.drawer};
     }
-    .slide-up{animation:slideUp .5s var(--spring-elastic) both;will-change:transform,opacity;transform:translateZ(0);}
-    .fade-in{animation:fadeIn .4s var(--spring-stiff) both;transform:translateZ(0);}
-    .scale-in{animation:scaleIn .4s var(--spring-elastic) both;transform:translateZ(0);}
-    .score-pop{animation:scorePop .6s var(--spring-elastic) .4s both;will-change:transform,opacity;transform:translateZ(0);}
-    .shimmer-bg{background:linear-gradient(90deg,${T.bg.card} 30%,${T.bg.elevated} 50%,${T.bg.card} 70%);background-size:200% 100%;animation:shimmer 2.5s ease-in-out 1 forwards;transform:translateZ(0);}
-    .spin{animation:spin .8s linear infinite;transform:translateZ(0);}
-    .tab-transition{animation:tabSlideIn .35s var(--spring-elastic) both;will-change:transform,opacity;transform:translateZ(0);}
+    .slide-up{animation:slideUp var(--motion-presentation) var(--motion-ease-out) both;}
+    .fade-in{animation:fadeIn var(--motion-state) var(--motion-ease-out) both;}
+    .scale-in{animation:scaleIn var(--motion-presentation) var(--motion-ease-out) both;}
+    .score-pop{animation:scorePop 280ms var(--motion-ease-out) 120ms both;}
+    .shimmer-bg{background:linear-gradient(90deg,${T.bg.card} 30%,${T.bg.elevated} 50%,${T.bg.card} 70%);background-size:200% 100%;animation:shimmer 2.5s ease-in-out 1 forwards;}
+    .spin{animation:spin .8s linear infinite;}
+    .tab-transition{animation:none;}
     /* REMOVED: .tab-slide-right and .tab-slide-left replaced by native scroll-snap */
-    .slide-pane{animation:paneSlideFromRight .4s var(--spring-elastic) both;will-change:transform,opacity;transform:translateZ(0);}
-    .slide-pane-dismiss{animation:paneSlideToRight .35s cubic-bezier(.4,0,1,1) both;will-change:transform,opacity;transform:translateZ(0);}
-    .modal-pane{animation:modalSlideUp .45s var(--spring-elastic) both;will-change:transform;background:var(--bg-base);z-index:${T.zIndex.overlay};transform:translateZ(0);}
-    .modal-pane-dismiss{animation:modalSlideDown .35s cubic-bezier(.4,0,1,1) both;will-change:transform,opacity;z-index:${T.zIndex.overlay};transform:translateZ(0);}
-    
-    /* ── Staggered Waterfall Transitions ── */
-    /* Add this class to a parent to cascade its children's entrance */
-    .stagger-container > * { opacity: 0; animation: slideUp 0.6s var(--spring-elastic) forwards; }
-    .stagger-container > *:nth-child(1) { animation-delay: 0.05s; }
-    .stagger-container > *:nth-child(2) { animation-delay: 0.10s; }
-    .stagger-container > *:nth-child(3) { animation-delay: 0.15s; }
-    .stagger-container > *:nth-child(4) { animation-delay: 0.20s; }
-    .stagger-container > *:nth-child(5) { animation-delay: 0.25s; }
-    .stagger-container > *:nth-child(6) { animation-delay: 0.30s; }
-    .stagger-container > *:nth-child(7) { animation-delay: 0.35s; }
-    .stagger-container > *:nth-child(8) { animation-delay: 0.40s; }
-    .stagger-container > *:nth-child(n+9) { animation-delay: 0.45s; }
+    .slide-pane{animation:paneSlideFromRight var(--motion-presentation) var(--motion-drawer) both;}
+    .slide-pane-dismiss{animation:paneSlideToRight var(--motion-state) var(--motion-ease-out) both;}
+    .modal-pane{animation:modalSlideUp 280ms var(--motion-drawer) both;background:var(--bg-base);z-index:${T.zIndex.overlay};}
+    .modal-pane-dismiss{animation:modalSlideDown var(--motion-state) var(--motion-ease-out) both;z-index:${T.zIndex.overlay};}
+
+    /* Dense product surfaces render immediately; stagger is reserved for explicit celebrations. */
+    .stagger-container > * { opacity:1; animation:none; }
     /* Interactive swipe-back/down: disable CSS animation while user is dragging */
     .swipe-back-pane, .swipe-down-pane{will-change:transform;transition:none !important;animation:none !important;transform:translateZ(0);}
     html[data-gesture-nav="active"] .swipe-back-pane,
@@ -409,58 +402,48 @@ export const GlobalStyles = () => {
       filter:none !important;
     }
 
-    /* Top 0.00001% Micro-Animations & Haptic Press States */
+    /* Shared pointer and press feedback. Hover lift is fine-pointer only. */
     .hover-card {
-      transition: border-color .24s ease, box-shadow .24s ease, transform .24s ease !important;
-      will-change: transform, box-shadow;
+      transition: border-color var(--motion-state) ${T.motion.easeOut}, box-shadow var(--motion-state) ${T.motion.easeOut}, transform var(--motion-state) ${T.motion.easeOut} !important;
+    }
+    .hover-btn {
+      transition: transform var(--motion-feedback) ${T.motion.easeOut}, box-shadow var(--motion-feedback) ${T.motion.easeOut}, filter var(--motion-feedback) ${T.motion.easeOut}, opacity var(--motion-feedback) ${T.motion.easeOut} !important;
     }
     @media (hover:hover) and (pointer:fine){
       .hover-card:hover {
-        transform: translateY(-1px) translateZ(0) !important;
+        transform: translateY(-1px) !important;
         box-shadow: 0 14px 26px rgba(0,0,0,0.22), 0 4px 10px rgba(0,0,0,0.12) !important;
         border-color: ${T.border.default} !important;
-      z-index: ${T.zIndex.dropdown / 10};
+        z-index: ${T.zIndex.dropdown / 10};
+      }
+      .hover-btn:not(:disabled):hover {
+        filter: brightness(1.03);
+        transform: translateY(-1px) !important;
       }
     }
     .hover-card:active {
-      transform: translateY(1px) scale(0.992) translateZ(0) !important;
+      transform: translateY(1px) scale(0.995) !important;
       box-shadow: 0 2px 8px rgba(0,0,0,0.24) !important;
-      transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s ease !important;
-    }
-    
-    .hover-btn {
-      transition: transform .2s ease, box-shadow .2s ease, filter .2s ease, opacity .2s ease !important;
-      will-change: transform, filter;
-    }
-    .hover-btn:not(:disabled):hover {
-      filter: brightness(1.03);
-      transform: translateY(-1px) translateZ(0) !important;
+      transition: transform var(--motion-feedback) ${T.motion.easeInOut}, box-shadow var(--motion-feedback) ${T.motion.easeOut} !important;
     }
     .hover-btn:not(:disabled):active {
-      transform: translateY(1px) scale(0.99) translateZ(0) !important;
+      transform: translateY(1px) scale(0.995) !important;
       filter: brightness(0.98);
-      opacity: 0.92;
-      transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1), filter 0.1s ease, opacity 0.1s ease !important;
+      opacity: 0.94;
+      transition: transform var(--motion-feedback) ${T.motion.easeInOut}, filter var(--motion-feedback) ${T.motion.easeOut}, opacity var(--motion-feedback) ${T.motion.easeOut} !important;
     }
 
     /* Smooth section collapse/expand */
     .collapse-section{
       overflow:hidden;
-      transition:max-height .35s cubic-bezier(0.16, 1, 0.3, 1), opacity .25s ease;
     }
-    .collapse-section[data-collapsed="true"]{
-      max-height:0 !important;
-      opacity:0;
-      pointer-events:none;
-    }
-    .collapse-section[data-collapsed="false"]{
-      max-height:5000px;
-      opacity:1;
+    .collapse-section:not(.measured-collapse)[data-collapsed="true"]{
+      display:none;
     }
 
     /* Animated chevron for expand/collapse */
     .chevron-animated{
-      transition:transform .3s var(--spring-stiff);
+      transition:transform var(--motion-state) var(--motion-ease-out);
     }
     .chevron-animated[data-open="true"]{
       transform:rotate(180deg);
@@ -546,13 +529,18 @@ export const GlobalStyles = () => {
     }
     @media screen and (max-width:480px){input,textarea,select{font-size:16px!important}}
     @media (prefers-reduced-motion: reduce){
-      *,*::before,*::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}
+      html{scroll-behavior:auto!important}
+      .slide-up,.fade-in,.scale-in,.score-pop,.tab-transition,.slide-pane,.slide-pane-dismiss,.modal-pane,.modal-pane-dismiss,.stagger-container > *{animation:none!important;transform:none!important;opacity:1!important}
+      .shimmer-bg{animation:none!important}
+      .measured-collapse{transition:none!important}
+      .spin{animation-duration:1.2s!important}
     }
 
     /* ── Native shell viewport: prevent double-tap zoom from trapping the app chrome ── */
     html{touch-action:manipulation;-ms-touch-action:manipulation}
-    *{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
-    input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
+    *{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+    button,[role="button"],nav,label,[data-nonselectable="true"]{-webkit-user-select:none;user-select:none}
+    input,textarea,select,[contenteditable],article,p,li,h1,h2,h3,h4,h5,h6,[data-selectable="true"]{-webkit-user-select:text;user-select:text}
 
     /* ── WCAG 2.4.7: Focus Visible — high-contrast keyboard focus ring ── */
     :focus-visible:not(input):not(textarea):not(select){
@@ -574,14 +562,13 @@ export const GlobalStyles = () => {
 
     /* ── Card Press Feedback (for tappable cards) ── */
     .card-press{
-      transition:transform .3s var(--spring-elastic), box-shadow .3s ease !important;
+      transition:transform var(--motion-state) var(--motion-ease-out), box-shadow var(--motion-state) var(--motion-ease-out) !important;
       cursor:pointer;
-      will-change: transform;
     }
     .card-press:active{
-      transform:scale(0.95) translateZ(0) !important;
-      box-shadow:0 2px 8px rgba(0,0,0,0.5) !important;
-      transition:transform .1s cubic-bezier(0.4,0,0.2,1), box-shadow .1s ease !important;
+      transform:scale(0.985) !important;
+      box-shadow:0 2px 8px rgba(0,0,0,0.35) !important;
+      transition:transform var(--motion-feedback) ${T.motion.easeInOut}, box-shadow var(--motion-feedback) ${T.motion.easeOut} !important;
     }
 
     /* ── Landscape mode: constrain to a centered 520px pillar ── */
@@ -867,14 +854,22 @@ export const ListRow = ({ icon, title, description, value, action, onClick, styl
 };
 
 export const ProgressBar = ({ progress = 0, color = T.accent.primary, style }) => (
-  <div style={{ height: 6, background: T.bg.surface, borderRadius: 3, overflow: "hidden", ...style }}>
+  <div
+    role="progressbar"
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.round(Math.min(Math.max(progress, 0), 100))}
+    style={{ height: 6, background: T.bg.surface, borderRadius: 3, overflow: "hidden", ...style }}
+  >
     <div
       style={{
         height: "100%",
-        width: `${Math.min(Math.max(progress, 0), 100)}%`,
+        width: "100%",
+        transform: `scaleX(${Math.min(Math.max(progress, 0), 100) / 100})`,
+        transformOrigin: "left center",
         background: color,
         borderRadius: 3,
-        transition: "width 1s cubic-bezier(0.16, 1, 0.3, 1), background 0.5s ease",
+        transition: motionTransition(["transform", "background"], T.motion.presentationMs),
       }}
     />
   </div>

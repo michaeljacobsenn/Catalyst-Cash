@@ -82,7 +82,6 @@ export default function InteractiveStackPane({
           pointerEvents: "auto",
           willChange: "transform",
           backfaceVisibility: "hidden",
-          transform: "translateZ(0)",
           contain: "layout paint style",
           ...swipe.motionStyle,
           ...paneStyle,

@@ -733,7 +733,7 @@ describe("RenewalsTab redesign", () => {
     expect(utilityAlert?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
-    expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
+    expect(document.body.textContent).toContain("$79.99/mo · Negotiation playbook");
     expect(document.body.textContent).toContain("Proven Tactic");
   });
 
@@ -814,7 +814,7 @@ describe("RenewalsTab redesign", () => {
     expect(utilityRow?.textContent).not.toContain("Negotiate Bill");
 
     act(() => playbook?.click());
-    expect(document.body.textContent).toContain("$79.99/mo · Negotiation Playbook");
+    expect(document.body.textContent).toContain("$79.99/mo · Negotiation playbook");
     expect(document.body.textContent).toContain("Proven Tactic");
   });
 

@@ -211,6 +211,9 @@ describe("RewardOffersPanel browse and Stage 2 gating", () => {
 
     await setInput(document.querySelector("input[aria-label='Offer merchant']"), "Target");
     await click(buttonWithText("Continue"));
+    const resetPeriod = document.querySelector<HTMLSelectElement>('select[data-native-select="true"]');
+    expect(resetPeriod?.tagName).toBe("SELECT");
+    expect(resetPeriod?.dataset.nativeSelect).toBe("true");
     await click(buttonWithText("Save offer"));
     expect(mocks.toastWarning).toHaveBeenLastCalledWith("Add either a percent-back or dollar-back value.");
 

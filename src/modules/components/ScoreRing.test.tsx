@@ -39,7 +39,7 @@ describe("ScoreRing", () => {
 
   it("applies tier colors and tabular figures", () => {
     render(<ScoreRing score={35} />);
-    const score = Array.from(container?.querySelectorAll("div") || []).find((node) => node.textContent === "0") as HTMLElement;
+    const score = Array.from(container?.querySelectorAll("div") || []).find((node) => node.textContent === "35") as HTMLElement;
     expect(container?.innerHTML).toContain(T.status.red);
     expect(container?.querySelector("[data-score-ring-tone='red']")).toBeTruthy();
     expect(score?.style.fontVariantNumeric).toBe("tabular-nums");

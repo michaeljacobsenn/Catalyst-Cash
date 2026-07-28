@@ -3,19 +3,20 @@
 // Shows Pro value, pricing, and purchase entry points.
 // Only visible when shouldShowGating() returns true.
 // ═══════════════════════════════════════════════════════════════
-import type { PointerEvent, TouchEvent } from "react";
+import { motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../constants.js";
 import { LEDGER_PREVIEW_TELEMETRY_KEY } from "./transactionFeed/ledgerPreviewTelemetry.js";
 import { getPaywallConfig } from "../appConfig.js";
 import { type ExperimentArm, getExperimentArm } from "../experiments.js";
-import { Shield, Sparkles } from "../icons.js";
-import { haptic } from "../haptics.js";
+import { Shield, Sparkles, X } from "../icons.js";
+import { Button } from "../components/Button.js";
 import { log } from "../logger.js";
 import PaywallProofHeader from "./PaywallProofHeader.js";
 import { PAYWALL_CONTEXT, PRO_VALUE_PILLARS, orderUnlocksForDisplay } from "./proPaywall/copy.js";
 import { usePaywallPersonalization } from "./proPaywall/intentOrder.js";
+import { usePaywallSheetMotion } from "./proPaywall/usePaywallSheetMotion.js";
 import PurchaseSection from "./proPaywall/PurchaseSection.js";
 import {
   buildProPricingPresentation,
@@ -82,12 +83,6 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
   const [pricingStatus, setPricingStatus] = useState<PricingStatus>("loading");
   const [purchaseOptions, setPurchaseOptions] = useState<ResolvedProPurchaseOption[]>([]);
   const [purchasing, setPurchasing] = useState(false);
-  const [dragY, setDragY] = useState(0);
-  const [closing, setClosing] = useState(false);
-  const dragStartY = useRef<number | null>(null);
-  const dragStartTime = useRef(0);
-  const dragOffset = useRef(0);
-  const sheetRef = useRef<HTMLDivElement | null>(null);
   const paywallViewTrackedRef = useRef(false);
   const exposureIdRef = useRef(createTelemetryExposureId());
   const pricingRequestRef = useRef(0);
@@ -116,6 +111,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
   const pricingPresentation = useMemo(() => buildProPricingPresentation(purchaseOptions), [purchaseOptions]);
   const availablePlans = useMemo(() => pricingPresentation.plans.map(item => item.plan), [pricingPresentation.plans]);
   const selectedPlanCopy = plan ? pricingPresentation.byPlan[plan] || null : null;
+  const paywallSheet = usePaywallSheetMotion(onClose);
 
   const refreshPricing = useCallback(async () => {
     const requestId = ++pricingRequestRef.current;
@@ -187,80 +183,8 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
     }
   }, [availablePlans, plan]);
 
-  const handleClose = useCallback(() => {
-    setClosing(true);
-    setTimeout(onClose, 250);
-  }, [onClose]);
-
-  const resetDrag = useCallback(() => {
-    dragStartY.current = null;
-    dragStartTime.current = 0;
-    dragOffset.current = 0;
-    setDragY(0);
-  }, []);
-
-  const beginDrag = useCallback((clientY: number, eventTime: number) => {
-    if (closing) return;
-    dragStartY.current = clientY;
-    dragStartTime.current = eventTime || performance.now();
-    dragOffset.current = 0;
-  }, [closing]);
-
-  const updateDrag = useCallback((clientY: number) => {
-    if (dragStartY.current === null) return 0;
-    const delta = Math.max(0, clientY - dragStartY.current);
-    dragOffset.current = delta;
-    setDragY(delta);
-    return delta;
-  }, []);
-
-  const finishDrag = useCallback((eventTime: number) => {
-    if (dragStartY.current === null) return;
-    const elapsed = Math.max(1, (eventTime || performance.now()) - dragStartTime.current);
-    const velocity = dragOffset.current / elapsed;
-    if (dragOffset.current > 92 || (dragOffset.current > 46 && velocity > 0.45)) {
-      handleClose();
-    } else {
-      resetDrag();
-    }
-  }, [handleClose, resetDrag]);
-
-  const onDragStart = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    beginDrag(e.clientY, e.timeStamp);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  }, [beginDrag]);
-
-  const onDragMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    const delta = updateDrag(e.clientY);
-    if (delta > 0) e.preventDefault();
-  }, [updateDrag]);
-
-  const onDragEnd = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (dragStartY.current === null) return;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    finishDrag(e.timeStamp);
-  }, [finishDrag]);
-
-  const onTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-    beginDrag(touch.clientY, e.timeStamp);
-  }, [beginDrag]);
-
-  const onTouchMove = useCallback((e: TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-    const delta = updateDrag(touch.clientY);
-    if (delta > 0) e.preventDefault();
-  }, [updateDrag]);
-
-  const onTouchEnd = useCallback((e: TouchEvent<HTMLDivElement>) => {
-    finishDrag(e.timeStamp);
-  }, [finishDrag]);
-
   const handlePurchase = async () => {
     if (!plan || !selectedPlanCopy) return;
-    haptic.medium();
     setPurchasing(true);
     try {
       const { purchaseProPlan } = await loadRevenueCat();
@@ -304,13 +228,12 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
   };
 
   const handleRestore = async () => {
-    haptic.light();
     const { restorePurchases } = await loadRevenueCat();
     const success = await restorePurchases();
     if (success === true) {
       appWindow.toast?.success?.("Purchases restored successfully. Welcome to Pro!");
       void trackFunnel("pro_unlocked");
-      handleClose();
+      paywallSheet.requestClose();
     } else if (success === null) {
       appWindow.toast?.info?.("In-App Purchases are only available in the iOS app.");
     } else {
@@ -320,33 +243,45 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
 
   return createPortal(
     <div
+      data-dialog-surface="sheet"
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 99999,
-        background: "rgba(0,0,0,0.78)",
-        backdropFilter: "blur(18px)",
-        WebkitBackdropFilter: "blur(18px)",
+        zIndex: T.zIndex.modal,
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "center",
-        animation: closing ? "fadeOut 0.25s ease forwards" : "fadeIn 0.2s ease",
+        pointerEvents: "none",
         overscrollBehavior: "none",
       }}
-      onClick={handleClose}
     >
-      <style>{`
-@keyframes fadeInUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes fadeOut { to { opacity: 0; } }
-@keyframes slideDown { to { transform: translateY(100%); } }
-        `}</style>
+      <motion.div
+        aria-hidden="true"
+        onClick={paywallSheet.requestClose}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.78)",
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+          pointerEvents: "auto",
+          ...paywallSheet.backdropMotionStyle,
+        }}
+      />
       <div
-        ref={sheetRef}
-        onClick={e => e.stopPropagation()}
+        className={paywallSheet.animateEntry ? "slide-up" : undefined}
+        style={{ width: "100%", maxWidth: 520, pointerEvents: "auto" }}
+      >
+      <motion.div
+        ref={paywallSheet.sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Catalyst Cash Pro"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
         className="scroll-area"
         style={{
           width: "100%",
-          maxWidth: 520,
           maxHeight: "94vh",
           overflowY: "auto",
           pointerEvents: "auto",
@@ -356,23 +291,11 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
           border: `1px solid ${T.border.subtle}`,
           borderBottom: "none",
           padding: "22px 22px calc(env(safe-area-inset-bottom, 24px) + 28px)",
-          transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
-          transition: dragY > 0 ? "none" : "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
-          animation: closing
-            ? "slideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards"
-            : "slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
-          opacity: dragY > 0 ? Math.max(0.5, 1 - dragY / 400) : 1,
+          ...paywallSheet.sheetMotionStyle,
         }}
       >
-        {/* Drag handle — always accepts swipe-down to close, regardless of scroll position */}
         <div
-          onPointerDown={onDragStart}
-          onPointerMove={onDragMove}
-          onPointerUp={onDragEnd}
-          onPointerCancel={resetDrag}
-          onTouchStart={onTouchStart}
-          onTouchMove={onTouchMove}
-          onTouchEnd={onTouchEnd}
+          {...paywallSheet.dragHandleProps}
           style={{
             position: "relative",
             margin: "-22px -22px 12px",
@@ -394,34 +317,22 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
           />
         </div>
 
-        {/* Close X button */}
-        <button type="button"
-          onClick={handleClose}
+        <Button
+          variant="icon"
+          size="small"
+          onClick={paywallSheet.requestClose}
+          icon={<X size={18} aria-hidden="true" />}
           style={{
             position: "absolute",
             top: 16,
             right: 16,
-            width: 44,
-            minWidth: 44,
-            height: 44,
-            minHeight: 44,
-            borderRadius: "50%",
-            background: "transparent",
-            border: "none",
-            color: T.text.secondary,
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
+            borderRadius: 999,
+            background: T.bg.surface,
+            borderColor: T.border.subtle,
             zIndex: 2,
-            fontSize: 18,
-            lineHeight: 1,
-            fontWeight: 300,
           }}
-          aria-label="Close"
-        >
-          &times;
-        </button>
+          aria-label="Close Catalyst Cash Pro"
+        />
 
         {effectiveLayoutVariant === "proof_led" ? (
           <>
@@ -504,7 +415,6 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
               style={{
                 padding: "14px 0",
                 borderTop: index === 0 ? "none" : `1px solid ${T.border.subtle}`,
-                animation: `fadeInUp .28s ease-out ${index * 0.04}s both`,
               }}
             >
               <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
@@ -639,7 +549,6 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
             purchasing={purchasing}
             onSelect={(nextPlan) => {
               setPlan(nextPlan);
-              haptic.light();
             }}
             onPurchase={() => void handlePurchase()}
             onRestore={() => void handleRestore()}
@@ -668,7 +577,6 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
                     alignItems: "flex-start",
                     padding: "10px 0",
                     borderTop: i === 0 ? "none" : `1px solid ${T.border.subtle}`,
-                    animation: `fadeInUp .3s ease-out ${i * 0.035}s both`,
                   }}
                 >
                   <div
@@ -704,7 +612,7 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
             href="https://catalystcash.app/terms"
             target="_blank"
             rel="noreferrer"
-            style={{ color: T.text.muted, fontSize: 10, textDecoration: "underline", cursor: "pointer" }}
+            style={{ color: T.text.secondary, fontSize: 12, minHeight: 44, display: "inline-flex", alignItems: "center", textDecoration: "underline", cursor: "pointer" }}
           >
             Terms of Service
           </a>
@@ -712,11 +620,12 @@ export default function ProPaywall({ onClose, source = "default", initialPlan }:
             href="https://catalystcash.app/privacy"
             target="_blank"
             rel="noreferrer"
-            style={{ color: T.text.muted, fontSize: 10, textDecoration: "underline", cursor: "pointer" }}
+            style={{ color: T.text.secondary, fontSize: 12, minHeight: 44, display: "inline-flex", alignItems: "center", textDecoration: "underline", cursor: "pointer" }}
           >
             Privacy Policy
           </a>
         </div>
+      </motion.div>
       </div>
     </div>,
     document.body

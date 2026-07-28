@@ -52,6 +52,20 @@ describe("BottomNavBar", () => {
     vi.useRealTimers();
   });
 
+  it("keeps every tab label visible with stable geometry", () => {
+    const auditTab = container.querySelector<HTMLButtonElement>('button[aria-label="Audit"]');
+    const homeTab = container.querySelector<HTMLButtonElement>('button[aria-label="Home"]');
+    const auditLabel = Array.from(auditTab?.querySelectorAll<HTMLElement>("span") || []).find((node) => node.textContent === "Audit");
+    const homeLabel = Array.from(homeTab?.querySelectorAll<HTMLElement>("span") || []).find((node) => node.textContent === "Home");
+
+    expect(auditTab?.dataset.navItemState).toBe("inactive");
+    expect(homeTab?.dataset.navItemState).toBe("active");
+    expect(auditLabel?.parentElement?.style.height).toBe("16px");
+    expect(homeLabel?.parentElement?.style.height).toBe("16px");
+    expect(auditLabel?.style.opacity).not.toBe("0");
+    expect(homeLabel?.style.opacity).toBe("1");
+  });
+
   it("activates the Audit tab from a keyboard-generated click", () => {
     const auditTab = container.querySelector<HTMLButtonElement>('button[aria-label="Audit"]');
     expect(auditTab).toBeTruthy();

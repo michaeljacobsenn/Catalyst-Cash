@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-26T21:22:20Z",
+  "title": "Design System: Catalyst Cash",
+  "extensions": {
+    "colorMeta": {
+      "ink-base": {
+        "role": "neutral",
+        "displayName": "Midnight Base",
+        "canonical": "#050812",
+        "tonalRamp": ["#020309", "#050812", "#0B111C", "#172235", "#33415C", "#63708A", "#AEBBD1", "#F1F7FF"]
+      },
+      "ink-card": {
+        "role": "neutral",
+        "displayName": "Ledger Card",
+        "canonical": "#0B111C",
+        "tonalRamp": ["#03060B", "#0B111C", "#131D2D", "#24324A", "#40506C", "#6A7890", "#AFBACD", "#F3F7FC"]
+      },
+      "ink-elevated": {
+        "role": "neutral",
+        "displayName": "Raised Ink",
+        "canonical": "#111827",
+        "tonalRamp": ["#05070C", "#111827", "#1B263A", "#2C3A54", "#4A5A75", "#738099", "#B7C0D0", "#F4F7FB"]
+      },
+      "ink-surface": {
+        "role": "neutral",
+        "displayName": "Control Slate",
+        "canonical": "#172235",
+        "tonalRamp": ["#070B12", "#172235", "#25344A", "#394B64", "#596A82", "#7E8BA0", "#C0C7D3", "#F6F8FB"]
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#F1F7FF",
+        "tonalRamp": ["#17202B", "#293646", "#46566A", "#697A90", "#91A1B5", "#BAC7D7", "#DCE5EF", "#F1F7FF"]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Quiet Silver",
+        "canonical": "#AEBBD1",
+        "tonalRamp": ["#101722", "#222D3C", "#3C4A5D", "#5A687D", "#7B899D", "#9BA9BD", "#C4CEE0", "#EFF3FA"]
+      },
+      "text-dim": {
+        "role": "neutral",
+        "displayName": "Evidence Gray",
+        "canonical": "#7F8DA6",
+        "tonalRamp": ["#0F151F", "#202A39", "#374457", "#515F74", "#6B7990", "#8C99AD", "#BAC4D3", "#EDF1F7"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Resting Gray",
+        "canonical": "#6F7C94",
+        "tonalRamp": ["#0E141D", "#1E2835", "#344052", "#4B586C", "#657288", "#8794A8", "#B7C0CF", "#EBEFF5"]
+      },
+      "catalyst-violet": {
+        "role": "primary",
+        "displayName": "Catalyst Violet",
+        "canonical": "#9B6CFF",
+        "tonalRamp": ["#170B36", "#2B155C", "#45238B", "#6C3DF4", "#9B6CFF", "#BCA0FF", "#DDD1FF", "#F5F0FF"]
+      },
+      "catalyst-violet-deep": {
+        "role": "primary",
+        "displayName": "Deep Catalyst Violet",
+        "canonical": "#6C3DF4",
+        "tonalRamp": ["#13082F", "#251052", "#3C1B7C", "#5428B0", "#6C3DF4", "#9A79F8", "#CBB9FC", "#F2EDFF"]
+      },
+      "progress-emerald": {
+        "role": "secondary",
+        "displayName": "Progress Emerald",
+        "canonical": "#43F19A",
+        "tonalRamp": ["#032117", "#06402A", "#0A6541", "#158F5E", "#43F19A", "#78F5B8", "#B1F9D6", "#EBFFF5"]
+      },
+      "interface-teal": {
+        "role": "secondary",
+        "displayName": "Interface Teal",
+        "canonical": "#2DD4BF",
+        "tonalRamp": ["#03201D", "#064039", "#08645A", "#0D8F80", "#2DD4BF", "#68E3D4", "#A7F2E9", "#EAFFFC"]
+      },
+      "info-blue": {
+        "role": "tertiary",
+        "displayName": "Information Blue",
+        "canonical": "#72D7FF",
+        "tonalRamp": ["#08202B", "#0D3C52", "#155D7C", "#2584AC", "#72D7FF", "#9DE4FF", "#C8F0FF", "#F0FBFF"]
+      },
+      "review-amber": {
+        "role": "tertiary",
+        "displayName": "Review Amber",
+        "canonical": "#D4A15F",
+        "tonalRamp": ["#241507", "#43280E", "#694016", "#925D24", "#D4A15F", "#E3BD8A", "#F1D9B8", "#FFF7EB"]
+      },
+      "destructive-red": {
+        "role": "tertiary",
+        "displayName": "Destructive Red",
+        "canonical": "#DE6B72",
+        "tonalRamp": ["#2A0B0E", "#4B151A", "#76232A", "#A43740", "#DE6B72", "#E9989D", "#F3C3C6", "#FFF1F2"]
+      },
+      "paper-base": {
+        "role": "neutral",
+        "displayName": "Paper Base",
+        "canonical": "#F6F8FC",
+        "tonalRamp": ["#17202B", "#2E3947", "#526071", "#7D8999", "#ABB4C1", "#D0D6DF", "#E9EDF3", "#F6F8FC"]
+      },
+      "paper-card": {
+        "role": "neutral",
+        "displayName": "Paper Card",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#1A1A1A", "#353535", "#595959", "#808080", "#A6A6A6", "#CCCCCC", "#E8E8E8", "#FFFFFF"]
+      },
+      "paper-text": {
+        "role": "neutral",
+        "displayName": "Paper Text",
+        "canonical": "#161C26",
+        "tonalRamp": ["#080A0D", "#161C26", "#2B3442", "#475263", "#6C788A", "#98A2B1", "#CCD2DB", "#F5F7FA"]
+      },
+      "paper-violet": {
+        "role": "primary",
+        "displayName": "Paper Violet",
+        "canonical": "#7B69D8",
+        "tonalRamp": ["#16102F", "#2A2055", "#43347F", "#5F4DAE", "#7B69D8", "#A89BE7", "#D0C9F3", "#F3F0FD"]
+      },
+      "paper-emerald": {
+        "role": "secondary",
+        "displayName": "Paper Emerald",
+        "canonical": "#29956A",
+        "tonalRamp": ["#061D15", "#0A3828", "#10573E", "#197856", "#29956A", "#65B993", "#A5D9C2", "#E9F8F1"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "App Display", "purpose": "Rare app-level statements and consequential values." },
+      "headline": { "displayName": "App Headline", "purpose": "Page and major section anchors." },
+      "title": { "displayName": "Surface Title", "purpose": "Cards, sheets, and decision groups." },
+      "body": { "displayName": "App Body", "purpose": "Explanations and routine content." },
+      "label": { "displayName": "Control Label", "purpose": "Actions and compact metadata." },
+      "mono": { "displayName": "Evidence Label", "purpose": "Short uppercase eyebrows and system facts only." },
+      "website-display": { "displayName": "Editorial Display", "purpose": "Expressive marketing and proof-led headlines." },
+      "website-body": { "displayName": "Editorial Body", "purpose": "Readable public product and support copy." }
+    },
+    "shadows": [
+      { "name": "quiet-edge", "value": "0 1px 2px rgba(0,0,0,0.24)", "purpose": "Compact controls and subtle separation." },
+      { "name": "ledger-card", "value": "0 10px 28px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)", "purpose": "Primary grouped surfaces." },
+      { "name": "presented-surface", "value": "0 16px 40px rgba(0,0,0,0.28), 0 6px 18px rgba(0,0,0,0.14)", "purpose": "Dialogs, sheets, and temporary elevated content." },
+      { "name": "brand-trace", "value": "0 0 26px rgba(155,108,255,0.12)", "purpose": "Rare, static identity emphasis." }
+    ],
+    "motion": [
+      { "name": "instant", "value": "90ms", "purpose": "Reduced-motion or near-immediate state acknowledgment." },
+      { "name": "feedback", "value": "120ms", "purpose": "Press, hover, and compact feedback." },
+      { "name": "state", "value": "180ms", "purpose": "Selection, disclosure, and small state changes." },
+      { "name": "presentation", "value": "240ms", "purpose": "Dialog, sheet, and navigation presentation." },
+      { "name": "slow-cap", "value": "320ms", "purpose": "Maximum routine authored transition duration." },
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Default entrance and direct feedback easing." },
+      { "name": "drawer", "value": "cubic-bezier(0.32, 0.72, 0, 1)", "purpose": "iOS-like sheets and drawers." }
+    ],
+    "breakpoints": [
+      { "name": "compact-phone", "value": "390px" },
+      { "name": "website-phone", "value": "600px" },
+      { "name": "website-navigation", "value": "1024px" },
+      { "name": "editorial-max", "value": "1200px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The decisive action on a surface; 44 points minimum and violet by default.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Continue</button>",
+      "css": ".ds-btn-primary { min-height: 44px; padding: 0 18px; border: 1px solid rgba(255,255,255,.1); border-radius: 16px; background: linear-gradient(180deg,#7F55FB,#6C3DF4); color: #fff; font: 650 14px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; box-shadow: 0 10px 26px rgba(0,0,0,.24); transition: transform 120ms cubic-bezier(.16,1,.3,1), filter 120ms cubic-bezier(.16,1,.3,1); } .ds-btn-primary:active { transform: scale(.985); filter: brightness(.94); } .ds-btn-primary:focus-visible { outline: 3px solid rgba(155,108,255,.55); outline-offset: 2px; } @media (hover:hover) and (pointer:fine) { .ds-btn-primary:hover { filter: brightness(1.08); } }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A supporting action with the same geometry and quieter contrast.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Not now</button>",
+      "css": ".ds-btn-secondary { min-height: 44px; padding: 0 18px; border: 1px solid rgba(166,184,216,.17); border-radius: 16px; background: #172235; color: #F1F7FF; font: 650 14px/1 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; transition: background-color 120ms cubic-bezier(.16,1,.3,1), transform 120ms cubic-bezier(.16,1,.3,1); } .ds-btn-secondary:active { transform: scale(.985); background: #111827; } .ds-btn-secondary:focus-visible { outline: 3px solid rgba(155,108,255,.55); outline-offset: 2px; } @media (hover:hover) and (pointer:fine) { .ds-btn-secondary:hover { background: #1D2A40; } }"
+    },
+    {
+      "name": "Labeled Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A persistent label, native text field, and visible focus boundary.",
+      "html": "<label class=\"ds-field\"><span>Monthly amount</span><div><span>$</span><input inputmode=\"decimal\" value=\"240\" aria-label=\"Monthly amount\"></div></label>",
+      "css": ".ds-field { display: grid; gap: 8px; color: #AEBBD1; font: 650 12px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; } .ds-field div { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid rgba(166,184,216,.17); border-radius: 16px; background: #172235; color: #7F8DA6; } .ds-field div:focus-within { border-color: rgba(155,108,255,.7); box-shadow: 0 0 0 3px rgba(155,108,255,.16); } .ds-field input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #F1F7FF; font: 500 16px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; }"
+    },
+    {
+      "name": "Answer Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A single financial answer followed by brief context and one nearby action.",
+      "html": "<section class=\"ds-answer-card\"><p class=\"ds-eyebrow\">SAFE TO SPEND</p><strong>$84</strong><p>Available today after bills and goals.</p><button type=\"button\">See the math</button></section>",
+      "css": ".ds-answer-card { width: min(320px,100%); padding: 20px; border: 1px solid rgba(166,184,216,.17); border-radius: 20px; background: #0B111C; color: #F1F7FF; box-shadow: 0 10px 28px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.12); font-family: -apple-system,BlinkMacSystemFont,system-ui,sans-serif; } .ds-answer-card .ds-eyebrow { margin: 0 0 8px; color: #7F8DA6; font: 700 11px/1.35 ui-monospace,SFMono-Regular,monospace; letter-spacing: .08em; } .ds-answer-card strong { display: block; font-size: 40px; line-height: 1.05; letter-spacing: -.03em; } .ds-answer-card p:not(.ds-eyebrow) { margin: 8px 0 16px; color: #AEBBD1; font-size: 14px; line-height: 1.45; } .ds-answer-card button { min-height: 44px; padding: 0; border: 0; background: transparent; color: #9B6CFF; font-weight: 700; } .ds-answer-card button:focus-visible { outline: 3px solid rgba(155,108,255,.55); outline-offset: 2px; border-radius: 8px; }"
+    },
+    {
+      "name": "Native Choice",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A real native select for short, ordinary value lists.",
+      "html": "<label class=\"ds-choice\"><span>Repeat</span><select aria-label=\"Repeat\"><option>Monthly</option><option>Quarterly</option><option>Yearly</option></select></label>",
+      "css": ".ds-choice { display: grid; gap: 8px; color: #AEBBD1; font: 650 12px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; } .ds-choice select { width: 100%; min-height: 44px; padding: 0 40px 0 14px; border: 1px solid rgba(166,184,216,.17); border-radius: 16px; background-color: #172235; color: #F1F7FF; font: 500 16px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; } .ds-choice select:focus-visible { outline: 3px solid rgba(155,108,255,.55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Decision Sheet",
+      "kind": "custom",
+      "refersTo": "sheet",
+      "description": "A presented decision with one backdrop, strong title, explicit consequence, and clear actions.",
+      "html": "<section class=\"ds-sheet\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ds-sheet-title\"><div class=\"ds-sheet-copy\"><p>REVIEW CHANGE</p><h2 id=\"ds-sheet-title\">Update this renewal?</h2><span>Your saved history stays unchanged.</span></div><div class=\"ds-sheet-actions\"><button class=\"ds-sheet-secondary\" type=\"button\">Cancel</button><button class=\"ds-sheet-primary\" type=\"button\">Update renewal</button></div></section>",
+      "css": ".ds-sheet { width: min(420px,100%); padding: 24px; border: 1px solid rgba(166,184,216,.17); border-radius: 28px; background: #111827; color: #F1F7FF; box-shadow: 0 16px 40px rgba(0,0,0,.28),0 6px 18px rgba(0,0,0,.14); font-family: -apple-system,BlinkMacSystemFont,system-ui,sans-serif; } .ds-sheet-copy p { margin: 0 0 8px; color: #7F8DA6; font: 700 11px/1.35 ui-monospace,SFMono-Regular,monospace; letter-spacing: .08em; } .ds-sheet-copy h2 { margin: 0; font-size: 24px; line-height: 1.2; } .ds-sheet-copy span { display: block; margin-top: 8px; color: #AEBBD1; font-size: 14px; line-height: 1.45; } .ds-sheet-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; margin-top: 24px; } .ds-sheet-actions button { min-height: 44px; border-radius: 16px; color: #F1F7FF; font-weight: 700; } .ds-sheet-secondary { border: 1px solid rgba(166,184,216,.17); background: #172235; } .ds-sheet-primary { border: 0; background: #6C3DF4; } .ds-sheet-actions button:focus-visible { outline: 3px solid rgba(155,108,255,.55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bottom Navigation",
+      "kind": "nav",
+      "refersTo": "bottom-navigation",
+      "description": "Persistent icon-and-label destinations with a visible active state and 44-point targets.",
+      "html": "<nav class=\"ds-bottom-nav\" aria-label=\"Primary\"><button class=\"is-active\" type=\"button\"><span aria-hidden=\"true\">●</span><small>Today</small></button><button type=\"button\"><span aria-hidden=\"true\">◇</span><small>Cashflow</small></button><button type=\"button\"><span aria-hidden=\"true\">◎</span><small>Settings</small></button></nav>",
+      "css": ".ds-bottom-nav { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; padding: 8px; border: 1px solid rgba(166,184,216,.17); border-radius: 20px; background: rgba(5,9,17,.94); color: #7F8DA6; font-family: -apple-system,BlinkMacSystemFont,system-ui,sans-serif; } .ds-bottom-nav button { min-height: 52px; display: grid; place-items: center; align-content: center; gap: 3px; border: 0; border-radius: 12px; background: transparent; color: inherit; } .ds-bottom-nav button.is-active { background: rgba(155,108,255,.13); color: #F1F7FF; box-shadow: inset 0 -2px #9B6CFF; } .ds-bottom-nav span { font-size: 18px; line-height: 1; } .ds-bottom-nav small { font-size: 11px; font-weight: 700; } .ds-bottom-nav button:focus-visible { outline: 3px solid rgba(155,108,255,.55); outline-offset: 1px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Private Ledger",
+    "overview": "Catalyst Cash should feel like a calm, precise financial instrument that gives the answer first, explains it clearly, and keeps the user in control. The iPhone app is the primary product. The website is its editorial, product-proof expression rather than a separate visual identity.\n\nThe experience is dark-first and trust-led, with deep navy foundations, restrained violet brand emphasis, and emerald reserved for positive outcomes. Existing routes, factual copy, analytics hooks, logo assets, legal language, and real product screenshots remain canonical unless a product decision explicitly changes them.",
+    "keyCharacteristics": [
+      "Answer-first hierarchy",
+      "Calm, high-contrast dark surfaces",
+      "Restrained violet identity with semantic emerald feedback",
+      "Native iPhone behavior for routine interactions",
+      "Purposeful, interruptible motion",
+      "Shared components and predictable behavior across app and website"
+    ],
+    "rules": [
+      { "name": "The Answer-First Rule", "body": "Lead with the current answer or decision, then supporting context, then actions.", "section": "layout" },
+      { "name": "The Two-Accent Rule", "body": "Violet identifies Catalyst and selection; emerald communicates positive financial state. Do not decorate a surface with both unless their meanings are clear.", "section": "colors" },
+      { "name": "The Native Choice Rule", "body": "Use a real platform-native select for short, ordinary value lists. Use a searchable selection sheet only when volume or lookup cost makes search materially useful, including issuer and card catalogs. Action menus are menus, not dropdown fields.", "section": "components" },
+      { "name": "The Motion Has a Job Rule", "body": "Motion may explain entry, exit, hierarchy, continuity, direct manipulation, or earned feedback. It must not delay routine work or run forever for decoration.", "section": "elevation" },
+      { "name": "The 44-Point Rule", "body": "Every interactive target is at least 44 by 44 points, even when its visible icon is smaller.", "section": "components" },
+      { "name": "The One Dominant Accent Rule", "body": "One accent leads each component. Status colors describe status; they are not decorative alternatives.", "section": "colors" },
+      { "name": "The Evidence Beyond Color Rule", "body": "Financial meaning always has a text, icon, shape, or position cue in addition to color.", "section": "colors" },
+      { "name": "The Sentence-Case Rule", "body": "Actions and headings use sentence case. Uppercase monospace is reserved for short eyebrow text.", "section": "typography" },
+      { "name": "The Critical Value Rule", "body": "Decision-critical values receive size before weight and never truncate solely to preserve a fixed card height.", "section": "typography" },
+      { "name": "The Containment Before Shadow Rule", "body": "Use tonal steps and subtle borders before adding stronger shadows.", "section": "elevation" },
+      { "name": "The No Attention Loop Rule", "body": "A routine setting, offer, or control never uses a perpetual glow, shimmer, or bounce to demand attention.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do put the user's current financial answer before charts and history.",
+      "Do reuse shared action, dialog, spacing, color, and motion primitives.",
+      "Do keep manual entry first-class and connected-account assistance optional.",
+      "Do use native iOS behavior for short selections and familiar system interactions.",
+      "Do keep motion interruptible, fast, and reversible; honor reduced motion without removing useful state feedback.",
+      "Do test dark and light themes, compact and large widths, keyboard navigation, VoiceOver semantics, and real iPhone safe areas.",
+      "Do keep website facts and shell elements generated from a single canonical source."
+    ],
+    "donts": [
+      "Don't add ornamental gradients, perpetual shimmer, bouncing, or glow to routine surfaces.",
+      "Don't animate core navigation, charts, or list rows merely to make the interface feel busy.",
+      "Don't use tiny icon buttons, nested clickable controls, false drag handles, or invisible active states.",
+      "Don't replace a useful searchable issuer or card catalog with a long native picker.",
+      "Don't invent product claims, testimonials, plan limits, prices, or security promises.",
+      "Don't create one-off modal, button, or spacing systems inside feature files.",
+      "Don't hide destructive consequences, silently resolve ambiguous financial choices, or make AI output look more certain than deterministic calculations."
+    ]
+  }
+}

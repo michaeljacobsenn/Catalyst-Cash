@@ -178,7 +178,7 @@ export function SupportCommunityCard() {
                 onClick={handleJoinDiscord}
                 aria-label="Join the Catalyst Cash Discord"
                 style={{
-                  minHeight: 40,
+                  minHeight: 44,
                   borderRadius: 999,
                   border: `1px solid ${settingsColorAlpha(DISCORD_LIGHT_BLURPLE, "66")}`,
                   background: DISCORD_BLURPLE,
@@ -302,17 +302,6 @@ export function ReferralCard() {
 
   return (
     <div data-settings-promo-section="referral">
-      <style>{`
-        @keyframes catalystReferralGoldGlow {
-          0%, 100% { opacity: 0.56; transform: translate3d(-10%, -6%, 0) scale(0.96); }
-          50% { opacity: 0.92; transform: translate3d(4%, 5%, 0) scale(1.04); }
-        }
-        @keyframes catalystReferralGoldSheen {
-          0% { transform: translateX(-130%); opacity: 0; }
-          35% { opacity: 0.34; }
-          70%, 100% { transform: translateX(130%); opacity: 0; }
-        }
-      `}</style>
       <span
         style={{
           fontSize: 13,
@@ -345,20 +334,8 @@ export function ReferralCard() {
             position: "absolute",
             inset: "-35% -20%",
             background: `radial-gradient(circle at 50% 50%, ${settingsColorAlpha(referralGold, "20")}, transparent 40%)`,
-            animation: "catalystReferralGoldGlow 4.8s ease-in-out infinite",
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            left: 0,
-            width: "34%",
-            background: `linear-gradient(90deg, transparent, ${settingsColorAlpha(referralGold, "24")}, transparent)`,
-            animation: "catalystReferralGoldSheen 5.8s ease-in-out infinite",
+            opacity: 0.62,
+            transform: "translate3d(-6%, -4%, 0) scale(0.98)",
             pointerEvents: "none",
           }}
         />
@@ -887,7 +864,7 @@ export function RootSettingsSection({
                       }}
                       className="hover-btn"
                       style={{
-                        minHeight: 36,
+                        minHeight: 44,
                         fontSize: 11,
                         fontWeight: 900,
                         color: T.accent.primary,

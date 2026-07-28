@@ -142,7 +142,7 @@ export default function TrialClaimedPopup() {
             animation: prefersReducedMotion
               ? "none"
               : phase === "exiting"
-                ? `trialConfirmationOut ${EXIT_MS}ms ease-in both`
+                ? `trialConfirmationOut ${EXIT_MS}ms ${T.motion.easeOut} both`
                 : "trialConfirmationIn 520ms cubic-bezier(0.16, 1.18, 0.3, 1) both",
             transition: prefersReducedMotion ? `opacity ${EXIT_MS}ms ease` : "none",
           }}

@@ -56,7 +56,6 @@ function getRewardCalloutLabel(confidence: TransactionRewardComparison["usedCard
 
 export interface TransactionRowProps {
   txn: TransactionRecord;
-  animationDelay: string;
   categoryIconMap: Record<string, IconComponent>;
   isReviewing: boolean;
   onToggleReview: () => void;
@@ -65,7 +64,6 @@ export interface TransactionRowProps {
 
 export function TransactionRow({
   txn,
-  animationDelay,
   categoryIconMap,
   isReviewing,
   onToggleReview,
@@ -273,7 +271,6 @@ export function TransactionRow({
         background: "transparent",
         boxShadow: "none",
         transform: "none",
-        animationDelay,
       }}
     >
         {shouldShowProjectedMatch && txn.optimalCard && txn.rewardComparison ? (

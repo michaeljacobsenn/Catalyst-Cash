@@ -16,8 +16,8 @@
 
     /* Text */
     --text: #EAF0F7;
-    --muted: #93A1B4;
-    --dim: #5B6980;
+    --muted: #A6B2C3;
+    --dim: #7C899E;
 
     /* Accents (aligned with app theme tokens) */
     --green: #10B981;
@@ -36,6 +36,13 @@
     --max: 1200px;
     --nav-h: 72px;
     --gutter: clamp(20px, 4vw, 40px);
+
+    /* Motion: feedback 120ms, state 180ms, presentation 240ms. */
+    --motion-feedback: 120ms;
+    --motion-state: 180ms;
+    --motion-presentation: 240ms;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* ------------------------------------------------------------------ reset */
@@ -176,10 +183,9 @@ h1 em {
     align-items: center;
     gap: 12px;
     font-family: var(--font-m);
-    font-size: 11.5px;
-    font-weight: 500;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     color: var(--green-2);
     margin-bottom: 22px;
 }
@@ -225,7 +231,11 @@ h1 em {
     font-size: 15px;
     font-weight: 600;
     letter-spacing: 0.01em;
-    transition: background 0.22s, border-color 0.22s, color 0.22s, transform 0.22s;
+    transition:
+        background var(--motion-state) var(--ease-out),
+        border-color var(--motion-state) var(--ease-out),
+        color var(--motion-state) var(--ease-out),
+        transform var(--motion-feedback) var(--ease-out);
 }
 
 .btn:active {
@@ -271,11 +281,6 @@ h1 em {
     display: block;
 }
 
-.appstore-badge:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.8);
-}
-
 /* App Store CTA pairs share one exact footprint across every page. */
 .store-cta-row > .appstore-badge,
 .store-cta-row > .btn {
@@ -315,6 +320,7 @@ h1 em {
     font-size: 18.5px;
     letter-spacing: -0.01em;
     color: var(--text);
+    min-height: 44px;
 }
 
 .brand img {
@@ -324,14 +330,18 @@ h1 em {
 .nav-links {
     display: flex;
     align-items: center;
-    gap: 30px;
+    gap: 24px;
 }
 
 .nav-links a {
+    position: relative;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
     font-size: 14.5px;
     font-weight: 500;
     color: var(--muted);
-    transition: color 0.2s;
+    transition: color var(--motion-state) var(--ease-out);
 }
 
 .nav-links a:hover,
@@ -339,7 +349,19 @@ h1 em {
     color: var(--text);
 }
 
+.nav-links a[aria-current="page"]::after {
+    position: absolute;
+    right: 0;
+    bottom: 5px;
+    left: 0;
+    height: 1px;
+    content: "";
+    background: var(--green-2);
+    opacity: 0.82;
+}
+
 .nav-links .nav-cta {
+    min-height: 44px;
     padding: 10px 20px;
     border-radius: 9px;
     background: var(--green);
@@ -383,7 +405,9 @@ h1 em {
     height: 2px;
     border-radius: 2px;
     background: var(--text);
-    transition: transform 0.3s, opacity 0.3s;
+    transition:
+        transform var(--motion-state) var(--ease-out),
+        opacity var(--motion-feedback) var(--ease-out);
 }
 
 .hamburger.active span:nth-child(1) {
@@ -405,7 +429,7 @@ h1 em {
     background: rgba(2, 4, 8, 0.65);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.35s;
+    transition: opacity var(--motion-state) var(--ease-out);
 }
 
 .mobile-overlay.active {
@@ -432,7 +456,16 @@ body.nav-open {
 }
 
 .hero-copy h1 {
-    margin-bottom: 26px;
+    margin-bottom: 16px;
+}
+
+.hero-context {
+    margin: 0 0 14px;
+    font-family: var(--font-m);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--green-2);
 }
 
 .hero-copy .lede {
@@ -512,10 +545,10 @@ body.nav-open {
 
 .hero-chip .k {
     font-family: var(--font-m);
-    font-size: 10px;
-    font-weight: 500;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.08em;
     color: var(--dim);
 }
 
@@ -738,7 +771,7 @@ body.nav-open {
     font-family: var(--font-d);
     font-weight: 600;
     font-size: clamp(29px, 4.2vw, 54px);
-    line-height: 1.1;
+    line-height: 1.3;
     letter-spacing: -0.022em;
     max-width: 20ch;
     margin: 0 auto;
@@ -1181,7 +1214,7 @@ body.nav-open {
     letter-spacing: -0.005em;
     cursor: pointer;
     list-style: none;
-    transition: color 0.2s;
+    transition: color var(--motion-feedback) var(--ease-out);
 }
 
 .faq-item summary::-webkit-details-marker {
@@ -1202,7 +1235,7 @@ body.nav-open {
     font-size: 20px;
     font-weight: 400;
     color: var(--green-2);
-    transition: transform 0.3s;
+    transition: transform var(--motion-state) var(--ease-out);
 }
 
 .faq-item[open] summary::after {
@@ -1210,15 +1243,41 @@ body.nav-open {
 }
 
 .faq-item p {
-    padding: 0 0 26px;
     max-width: 66ch;
+    margin: 0 0 16px;
+    padding: 0;
     font-size: 15px;
     color: var(--muted);
+}
+
+.faq-item p:last-child {
+    margin-bottom: 0;
 }
 
 .faq-item a {
     color: var(--green-2);
     border-bottom: 1px solid rgba(58, 230, 164, 0.35);
+}
+
+.faq-item:not([open]) > .faq-answer {
+    display: block;
+}
+
+.faq-answer {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+    transition:
+        opacity var(--motion-feedback) var(--ease-out),
+        transform var(--motion-state) var(--ease-out);
+}
+
+.faq-answer-inner {
+    padding-bottom: 26px;
+}
+
+.faq-item[open][data-answer-visible="true"] > .faq-answer {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
 }
 
 /* FAQ page search */
@@ -1543,7 +1602,7 @@ body.nav-open {
     gap: 12px;
 }
 
-.footer-col h4 {
+.footer-col h3 {
     font-family: var(--font-m);
     font-size: 11px;
     font-weight: 500;
@@ -1576,6 +1635,7 @@ body.nav-open {
 }
 
 .footer-legal {
+    max-width: 65ch;
     margin-top: clamp(36px, 6vh, 56px);
     padding-top: 24px;
     border-top: 1px solid var(--line);
@@ -1588,9 +1648,10 @@ body.nav-open {
 /* --------------------------------------------------------------- reveal */
 .reveal {
     opacity: 0;
-    transform: translateY(16px);
-    transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s),
-        transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0s);
+    transform: translate3d(0, 10px, 0);
+    transition:
+        opacity 320ms var(--ease-out) var(--d, 0s),
+        transform 320ms var(--ease-out) var(--d, 0s);
 }
 
 .reveal.in {
@@ -1618,14 +1679,17 @@ body.nav-open {
         padding: 104px 34px 40px;
         background: var(--bg-2);
         border-left: 1px solid var(--line);
-        transform: translateX(105%);
-        transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+        transform: translate3d(105%, 0, 0);
         visibility: hidden;
+        transition:
+            transform var(--motion-presentation) var(--ease-drawer),
+            visibility 0s linear var(--motion-presentation);
     }
 
     .nav-links.open {
-        transform: none;
+        transform: translate3d(0, 0, 0);
         visibility: visible;
+        transition-delay: 0s;
     }
 
     .nav-links a {
@@ -1793,21 +1857,52 @@ body.nav-open {
 }
 
 /* ------------------------------------------------------- reduced motion */
+@media (hover: hover) and (pointer: fine) {
+    .appstore-badge:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.8);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
     }
 
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-    }
-
     .reveal {
         opacity: 1;
         transform: none;
+        transition: none;
+    }
+
+    .btn,
+    .appstore-badge,
+    .faq-answer {
+        transform: none;
+    }
+
+    .faq-answer {
+        transition: opacity 90ms var(--ease-out);
+    }
+
+    .hamburger span,
+    .mobile-overlay {
+        transition-duration: 90ms;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 1024px) {
+    .nav-links {
+        transform: none;
+        opacity: 0;
+        transition:
+            opacity 90ms var(--ease-out),
+            visibility 0s linear 90ms;
+    }
+
+    .nav-links.open {
+        transform: none;
+        opacity: 1;
+        transition-delay: 0s;
     }
 }

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useState } from "react";
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { Loader2 } from "../icons.js";
 import { T } from "../constants.js";
-import { motionTransition } from "./motion.js";
+import { canHoverMotion, motionTransition } from "./motion.js";
 
 export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive" | "icon";
 export type ButtonSize = "small" | "medium" | "large";
@@ -103,6 +103,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     onMouseUp,
     onMouseLeave,
     onMouseEnter,
+    onPointerDown,
+    onPointerUp,
+    onPointerCancel,
     onFocus,
     onBlur,
     ...props
@@ -113,6 +116,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const [pressed, setPressed] = useState(false);
   const isDisabled = Boolean(disabled || loading);
   const sizeStyle = SIZE_STYLES[size];
+  const hoverCapable = canHoverMotion();
 
   const isIconOnly = variant === "icon";
   const missingIconLabel = isIconOnly && !props["aria-label"];
@@ -156,12 +160,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={isDisabled}
       aria-label={missingIconLabel ? "Icon button missing aria-label" : props["aria-label"]}
       aria-busy={loading || undefined}
+      data-ui-control="button"
       data-variant={variant}
       data-size={size}
       data-loading={loading ? "true" : undefined}
       data-accessibility-error={missingIconLabel ? "icon-aria-label-required" : undefined}
       onMouseEnter={(event) => {
-        setHovered(true);
+        if (hoverCapable) setHovered(true);
         onMouseEnter?.(event);
       }}
       onMouseLeave={(event) => {
@@ -176,6 +181,18 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       onMouseUp={(event) => {
         setPressed(false);
         onMouseUp?.(event);
+      }}
+      onPointerDown={(event) => {
+        if (!isDisabled && event.button === 0) setPressed(true);
+        onPointerDown?.(event);
+      }}
+      onPointerUp={(event) => {
+        setPressed(false);
+        onPointerUp?.(event);
+      }}
+      onPointerCancel={(event) => {
+        setPressed(false);
+        onPointerCancel?.(event);
       }}
       onFocus={(event) => {
         onFocus?.(event);

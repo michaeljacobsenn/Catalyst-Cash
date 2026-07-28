@@ -157,20 +157,28 @@ export default function ManualCardIncentiveSheet({
                   />
                 </ManualField>
                 <ManualField label="Type" hint="Required">
-                  <SearchableSelect
-                    options={MANUAL_TYPE_OPTIONS}
+                  <select
+                    aria-label="Card incentive type"
+                    data-native-select="true"
                     value={form.manualType}
-                    onChange={(manualType) =>
+                    onChange={(event) =>
                       setForm((value) => ({
                         ...value,
-                        manualType: manualType as ManualCardIncentiveType,
+                        manualType: event.currentTarget.value as ManualCardIncentiveType,
                       }))
                     }
-                    placeholder="Choose type"
-                    searchPlaceholder="Search types"
-                    forceSheet
-                    buttonStyle={selectButtonStyle}
-                  />
+                    style={{
+                      ...selectButtonStyle,
+                      appearance: "auto",
+                      WebkitAppearance: "menulist",
+                    }}
+                  >
+                    {MANUAL_TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                 </ManualField>
               </ManualFieldGrid>
               <ManualField label="Program name" hint="Required">

@@ -735,15 +735,24 @@ export default function RewardOffersPanel({
               >
                 <div style={{ display: "grid", gap: 11, paddingTop: 2 }}>
                   <ManualField label="Resets">
-                    <SearchableSelect
-                      options={OFFER_PERIOD_OPTIONS}
+                    <select
+                      data-native-select="true"
                       value={offerForm.period}
-                      onChange={(period) => setOfferForm((prev) => ({ ...prev, period }))}
-                      placeholder="One-time"
-                      searchPlaceholder="Search periods"
-                      forceSheet
-                      buttonStyle={offerSelectButtonStyle}
-                    />
+                      onChange={(event) =>
+                        setOfferForm((prev) => ({ ...prev, period: event.currentTarget.value }))
+                      }
+                      style={{
+                        ...offerSelectButtonStyle,
+                        appearance: "auto",
+                        WebkitAppearance: "menulist",
+                      }}
+                    >
+                      {OFFER_PERIOD_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
                   </ManualField>
                   <ManualFieldGrid minWidth={130}>
                     <ManualField label="Limit each reset" hint="Optional">
@@ -1135,7 +1144,7 @@ const markUnusedInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.red
 const markExpiredInlineButtonStyle = rewardsCompactInlineActionStyle(T.status.amber);
 
 const smallSecondaryButtonStyle = {
-  minHeight: 40,
+  minHeight: 44,
   padding: "0 12px",
   borderRadius: 12,
   border: `1px solid ${T.border.default}`,

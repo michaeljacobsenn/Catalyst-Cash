@@ -397,7 +397,7 @@ function cleanText(value) {
   return String(value || "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 120);
+    .slice(0, 500);
 }
 
 function maxOverflow(samples = {}) {
@@ -405,6 +405,23 @@ function maxOverflow(samples = {}) {
 }
 
 async function applyBaseRoutes(page) {
+  await page.route(/^https:\/\/corsproxy\.io\/\?url=/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        chart: {
+          result: [{
+            meta: { regularMarketPrice: 1, previousClose: 1, currency: "USD" },
+            timestamp: [],
+            indicators: { quote: [{ close: [] }] },
+          }],
+          error: null,
+        },
+      }),
+    });
+  });
+
   await page.route(CONFIG_ROUTE, async (route) => {
     await route.fulfill({
       status: 200,
@@ -751,7 +768,7 @@ async function captureAuditState(page, outputDir) {
   await runButton.waitFor({ state: "visible", timeout: 15000 });
   const home = await captureSamples(page, outputDir, "audit-home", { rootSelector: MAIN_PAGE_SELECTOR });
 
-  await page.getByText("April 20, 2026").first().click();
+  await page.getByText(/04-20-2026|April 20, 2026/).first().click();
   await page.getByText("Audit Summary").first().waitFor({ state: "visible", timeout: 15000 });
   const result = await captureSamples(page, outputDir, "audit-result", { rootSelector: MAIN_PAGE_SELECTOR });
   await page.getByRole("button", { name: /back/i }).first().click().catch(() => {});
@@ -974,7 +991,9 @@ async function run() {
     const consoleErrors = [];
     page.on("console", (message) => {
       if (message.type() === "error") {
-        consoleErrors.push(cleanText(message.text()));
+        const location = message.location();
+        const source = location.url ? ` @ ${location.url}` : "";
+        consoleErrors.push(cleanText(`${message.text()}${source}`));
       }
     });
     page.on("pageerror", (error) => {

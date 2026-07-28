@@ -127,8 +127,11 @@ export default function DebtFreedomCard({ cards = [], freedomStats }: DebtFreedo
                 borderRadius: 3,
                 background: `linear-gradient(90deg, ${T.status.amber}, #F59E0B)`,
                 // Show at least 8% so the bar is visible, max 92% (never "done" while debt > 0)
-                width: `${Math.min(92, Math.max(8, 100 - (weeksToFree / (weeksToFree + 12)) * 100))}%`,
-                transition: "width 1.5s cubic-bezier(0.34, 1.56, 0.64, 1)",
+                width: "100%",
+                transform: `scaleX(${Math.min(92, Math.max(8, 100 - (weeksToFree / (weeksToFree + 12)) * 100)) / 100})`,
+                transformOrigin: "left center",
+                transition: `transform ${T.motion.presentationMs}ms ${T.motion.easeOut}`,
+                willChange: "transform",
               }}
             />
           </div>

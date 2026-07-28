@@ -97,7 +97,7 @@ describe("publicOffersCatalog extended matcher compatibility", () => {
       { id: "southwest-premier-business", institution: "Chase", name: "Southwest Rapid Rewards Premier Business" },
       { id: "sapphire-reserve", institution: "Chase", name: "Chase Sapphire Reserve" },
       { id: "sapphire-reserve-business", institution: "Chase", name: "Chase Sapphire Reserve for Business" },
-    ]);
+    ], new Date("2026-07-27T12:00:00Z"));
 
     expect(matches.map((offer) => [offer.id, offer.matchedCardId])).toEqual([
       ["pub:test-premium-rewards", "premium"],
