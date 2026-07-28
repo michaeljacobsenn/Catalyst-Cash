@@ -197,27 +197,24 @@ describe("renewals helpers", () => {
     expect(getCancelUrl("Totally Unknown Service")).toBeNull();
   });
 
-  it("validates and extracts the bundled cancellation links payload envelope", () => {
+  it("rejects the unsigned bundled envelope as OTA while preserving local extraction", async () => {
     const envelope = getBundledCancellationLinksPayloadEnvelope();
-    const result = validateCancellationLinksOtaEnvelope(envelope, {
+    const result = await validateCancellationLinksOtaEnvelope(envelope, {
       now: new Date("2026-07-28T12:00:00.000Z"),
     });
     const links = getCancellationLinksFromOtaEnvelope(envelope);
 
     expect(result).toMatchObject({
-      valid: true,
-      schemaVersion: 1,
-      cancellationLinksVersion: "2026-07-27.1",
-      signed: false,
+      valid: false,
+      reason: "signature_required_or_invalid",
     });
-    expect(result.count).toBeGreaterThan(100);
     expect(links?.netflix).toContain("netflix");
     expect(links?.spotify).toContain("spotify");
     expect(links?.["24 hour fitness"]).toBe("https://www.24hourfitness.com/members/cancel/");
     expect(getCancelUrl("Netflix")).toContain("netflix");
   });
 
-  it("rejects malformed cancellation links payloads fail-closed", () => {
+  it("rejects malformed or unsigned cancellation-link payloads fail-closed", async () => {
     const base = {
       schemaVersion: 1,
       cancellationLinksVersion: "2026-05-13.1",
@@ -225,23 +222,23 @@ describe("renewals helpers", () => {
     };
     const now = new Date("2026-05-14T12:00:00.000Z");
 
-    expect(validateCancellationLinksOtaEnvelope({ ...base, payload: [] }, { now }).reason).toBe("payload_not_object");
-    expect(validateCancellationLinksOtaEnvelope({ ...base, payload: { CANCELLATION_LINKS: [] } }, { now }).reason).toBe(
+    expect((await validateCancellationLinksOtaEnvelope({ ...base, payload: [] }, { now })).reason).toBe("payload_not_object");
+    expect((await validateCancellationLinksOtaEnvelope({ ...base, payload: { CANCELLATION_LINKS: [] } }, { now })).reason).toBe(
       "cancellation_links_payload_not_object"
     );
     expect(
-      validateCancellationLinksOtaEnvelope(
+      (await validateCancellationLinksOtaEnvelope(
         { ...base, payload: { CANCELLATION_LINKS: { netflix: "http://www.netflix.com/cancelplan" } } },
         { now }
-      ).reason
-    ).toBe("invalid_cancellation_links");
-    expect(validateCancellationLinksOtaEnvelope({ ...base, payload: { CANCELLATION_LINKS: {} } }, { now }).reason).toBe(
-      "invalid_cancellation_links"
+      )).reason
+    ).toBe("signature_required_or_invalid");
+    expect((await validateCancellationLinksOtaEnvelope({ ...base, payload: { CANCELLATION_LINKS: {} } }, { now })).reason).toBe(
+      "signature_required_or_invalid"
     );
   });
 
-  it("falls back to bundled cancellation links for malformed envelopes", () => {
-    const links = getCancellationLinksWithBundledFallback(
+  it("falls back to bundled cancellation links for malformed envelopes", async () => {
+    const links = await getCancellationLinksWithBundledFallback(
       {
         schemaVersion: 1,
         cancellationLinksVersion: "2026-05-13.1",

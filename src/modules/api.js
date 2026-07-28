@@ -525,9 +525,6 @@ export async function fetchGatingConfig(options = {}) {
       gatingMode: data.gatingMode || "soft",
       minVersion: data.minVersion || "1.0.0",
     };
-    if (data.rotatingCategories) {
-      db.set("ota_rotating_categories", data.rotatingCategories);
-    }
     _configFetchedAt = Date.now();
     log.info("config", "Remote gating config fetched", _cachedConfig);
     return _cachedConfig;

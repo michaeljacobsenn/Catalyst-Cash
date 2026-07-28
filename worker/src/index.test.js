@@ -1432,7 +1432,9 @@ function makeEnv(overrides = {}) {
     NODE_ENV: "test",
     IDENTITY_SESSION_SECRET: "identity-session-secret",
     OPENAI_API_KEY: "openai-test-key",
-    CATALOG_SIGNING_SECRET: "catalog-signing-secret",
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: "test-" + "x".repeat(120),
+    CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: "a".repeat(64),
+    CATALOG_SIGNING_KEY_ID: "catalog-p256-2026-07",
     REVENUECAT_SECRET_KEY: "revenuecat-secret-key",
     RC_API_KEY: "revenuecat-v1-secret-key",
     REVENUECAT_WEBHOOK_AUTH_TOKEN: "revenuecat-webhook-token",
@@ -1776,7 +1778,7 @@ describe("worker CORS config origins", () => {
       requiredSecretsConfigured: false,
     });
     expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining("[worker-config] Missing required Worker secrets: IDENTITY_SESSION_SECRET"),
+      expect.stringContaining("[worker-config] Missing or invalid required Worker bindings: IDENTITY_SESSION_SECRET"),
       expect.objectContaining({ missingBindings: ["IDENTITY_SESSION_SECRET"] })
     );
     errorSpy.mockRestore();

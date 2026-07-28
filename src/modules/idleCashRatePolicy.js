@@ -27,9 +27,15 @@ export const BUNDLED_IDLE_CASH_RATE_POLICY = Object.freeze({
 });
 
 let activePolicy = BUNDLED_IDLE_CASH_RATE_POLICY;
+const decisionReadyPolicies = new WeakSet();
 
 export function getIdleCashRatePolicy() {
   return activePolicy;
+}
+
+export function isIdleCashRatePolicyDecisionReady(policy = activePolicy) {
+  return Boolean(policy) && typeof policy === "object" &&
+    decisionReadyPolicies.has(policy);
 }
 
 export function injectOTAIdleCashRatePolicy(value) {

@@ -1,3 +1,13 @@
+import {
+  CATALOG_SIGNATURE_ALGORITHM,
+  canonicalCatalogJson,
+  signCatalogEnvelope,
+  verifyCatalogEnvelopeSignature,
+} from "../../../shared/catalogEnvelopeSignature.js";
+import {
+  ACTIVE_CATALOG_SIGNING_KEY_ID,
+  PINNED_CATALOG_PUBLIC_KEYS,
+} from "../../../shared/catalogSigningKeys.js";
 import { validateOtaDataSections } from "../../../shared/otaDataSections.js";
 import {
   normalizeIdleCashRatePolicy,
@@ -14,7 +24,6 @@ const PUBLIC_CATALOG_MAX_REVIEW_AGE_DAYS = 90;
 const PUBLIC_WELCOME_BONUS_MAX_VERIFIED_AGE_DAYS = 65;
 const PUBLIC_CARD_INCENTIVE_MAX_VERIFIED_AGE_DAYS = 180;
 const SAFE_VERSION_PATTERN = /^[A-Za-z0-9._:-]{1,80}$/;
-const SAFE_KEY_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
 const CATALOG_ROUTE_PATHS = new Set(["/data/catalog.json", "/catalog.json", "/api/catalog"]);
 
 function isPlainObject(value) {
@@ -136,7 +145,14 @@ export function shouldRefreshStoredPublicCatalog(catalog, now = new Date(), opti
   if (!isPlainObject(catalog)) return true;
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return true;
   if (catalogHasOutOfWindowRows(catalog, now)) return true;
-  if (options.requiresSignature && !isPlainObject(catalog.signature)) return true;
+  if (
+    options.requiresSignature &&
+    (
+      !isPlainObject(catalog.signature) ||
+      catalog.signature.algorithm !== CATALOG_SIGNATURE_ALGORITHM ||
+      catalog.signature.keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID
+    )
+  ) return true;
   const generatedAtMs = getCatalogGeneratedAtMs(catalog);
   return !generatedAtMs || (now.getTime() - generatedAtMs) > PUBLIC_CATALOG_REFRESH_MAX_AGE_MS;
 }
@@ -225,21 +241,34 @@ export function prunePublicCatalog(sourceCatalog, options = {}) {
   };
 }
 
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isPlainObject(value)) {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value);
+function bytesToHex(bytes) {
+  return [...bytes]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-function toBase64Url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+export async function catalogSourceCanonicalHash(catalog) {
+  if (!isPlainObject(catalog)) throw new Error("catalog_source_not_object");
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(canonicalCatalogJson(catalog))
+  );
+  return bytesToHex(new Uint8Array(digest));
+}
+
+async function assertGovernedCatalogSource(catalog, env) {
+  if (Object.hasOwn(catalog, "signature") || Object.hasOwn(catalog, "publicKey")) {
+    throw new Error("catalog_source_transport_metadata_forbidden");
+  }
+  const expectedHash = String(env?.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH || "")
+    .trim()
+    .toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(expectedHash)) {
+    throw new Error("catalog_source_hash_missing_or_invalid");
+  }
+  const actualHash = await catalogSourceCanonicalHash(catalog);
+  if (actualHash !== expectedHash) throw new Error("catalog_source_hash_mismatch");
+  return actualHash;
 }
 
 export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
@@ -252,28 +281,21 @@ export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
   ) {
     throw new Error("catalog_idle_cash_rate_policy_invalid");
   }
-  const secret = String(env?.CATALOG_SIGNING_SECRET || "").trim();
-  if (!secret) return envelope;
-  const keyId = normalizeVersion(env?.CATALOG_SIGNING_KEY_ID, "catalog-hmac-v1");
-  if (!SAFE_KEY_ID_PATTERN.test(keyId)) throw new Error("catalog_signing_key_id_invalid");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
+  const privateKeyPkcs8 = String(
+    env?.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || ""
+  ).trim();
+  if (!privateKeyPkcs8) throw new Error("catalog_signing_private_key_missing");
+  const keyId = normalizeVersion(
+    env?.CATALOG_SIGNING_KEY_ID,
+    ACTIVE_CATALOG_SIGNING_KEY_ID
   );
-  const payload = canonicalJson(envelope);
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
-  return {
-    ...envelope,
-    signature: {
-      algorithm: "HMAC-SHA256",
-      keyId,
-      value: toBase64Url(new Uint8Array(signature)),
-      signedAt: now.toISOString(),
-    },
-  };
+  if (keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID) {
+    throw new Error("catalog_signing_key_id_unpinned");
+  }
+  return signCatalogEnvelope(envelope, {
+    privateKeyPkcs8,
+    keyId,
+  });
 }
 
 async function ensurePublicCatalogTable(db) {
@@ -362,6 +384,7 @@ async function loadSourceCatalog(env, { fetchWithTimeout, timeoutMs = PUBLIC_CAT
 export async function publishLatestPublicCatalog(env, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
   const { catalog, sourceUrl } = await loadSourceCatalog(env, options);
+  const sourceCanonicalHash = await assertGovernedCatalogSource(catalog, env);
   let publishCatalog = catalog;
   let idleCashRefresh = { status: "source_policy", fallbackReason: null };
   try {
@@ -392,6 +415,7 @@ export async function publishLatestPublicCatalog(env, options = {}) {
     stats,
     sourceUrl,
     stored,
+    sourceCanonicalHash,
   };
 }
 
@@ -471,9 +495,16 @@ export async function handleCatalogRoute({
   const now = new Date();
   try {
     const stored = await loadStoredPublicCatalog(env?.DB);
-    if (stored && !shouldRefreshStoredPublicCatalog(stored, now, {
-      requiresSignature: Boolean(String(env?.CATALOG_SIGNING_SECRET || "").trim()),
-    })) {
+    const storedSignature = stored
+      ? await verifyCatalogEnvelopeSignature(stored, {
+          pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
+        })
+      : { valid: false, reason: "catalog_snapshot_missing" };
+    if (
+      stored &&
+      storedSignature.valid &&
+      !shouldRefreshStoredPublicCatalog(stored, now, { requiresSignature: true })
+    ) {
       return jsonResponse(stored, 200, cors, buildHeaders, { "X-Catalog-Source": "d1" });
     }
 
@@ -486,7 +517,12 @@ export async function handleCatalogRoute({
       workerLog(env, "warn", "catalog", "Serving fallback public catalog failed", { error });
     }
     const stored = await loadStoredPublicCatalog(env?.DB).catch(() => null);
-    if (stored) {
+    const storedSignature = stored
+      ? await verifyCatalogEnvelopeSignature(stored, {
+          pinnedKeys: PINNED_CATALOG_PUBLIC_KEYS,
+        })
+      : { valid: false, reason: "catalog_snapshot_missing" };
+    if (stored && storedSignature.valid) {
       const { envelope } = prunePublicCatalog(stored, { now });
       const signed = await signPublicCatalogEnvelope(envelope, env, { now });
       if (ctx?.waitUntil) {

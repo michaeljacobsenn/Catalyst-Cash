@@ -424,11 +424,11 @@ export function getCancellationLinksFromOtaEnvelope(envelope: unknown): Cancella
   return isPlainObject(payloadLinks) ? payloadLinks as CancellationLinksMap : null;
 }
 
-export function validateCancellationLinksOtaEnvelope(
+export async function validateCancellationLinksOtaEnvelope(
   envelope: unknown,
   options: CancellationLinksValidationOptions = {}
 ) {
-  const signedEnvelope = validateSignedOtaCatalogEnvelope(envelope, {
+  const signedEnvelope = await validateSignedOtaCatalogEnvelope(envelope, {
     ...options,
     expectedSchemaVersion: Number.isInteger(options.expectedSchemaVersion)
       ? options.expectedSchemaVersion
@@ -450,11 +450,11 @@ export function validateCancellationLinksOtaEnvelope(
   };
 }
 
-export function getCancellationLinksWithBundledFallback(
+export async function getCancellationLinksWithBundledFallback(
   envelope: unknown,
   options: CancellationLinksValidationOptions = {}
-): CancellationLinksMap {
-  const validation = validateCancellationLinksOtaEnvelope(envelope, options);
+): Promise<CancellationLinksMap> {
+  const validation = await validateCancellationLinksOtaEnvelope(envelope, options);
   if (!validation.valid) return copyCancellationLinks();
   const links = getCancellationLinksFromOtaEnvelope(envelope);
   return isValidCancellationLinksMap(links) ? copyCancellationLinks(links) : copyCancellationLinks();

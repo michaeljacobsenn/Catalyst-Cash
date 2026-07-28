@@ -71,14 +71,12 @@ import {
 import {
   formatCatalogDateLabel,
   formatCompactCurrency,
-  formatLatestCatalogDateLabel,
   formatMerchantSurfaceLabel,
   formatRewardCategoryLabel,
   formatRewardRate,
   formatRewardRateShort,
   formatTightCardLabel,
   formatValuationLabel,
-  readCatalogServerDate,
 } from "./cardWizard/format.js";
 import { getControversialWarning } from "./cardWizard/merchantNotes.js";
 import { buildRewardsOperationalSummary } from "./cardWizard/operationalSummary.js";
@@ -227,22 +225,17 @@ interface CardWizardTabProps {
 
 function buildCatalogRuntimeDetailLines({
   catalogVersion,
-  reviewedAt,
   syncedAt,
 }: {
   catalogVersion: string | null;
-  reviewedAt: string | null;
   syncedAt: string | null;
 }) {
-  const serverDate = readCatalogServerDate(catalogVersion);
-  const reviewedDate = formatLatestCatalogDateLabel([reviewedAt, catalogVersion, serverDate]);
-  const refreshedDate = formatCatalogDateLabel(serverDate) || formatCatalogDateLabel(syncedAt);
-  if (reviewedDate && refreshedDate && reviewedDate !== refreshedDate) {
-    return [`Reviewed ${reviewedDate}`, `Refreshed ${refreshedDate}`];
-  }
-  if (reviewedDate) return [`Reviewed ${reviewedDate}`];
-  if (refreshedDate) return [`Refreshed ${refreshedDate}`];
-  return ["Live reward rules loaded"];
+  const cachedDate = formatCatalogDateLabel(syncedAt);
+  return [
+    catalogVersion ? `Package ${catalogVersion}` : "On-device package",
+    ...(cachedDate ? [`Cached ${cachedDate}`] : []),
+    "Currentness requires exact record evidence.",
+  ];
 }
 
 function readRewardsRuntimeStatus() {
@@ -250,25 +243,24 @@ function readRewardsRuntimeStatus() {
     return {
       catalogVersion: null,
       syncedAt: null,
-      statusLabel: "Built-in rules",
-      detailLabel: "Using Catalyst's on-device reward rules.",
-      detailLines: ["Using Catalyst's on-device reward rules."],
+      statusLabel: "On-device package",
+      detailLabel: "Currentness requires exact record evidence.",
+      detailLines: ["On-device package", "Currentness requires exact record evidence."],
     };
   }
 
   const catalogVersion = localStorage.getItem("ota_catalog_version");
-  const catalogReviewedAt = localStorage.getItem("ota_catalog_reviewed_at");
   const catalogSyncedAt = localStorage.getItem("ota_catalog_synced_at");
   const detailLines = catalogVersion
-    ? buildCatalogRuntimeDetailLines({ catalogVersion, reviewedAt: catalogReviewedAt, syncedAt: catalogSyncedAt })
-    : ["Using Catalyst's on-device reward rules."];
+    ? buildCatalogRuntimeDetailLines({ catalogVersion, syncedAt: catalogSyncedAt })
+    : ["On-device package", "Currentness requires exact record evidence."];
 
   return {
     catalogVersion,
     syncedAt: catalogSyncedAt,
     statusLabel: catalogVersion
-      ? "Live rules"
-      : "Built-in rules",
+      ? "Cached package"
+      : "On-device package",
     detailLabel: detailLines.join(" "),
     detailLines,
   };

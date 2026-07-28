@@ -1,0 +1,186 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import {
+  buildCatalogRecordCensus,
+  deriveExternalRecordRows,
+  extractCatalogRecordSelectors,
+  validateCatalogRecordResults,
+} from "./catalog-record-census.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"));
+let cachedCensus;
+let cachedExtraction;
+
+function realCensus() {
+  cachedCensus ||= buildCatalogRecordCensus({ root: ROOT });
+  return cachedCensus;
+}
+
+function realExtraction() {
+  cachedExtraction ||= extractCatalogRecordSelectors({ root: ROOT });
+  return cachedExtraction;
+}
+
+describe("record-level catalog census", () => {
+  it("classifies all 41 surfaces while deriving exactly 3,678 external records", async () => {
+    const census = await realCensus();
+    expect(census.errors).toEqual([]);
+    expect(census.surfaceCount).toBe(41);
+    expect(census.externalRecordSurfaceCount).toBe(20);
+    expect(census.externalRecordDenominator).toBe(3678);
+    expect(census.maintenanceClassSurfaceCounts).toEqual({
+      ASSET: 2,
+      DERIVED_DELIVERY: 3,
+      DETERMINISTIC_POLICY: 6,
+      EDITORIAL_OR_BUSINESS: 6,
+      EXTERNAL_RECORD: 20,
+      INACTIVE_FUTURE: 1,
+      REPLICA: 3,
+    });
+    expect(census.recordIdHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(census.recordValueHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(census.contractHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("derives the denominator from pinned per-surface contracts instead of an aggregate literal", async () => {
+    const { registry } = await realExtraction();
+    const expected = registry.surfaces
+      .filter((surface) => surface.maintenanceClass === "EXTERNAL_RECORD")
+      .reduce((sum, surface) => sum + registry.recordSelectors[surface.recordSelectorId].expectedCount, 0);
+    expect(registry).not.toHaveProperty("aggregateExpectedCount");
+    expect(expected).toBe(3678);
+    expect((await realCensus()).externalRecordDenominator).toBe(expected);
+    expect((await realCensus()).surfaceSummaries.reduce((sum, surface) => sum + surface.recordCount, 0))
+      .toBe(expected);
+  });
+
+  it("does not let collection, table, or delivery replicas inflate external currentness", async () => {
+    const { registry, selectorResults } = await realExtraction();
+    const baselineRows = deriveExternalRecordRows(registry, selectorResults);
+    const replicaSelectorId = "synthetic-replica-table-v1";
+    const replicaRecordId = "replica:synthetic-row";
+    const registryWithReplicaSelector = structuredClone(registry);
+    registryWithReplicaSelector.recordSelectors[replicaSelectorId] = {
+      selectorVersion: 1,
+      roots: [{ file: "catalog/sections/issuer-card-picker.json", binding: "/cards" }],
+      idStrategy: "replica:<id>",
+      expectedCount: 1,
+      expectedIdHash: sha256Canonical([replicaRecordId]),
+      exclusions: [],
+      tombstones: [],
+    };
+    registryWithReplicaSelector.surfaces.find((surface) => surface.surfaceId === "ISSUER_CARD_PICKER")
+      .recordSelectorId = replicaSelectorId;
+    const resultsWithReplica = {
+      ...selectorResults,
+      [replicaSelectorId]: {
+        records: [{ recordId: replicaRecordId, value: { id: "synthetic-row" }, lifecycle: {}, tombstone: false }],
+        exclusions: {},
+        tombstones: {},
+      },
+    };
+    const rows = deriveExternalRecordRows(registryWithReplicaSelector, resultsWithReplica);
+    const validation = validateCatalogRecordResults({
+      root: ROOT,
+      registry: registryWithReplicaSelector,
+      contract: CONTRACT,
+      selectorResults: resultsWithReplica,
+    });
+    expect(rows).toHaveLength(baselineRows.length);
+    expect(rows.some((row) => row.recordId === replicaRecordId)).toBe(false);
+    expect(validation.errors).toContain(
+      "ISSUER_CARD_PICKER:NON_EXTERNAL_SURFACE_CANNOT_SELECT_EXTERNAL_RECORDS",
+    );
+  });
+
+  it("fails closed if a genuine external record disappears", async () => {
+    const { registry, selectorResults } = await realExtraction();
+    const selectorId = "public-offers-v1";
+    const removed = selectorResults[selectorId].records[0];
+    const missingOne = {
+      ...selectorResults,
+      [selectorId]: {
+        ...selectorResults[selectorId],
+        records: selectorResults[selectorId].records.slice(1),
+      },
+    };
+    const validation = validateCatalogRecordResults({
+      root: ROOT,
+      registry,
+      contract: CONTRACT,
+      selectorResults: missingOne,
+    });
+    expect(validation.rows).toHaveLength(3677);
+    expect(validation.rows.some((row) => row.recordId === removed.recordId)).toBe(false);
+    expect(validation.errors).toContain("public-offers-v1:RECORD_COUNT_DRIFT:104/105");
+    expect(validation.errors).toContain("public-offers-v1:RECORD_ID_HASH_DRIFT");
+  });
+
+  it("pins every deliberate exclusion and retained lifecycle tombstone", async () => {
+    const { registry, selectorResults } = await realExtraction();
+    expect(selectorResults["bank-products-v1"].records).toHaveLength(330);
+    expect(selectorResults["bank-products-v1"].exclusions["bank-setup-other-placeholders"])
+      .toHaveLength(3);
+    expect(selectorResults["rewards-catalog-v1"].records).toHaveLength(324);
+    expect(selectorResults["rewards-catalog-v1"].exclusions["abstract-rewards-family-template"])
+      .toHaveLength(1);
+    expect(selectorResults["rotating-categories-v1"].records).toHaveLength(15);
+    expect(selectorResults["rotating-categories-v1"].exclusions["unannounced-2026-q4-rotating-slots"])
+      .toHaveLength(5);
+    expect(selectorResults["public-welcome-bonuses-v1"].records).toHaveLength(138);
+    expect(selectorResults["public-welcome-bonuses-v1"].tombstones["retired-public-welcome-bonuses"])
+      .toHaveLength(4);
+    for (const selector of Object.values(registry.recordSelectors)) {
+      expect(selector.expectedIdHash).toMatch(/^[a-f0-9]{64}$/);
+      for (const cohort of [...selector.exclusions, ...selector.tombstones]) {
+        expect(cohort.expectedIdHash).toMatch(/^[a-f0-9]{64}$/);
+      }
+    }
+  });
+
+  it("uses collision-safe identities without collapsing punctuation-distinct records", async () => {
+    const { selectorResults } = await realExtraction();
+    const cancellationRows = selectorResults["cancellation-links-v1"].records;
+    const appleTvRows = cancellationRows.filter((row) => ["apple tv", "apple tv+"].includes(row.value.alias));
+    expect(appleTvRows).toHaveLength(2);
+    expect(new Set(appleTvRows.map((row) => row.recordId))).toHaveProperty("size", 2);
+    const rewardsRows = selectorResults["rewards-catalog-v1"].records;
+    const oneKeyRows = rewardsRows.filter((row) => ["One Key Card", "One Key+ Card"].includes(row.value.cardKey));
+    expect(oneKeyRows).toHaveLength(2);
+    expect(new Set(oneKeyRows.map((row) => row.recordId))).toHaveProperty("size", 2);
+  });
+
+  it("enforces surface-specific one-authority minimums with conditional extra sourcing", async () => {
+    const { registry } = await realExtraction();
+    const externalSurfaces = registry.surfaces.filter((surface) =>
+      surface.maintenanceClass === "EXTERNAL_RECORD");
+    expect(externalSurfaces).toHaveLength(20);
+    expect(new Set(externalSurfaces.map((surface) => surface.sourcePolicy.authority)).size)
+      .toBeGreaterThan(10);
+    for (const surface of externalSurfaces) {
+      expect(surface.sourcePolicy.minimumAuthoritativeSources).toBe(1);
+      expect(surface.sourcePolicy.additionalSourceRule)
+        .toBe("only-when-one-source-does-not-cover-all-required-fields");
+      expect(surface.sourcePolicy.requiredFieldPolicy).toBe("surface-contract-lifecycle-schema");
+    }
+  });
+
+  it("fails registry closure if a new upkeep-bearing surface is not classified", async () => {
+    const { registry, selectorResults } = await realExtraction();
+    const expandedContract = structuredClone(CONTRACT);
+    expandedContract.surfaces.push({ id: "UNCLASSIFIED_UPKEEP_SURFACE" });
+    const validation = validateCatalogRecordResults({
+      root: ROOT,
+      registry,
+      contract: expandedContract,
+      selectorResults,
+    });
+    expect(validation.errors).toContain("SURFACE_CONTRACT_MAINTENANCE_REGISTRY_DRIFT");
+  });
+});

@@ -38,9 +38,9 @@ const VALID_OFFER = {
   maxReward: 25,
   notes: "Public promo.",
   source: "https://issuer.example.test/benefits",
-  verifiedAt: "2026-07-26",
   evidenceScope: "official-card-benefit-terms",
-  evidenceStatus: "VERIFIED",
+  evidenceStatus: "EVIDENCE_DEBT",
+  evidenceDebtReason: "typed record receipt required",
 };
 
 function getCatalogOfferMatchesForCards(cards) {
@@ -383,7 +383,7 @@ describe("publicOffersCatalog vault matching", () => {
     expect(matches.some((offer) => offer.id === "pub:chase-sapphire-preferred-apple-tv" && offer.matchedCardId === "reserve")).toBe(false);
   });
 
-  it("shows active offers only when a vault card matches the issuer and product", () => {
+  it("preserves vault matching while withholding unbound offers from browse", () => {
     const offer = {
       ...VALID_OFFER,
       id: "pub:test-sapphire",
@@ -391,12 +391,14 @@ describe("publicOffersCatalog vault matching", () => {
       cardMatchers: [{ issuer: "Chase", names: ["Sapphire Preferred"] }],
     };
     expect(injectOTAPublicOffers(makeEnvelope([offer]))).toBe(true);
-    const matches = getBrowseablePublicOffersForCards([
+    const cards = [
       { id: "card-1", institution: "Chase", name: "Chase Sapphire Preferred" },
       { id: "card-2", institution: "American Express", name: "American Express Gold Card" },
+    ];
+    expect(getPublicOfferVaultMatches(getActivePublicOffers()[0], cards)).toEqual([
+      expect.objectContaining({ id: "card-1" }),
     ]);
-    expect(matches).toHaveLength(1);
-    expect(matches[0].matchedCardId).toBe("card-1");
+    expect(getBrowseablePublicOffersForCards(cards)).toEqual([]);
   });
 
   it("includes the bundled Freedom DoorDash public perk for demo-style cards", () => {
@@ -407,7 +409,7 @@ describe("publicOffersCatalog vault matching", () => {
     expect(matches.some((offer) => offer.id === "pub:chase-freedom-doordash-quarterly-nonrestaurant-credit")).toBe(true);
   });
 
-  it("publishes only evidence-current travel credits for matching premium cards", () => {
+  it("withholds all travel credits until exact record evidence is bound", () => {
     const matches = getBrowseablePublicOffersForCards([
       { id: "card-1", institution: "Chase", name: "Chase Sapphire Reserve" },
       { id: "card-2", institution: "Wells Fargo", name: "Wells Fargo Autograph Journey Card" },
@@ -417,8 +419,8 @@ describe("publicOffersCatalog vault matching", () => {
 
     expect(ids.has("pub:chase-sapphire-reserve-annual-travel-credit")).toBe(false);
     expect(ids.has("pub:chase-sapphire-reserve-trusted-traveler-credit")).toBe(false);
-    expect(ids.has("pub:wells-fargo-autograph-journey-airline-credit")).toBe(true);
-    expect(ids.has("pub:amex-green-clear-plus-credit")).toBe(true);
+    expect(ids.has("pub:wells-fargo-autograph-journey-airline-credit")).toBe(false);
+    expect(ids.has("pub:amex-green-clear-plus-credit")).toBe(false);
   });
 
   it("does not show product-specific offers for generic Plaid card names", () => {

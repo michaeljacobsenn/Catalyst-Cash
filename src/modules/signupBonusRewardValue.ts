@@ -1,6 +1,7 @@
 import type { CustomValuations } from "../types/index.js";
 
 import { VALUATIONS, VALUATIONS_METADATA } from "./rewardsCatalog.js";
+import { isValuationMetadataDecisionReady } from "./rewardsCatalogTrust.js";
 import {
   normalizeSignupBonusEvidenceDate,
   normalizeSignupBonusSourceUrl,
@@ -50,6 +51,7 @@ function rewardValue(amount: number, centsPerPoint: number) {
 function currentCatalogEvidence(currency: string, referenceDate: Date) {
   if (!Number.isFinite(referenceDate.getTime())) return null;
   const metadata = VALUATIONS_METADATA[currency];
+  if (!isValuationMetadataDecisionReady(metadata)) return null;
   const sourceUrl = normalizeSignupBonusSourceUrl(metadata?.source);
   const reviewedAt = normalizeSignupBonusEvidenceDate(metadata?.reviewedAt);
   const referenceKey = signupBonusDateKey(referenceDate);
@@ -67,9 +69,9 @@ export function isSignupBonusRewardValueEvidenceVerified(
 ) {
   const amount = strictPositiveNumber(claim?.rewardAmount);
   const value = strictPositiveNumber(claim?.rewardValue);
-  const currency = String(claim?.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
+  const currency = String(claim?.rewardCurrency || "").trim().toUpperCase();
   const source = String(claim?.rewardValueSource || "").trim();
-  if (!(amount > 0) || !(value > 0)) return false;
+  if (!(amount > 0) || !(value > 0) || !currency) return false;
 
   if (currency === "CASH" || currency === "USD") {
     return claim.rewardValueEvidenceVerified === true &&
@@ -96,7 +98,18 @@ export function getSignupBonusRewardValueEvidence(
   options: { evidenceMode?: SignupBonusRewardValueMode } = {}
 ): SignupBonusRewardValueEvidence {
   const amount = Math.max(0, positiveNumber(bonus?.rewardAmount));
-  const currency = String(bonus?.rewardCurrency || "CASH").trim().toUpperCase() || "CASH";
+  const currency = String(bonus?.rewardCurrency || "").trim().toUpperCase();
+  if (!currency) {
+    return {
+      value: 0,
+      currency: "",
+      centsPerPoint: 0,
+      verified: false,
+      source: "unverified",
+      sourceUrl: null,
+      reviewedAt: null,
+    };
+  }
   if (currency === "CASH" || currency === "USD") {
     return {
       value: amount,
@@ -126,6 +139,17 @@ export function getSignupBonusRewardValueEvidence(
   const catalogEvidence = catalogCentsPerPoint > 0
     ? currentCatalogEvidence(currency, referenceDate)
     : null;
+  if (!catalogEvidence && options.evidenceMode !== "manual-preview") {
+    return {
+      value: 0,
+      currency,
+      centsPerPoint: 0,
+      verified: false,
+      source: "unverified",
+      sourceUrl: null,
+      reviewedAt: null,
+    };
+  }
   return {
     value: rewardValue(amount, catalogCentsPerPoint || 1),
     currency,

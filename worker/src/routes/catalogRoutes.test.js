@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
+  catalogSourceCanonicalHash,
   handleCatalogRoute,
   prunePublicCatalog,
   publishLatestPublicCatalog,
@@ -9,6 +10,8 @@ import {
   shouldRefreshStoredPublicCatalog,
 } from "./catalogRoutes.js";
 import { buildHeaders, fetchWithTimeout } from "../lib/http.js";
+import { verifyCatalogEnvelopeSignature } from "../../../shared/catalogEnvelopeSignature.js";
+import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 import { FDIC_STANDARD_DEPOSIT_INSURANCE } from "../../../shared/idleCashRatePolicy.js";
 
 class CatalogFakeD1 {
@@ -177,6 +180,37 @@ const SOURCE_CATALOG = {
   ],
 };
 
+let TEST_SIGNING_ENV;
+let TEST_PINNED_KEYS;
+
+beforeAll(async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"]
+  );
+  TEST_SIGNING_ENV = {
+    CATALOG_SIGNING_KEY_ID: ACTIVE_CATALOG_SIGNING_KEY_ID,
+    CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL: Buffer.from(
+      await crypto.subtle.exportKey("pkcs8", pair.privateKey)
+    ).toString("base64url"),
+  };
+  TEST_PINNED_KEYS = {
+    [ACTIVE_CATALOG_SIGNING_KEY_ID]: Buffer.from(
+      await crypto.subtle.exportKey("spki", pair.publicKey)
+    ).toString("base64url"),
+  };
+});
+
+async function governedCatalogEnv(overrides = {}) {
+  return {
+    ...TEST_SIGNING_ENV,
+    CATALOG_PUBLIC_SOURCE_CANONICAL_HASH:
+      await catalogSourceCanonicalHash(SOURCE_CATALOG),
+    ...overrides,
+  };
+}
+
 describe("Worker public catalog route", () => {
   it("prunes expired and not-yet-live public offers, welcome bonuses, and card incentives while keeping records live through expiry day", () => {
     const { envelope, stats } = prunePublicCatalog(SOURCE_CATALOG, {
@@ -284,23 +318,40 @@ describe("Worker public catalog route", () => {
     expect(shouldRefreshStoredPublicCatalog(envelope, new Date("2026-06-09T13:00:00.000Z"))).toBe(true);
   });
 
-  it("adds HMAC signature metadata when a catalog signing secret is configured", async () => {
+  it("adds a verifiable P-256 signature with the active pinned key ID", async () => {
     const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
       now: new Date("2026-06-07T12:00:00.000Z"),
     });
-    const signed = await signPublicCatalogEnvelope(envelope, {
-      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-      CATALOG_SIGNING_KEY_ID: "catalog-test-key",
-    }, {
-      now: new Date("2026-06-07T12:01:00.000Z"),
-    });
+    const signed = await signPublicCatalogEnvelope(
+      envelope,
+      TEST_SIGNING_ENV,
+      { now: new Date("2026-06-07T12:01:00.000Z") }
+    );
 
     expect(signed.signature).toMatchObject({
-      algorithm: "HMAC-SHA256",
-      keyId: "catalog-test-key",
-      signedAt: "2026-06-07T12:01:00.000Z",
+      algorithm: "ECDSA-P256-SHA256",
+      keyId: ACTIVE_CATALOG_SIGNING_KEY_ID,
     });
-    expect(signed.signature.value).toMatch(/^[A-Za-z0-9_-]{32,}$/);
+    expect(signed).not.toHaveProperty("publicKey");
+    await expect(verifyCatalogEnvelopeSignature(signed, {
+      pinnedKeys: TEST_PINNED_KEYS,
+    })).resolves.toMatchObject({ valid: true });
+  });
+
+  it("refuses unsigned output when the private key is missing", async () => {
+    const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+    await expect(signPublicCatalogEnvelope(envelope, {}))
+      .rejects.toThrow("catalog_signing_private_key_missing");
+  });
+
+  it("refuses a source whose canonical hash was not release-pinned", async () => {
+    await expect(publishLatestPublicCatalog({
+      ...TEST_SIGNING_ENV,
+      PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
+      CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: "0".repeat(64),
+    })).rejects.toThrow("catalog_source_hash_mismatch");
   });
 
   it("refuses to sign a malformed or untrusted idle-cash policy", async () => {
@@ -315,9 +366,8 @@ describe("Worker public catalog route", () => {
       },
     }, { now: new Date("2026-06-07T12:00:00.000Z") });
 
-    await expect(signPublicCatalogEnvelope(envelope, {
-      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-    })).rejects.toThrow("catalog_idle_cash_rate_policy_invalid");
+    await expect(signPublicCatalogEnvelope(envelope, TEST_SIGNING_ENV))
+      .rejects.toThrow("catalog_idle_cash_rate_policy_invalid");
   });
 
   it("marks malformed, future, and stale policy evidence for refresh without emitting NaN", () => {
@@ -365,21 +415,17 @@ describe("Worker public catalog route", () => {
     }, {
       now: new Date("2026-07-19T12:00:00.000Z"),
     });
-    await expect(signPublicCatalogEnvelope(envelope, {
-      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-    }, {
+    await expect(signPublicCatalogEnvelope(envelope, TEST_SIGNING_ENV, {
       now: new Date("2026-07-19T12:01:00.000Z"),
     })).resolves.toMatchObject({
-      signature: { algorithm: "HMAC-SHA256" },
+      signature: { algorithm: "ECDSA-P256-SHA256" },
     });
 
     const truncated = structuredClone(envelope);
     truncated.ISSUER_CARD_PICKER.issuers = Object.fromEntries(
       Object.entries(truncated.ISSUER_CARD_PICKER.issuers).slice(0, 2),
     );
-    await expect(signPublicCatalogEnvelope(truncated, {
-      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-    }, {
+    await expect(signPublicCatalogEnvelope(truncated, TEST_SIGNING_ENV, {
       now: new Date("2026-07-19T12:01:00.000Z"),
     })).rejects.toThrow("catalog_ota_data_sections_invalid");
   });
@@ -390,11 +436,10 @@ describe("Worker public catalog route", () => {
       status: 200,
       headers: { "Content-Type": "text/html" },
     }));
-    const result = await publishLatestPublicCatalog({
+    const result = await publishLatestPublicCatalog(await governedCatalogEnv({
       DB: db,
       PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
-      CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-    }, {
+    }), {
       now: new Date("2026-06-07T12:00:00.000Z"),
       fetchWithTimeout: fetcher,
     });
@@ -413,14 +458,14 @@ describe("Worker public catalog route", () => {
       refreshStatus: "official_live",
       fallbackReason: null,
     });
-    expect(db.snapshot.signature.algorithm).toBe("HMAC-SHA256");
+    expect(db.snapshot.signature.algorithm).toBe("ECDSA-P256-SHA256");
   });
 
   it("preserves the last source policy fail-closed when the official refresh fails", async () => {
     const workerLog = vi.fn();
-    const result = await publishLatestPublicCatalog({
+    const result = await publishLatestPublicCatalog(await governedCatalogEnv({
       PUBLIC_CATALOG_JSON: JSON.stringify(SOURCE_CATALOG),
-    }, {
+    }), {
       now: new Date("2026-06-07T12:00:00.000Z"),
       fetchWithTimeout: vi.fn(async () => new Response("unparseable", { status: 200 })),
       workerLog,
@@ -457,10 +502,9 @@ describe("Worker public catalog route", () => {
       const response = await handleCatalogRoute({
         request: new Request("https://api.catalystcash.app/data/catalog.json"),
         url: new URL("https://api.catalystcash.app/data/catalog.json"),
-        env: {
+        env: await governedCatalogEnv({
           DB: new CatalogFakeD1(),
-          CATALOG_SIGNING_SECRET: "test-catalog-signing-secret",
-        },
+        }),
         ctx: { waitUntil: vi.fn() },
         cors: { "Access-Control-Allow-Origin": "*" },
         buildHeaders,
@@ -481,7 +525,7 @@ describe("Worker public catalog route", () => {
         lastUpdated: "2026-06-07",
         benchmarkRates: [{ apy: 3.55 }],
       });
-      expect(body.signature.algorithm).toBe("HMAC-SHA256");
+      expect(body.signature.algorithm).toBe("ECDSA-P256-SHA256");
     } finally {
       vi.useRealTimers();
     }

@@ -251,9 +251,9 @@ describe("rewards history model", () => {
       rewardValueSourceUrl: VALUATIONS_METADATA.FLYING_BLUE.source,
       rewardValueReviewedAt: VALUATIONS_METADATA.FLYING_BLUE.reviewedAt,
     }])[0]).toMatchObject({
-      rewardValue: catalogValue,
-      rewardValueEvidenceVerified: true,
-      rewardValueSource: "catalog",
+      rewardValue: 0,
+      rewardValueEvidenceVerified: false,
+      rewardValueSource: "unverified",
     });
     expect(normalizeSignupBonusHistory([{
       ...base,

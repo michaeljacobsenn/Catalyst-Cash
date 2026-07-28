@@ -228,15 +228,13 @@ export function publicOfferEvidenceForCard(cardName, offerId) {
   const evidence = PUBLIC_OFFER_EVIDENCE_BY_CARD[String(cardName || "")];
   if (!evidence) return null;
   const { reviewedAt: _sourceGroupReviewedAt, ...governingSources } = evidence;
-  const isVerified = SEMANTICALLY_VERIFIED_PUBLIC_OFFER_IDS.has(String(offerId || ""));
+  const receivedBenefitSpecificReview = SEMANTICALLY_VERIFIED_PUBLIC_OFFER_IDS.has(String(offerId || ""));
   return {
     ...governingSources,
-    evidenceStatus: isVerified ? "VERIFIED" : "EVIDENCE_DEBT",
-    ...(isVerified
-      ? { reviewedAt: CATALOG_SOURCE_REVIEWED_AT }
-      : {
-          evidenceDebtReason: "official source identified, but benefit-specific amount and terms were not proven in deterministic source content",
-        }),
+    evidenceStatus: "EVIDENCE_DEBT",
+    evidenceDebtReason: receivedBenefitSpecificReview
+      ? "manual benefit review is reusable partial evidence, but no content-bound record receipt proves every monetary and lifecycle field"
+      : "official source identified, but benefit-specific amount and terms were not proven in deterministic source content",
   };
 }
 

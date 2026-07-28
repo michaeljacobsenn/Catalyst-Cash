@@ -168,12 +168,15 @@ describe("rewards and bills intelligence", () => {
     expect(intelligence.reason).toContain("Dining match");
     expect(intelligence.confidenceLabel).toBe("Good match");
     expect(intelligence.confidenceReasons).toContain("Likely merchant-category match");
-    expect(intelligence.freshness.status).toBe("fresh");
+    expect(intelligence.freshness.status).toBe("unverified");
+    expect(intelligence.freshness.reviewedAt).toBeNull();
   });
 
-  it("marks catalog status stale after the current review window", () => {
+  it("does not infer catalog currentness from a cached sync date", () => {
     localStorage.setItem("ota_catalog_synced_at", "2026-08-01T10:00:00.000Z");
-    expect(getRewardCatalogFreshness(new Date("2026-10-10T10:00:00.000Z")).status).toBe("stale");
+    const freshness = getRewardCatalogFreshness(new Date("2026-10-10T10:00:00.000Z"));
+    expect(freshness.status).toBe("unverified");
+    expect(freshness.reviewedAt).toBeNull();
   });
 
   it("recommends moving a recurring bill to the stronger rewards card", () => {
@@ -269,7 +272,7 @@ describe("rewards and bills intelligence", () => {
     expect(recommendation.detail).toBe("");
   });
 
-  it("includes activated merchant offers when ranking recurring bills", () => {
+  it("ignores unverified activated merchant offers when ranking recurring bills", () => {
     localStorage.setItem("ota_catalog_synced_at", "2026-05-01T10:00:00.000Z");
     const recommendation = buildBillRewardRecommendation({
       bill: {
@@ -292,10 +295,10 @@ describe("rewards and bills intelligence", () => {
       referenceDate: new Date("2026-05-01T12:00:00.000Z"),
     });
 
-    expect(recommendation.action).toBe("move");
-    expect(recommendation.bestCard?.id).toBe("offer-card");
-    expect(recommendation.activeOfferLabel).toContain("$10.00");
-    expect(recommendation.valueEstimate).toBe(8.5);
+    expect(recommendation.action).toBe("keep");
+    expect(recommendation.bestCard?.id).toBe("flat");
+    expect(recommendation.activeOfferLabel).toBeNull();
+    expect(recommendation.valueEstimate).toBe(0);
   });
 
   it("routes Amazon Prime Student to a Prime Visa rather than a generic catch-all card", () => {

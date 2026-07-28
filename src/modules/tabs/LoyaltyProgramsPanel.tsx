@@ -256,6 +256,7 @@ export default function LoyaltyProgramsPanel({
       type: form.type,
       balance: existingProgram?.balance ?? form.balance,
       rewardCurrency: catalogEntry?.currency || null,
+      rewardCurrencySource: catalogEntry?.currency ? "catalog_reference" : "legacy_unknown",
       logoUrl: catalogEntry?.logoUrl || programs.find((program) => program.id === editingId)?.logoUrl || null,
       eliteTier: form.eliteTier,
       expirationMode: form.expirationMode,

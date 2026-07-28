@@ -2,6 +2,7 @@ import type { Card as PortfolioCard } from "../types/index.js";
 import { isPublicOfferEvidenceCurrent } from "./publicOfferEvidencePolicy.js";
 
 export type RewardOfferPeriod = "once" | "weekly" | "monthly" | "quarterly" | "semiannual" | "annual";
+export type RewardOfferTermsSource = "user_confirmed" | "record_bound" | "catalog_reference" | "legacy_unknown";
 
 export interface RewardOffer {
   id: string;
@@ -30,6 +31,9 @@ export interface RewardOffer {
   evidenceScope?: string | null;
   source?: string | null;
   secondarySource?: string | null;
+  termsSource?: RewardOfferTermsSource | null;
+  termsConfirmedAt?: string | null;
+  termsFingerprint?: string | null;
   notes?: string | null;
 }
 
@@ -69,6 +73,7 @@ export interface RewardOfferTransactionUsage {
 }
 
 const REWARD_OFFER_PERIODS = new Set<RewardOfferPeriod>(["once", "weekly", "monthly", "quarterly", "semiannual", "annual"]);
+const REWARD_OFFER_TERMS_FINGERPRINT_PATTERN = /^ro1-[0-9a-f]{16}$/;
 
 function toNumber(value: unknown) {
   const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);
@@ -119,6 +124,57 @@ function normalizeDate(value: unknown): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
   const date = new Date(`${text}T00:00:00`);
   return Number.isFinite(date.getTime()) ? text : null;
+}
+
+function canonicalOfferNumber(value: unknown) {
+  if (value == null || String(value).trim() === "") return "";
+  const number = typeof value === "string" ? Number(value.replace(/[^0-9.-]/g, "")) : Number(value);
+  if (!Number.isFinite(number)) return "invalid";
+  return String(Math.round(Math.max(0, number) * 1_000_000) / 1_000_000);
+}
+
+function stableOfferTermsFingerprint(parts: unknown[]) {
+  const text = parts.map((part) => String(part ?? "").trim()).join("\u001f");
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= BigInt(text.charCodeAt(index));
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+  }
+  return `ro1-${hash.toString(16).padStart(16, "0")}`;
+}
+
+export function buildRewardOfferTermsFingerprint(offer: RewardOffer) {
+  return stableOfferTermsFingerprint([
+    "user-confirmed-offer-terms",
+    String(offer?.id || "").trim(),
+    String(offer?.cardId || "").trim(),
+    normalize(offer?.cardName),
+    normalize(offer?.merchantName),
+    normalizeCategory(offer?.category),
+    canonicalOfferNumber(offer?.percentBack),
+    canonicalOfferNumber(offer?.fixedValue),
+    canonicalOfferNumber(offer?.minSpend),
+    canonicalOfferNumber(offer?.maxReward),
+    normalizeDate(offer?.startsAt) || "",
+    normalizeDate(offer?.expiresAt) || "",
+    normalizeRewardOfferPeriod(offer?.period) || "",
+    canonicalOfferNumber(offer?.periodLimit),
+  ]);
+}
+
+export function isRewardOfferTermsDecisionReady(offer: RewardOffer, referenceDate = new Date()) {
+  if (offer?.termsSource !== "user_confirmed") return false;
+  const confirmedAt = normalizeDate(offer?.termsConfirmedAt);
+  const fingerprint = String(offer?.termsFingerprint || "").trim();
+  if (!confirmedAt || !REWARD_OFFER_TERMS_FINGERPRINT_PATTERN.test(fingerprint)) return false;
+  const reference = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  if (!Number.isFinite(reference.getTime())) return false;
+  const referenceKey = [
+    reference.getFullYear(),
+    String(reference.getMonth() + 1).padStart(2, "0"),
+    String(reference.getDate()).padStart(2, "0"),
+  ].join("-");
+  return confirmedAt <= referenceKey && fingerprint === buildRewardOfferTermsFingerprint(offer);
 }
 
 function parseDateKey(value: string | null) {
@@ -325,6 +381,14 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
         raw.evidenceStatus === "VERIFIED" || raw.evidenceStatus === "EVIDENCE_DEBT"
           ? raw.evidenceStatus
           : null;
+      const termsSource: RewardOfferTermsSource =
+        raw.termsSource === "user_confirmed" || raw.termsSource === "record_bound" || raw.termsSource === "catalog_reference"
+          ? raw.termsSource
+          : "legacy_unknown";
+      const termsConfirmedAt = normalizeDate(raw.termsConfirmedAt);
+      const termsFingerprint = REWARD_OFFER_TERMS_FINGERPRINT_PATTERN.test(String(raw.termsFingerprint || "").trim())
+        ? String(raw.termsFingerprint).trim()
+        : null;
       return [{
         id,
         cardId: raw.cardId == null ? null : String(raw.cardId),
@@ -347,6 +411,9 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
         evidenceScope: raw.evidenceScope == null ? null : String(raw.evidenceScope).trim().slice(0, 200),
         source: normalizeHttpsUrl(raw.source),
         secondarySource: normalizeHttpsUrl(raw.secondarySource),
+        termsSource,
+        termsConfirmedAt,
+        termsFingerprint,
         notes: raw.notes == null ? null : String(raw.notes),
       }];
     })
@@ -359,8 +426,8 @@ export function normalizeRewardOffers(value: unknown): RewardOffer[] {
 }
 
 export function isTrackedRewardOfferEvidenceCurrent(offer: RewardOffer, referenceDate = new Date()) {
-  return String(offer?.id || "").startsWith("pub:")
-    && isPublicOfferEvidenceCurrent(offer, referenceDate);
+  return isRewardOfferTermsDecisionReady(offer, referenceDate)
+    || (String(offer?.id || "").startsWith("pub:") && isPublicOfferEvidenceCurrent(offer, referenceDate));
 }
 
 function cardMatchesOffer(card: PortfolioCard, offer: RewardOffer) {
@@ -442,6 +509,17 @@ export function calculateRewardOfferTransactionUsage(
   transactions: RewardOfferTransactionLike[] = [],
   referenceDate = new Date()
 ): RewardOfferTransactionUsage {
+  if (!isRewardOfferTermsDecisionReady(offer, referenceDate)) {
+    return {
+      usedValue: 0,
+      remainingValue: null,
+      targetValue: 0,
+      matchedTransactionCount: 0,
+      matchedTransactionIds: [],
+      windowStartsAt: null,
+      windowEndsAt: null,
+    };
+  }
   const window = getRewardOfferUsageWindow(offer, referenceDate);
   const targetValue = getRewardOfferUtilizationTarget(offer);
   const matchedTransactionIds: string[] = [];
@@ -558,6 +636,7 @@ export function getBestRewardOfferBoost({
 
   let best: RewardOfferBoost = { offer: null, value: 0, yieldBoost: 0 };
   for (const offer of offers) {
+    if (!isRewardOfferTermsDecisionReady(offer, referenceDate)) continue;
     if (!rewardOfferMatches({ offer, card, category, merchantName, referenceDate })) continue;
     const minSpend = Math.max(0, toNumber(offer.minSpend));
     if (spend > 0 && minSpend > 0 && spend < minSpend) continue;

@@ -7,6 +7,7 @@ export type LoyaltyExpirationMode = "none" | "fixed" | "inactivity";
 export type LoyaltyProgramStatus = "active" | "archived";
 export type LoyaltyEstimateAnchorReason = "initial" | "official_update" | "restore";
 export type LoyaltyValuationMode = "verified" | "manual-preview";
+export type LoyaltyRewardCurrencySource = "user_confirmed" | "record_bound" | "catalog_reference" | "legacy_unknown";
 export type LoyaltyValuationStatus = "verified" | "manual_estimate" | "unavailable";
 export type LoyaltyValuationSource = "cash_identity" | "custom" | "catalog_default" | "program_default" | "unavailable";
 
@@ -55,6 +56,7 @@ export interface LoyaltyProgram {
   type: LoyaltyProgramType;
   balance: number;
   rewardCurrency: string | null;
+  rewardCurrencySource: LoyaltyRewardCurrencySource;
   logoUrl?: string | null;
   eliteTier: string | null;
   expirationMode: LoyaltyExpirationMode;
@@ -116,6 +118,11 @@ function cleanExpirationMode(value: unknown): LoyaltyExpirationMode {
 
 function cleanStatus(value: unknown): LoyaltyProgramStatus {
   return value === "archived" ? "archived" : "active";
+}
+
+function cleanRewardCurrencySource(value: unknown): LoyaltyRewardCurrencySource {
+  if (value === "user_confirmed" || value === "record_bound" || value === "catalog_reference") return value;
+  return "legacy_unknown";
 }
 
 function cleanInactivityMonths(value: unknown) {
@@ -252,6 +259,7 @@ export function normalizeLoyaltyPrograms(value: unknown): LoyaltyProgram[] {
       type: cleanType(raw.type),
       balance: cleanPoints(raw.balance),
       rewardCurrency,
+      rewardCurrencySource: cleanRewardCurrencySource(raw.rewardCurrencySource),
       logoUrl: cleanLogoUrl(raw.logoUrl),
       eliteTier: cleanText(raw.eliteTier, 120),
       expirationMode,
@@ -338,14 +346,18 @@ export function getLoyaltyProgramEstimatedValue(
   options: { referenceDate?: Date; evidenceMode?: LoyaltyValuationMode } = {}
 ) {
   const entry = findCatalogEntry(program, catalog);
-  const currency = program.rewardCurrency || entry?.currency || null;
   const referenceDate = options.referenceDate || new Date();
   const evidenceMode: LoyaltyValuationMode = options.evidenceMode === "manual-preview"
     ? "manual-preview"
     : "verified";
+  const explicitCurrency = program.rewardCurrency || null;
+  const currencySource = program.rewardCurrencySource || "legacy_unknown";
+  const currency = explicitCurrency || (evidenceMode === "manual-preview" ? entry?.currency || null : null);
   const displayBalance = getLoyaltyProgramDisplayBalance(program, referenceDate, { evidenceMode });
 
-  if (currency === "CASH" || currency === "USD") {
+  if (explicitCurrency
+    && (currencySource === "user_confirmed" || currencySource === "record_bound")
+    && (currency === "CASH" || currency === "USD")) {
     return {
       currency,
       centsPerPoint: 100,

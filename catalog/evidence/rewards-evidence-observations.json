@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "algorithmVersion": "rewards-semantic-evidence-v4",
   "catalogVersion": "2026-07-27.1",
-  "generatedAt": "2026-07-27T15:00:00.000Z",
+  "generatedAt": "2026-07-28T04:15:06.931Z",
   "rewardsCatalogHash": "f7df5de03ea6805858bf1819de10c50068fbe11d83504131196fbe5637d67f96",
-  "surfaceContractHash": "d507bf300787c559e943d3e8cc893b2040698bd40186aa273b81c75655ee2d5b",
+  "surfaceContractHash": "1d4393bc20bde514f2bb6305d336d334286a7fd7524935a962cf98f43eae07b7",
   "sourceRegistryHash": "46003503f43b00dbc80797ab367f1bf43525fa33510ad52f42fda89adeaf17f7",
   "policy": {
     "sourceDiscovery": "PUBLIC_WELCOME_BONUSES exact raw-name equality only; no normalization or fuzzy matching",

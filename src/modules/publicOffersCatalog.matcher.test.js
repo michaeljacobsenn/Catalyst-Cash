@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   PUBLIC_OFFERS_PAYLOAD_SCHEMA_VERSION,
   getActivePublicOffers,
-  getBrowseablePublicOffersForCards,
+  getPublicOfferVaultMatches,
   injectOTAPublicOffers,
   resetPublicOffersToBundled,
   validatePublicOffersOtaEnvelope,
@@ -32,9 +32,9 @@ const VALID_OFFER = {
   maxReward: 25,
   notes: "Public promo.",
   source: "https://issuer.example.test/benefits",
-  verifiedAt: "2026-07-26",
   evidenceScope: "official-card-benefit-terms",
-  evidenceStatus: "VERIFIED",
+  evidenceStatus: "EVIDENCE_DEBT",
+  evidenceDebtReason: "typed record receipt required",
 };
 
 describe("publicOffersCatalog extended matcher compatibility", () => {
@@ -90,16 +90,18 @@ describe("publicOffersCatalog extended matcher compatibility", () => {
     ];
     expect(injectOTAPublicOffers(makeEnvelope(offers))).toBe(true);
 
-    const matches = getBrowseablePublicOffersForCards([
+    const cards = [
       { id: "premium", institution: "Bank of America", name: "Bank of America Premium Rewards" },
       { id: "premium-elite", institution: "Bank of America", name: "Bank of America Premium Rewards Elite" },
       { id: "southwest-premier", institution: "Chase", name: "Southwest Rapid Rewards Premier" },
       { id: "southwest-premier-business", institution: "Chase", name: "Southwest Rapid Rewards Premier Business" },
       { id: "sapphire-reserve", institution: "Chase", name: "Chase Sapphire Reserve" },
       { id: "sapphire-reserve-business", institution: "Chase", name: "Chase Sapphire Reserve for Business" },
-    ]);
+    ];
+    const matches = getActivePublicOffers().flatMap((offer) =>
+      getPublicOfferVaultMatches(offer, cards).map((card) => [offer.id, card.id]));
 
-    expect(matches.map((offer) => [offer.id, offer.matchedCardId])).toEqual([
+    expect(matches).toEqual([
       ["pub:test-premium-rewards", "premium"],
       ["pub:test-southwest-premier", "southwest-premier"],
       ["pub:test-sapphire-reserve", "sapphire-reserve"],

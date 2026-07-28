@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildIdleCashYieldOpportunity,
+  buildIdleCashYieldOpportunityForManualPreview,
   getFreshIdleCashBenchmark,
   isYieldEligibleSavingsAccount,
 } from "./idleCashOpportunity.js";
@@ -24,6 +25,24 @@ const POLICY = {
 };
 
 describe("idle cash opportunity", () => {
+  it("withholds automatic monetary guidance without a receipt-backed policy", () => {
+    expect(buildIdleCashYieldOpportunity({
+      referenceDate: "2026-07-21",
+      policy: {
+        ...POLICY,
+        benchmarkRates: [{ ...POLICY.benchmarkRates[0], apy: 10 }],
+      },
+      accounts: [{
+        id: "poisoned-savings",
+        accountType: "savings",
+        balance: 50000,
+        apy: 0,
+        balanceObservedAt: "2026-07-20",
+        apyObservedAt: "2026-07-20",
+      }],
+    })).toBeNull();
+  });
+
   it("uses strict calendar dates and rejects stale benchmark evidence", () => {
     expect(getFreshIdleCashBenchmark("2026-07-21", POLICY)).toMatchObject({
       bank: "Example Bank",
@@ -39,7 +58,7 @@ describe("idle cash opportunity", () => {
   });
 
   it("requires at least $100 per year of grounded savings-account upside", () => {
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: POLICY,
       accounts: [
@@ -47,7 +66,7 @@ describe("idle cash opportunity", () => {
       ],
     })).toBeNull();
 
-    const opportunity = buildIdleCashYieldOpportunity({
+    const opportunity = buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: POLICY,
       accounts: [
@@ -72,7 +91,7 @@ describe("idle cash opportunity", () => {
   });
 
   it("uses the visible manual balance when a Plaid account is in fallback mode", () => {
-    const opportunity = buildIdleCashYieldOpportunity({
+    const opportunity = buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: POLICY,
       accounts: [{
@@ -97,7 +116,7 @@ describe("idle cash opportunity", () => {
 
   it("rejects savings accounts whose APY is unknown instead of inventing a zero yield", () => {
     for (const apy of [null, undefined, "", "   "]) {
-      expect(buildIdleCashYieldOpportunity({
+      expect(buildIdleCashYieldOpportunityForManualPreview({
         referenceDate: "2026-07-21",
         policy: POLICY,
         accounts: [
@@ -120,7 +139,7 @@ describe("idle cash opportunity", () => {
   });
 
   it("honors a stricter configured annual-value threshold", () => {
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, minAnnualDeltaCents: 30000 },
       accounts: [
@@ -138,17 +157,17 @@ describe("idle cash opportunity", () => {
       balanceObservedAt: "2026-07-20",
       apyObservedAt: "2026-07-20",
     };
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, accountEvidenceMaxAgeDays: 7 },
       accounts: [{ ...baseAccount, apyObservedAt: "2026-07-01" }],
     })).toBeNull();
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, accountEvidenceMaxAgeDays: 7 },
       accounts: [{ ...baseAccount, balanceObservedAt: null }],
     })).toBeNull();
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, accountEvidenceMaxAgeDays: 7 },
       accounts: [{
@@ -158,7 +177,7 @@ describe("idle cash opportunity", () => {
         _plaidLastSync: "2026-07-20T12:00:00Z",
       }],
     })).toBeNull();
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, accountEvidenceMaxAgeDays: 7 },
       accounts: [{
@@ -183,7 +202,7 @@ describe("idle cash opportunity", () => {
   });
 
   it("caps modeled principal at the standard FDIC coverage limit, not the product ceiling", () => {
-    const opportunity = buildIdleCashYieldOpportunity({
+    const opportunity = buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: POLICY,
       accounts: [
@@ -228,7 +247,7 @@ describe("idle cash opportunity", () => {
         apyObservedAt: "2026-07-20",
       },
     ];
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, accountEvidenceMaxAgeDays: 7 },
       accounts,
@@ -239,7 +258,7 @@ describe("idle cash opportunity", () => {
       existingBenchmarkDepositCents: 10_000_000,
       eligibleAccountIds: ["external-savings"],
     });
-    expect(buildIdleCashYieldOpportunity({
+    expect(buildIdleCashYieldOpportunityForManualPreview({
       referenceDate: "2026-07-21",
       policy: { ...POLICY, accountEvidenceMaxAgeDays: 7 },
       accounts: [{ ...accounts[0], balanceObservedAt: "2026-07-01" }, accounts[1]],

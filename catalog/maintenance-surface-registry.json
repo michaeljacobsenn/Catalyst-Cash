@@ -1,0 +1,471 @@
+{
+  "schemaVersion": 1,
+  "registryVersion": "2026-07-27.1",
+  "recordMetricVersion": "catalog-external-records-v1",
+  "surfaceContractPath": "catalog/surface-contract.json",
+  "policy": {
+    "externalCurrentnessDenominator": "Only canonical external catalog records selected by EXTERNAL_RECORD surfaces count. Deterministic policy, derived delivery, assets, editorial or business approvals, replicas, and inactive future capacity remain maintained but never inflate this denominator.",
+    "recordEvidence": "A receipt may bind one typed record only when every risk-critical field required by the surface contract validates under that surface's source policy.",
+    "evidenceDebt": "Unbound, inaccessible, stale, or field-incomplete records remain explicit evidence debt and cannot influence automatic monetary guidance.",
+    "reporting": "Safe serving, operational currentness, and independently verified raw breadth are separate metrics."
+  },
+  "maintenanceGates": {
+    "ASSET": "byte-integrity-identity-license-and-delivery",
+    "DERIVED_DELIVERY": "deterministic-derivation-and-delivery-parity",
+    "DETERMINISTIC_POLICY": "deterministic-regression-and-parity",
+    "EDITORIAL_OR_BUSINESS": "named-reviewer-approver-and-delivery-parity",
+    "EXTERNAL_RECORD": "surface-policy-receipt-and-required-field-validation",
+    "INACTIVE_FUTURE": "kill-switch-and-zero-active-record-assertion",
+    "REPLICA": "canonical-record-value-and-delivery-parity"
+  },
+  "recordSelectors": {
+    "ai-provider-pricing-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "worker/src/lib/usageRoi.js", "binding": "DEFAULT_AI_PRICING" }
+      ],
+      "idStrategy": "ai-price:<model-id>",
+      "expectedCount": 5,
+      "expectedIdHash": "90ff974f0ed893e7d647fb6ab0df75b56500e3d163b085c9d1f527d389b1dc3c",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "bank-products-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/bankCatalog.js", "binding": "BANK_CATALOG.banks" }
+      ],
+      "idStrategy": "bank-product:<normalized-bank>:<account-type>:<normalized-product>",
+      "expectedCount": 330,
+      "expectedIdHash": "588b825b921f25f3f9034a6e51779506d66c8893dc27b0d3d8419f962ee3581c",
+      "exclusions": [
+        {
+          "cohortId": "bank-setup-other-placeholders",
+          "ownerSurfaceId": "SETUP_DEFAULT_REGISTRY",
+          "reason": "Deterministic setup fallbacks are not external bank products.",
+          "recordIds": [
+            "bank-product:other:checking:other-checking-account",
+            "bank-product:other:savings:other-money-market-account",
+            "bank-product:other:savings:other-savings-account"
+          ],
+          "expectedIdHash": "0d00e597d5c3fdfcdc8ad71d3970ccddd1a89b17a9185130a40c8bb8ba08fe0c"
+        }
+      ],
+      "tombstones": []
+    },
+    "brand-domains-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "catalog/sections/brand-asset-registry.json", "binding": "/domains/{merchant,institution,issuer,asset}/*" }
+      ],
+      "idStrategy": "brand-domain:<kind>:<key>",
+      "expectedCount": 1068,
+      "expectedIdHash": "e8e10e285fdb5bbfbdc9dd2060c10da2861482e347e5c5bd4a088c10e3e7163c",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "cancellation-links-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/tabs/renewals/helpers.ts", "binding": "CANCELLATION_LINKS" }
+      ],
+      "idStrategy": "cancellation:<normalized-alias-key>:<raw-key-hash-prefix>",
+      "expectedCount": 202,
+      "expectedIdHash": "9a481ce7f59e271651e15b4529bab5b7a300abbbc308e9a6a32238b416688321",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "competitor-reference-claims-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "catalog/evidence/published-factual-claims.json", "binding": "/coverageUnits/COMPETITOR_REFERENCE_CLAIMS/coverageUnitIds" },
+        { "file": "catalog/evidence/published-factual-claims.json", "binding": "/claimShards/* -> competitorClaims" }
+      ],
+      "idStrategy": "declared coverage-unit id",
+      "expectedCount": 266,
+      "expectedIdHash": "6bf101c4a11417a8b0139b4e962d1a70c2f989369015eebf37939dee101b19c7",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "currency-reference-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/currency.js", "binding": "RAW_CURRENCIES" }
+      ],
+      "idStrategy": "currency:<ISO-4217-code>",
+      "expectedCount": 28,
+      "expectedIdHash": "2c55e629fb0a6a17f54eaa4214eddd68b5798b1b9aa989c1b0e8cfb2e1ef2dd9",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "financial-safety-resources-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "shared/financialSafetySupportResources.js", "binding": "FINANCIAL_SAFETY_SUPPORT_RESOURCES.US" }
+      ],
+      "idStrategy": "safety-resource:US:<key>",
+      "expectedCount": 8,
+      "expectedIdHash": "051893977f58415a71e99138a5be3b28dd85f02261d270f8993ad14bd07c6740",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "idle-cash-policy-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "shared/idleCashRatePolicy.js", "binding": "MARCUS_SAVINGS_BENCHMARK" },
+        { "file": "shared/idleCashRatePolicy.js", "binding": "FDIC_STANDARD_DEPOSIT_INSURANCE" }
+      ],
+      "idStrategy": "stable benchmark or deposit-insurance policy id",
+      "expectedCount": 2,
+      "expectedIdHash": "93fb439096b49f7ed4e3e5a8f48d59ab6f22784596dc3b45ca3011fd59ff35fe",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "issuer-boost-tiers-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/issuerBoosts.ts", "binding": "BOFA_PREFERRED_REWARDS_TIERS" },
+        { "file": "src/modules/issuerBoosts.ts", "binding": "US_BANK_SMARTLY_TIERS" }
+      ],
+      "idStrategy": "issuer-boost:<program-id>:<tier-key>",
+      "expectedCount": 6,
+      "expectedIdHash": "c8c74dec1c96a3f5b28e50f21f89556be360da1a5b4b6f9e1f28459527d0892b",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "loyalty-programs-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/loyaltyProgramCatalog.js", "binding": "BUNDLED_LOYALTY_PROGRAMS" }
+      ],
+      "idStrategy": "loyalty-program:<id>",
+      "expectedCount": 25,
+      "expectedIdHash": "ff1035bf7fd6299d108924ada301e2ae632e85aec0f4d643bcd76ba9e4a27111",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "market-quick-add-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/tickerCatalog.js", "binding": "POPULAR_STOCKS" },
+        { "file": "src/modules/tickerCatalog.js", "binding": "POPULAR_FUNDS" },
+        { "file": "src/modules/tickerCatalog.js", "binding": "POPULAR_CRYPTO" }
+      ],
+      "idStrategy": "market:<asset-class>:<uppercase-symbol>",
+      "expectedCount": 484,
+      "expectedIdHash": "d4d1e4fca2c458cba1716da7aeac19c4e260a7d73f0e0c078a1b50262ada887d",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "merchant-database-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/merchantDatabase.js", "binding": "BUNDLED_MERCHANT_DATABASE" }
+      ],
+      "idStrategy": "merchant:<id>",
+      "expectedCount": 586,
+      "expectedIdHash": "24f05eec5e3a154633f57f00d89dc8bee9d41fcf62518c919077150577530e3b",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "plaid-cost-access-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "worker/src/lib/plaidRoi.js", "binding": "DEFAULT_PLAID_PRICING" },
+        { "file": "src/modules/plaid/linkOAuth.js", "binding": "DISCOVER_KNOWN_ISSUE_ID" },
+        { "file": "src/modules/plaid/linkOAuth.js", "binding": "DISCOVER_INSTITUTION_ID" },
+        { "file": "src/modules/plaid/linkOAuth.js", "binding": "DISCOVER_KNOWN_ISSUE_MESSAGE" }
+      ],
+      "idStrategy": "plaid-price:<unit-key> or plaid-incident:<known-issue-id>",
+      "expectedCount": 6,
+      "expectedIdHash": "8647fdbeddaf22f30a45e13d868c075d5d45dae0584ac6c053171328838a8e26",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "public-card-incentives-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/publicCardIncentiveCatalog.js", "binding": "BUNDLED_PUBLIC_CARD_INCENTIVES" }
+      ],
+      "idStrategy": "catalog row id",
+      "expectedCount": 7,
+      "expectedIdHash": "8eda38427b2e75d75d02fec92da9a901200353e168e3ede60e640af6e8e247f9",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "public-offers-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/publicOffersCatalog.js", "binding": "BUNDLED_PUBLIC_OFFERS" },
+        { "file": "src/modules/publicOffersJuly2026Data.js", "binding": "PUBLIC_OFFERS_JULY_2026_EXPANSION" }
+      ],
+      "idStrategy": "catalog row id",
+      "expectedCount": 105,
+      "expectedIdHash": "fd7e9c79c6f50a1795fb9f9dd3608675b036ca74bf328b62e3f8acb9c9a8011a",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "public-welcome-bonuses-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/publicWelcomeBonusCatalog.js", "binding": "BUNDLED_PUBLIC_WELCOME_BONUSES" },
+        { "file": "src/modules/publicWelcomeBonusExpansionData.js", "binding": "PUBLIC_WELCOME_BONUS_EXPANSION_RECORDS" },
+        { "file": "src/modules/publicWelcomeBonusCatalog.js", "binding": "RETIRED_PUBLIC_WELCOME_BONUS_IDS" }
+      ],
+      "idStrategy": "catalog row or retained tombstone id",
+      "expectedCount": 138,
+      "expectedIdHash": "87264e2b683a5f6d68d51216694b7e084f948aa97f31c650ff9fe1244879b77f",
+      "exclusions": [],
+      "tombstones": [
+        {
+          "cohortId": "retired-public-welcome-bonuses",
+          "reason": "Retained lifecycle tombstones prevent silent record disappearance.",
+          "recordIds": [
+            "bonus:amex-gold-100000-6000-180",
+            "bonus:andrews-titanium-10000-1500-90",
+            "bonus:barclays-princess-20000-1000-90",
+            "bonus:us-bank-business-altitude-connect-75000-6000-180"
+          ],
+          "expectedIdHash": "55a7849c1e11c4f1702ea9e7134cd980b736cbb554b8dbade1f52c8de0e51e37"
+        }
+      ]
+    },
+    "retirement-public-benefit-policy-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "shared/retirementPublicBenefitPolicy.js", "binding": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY.US" }
+      ],
+      "idStrategy": "retirement-benefit:US:<policy-key>",
+      "expectedCount": 3,
+      "expectedIdHash": "de7eaf74d7a8b0d9e83d7388935b27d6560ffe752fb14d4c12541e271f80f96f",
+      "exclusions": [],
+      "tombstones": []
+    },
+    "rewards-catalog-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/rewardsCatalog.js", "binding": "REWARDS_CATALOG" },
+        { "file": "src/modules/rewardsCatalogJuly2026Entries.js", "binding": "REWARDS_CATALOG_JULY_2026_ENTRIES" }
+      ],
+      "idStrategy": "rewards-card:<normalized-card-key>",
+      "expectedCount": 324,
+      "expectedIdHash": "f462ed54dc05aedb05fc9d2c248c8576aa972877d1a0cefbe076908f2206e25d",
+      "exclusions": [
+        {
+          "cohortId": "abstract-rewards-family-template",
+          "ownerSurfaceId": "DETERMINISTIC_POLICY",
+          "reason": "An abstract inheritance template is deterministic catalog structure, not an external card record.",
+          "recordIds": [
+            "rewards-card:chase-marriott-premium-co-brand-family"
+          ],
+          "expectedIdHash": "d3d464e94319260eef5ac1854e8acb1d900977d4be9c3cbac1174e00fe622fa0"
+        }
+      ],
+      "tombstones": []
+    },
+    "rotating-categories-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/rewardsCatalog.js", "binding": "REWARDS_CATALOG.*.rotatingCalendar" }
+      ],
+      "idStrategy": "rotating:<normalized-card-key>:<YYYY-Qn>",
+      "expectedCount": 15,
+      "expectedIdHash": "edbd9a876a732ad239143bb8c82304e2d0ed09712e08da03078521ec45ce7187",
+      "exclusions": [
+        {
+          "cohortId": "unannounced-2026-q4-rotating-slots",
+          "ownerSurfaceId": "ROTATING_CATEGORIES",
+          "reason": "Empty issuer slots explicitly marked TBA are inactive future capacity, not current external records.",
+          "recordIds": [
+            "rotating:chase-freedom:2026-Q4",
+            "rotating:chase-freedom-flex:2026-Q4",
+            "rotating:discover-it-cash-back:2026-Q4",
+            "rotating:discover-it-student-cash-back:2026-Q4",
+            "rotating:discover-nhl-credit-card:2026-Q4"
+          ],
+          "expectedIdHash": "5c202956b8fc81ba4110d335ffc1527b517964b9bd78d3373576a38525b59136"
+        }
+      ],
+      "tombstones": []
+    },
+    "tax-policy-records-v1": {
+      "selectorVersion": 1,
+      "roots": [
+        { "file": "src/modules/fire.js", "binding": "FEDERAL_BRACKETS_2026" },
+        { "file": "src/modules/fire.js", "binding": "STANDARD_DEDUCTION_2026" },
+        { "file": "src/modules/fire.js", "binding": "STATE_TAX_RATES" },
+        { "file": "shared/financialPolicy.js", "binding": "FINANCIAL_POLICY_CATALOG.US.2026.hsa" },
+        { "file": "shared/financialPolicy.js", "binding": "FINANCIAL_POLICY_CATALOG.US.2026.retirement" },
+        { "file": "shared/financialPolicy.js", "binding": "FINANCIAL_POLICY_CATALOG.US.2026.estimatedTax" }
+      ],
+      "idStrategy": "tax:US:2026:<record-family>:<record-key>",
+      "expectedCount": 70,
+      "expectedIdHash": "71f74f1444dc7a154bab142b0a5c135a783c0717dc7c9587e683349b7772c890",
+      "exclusions": [],
+      "tombstones": []
+    }
+  },
+  "surfaces": [
+    {
+      "surfaceId": "AI_PROVIDER_AND_PRICING_CATALOG",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "ai-provider-pricing-v1",
+      "sourcePolicy": { "authority": "official-provider-pricing", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "APP_RUNTIME_CONFIG", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    {
+      "surfaceId": "BANK_CATALOG",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "bank-products-v1",
+      "sourcePolicy": { "authority": "official-financial-institution-product-page", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "BRAND_ASSET_REGISTRY",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "brand-domains-v1",
+      "sourcePolicy": { "authority": "official-operator-domain-or-authoritative-domain-control", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "CANCELLATION_LINKS",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "cancellation-links-v1",
+      "sourcePolicy": { "authority": "official-provider-account-or-support-route", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "CARD_ART", "maintenanceClass": "ASSET", "maintenanceGate": "byte-integrity-identity-license-and-delivery" },
+    { "surfaceId": "CARD_PRODUCT_VISUAL_THEMES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "CATALOG_ENDPOINT_ALLOWLIST", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
+    { "surfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE", "maintenanceClass": "DERIVED_DELIVERY", "maintenanceGate": "deterministic-derivation-and-delivery-parity" },
+    {
+      "surfaceId": "COMPETITOR_REFERENCE_CLAIMS",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "competitor-reference-claims-v1",
+      "sourcePolicy": { "authority": "competitor-controlled-public-page", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "CURRENCY_REFERENCE_DATA",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "currency-reference-v1",
+      "sourcePolicy": { "authority": "official-standards-body-or-central-bank", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "FINANCIAL_GUIDANCE_POLICY", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
+    {
+      "surfaceId": "FINANCIAL_SAFETY_SUPPORT_RESOURCES",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "financial-safety-resources-v1",
+      "sourcePolicy": { "authority": "government-or-recognized-service-operator", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "HARDCODED_APP_FACTUAL_CLAIMS", "maintenanceClass": "DERIVED_DELIVERY", "maintenanceGate": "deterministic-derivation-and-delivery-parity" },
+    {
+      "surfaceId": "IDLE_CASH_RATE_POLICY",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "idle-cash-policy-v1",
+      "sourcePolicy": { "authority": "official-bank-or-federal-regulator", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "INSTITUTION_IDENTITY_ALIASES", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
+    {
+      "surfaceId": "ISSUER_BOOST_PROGRAMS",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "issuer-boost-tiers-v1",
+      "sourcePolicy": { "authority": "official-issuer-program-rules", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "ISSUER_CARD_PICKER", "maintenanceClass": "REPLICA", "maintenanceGate": "canonical-record-value-and-delivery-parity" },
+    { "surfaceId": "LEGACY_MERCHANT_CATEGORY_MAP", "maintenanceClass": "REPLICA", "maintenanceGate": "canonical-record-value-and-delivery-parity" },
+    {
+      "surfaceId": "LOYALTY_PROGRAMS",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "loyalty-programs-v1",
+      "sourcePolicy": { "authority": "official-loyalty-program-operator", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "LOYALTY_PROGRAM_LOGO_ASSETS", "maintenanceClass": "ASSET", "maintenanceGate": "byte-integrity-identity-license-and-delivery" },
+    {
+      "surfaceId": "MARKET_QUICK_ADD_UNIVERSE",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "market-quick-add-v1",
+      "sourcePolicy": { "authority": "official-exchange-issuer-or-asset-operator", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "MERCHANT_DATABASE",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "merchant-database-v1",
+      "sourcePolicy": { "authority": "official-merchant-domain-or-operator-page", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "MERCHANT_IDENTITY_RULES", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
+    { "surfaceId": "NEGOTIATION_TEMPLATES", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    {
+      "surfaceId": "PLAID_COST_AND_ACCESS_POLICY",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "plaid-cost-access-v1",
+      "sourcePolicy": { "authority": "official-plaid-pricing-or-status-documentation", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "PLAN_CATALOG", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "PRIVACY_SECURITY_AND_DATA_HANDLING_POLICY", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    {
+      "surfaceId": "PUBLIC_CARD_INCENTIVES",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "public-card-incentives-v1",
+      "sourcePolicy": { "authority": "official-issuer-program-terms", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "PUBLIC_OFFERS",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "public-offers-v1",
+      "sourcePolicy": { "authority": "official-issuer-offer-or-benefit-terms", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "PUBLIC_WELCOME_BONUSES",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "public-welcome-bonuses-v1",
+      "sourcePolicy": { "authority": "official-issuer-offer-terms", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "PUBLISHED_PRODUCT_AND_POLICY_CLAIMS", "maintenanceClass": "DERIVED_DELIVERY", "maintenanceGate": "deterministic-derivation-and-delivery-parity" },
+    { "surfaceId": "RECURRING_DETECTION_POLICY", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
+    {
+      "surfaceId": "RETIREMENT_AND_PUBLIC_BENEFIT_POLICY",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "retirement-public-benefit-policy-v1",
+      "sourcePolicy": { "authority": "official-federal-benefit-agency", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "REWARDS_CATALOG",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "rewards-catalog-v1",
+      "sourcePolicy": { "authority": "official-issuer-product-or-program-terms", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    {
+      "surfaceId": "ROTATING_CATEGORIES",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "rotating-categories-v1",
+      "sourcePolicy": { "authority": "official-issuer-calendar-or-program-terms", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "SETUP_DEFAULT_REGISTRY", "maintenanceClass": "DETERMINISTIC_POLICY", "maintenanceGate": "deterministic-regression-and-parity" },
+    { "surfaceId": "SUBSCRIPTION_SAVINGS_PROVIDER_CATALOG", "maintenanceClass": "INACTIVE_FUTURE", "maintenanceGate": "kill-switch-and-zero-active-record-assertion" },
+    {
+      "surfaceId": "TAX_POLICY_TABLES",
+      "maintenanceClass": "EXTERNAL_RECORD",
+      "maintenanceGate": "surface-policy-receipt-and-required-field-validation",
+      "recordSelectorId": "tax-policy-records-v1",
+      "sourcePolicy": { "authority": "official-federal-or-state-tax-authority", "minimumAuthoritativeSources": 1, "additionalSourceRule": "only-when-one-source-does-not-cover-all-required-fields", "requiredFieldPolicy": "surface-contract-lifecycle-schema" }
+    },
+    { "surfaceId": "VALUATIONS", "maintenanceClass": "EDITORIAL_OR_BUSINESS", "maintenanceGate": "named-reviewer-approver-and-delivery-parity" },
+    { "surfaceId": "VALUATIONS_METADATA", "maintenanceClass": "REPLICA", "maintenanceGate": "canonical-record-value-and-delivery-parity" }
+  ]
+}

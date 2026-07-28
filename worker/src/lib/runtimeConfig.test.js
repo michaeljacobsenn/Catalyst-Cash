@@ -16,6 +16,9 @@ const REQUIRED_SECRET_NAMES = [
   "RC_API_KEY",
   "REVENUECAT_WEBHOOK_AUTH_TOKEN",
   "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+  "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+  "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+  "CATALOG_SIGNING_KEY_ID",
   "CATALOG_CONTROL_STATUS_TOKEN",
   "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
   "PLAID_CLIENT_ID",
@@ -23,7 +26,11 @@ const REQUIRED_SECRET_NAMES = [
 ];
 
 function configuredEnv() {
-  return Object.fromEntries(REQUIRED_SECRET_NAMES.map((name) => [name, `configured-${name}`]));
+  return {
+    ...Object.fromEntries(REQUIRED_SECRET_NAMES.map((name) => [name, `configured-${name}`])),
+    CATALOG_PUBLIC_SOURCE_CANONICAL_HASH: "a".repeat(64),
+    CATALOG_SIGNING_KEY_ID: "catalog-p256-2026-07",
+  };
 }
 
 describe("Worker runtime configuration", () => {
@@ -32,17 +39,22 @@ describe("Worker runtime configuration", () => {
     expect(getMissingRequiredWorkerSecrets(configuredEnv())).toEqual([]);
   });
 
-  it("does not degrade health when optional catalog signing secret is absent", () => {
+  it("degrades health when catalog signing or release binding is missing or invalid", () => {
     const env = configuredEnv();
-    const log = vi.fn();
+    delete env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL;
+    env.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH = "UNSET";
+    env.CATALOG_SIGNING_KEY_ID = "catalog-hmac-v1";
+    const expectedMissing = [
+      "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+      "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+      "CATALOG_SIGNING_KEY_ID",
+    ];
 
-    expect(env.CATALOG_SIGNING_SECRET).toBeUndefined();
-    expect(getMissingRequiredWorkerSecrets(env)).toEqual([]);
-    expect(validateRequiredWorkerSecrets(env, log)).toEqual({
-      configured: true,
-      missing: [],
+    expect(getMissingRequiredWorkerSecrets(env)).toEqual(expectedMissing);
+    expect(validateRequiredWorkerSecrets(env)).toEqual({
+      configured: false,
+      missing: expectedMissing,
     });
-    expect(log).not.toHaveBeenCalled();
   });
 
   it("requires every identity gate by default and only relaxes explicit false-like values", () => {
@@ -82,7 +94,7 @@ describe("Worker runtime configuration", () => {
       env,
       "error",
       "worker-config",
-      expect.stringContaining("Missing required Worker secrets: IDENTITY_SESSION_SECRET"),
+      expect.stringContaining("Missing or invalid required Worker bindings: IDENTITY_SESSION_SECRET"),
       { missingBindings: ["IDENTITY_SESSION_SECRET"] }
     );
   });

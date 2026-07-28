@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "contractVersion": "2026-07-27.3",
+  "contractVersion": "2026-07-27.4",
   "policy": "Every discovered catalog signal, semantic or published claim, root-row coverage unit, typed external fact, privacy/security protocol, and production delivery artifact belongs to exactly one surface. Published first-party, hardcoded app, competitor, and privacy implementation claims are separate exact inventories. Each field declares provenance, constraints, and validation mode; closure requires exact coverage-set, canonical-truth target, source-atom assertion, relationship, lifecycle, promoted-release, delivery, and currentness proof.",
   "discoveryRules": [
     "TypeScript AST discovery across all production src, Worker, and shared roots, excluding only explicit test, build, coverage, dist, and generated directories",
@@ -1562,9 +1562,12 @@
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_ALERT_REPEAT_HOURS",
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_MAX_ATTEMPTS_PER_EPOCH",
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_STALE_HOURS",
+        "config:worker/wrangler.toml#[vars].CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+        "config:worker/wrangler.toml#[vars].CATALOG_SIGNING_KEY_ID",
         "input:catalog/evidence/source-coverage-baseline.json",
         "input:catalog/non-ast-maintained-assets.json",
         "input:catalog/stale-table-registry.json",
+        "payload:RECORD_CURRENTNESS",
         "semantic-registry:CATALOG_SOURCE_COVERAGE_BASELINE"
       ],
       "execution": {
@@ -1604,6 +1607,12 @@
         "config:worker/wrangler.toml#[vars].CATALOG_CONTROL_STALE_HOURS": {
           "role": "CANONICAL_DETERMINISTIC"
         },
+        "config:worker/wrangler.toml#[vars].CATALOG_PUBLIC_SOURCE_CANONICAL_HASH": {
+          "role": "DERIVED"
+        },
+        "config:worker/wrangler.toml#[vars].CATALOG_SIGNING_KEY_ID": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
         "input:catalog/evidence/source-coverage-baseline.json": {
           "role": "DERIVED"
         },
@@ -1611,6 +1620,9 @@
           "role": "DERIVED"
         },
         "input:catalog/stale-table-registry.json": {
+          "role": "DERIVED"
+        },
+        "payload:RECORD_CURRENTNESS": {
           "role": "DERIVED"
         },
         "semantic-registry:CATALOG_SOURCE_COVERAGE_BASELINE": {
@@ -2016,6 +2028,8 @@
         "reviewedAt"
       ],
       "signals": [
+        "collection:shared/catalogSigningKeys.js#PINNED_CATALOG_PUBLIC_KEYS",
+        "collection:src/modules/ota.js#LEGACY_CATALOG_CACHE_KEYS",
         "semantic-registry:FINANCIAL_GUIDANCE_POLICY"
       ],
       "execution": {
@@ -2040,6 +2054,12 @@
         }
       ],
       "signalRoles": {
+        "collection:shared/catalogSigningKeys.js#PINNED_CATALOG_PUBLIC_KEYS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
+        "collection:src/modules/ota.js#LEGACY_CATALOG_CACHE_KEYS": {
+          "role": "CANONICAL_DETERMINISTIC"
+        },
         "semantic-registry:FINANCIAL_GUIDANCE_POLICY": {
           "role": "DERIVED"
         }

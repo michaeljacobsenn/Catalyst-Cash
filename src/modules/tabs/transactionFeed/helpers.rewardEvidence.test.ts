@@ -44,14 +44,7 @@ describe("transaction reward evidence", () => {
       { evidenceReferenceDate: EVIDENCE_REFERENCE_DATE }
     );
 
-    expect(comparison).toMatchObject({
-      usedCardMatched: true,
-      usedCardEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      actualYield: null,
-      actualRewardValue: null,
-      incrementalRewardValue: null,
-    });
+    expect(comparison).toBeNull();
     expect(shouldHighlightProjectedIncentiveOpportunity({
       homeEvidenceQualified: false,
       incentiveProjection: { projectedMatchValueUsd: 10 },
@@ -73,17 +66,7 @@ describe("transaction reward evidence", () => {
       { evidenceReferenceDate: EVIDENCE_REFERENCE_DATE }
     );
 
-    expect(comparison?.usedDisplayName).toBe("Alliant Cashback Visa Signature Credit Card");
-    expect(comparison).toMatchObject({
-      categoryEvidenceQualified: false,
-      usedCardEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      actualYield: null,
-      optimalYield: null,
-      actualRewardValue: null,
-      optimalRewardValue: null,
-      incrementalRewardValue: null,
-    });
+    expect(comparison).toBeNull();
   });
 
   it("suppresses inference-only automatic dollar math while retaining manual previews", () => {
@@ -100,16 +83,7 @@ describe("transaction reward evidence", () => {
     const automatic = buildRewardComparison(transaction, cards, undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
-    expect(automatic).toMatchObject({
-      categoryEvidenceQualified: false,
-      usedCardEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      actualYield: null,
-      optimalYield: null,
-      actualRewardValue: null,
-      optimalRewardValue: null,
-      incrementalRewardValue: null,
-    });
+    expect(automatic).toBeNull();
 
     const legacyFlags = buildRewardComparison({
       ...transaction,
@@ -118,11 +92,7 @@ describe("transaction reward evidence", () => {
     } as never, cards, undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
-    expect(legacyFlags).toMatchObject({
-      categoryEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      incrementalRewardValue: null,
-    });
+    expect(legacyFlags).toBeNull();
 
     const frozenLookalike = Object.freeze({
       schemaVersion: 1,
@@ -138,11 +108,7 @@ describe("transaction reward evidence", () => {
     }, cards, undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
-    expect(forged).toMatchObject({
-      categoryEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      actualRewardValue: null,
-    });
+    expect(forged).toBeNull();
 
     const preview = buildRewardComparison(transaction, cards, undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
@@ -169,12 +135,7 @@ describe("transaction reward evidence", () => {
     const bareMcc = buildRewardComparison(bareMccTransaction, cards, undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
-    expect(bareMcc).toMatchObject({
-      categoryEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      actualRewardValue: null,
-      incrementalRewardValue: null,
-    });
+    expect(bareMcc).toBeNull();
 
     const providerLookalike = Object.freeze({
       schemaVersion: 1,
@@ -193,11 +154,7 @@ describe("transaction reward evidence", () => {
     }, cards, undefined, {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
-    expect(forged).toMatchObject({
-      categoryEvidenceQualified: false,
-      homeEvidenceQualified: false,
-      optimalRewardValue: null,
-    });
+    expect(forged).toBeNull();
   });
 
   it("keeps historically ambiguous capped-card math out of Home", () => {
@@ -213,8 +170,6 @@ describe("transaction reward evidence", () => {
       evidenceReferenceDate: EVIDENCE_REFERENCE_DATE,
     });
 
-    expect(comparison?.bestCard.rewardCap).toBeNull();
-    expect(comparison?.categoryEvidenceQualified).toBe(false);
-    expect(comparison?.homeEvidenceQualified).toBe(false);
+    expect(comparison).toBeNull();
   });
 });

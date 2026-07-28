@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildRewardOfferTermsFingerprint,
+  normalizeRewardOffers,
+  type RewardOffer,
+} from "../rewardOffers";
+import {
   evaluateNotificationRules,
   evaluateBenefitCreditExpiryRule,
   evaluateCardIncentiveDeadlineRule,
@@ -14,6 +19,16 @@ import {
   evaluateTrialValueSummaryRule,
   type NotificationRuleConfig,
 } from "./rules";
+
+function confirmedOffer(offer: RewardOffer, confirmedAt = "2026-01-01") {
+  const draft: RewardOffer = {
+    ...offer,
+    termsSource: "user_confirmed",
+    termsConfirmedAt: confirmedAt,
+  };
+  draft.termsFingerprint = buildRewardOfferTermsFingerprint(draft);
+  return normalizeRewardOffers([draft])[0] as RewardOffer;
+}
 
 const baseConfig: NotificationRuleConfig = {
   enabled: true,
@@ -163,13 +178,31 @@ describe("notification rule evaluators", () => {
     });
   });
 
-  it("selects tracked offers with remaining value before expiry", () => {
+  it("selects tracked offers with confirmed terms and suppresses unverified monetary reminders", () => {
+    const now = new Date("2026-06-11T12:00:00Z");
+    const config = { ...baseConfig, id: 6105, daysBefore: 21 };
+    const unverified = {
+      id: "offer-1",
+      cardId: "card-1",
+      merchantName: "Target",
+      fixedValue: 20,
+      maxReward: 20,
+      usedValue: 5,
+      expiresAt: "2026-06-18",
+      termsSource: "catalog_reference",
+    } as const;
     expect(evaluateTrackedOfferExpiryRule({
-      now: new Date("2026-06-11T12:00:00Z"),
-      config: { ...baseConfig, id: 6105, daysBefore: 21 },
+      now,
+      config,
+      offers: [unverified],
+    })).toBeNull();
+
+    expect(evaluateTrackedOfferExpiryRule({
+      now,
+      config,
       offers: [
-        { id: "offer-1", cardId: "card-1", merchantName: "Target", maxReward: 20, usedValue: 5, expiresAt: "2026-06-18" },
-        { id: "offer-2", cardId: "card-2", merchantName: "Used", maxReward: 10, usedValue: 10, expiresAt: "2026-06-15" },
+        confirmedOffer(unverified),
+        confirmedOffer({ id: "offer-2", cardId: "card-2", merchantName: "Used", fixedValue: 10, maxReward: 10, usedValue: 10, expiresAt: "2026-06-15" }),
       ],
     })).toMatchObject({
       ruleId: "trackedOfferExpiry",

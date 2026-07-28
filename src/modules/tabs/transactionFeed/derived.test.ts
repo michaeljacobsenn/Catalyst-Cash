@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { HelpCircle, ShoppingCart } from "../../icons";
+import { buildRewardOfferTermsFingerprint } from "../../rewardOffers";
 import {
   analyzeTransactionRewards as analyzeVerifiedTransactionRewards,
   buildCategoryBreakdown,
@@ -386,7 +387,18 @@ describe("transaction feed derived state", () => {
     expect(summary.totalMissedValue).toBe(0);
   });
 
-  it("allows offer math only in manual preview without publishing automatic totals", () => {
+  it("allows user-confirmed offer math only in manual preview without publishing automatic totals", () => {
+    const targetOffer = {
+      id: "offer-1",
+      cardId: "target-offer",
+      merchantName: "Target",
+      percentBack: 10,
+      termsSource: "user_confirmed" as const,
+      termsConfirmedAt: currentMonthDate(1),
+      termsFingerprint: "",
+    };
+    targetOffer.termsFingerprint = buildRewardOfferTermsFingerprint(targetOffer);
+
     const { transactions, summary } = analyzeTransactionRewards(
       [
         {
@@ -404,7 +416,7 @@ describe("transaction feed derived state", () => {
         { id: "target-offer", name: "Prime Visa" },
       ] as never[],
       undefined,
-      [{ id: "offer-1", cardId: "target-offer", merchantName: "Target", percentBack: 10 }],
+      [targetOffer],
       { evidenceMode: "manual-preview" }
     );
 

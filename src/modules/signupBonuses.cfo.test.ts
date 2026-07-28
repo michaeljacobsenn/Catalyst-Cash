@@ -77,7 +77,7 @@ describe("signup bonus CFO safeguards", () => {
       spendRequired: 4000,
     };
     expect(getSignupBonusRewardValueEvidence(bonus, {}, new Date("2026-07-21T12:00:00Z")))
-      .toMatchObject({ value: 1000, verified: false, source: "unverified" });
+      .toMatchObject({ value: 0, verified: false, source: "unverified" });
     expect(getSignupBonusRewardValueEvidence(
       { ...bonus, rewardCurrency: "CHASE_UR" },
       {},
@@ -87,12 +87,12 @@ describe("signup bonus CFO safeguards", () => {
       { ...bonus, rewardCurrency: "FLYING_BLUE" },
       {},
       new Date("2026-07-27T12:00:00Z")
-    )).toMatchObject({ verified: true, source: "catalog", reviewedAt: "2026-07-26" });
+    )).toMatchObject({ value: 0, verified: false, source: "unverified", reviewedAt: null });
     expect(getSignupBonusRewardValueEvidence(
       bonus,
       { UNKNOWN_POINTS: 1.8 },
       new Date("2026-07-27T12:00:00Z")
-    )).toMatchObject({ value: 1000, verified: false, source: "unverified" });
+    )).toMatchObject({ value: 0, verified: false, source: "unverified" });
     expect(getSignupBonusRewardValueEvidence(
       bonus,
       { UNKNOWN_POINTS: 1.8 },
@@ -104,6 +104,46 @@ describe("signup bonus CFO safeguards", () => {
       {},
       new Date("2026-07-21T12:00:00Z")
     )).toMatchObject({ value: 300, verified: true, source: "cash" });
+  });
+
+  it("keeps missing currency as evidence debt instead of defaulting it to cash", () => {
+    const termsWithoutCurrency = {
+      cardId: "legacy-card",
+      rewardAmount: 500,
+      rewardCurrency: "",
+      spendRequired: 1000,
+      startDate: "2026-07-01",
+      endDate: "2026-08-31",
+    };
+    const normalized = normalizeSignupBonuses([{
+      id: "legacy-missing-currency",
+      ...termsWithoutCurrency,
+      offerTermsSource: "user_approved",
+      deadlineSource: "user_confirmed",
+      userConfirmedAt: "2026-07-02",
+      approvedTermsFingerprint: buildSignupBonusTermsFingerprint(termsWithoutCurrency),
+    }])[0];
+
+    expect(normalized).toMatchObject({
+      rewardCurrency: "",
+      offerTermsSource: "unknown",
+      deadlineSource: "unknown",
+    });
+    expect(getSignupBonusRewardValueEvidence(normalized)).toMatchObject({
+      value: 0,
+      currency: "",
+      verified: false,
+      source: "unverified",
+    });
+    expect(calculateSignupBonusProgress({
+      bonus: normalized,
+      transactions: [],
+      referenceDate: new Date("2026-07-21T12:00:00Z"),
+    })).toMatchObject({
+      rewardValue: 0,
+      rewardValueEvidenceVerified: false,
+      bonusYield: 0,
+    });
   });
 
   it("treats a fresh complete empty transaction scope as verified zero spend", () => {

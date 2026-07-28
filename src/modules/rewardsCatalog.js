@@ -16,6 +16,10 @@ import {
   REWARDS_EVIDENCE_RECEIPT,
   REWARDS_EVIDENCE_RECEIPT_SCHEMA_VERSION,
 } from "./rewardsEvidenceReceipt.js";
+import {
+  getRewardsDecisionBindingFailure,
+  isRewardsCatalogMutationAuthorized,
+} from "./rewardsCatalogTrust.js";
 
 const UNKNOWN_CARD_REWARDS_NOTE = "Rewards unknown. Edit the exact card product for accurate Best Card rankings.";
 const HIGH_CONFIDENCE_CAP_ASSUME_AVAILABLE = 100000;
@@ -526,7 +530,7 @@ function getActiveRotatingCategories(card, catalogKey, options = {}) {
     preference?.activeRotatingCategories,
     preference?.rotatingCategories
   );
-  const otaSource = options?.rotatingCategories || safeReadJsonStorage("ota_rotating_categories");
+  const otaSource = options?.rotatingCategories;
   const otaEntry = getRotatingEntry(otaSource, card, catalogKey);
   normalizeRotatingCategories(otaEntry).forEach((category) => categories.add(category));
   if (calendarCategories.size > 0) {
@@ -594,7 +598,7 @@ function getRotatingCategoryChoices(card, catalogKey, options = {}) {
   if (calendarEntry?.status === "tba") {
     return [];
   }
-  const otaSource = options?.rotatingCategories || safeReadJsonStorage("ota_rotating_categories");
+  const otaSource = options?.rotatingCategories;
   const otaEntry = getRotatingEntry(otaSource, card, catalogKey);
   const otaCategories = collectCategories(otaEntry);
   return categoriesFromSet(otaCategories, DEFAULT_ROTATING_REWARD_CATEGORIES);
@@ -3107,6 +3111,7 @@ export function rankOptimalCards(cards, category, customValuations = {}, options
           card: rankingCard,
           issuerBoosts: {},
           merchantIdentity,
+          rotatingCategories: null,
         };
     const rewardInfo = getCardMultiplier(
       card.name,
@@ -3367,6 +3372,15 @@ export function getHomeRewardRuleEvidence(cardNameOrKey, referenceDate = new Dat
     return { eligible: false, cardKey, reason: "evidence_receipt_stale" };
   }
 
+  const bindingFailure = getRewardsDecisionBindingFailure(
+    cardKey,
+    receiptRow,
+    reference
+  );
+  if (bindingFailure) {
+    return { eligible: false, cardKey, reason: bindingFailure };
+  }
+
   const resolvedRules = resolveCatalogRulesByKey(cardKey);
   const currency = String(resolvedRules?.currency || "CASH").trim() || "CASH";
   if (currency !== "CASH") {
@@ -3408,6 +3422,7 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
     activeOffers: [],
     card: evidenceSafeCard,
     issuerBoosts: {},
+    rotatingCategories: null,
   });
   return {
     ...rewardInfo,
@@ -3419,44 +3434,6 @@ export function getVerifiedCardMultiplier(card, category, options = {}) {
 
 export function getBuiltInRewardsCatalogMetadata() {
   return { ...REWARDS_CATALOG_METADATA };
-}
-
-function readCatalogStorage(key) {
-  if (typeof localStorage === "undefined") return null;
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function parseCatalogDate(value) {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed : null;
-}
-
-function newestCatalogDate(...values) {
-  let selectedValue = null;
-  let selectedTime = Number.NEGATIVE_INFINITY;
-
-  for (const value of values) {
-    const parsed = parseCatalogDate(value);
-    if (!parsed) continue;
-    const parsedTime = parsed.getTime();
-    if (parsedTime > selectedTime) {
-      selectedValue = value;
-      selectedTime = parsedTime;
-    }
-  }
-
-  return selectedValue;
-}
-
-function daysSinceCatalogDate(value, referenceDate) {
-  const parsed = parseCatalogDate(value);
-  if (!parsed) return null;
-  return Math.max(0, Math.floor((referenceDate.getTime() - parsed.getTime()) / DAY_MS));
 }
 
 export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate = new Date()) {
@@ -3475,63 +3452,23 @@ export function getCardsMissingCurrentRotatingCalendar(cards = [], referenceDate
 }
 
 export function getRewardsCatalogMetadata(referenceDate = new Date(), options = {}) {
-  const otaVersion = readCatalogStorage("ota_catalog_version");
-  const otaSyncedAt = readCatalogStorage("ota_catalog_synced_at");
-  const otaReviewedAt = readCatalogStorage("ota_catalog_reviewed_at");
-  const failedAt = readCatalogStorage("ota_catalog_sync_failed_at");
-  const runtimeReviewedAt = newestCatalogDate(otaReviewedAt);
-  const effectiveReviewedAt =
-    newestCatalogDate(runtimeReviewedAt, REWARDS_CATALOG_METADATA.builtInReviewedAt) ||
-    REWARDS_CATALOG_METADATA.builtInReviewedAt;
-  const ageDays = daysSinceCatalogDate(effectiveReviewedAt, referenceDate);
-  const isRuntimeCatalog = Boolean(runtimeReviewedAt && effectiveReviewedAt === runtimeReviewedAt);
   const rotatingGaps = getCardsMissingCurrentRotatingCalendar(options?.cards || [], referenceDate);
-  const status = (() => {
-    if (rotatingGaps.length > 0) return "expired";
-    if (ageDays == null) return failedAt ? "offline" : "unknown";
-    if (ageDays <= REWARDS_CATALOG_METADATA.freshnessWindowDays) return "fresh";
-    if (ageDays <= REWARDS_CATALOG_METADATA.currentWindowDays) return "current";
-    if (ageDays <= REWARDS_CATALOG_METADATA.staleWindowDays) return "stale";
-    return "expired";
-  })();
-
-  const label =
-    status === "fresh"
-      ? "Fresh catalog"
-      : status === "current"
-        ? `${ageDays}d old`
-        : status === "stale"
-          ? "Catalog stale"
-          : status === "expired"
-            ? "Catalog expired"
-            : status === "offline"
-              ? "Offline catalog"
-              : "Built-in catalog";
-
   return {
     builtInVersion: REWARDS_CATALOG_METADATA.builtInVersion,
-    version: isRuntimeCatalog ? otaVersion || REWARDS_CATALOG_METADATA.builtInVersion : REWARDS_CATALOG_METADATA.builtInVersion,
-    source: isRuntimeCatalog ? "live" : "built-in",
-    syncedAt: otaSyncedAt,
-    reviewedAt: effectiveReviewedAt,
-    ageDays,
-    status,
-    isStale: status === "stale" || status === "expired",
-    label,
+    version: REWARDS_CATALOG_METADATA.builtInVersion,
+    source: "built-in",
+    syncedAt: null,
+    reviewedAt: null,
+    ageDays: null,
+    status: "unverified",
+    isStale: true,
+    evidenceAuthoritative: false,
+    label: "Evidence incomplete",
     rotatingGaps,
     currentQuarter: getCurrentRewardQuarter(referenceDate),
-    detail:
-      rotatingGaps.length > 0
-        ? `Current-quarter rotating categories are missing for ${rotatingGaps.join(", ")}.`
-        : status === "stale"
-        ? "Refresh rewards rules before relying on a large purchase recommendation."
-        : status === "expired"
-          ? "Rewards rules are past the review window. Refresh before relying on a large purchase recommendation."
-        : status === "offline"
-          ? "Using the last bundled rewards rules because the live catalog could not refresh."
-          : status === "unknown"
-            ? "Using bundled rewards rules until the live catalog refreshes."
-            : "Rewards rules are within the current review window.",
+    detail: rotatingGaps.length > 0
+      ? `Current-quarter rotating categories are unverified for ${rotatingGaps.join(", ")}.`
+      : "Automatic rewards guidance uses only exact current receipt-backed rows; catalog-wide currentness has not been established.",
   };
 }
 
@@ -3542,8 +3479,26 @@ export function injectOTACatalog(
   newCatalog,
   newValuations,
   newValuationsMetadata,
-  newEvidenceReceipt = null
+  newEvidenceReceipt = null,
+  verifiedEnvelope = null
 ) {
+  const hasRemoteMutation = Boolean(
+    newCatalog ||
+    newValuations ||
+    newValuationsMetadata ||
+    newEvidenceReceipt
+  );
+  if (hasRemoteMutation && !isRewardsCatalogMutationAuthorized(
+    verifiedEnvelope,
+    {
+      catalog: newCatalog,
+      valuations: newValuations,
+      valuationsMetadata: newValuationsMetadata,
+      evidenceReceipt: newEvidenceReceipt,
+    },
+  )) {
+    return false;
+  }
   if (newCatalog || newEvidenceReceipt) {
     if (!newEvidenceReceipt) return false;
     const candidateCatalog = newCatalog

@@ -985,7 +985,7 @@ describe("RenewalsTab redesign", () => {
     expect(container?.textContent).toContain("Resume Now");
   });
 
-  it("toggles visible best-card callouts from the status action", async () => {
+  it("withholds best-card callouts when renewal category evidence is untrusted", async () => {
     vi.setSystemTime(new Date("2026-07-27T20:00:00Z"));
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
@@ -1005,13 +1005,13 @@ describe("RenewalsTab redesign", () => {
     });
 
     expect(container?.textContent).not.toContain("Hide Best Cards");
-    expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeTruthy();
+    expect(container?.querySelector("[data-subscription-row-recommendation='true']")).toBeNull();
     expect(container?.textContent).not.toContain("Best card:");
     expect(container?.textContent).not.toContain("Change card");
     expect(container?.textContent).not.toContain("Switch card");
   });
 
-  it("shows best-card recommendations inside expanded stacks", async () => {
+  it("withholds expanded-stack recommendations without trusted category evidence", async () => {
     vi.setSystemTime(new Date("2026-07-27T20:00:00Z"));
     auditSavingsSignals = { priceHikes: [], zombieCandidates: [], trialConversions: [] };
     await renderRenewals();
@@ -1029,8 +1029,8 @@ describe("RenewalsTab redesign", () => {
     });
 
     const childRecommendations = Array.from(container?.querySelectorAll("[data-variant='flat-child'] [data-subscription-row-recommendation='true']") || []);
-    expect(childRecommendations.length).toBeGreaterThan(0);
-    expect(childRecommendations.some((node) => node.textContent?.includes("Prime Visa"))).toBe(true);
+    expect(childRecommendations).toHaveLength(0);
+    expect(container?.textContent).not.toContain("Prime Visa");
   });
 
   it("opens row overflow with full labels and closes it with Escape", async () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { REWARDS_CATALOG, REWARDS_CATALOG_METADATA, VALUATIONS, VALUATIONS_METADATA, getCardMultiplier, getOptimalCardForManualPreview, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, rankOptimalCardsForManualPreview, resolveCatalogCardKey } from "./rewardsCatalog.js";
+import { REWARDS_CATALOG, VALUATIONS, VALUATIONS_METADATA, getCardMultiplier, getOptimalCardForManualPreview, getRewardCategoryPreferenceConfig, getRewardsCatalogMetadata, rankOptimalCardsForManualPreview, resolveCatalogCardKey } from "./rewardsCatalog.js";
 import { setActiveIssuerBoosts } from "./issuerBoosts.js";
 
 afterEach(() => {
@@ -162,7 +162,9 @@ describe("rewards catalog metadata", () => {
 
     expect(metadata.source).toBe("built-in");
     expect(metadata.version).toBe("2026.07.18");
-    expect(metadata.status).toBe("fresh");
+    expect(metadata.status).toBe("unverified");
+    expect(metadata.reviewedAt).toBeNull();
+    expect(metadata.evidenceAuthoritative).toBe(false);
   });
 
   it("does not treat a transport sync timestamp as factual review evidence", () => {
@@ -172,8 +174,9 @@ describe("rewards catalog metadata", () => {
     const metadata = getRewardsCatalogMetadata(new Date("2026-07-27T12:00:00.000Z"));
 
     expect(metadata.source).toBe("built-in");
-    expect(metadata.reviewedAt).toBe(REWARDS_CATALOG_METADATA.builtInReviewedAt);
-    expect(metadata.syncedAt).toBe("2099-01-01T00:00:00.000Z");
+    expect(metadata.reviewedAt).toBeNull();
+    expect(metadata.syncedAt).toBeNull();
+    expect(metadata.status).toBe("unverified");
   });
 
   it("ignores an older cached OTA review than the bundled catalog", () => {
@@ -185,8 +188,8 @@ describe("rewards catalog metadata", () => {
 
     expect(metadata.source).toBe("built-in");
     expect(metadata.version).toBe("2026.07.18");
-    expect(metadata.reviewedAt).toBe("2026-07-18T23:58:32.000Z");
-    expect(metadata.status).toBe("fresh");
+    expect(metadata.reviewedAt).toBeNull();
+    expect(metadata.status).toBe("unverified");
   });
 
   it("pins issuer sources refreshed with the built-in catalog", () => {
@@ -212,17 +215,19 @@ describe("rewards catalog metadata", () => {
     });
   });
 
-  it("reports stale live catalog metadata after the review window", () => {
+  it("never converts cached transport dates into catalog currentness", () => {
     localStorage.setItem("ota_catalog_version", "2026.08.01");
     localStorage.setItem("ota_catalog_synced_at", "2026-08-01T10:00:00.000Z");
     localStorage.setItem("ota_catalog_reviewed_at", "2026-08-01T10:00:00.000Z");
 
     const metadata = getRewardsCatalogMetadata(new Date("2026-10-10T12:00:00.000Z"));
 
-    expect(metadata.source).toBe("live");
-    expect(metadata.version).toBe("2026.08.01");
-    expect(metadata.status).toBe("stale");
+    expect(metadata.source).toBe("built-in");
+    expect(metadata.version).toBe("2026.07.18");
+    expect(metadata.status).toBe("unverified");
+    expect(metadata.reviewedAt).toBeNull();
     expect(metadata.isStale).toBe(true);
+    expect(metadata.evidenceAuthoritative).toBe(false);
   });
 
   it("uses current-quarter rotating categories in preference configuration", () => {
@@ -261,8 +266,9 @@ describe("rewards catalog metadata", () => {
       cards: [{ id: "discover", name: "Discover it Cash Back" }],
     });
 
-    expect(metadata.status).toBe("expired");
+    expect(metadata.status).toBe("unverified");
     expect(metadata.rotatingGaps).toContain("Discover it Cash Back");
+    expect(metadata.detail).toContain("unverified");
   });
 });
 

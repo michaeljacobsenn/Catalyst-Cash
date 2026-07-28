@@ -224,26 +224,27 @@ function astObjectLooksLikeRecord(node, sourceFile) {
 
 const STATIC_VALUE_UNRESOLVED = Symbol("STATIC_VALUE_UNRESOLVED");
 
-function staticAstValue(node, sourceFile, declarations, resolving = new Set()) {
+function staticAstValue(node, sourceFile, declarations, resolving = new Set(), builtins = null) {
   const current = unwrapExpression(node);
   const literal = literalValue(current);
   if (literal !== undefined) return literal;
   if (ts.isIdentifier(current)) {
+    if (builtins?.has(current.text)) return builtins.get(current.text);
     if (!declarations.has(current.text) || resolving.has(current.text)) return STATIC_VALUE_UNRESOLVED;
     const nextResolving = new Set(resolving);
     nextResolving.add(current.text);
-    return staticAstValue(declarations.get(current.text), sourceFile, declarations, nextResolving);
+    return staticAstValue(declarations.get(current.text), sourceFile, declarations, nextResolving, builtins);
   }
   if (ts.isArrayLiteralExpression(current)) {
     const values = [];
     for (const element of current.elements) {
       if (ts.isSpreadElement(element)) {
-        const spread = staticAstValue(element.expression, sourceFile, declarations, resolving);
+        const spread = staticAstValue(element.expression, sourceFile, declarations, resolving, builtins);
         if (!Array.isArray(spread)) return STATIC_VALUE_UNRESOLVED;
         values.push(...spread);
         continue;
       }
-      const value = staticAstValue(element, sourceFile, declarations, resolving);
+      const value = staticAstValue(element, sourceFile, declarations, resolving, builtins);
       if (value === STATIC_VALUE_UNRESOLVED) return STATIC_VALUE_UNRESOLVED;
       values.push(value);
     }
@@ -253,20 +254,20 @@ function staticAstValue(node, sourceFile, declarations, resolving = new Set()) {
     const value = {};
     for (const property of current.properties) {
       if (ts.isSpreadAssignment(property)) {
-        const spread = staticAstValue(property.expression, sourceFile, declarations, resolving);
+        const spread = staticAstValue(property.expression, sourceFile, declarations, resolving, builtins);
         if (!spread || typeof spread !== "object" || Array.isArray(spread)) return STATIC_VALUE_UNRESOLVED;
         Object.assign(value, spread);
         continue;
       }
       if (ts.isPropertyAssignment(property)) {
         const key = propertyName(property.name, sourceFile);
-        const child = staticAstValue(property.initializer, sourceFile, declarations, resolving);
+        const child = staticAstValue(property.initializer, sourceFile, declarations, resolving, builtins);
         if (key === null || child === STATIC_VALUE_UNRESOLVED) return STATIC_VALUE_UNRESOLVED;
         value[key] = child;
         continue;
       }
       if (ts.isShorthandPropertyAssignment(property)) {
-        const child = staticAstValue(property.name, sourceFile, declarations, resolving);
+        const child = staticAstValue(property.name, sourceFile, declarations, resolving, builtins);
         if (child === STATIC_VALUE_UNRESOLVED) return STATIC_VALUE_UNRESOLVED;
         value[property.name.text] = child;
         continue;
@@ -627,6 +628,22 @@ function sourceDeclarations(sourceFile) {
     }
   }
   return declarations;
+}
+
+export function readStaticCatalogBinding({ root, componentPath, binding }) {
+  const sourceFile = parseCatalogSourceFile(root, componentPath);
+  const initializer = findBindingInitializer(sourceFile, binding);
+  const value = staticAstValue(
+    initializer,
+    sourceFile,
+    sourceDeclarations(sourceFile),
+    new Set(),
+    new Map([["Infinity", Number.POSITIVE_INFINITY]]),
+  );
+  if (value === STATIC_VALUE_UNRESOLVED) {
+    throw new Error(`Catalog binding is not statically evaluable: ${componentPath}#${binding}`);
+  }
+  return value;
 }
 
 function sourceBindingSelection(root, componentPath, binding) {
@@ -1008,21 +1025,6 @@ function coverageUnit(signal, origin, entityPath) {
     origin,
     entityPath,
   };
-}
-
-function signalKind(signal) {
-  const separator = signal.indexOf(":");
-  return separator < 0 ? "" : signal.slice(0, separator);
-}
-
-function isGeneratedMirrorOrigin(origin) {
-  return /^(?:public|site)\//.test(origin);
-}
-
-function isDeliveryMarker(unit) {
-  return signalKind(unit.signal) === "payload"
-    || unit.entityPath.startsWith("$payload/")
-    || unit.entityPath === "$module";
 }
 
 const COVERAGE_ROLE_VALUES = new Set(Object.values(COVERAGE_UNIT_ROLES));

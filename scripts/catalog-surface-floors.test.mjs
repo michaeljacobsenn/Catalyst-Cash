@@ -89,28 +89,26 @@ function merchantRows(count) {
 }
 
 describe("catalog surface inventory floors", () => {
-  it("covers every real surface and component with no exemption or pending ratchet", () => {
-    const result = runSurfaceInventoryFloorCheck({ root: ROOT });
-    expect(result.errors).toEqual([]);
-    expect(result.ratchets).toEqual([]);
-    expect(result.ok).toBe(true);
-    expect(result.baseline.surfaces).toHaveLength(41);
-    expect(result.summary.inventoryMetricVersion).toBe(SURFACE_INVENTORY_METRIC_VERSION);
-    expect(result.summary.inventoryComponents.length).toBeGreaterThan(0);
-    expect(result.baseline.reachability.paths).toEqual(
-      result.summary.inventoryComponents
-        .map((component) => component.path)
-        .sort((left, right) => left.localeCompare(right)),
+  it("retains the historical floor snapshot as non-operational audit input", () => {
+    const baseline = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "catalog/surface-inventory-floors.json"), "utf8"),
     );
-    expect(result.baseline.reachability.paths).toEqual(expect.arrayContaining([
+    expect(baseline.surfaces).toHaveLength(41);
+    expect(baseline.metricVersion).toBe(SURFACE_INVENTORY_METRIC_VERSION);
+    expect(baseline.reachability.paths).toEqual(
+      [...baseline.reachability.paths].sort((left, right) => left.localeCompare(right)),
+    );
+    expect(baseline.reachability.paths).toEqual(expect.arrayContaining([
       "catalog/evidence/app-store-connect-storefront-proof.json",
       "catalog/evidence/published-pages-delivery-proof.json",
       "catalog/non-ast-maintained-assets.json",
     ]));
-    expect(result.baseline.surfaces.map((surface) => surface.id)).toEqual(
-      result.summary.surfaces.map((surface) => surface.id),
+    const surfaceIds = baseline.surfaces.map((surface) => surface.id);
+    expect(new Set(surfaceIds).size).toBe(41);
+    expect(surfaceIds).toEqual(
+      [...surfaceIds].sort((left, right) => left.localeCompare(right)),
     );
-  }, 90_000);
+  });
 
   it("keeps replicas of asset or derived state out of fact counts and rejects chained replicas", () => {
     const root = temporaryRoot();

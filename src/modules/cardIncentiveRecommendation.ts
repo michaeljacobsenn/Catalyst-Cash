@@ -8,7 +8,10 @@ import {
   normalizeCardIncentives,
   type TrackedCardIncentive,
 } from "./cardIncentives.js";
-import { getDecisionEligiblePublicCardIncentives } from "./publicCardIncentiveCatalog.js";
+import {
+  getDecisionEligiblePublicCardIncentives,
+  isDecisionReadyPublicCardIncentive,
+} from "./publicCardIncentiveCatalog.js";
 import type { TransactionRecord } from "./tabs/transactionFeed/types.js";
 import {
   EARNED_NOW_LABEL,
@@ -117,6 +120,7 @@ function findEligibleEarningsMatch({
     if (statusAtPurchase !== "tracking") continue;
     const definition = definitionsById.get(incentive.definitionId);
     if (
+      !isDecisionReadyPublicCardIncentive(definition) ||
       definition?.kind !== "earnings_match" ||
       definition.termsEvidenceStatus !== "verified" ||
       definition.decisionEligible !== true ||

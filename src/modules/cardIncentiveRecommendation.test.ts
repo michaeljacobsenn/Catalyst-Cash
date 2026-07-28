@@ -40,7 +40,7 @@ function tracked(overrides: Record<string, unknown> = {}) {
 }
 
 describe("cross-surface card incentive guidance", () => {
-  it("keeps earned and projected match values separate after base reward math", () => {
+  it("rejects a structurally verified definition that lacks adapter authority", () => {
     const projection = buildCardIncentivePurchaseProjection({
       card: { id: "discover", name: "Discover it Cash Back" },
       earnedRewardValueUsd: 11,
@@ -50,17 +50,10 @@ describe("cross-surface card incentive guidance", () => {
       definitions: [definition],
     });
 
-    expect(projection).toMatchObject({
-      earnedRewardValueUsd: 11,
-      projectedMatchValueUsd: 11,
-      projectedTotalValueUsd: 22,
-      earnedYield: 11,
-      projectedMatchYield: 11,
-      guidanceYield: 22,
-      earnedLabel: EARNED_NOW_LABEL,
-      projectedLabel: PROJECTED_MATCH_LABEL,
-      issuerReportedLabel: ISSUER_REPORTED_LABEL,
-    });
+    expect(projection).toBeNull();
+    expect(EARNED_NOW_LABEL).toBe("Earned now");
+    expect(PROJECTED_MATCH_LABEL).toBe("Projected first-year match");
+    expect(ISSUER_REPORTED_LABEL).toBe("Issuer-reported");
     expect(CONFIRMED_RECEIVED_LABEL).toBe("Confirmed received");
   });
 
@@ -146,7 +139,7 @@ describe("cross-surface card incentive guidance", () => {
     expect(ranked[0]?.cardIncentiveProjection).toBeNull();
   });
 
-  it("can rank a confirmed in-window match on projected guidance without changing earned yield", () => {
+  it("does not let a cloned self-asserted definition reorder cards", () => {
     const ranked = rankCardsWithProjectedIncentives({
       cards: [
         { id: "flat", name: "Flat Card", institution: "Issuer", effectiveYield: 1.5 },
@@ -158,10 +151,10 @@ describe("cross-surface card incentive guidance", () => {
       definitions: [definition],
     });
 
-    expect(ranked[0]?.id).toBe("discover");
-    expect(ranked[0]?.effectiveYield).toBe(1);
-    expect(ranked[0]?.guidanceYield).toBe(2);
-    expect(ranked[0]?.cardIncentiveProjection?.projectedMatchValueUsd).toBe(1);
+    expect(ranked.map((card) => card.id)).toEqual(["flat", "discover"]);
+    expect(ranked[1]?.effectiveYield).toBe(1);
+    expect(ranked[1]?.guidanceYield).toBe(1);
+    expect(ranked[1]?.cardIncentiveProjection).toBeNull();
   });
 
   it("rejects transfers, fees, returns, cash equivalents, and pending purchases", () => {

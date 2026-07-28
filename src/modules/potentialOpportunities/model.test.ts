@@ -337,7 +337,7 @@ describe("potential opportunities model", () => {
   });
 
 
-  it("does not let a minimum reward gap displace a much larger idle-cash opportunity", () => {
+  it("withholds idle-cash rankings until the benchmark has a current receipt", () => {
     const potential = buildPotentialOpportunities({
       referenceDate: "2026-07-22",
       maxItems: 3,
@@ -351,8 +351,8 @@ describe("potential opportunities model", () => {
       isPro: true,
     });
 
-    expect(potential.items.map((item) => item.sourceType)).toContain("idle_cash");
-    expect(potential.items.map((item) => item.sourceType)).not.toContain("missed_rewards");
+    expect(potential.items.map((item) => item.sourceType)).not.toContain("idle_cash");
+    expect(potential.items.map((item) => item.sourceType)).toContain("missed_rewards");
   });
 
   it("expires stale and low-confidence signals while accepting absolute or relative materiality", () => {
