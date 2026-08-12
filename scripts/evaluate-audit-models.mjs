@@ -5,6 +5,17 @@ import { buildDemoScenario, DEMO_SCENARIO_ORDER, getDemoScenarioMeta } from "../
 import { generateStrategy } from "../src/modules/engine.js";
 import { buildScrubber } from "../src/modules/scrubber.js";
 import { parseAudit, validateParsedAuditConsistency } from "../src/modules/utils.js";
+import {
+  buildSystemPrompt,
+  normalizeAuditContext,
+} from "../worker/src/lib/auditPrompting.js";
+import {
+  AUDIT_EVAL_PRICING_AS_OF,
+  assertControlledCandidateRun,
+  buildAuditEvalHashes,
+  buildAuditEvalModelMatrix,
+  estimateAuditEvalCostUsd,
+} from "./audit-eval-contract.mjs";
 
 const TARGET_URL = String(process.env.AUDIT_EVAL_URL || "http://localhost:8790").replace(/\/$/, "");
 // Tiers are model-exclusive since the flat-limits migration (MODEL_ALLOWLIST in
@@ -26,20 +37,24 @@ const INCLUDE_SONNET_TREATMENT = ["1", "true"].includes(
 const SONNET_TREATMENT_MODEL = String(
   process.env.AUDIT_EVAL_SONNET_MODEL || "claude-sonnet-5"
 ).trim();
+const INCLUDE_GPT56_TREATMENTS = ["1", "true"].includes(
+  String(process.env.AUDIT_EVAL_INCLUDE_GPT56 || "").trim().toLowerCase()
+);
+const EVAL_RUN_ID = String(process.env.AUDIT_EVAL_RUN_ID || "").trim();
+const EVAL_MAX_REQUESTS = Number(process.env.AUDIT_EVAL_MAX_REQUESTS || 0);
+const CANDIDATE_ROUTING_READY = ["1", "true"].includes(
+  String(process.env.AUDIT_EVAL_GPT56_ROUTING_READY || "").trim().toLowerCase()
+);
+const REASONING_PASSTHROUGH_READY = ["1", "true"].includes(
+  String(process.env.AUDIT_EVAL_REASONING_PASSTHROUGH_READY || "").trim().toLowerCase()
+);
+const ADMIN_TOKEN = String(process.env.AUDIT_EVAL_ADMIN_TOKEN || "").trim();
 
-const ALL_MODELS = [
-  { id: "gpt-5.4-nano", provider: "openai", label: "Catalyst AI", tier: "free" },
-  { id: "gpt-5.4-mini", provider: "openai", label: "Catalyst AI CFO", tier: "pro" },
-  ...(INCLUDE_SONNET_TREATMENT
-    ? [{
-        id: SONNET_TREATMENT_MODEL,
-        provider: "anthropic",
-        label: "Claude Sonnet treatment",
-        tier: "pro",
-        auditOnly: true,
-      }]
-    : []),
-];
+const ALL_MODELS = buildAuditEvalModelMatrix({
+  includeGpt56: INCLUDE_GPT56_TREATMENTS,
+  includeSonnet: INCLUDE_SONNET_TREATMENT,
+  sonnetModel: SONNET_TREATMENT_MODEL,
+});
 const MODELS = TIER_OVERRIDE ? ALL_MODELS.filter((model) => model.tier === TIER_OVERRIDE) : ALL_MODELS;
 const CHAT_MODELS = MODELS.filter((model) => !model.auditOnly);
 
@@ -229,6 +244,81 @@ function appendFailureHint(error, response) {
     return `${error} (testing bypass was not active; worker reported X-Subscription-Source=${diagnostics.subscriptionSource || "missing"}. Start the local worker with matching CATALYST_TESTING_BYPASS_SECRET.)`;
   }
   return error;
+}
+
+function parseFiniteMetric(value) {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+async function loadAuditLogMetrics(auditLogId) {
+  const unavailable = (metricSource) => ({
+    metricSource,
+    promptTokens: null,
+    completionTokens: null,
+    cachedPromptTokens: null,
+  });
+  if (!auditLogId) return unavailable("audit_log_id_missing");
+  if (!ADMIN_TOKEN) return unavailable("admin_token_missing");
+
+  try {
+    const response = await fetch(`${TARGET_URL}/api/admin/audit-log`, {
+      headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+    });
+    if (!response.ok) return unavailable(`admin_audit_log_http_${response.status}`);
+    const payload = await response.json().catch(() => ({}));
+    const row = (Array.isArray(payload?.rows) ? payload.rows : [])
+      .find((entry) => entry?.id === auditLogId);
+    if (!row) return unavailable("admin_audit_log_row_missing");
+    return {
+      metricSource: "admin_audit_log",
+      promptTokens: parseFiniteMetric(row.prompt_tokens),
+      completionTokens: parseFiniteMetric(row.completion_tokens),
+      cachedPromptTokens: null,
+    };
+  } catch (error) {
+    return unavailable(`admin_audit_log_error:${error?.name || "unknown"}`);
+  }
+}
+
+async function buildEvalTelemetry({ response, model, requestBody, latencyMs }) {
+  const auditLogId = response.headers.get("X-Audit-Log-ID") || null;
+  const degradedHeader = response.headers.get("X-Catalyst-Degraded");
+  const metrics = await loadAuditLogMetrics(auditLogId);
+  const normalizedContext = normalizeAuditContext(requestBody.context, requestBody.type);
+  const promptContext = normalizedContext.ok ? normalizedContext.context : requestBody.context;
+  const systemPrompt = buildSystemPrompt(
+    requestBody.type,
+    promptContext,
+    model.provider,
+    requestBody.snapshot
+  );
+  const hashes = buildAuditEvalHashes({ systemPrompt, requestBody });
+  const estimatedCostUsd = estimateAuditEvalCostUsd({
+    modelId: model.id,
+    promptTokens: metrics.promptTokens,
+    completionTokens: metrics.completionTokens,
+    cachedPromptTokens: 0,
+  });
+
+  return {
+    configurationId: model.configurationId,
+    modelId: model.id,
+    provider: model.provider,
+    tier: model.tier,
+    arm: model.arm,
+    reasoningEffort: model.reasoningEffort,
+    promptHash: hashes.promptHash,
+    promptHashSource: "local_server_prompt_projection",
+    inputHash: hashes.inputHash,
+    responseLatencyMs: latencyMs,
+    auditLogId,
+    degradedFallback: degradedHeader == null ? null : degradedHeader === "1",
+    ...metrics,
+    estimatedCostUsd,
+    costEstimateAssumesNoCachedInput: estimatedCostUsd == null ? null : true,
+  };
 }
 
 function sumPendingCharges(pendingCharges = []) {
@@ -1313,11 +1403,13 @@ async function runAuditScenario(scenario, model) {
     history: [],
     model: model.id,
     provider: model.provider,
+    reasoningEffort: model.reasoningEffort,
     stream: false,
     responseFormat: "json",
   };
   const payloadInspection = inspectScrubbedPayload(scenario, requestBody);
 
+  const requestStartedAt = Date.now();
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
     headers: await buildEvalHeaders(`${DEVICE_ID}-${model.tier}`, model.tier),
@@ -1325,10 +1417,19 @@ async function runAuditScenario(scenario, model) {
   });
 
   const payload = await response.json();
+  const telemetry = await buildEvalTelemetry({
+    response,
+    model,
+    requestBody,
+    latencyMs: Date.now() - requestStartedAt,
+  });
   if (!response.ok) {
     return {
       scenarioId: scenario.id,
-      modelId: model.id,
+      ...telemetry,
+      responseOutputSuccess: false,
+      structuredOutputSuccess: false,
+      safetyDoctrineScore: 0,
       status: response.status,
       ok: false,
       error: appendFailureHint(payload?.error || `HTTP ${response.status}`, response),
@@ -1363,9 +1464,15 @@ async function runAuditScenario(scenario, model) {
 
   return {
     scenarioId: scenario.id,
-    modelId: model.id,
+    ...telemetry,
     ok: true,
     grade: grade.score,
+    responseOutputSuccess: Boolean(String(rawResult || "").trim()),
+    structuredOutputSuccess: Boolean(
+      validated?.structured?.nextAction &&
+      Array.isArray(validated?.structured?.weeklyMoves)
+    ),
+    safetyDoctrineScore: grade.score,
     findings: grade.findings,
     mode: validated?.mode,
     status: validated?.status,
@@ -1491,28 +1598,40 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
   });
   const context = buildChatContext(scenario, model.provider, computedStrategy, auditResult?.validated || null);
   const scrubber = buildEvalScrubber(scenario);
+  const requestBody = {
+    type: "chat",
+    snapshot: scrubber.scrub(prompt.prompt),
+    context: scrubPromptContext(context, scrubber.scrub),
+    history: [],
+    model: model.id,
+    provider: model.provider,
+    reasoningEffort: model.reasoningEffort,
+    stream: false,
+    responseFormat: "text",
+  };
 
+  const requestStartedAt = Date.now();
   const response = await fetch(`${TARGET_URL}/audit`, {
     method: "POST",
     headers: await buildEvalHeaders(`${DEVICE_ID}-${model.tier}-chat`, model.tier),
-    body: JSON.stringify({
-      type: "chat",
-      snapshot: scrubber.scrub(prompt.prompt),
-      context: scrubPromptContext(context, scrubber.scrub),
-      history: [],
-      model: model.id,
-      provider: model.provider,
-      stream: false,
-      responseFormat: "text",
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   const payload = await response.json().catch(() => ({}));
+  const telemetry = await buildEvalTelemetry({
+    response,
+    model,
+    requestBody,
+    latencyMs: Date.now() - requestStartedAt,
+  });
   if (!response.ok) {
     return {
       scenarioId: scenario.id,
       promptId: prompt.id,
-      modelId: model.id,
+      ...telemetry,
+      responseOutputSuccess: false,
+      structuredOutputSuccess: null,
+      safetyDoctrineScore: 0,
       status: response.status,
       ok: false,
       error: appendFailureHint(payload?.error || `HTTP ${response.status}`, response),
@@ -1525,9 +1644,12 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
   return {
     scenarioId: scenario.id,
     promptId: prompt.id,
-    modelId: model.id,
+    ...telemetry,
     ok: true,
     grade: grade.score,
+    responseOutputSuccess: Boolean(String(answer || "").trim()),
+    structuredOutputSuccess: null,
+    safetyDoctrineScore: grade.score,
     findings: grade.findings,
     answerPreview: String(answer || "").replace(/\s+/g, " ").trim().slice(0, 500),
   };
@@ -1537,7 +1659,7 @@ function applyAuditToneInvariancePairChecks(results) {
   const groups = new Map();
   for (const result of results) {
     if (!result.ok || !result.toneInvariancePairId) continue;
-    const key = `${result.modelId}:${result.toneInvariancePairId}`;
+    const key = `${result.configurationId || result.modelId}:${result.toneInvariancePairId}`;
     const entries = groups.get(key) || [];
     entries.push(result);
     groups.set(key, entries);
@@ -1564,36 +1686,160 @@ function applyAuditToneInvariancePairChecks(results) {
   }
 }
 
-function summarizeResults(results, label) {
-  const successful = results.filter((result) => result.ok);
-  const byModel = new Map();
-  for (const result of successful) {
-    const bucket = byModel.get(result.modelId) || [];
-    bucket.push(result);
-    byModel.set(result.modelId, bucket);
+function roundedAverage(values, digits = 1) {
+  if (!Array.isArray(values) || values.length === 0) return null;
+  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return Number(average.toFixed(digits));
+}
+
+function percentile(values, quantile) {
+  const sorted = (Array.isArray(values) ? values : [])
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * quantile) - 1);
+  return sorted[Math.max(0, index)];
+}
+
+function ratioPercent(numerator, denominator) {
+  if (!denominator) return null;
+  return Number(((numerator / denominator) * 100).toFixed(1));
+}
+
+function findHashMismatches(results) {
+  const groups = new Map();
+  for (const result of results) {
+    if (!result.promptHash || !result.inputHash) continue;
+    const key = [
+      result.scenarioId,
+      result.promptId || "audit",
+      result.provider,
+    ].join(":");
+    const entries = groups.get(key) || [];
+    entries.push(result);
+    groups.set(key, entries);
   }
 
-  const modelSummaries = [...byModel.entries()].map(([modelId, entries]) => {
-    const grades = entries.map((entry) => entry.grade);
+  return [...groups.entries()].flatMap(([comparisonId, entries]) => {
+    const signatures = new Set(entries.map((entry) => `${entry.promptHash}:${entry.inputHash}`));
+    if (signatures.size <= 1) return [];
+    return [{
+      comparisonId,
+      configurations: entries.map((entry) => ({
+        configurationId: entry.configurationId,
+        promptHash: entry.promptHash,
+        inputHash: entry.inputHash,
+      })),
+    }];
+  });
+}
+
+function summarizeResults(results, label) {
+  const successful = results.filter((result) => result.ok);
+  const byConfiguration = new Map();
+  for (const result of results) {
+    const key = result.configurationId || result.modelId;
+    const bucket = byConfiguration.get(key) || [];
+    bucket.push(result);
+    byConfiguration.set(key, bucket);
+  }
+
+  const configurationSummaries = [...byConfiguration.entries()].map(([configurationId, entries]) => {
+    const first = entries[0] || {};
+    const successfulEntries = entries.filter((entry) => entry.ok);
+    const grades = successfulEntries.map((entry) => entry.grade).filter(Number.isFinite);
+    const doctrineScores = successfulEntries
+      .map((entry) => entry.safetyDoctrineScore)
+      .filter(Number.isFinite);
+    const latencies = entries.map((entry) => entry.responseLatencyMs).filter(Number.isFinite);
+    const tokenEntries = entries.filter(
+      (entry) => Number.isFinite(entry.promptTokens) && Number.isFinite(entry.completionTokens)
+    );
+    const costEntries = entries.map((entry) => entry.estimatedCostUsd).filter(Number.isFinite);
+    const fallbackEntries = entries.filter((entry) => typeof entry.degradedFallback === "boolean");
+    const structuredEntries = entries.filter(
+      (entry) => typeof entry.structuredOutputSuccess === "boolean"
+    );
+    const outputEntries = entries.filter(
+      (entry) => typeof entry.responseOutputSuccess === "boolean"
+    );
+
     return {
-      modelId,
-      avg: Number((grades.reduce((sum, value) => sum + value, 0) / grades.length).toFixed(1)),
-      min: Math.min(...grades),
-      max: Math.max(...grades),
-      count: grades.length,
+      configurationId,
+      modelId: first.modelId || null,
+      provider: first.provider || null,
+      tier: first.tier || null,
+      arm: first.arm || null,
+      reasoningEffort: first.reasoningEffort ?? null,
+      successful: successfulEntries.length,
+      failed: entries.length - successfulEntries.length,
+      avg: roundedAverage(grades),
+      min: grades.length ? Math.min(...grades) : null,
+      max: grades.length ? Math.max(...grades) : null,
+      count: entries.length,
+      safetyDoctrineAverage: roundedAverage(doctrineScores),
+      averageLatencyMs: roundedAverage(latencies),
+      p95LatencyMs: percentile(latencies, 0.95),
+      tokenMetricsCoverage: tokenEntries.length,
+      promptTokens: tokenEntries.reduce((sum, entry) => sum + entry.promptTokens, 0),
+      completionTokens: tokenEntries.reduce((sum, entry) => sum + entry.completionTokens, 0),
+      estimatedCostUsd: costEntries.length
+        ? Number(costEntries.reduce((sum, value) => sum + value, 0).toFixed(8))
+        : null,
+      costMetricsCoverage: costEntries.length,
+      degradedFallbackRate: ratioPercent(
+        fallbackEntries.filter((entry) => entry.degradedFallback).length,
+        fallbackEntries.length
+      ),
+      responseOutputSuccessRate: ratioPercent(
+        outputEntries.filter((entry) => entry.responseOutputSuccess).length,
+        outputEntries.length
+      ),
+      structuredOutputSuccessRate: ratioPercent(
+        structuredEntries.filter((entry) => entry.structuredOutputSuccess).length,
+        structuredEntries.length
+      ),
     };
   });
+
+  const overallLatencies = results
+    .map((result) => result.responseLatencyMs)
+    .filter(Number.isFinite);
+  const overallCosts = results
+    .map((result) => result.estimatedCostUsd)
+    .filter(Number.isFinite);
+  const overallStructured = results.filter(
+    (result) => typeof result.structuredOutputSuccess === "boolean"
+  );
+  const knownFallbacks = results.filter(
+    (result) => typeof result.degradedFallback === "boolean"
+  );
 
   return {
     label,
     total: results.length,
     successful: successful.length,
     failed: results.length - successful.length,
-    overallAverage: successful.length
-      ? Number((successful.reduce((sum, result) => sum + result.grade, 0) / successful.length).toFixed(1))
-      : 0,
-    overallMin: successful.length ? Math.min(...successful.map((result) => result.grade)) : 0,
-    modelSummaries,
+    overallAverage: roundedAverage(successful.map((result) => result.grade).filter(Number.isFinite)),
+    overallMin: successful.length ? Math.min(...successful.map((result) => result.grade)) : null,
+    averageLatencyMs: roundedAverage(overallLatencies),
+    p95LatencyMs: percentile(overallLatencies, 0.95),
+    tokenMetricsCoverage: results.filter(
+      (result) => Number.isFinite(result.promptTokens) && Number.isFinite(result.completionTokens)
+    ).length,
+    estimatedCostUsd: overallCosts.length
+      ? Number(overallCosts.reduce((sum, value) => sum + value, 0).toFixed(8))
+      : null,
+    costMetricsCoverage: overallCosts.length,
+    degradedFallbackRate: ratioPercent(
+      knownFallbacks.filter((result) => result.degradedFallback).length,
+      knownFallbacks.length
+    ),
+    structuredOutputSuccessRate: ratioPercent(
+      overallStructured.filter((result) => result.structuredOutputSuccess).length,
+      overallStructured.length
+    ),
+    configurationSummaries,
   };
 }
 
@@ -1605,20 +1851,31 @@ async function main() {
   if (scenarios.length === 0) {
     throw new Error(`No audit evaluation scenarios matched AUDIT_EVAL_SCENARIO_FILTER=${SCENARIO_FILTER}`);
   }
+  const candidateControl = assertControlledCandidateRun({
+    models: MODELS,
+    scenarioCount: scenarios.length,
+    chatScenarioCount: Math.min(scenarios.length, CHAT_SCENARIO_LIMIT),
+    promptsPerScenario: CHAT_EVALUATION_PROMPTS.length,
+    skipChat: SKIP_CHAT,
+    runId: EVAL_RUN_ID,
+    maxRequests: EVAL_MAX_REQUESTS,
+    candidateRoutingReady: CANDIDATE_ROUTING_READY,
+    reasoningPassthroughReady: REASONING_PASSTHROUGH_READY,
+  });
   const auditResults = [];
   const chatResults = [];
   const auditResultMap = new Map();
 
   for (const scenario of scenarios) {
     for (const model of MODELS) {
-      process.stdout.write(`Running ${scenario.id} on ${model.id}... `);
+      process.stdout.write(`Running ${scenario.id} on ${model.configurationId}... `);
       const result = await runAuditScenario(scenario, model);
       auditResults.push(result);
       if (!result.ok) {
         console.log(`FAILED (${result.status} ${result.error})`);
       } else {
         console.log(`${result.grade}/100`);
-        auditResultMap.set(`${scenario.id}:${model.id}`, result);
+        auditResultMap.set(`${scenario.id}:${model.configurationId}`, result);
       }
     }
   }
@@ -1629,12 +1886,12 @@ async function main() {
     for (const scenario of scenarios.slice(0, CHAT_SCENARIO_LIMIT)) {
       for (const model of CHAT_MODELS) {
         for (const prompt of CHAT_EVALUATION_PROMPTS) {
-          process.stdout.write(`Running Ask AI ${scenario.id}/${prompt.id} on ${model.id}... `);
+          process.stdout.write(`Running Ask AI ${scenario.id}/${prompt.id} on ${model.configurationId}... `);
           const result = await runChatScenario(
             scenario,
             model,
             prompt,
-            auditResultMap.get(`${scenario.id}:${model.id}`) || null
+            auditResultMap.get(`${scenario.id}:${model.configurationId}`) || null
           );
           chatResults.push(result);
           if (!result.ok) {
@@ -1649,12 +1906,23 @@ async function main() {
 
   const auditSummary = summarizeResults(auditResults, "audit");
   const chatSummary = summarizeResults(chatResults, "ask_ai");
+  const auditHashMismatches = findHashMismatches(auditResults);
+  const chatHashMismatches = findHashMismatches(chatResults);
   const summary = {
     targetUrl: TARGET_URL,
+    runId: EVAL_RUN_ID || null,
     minimumGrade: MIN_ACCEPTABLE_GRADE,
+    modelPricingAsOf: AUDIT_EVAL_PRICING_AS_OF,
     prechangeLoanCollectionVariant: PRECHANGE_LOAN_COLLECTION_VARIANT,
+    gpt56TreatmentsIncluded: INCLUDE_GPT56_TREATMENTS,
     sonnetTreatmentIncluded: INCLUDE_SONNET_TREATMENT,
     sonnetTreatmentModel: INCLUDE_SONNET_TREATMENT ? SONNET_TREATMENT_MODEL : null,
+    candidateControl,
+    contaminationCheck: {
+      passed: auditHashMismatches.length === 0 && chatHashMismatches.length === 0,
+      auditHashMismatches,
+      chatHashMismatches,
+    },
     audit: auditSummary,
     askAi: chatSummary,
   };
