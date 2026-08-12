@@ -891,7 +891,7 @@ test("saves exact links while an unsafe automatic rule stays off", async ({ page
   const automaticSwitch = drawer.getByRole("switch", { name: /Automatically link future charges/ });
   await expect(automaticSwitch).not.toBeChecked();
   await drawer.locator(".renewal-ledger-future__switch").click();
-  await expect(drawer.getByText("Automatic matching needs the expense and selected charges to use the same payment source. Exact links can still be saved.")).toBeVisible();
+  await expect(drawer.getByText("The selected charges and this expense do not share one payment source. Update the expense or narrow the selection.")).toBeVisible();
 
   const saveExactLinks = drawer.getByRole("button", { name: "Save Exact Links" });
   await expect(saveExactLinks).toBeEnabled();
