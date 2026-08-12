@@ -86,6 +86,6 @@ describe("drawerFutureApprovalState", () => {
     });
 
     expect(state.approveFutureMatching).toBe(false);
-    expect(state.warning).toContain("Choose a posted charge");
+    expect(state.warning).toContain("Select at least one posted charge");
   });
 });

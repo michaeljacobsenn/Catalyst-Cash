@@ -185,7 +185,7 @@ async function applyRenewalLedgerSelectionMutation({
         .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction))
         .sort((left, right) => transactionDate(right).localeCompare(transactionDate(left)));
       if (selectedTransactions.length !== selected.size) {
-        throw new Error("Every selected charge must be available before automatic matching can be approved.");
+        throw new Error("renewal_ledger_selected_evidence_unavailable");
       }
       const assessment = assessRenewalFutureMatchingSelection({
         renewal,

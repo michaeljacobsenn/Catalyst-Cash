@@ -1,6 +1,9 @@
 import { describeFutureMatchingStatus, hasOpenFutureMatchingPeriod } from "../../renewalLedgerLinks/futureMatching.js";
 import type { FutureMatchingStatus } from "../../renewalLedgerLinks/futureMatching.js";
-import { assessRenewalFutureMatchingSelection } from "../../renewalLedgerLinks/futureMatchingReview.js";
+import {
+  assessRenewalFutureMatchingSelection,
+  futureMatchingReviewMessage,
+} from "../../renewalLedgerLinks/futureMatchingReview.js";
 import type { FutureMatchingReviewReason } from "../../renewalLedgerLinks/futureMatchingReview.js";
 import type { Renewal } from "../../../types/index.js";
 import type { RenewalLedgerLinkRecord, RenewalLedgerTransaction } from "../../renewalLedgerLinks/types.js";
@@ -61,20 +64,8 @@ export function drawerChangeParts({
   ].filter(Boolean);
 }
 
-const FUTURE_APPROVAL_WARNINGS: Record<FutureMatchingReviewReason, string> = {
-  missing_evidence: "Choose a posted charge before turning on automatic matching. Exact links can still be saved.",
-  inactive_expense: "Automatic matching stays off while this expense is inactive. Exact links can still be saved.",
-  one_time_expense: "Automatic matching is unavailable for one-time expenses. Exact links can still be saved.",
-  ineligible_evidence: "Automatic matching needs a posted debit or outgoing transfer. Exact links can still be saved.",
-  merchant_mismatch: "Automatic matching needs one stable merchant. Save the exact links now, or narrow the selection.",
-  missing_payment_source: "Automatic matching needs a payment source. Save the exact links now, then add one to this expense.",
-  payment_source_mismatch: "Automatic matching needs the expense and selected charges to use the same payment source. Exact links can still be saved.",
-  cadence_unavailable: "Automatic matching needs a valid recurring schedule. Exact links can still be saved.",
-  amount_outlier: "Automatic matching needs charges within the tracked price range. Save the exact links now, or narrow the selection.",
-};
-
 export function drawerFutureApprovalWarning(reason: FutureMatchingReviewReason) {
-  return FUTURE_APPROVAL_WARNINGS[reason];
+  return futureMatchingReviewMessage(reason);
 }
 
 export function drawerFutureApprovalState({

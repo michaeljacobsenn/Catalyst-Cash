@@ -49,8 +49,12 @@ const REVIEW_MESSAGES: Record<FutureMatchingReviewReason, string> = {
   amount_outlier: "The selected amount is outside the reviewed range. Link it exactly and review the tracked price first.",
 };
 
+export function futureMatchingReviewMessage(reason: FutureMatchingReviewReason) {
+  return REVIEW_MESSAGES[reason];
+}
+
 function fail(reason: FutureMatchingReviewReason): FutureMatchingSelectionAssessment {
-  return { eligible: false, reason, message: REVIEW_MESSAGES[reason], basis: null };
+  return { eligible: false, reason, message: futureMatchingReviewMessage(reason), basis: null };
 }
 
 function intervalUnit(renewal: Renewal) {

@@ -195,7 +195,7 @@ describe("RenewalLedgerLinkDrawer", () => {
     const checkbox = document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0];
     expect(checkbox).toBeTruthy();
     act(() => checkbox?.click());
-    expect(document.body.textContent).toContain("needs charges within the tracked price range");
+    expect(document.body.textContent).toContain("outside the reviewed range");
     const futureToggle = document.body.querySelector<HTMLInputElement>('.renewal-ledger-future input[type="checkbox"]');
     act(() => futureToggle?.click());
     await act(async () => clickButton("Save Changes"));
@@ -414,7 +414,7 @@ describe("RenewalLedgerLinkDrawer future matching", () => {
     expect(toggle?.checked).toBe(false);
     act(() => toggle?.click());
 
-    expect(document.body.textContent).toContain("Automatic matching needs the expense and selected charges to use the same payment source.");
+    expect(document.body.textContent).toContain("The selected charges and this expense do not share one payment source.");
     expect(document.body.textContent).toContain("Save Exact Links");
     expect(document.body.textContent).not.toContain("Future matching charges will link automatically");
     const saveButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
