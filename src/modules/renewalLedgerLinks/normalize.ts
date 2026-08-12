@@ -49,7 +49,9 @@ function decision(value: unknown, expectedState: "confirmed" | "excluded", now: 
     ...(transactionId ? { transactionId } : {}),
     fingerprint,
     state: expectedState,
-    origin: source.origin === "detected_acceptance" ? "detected_acceptance" : "manual",
+    origin: source.origin === "detected_acceptance" || source.origin === "detected_auto_match"
+      ? source.origin
+      : "manual",
     updatedAt: isoTimestamp(source.updatedAt, now),
   };
 }
@@ -147,7 +149,9 @@ function futureMatchingPeriod(value: unknown, now: string): FutureMatchingPeriod
   if (!startDate || !basis) return null;
   const endDate = isoDate(source.endDate);
   if (endDate && endDate < startDate) return null;
-  const openedBy = source.openedBy === "lifecycle_restore" || source.openedBy === "legacy_migration"
+  const openedBy = source.openedBy === "lifecycle_restore" ||
+    source.openedBy === "legacy_migration" ||
+    source.openedBy === "detected_auto_match"
     ? source.openedBy
     : "user_approval";
   const closedBy = source.closedBy === "lifecycle_suspended" || source.closedBy === "superseded"

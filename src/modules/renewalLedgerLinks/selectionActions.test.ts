@@ -300,6 +300,7 @@ describe("applyRenewalLedgerSelection", () => {
       transactions: [contested],
       selectedIds: ["contested"],
       reviewedLinkedIds: [],
+      reviewedOwnerRenewalIds: { contested: "renewal-2" },
       approveFutureMatching: false,
       now: NOW,
     });
@@ -322,5 +323,70 @@ describe("applyRenewalLedgerSelection", () => {
       now: NOW,
     })).rejects.toThrow(/write failed/);
     expect(storage.value).toBe(original);
+  });
+
+  it("fails closed when ownership changes after the user reviewed a row", async () => {
+    const contested = transaction("ownership-race", { date: "2026-06-15" });
+    seedStore([
+      trackedRecord("renewal-1", { futureMatching: undefined, futureMatchingApproved: false, mode: "manual_only" }),
+      trackedRecord("renewal-2", {
+        futureMatching: undefined,
+        futureMatchingApproved: false,
+        mode: "manual_only",
+        anchors: [{
+          transactionId: "ownership-race",
+          fingerprint: transactionFingerprint(contested),
+          state: "confirmed",
+          origin: "manual",
+          updatedAt: "2026-06-15T00:00:00Z",
+        }],
+      }),
+    ]);
+
+    await expect(applyRenewalLedgerSelection({
+      renewal: renewal("renewal-1"),
+      transactions: [contested],
+      selectedIds: ["ownership-race"],
+      reviewedLinkedIds: [],
+      reviewedOwnerRenewalIds: { "ownership-race": null },
+      approveFutureMatching: false,
+      now: NOW,
+    })).rejects.toThrow(/ownership changed after review/i);
+
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(savedRecord("renewal-2").anchors).toHaveLength(1);
+  });
+
+  it("assesses the complete selected history before replacing a future rule", async () => {
+    const oldCharge = transaction("old-charge", { date: "2026-05-15" });
+    const newMerchant = transaction("new-merchant", {
+      date: "2026-06-15",
+      merchantName: "Different Stream",
+      merchantKey: "different_stream",
+    });
+    seedStore([trackedRecord("renewal-1", {
+      futureMatching: undefined,
+      futureMatchingApproved: false,
+      mode: "manual_only",
+      anchors: [{
+        transactionId: "old-charge",
+        fingerprint: transactionFingerprint(oldCharge),
+        state: "confirmed",
+        origin: "manual",
+        updatedAt: "2026-05-15T00:00:00Z",
+      }],
+    })]);
+
+    await expect(applyRenewalLedgerSelection({
+      renewal: renewal("renewal-1"),
+      transactions: [oldCharge, newMerchant],
+      selectedIds: ["old-charge", "new-merchant"],
+      reviewedLinkedIds: ["old-charge"],
+      reviewedOwnerRenewalIds: { "new-merchant": null },
+      approveFutureMatching: true,
+      now: NOW,
+    })).rejects.toThrow(/one stable merchant identity/i);
+
+    expect(storage.set).not.toHaveBeenCalled();
   });
 });

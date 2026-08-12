@@ -516,6 +516,13 @@ describe("RenewalsTab redesign", () => {
     });
 
     expect(subscriptionHookMock.dismissSuggestion).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("What best describes these charges?");
+    const createNewButton = Array.from(document.body.querySelectorAll("button")).find((button) => button.textContent?.includes("Track as new expense"));
+    expect(createNewButton).toBeTruthy();
+    act(() => {
+      createNewButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
     expect(getExpenseNameInput()?.value).toBe("Acura");
     expect(getCostInput()?.value).toBe("682");
     expect(document.body.textContent).toContain("Details");
@@ -984,10 +991,24 @@ describe("RenewalsTab redesign", () => {
 
     expect(container?.textContent).toContain("Apple");
     expect(container?.textContent).toContain("$13.98");
+    expect(container?.textContent).toContain("Monthly run rate · 2 subscriptions");
     expect(container?.textContent).toContain("Skipped. Resumes 07-10-2026");
     expect(container?.textContent).not.toContain("Standalone");
     expect(container?.querySelector('button[aria-label="Edit Netflix"]')).toBeNull();
     expect(container?.querySelector('button[aria-label="Subscription options for Netflix"]')).not.toBeNull();
+  });
+
+  it("labels a mixed-cadence stack total as a monthly run rate", async () => {
+    const annualChild = renewals.find((renewal) => renewal.id === "apple-icloud");
+    if (!annualChild) throw new Error("Expected annual stack fixture");
+    annualChild.amount = 120;
+    annualChild.interval = 1;
+    annualChild.intervalUnit = "years";
+
+    await renderRenewals();
+
+    expect(container?.textContent).toContain("$20.99");
+    expect(container?.textContent).toContain("Monthly run rate · 2 subscriptions");
   });
 
   it("expands and collapses stack parents while rendering children as child rows", async () => {

@@ -41,6 +41,8 @@ export interface RenewalLedgerSelectionInput {
   selectedIds: Iterable<string>;
   /** The linked IDs the drawer displayed; deselections are honored only for IDs the user actually saw. */
   reviewedLinkedIds: Iterable<string>;
+  /** Render-time owner for each newly selected row. Missing entries mean the row was reviewed as unowned. */
+  reviewedOwnerRenewalIds?: Readonly<Record<string, string | null | undefined>>;
   approveFutureMatching: boolean;
   now?: string;
 }
@@ -85,6 +87,7 @@ async function applyRenewalLedgerSelectionMutation({
   transactions,
   selectedIds,
   reviewedLinkedIds,
+  reviewedOwnerRenewalIds = {},
   approveFutureMatching,
   now,
 }: RenewalLedgerSelectionInput) {
@@ -115,6 +118,19 @@ async function applyRenewalLedgerSelectionMutation({
   const addIds = [...selected].filter((id) => !authoritativeLinked.has(id));
   const removeIds = [...authoritativeLinked].filter((id) => reviewed.has(id) && !selected.has(id));
 
+  for (const id of addIds) {
+    const match = authoritative.byTransactionId.get(id);
+    const currentOwner = match?.state === "linked" && match.renewalId
+      ? String(match.renewalId)
+      : null;
+    const reviewedOwner = Object.prototype.hasOwnProperty.call(reviewedOwnerRenewalIds, id)
+      ? String(reviewedOwnerRenewalIds[id] || "") || null
+      : null;
+    if (currentOwner !== reviewedOwner) {
+      throw new Error("Ledger ownership changed after review. Reopen the expense and confirm the current owner.");
+    }
+  }
+
   const added: RenewalLedgerTransaction[] = [];
   for (const id of addIds) {
     const transaction = transactionsById.get(id);
@@ -130,7 +146,6 @@ async function applyRenewalLedgerSelectionMutation({
   }
 
   let record = byRenewalId[renewalId];
-  const relationshipWasNew = !record;
   if (!record) {
     if (added.length === 0) throw new Error("Select at least one posted charge to start Ledger tracking.");
     record = buildNewRelationship(renewal, added, timestamp);
@@ -169,12 +184,12 @@ async function applyRenewalLedgerSelectionMutation({
         .map((id) => transactionsById.get(id))
         .filter((transaction): transaction is RenewalLedgerTransaction => Boolean(transaction))
         .sort((left, right) => transactionDate(right).localeCompare(transactionDate(left)));
-      const evidence = relationshipWasNew
-        ? added
-        : added.length > 0 ? added : selectedTransactions.slice(0, 1);
+      if (selectedTransactions.length !== selected.size) {
+        throw new Error("Every selected charge must be available before automatic matching can be approved.");
+      }
       const assessment = assessRenewalFutureMatchingSelection({
         renewal,
-        transactions: evidence,
+        transactions: selectedTransactions,
         relationship: record,
       });
       if (!assessment.eligible || !assessment.basis) throw new Error(assessment.message);

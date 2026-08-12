@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { buildDetectedSubscriptionCandidates } from "./useSubscriptions.js";
+import {
+  buildDetectedSubscriptionCandidates,
+  userFacingSubscriptionError,
+} from "./useSubscriptions.js";
 import { buildDemoRecurringDetectionTransactions, buildDemoScenario } from "./demoScenario.js";
 
 const cards = [
@@ -465,5 +468,31 @@ describe("subscription auto-detection", () => {
       intervalUnit: "months",
       amount: 42,
     });
+  });
+
+  it("never labels finite BNPL installments as a strong recurring match", () => {
+    const candidates = buildDetectedSubscriptionCandidates({
+      txns: [
+        chatGptTxn("affirm-1", "2026-01-01", { description: "AFFIRM PAY IN 4", amount: 50 }),
+        chatGptTxn("affirm-2", "2026-01-15", { description: "AFFIRM PAY IN 4", amount: 50 }),
+        chatGptTxn("affirm-3", "2026-01-29", { description: "AFFIRM PAY IN 4", amount: 50 }),
+      ],
+      cards,
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      evidenceLevel: "probable_bnpl",
+      broadCategory: "installments",
+      matchTier: "likely",
+    });
+  });
+
+  it("redacts raw subscription scan errors", () => {
+    expect(userFacingSubscriptionError("renewal-ledger-links-v1 storage failed"))
+      .toBe("Catalyst could not finish subscription suggestions. Try again.");
+    expect(userFacingSubscriptionError(new Error("Native Preferences failed")))
+      .toBe("Catalyst could not finish subscription suggestions. Try again.");
+    expect(userFacingSubscriptionError(null)).toBeNull();
   });
 });

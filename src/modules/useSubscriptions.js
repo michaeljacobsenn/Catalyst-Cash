@@ -5,13 +5,21 @@ import { normalizeMerchantName } from "../../shared/merchantIdentity.js";
 import { getShortCardLabel } from "./cards.js";
 import { buildDemoRecurringDetectionTransactions, DEMO_SCENARIO_ORDER } from "./demoScenario.js";
 import { log } from "./logger.js";
+import { acceptDetectedEvidenceForRenewal } from "./renewalLedgerLinks/actions.js";
 import { loadRenewalLedgerLinkStore } from "./renewalLedgerLinks/storage.js";
 import { RENEWAL_LEDGER_LINKS_UPDATED_EVENT } from "./renewalLedgerLinks/types.js";
 import { getBankAccountLabel, RENEWAL_PAYMENT_TYPES } from "./renewalPaymentSources.js";
 import { buildSubscriptionRelationshipOwnership } from "./subscriptionRelationshipOwnership.js";
+import { planDetectedSubscriptionAutoLinks } from "./subscriptionAutoLink.js";
 import { filterDeletedRenewals, getDeletedRenewalKeys, isRenewalDeleted } from "./renewalTombstones.js";
 import { getHydratedStoredTransactions, STORED_TRANSACTIONS_UPDATED_EVENT } from "./storedTransactions.js";
 import { db } from "./utils.js";
+
+const GENERIC_SUBSCRIPTION_SCAN_ERROR = "Catalyst could not finish subscription suggestions. Try again.";
+
+export function userFacingSubscriptionError(error) {
+  return error ? GENERIC_SUBSCRIPTION_SCAN_ERROR : null;
+}
 
 function amountKey(amount) {
   return Math.round(Math.abs(Number.parseFloat(amount) || 0) * 100);
@@ -182,7 +190,10 @@ function legacyCandidateFor(sharedCandidate, context) {
     && supportingPaymentSources.every((source) => source.chargedToId === paymentSource.chargedToId);
   const matchTier = sharedCandidate.evidenceLevel === "possible_annual"
     ? "possible"
-    : occurrenceCount >= 3 && sharedCandidate.amountStability === "stable" && hasOneStablePaymentSource
+    : sharedCandidate.evidenceLevel === "confirmed_recurring" &&
+        occurrenceCount >= 3 &&
+        sharedCandidate.amountStability === "stable" &&
+        hasOneStablePaymentSource
       ? "strong"
       : "likely";
   return {
@@ -231,7 +242,21 @@ function legacyCandidateFor(sharedCandidate, context) {
   };
 }
 
-export function buildDetectedSubscriptionCandidates({
+function publicDetectedCandidate(candidate) {
+  const { _trackingKey, ...publicCandidate } = candidate;
+  return publicCandidate;
+}
+
+function sortDetectedSubscriptionCandidates(left, right) {
+  if (right.confidence !== left.confidence) return right.confidence - left.confidence;
+  return (right.txDate || "").localeCompare(left.txDate || "");
+}
+
+function candidateIsDismissed(candidate, dismissedIds) {
+  return dismissedIds.has(candidate.dismissalKey) || dismissedIds.has(candidate.laneDismissalKey);
+}
+
+export function buildDetectedSubscriptionCandidateAnalysis({
   txns = [],
   existingRenewals = [],
   cards = [],
@@ -278,6 +303,14 @@ export function buildDetectedSubscriptionCandidates({
 
   const existingBuckets = buildExistingRenewalBuckets(filterDeletedRenewals(existingRenewals, deletedRenewalKeys));
   const untrackedCandidates = [];
+  const autoLinkPlans = planDetectedSubscriptionAutoLinks({
+    candidates: legacyCandidates
+      .filter((candidate) => !isRenewalDeleted(candidate, deletedRenewalKeys) && !candidateIsDismissed(candidate, dismissedIds))
+      .map(publicDetectedCandidate),
+    existingRenewals,
+    transactions: txns,
+    relationshipStore,
+  });
   const ownership = buildSubscriptionRelationshipOwnership({
     relationshipStore,
     existingRenewals,
@@ -285,6 +318,7 @@ export function buildDetectedSubscriptionCandidates({
   });
   for (const candidate of legacyCandidates) {
     if (isRenewalDeleted(candidate, deletedRenewalKeys)) continue;
+    if (autoLinkPlans.has(candidate.id)) continue;
     const relationship = ownership.classifySuggestion(candidate);
     if (relationship?.state === "owned") continue;
     if (!relationship) {
@@ -301,15 +335,17 @@ export function buildDetectedSubscriptionCandidates({
         reasons: relationship.reasons,
       };
     }
-    if (!dismissedIds.has(candidate.dismissalKey) && !dismissedIds.has(candidate.laneDismissalKey)) untrackedCandidates.push(candidate);
+    if (!candidateIsDismissed(candidate, dismissedIds)) untrackedCandidates.push(candidate);
   }
 
-  return untrackedCandidates
-    .map(({ _trackingKey, ...candidate }) => candidate)
-    .sort((a, b) => {
-      if (b.confidence !== a.confidence) return b.confidence - a.confidence;
-      return (b.txDate || "").localeCompare(a.txDate || "");
-    });
+  return {
+    candidates: untrackedCandidates.map(publicDetectedCandidate).sort(sortDetectedSubscriptionCandidates),
+    autoLinkPlans,
+  };
+}
+
+export function buildDetectedSubscriptionCandidates(options = {}) {
+  return buildDetectedSubscriptionCandidateAnalysis(options).candidates;
 }
 
 export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts = [], isPro = false) {
@@ -330,6 +366,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
       return;
     }
 
+    let cancelled = false;
     async function scan() {
       try {
         setLoading(true);
@@ -348,6 +385,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
             ]);
 
         if (!stored || !stored.data) {
+          if (cancelled) return;
           setStale(true);
           return;
         }
@@ -359,7 +397,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
           relationshipState.compatible &&
           relationshipState.discardedRenewalIds.length === 0
         ) ? relationshipState.store : null;
-        const results = buildDetectedSubscriptionCandidates({
+        const analysis = buildDetectedSubscriptionCandidateAnalysis({
           txns: stored.data,
           existingRenewals,
           cards,
@@ -368,20 +406,43 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
           deletedRenewalKeys,
           relationshipStore,
         });
+        const failedAutoLinks = [];
+        let autoLinkError = null;
+        for (const plan of analysis.autoLinkPlans.values()) {
+          if (cancelled) return;
+          try {
+            await acceptDetectedEvidenceForRenewal({
+              renewal: plan.renewal,
+              suggestion: plan.candidate,
+              transactions: plan.transactions,
+              approveFuture: true,
+              acceptanceOrigin: "automatic_strong_match",
+            });
+          } catch (linkError) {
+            failedAutoLinks.push(plan.candidate);
+            autoLinkError ||= linkError;
+          }
+        }
+        const results = [...analysis.candidates, ...failedAutoLinks].sort(sortDetectedSubscriptionCandidates);
 
+        if (cancelled) return;
         setDetected(results);
-        setError(stored.error || relationshipState.error || null);
+        setError(userFacingSubscriptionError(stored.error || relationshipState.error || autoLinkError));
         setStale(Boolean(stored.stale || relationshipState.stale || (!isDemo && !relationshipStore)));
       } catch (e) {
-        setError(e);
+        if (cancelled) return;
+        setError(userFacingSubscriptionError(e));
         setStale(true);
         void log.error("subscriptions", "Subscription scan failed", { error: e });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
-    scan();
+    void scan();
+    return () => {
+      cancelled = true;
+    };
   }, [existingRenewals, cards, bankAccounts, demoScenarioId, isDemo, isPro, refreshVersion]);
 
   useEffect(() => {

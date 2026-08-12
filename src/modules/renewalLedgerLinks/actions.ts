@@ -33,6 +33,7 @@ import {
 import type {
   DetectedRenewalSuggestion,
   PriceReviewDismissalRef,
+  RenewalLedgerLinkStoreV1,
   RenewalLedgerLinkRecord,
   RenewalLedgerTransaction,
   TransactionDecisionOrigin,
@@ -40,6 +41,30 @@ import type {
 } from "./types.js";
 
 export { buildRelationshipFromEvidence };
+
+function decisionMatchesTransaction(
+  decision: Pick<TransactionDecisionRef, "transactionId" | "fingerprint">,
+  transaction: RenewalLedgerTransaction
+) {
+  const id = transactionId(transaction);
+  return decision.transactionId
+    ? decision.transactionId === id
+    : decision.fingerprint === transactionFingerprint(transaction);
+}
+
+function automaticAcceptanceConflicts(
+  store: RenewalLedgerLinkStoreV1,
+  renewalId: string,
+  transactions: RenewalLedgerTransaction[]
+) {
+  if (store.byRenewalId[renewalId]) return true;
+  return Object.values(store.byRenewalId).some((record) => {
+    const decisions = [...record.anchors, ...record.exclusions, ...record.priceReviewDismissals];
+    return transactions.some((transaction) => decisions.some((decision) => (
+      decisionMatchesTransaction(decision, transaction)
+    )));
+  });
+}
 
 export function createRelationship(
   record: RenewalLedgerLinkRecord,
@@ -78,18 +103,34 @@ async function acceptDetectedEvidenceForRenewalMutation({
   suggestion,
   transactions,
   approveFuture = true,
+  acceptanceOrigin = "user",
   now,
 }: {
   renewal: Renewal;
   suggestion: DetectedRenewalSuggestion;
   transactions: RenewalLedgerTransaction[];
   approveFuture?: boolean;
+  acceptanceOrigin?: "user" | "automatic_strong_match";
   now?: string;
 }) {
   const timestamp = nowTimestamp(now);
-  const incoming = buildRelationshipFromEvidence({ renewal, suggestion, transactions, approveFuture, now: timestamp });
+  const incoming = buildRelationshipFromEvidence({
+    renewal,
+    suggestion,
+    transactions,
+    approveFuture,
+    acceptanceOrigin,
+    now: timestamp,
+  });
   const store = await loadMutableStore();
   const reviewedIds = new Set(suggestion.transactionIds);
+  const reviewed = transactions.filter((transaction) => reviewedIds.has(transactionId(transaction)));
+  if (
+    acceptanceOrigin === "automatic_strong_match" &&
+    automaticAcceptanceConflicts(store, incoming.renewalId, reviewed)
+  ) {
+    throw new Error("Automatic matching stopped because Ledger decisions changed. Review this suggestion before linking it.");
+  }
   let byRenewalId = store.byRenewalId;
   for (const transaction of transactions) {
     if (reviewedIds.has(transactionId(transaction))) {
@@ -116,6 +157,7 @@ async function acceptDetectedEvidenceForRenewalMutation({
       merged = withFutureMatchingApproved(merged, {
         renewal,
         startDate: incoming.cadence.anchorDate || timestamp.slice(0, 10),
+        openedBy: acceptanceOrigin === "automatic_strong_match" ? "detected_auto_match" : "user_approval",
         now: timestamp,
         basis: incomingBasis,
       });

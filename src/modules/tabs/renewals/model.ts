@@ -35,6 +35,7 @@ export interface RenewalStackGroup {
   parentColor?: string | undefined;
   parentIcon?: string | undefined;
   createdAt?: string | undefined;
+  /** Monthly-normalized run rate for active children. */
   total: number;
   childCount: number;
   children: GroupedRenewalItem[];
@@ -370,7 +371,6 @@ export function buildRenewalStackGroups(items: GroupedRenewalItem[] = [], sortBy
     };
     group.children.push(item);
     group.childCount += 1;
-    if (!isSkippedRenewal(item)) group.total += Number(item.amount) || 0;
     if (item.stackReviewRequired || item.stackChildStatus === "unidentified") group.flags.push("review");
     if (item.status === "skipped") group.flags.push("skipped");
     groups.set(parentMerchant, group);
@@ -379,7 +379,7 @@ export function buildRenewalStackGroups(items: GroupedRenewalItem[] = [], sortBy
     .filter((group) => group.childCount > 0)
     .map((group) => ({
       ...group,
-      total: Math.round(group.total * 100) / 100,
+      total: Math.round(calculateMonthlyRenewalTotal(group.children) * 100) / 100,
       children: [...group.children].sort((left, right) => compareStackChildren(left, right, sortBy)),
       flags: [...new Set(group.flags)],
     }))

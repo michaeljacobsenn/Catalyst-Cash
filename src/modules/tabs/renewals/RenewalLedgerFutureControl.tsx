@@ -51,7 +51,7 @@ export default function RenewalLedgerFutureControl({
       <label className="renewal-ledger-future__control">
         <span className="renewal-ledger-future__copy">
           <strong>
-            Automatically link future matching charges
+            <span className="renewal-ledger-future__title">Automatically link future charges</span>
             <span className={`renewal-ledger-future__state renewal-ledger-future__state--${needsReview ? "review" : checked ? "on" : "off"}`}>
               {stateLabel}
             </span>

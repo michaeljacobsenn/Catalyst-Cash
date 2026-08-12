@@ -2,9 +2,12 @@ import { useCallback, useState } from "react";
 
 import type { Renewal } from "../../../types/index.js";
 import { acceptDetectedEvidenceForRenewal } from "../../renewalLedgerLinks/actions.js";
+import { renewalAllowsFutureMatching } from "../../renewalLedgerLinks/futureMatching.js";
 import type { DetectedRenewalSuggestion, RenewalLedgerTransaction } from "../../renewalLedgerLinks/types.js";
 import type { RenewalLedgerMatchResult } from "../../renewalLedgerLinks/types.js";
 import { normalizeMerchantName } from "../../../../shared/merchantIdentity.js";
+
+export type DetectedSuggestionDecisionIntent = "review" | "not_recurring";
 
 export function findDetectedSuggestionOverlap(
   targetSuggestion: DetectedRenewalSuggestion | null,
@@ -13,7 +16,7 @@ export function findDetectedSuggestionOverlap(
 ) {
   if (!targetSuggestion) return null;
   return renewals.find((renewal) => {
-    if (!renewal.id || renewal.isCancelled || renewal.archivedAt) return false;
+    if (!renewal.id || !renewalAllowsFutureMatching(renewal)) return false;
     return targetSuggestion.transactionIds?.some((transactionId) => {
       const match = matches.byTransactionId.get(transactionId);
       return match?.renewalId === renewal.id || match?.competingRenewalIds.includes(String(renewal.id));
@@ -30,11 +33,13 @@ interface Options {
 
 export function useDetectedSuggestionDecisions({ renewals, transactions, dismissSuggestion, refreshSuggestions }: Options) {
   const [suggestion, setSuggestion] = useState<DetectedRenewalSuggestion | null>(null);
+  const [intent, setIntent] = useState<DetectedSuggestionDecisionIntent>("review");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const open = useCallback((nextSuggestion: DetectedRenewalSuggestion) => {
+  const open = useCallback((nextSuggestion: DetectedRenewalSuggestion, nextIntent: DetectedSuggestionDecisionIntent = "review") => {
     setError(null);
+    setIntent(nextIntent);
     setSuggestion(nextSuggestion);
   }, []);
   const close = useCallback(() => {
@@ -78,11 +83,17 @@ export function useDetectedSuggestionDecisions({ renewals, transactions, dismiss
   }, [dismissSuggestion, refreshSuggestions, suggestion?.id, transactions]);
   const linkSelectedRenewal = useCallback(async (renewalId: string) => {
     const targetRenewal = renewals.find((renewal) => renewal.id === renewalId);
-    if (targetRenewal && suggestion) await linkToRenewal(targetRenewal, suggestion);
+    if (!suggestion) return;
+    if (!targetRenewal || !renewalAllowsFutureMatching(targetRenewal)) {
+      setError("That expense is no longer available. Choose another active recurring expense.");
+      return;
+    }
+    await linkToRenewal(targetRenewal, suggestion);
   }, [linkToRenewal, renewals, suggestion]);
 
   return {
     suggestion,
+    intent,
     saving,
     error,
     open,

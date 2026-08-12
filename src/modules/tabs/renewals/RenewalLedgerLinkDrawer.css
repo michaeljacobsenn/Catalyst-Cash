@@ -399,34 +399,40 @@
 }
 
 .renewal-ledger-future {
-  margin-top: 14px;
-  border: 1px solid var(--renewal-ledger-border);
-  border-radius: 12px;
-  background: var(--renewal-ledger-card);
+  margin-top: 8px;
+  border-top: 1px solid var(--renewal-ledger-border-subtle);
+  border-bottom: 1px solid var(--renewal-ledger-border-subtle);
+  background: transparent;
 }
 
 .renewal-ledger-future__control {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 12px;
-  padding: 12px 14px;
+  column-gap: 14px;
+  padding: 12px 2px;
   min-height: 44px;
   cursor: pointer;
 }
 
 .renewal-ledger-future__copy {
   display: grid;
-  gap: 3px;
+  gap: 5px;
 }
 
 .renewal-ledger-future__copy > strong {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   color: var(--renewal-ledger-text);
   font-size: 13px;
   font-weight: 800;
+}
+
+.renewal-ledger-future__title {
+  min-width: 0;
+  line-height: 1.3;
 }
 
 .renewal-ledger-future__state {
@@ -456,7 +462,7 @@
 .renewal-ledger-future__copy > span {
   color: var(--renewal-ledger-text-secondary);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .renewal-ledger-future__copy > .renewal-ledger-future__warning {

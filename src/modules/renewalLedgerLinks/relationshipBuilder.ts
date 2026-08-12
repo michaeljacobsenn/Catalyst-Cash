@@ -22,12 +22,14 @@ export function buildRelationshipFromEvidence({
   suggestion,
   transactions,
   approveFuture = true,
+  acceptanceOrigin = "user",
   now,
 }: {
   renewal: Renewal;
   suggestion: DetectedRenewalSuggestion;
   transactions: RenewalLedgerTransaction[];
   approveFuture?: boolean;
+  acceptanceOrigin?: "user" | "automatic_strong_match";
   now?: string;
 }): RenewalLedgerLinkRecord {
   const renewalId = String(renewal.id || "").trim();
@@ -69,7 +71,12 @@ export function buildRelationshipFromEvidence({
         ? Math.max(500, Math.round(expectedCycleCents * 0.5))
         : Math.max(200, Math.round(expectedCycleCents * 0.15)),
     },
-    anchors: reviewed.map((transaction) => decisionFor(transaction, "confirmed", "detected_acceptance", timestamp)),
+    anchors: reviewed.map((transaction) => decisionFor(
+      transaction,
+      "confirmed",
+      acceptanceOrigin === "automatic_strong_match" ? "detected_auto_match" : "detected_acceptance",
+      timestamp
+    )),
     exclusions: [],
     priceReviewDismissals: [],
     provenance: "detected",
@@ -83,6 +90,7 @@ export function buildRelationshipFromEvidence({
   return withFutureMatchingApproved({ ...record, mode: "confirmed_series" }, {
     renewal,
     startDate: latestDate || timestamp.slice(0, 10),
+    openedBy: acceptanceOrigin === "automatic_strong_match" ? "detected_auto_match" : "user_approval",
     now: timestamp,
     basis: futureAssessment.basis,
   });

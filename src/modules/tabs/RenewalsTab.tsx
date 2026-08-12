@@ -1989,11 +1989,10 @@ export default memo(function RenewalsTab({
           <DetectedSubscriptionsCard
             detected={detected}
             onReviewSuggestion={(suggestion) => {
-              const draft = buildDetectedSubscriptionDraft(suggestion, cards || [], bankAccounts || []);
-              if (draft) openAddReviewDraft(draft, suggestion);
+              detectedDecisions.open(suggestion, "review");
             }}
             onNotRecurring={(suggestion) => {
-              detectedDecisions.open(suggestion);
+              detectedDecisions.open(suggestion, "not_recurring");
             }}
           />
         )}
@@ -2002,9 +2001,18 @@ export default memo(function RenewalsTab({
           <DetectedSuggestionDecisionDialog
             suggestion={detectedDecisions.suggestion}
             renewals={renewals || []}
+            intent={detectedDecisions.intent}
             saving={detectedDecisions.saving}
             error={detectedDecisions.error}
             onClose={detectedDecisions.close}
+            onCreateNew={() => {
+              const suggestion = detectedDecisions.suggestion;
+              if (!suggestion) return;
+              const draft = buildDetectedSubscriptionDraft(suggestion, cards || [], bankAccounts || []);
+              if (!draft) return;
+              detectedDecisions.close();
+              openAddReviewDraft(draft, suggestion);
+            }}
             onOneTime={detectedDecisions.dismissLane}
             onDismiss={detectedDecisions.dismissEvidence}
             onAlreadyTracked={detectedDecisions.linkSelectedRenewal}
@@ -2171,7 +2179,7 @@ export default memo(function RenewalsTab({
                   key={stack.id}
                   merchantName={stack.parentName}
                   amount={stack.total}
-                  cadence={`${stack.childCount} ${stack.childCount === 1 ? "subscription" : "subscriptions"}`}
+                  cadence={`Monthly run rate · ${stack.childCount} ${stack.childCount === 1 ? "subscription" : "subscriptions"}`}
 	                  nextRenewalDate={getStackScheduleSummary(stack.children)}
 	                  variant="flat"
 	                  collapsible

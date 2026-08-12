@@ -15,6 +15,7 @@ vi.mock("../utils.js", () => ({ db: { get: storage.get, set: storage.set } }));
 vi.mock("../autoBackupSignals.js", () => ({ requestImportantAutoBackup: autoBackup.request }));
 
 import {
+  acceptDetectedEvidenceForRenewal,
   createRelationship,
   excludeTransactionFromRenewal,
   keepRenewalTrackedPrice,
@@ -62,6 +63,47 @@ const relationship = (renewalId: string): RenewalLedgerLinkRecord => ({
   createdAt: "2026-07-17T00:00:00Z",
   updatedAt: "2026-07-17T00:00:00Z",
 });
+
+const detectedSuggestion = (evidence: Array<ReturnType<typeof transaction>>) => ({
+  id: "streamly-suggestion",
+  dismissalKey: "streamly-evidence",
+  name: "Streamly",
+  merchantKey: "streamly",
+  transactionIds: evidence.map((row) => String(row.id)),
+  occurrenceCount: 3,
+  evidenceLevel: "confirmed_recurring" as const,
+  amountStability: "stable" as const,
+  cycleAmountCents: 1999,
+  monthlyAmountCents: 1999,
+  annualAmountCents: 23988,
+  interval: 1,
+  intervalUnit: "months",
+  cadence: "monthly",
+  nextDue: "2026-08-15",
+  lastSeenAt: "2026-07-15",
+  paymentSource: { id: "card-1", type: "card", label: "Everyday Card" },
+  seriesId: "streamly-series",
+  laneId: "streamly-lane",
+  matchTier: "strong" as const,
+  category: "subs",
+  source: "Detected from 3 transactions",
+  amount: 19.99,
+  chargedTo: "Everyday Card",
+  chargedToId: "card-1",
+  chargedToType: "card",
+  txDate: "2026-07-15",
+  frequency: "monthly",
+});
+
+const automaticAcceptanceInput = (evidence: Array<ReturnType<typeof transaction>>) => ({
+  renewal: { ...renewal("renewal-1"), name: "Streamly", chargedToId: "card-1" },
+  suggestion: detectedSuggestion(evidence),
+  transactions: evidence,
+  approveFuture: true,
+  acceptanceOrigin: "automatic_strong_match" as const,
+  now: "2026-07-16T00:00:00Z",
+});
+
 describe("renewal Ledger relationship actions", () => {
   beforeEach(() => {
     storage.value = null;
@@ -79,6 +121,72 @@ describe("renewal Ledger relationship actions", () => {
     const store = storage.value as { byRenewalId: Record<string, { anchors: Array<{ transactionId?: string }> }> };
     expect(store.byRenewalId["renewal-1"]?.anchors).toEqual([]);
     expect(store.byRenewalId["renewal-2"]?.anchors.map((item) => item.transactionId)).toEqual(["transaction-1"]);
+  });
+
+  it("records automatic strong-match provenance without pretending the user approved it", async () => {
+    const evidence = [
+      transaction("streamly-may", { date: "2026-05-15" }),
+      transaction("streamly-jun", { date: "2026-06-15" }),
+      transaction("streamly-jul", { date: "2026-07-15" }),
+    ];
+    await acceptDetectedEvidenceForRenewal(automaticAcceptanceInput(evidence));
+
+    const store = storage.value as {
+      byRenewalId: Record<string, {
+        anchors: Array<{ origin: string }>;
+        futureMatching?: { periods: Array<{ openedBy: string }> };
+      }>;
+    };
+    expect(store.byRenewalId["renewal-1"]?.anchors.every((anchor) => anchor.origin === "detected_auto_match")).toBe(true);
+    expect(store.byRenewalId["renewal-1"]?.futureMatching?.periods.at(-1)?.openedBy).toBe("detected_auto_match");
+  });
+
+  it("fails closed when the target relationship changes before automatic persistence", async () => {
+    const evidence = [
+      transaction("streamly-may", { date: "2026-05-15" }),
+      transaction("streamly-jun", { date: "2026-06-15" }),
+      transaction("streamly-jul", { date: "2026-07-15" }),
+    ];
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-15T00:00:00Z",
+      byRenewalId: { "renewal-1": relationship("renewal-1") },
+    };
+
+    await expect(acceptDetectedEvidenceForRenewal(automaticAcceptanceInput(evidence))).rejects.toThrow(
+      "Ledger decisions changed"
+    );
+    expect(storage.set).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when evidence becomes owned before automatic persistence", async () => {
+    const evidence = [
+      transaction("streamly-may", { date: "2026-05-15" }),
+      transaction("streamly-jun", { date: "2026-06-15" }),
+      transaction("streamly-jul", { date: "2026-07-15" }),
+    ];
+    const [firstEvidence] = evidence;
+    if (!firstEvidence) throw new Error("Expected automatic evidence");
+    const otherRelationship = relationship("renewal-other");
+    otherRelationship.anchors = [{
+      transactionId: "streamly-may",
+      fingerprint: transactionFingerprint(firstEvidence),
+      state: "confirmed",
+      origin: "manual",
+      updatedAt: "2026-07-15T00:00:00Z",
+    }];
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-15T00:00:00Z",
+      byRenewalId: { "renewal-other": otherRelationship },
+    };
+
+    await expect(acceptDetectedEvidenceForRenewal(automaticAcceptanceInput(evidence))).rejects.toThrow(
+      "Ledger decisions changed"
+    );
+    expect(storage.set).not.toHaveBeenCalled();
   });
 
   it("does not remove an exact-ID decision when a twin shares its fingerprint", async () => {

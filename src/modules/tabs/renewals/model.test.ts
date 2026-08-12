@@ -401,6 +401,25 @@ describe("renewals model", () => {
     });
   });
 
+  it("normalizes mixed-cadence stack totals to one monthly run rate", () => {
+    const items = buildGroupedRenewalItems(
+      [
+        { name: "iCloud+ 200GB", amount: 2.99, interval: 1, intervalUnit: "months", stackParentMerchant: "apple" },
+        { name: "AppleCare", amount: 21.32, interval: 1, intervalUnit: "months", stackParentMerchant: "apple" },
+        { name: "Hevy", amount: 3.26, interval: 1, intervalUnit: "months", stackParentMerchant: "apple" },
+        { name: "Zepp Aura Premium", amount: 9.99, interval: 1, intervalUnit: "years", stackParentMerchant: "apple" },
+      ] as never[],
+      [],
+      "2026-08-03"
+    );
+
+    expect(buildRenewalStackGroups(items)[0]).toMatchObject({
+      parentMerchant: "apple",
+      total: 28.4,
+      childCount: 4,
+    });
+  });
+
   it("does not infer stack membership from a renewal name or payment merchant", () => {
     const items = buildGroupedRenewalItems(
       [
