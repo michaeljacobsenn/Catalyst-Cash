@@ -1,32 +1,364 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { imageBlobCache, isRemoteImageUrl } from "../imageBlobCache.js";
 
 interface PersistentImageState {
+  source: string | null;
   src: string | null;
   networkFallback: boolean;
   retryPending: boolean;
+  entry: SessionImageEntry | null;
 }
 
 interface PersistentImageSourceOptions {
   retryDelaysMs?: readonly number[];
 }
 
+interface SessionImageEntry {
+  key: string;
+  generation: number;
+  objectUrl: string;
+  size: number;
+  lastAccessed: number;
+  leases: number;
+  retirementRequested: boolean;
+  retired: boolean;
+}
+
+interface SessionImageKeyState {
+  generation: number;
+  recoveryRequired: boolean;
+  interests: number;
+  loadPromise: Promise<SessionImageEntry | null> | null;
+  recoveryPromise: Promise<SessionImageEntry | null> | null;
+  durableWrite: Promise<void>;
+}
+
+type ImageBlobDecoder = (blob: Blob) => Promise<boolean>;
+
 export const IMAGE_RETRY_DELAYS_MS = [750, 2_000, 5_000] as const;
+export const DEFAULT_SESSION_IMAGE_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+export const DEFAULT_SESSION_IMAGE_CACHE_MAX_ENTRIES = 32;
+export const DEFAULT_RETIRED_SESSION_IMAGE_CACHE_MAX_BYTES = 4 * 1024 * 1024;
+export const DEFAULT_RETIRED_SESSION_IMAGE_CACHE_MAX_ENTRIES = 32;
+
+const currentSessionEntries = new Map<string, SessionImageEntry>();
+const retiredSessionEntries = new Set<SessionImageEntry>();
+const sessionImageKeyStates = new Map<string, SessionImageKeyState>();
+let sessionImageAccessSequence = 0;
 
 function canUseObjectUrls() {
   return typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof URL.revokeObjectURL === "function";
 }
 
-function buildRetrySource(source: string, attempt: number) {
+async function decodeImageBlobInBrowser(blob: Blob) {
+  if (!canUseObjectUrls()) return false;
+
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      bitmap.close();
+      return true;
+    } catch {
+      // Safari support varies by image codec; fall through to Image.decode().
+    }
+  }
+
+  if (typeof Image === "undefined") return false;
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = objectUrl;
+    if (typeof image.decode === "function") {
+      await image.decode();
+      return true;
+    }
+    return await new Promise<boolean>((resolve) => {
+      image.onload = () => resolve(true);
+      image.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+let imageBlobDecoder: ImageBlobDecoder = decodeImageBlobInBrowser;
+
+function getSessionImageKeyState(key: string) {
+  let state = sessionImageKeyStates.get(key);
+  if (!state) {
+    state = {
+      generation: 0,
+      recoveryRequired: false,
+      interests: 0,
+      loadPromise: null,
+      recoveryPromise: null,
+      durableWrite: Promise.resolve(),
+    };
+    sessionImageKeyStates.set(key, state);
+  }
+  return state;
+}
+
+function touchSessionImageEntry(entry: SessionImageEntry) {
+  entry.lastAccessed = ++sessionImageAccessSequence;
+}
+
+function getEntryStats(entries: Iterable<SessionImageEntry>) {
+  let bytes = 0;
+  let count = 0;
+  for (const entry of entries) {
+    bytes += entry.size;
+    count += 1;
+  }
+  return { bytes, count };
+}
+
+function disposeSessionImageEntry(entry: SessionImageEntry) {
+  if (currentSessionEntries.get(entry.key) === entry) currentSessionEntries.delete(entry.key);
+  retiredSessionEntries.delete(entry);
+  URL.revokeObjectURL(entry.objectUrl);
+}
+
+function releaseSessionImageEntry(entry: SessionImageEntry | null) {
+  if (!entry || entry.leases <= 0) return;
+  entry.leases -= 1;
+  if ((entry.retired || entry.retirementRequested) && entry.leases === 0) disposeSessionImageEntry(entry);
+}
+
+function tryRetireSessionImageEntry(entry: SessionImageEntry, invalidateIfBlocked: boolean) {
+  if (entry.retired) return true;
+  if (currentSessionEntries.get(entry.key) !== entry) return false;
+  entry.retirementRequested = entry.retirementRequested || invalidateIfBlocked;
+  if (entry.leases === 0) {
+    disposeSessionImageEntry(entry);
+    return true;
+  }
+  const retired = getEntryStats(retiredSessionEntries);
+  if (retired.bytes + entry.size > DEFAULT_RETIRED_SESSION_IMAGE_CACHE_MAX_BYTES
+    || retired.count + 1 > DEFAULT_RETIRED_SESSION_IMAGE_CACHE_MAX_ENTRIES) return false;
+
+  currentSessionEntries.delete(entry.key);
+  entry.retirementRequested = true;
+  entry.retired = true;
+  retiredSessionEntries.add(entry);
+  return true;
+}
+
+function acquireSessionImageEntry(entry: SessionImageEntry | null) {
+  if (!entry || entry.retired || entry.retirementRequested || currentSessionEntries.get(entry.key) !== entry) return null;
+  entry.leases += 1;
+  touchSessionImageEntry(entry);
+  return entry;
+}
+
+function getCurrentSessionImageEntry(key: string) {
+  const entry = currentSessionEntries.get(key) || null;
+  if (!entry || entry.retirementRequested) return null;
+  touchSessionImageEntry(entry);
+  return entry;
+}
+
+function makeRoomForCurrentEntry(size: number) {
+  if (size <= 0 || size > DEFAULT_SESSION_IMAGE_CACHE_MAX_BYTES) return false;
+  const retired = getEntryStats(retiredSessionEntries);
+  if (retired.bytes > DEFAULT_RETIRED_SESSION_IMAGE_CACHE_MAX_BYTES || retired.count > DEFAULT_RETIRED_SESSION_IMAGE_CACHE_MAX_ENTRIES) return false;
+
+  let current = getEntryStats(currentSessionEntries.values());
+  while (current.bytes + size > DEFAULT_SESSION_IMAGE_CACHE_MAX_BYTES || current.count + 1 > DEFAULT_SESSION_IMAGE_CACHE_MAX_ENTRIES) {
+    const candidates = Array.from(currentSessionEntries.values()).sort((left, right) => left.lastAccessed - right.lastAccessed);
+    let retiredCandidate = false;
+    for (const candidate of candidates) {
+      if (!tryRetireSessionImageEntry(candidate, false)) continue;
+      retiredCandidate = true;
+      break;
+    }
+    if (!retiredCandidate) return false;
+    current = getEntryStats(currentSessionEntries.values());
+  }
+  return true;
+}
+
+function promoteSessionImageEntry(
+  key: string,
+  state: SessionImageKeyState,
+  generation: number,
+  blob: Blob,
+  allowRecovery: boolean,
+) {
+  if (sessionImageKeyStates.get(key) !== state || state.generation !== generation || state.recoveryRequired !== allowRecovery) return null;
+  const existing = currentSessionEntries.get(key);
+  if (existing?.generation === generation) return existing.retirementRequested ? null : existing;
+  if (existing && existing.generation > generation) return null;
+  if (existing && !tryRetireSessionImageEntry(existing, true)) return null;
+  if (!makeRoomForCurrentEntry(blob.size)) return null;
+
+  const entry: SessionImageEntry = {
+    key,
+    generation,
+    objectUrl: URL.createObjectURL(blob),
+    size: blob.size,
+    lastAccessed: 0,
+    leases: 0,
+    retirementRequested: false,
+    retired: false,
+  };
+  touchSessionImageEntry(entry);
+  currentSessionEntries.set(key, entry);
+  return entry;
+}
+
+function enqueueDurableWrite(key: string, state: SessionImageKeyState, generation: number, blob: Blob) {
+  const previous = state.durableWrite.catch(() => undefined);
+  const write = previous.then(async () => {
+    if (sessionImageKeyStates.get(key) !== state || state.generation !== generation) return;
+    await imageBlobCache.store(key, blob);
+  }).catch(() => {
+    // IndexedDB persistence is best-effort; a decoded session entry still renders.
+  });
+  state.durableWrite = write;
+  return write;
+}
+
+function addSessionInterest(key: string) {
+  const state = getSessionImageKeyState(key);
+  state.interests += 1;
+  return () => {
+    state.interests = Math.max(0, state.interests - 1);
+  };
+}
+
+function isOperationCurrent(key: string, state: SessionImageKeyState, generation: number, allowRecovery: boolean) {
+  return sessionImageKeyStates.get(key) === state
+    && state.generation === generation
+    && state.recoveryRequired === allowRecovery
+    && state.interests > 0;
+}
+
+async function decodeBlob(blob: Blob) {
+  if (!(blob instanceof Blob) || blob.size <= 0) throw new Error("Image blob was empty");
+  const decoded = await imageBlobDecoder(blob);
+  if (!decoded) throw new Error("Image blob was not browser-decodable");
+}
+
+function readDurableImageBlob(key: string) {
+  const cache = imageBlobCache as typeof imageBlobCache & { read?: (url: string) => Promise<Blob | null> };
+  return cache.read ? cache.read(key) : imageBlobCache.load(key);
+}
+
+function fetchImageBlob(source: string, cacheMode: RequestCache) {
+  const cache = imageBlobCache as typeof imageBlobCache & { fetch?: (url: string, cache: RequestCache) => Promise<Blob> };
+  if (cache.fetch) return cache.fetch(source, cacheMode);
+  return cacheMode === "no-store" ? imageBlobCache.refresh(source) : imageBlobCache.load(source);
+}
+
+function requestInitialSessionImage(key: string, source: string) {
+  const state = getSessionImageKeyState(key);
+  if (state.recoveryRequired) return requestSessionRecovery(key, source, IMAGE_RETRY_DELAYS_MS);
+  if (state.loadPromise) return state.loadPromise;
+  const generation = state.generation;
+  const promise = (async () => {
+    const durableBlob = await readDurableImageBlob(key);
+    const blob = durableBlob || await fetchImageBlob(source, "default");
+    if (!isOperationCurrent(key, state, generation, false)) return null;
+    await decodeBlob(blob);
+    if (!isOperationCurrent(key, state, generation, false)) return null;
+    const entry = promoteSessionImageEntry(key, state, generation, blob, false);
+    if (!durableBlob && isOperationCurrent(key, state, generation, false)) await enqueueDurableWrite(key, state, generation, blob);
+    return entry;
+  })();
+  state.loadPromise = promise;
+  promise.then(
+    () => { if (state.loadPromise === promise) state.loadPromise = null; },
+    () => { if (state.loadPromise === promise) state.loadPromise = null; },
+  );
+  return promise;
+}
+
+function requestSessionRecovery(key: string, source: string, retryDelaysMs: readonly number[]) {
+  const state = getSessionImageKeyState(key);
+  if (!state.recoveryRequired) return Promise.resolve(null);
+  if (state.recoveryPromise) return state.recoveryPromise;
+  const generation = state.generation;
+  const promise = (async () => {
+    let lastError: unknown = new Error("Image recovery did not start");
+    for (const delayMs of retryDelaysMs) {
+      if (!isOperationCurrent(key, state, generation, true)) return null;
+      await new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, Number(delayMs))));
+      if (!isOperationCurrent(key, state, generation, true)) return null;
+      try {
+        const blob = await fetchImageBlob(source, "no-store");
+        if (!isOperationCurrent(key, state, generation, true)) return null;
+        await decodeBlob(blob);
+        if (!isOperationCurrent(key, state, generation, true)) return null;
+        const entry = promoteSessionImageEntry(key, state, generation, blob, true);
+        if (!entry) return null;
+        await enqueueDurableWrite(key, state, generation, blob);
+        if (sessionImageKeyStates.get(key) === state && state.generation === generation) state.recoveryRequired = false;
+        return entry;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError;
+  })();
+  state.recoveryPromise = promise;
+  promise.then(
+    () => { if (state.recoveryPromise === promise) state.recoveryPromise = null; },
+    () => { if (state.recoveryPromise === promise) state.recoveryPromise = null; },
+  );
+  return promise;
+}
+
+function markSessionImageFailure(key: string, failedEntry: SessionImageEntry | null) {
+  const current = currentSessionEntries.get(key) || null;
+  if (failedEntry && current && current !== failedEntry) return { current, state: getSessionImageKeyState(key) };
+  const state = getSessionImageKeyState(key);
+  if (!state.recoveryRequired) {
+    state.generation += 1;
+    state.recoveryRequired = true;
+    if (current) tryRetireSessionImageEntry(current, true);
+  }
+  return { current: null, state };
+}
+
+export function canonicalizeSessionImageKey(source: string) {
   try {
     const url = new URL(source);
-    url.searchParams.set("cc_image_retry", String(attempt));
+    url.hash = "";
     return url.toString();
   } catch {
-    const separator = source.includes("?") ? "&" : "?";
-    return `${source}${separator}cc_image_retry=${attempt}`;
+    return source;
   }
+}
+
+export function __setSessionImageBlobDecoderForTests(decoder: ImageBlobDecoder | null) {
+  imageBlobDecoder = decoder || decodeImageBlobInBrowser;
+}
+
+export function __getSessionImageCacheSnapshotForTests() {
+  const currentEntries = Array.from(currentSessionEntries.values());
+  const current = getEntryStats(currentEntries);
+  const retired = getEntryStats(retiredSessionEntries);
+  const pendingRetirement = getEntryStats(currentEntries.filter((entry) => entry.retirementRequested));
+  return {
+    current,
+    retired,
+    pendingRetirement,
+    total: { bytes: current.bytes + retired.bytes, count: current.count + retired.count },
+  };
+}
+
+export function __resetSessionImageSourcesForTests() {
+  for (const entry of currentSessionEntries.values()) URL.revokeObjectURL(entry.objectUrl);
+  for (const entry of retiredSessionEntries) URL.revokeObjectURL(entry.objectUrl);
+  currentSessionEntries.clear();
+  retiredSessionEntries.clear();
+  sessionImageKeyStates.clear();
+  sessionImageAccessSequence = 0;
+  imageBlobDecoder = decodeImageBlobInBrowser;
 }
 
 export function usePersistentImageSource(
@@ -35,125 +367,133 @@ export function usePersistentImageSource(
   options: PersistentImageSourceOptions = {},
 ) {
   const retryDelaysMs = options.retryDelaysMs || IMAGE_RETRY_DELAYS_MS;
-  const [state, setState] = useState<PersistentImageState>(() => ({
-    src: !enabled || !isRemoteImageUrl(source) || !canUseObjectUrls() ? source : null,
-    networkFallback: false,
-    retryPending: false,
-  }));
-  const currentObjectUrl = useRef<string | null>(null);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSource = useRef(source);
-  const recoveryRun = useRef(0);
-  const recoveryPending = useRef(false);
+  const operationRun = useRef(0);
+  const activeLease = useRef<SessionImageEntry | null>(null);
   const recoveryExhausted = useRef(false);
+  activeSource.current = source;
+  const [state, setState] = useState<PersistentImageState>(() => {
+    if (!source || !enabled || !isRemoteImageUrl(source) || !canUseObjectUrls()) {
+      return { source, src: source, networkFallback: false, retryPending: false, entry: null };
+    }
+    const entry = getCurrentSessionImageEntry(canonicalizeSessionImageKey(source));
+    return { source, src: entry?.objectUrl || null, networkFallback: false, retryPending: false, entry };
+  });
 
-  const revokeCurrentObjectUrl = useCallback(() => {
-    if (!currentObjectUrl.current) return;
-    URL.revokeObjectURL(currentObjectUrl.current);
-    currentObjectUrl.current = null;
+  const releaseActiveLease = useCallback(() => {
+    releaseSessionImageEntry(activeLease.current);
+    activeLease.current = null;
   }, []);
 
-  const clearRetryTimer = useCallback(() => {
-    if (retryTimer.current == null) return;
-    clearTimeout(retryTimer.current);
-    retryTimer.current = null;
-  }, []);
-
-  const publishBlob = useCallback((blob: Blob, expectedSource: string, run: number) => {
-    if (activeSource.current !== expectedSource || recoveryRun.current !== run) return;
-    revokeCurrentObjectUrl();
-    const objectUrl = URL.createObjectURL(blob);
-    currentObjectUrl.current = objectUrl;
-    recoveryPending.current = false;
+  const adoptSessionEntry = useCallback((entry: SessionImageEntry, expectedSource: string) => {
+    const lease = acquireSessionImageEntry(entry);
+    if (!lease) return false;
+    const previous = activeLease.current;
+    activeLease.current = lease;
+    if (previous && previous !== lease) releaseSessionImageEntry(previous);
     recoveryExhausted.current = false;
-    setState({ src: objectUrl, networkFallback: false, retryPending: false });
-  }, [revokeCurrentObjectUrl]);
-
-  const startRecovery = useCallback(() => {
-    if (!source || !enabled || !isRemoteImageUrl(source) || !canUseObjectUrls()) return false;
-    if (recoveryExhausted.current) return false;
-    if (recoveryPending.current) return true;
-
-    const run = ++recoveryRun.current;
-    recoveryPending.current = true;
-    clearRetryTimer();
-    revokeCurrentObjectUrl();
-    setState({ src: null, networkFallback: false, retryPending: true });
-
-    const runAttempt = (attemptIndex: number) => {
-      const delayMs = retryDelaysMs[attemptIndex];
-      if (!Number.isFinite(delayMs)) {
-        recoveryPending.current = false;
-        recoveryExhausted.current = true;
-        setState({
-          src: buildRetrySource(source, retryDelaysMs.length + 1),
-          networkFallback: true,
-          retryPending: false,
-        });
-        return;
-      }
-
-      retryTimer.current = setTimeout(() => {
-        retryTimer.current = null;
-        if (activeSource.current !== source || recoveryRun.current !== run) return;
-        const requestUrl = buildRetrySource(source, attemptIndex + 1);
-        void imageBlobCache.refresh(source, requestUrl).then((blob) => {
-          publishBlob(blob, source, run);
-        }).catch(() => {
-          if (activeSource.current !== source || recoveryRun.current !== run) return;
-          runAttempt(attemptIndex + 1);
-        });
-      }, Math.max(0, Number(delayMs)));
-    };
-
-    runAttempt(0);
+    setState({ source: expectedSource, src: lease.objectUrl, networkFallback: false, retryPending: false, entry: lease });
     return true;
-  }, [clearRetryTimer, enabled, publishBlob, retryDelaysMs, revokeCurrentObjectUrl, source]);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!state.entry || activeLease.current === state.entry) return;
+    const lease = acquireSessionImageEntry(state.entry);
+    if (!lease) {
+      setState((current) => current.entry === state.entry
+        ? { source: current.source, src: null, networkFallback: false, retryPending: false, entry: null }
+        : current);
+      return;
+    }
+    activeLease.current = lease;
+    return () => {
+      if (activeLease.current === lease) releaseActiveLease();
+    };
+  }, [releaseActiveLease, state.entry]);
+
+  const startRecovery = useCallback((expectedSource: string, key: string) => {
+    const run = ++operationRun.current;
+    setState({ source: expectedSource, src: null, networkFallback: false, retryPending: true, entry: null });
+    void requestSessionRecovery(key, expectedSource, retryDelaysMs).then((entry) => {
+      if (activeSource.current !== expectedSource || operationRun.current !== run) return;
+      if (entry && adoptSessionEntry(entry, expectedSource)) return;
+      recoveryExhausted.current = true;
+      setState({ source: expectedSource, src: expectedSource, networkFallback: true, retryPending: false, entry: null });
+    }).catch(() => {
+      if (activeSource.current !== expectedSource || operationRun.current !== run) return;
+      recoveryExhausted.current = true;
+      setState({ source: expectedSource, src: expectedSource, networkFallback: true, retryPending: false, entry: null });
+    });
+  }, [adoptSessionEntry, retryDelaysMs]);
 
   useEffect(() => {
-    let cancelled = false;
-    activeSource.current = source;
-    recoveryPending.current = false;
+    const run = ++operationRun.current;
     recoveryExhausted.current = false;
-    const run = ++recoveryRun.current;
-    clearRetryTimer();
-    revokeCurrentObjectUrl();
+    releaseActiveLease();
     if (!source || !enabled || !isRemoteImageUrl(source) || !canUseObjectUrls()) {
-      setState({ src: source, networkFallback: false, retryPending: false });
+      setState({ source, src: source, networkFallback: false, retryPending: false, entry: null });
       return;
     }
 
-    setState({ src: null, networkFallback: false, retryPending: false });
-    imageBlobCache.load(source).then((blob) => {
-      if (!cancelled) publishBlob(blob, source, run);
+    const key = canonicalizeSessionImageKey(source);
+    const releaseInterest = addSessionInterest(key);
+    const existing = getCurrentSessionImageEntry(key);
+    if (existing && adoptSessionEntry(existing, source)) {
+      return () => {
+        releaseInterest();
+        if (operationRun.current === run) releaseActiveLease();
+      };
+    }
+
+    setState({ source, src: null, networkFallback: false, retryPending: false, entry: null });
+    const load = getSessionImageKeyState(key).recoveryRequired
+      ? requestSessionRecovery(key, source, retryDelaysMs)
+      : requestInitialSessionImage(key, source);
+    void load.then((entry) => {
+      if (activeSource.current !== source || operationRun.current !== run) return;
+      if (entry && adoptSessionEntry(entry, source)) return;
+      if (getSessionImageKeyState(key).recoveryRequired) startRecovery(source, key);
+      else setState({ source, src: source, networkFallback: false, retryPending: false, entry: null });
     }).catch(() => {
-      if (!cancelled && activeSource.current === source) startRecovery();
+      if (activeSource.current !== source || operationRun.current !== run) return;
+      const failure = markSessionImageFailure(key, null);
+      if (failure.current && adoptSessionEntry(failure.current, source)) return;
+      startRecovery(source, key);
     });
 
     return () => {
-      cancelled = true;
-      recoveryRun.current += 1;
-      recoveryPending.current = false;
-      clearRetryTimer();
-      revokeCurrentObjectUrl();
+      releaseInterest();
+      operationRun.current += 1;
+      releaseActiveLease();
     };
-  }, [clearRetryTimer, enabled, publishBlob, revokeCurrentObjectUrl, source, startRecovery]);
+  }, [adoptSessionEntry, enabled, releaseActiveLease, retryDelaysMs, source, startRecovery]);
 
-  const fallBackToNetwork = useCallback(() => startRecovery(), [startRecovery]);
+  const fallBackToNetwork = useCallback(() => {
+    if (!source || !enabled || !isRemoteImageUrl(source) || !canUseObjectUrls() || recoveryExhausted.current) return false;
+    const key = canonicalizeSessionImageKey(source);
+    const failure = markSessionImageFailure(key, activeLease.current);
+    releaseActiveLease();
+    if (failure.current && adoptSessionEntry(failure.current, source)) return true;
+    startRecovery(source, key);
+    return true;
+  }, [adoptSessionEntry, enabled, releaseActiveLease, source, startRecovery]);
 
   const markLoaded = useCallback(() => {
-    recoveryPending.current = false;
-    recoveryExhausted.current = false;
-    if (!source || !state.networkFallback || !state.src) return;
-    void imageBlobCache.refresh(source, state.src).catch(() => {
-      // The direct image already rendered. Persistence remains best-effort.
+    if (!source) return;
+    setState((current) => {
+      if (current.source !== source || !current.networkFallback || current.src !== source) return current;
+      return { ...current, networkFallback: false, retryPending: false };
     });
-  }, [source, state.networkFallback, state.src]);
+  }, [source]);
+
+  const visibleSrc = !source || !enabled || !isRemoteImageUrl(source) || !canUseObjectUrls()
+    ? source
+    : state.source === source ? state.src : null;
 
   return {
-    src: state.src,
+    src: visibleSrc,
     fallBackToNetwork,
     markLoaded,
-    retryPending: state.retryPending,
+    retryPending: state.source === source && state.retryPending,
   };
 }

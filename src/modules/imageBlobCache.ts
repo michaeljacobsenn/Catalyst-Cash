@@ -134,12 +134,11 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     }
   };
 
-  const fetchAndStore = async (url: string, requestUrl: string, cache: RequestCache) => {
+  const fetchImageBlob = async (requestUrl: string, cache: RequestCache) => {
     const response = await fetchImage(requestUrl, { cache });
     if (!response.ok) throw new Error(`Image request failed (${response.status})`);
     const blob = await response.blob();
     if (!(blob instanceof Blob) || blob.size <= 0 || !/^image\//i.test(blob.type)) throw new Error("Image response was invalid");
-    await storeBlob(url, blob);
     return blob;
   };
 
@@ -151,36 +150,46 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     return promise;
   };
 
-  const load = async (url: string) => {
+  const read = async (url: string) => {
     if (!isRemoteImageUrl(url)) throw new Error("Only remote image URLs are cacheable");
-
-    return runInFlight(`load:${url}`, async () => {
-      if (storage) {
+    if (!storage) return null;
+    try {
+      const cached = await storage.get(url);
+      if (isValidImageRecord(cached, url)) {
         try {
-          const cached = await storage.get(url);
-          if (isValidImageRecord(cached, url)) {
-            try {
-              await storage.put({ ...cached, lastAccessed: now() });
-            } catch {
-              // A failed LRU touch must never discard an otherwise valid cached image.
-            }
-            return cached.blob;
-          }
-          if (cached) await storage.delete(url);
+          await storage.put({ ...cached, lastAccessed: now() });
         } catch {
-          // Storage failure falls through to the network without breaking the image.
+          // A failed LRU touch must never discard an otherwise valid cached image.
         }
+        return cached.blob;
       }
-      return fetchAndStore(url, url, "default");
+      if (cached) await storage.delete(url);
+    } catch {
+      // Storage failure falls through to the network without breaking the image.
+    }
+    return null;
+  };
+
+  const load = async (url: string) => {
+    return runInFlight(`load:${url}`, async () => {
+      const cached = await read(url);
+      if (cached) return cached;
+      const blob = await fetchImageBlob(url, "default");
+      await storeBlob(url, blob);
+      return blob;
     });
   };
 
   const refresh = async (url: string, requestUrl = url) => {
     if (!isRemoteImageUrl(url) || !isRemoteImageUrl(requestUrl)) throw new Error("Only remote image URLs are cacheable");
-    return runInFlight(`refresh:${url}:${requestUrl}`, () => fetchAndStore(url, requestUrl, "no-store"));
+    return runInFlight(`refresh:${url}:${requestUrl}`, async () => {
+      const blob = await fetchImageBlob(requestUrl, "no-store");
+      await storeBlob(url, blob);
+      return blob;
+    });
   };
 
-  return { load, refresh, evict };
+  return { load, refresh, evict, read, fetch: fetchImageBlob, store: storeBlob };
 }
 
 export const imageBlobCache = createImageBlobCache();
