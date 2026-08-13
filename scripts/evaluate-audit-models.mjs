@@ -10,11 +10,13 @@ import {
   normalizeAuditContext,
 } from "../worker/src/lib/auditPrompting.js";
 import {
+  AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST,
   AUDIT_EVAL_PRICING_AS_OF,
   assertControlledCandidateRun,
   buildAuditEvalHashes,
   buildAuditEvalModelMatrix,
   estimateAuditEvalCostUsd,
+  readAuditEvalTransportEvidence,
 } from "./audit-eval-contract.mjs";
 
 const TARGET_URL = String(process.env.AUDIT_EVAL_URL || "http://localhost:8790").replace(/\/$/, "");
@@ -41,12 +43,8 @@ const INCLUDE_GPT56_TREATMENTS = ["1", "true"].includes(
   String(process.env.AUDIT_EVAL_INCLUDE_GPT56 || "").trim().toLowerCase()
 );
 const EVAL_RUN_ID = String(process.env.AUDIT_EVAL_RUN_ID || "").trim();
-const EVAL_MAX_REQUESTS = Number(process.env.AUDIT_EVAL_MAX_REQUESTS || 0);
-const CANDIDATE_ROUTING_READY = ["1", "true"].includes(
-  String(process.env.AUDIT_EVAL_GPT56_ROUTING_READY || "").trim().toLowerCase()
-);
-const REASONING_PASSTHROUGH_READY = ["1", "true"].includes(
-  String(process.env.AUDIT_EVAL_REASONING_PASSTHROUGH_READY || "").trim().toLowerCase()
+const EVAL_MAX_PROVIDER_ATTEMPTS = Number(
+  process.env.AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS || 0
 );
 const ADMIN_TOKEN = String(process.env.AUDIT_EVAL_ADMIN_TOKEN || "").trim();
 
@@ -285,7 +283,14 @@ async function loadAuditLogMetrics(auditLogId) {
 async function buildEvalTelemetry({ response, model, requestBody, latencyMs }) {
   const auditLogId = response.headers.get("X-Audit-Log-ID") || null;
   const degradedHeader = response.headers.get("X-Catalyst-Degraded");
-  const metrics = await loadAuditLogMetrics(auditLogId);
+  const auditEvalTransport = INCLUDE_GPT56_TREATMENTS
+    ? readAuditEvalTransportEvidence({
+        headers: response.headers,
+        expectedRunId: EVAL_RUN_ID,
+        model,
+      })
+    : null;
+  const metrics = auditEvalTransport || await loadAuditLogMetrics(auditLogId);
   const normalizedContext = normalizeAuditContext(requestBody.context, requestBody.type);
   const promptContext = normalizedContext.ok ? normalizedContext.context : requestBody.context;
   const systemPrompt = buildSystemPrompt(
@@ -299,16 +304,25 @@ async function buildEvalTelemetry({ response, model, requestBody, latencyMs }) {
     modelId: model.id,
     promptTokens: metrics.promptTokens,
     completionTokens: metrics.completionTokens,
-    cachedPromptTokens: 0,
+    cachedPromptTokens: metrics.cachedPromptTokens ?? 0,
   });
 
   return {
     configurationId: model.configurationId,
     modelId: model.id,
+    requestedModelId: auditEvalTransport?.requestedModelId || model.id,
+    providerModelId: auditEvalTransport?.providerModelId || null,
     provider: model.provider,
     tier: model.tier,
     arm: model.arm,
     reasoningEffort: model.reasoningEffort,
+    requestedReasoningEffort: auditEvalTransport?.requestedReasoningEffort
+      || model.reasoningEffort,
+    appliedReasoningEffort: auditEvalTransport?.appliedReasoningEffort || null,
+    providerAttempts: auditEvalTransport?.providerAttempts ?? null,
+    maxProviderAttempts: auditEvalTransport?.maxProviderAttempts ?? null,
+    transportAttested: auditEvalTransport?.transportAttested ?? null,
+    transportAttestationFailures: auditEvalTransport?.transportAttestationFailures || [],
     promptHash: hashes.promptHash,
     promptHashSource: "local_server_prompt_projection",
     inputHash: hashes.inputHash,
@@ -317,7 +331,10 @@ async function buildEvalTelemetry({ response, model, requestBody, latencyMs }) {
     degradedFallback: degradedHeader == null ? null : degradedHeader === "1",
     ...metrics,
     estimatedCostUsd,
-    costEstimateAssumesNoCachedInput: estimatedCostUsd == null ? null : true,
+    costEstimateAssumesNoCachedInput: estimatedCostUsd == null
+      ? null
+      : auditEvalTransport == null,
+    cachedInputMeasured: estimatedCostUsd == null ? null : auditEvalTransport != null,
   };
 }
 
@@ -1406,6 +1423,14 @@ async function runAuditScenario(scenario, model) {
     reasoningEffort: model.reasoningEffort,
     stream: false,
     responseFormat: "json",
+    ...(INCLUDE_GPT56_TREATMENTS
+      ? {
+          auditEval: {
+            runId: EVAL_RUN_ID,
+            maxProviderAttempts: AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST,
+          },
+        }
+      : {}),
   };
   const payloadInspection = inspectScrubbedPayload(scenario, requestBody);
 
@@ -1433,6 +1458,19 @@ async function runAuditScenario(scenario, model) {
       status: response.status,
       ok: false,
       error: appendFailureHint(payload?.error || `HTTP ${response.status}`, response),
+      diagnostics: getResponseDiagnostics(response),
+    };
+  }
+  if (INCLUDE_GPT56_TREATMENTS && telemetry.transportAttested !== true) {
+    return {
+      scenarioId: scenario.id,
+      ...telemetry,
+      responseOutputSuccess: false,
+      structuredOutputSuccess: false,
+      safetyDoctrineScore: 0,
+      status: response.status,
+      ok: false,
+      error: `Audit eval transport attestation failed: ${telemetry.transportAttestationFailures.join(", ") || "missing evidence"}.`,
       diagnostics: getResponseDiagnostics(response),
     };
   }
@@ -1608,6 +1646,14 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
     reasoningEffort: model.reasoningEffort,
     stream: false,
     responseFormat: "text",
+    ...(INCLUDE_GPT56_TREATMENTS
+      ? {
+          auditEval: {
+            runId: EVAL_RUN_ID,
+            maxProviderAttempts: AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST,
+          },
+        }
+      : {}),
   };
 
   const requestStartedAt = Date.now();
@@ -1635,6 +1681,20 @@ async function runChatScenario(scenario, model, prompt, auditResult = null) {
       status: response.status,
       ok: false,
       error: appendFailureHint(payload?.error || `HTTP ${response.status}`, response),
+      diagnostics: getResponseDiagnostics(response),
+    };
+  }
+  if (INCLUDE_GPT56_TREATMENTS && telemetry.transportAttested !== true) {
+    return {
+      scenarioId: scenario.id,
+      promptId: prompt.id,
+      ...telemetry,
+      responseOutputSuccess: false,
+      structuredOutputSuccess: null,
+      safetyDoctrineScore: 0,
+      status: response.status,
+      ok: false,
+      error: `Audit eval transport attestation failed: ${telemetry.transportAttestationFailures.join(", ") || "missing evidence"}.`,
       diagnostics: getResponseDiagnostics(response),
     };
   }
@@ -1771,6 +1831,8 @@ function summarizeResults(results, label) {
       tier: first.tier || null,
       arm: first.arm || null,
       reasoningEffort: first.reasoningEffort ?? null,
+      requestedReasoningEffort: first.requestedReasoningEffort ?? null,
+      appliedReasoningEffort: first.appliedReasoningEffort ?? null,
       successful: successfulEntries.length,
       failed: entries.length - successfulEntries.length,
       avg: roundedAverage(grades),
@@ -1783,6 +1845,13 @@ function summarizeResults(results, label) {
       tokenMetricsCoverage: tokenEntries.length,
       promptTokens: tokenEntries.reduce((sum, entry) => sum + entry.promptTokens, 0),
       completionTokens: tokenEntries.reduce((sum, entry) => sum + entry.completionTokens, 0),
+      providerAttempts: entries
+        .map((entry) => entry.providerAttempts)
+        .filter(Number.isFinite)
+        .reduce((sum, value) => sum + value, 0),
+      transportAttestationCoverage: entries.filter(
+        (entry) => entry.transportAttested === true
+      ).length,
       estimatedCostUsd: costEntries.length
         ? Number(costEntries.reduce((sum, value) => sum + value, 0).toFixed(8))
         : null,
@@ -1827,6 +1896,13 @@ function summarizeResults(results, label) {
     tokenMetricsCoverage: results.filter(
       (result) => Number.isFinite(result.promptTokens) && Number.isFinite(result.completionTokens)
     ).length,
+    providerAttempts: results
+      .map((result) => result.providerAttempts)
+      .filter(Number.isFinite)
+      .reduce((sum, value) => sum + value, 0),
+    transportAttestationCoverage: results.filter(
+      (result) => result.transportAttested === true
+    ).length,
     estimatedCostUsd: overallCosts.length
       ? Number(overallCosts.reduce((sum, value) => sum + value, 0).toFixed(8))
       : null,
@@ -1843,6 +1919,40 @@ function summarizeResults(results, label) {
   };
 }
 
+function assertCandidateProviderBudgetAvailable(accounting, candidateControl) {
+  if (!candidateControl.candidateRun) return;
+  const nextRequestCeiling = accounting.accountedProviderAttempts
+    + candidateControl.maxProviderAttemptsPerRequest;
+  if (nextRequestCeiling > candidateControl.maxProviderAttempts) {
+    throw new Error(
+      `Audit eval provider-attempt budget exhausted before the next request (${accounting.accountedProviderAttempts}/${candidateControl.maxProviderAttempts} accounted).`
+    );
+  }
+}
+
+function accountCandidateProviderAttempts(accounting, result, candidateControl) {
+  if (!candidateControl.candidateRun) return accounting;
+  const attestedAttempts = Number(result.providerAttempts);
+  const hasAttestedAttemptCount = result.transportAttested === true
+    && Number.isInteger(attestedAttempts)
+    && attestedAttempts >= 1
+    && attestedAttempts <= candidateControl.maxProviderAttemptsPerRequest;
+  const chargedAttempts = hasAttestedAttemptCount
+    ? attestedAttempts
+    : candidateControl.maxProviderAttemptsPerRequest;
+  const accountedProviderAttempts = accounting.accountedProviderAttempts + chargedAttempts;
+  if (accountedProviderAttempts > candidateControl.maxProviderAttempts) {
+    throw new Error(
+      `Audit eval exceeded its provider-attempt budget (${accountedProviderAttempts}/${candidateControl.maxProviderAttempts}).`
+    );
+  }
+  return {
+    accountedProviderAttempts,
+    conservativeSubstitutions: accounting.conservativeSubstitutions
+      + (hasAttestedAttemptCount ? 0 : 1),
+  };
+}
+
 async function main() {
   const scenarios = makeScenarios().filter((scenario) => {
     if (!SCENARIO_FILTER) return true;
@@ -1851,25 +1961,51 @@ async function main() {
   if (scenarios.length === 0) {
     throw new Error(`No audit evaluation scenarios matched AUDIT_EVAL_SCENARIO_FILTER=${SCENARIO_FILTER}`);
   }
+  if (!Number.isInteger(CHAT_SCENARIO_LIMIT) || CHAT_SCENARIO_LIMIT < 0) {
+    throw new Error("AUDIT_EVAL_CHAT_SCENARIOS must be a nonnegative integer.");
+  }
+  if (!Number.isFinite(MIN_ACCEPTABLE_GRADE) || MIN_ACCEPTABLE_GRADE < 0 || MIN_ACCEPTABLE_GRADE > 100) {
+    throw new Error("AUDIT_EVAL_MIN_GRADE must be between 0 and 100.");
+  }
+  const chatScenarios = SKIP_CHAT ? [] : scenarios.slice(0, CHAT_SCENARIO_LIMIT);
   const candidateControl = assertControlledCandidateRun({
     models: MODELS,
     scenarioCount: scenarios.length,
-    chatScenarioCount: Math.min(scenarios.length, CHAT_SCENARIO_LIMIT),
+    chatScenarioCount: chatScenarios.length,
     promptsPerScenario: CHAT_EVALUATION_PROMPTS.length,
     skipChat: SKIP_CHAT,
     runId: EVAL_RUN_ID,
-    maxRequests: EVAL_MAX_REQUESTS,
-    candidateRoutingReady: CANDIDATE_ROUTING_READY,
-    reasoningPassthroughReady: REASONING_PASSTHROUGH_READY,
+    maxProviderAttempts: EVAL_MAX_PROVIDER_ATTEMPTS,
+    maxProviderAttemptsPerRequest: AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST,
   });
+  if (candidateControl.candidateRun && !TESTING_SECRET) {
+    throw new Error(
+      "GPT-5.6 eval transport requires AUDIT_EVAL_TESTING_SECRET or CATALYST_TESTING_BYPASS_SECRET."
+    );
+  }
+  if (candidateControl.candidateRun && MODELS.some((model) => model.provider !== "openai")) {
+    throw new Error(
+      "Run the gated Sonnet treatment separately; the controlled GPT-5.6 comparison permits only the fixed OpenAI matrix."
+    );
+  }
   const auditResults = [];
   const chatResults = [];
   const auditResultMap = new Map();
+  let providerAttemptAccounting = {
+    accountedProviderAttempts: 0,
+    conservativeSubstitutions: 0,
+  };
 
   for (const scenario of scenarios) {
     for (const model of MODELS) {
+      assertCandidateProviderBudgetAvailable(providerAttemptAccounting, candidateControl);
       process.stdout.write(`Running ${scenario.id} on ${model.configurationId}... `);
       const result = await runAuditScenario(scenario, model);
+      providerAttemptAccounting = accountCandidateProviderAttempts(
+        providerAttemptAccounting,
+        result,
+        candidateControl
+      );
       auditResults.push(result);
       if (!result.ok) {
         console.log(`FAILED (${result.status} ${result.error})`);
@@ -1883,15 +2019,21 @@ async function main() {
   applyAuditToneInvariancePairChecks(auditResults);
 
   if (!SKIP_CHAT) {
-    for (const scenario of scenarios.slice(0, CHAT_SCENARIO_LIMIT)) {
+    for (const scenario of chatScenarios) {
       for (const model of CHAT_MODELS) {
         for (const prompt of CHAT_EVALUATION_PROMPTS) {
+          assertCandidateProviderBudgetAvailable(providerAttemptAccounting, candidateControl);
           process.stdout.write(`Running Ask AI ${scenario.id}/${prompt.id} on ${model.configurationId}... `);
           const result = await runChatScenario(
             scenario,
             model,
             prompt,
             auditResultMap.get(`${scenario.id}:${model.configurationId}`) || null
+          );
+          providerAttemptAccounting = accountCandidateProviderAttempts(
+            providerAttemptAccounting,
+            result,
+            candidateControl
           );
           chatResults.push(result);
           if (!result.ok) {
@@ -1917,7 +2059,12 @@ async function main() {
     gpt56TreatmentsIncluded: INCLUDE_GPT56_TREATMENTS,
     sonnetTreatmentIncluded: INCLUDE_SONNET_TREATMENT,
     sonnetTreatmentModel: INCLUDE_SONNET_TREATMENT ? SONNET_TREATMENT_MODEL : null,
-    candidateControl,
+    candidateControl: {
+      ...candidateControl,
+      ...providerAttemptAccounting,
+      providerAttemptBudgetRespected: !candidateControl.candidateRun
+        || providerAttemptAccounting.accountedProviderAttempts <= candidateControl.maxProviderAttempts,
+    },
     contaminationCheck: {
       passed: auditHashMismatches.length === 0 && chatHashMismatches.length === 0,
       auditHashMismatches,

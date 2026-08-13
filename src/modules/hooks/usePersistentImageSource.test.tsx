@@ -18,6 +18,7 @@ vi.mock("../imageBlobCache.js", () => ({
 
 import {
   __getSessionImageCacheSnapshotForTests,
+  __getSessionImageKeyStateCountForTests,
   __resetSessionImageSourcesForTests,
   __setSessionImageBlobDecoderForTests,
   canonicalizeSessionImageKey,
@@ -213,6 +214,21 @@ describe("usePersistentImageSource", () => {
 
     expect(currentSrc()).toBe(warmSource);
     expect(cacheMocks.fetch).toHaveBeenCalledOnce();
+  });
+
+  it("prunes evicted per-key coordination state instead of retaining every URL", async () => {
+    cacheMocks.fetch.mockResolvedValue(imageBlob("x"));
+    const sourceCount = DEFAULT_SESSION_IMAGE_CACHE_MAX_ENTRIES * 3;
+
+    for (let index = 0; index < sourceCount; index += 1) {
+      renderClients([{ id: "primary", source: `https://images.example.com/ephemeral-${index}.png` }]);
+      await flushImageWork();
+    }
+
+    expect(__getSessionImageCacheSnapshotForTests().current.count)
+      .toBe(DEFAULT_SESSION_IMAGE_CACHE_MAX_ENTRIES);
+    expect(__getSessionImageKeyStateCountForTests())
+      .toBeLessThanOrEqual(DEFAULT_SESSION_IMAGE_CACHE_MAX_ENTRIES);
   });
 
   it("bounds current and leased-retired generations while evicting LRU entries", async () => {
@@ -440,6 +456,28 @@ describe("usePersistentImageSource", () => {
     expect(cacheMocks.store).not.toHaveBeenCalled();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(__getSessionImageCacheSnapshotForTests().total).toEqual({ bytes: 0, count: 0 });
+  });
+
+  it("retries a previously exhausted direct fallback after the last consumer unmounts", async () => {
+    const source = "https://images.example.com/remount-recovery.png";
+    cacheMocks.fetch.mockRejectedValue(new Error("offline"));
+    renderClients([{ id: "primary", source }]);
+    await flushImageWork();
+    for (const delay of IMAGE_RETRY_DELAYS_MS) await advanceRetry(delay);
+
+    expect(currentSrc()).toBe(source);
+    expect(__getSessionImageKeyStateCountForTests()).toBe(1);
+
+    unmountRoot();
+    expect(__getSessionImageKeyStateCountForTests()).toBe(0);
+
+    cacheMocks.fetch.mockResolvedValue(imageBlob("back-online"));
+    renderClients([{ id: "primary", source }]);
+    await flushImageWork();
+
+    expect(currentSrc()).toBe("blob:cached-1");
+    expect(cacheMocks.fetch).toHaveBeenLastCalledWith(source, "default");
+    expect(__getSessionImageCacheSnapshotForTests().current.count).toBe(1);
   });
 
   it("keeps local and explicitly disabled sources out of the remote cache", () => {

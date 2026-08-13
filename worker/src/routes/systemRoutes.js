@@ -2,7 +2,7 @@ import { verifyAppleIdentityToken } from "../lib/appleIdentity.js";
 import { buildAppConfig } from "../lib/appConfig.js";
 import { buildSubscriptionSavingsConfig } from "../lib/subscriptionSavingsFoundation.js";
 import { buildSubscriptionSavingsGoldenReviewReport } from "../lib/subscriptionSavingsGoldenReviewer.js";
-import { getMissingRequiredWorkerSecrets } from "../lib/runtimeConfig.js";
+import { getMissingCoreLivenessWorkerSecrets } from "../lib/runtimeConfig.js";
 import { buildRotatingCategoriesConfig } from "../lib/rotatingCategoriesConfig.js";
 
 // ── Recovery Vault rate limiting ────────────────────────────────
@@ -175,7 +175,6 @@ export async function handleSystemRoute({
   buildHeaders,
   DEFAULTS,
   getWorkerGatingMode,
-  getCatalogControlReadiness = async () => ({ ready: true, errors: [] }),
   resolveAuthenticatedActor,
   resolveVerifiedRevenueCatAppUserId,
   createIdentityChallenge,
@@ -189,29 +188,21 @@ export async function handleSystemRoute({
 }) {
   const jsonHeaders = buildHeaders(cors, { "Content-Type": "application/json" });
 
+  const requiredSecretsConfigured = getMissingCoreLivenessWorkerSecrets(env).length === 0;
+
   if (url.pathname === "/health") {
-    const requiredSecretsConfigured = getMissingRequiredWorkerSecrets(env).length === 0;
-    let catalogControlReadiness;
-    try {
-      catalogControlReadiness = await getCatalogControlReadiness(env);
-    } catch {
-      catalogControlReadiness = { ready: false, errors: ["readiness_check_failed"] };
-    }
-    const ready = requiredSecretsConfigured && catalogControlReadiness.ready;
     return new Response(
       JSON.stringify({
-        status: ready ? "ok" : "degraded",
-        version: "1.1",
+        status: requiredSecretsConfigured ? "ok" : "degraded",
+        version: "1.2",
         providers: ["openai"],
         defaultProvider: "openai",
         defaultModel: DEFAULTS.openai,
         plaid: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
         requiredSecretsConfigured,
-        catalogControlReady: catalogControlReadiness.ready,
-        catalogControlStatus: catalogControlReadiness.ready ? "ready" : "unavailable",
       }),
       {
-        status: ready ? 200 : 503,
+        status: requiredSecretsConfigured ? 200 : 503,
         headers: jsonHeaders,
       }
     );

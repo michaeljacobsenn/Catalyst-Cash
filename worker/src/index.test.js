@@ -1749,7 +1749,7 @@ describe("worker CORS config origins", () => {
     expect(foreignResponse.headers.get("Access-Control-Allow-Origin")).toBe("https://catalystcash.app");
   });
 
-  it("reports healthy required-secret configuration", async () => {
+  it("reports healthy core liveness configuration", async () => {
     const response = await worker.fetch(
       new Request("https://api.catalystcash.app/health"),
       makeEnv(),
@@ -1760,7 +1760,6 @@ describe("worker CORS config origins", () => {
     await expect(response.json()).resolves.toMatchObject({
       status: "ok",
       requiredSecretsConfigured: true,
-      catalogControlReady: true,
     });
   });
 

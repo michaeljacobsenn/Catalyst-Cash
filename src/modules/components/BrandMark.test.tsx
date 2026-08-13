@@ -55,6 +55,13 @@ function render(element: React.ReactNode) {
 }
 
 describe("BrandMark", () => {
+  it("exposes a valid named image role", () => {
+    render(<BrandMark identifier="Spotify" kind="merchant" size="md" fallback="Spotify" />);
+
+    const mark = container?.querySelector('[role="img"]');
+    expect(mark?.getAttribute("aria-label")).toBe("Spotify");
+  });
+
   it("renders bundled SVGs before runtime logo lookup when no official local vector exists", () => {
     render(<BrandMark identifier="NFLX*SUBSCRIPTION" kind="merchant" size="md" fallback="Netflix" />);
 

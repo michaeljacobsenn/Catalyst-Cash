@@ -684,28 +684,33 @@ function padDay(value: number) {
   return String(value).padStart(2, "0");
 }
 
+function utcDateKey(value: Date) {
+  return `${value.getUTCFullYear()}-${padDay(value.getUTCMonth() + 1)}-${padDay(value.getUTCDate())}`;
+}
+
 function getStatementCycleStart(card: PortfolioCard, referenceDate = new Date()) {
   const closeDay = Number(card?.statementCloseDay);
   if (!Number.isFinite(closeDay) || closeDay <= 0) return null;
 
-  const year = referenceDate.getFullYear();
-  const month = referenceDate.getMonth();
-  const currentClose = new Date(year, month, Math.min(closeDay, 28), 12, 0, 0);
-  const effectiveClose = referenceDate.getDate() > closeDay ? currentClose : new Date(year, month - 1, Math.min(closeDay, 28), 12, 0, 0);
-  effectiveClose.setDate(effectiveClose.getDate() + 1);
-  return `${effectiveClose.getFullYear()}-${padDay(effectiveClose.getMonth() + 1)}-${padDay(effectiveClose.getDate())}`;
+  const year = referenceDate.getUTCFullYear();
+  const month = referenceDate.getUTCMonth();
+  const safeCloseDay = Math.min(closeDay, 28);
+  const closeMonth = referenceDate.getUTCDate() > closeDay ? month : month - 1;
+  const effectiveClose = new Date(Date.UTC(year, closeMonth, safeCloseDay, 12, 0, 0));
+  effectiveClose.setUTCDate(effectiveClose.getUTCDate() + 1);
+  return utcDateKey(effectiveClose);
 }
 
 function getPeriodStart(period: string | null | undefined, card: PortfolioCard, referenceDate = new Date()) {
   if (period === "year") {
-    return `${referenceDate.getFullYear()}-01-01`;
+    return `${referenceDate.getUTCFullYear()}-01-01`;
   }
   if (period === "quarter") {
-    const quarterMonth = Math.floor(referenceDate.getMonth() / 3) * 3;
-    return `${referenceDate.getFullYear()}-${padDay(quarterMonth + 1)}-01`;
+    const quarterMonth = Math.floor(referenceDate.getUTCMonth() / 3) * 3;
+    return `${referenceDate.getUTCFullYear()}-${padDay(quarterMonth + 1)}-01`;
   }
   if (period === "month") {
-    return `${referenceDate.getFullYear()}-${padDay(referenceDate.getMonth() + 1)}-01`;
+    return `${referenceDate.getUTCFullYear()}-${padDay(referenceDate.getUTCMonth() + 1)}-01`;
   }
   return getStatementCycleStart(card, referenceDate);
 }
@@ -723,6 +728,7 @@ export function estimateRewardCapUsage(
   });
 
   const cycleStarts = new Map<string, string>();
+  const referenceDateKey = utcDateKey(referenceDate);
 
   return transactions.reduce<RewardCapSpendMap>((acc, txn) => {
     if (!isRewardEligibleTransaction(txn)) return acc;
@@ -753,7 +759,8 @@ export function estimateRewardCapUsage(
       cycleStarts.set(periodKey, periodStart);
     }
     const periodStart = cycleStarts.get(periodKey);
-    if (!periodStart || txn.date < periodStart) return acc;
+    const transactionDateKey = String(txn.date).slice(0, 10);
+    if (!periodStart || transactionDateKey < periodStart || transactionDateKey > referenceDateKey) return acc;
 
     const nextCard = acc[linkedCardId] || {};
     nextCard[capUsageKey] = Math.round(((nextCard[capUsageKey] || 0) + txn.amount) * 100) / 100;

@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
   value: null as unknown,
+  renewals: [] as unknown[],
   setResult: true,
-  get: vi.fn(async () => storage.value),
-  set: vi.fn(async (_key: string, value: unknown) => {
-    if (storage.setResult) storage.value = value;
+  get: vi.fn(async (key: string) => key === "renewals" ? storage.renewals : storage.value),
+  set: vi.fn(async (key: string, value: unknown) => {
+    if (storage.setResult) {
+      if (key === "renewals") storage.renewals = value as unknown[];
+      else storage.value = value;
+    }
     return storage.setResult;
   }),
 }));
@@ -24,11 +28,7 @@ import {
 } from "./actions.js";
 import { matchRenewalLedgerTransactions } from "./matcher.js";
 import { transactionFingerprint } from "./normalize.js";
-import {
-  loadRenewalLedgerLinkStore,
-  reconcileOrphanRenewalLedgerLinks,
-  resetRenewalLedgerLinkStorageForTests,
-} from "./storage.js";
+import { loadRenewalLedgerLinkStore, reconcileOrphanRenewalLedgerLinks, resetRenewalLedgerLinkStorageForTests } from "./storage.js";
 import type { RenewalLedgerLinkRecord } from "./types.js";
 
 const renewal = (id: string) => ({ id, name: id, amount: 19.99, interval: 1, intervalUnit: "months" });
@@ -99,6 +99,7 @@ const automaticAcceptanceInput = (evidence: Array<ReturnType<typeof transaction>
   renewal: { ...renewal("renewal-1"), name: "Streamly", chargedToId: "card-1" },
   suggestion: detectedSuggestion(evidence),
   transactions: evidence,
+  renewals: [{ ...renewal("renewal-1"), name: "Streamly", chargedToId: "card-1" }],
   approveFuture: true,
   acceptanceOrigin: "automatic_strong_match" as const,
   now: "2026-07-16T00:00:00Z",
@@ -107,8 +108,10 @@ const automaticAcceptanceInput = (evidence: Array<ReturnType<typeof transaction>
 describe("renewal Ledger relationship actions", () => {
   beforeEach(() => {
     storage.value = null;
+    storage.renewals = [renewal("renewal-1")];
     storage.setResult = true;
-    storage.get.mockClear();
+    storage.get.mockReset();
+    storage.get.mockImplementation(async (key: string) => key === "renewals" ? storage.renewals : storage.value);
     storage.set.mockClear();
     autoBackup.request.mockClear();
     resetRenewalLedgerLinkStorageForTests();
@@ -186,6 +189,91 @@ describe("renewal Ledger relationship actions", () => {
     await expect(acceptDetectedEvidenceForRenewal(automaticAcceptanceInput(evidence))).rejects.toThrow(
       "Ledger decisions changed"
     );
+    expect(storage.set).not.toHaveBeenCalled();
+  });
+
+  it("rejects an inactive target at the durable mutation boundary", async () => {
+    const evidence = [
+      transaction("streamly-may", { date: "2026-05-15" }),
+      transaction("streamly-jun", { date: "2026-06-15" }),
+      transaction("streamly-jul", { date: "2026-07-15" }),
+    ];
+    const input = automaticAcceptanceInput(evidence);
+    input.renewal = { ...input.renewal, status: "paused" as const };
+    input.renewals = [input.renewal];
+
+    await expect(acceptDetectedEvidenceForRenewal(input)).rejects.toThrow("no longer active");
+    expect(storage.set).not.toHaveBeenCalled();
+  });
+
+  it("rejects a lifecycle change that lands after review but before the Ledger write", async () => {
+    const evidence = [
+      transaction("streamly-may", { date: "2026-05-15" }),
+      transaction("streamly-jun", { date: "2026-06-15" }),
+      transaction("streamly-jul", { date: "2026-07-15" }),
+    ];
+    const input = automaticAcceptanceInput(evidence);
+    let renewalReads = 0;
+    storage.get.mockImplementation(async (key: string) => {
+      if (key !== "renewals") return storage.value;
+      renewalReads += 1;
+      return renewalReads === 1
+        ? [input.renewal]
+        : [{ ...input.renewal, status: "paused" as const }];
+    });
+
+    await expect(acceptDetectedEvidenceForRenewal(input)).rejects.toThrow("no longer active");
+    expect(renewalReads).toBe(2);
+    expect(storage.set).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a complete persisted renewal read reveals concurrent automatic ownership", async () => {
+    const evidence = [
+      transaction("streamly-may", { date: "2026-05-15" }),
+      transaction("streamly-jun", { date: "2026-06-15" }),
+      transaction("streamly-jul", { date: "2026-07-15" }),
+    ];
+    const input = automaticAcceptanceInput(evidence);
+    const competingRelationship = relationship("renewal-other");
+    competingRelationship.amountPolicy = { expectedCycleCents: 2999, behavior: "fixed", toleranceCents: 200 };
+    competingRelationship.futureMatching = {
+      state: "on",
+      periods: [{
+        startDate: "2026-01-01",
+        basis: {
+          paymentSourceId: "card-1",
+          merchantKeys: ["streamly"],
+          merchantEntityIds: [],
+          cadence: { interval: 1, intervalUnit: "months", anchorDate: "2026-07-15", dayWindow: 3 },
+          amountPolicy: { expectedCycleCents: 2999, behavior: "fixed", toleranceCents: 200 },
+        },
+        openedBy: "user_approval",
+        updatedAt: "2026-07-15T00:00:00Z",
+      }],
+    };
+    storage.value = {
+      schemaVersion: 1,
+      matcherVersion: 1,
+      updatedAt: "2026-07-15T00:00:00Z",
+      byRenewalId: { "renewal-other": competingRelationship },
+    };
+    const competingRenewal = {
+      ...renewal("renewal-other"),
+      name: "Streamly",
+      amount: 29.99,
+      chargedToId: "card-1",
+      nextDue: "2026-07-15",
+      priceHistory: [{ amount: 19.99, effectiveAt: "2026-07-15", source: "manual" }],
+    };
+    let renewalReads = 0;
+    storage.get.mockImplementation(async (key: string) => {
+      if (key !== "renewals") return storage.value;
+      renewalReads += 1;
+      return renewalReads < 3 ? [input.renewal] : [input.renewal, competingRenewal];
+    });
+
+    await expect(acceptDetectedEvidenceForRenewal(input)).rejects.toThrow("Ledger decisions changed");
+    expect(renewalReads).toBe(3);
     expect(storage.set).not.toHaveBeenCalled();
   });
 

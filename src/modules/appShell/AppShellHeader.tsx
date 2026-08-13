@@ -380,12 +380,11 @@ export default function AppShellHeader({
             <div
               style={{
                 order: 2,
-                fontSize: 8.5,
+                fontSize: 10,
                 fontWeight: 850,
-                color: T.text.muted,
+                color: T.text.dim,
                 letterSpacing: "0.035em",
                 fontFamily: T.font.display,
-                opacity: 0.82,
                 lineHeight: 1,
                 width: "100%",
                 maxWidth: "100%",

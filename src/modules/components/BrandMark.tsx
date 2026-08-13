@@ -73,6 +73,7 @@ import {
 import { getRewardCardSurfaceTheme, hexToRgba } from "../RewardCardVisual.js";
 import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
 import { isRemoteImageUrl } from "../imageBlobCache.js";
+import { getAssetSymbolLabel, getBrandMonogram, hashBrandLabel } from "./brandMarkText.js";
 
 type BrandMarkSize = "sm" | "md" | "lg";
 
@@ -242,34 +243,6 @@ export function getBackendBrandAssetImageUrl(
   return `${getBackendUrl()}/api/brand-assets/${kind}/${encodeURIComponent(normalizeBrandIdentifier(identifier, kind) || "brand")}?${params.toString()}`;
 }
 
-function hashString(value: string) {
-  let hash = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash * 31 + value.charCodeAt(index)) | 0;
-  }
-  return Math.abs(hash);
-}
-
-function getMonogram(value: string, fallbackValue?: string) {
-  const clean = String(value || "").replace(/[^a-z0-9]+/gi, " ").trim();
-  const fallbackClean = String(fallbackValue || "").replace(/[^a-z0-9]+/gi, " ").trim();
-  const source = clean || fallbackClean || "Brand";
-  const words = source.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    return `${words[0]?.charAt(0) || ""}${words[1]?.charAt(0) || ""}`.toUpperCase();
-  }
-  const single = words[0] || source;
-  return single.slice(0, single.length >= 10 ? 2 : 1).toUpperCase() || "B";
-}
-
-function getAssetSymbolLabel(value: string, fallbackValue?: string) {
-  const source = String(value || fallbackValue || "")
-    .replace(/\s*(?:[-/.]|\s+)usd$/i, "")
-    .replace(/[^a-z0-9]+/gi, "")
-    .toUpperCase();
-  return source.slice(0, 8) || getMonogram(value, fallbackValue);
-}
-
 function getGenericCategoryTheme(identifier: string, fallback?: string) {
   const text = `${identifier || ""} ${fallback || ""}`.trim();
   for (const entry of GENERIC_CATEGORY_PATTERNS) {
@@ -277,7 +250,7 @@ function getGenericCategoryTheme(identifier: string, fallback?: string) {
   }
   return {
     icon: ReceiptText,
-    color: HASH_COLORS[hashString(text || "expense") % HASH_COLORS.length] || T.accent.primary,
+    color: HASH_COLORS[hashBrandLabel(text || "expense") % HASH_COLORS.length] || T.accent.primary,
   };
 }
 
@@ -442,7 +415,7 @@ export function BrandMark({
   const persistentSource = usePersistentImageSource(src, shouldPersistRemoteImage);
   const renderedSrc = persistentSource.src;
   const label = fallback || identifier || normalizedIdentifier || "Brand";
-  const hashColor = HASH_COLORS[hashString(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
+  const hashColor = HASH_COLORS[hashBrandLabel(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
   const financialThemeKey = kind === "institution" || kind === "issuer"
     ? getInstitutionThemeKey(identifier, fallback, normalizedIdentifier)
     : null;
@@ -464,8 +437,8 @@ export function BrandMark({
     ? (src === bundledSrc ? "bundled" : "backend-brand-asset")
     : terminalFallback ? "terminal-fallback" : financialTheme ? "financial-fallback" : brandGlyph ? "brand-glyph" : neutralCategory ? "category" : "monogram";
   const isMerchantMark = kind === "merchant";
-  const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getMonogram(label, normalizedIdentifier);
-  const financialMonogram = financialThemeKey ? getMonogram(financialThemeKey, normalizedIdentifier) : monogram;
+  const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getBrandMonogram(label, normalizedIdentifier);
+  const financialMonogram = financialThemeKey ? getBrandMonogram(financialThemeKey, normalizedIdentifier) : monogram;
   const imageLoaded = Boolean(src && renderedSrc && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && !imageLoaded);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
@@ -524,6 +497,7 @@ export function BrandMark({
   return (
     <span
       className={className}
+      role="img"
       aria-label={label}
       title={label}
       data-brand-kind={kind}

@@ -521,6 +521,43 @@ describe("transaction feed derived state", () => {
     expect(recent?.usedOptimal === true || recent?.optimalCard == null).toBe(true);
   });
 
+  it("keeps future cap spend out of historical reward guidance", () => {
+    const gold = { id: "amex-gold", name: "American Express Gold Credit Card" };
+    const flat = { id: "quicksilver", name: "Capital One Quicksilver Cash Rewards Credit Card" };
+    const { transactions: analyzed } = analyzeTransactionRewards(
+      [
+        {
+          id: "historical-purchase",
+          date: "2026-05-10",
+          amount: 100,
+          category: "groceries",
+          merchantName: "Whole Foods",
+          linkedCardId: flat.id,
+        },
+        {
+          id: "future-cap-spend",
+          date: "2026-12-10",
+          amount: 25_000,
+          category: "groceries",
+          merchantName: "Whole Foods",
+          linkedCardId: gold.id,
+        },
+      ] as never[],
+      [gold, flat] as never[],
+      undefined,
+      [],
+      {
+        lookbackDays: 90,
+        referenceDate: "2026-05-14",
+        evidenceMode: "manual-preview",
+      }
+    );
+
+    const historical = analyzed.find((transaction) => transaction.id === "historical-purchase");
+    expect(historical?.optimalCard?.id).toBe(gold.id);
+    expect(analyzed.find((transaction) => transaction.id === "future-cap-spend")?.rewardComparison).toBeUndefined();
+  });
+
   it("keeps tracking-only incentive projections out of ranking and earned value", () => {
     const transactionDate = currentMonthDate(12);
     const { transactions, summary } = analyzeTransactionRewards(

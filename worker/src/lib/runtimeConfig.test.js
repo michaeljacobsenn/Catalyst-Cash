@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  getMissingCatalogReadinessWorkerBindings,
+  getMissingCoreLivenessWorkerSecrets,
   getMissingRequiredWorkerSecrets,
   isAuditIdentityRequired,
   isHouseholdIdentityRequired,
@@ -9,20 +11,28 @@ import {
   validateRequiredWorkerSecrets,
 } from "./runtimeConfig.js";
 
-const REQUIRED_SECRET_NAMES = [
+const CORE_LIVENESS_SECRET_NAMES = [
   "IDENTITY_SESSION_SECRET",
   "OPENAI_API_KEY",
   "REVENUECAT_SECRET_KEY",
   "RC_API_KEY",
   "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+  "PLAID_CLIENT_ID",
+  "PLAID_SECRET",
+];
+
+const CATALOG_READINESS_BINDING_NAMES = [
   "CATALOG_CONTROL_HEARTBEAT_TOKEN",
   "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
   "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
   "CATALOG_SIGNING_KEY_ID",
   "CATALOG_CONTROL_STATUS_TOKEN",
   "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
-  "PLAID_CLIENT_ID",
-  "PLAID_SECRET",
+];
+
+const REQUIRED_SECRET_NAMES = [
+  ...CORE_LIVENESS_SECRET_NAMES,
+  ...CATALOG_READINESS_BINDING_NAMES,
 ];
 
 function configuredEnv() {
@@ -34,12 +44,17 @@ function configuredEnv() {
 }
 
 describe("Worker runtime configuration", () => {
-  it("reports the exact required credential set", () => {
+  it("partitions core liveness from fail-closed catalog readiness bindings", () => {
+    const coreOnly = configuredEnv();
+    for (const name of CATALOG_READINESS_BINDING_NAMES) delete coreOnly[name];
+
+    expect(getMissingCoreLivenessWorkerSecrets(coreOnly)).toEqual([]);
+    expect(getMissingCatalogReadinessWorkerBindings(coreOnly)).toEqual(CATALOG_READINESS_BINDING_NAMES);
     expect(getMissingRequiredWorkerSecrets({})).toEqual(REQUIRED_SECRET_NAMES);
     expect(getMissingRequiredWorkerSecrets(configuredEnv())).toEqual([]);
   });
 
-  it("degrades health when catalog signing or release binding is missing or invalid", () => {
+  it("keeps catalog readiness fail-closed when signing bindings are missing or invalid", () => {
     const env = configuredEnv();
     delete env.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL;
     env.CATALOG_PUBLIC_SOURCE_CANONICAL_HASH = "UNSET";
@@ -50,6 +65,8 @@ describe("Worker runtime configuration", () => {
       "CATALOG_SIGNING_KEY_ID",
     ];
 
+    expect(getMissingCoreLivenessWorkerSecrets(env)).toEqual([]);
+    expect(getMissingCatalogReadinessWorkerBindings(env)).toEqual(expectedMissing);
     expect(getMissingRequiredWorkerSecrets(env)).toEqual(expectedMissing);
     expect(validateRequiredWorkerSecrets(env)).toEqual({
       configured: false,

@@ -219,6 +219,17 @@ describe("EmptyDashboard value proof", () => {
     expect(navigationMock.navTo).toHaveBeenCalledWith("input");
   });
 
+  it("gives the hidden restore chooser an accessible name without placing it in sequential focus", async () => {
+    await render(makeValueProof("realized_rewards", 700), { onRestore: vi.fn() });
+
+    const restoreInput = container?.querySelector('input[type="file"]');
+    expect(restoreInput?.getAttribute("aria-label")).toBe("Restore Catalyst Cash backup");
+    expect(restoreInput?.tabIndex).toBe(-1);
+    const sequentiallyFocusable = Array.from(container?.querySelectorAll("button, input, select, textarea, a[href]") || [])
+      .filter((element) => element instanceof HTMLElement && element.tabIndex >= 0);
+    expect(sequentiallyFocusable).not.toContain(restoreInput);
+  });
+
   it.each([
     ["demo", makeValueProof("realized_rewards", 1500, true)],
     ["weak", makeValueProof("realized_rewards", 700)],

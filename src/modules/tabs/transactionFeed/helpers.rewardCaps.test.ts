@@ -62,6 +62,22 @@ describe("annual shared reward-cap safety", () => {
     });
   });
 
+  it("does not let future spend contaminate a historical cap estimate", () => {
+    const usage = estimateRewardCapUsage(
+      [sharedCapCard] as never[],
+      [
+        { date: "2026-07-25T23:59:59Z", amount: 600, category: "dining", linkedCardId: sharedCapCard.id },
+        { date: "2026-08-01", amount: 1_000, category: "groceries", linkedCardId: sharedCapCard.id },
+      ],
+      new Date("2026-07-25T12:00:00.000Z"),
+      { evidenceMode: "manual-preview" }
+    );
+
+    expect(usage).toEqual({
+      [sharedCapCard.id]: { shared: 600 },
+    });
+  });
+
   it("aggregates every eligible category into one shared cap bucket", () => {
     const usage = estimateRewardCapUsage(
       [sharedCapCard] as never[],

@@ -62,7 +62,8 @@ describe("BottomNavBar", () => {
     expect(homeTab?.dataset.navItemState).toBe("active");
     expect(auditLabel?.parentElement?.style.height).toBe("16px");
     expect(homeLabel?.parentElement?.style.height).toBe("16px");
-    expect(auditLabel?.style.opacity).not.toBe("0");
+    expect(auditLabel?.style.fontSize).toBe("10.5px");
+    expect(auditLabel?.style.opacity).toBe("1");
     expect(homeLabel?.style.opacity).toBe("1");
   });
 

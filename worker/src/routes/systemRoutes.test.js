@@ -11,7 +11,17 @@ function makeRouteOptions(request) {
   return {
     request,
     url,
-    env: { GATING_MODE: "live", MIN_VERSION: "2.0.0" },
+    env: {
+      GATING_MODE: "live",
+      MIN_VERSION: "2.0.0",
+      IDENTITY_SESSION_SECRET: "identity-session-secret",
+      OPENAI_API_KEY: "openai-test-key",
+      REVENUECAT_SECRET_KEY: "revenuecat-secret-key",
+      RC_API_KEY: "revenuecat-api-key",
+      REVENUECAT_WEBHOOK_AUTH_TOKEN: "revenuecat-webhook-token",
+      PLAID_CLIENT_ID: "plaid-client-id",
+      PLAID_SECRET: "plaid-secret",
+    },
     cors: {},
     buildHeaders,
     DEFAULTS: { openai: "gpt-5.4-mini" },
@@ -34,25 +44,28 @@ describe("system routes", () => {
     vi.useRealTimers();
   });
 
-  it("keeps detailed catalog-control readiness errors off the public health route", async () => {
+  it("keeps cheap liveness serving while catalog readiness is degraded", async () => {
     const request = new Request("https://api.catalystcash.app/health", { method: "GET" });
     const options = makeRouteOptions(request);
-    options.getCatalogControlReadiness = async () => ({
+    const getCatalogControlReadiness = vi.fn(async () => ({
       ready: false,
       errors: ["storage_schema_invalid:catalog_control_runs"],
-    });
+    }));
+    options.getCatalogControlReadiness = getCatalogControlReadiness;
 
     const response = await handleSystemRoute(options);
     const payload = await response.json();
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(200);
     expect(payload).toMatchObject({
-      status: "degraded",
-      catalogControlReady: false,
-      catalogControlStatus: "unavailable",
+      status: "ok",
+      requiredSecretsConfigured: true,
     });
+    expect(payload).not.toHaveProperty("catalogControlReady");
+    expect(payload).not.toHaveProperty("catalogControlStatus");
     expect(payload).not.toHaveProperty("catalogControlErrors");
     expect(JSON.stringify(payload)).not.toContain("storage_schema_invalid");
+    expect(getCatalogControlReadiness).not.toHaveBeenCalled();
   });
 
   it("derives /config rotating categories from the bundled current-quarter catalog", async () => {

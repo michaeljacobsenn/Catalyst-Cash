@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { imageBlobCache, isRemoteImageUrl } from "../imageBlobCache.js";
+import {
+  canUseObjectUrls,
+  decodeSessionImageBlob,
+  setSessionImageBlobDecoderForTests,
+  type ImageBlobDecoder,
+} from "./persistentImageDecoding.js";
 
 interface PersistentImageState {
   source: string | null;
@@ -32,9 +38,8 @@ interface SessionImageKeyState {
   loadPromise: Promise<SessionImageEntry | null> | null;
   recoveryPromise: Promise<SessionImageEntry | null> | null;
   durableWrite: Promise<void>;
+  pendingDurableWrites: number;
 }
-
-type ImageBlobDecoder = (blob: Blob) => Promise<boolean>;
 
 export const IMAGE_RETRY_DELAYS_MS = [750, 2_000, 5_000] as const;
 export const DEFAULT_SESSION_IMAGE_CACHE_MAX_BYTES = 4 * 1024 * 1024;
@@ -47,45 +52,6 @@ const retiredSessionEntries = new Set<SessionImageEntry>();
 const sessionImageKeyStates = new Map<string, SessionImageKeyState>();
 let sessionImageAccessSequence = 0;
 
-function canUseObjectUrls() {
-  return typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof URL.revokeObjectURL === "function";
-}
-
-async function decodeImageBlobInBrowser(blob: Blob) {
-  if (!canUseObjectUrls()) return false;
-
-  if (typeof createImageBitmap === "function") {
-    try {
-      const bitmap = await createImageBitmap(blob);
-      bitmap.close();
-      return true;
-    } catch {
-      // Safari support varies by image codec; fall through to Image.decode().
-    }
-  }
-
-  if (typeof Image === "undefined") return false;
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const image = new Image();
-    image.src = objectUrl;
-    if (typeof image.decode === "function") {
-      await image.decode();
-      return true;
-    }
-    return await new Promise<boolean>((resolve) => {
-      image.onload = () => resolve(true);
-      image.onerror = () => resolve(false);
-    });
-  } catch {
-    return false;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-}
-
-let imageBlobDecoder: ImageBlobDecoder = decodeImageBlobInBrowser;
-
 function getSessionImageKeyState(key: string) {
   let state = sessionImageKeyStates.get(key);
   if (!state) {
@@ -96,10 +62,24 @@ function getSessionImageKeyState(key: string) {
       loadPromise: null,
       recoveryPromise: null,
       durableWrite: Promise.resolve(),
+      pendingDurableWrites: 0,
     };
     sessionImageKeyStates.set(key, state);
   }
   return state;
+}
+
+function pruneIdleSessionImageKeyState(key: string, state: SessionImageKeyState) {
+  if (
+    sessionImageKeyStates.get(key) !== state
+    || state.interests > 0
+    || state.loadPromise
+    || state.recoveryPromise
+    || state.pendingDurableWrites > 0
+    || currentSessionEntries.has(key)
+  ) return false;
+  sessionImageKeyStates.delete(key);
+  return true;
 }
 
 function touchSessionImageEntry(entry: SessionImageEntry) {
@@ -120,6 +100,8 @@ function disposeSessionImageEntry(entry: SessionImageEntry) {
   if (currentSessionEntries.get(entry.key) === entry) currentSessionEntries.delete(entry.key);
   retiredSessionEntries.delete(entry);
   URL.revokeObjectURL(entry.objectUrl);
+  const state = sessionImageKeyStates.get(entry.key);
+  if (state) pruneIdleSessionImageKeyState(entry.key, state);
 }
 
 function releaseSessionImageEntry(entry: SessionImageEntry | null) {
@@ -144,6 +126,8 @@ function tryRetireSessionImageEntry(entry: SessionImageEntry, invalidateIfBlocke
   entry.retirementRequested = true;
   entry.retired = true;
   retiredSessionEntries.add(entry);
+  const state = sessionImageKeyStates.get(entry.key);
+  if (state) pruneIdleSessionImageKeyState(entry.key, state);
   return true;
 }
 
@@ -212,11 +196,15 @@ function promoteSessionImageEntry(
 
 function enqueueDurableWrite(key: string, state: SessionImageKeyState, generation: number, blob: Blob) {
   const previous = state.durableWrite.catch(() => undefined);
+  state.pendingDurableWrites += 1;
   const write = previous.then(async () => {
     if (sessionImageKeyStates.get(key) !== state || state.generation !== generation) return;
     await imageBlobCache.store(key, blob);
   }).catch(() => {
     // IndexedDB persistence is best-effort; a decoded session entry still renders.
+  }).finally(() => {
+    state.pendingDurableWrites = Math.max(0, state.pendingDurableWrites - 1);
+    pruneIdleSessionImageKeyState(key, state);
   });
   state.durableWrite = write;
   return write;
@@ -227,6 +215,7 @@ function addSessionInterest(key: string) {
   state.interests += 1;
   return () => {
     state.interests = Math.max(0, state.interests - 1);
+    pruneIdleSessionImageKeyState(key, state);
   };
 }
 
@@ -235,12 +224,6 @@ function isOperationCurrent(key: string, state: SessionImageKeyState, generation
     && state.generation === generation
     && state.recoveryRequired === allowRecovery
     && state.interests > 0;
-}
-
-async function decodeBlob(blob: Blob) {
-  if (!(blob instanceof Blob) || blob.size <= 0) throw new Error("Image blob was empty");
-  const decoded = await imageBlobDecoder(blob);
-  if (!decoded) throw new Error("Image blob was not browser-decodable");
 }
 
 function readDurableImageBlob(key: string) {
@@ -263,7 +246,7 @@ function requestInitialSessionImage(key: string, source: string) {
     const durableBlob = await readDurableImageBlob(key);
     const blob = durableBlob || await fetchImageBlob(source, "default");
     if (!isOperationCurrent(key, state, generation, false)) return null;
-    await decodeBlob(blob);
+    await decodeSessionImageBlob(blob);
     if (!isOperationCurrent(key, state, generation, false)) return null;
     const entry = promoteSessionImageEntry(key, state, generation, blob, false);
     if (!durableBlob && isOperationCurrent(key, state, generation, false)) await enqueueDurableWrite(key, state, generation, blob);
@@ -271,8 +254,14 @@ function requestInitialSessionImage(key: string, source: string) {
   })();
   state.loadPromise = promise;
   promise.then(
-    () => { if (state.loadPromise === promise) state.loadPromise = null; },
-    () => { if (state.loadPromise === promise) state.loadPromise = null; },
+    () => {
+      if (state.loadPromise === promise) state.loadPromise = null;
+      pruneIdleSessionImageKeyState(key, state);
+    },
+    () => {
+      if (state.loadPromise === promise) state.loadPromise = null;
+      pruneIdleSessionImageKeyState(key, state);
+    },
   );
   return promise;
 }
@@ -291,7 +280,7 @@ function requestSessionRecovery(key: string, source: string, retryDelaysMs: read
       try {
         const blob = await fetchImageBlob(source, "no-store");
         if (!isOperationCurrent(key, state, generation, true)) return null;
-        await decodeBlob(blob);
+        await decodeSessionImageBlob(blob);
         if (!isOperationCurrent(key, state, generation, true)) return null;
         const entry = promoteSessionImageEntry(key, state, generation, blob, true);
         if (!entry) return null;
@@ -306,8 +295,14 @@ function requestSessionRecovery(key: string, source: string, retryDelaysMs: read
   })();
   state.recoveryPromise = promise;
   promise.then(
-    () => { if (state.recoveryPromise === promise) state.recoveryPromise = null; },
-    () => { if (state.recoveryPromise === promise) state.recoveryPromise = null; },
+    () => {
+      if (state.recoveryPromise === promise) state.recoveryPromise = null;
+      pruneIdleSessionImageKeyState(key, state);
+    },
+    () => {
+      if (state.recoveryPromise === promise) state.recoveryPromise = null;
+      pruneIdleSessionImageKeyState(key, state);
+    },
   );
   return promise;
 }
@@ -335,7 +330,7 @@ export function canonicalizeSessionImageKey(source: string) {
 }
 
 export function __setSessionImageBlobDecoderForTests(decoder: ImageBlobDecoder | null) {
-  imageBlobDecoder = decoder || decodeImageBlobInBrowser;
+  setSessionImageBlobDecoderForTests(decoder);
 }
 
 export function __getSessionImageCacheSnapshotForTests() {
@@ -351,6 +346,10 @@ export function __getSessionImageCacheSnapshotForTests() {
   };
 }
 
+export function __getSessionImageKeyStateCountForTests() {
+  return sessionImageKeyStates.size;
+}
+
 export function __resetSessionImageSourcesForTests() {
   for (const entry of currentSessionEntries.values()) URL.revokeObjectURL(entry.objectUrl);
   for (const entry of retiredSessionEntries) URL.revokeObjectURL(entry.objectUrl);
@@ -358,7 +357,7 @@ export function __resetSessionImageSourcesForTests() {
   retiredSessionEntries.clear();
   sessionImageKeyStates.clear();
   sessionImageAccessSequence = 0;
-  imageBlobDecoder = decodeImageBlobInBrowser;
+  setSessionImageBlobDecoderForTests(null);
 }
 
 export function usePersistentImageSource(

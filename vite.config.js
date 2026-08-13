@@ -158,6 +158,13 @@ export default defineConfig({
     port: 5173,
   },
   test: {
-    exclude: ["tests/e2e/**", ".claude/**", "node_modules/**"],
+    include: [
+      "src/**/*.{test,spec}.{js,jsx,ts,tsx}",
+      "shared/**/*.{test,spec}.{js,jsx,ts,tsx}",
+      "worker/src/**/*.{test,spec}.{js,jsx,ts,tsx}",
+      "scripts/**/*.{test,spec}.{js,mjs,cjs,jsx,ts,tsx}",
+      "tests/**/*.{test,spec}.{js,mjs,cjs,jsx,ts,tsx}",
+    ],
+    exclude: ["tests/e2e/**", ".claude/**", "node_modules/**", "tmp/**"],
   },
 });

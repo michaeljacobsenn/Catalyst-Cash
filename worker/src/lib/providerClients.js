@@ -23,6 +23,20 @@ function supportsLowReasoningEffort(model = "") {
   return normalized.startsWith("gpt-5");
 }
 
+const OPENAI_REASONING_EFFORTS = new Set(["none", "low", "medium", "high", "xhigh", "max"]);
+
+function resolveOpenAIReasoningEffort(model, requestedEffort) {
+  if (!isReasoningModel(model)) return null;
+  if (requestedEffort == null || requestedEffort === "") {
+    return supportsLowReasoningEffort(model) ? "low" : null;
+  }
+  const normalized = String(requestedEffort).trim().toLowerCase();
+  if (!OPENAI_REASONING_EFFORTS.has(normalized)) {
+    throw new Error("Unsupported OpenAI reasoning effort");
+  }
+  return normalized;
+}
+
 function resolveOutputBudget(provider, model, responseFormat) {
   const structured = responseFormat !== "text";
   const reasoning = isReasoningModel(model);
@@ -158,11 +172,13 @@ export async function callOpenAI(
     responseFormat,
     structuredOutputVariant,
     promptCacheKey,
+    reasoningEffort,
     timeoutMs = 240_000,
   }
 ) {
   const m = model || DEFAULTS.openai;
   const isReasoning = isReasoningModel(m);
+  const appliedReasoningEffort = resolveOpenAIReasoningEffort(m, reasoningEffort);
   const maxOutputTokens = resolveOutputBudget("openai", m, responseFormat);
 
   const body = {
@@ -174,8 +190,8 @@ export async function callOpenAI(
 
   if (isReasoning) {
     body.max_completion_tokens = maxOutputTokens;
-    if (supportsLowReasoningEffort(m)) {
-      body.reasoning_effort = "low";
+    if (appliedReasoningEffort) {
+      body.reasoning_effort = appliedReasoningEffort;
     }
     if (stream) body.stream_options = { include_usage: true };
   } else {
@@ -225,6 +241,12 @@ export async function callOpenAI(
       data.usage?.completion_tokens || 0,
       data.usage?.prompt_tokens_details?.cached_tokens || 0
     ),
+    transport: {
+      endpoint: "chat_completions",
+      requestedModel: m,
+      providerModel: String(data.model || m),
+      reasoningEffort: appliedReasoningEffort,
+    },
   };
 }
 

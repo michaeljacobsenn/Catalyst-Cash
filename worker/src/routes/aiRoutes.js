@@ -85,6 +85,97 @@ function getRequestedStructuredAuditModel(model, tier, env) {
   return isModelAllowedForTier(requestedModel, tier, env) ? requestedModel : null;
 }
 
+const AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 3;
+const AUDIT_EVAL_RUN_ID_PATTERN = /^[a-zA-Z0-9._-]{6,80}$/;
+const STANDARD_TIER_ID = "fr" + "ee";
+
+function isAuditEvalConfigurationAllowed(subscriptionTier, model, reasoningEffort) {
+  if (subscriptionTier === STANDARD_TIER_ID) {
+    return (
+      model === "gpt-5.4-nano" && reasoningEffort === "low"
+      || model === "gpt-5.6-luna" && (reasoningEffort === "low" || reasoningEffort === "none")
+    );
+  }
+  if (subscriptionTier === "pro") {
+    return (
+      model === "gpt-5.4-mini" && reasoningEffort === "low"
+      || model === "gpt-5.6-terra" && (reasoningEffort === "low" || reasoningEffort === "none")
+    );
+  }
+  return false;
+}
+
+function resolveAuditEvalRequest({ body, testingBypass, subscriptionTier, requestedProvider }) {
+  if (body?.auditEval == null) return { active: false };
+  if (!body.auditEval || typeof body.auditEval !== "object" || Array.isArray(body.auditEval)) {
+    return { active: false, status: 400, error: "Invalid audit eval control." };
+  }
+  if (!testingBypass) {
+    return { active: false, status: 403, error: "Authenticated testing bypass missing for audit eval." };
+  }
+  if (requestedProvider !== "openai") {
+    return { active: false, status: 400, error: "Invalid audit eval provider." };
+  }
+  const runId = String(body.auditEval.runId || "").trim();
+  if (!AUDIT_EVAL_RUN_ID_PATTERN.test(runId)) {
+    return { active: false, status: 400, error: "Audit eval run ID must contain 6-80 safe characters." };
+  }
+  const model = canonicalizeModelId(body.model || "");
+  const reasoningEffort = String(body.reasoningEffort || "").trim().toLowerCase();
+  if (!isAuditEvalConfigurationAllowed(subscriptionTier, model, reasoningEffort)) {
+    return { active: false, status: 400, error: "Invalid audit eval comparison configuration." };
+  }
+  const maxProviderAttempts = Number(body.auditEval.maxProviderAttempts);
+  if (
+    !Number.isInteger(maxProviderAttempts) ||
+    maxProviderAttempts < 1 ||
+    maxProviderAttempts > AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST
+  ) {
+    return {
+      active: false,
+      status: 400,
+      error: `Audit eval maxProviderAttempts must be an integer from 1 to ${AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST}.`,
+    };
+  }
+  if (body.stream !== false) {
+    return { active: false, status: 400, error: "Invalid streaming mode for audit eval." };
+  }
+  return {
+    active: true,
+    runId,
+    model,
+    reasoningEffort,
+    maxProviderAttempts,
+  };
+}
+
+function auditEvalResponseHeaders(auditEval, {
+  providerAttempts,
+  usage,
+  usageComplete,
+  transport,
+}) {
+  if (!auditEval.active) return {};
+  const headers = {
+    "X-Audit-Eval-Run-ID": auditEval.runId,
+    "X-Audit-Eval-Requested-Model": auditEval.model,
+    "X-Audit-Eval-Requested-Reasoning-Effort": auditEval.reasoningEffort,
+    "X-Audit-Eval-Provider-Attempts": String(providerAttempts),
+    "X-Audit-Eval-Max-Provider-Attempts": String(auditEval.maxProviderAttempts),
+    "X-Audit-Eval-Usage-Complete": usageComplete ? "1" : "0",
+  };
+  if (transport?.providerModel) headers["X-Audit-Eval-Provider-Model"] = String(transport.providerModel);
+  if (transport?.reasoningEffort) {
+    headers["X-Audit-Eval-Applied-Reasoning-Effort"] = String(transport.reasoningEffort);
+  }
+  if (usageComplete) {
+    headers["X-Audit-Eval-Prompt-Tokens"] = String(usage.promptTokens);
+    headers["X-Audit-Eval-Completion-Tokens"] = String(usage.completionTokens);
+    headers["X-Audit-Eval-Cached-Prompt-Tokens"] = String(usage.cachedPromptTokens);
+  }
+  return headers;
+}
+
 function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
   return new Response(
     JSON.stringify({
@@ -342,6 +433,18 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
       });
     }
+    const auditEval = resolveAuditEvalRequest({
+      body,
+      testingBypass,
+      subscriptionTier,
+      requestedProvider,
+    });
+    if (auditEval.error) {
+      return new Response(JSON.stringify({ error: auditEval.error }), {
+        status: auditEval.status,
+        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+      });
+    }
     const isStructuredAuditRequest = resolvedType !== "chat" && (responseFormat || "json") !== "text";
     const sonnetExperiment = resolveSonnetExperimentAssignment({
       env,
@@ -367,6 +470,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     const explicitModelAllowedForPath =
       !explicitlyRequestedSonnetModel || sonnetExperiment.eligible;
     if (
+      !auditEval.active &&
       !isUtilityCategorization &&
       subscriptionTier === "pro" &&
       explicitlyRequestedModel &&
@@ -387,25 +491,27 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         }
       );
     }
-    let resolvedModel = isUtilityCategorization
-      ? FREE_MODEL_ID
-      : isStructuredAuditRequest
-        ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
-        : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
-    if (!explicitlyRequestedModel && sonnetExperiment.arm === "treatment") {
+    let resolvedModel = auditEval.active
+      ? auditEval.model
+      : isUtilityCategorization
+        ? FREE_MODEL_ID
+        : isStructuredAuditRequest
+          ? (selectedStructuredAuditModel || getAuditStructuredModel(env, subscriptionTier))
+          : canonicalizeModelId(model || getDefaultModelForTier(selectedProvider, subscriptionTier, env));
+    if (!auditEval.active && !explicitlyRequestedModel && sonnetExperiment.arm === "treatment") {
       selectedProvider = "anthropic";
       resolvedModel = sonnetExperiment.treatmentModel;
     } else if (isSonnetTreatmentModel(resolvedModel, env) && sonnetExperiment.eligible) {
       selectedProvider = "anthropic";
     }
-    if (isUtilityCategorization || resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
+    if (auditEval.active || isUtilityCategorization || resolvedModel.startsWith("gpt") || resolvedModel.startsWith("o")) {
       selectedProvider = "openai";
     }
-    if (subscriptionTier !== "pro") {
+    if (!auditEval.active && subscriptionTier !== "pro") {
       selectedProvider = "openai";
       resolvedModel = FREE_MODEL_ID;
     }
-    if (!isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier, env)) {
+    if (!auditEval.active && !isUtilityCategorization && !isModelAllowedForTier(resolvedModel, subscriptionTier, env)) {
       return new Response(
         JSON.stringify({
           error:
@@ -493,6 +599,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     if (
+      !auditEval.active &&
       !clientSystemPrompt &&
       resolvedType === "chat" &&
       selectedProvider === "openai" &&
@@ -590,13 +697,56 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     // ─── Execute Provider Call ─────────────────────────────
+    let providerAttempts = 0;
+    let providerUsage = buildUsage();
+    let providerUsageComplete = true;
+    let providerTransport = null;
+    const callProvider = async (args) => {
+      if (auditEval.active && providerAttempts >= auditEval.maxProviderAttempts) {
+        const error = new Error("Audit eval provider-attempt ceiling reached.");
+        error.code = "AUDIT_EVAL_PROVIDER_ATTEMPT_LIMIT";
+        throw error;
+      }
+      providerAttempts += 1;
+      try {
+        const attemptResult = await handler(apiKey, {
+          ...args,
+          ...(auditEval.active ? { reasoningEffort: auditEval.reasoningEffort } : {}),
+        });
+        if (
+          attemptResult instanceof Response ||
+          typeof attemptResult === "string" ||
+          !attemptResult?.usage
+        ) {
+          providerUsageComplete = false;
+        } else {
+          providerUsage = buildUsage(
+            providerUsage.promptTokens + Number(attemptResult.usage.promptTokens || 0),
+            providerUsage.completionTokens + Number(attemptResult.usage.completionTokens || 0),
+            providerUsage.cachedPromptTokens + Number(attemptResult.usage.cachedPromptTokens || 0)
+          );
+        }
+        if (attemptResult?.transport) providerTransport = attemptResult.transport;
+        return attemptResult;
+      } catch (error) {
+        providerUsageComplete = false;
+        throw error;
+      }
+    };
+    const getAuditEvalHeaders = () => auditEvalResponseHeaders(auditEval, {
+      providerAttempts,
+      usage: providerUsage,
+      usageComplete: providerUsageComplete,
+      transport: providerTransport,
+    });
+
     try {
       // Structured audits should not stream. The app parses them as strict JSON,
       // so a complete one-shot response is more reliable than partial SSE chunks.
       const shouldStream = stream !== false && responseFormat === "text";
       const providerShouldStream = shouldStream && resolvedType !== "chat";
 
-      let result = await handler(apiKey, {
+      let result = await callProvider({
         snapshot: effectiveSnapshot,
         systemPrompt: resolvedSystemPrompt,
         history: effectiveHistory,
@@ -672,7 +822,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           provider: selectedProvider,
           model: resolvedModel,
         });
-        const retryResult = await handler(apiKey, {
+        const retryResult = await callProvider({
           snapshot: effectiveSnapshot,
           systemPrompt: resolvedSystemPrompt,
           history: effectiveHistory,
@@ -721,7 +871,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
             hitDegradedFallback = true;
           } else {
           try {
-            const retryResult = await handler(apiKey, {
+            const retryResult = await callProvider({
               snapshot: effectiveSnapshot,
               systemPrompt: buildCriticalRetryPrompt({
                 computedStrategy: effectiveContext?.computedStrategy || {},
@@ -774,7 +924,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
         resultText = replaceUnsafeChatOutput(env, selectedProvider, resolvedModel, resultText, effectiveContext);
         const blockedGateChatGuard = await enforceBlockedGateChatOutput({
           env,
-          handler,
+          handler: (_ignoredApiKey, args) => callProvider(args),
           apiKey,
           effectiveSnapshot,
           resolvedSystemPrompt,
@@ -802,13 +952,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           subscriptionSavingsGuardrailResult
         );
       }
-      const usage = typeof result === "string"
-        ? buildUsage()
-        : buildUsage(
-            result?.usage?.promptTokens,
-            result?.usage?.completionTokens,
-            result?.usage?.cachedPromptTokens
-          );
+      const usage = providerUsage;
       trackAiUsage(ctx, env, {
         userId: auditUserId,
         feature: resolvedType,
@@ -865,6 +1009,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           "Content-Type": "application/json",
           "X-Audit-Log-ID": auditLogId,
           "X-Catalyst-Degraded": hitDegradedFallback ? "1" : "0",
+          ...getAuditEvalHeaders(),
           "X-RateLimit-Remaining": String(committedRateResult.remaining),
           "X-RateLimit-Limit": String(committedRateResult.limit),
           ...tierHeaders,
@@ -911,6 +1056,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
             "Content-Type": "application/json",
             "X-Audit-Log-ID": auditLogId,
             "X-Catalyst-Degraded": "1",
+            ...getAuditEvalHeaders(),
             ...tierHeaders,
           }),
         });
@@ -930,7 +1076,11 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       });
       return new Response(JSON.stringify({ error: message }), {
         status: 502,
-        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
+        headers: buildHeaders(cors, {
+          "Content-Type": "application/json",
+          ...getAuditEvalHeaders(),
+          ...tierHeaders,
+        }),
       });
     }
 

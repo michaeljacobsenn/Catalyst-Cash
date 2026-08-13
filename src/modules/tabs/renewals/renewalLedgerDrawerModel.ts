@@ -6,9 +6,33 @@ import {
 } from "../../renewalLedgerLinks/futureMatchingReview.js";
 import type { FutureMatchingReviewReason } from "../../renewalLedgerLinks/futureMatchingReview.js";
 import type { Renewal } from "../../../types/index.js";
-import type { RenewalLedgerLinkRecord, RenewalLedgerTransaction } from "../../renewalLedgerLinks/types.js";
+import type {
+  RenewalLedgerLinkRecord,
+  RenewalLedgerMatchResult,
+  RenewalLedgerTransaction,
+  RenewalLedgerTransactionMatch,
+} from "../../renewalLedgerLinks/types.js";
 
 export type DrawerTrackingChange = "enable" | "disable" | null;
+
+export function drawerRowsFor(
+  matches: RenewalLedgerTransactionMatch[],
+  result: RenewalLedgerMatchResult,
+) {
+  const seen = new Set<string>();
+  return matches.flatMap((match) => {
+    const id = String(match.transactionId || "");
+    if (!id || seen.has(id)) return [];
+    const transaction = result.transactionsById.get(id);
+    if (!transaction) return [];
+    seen.add(id);
+    return [{ match, transaction }];
+  });
+}
+
+export function drawerIdSetsMatch(left: Set<string>, right: Set<string>) {
+  return left.size === right.size && [...left].every((id) => right.has(id));
+}
 
 export function initialFutureMatchingChecked(record: RenewalLedgerLinkRecord | undefined | null) {
   if (!record) return true;

@@ -1,8 +1,18 @@
 import type { Renewal } from "../../types/index.js";
 
+import { db } from "../utils.js";
+
+import {
+  automaticAcceptanceConflicts,
+  INACTIVE_RENEWAL_MESSAGE,
+  loadEligiblePersistedRenewal,
+  renewalLinkingRevision,
+} from "./automaticAcceptanceGuard.js";
+
 import {
   futureMatchingRuleNeedsReview,
   hasOpenFutureMatchingPeriod,
+  renewalAllowsFutureMatching,
   resolveFutureMatchingRule,
   withFutureMatchingApproved,
   withFutureMatchingClosed,
@@ -33,7 +43,6 @@ import {
 import type {
   DetectedRenewalSuggestion,
   PriceReviewDismissalRef,
-  RenewalLedgerLinkStoreV1,
   RenewalLedgerLinkRecord,
   RenewalLedgerTransaction,
   TransactionDecisionOrigin,
@@ -41,30 +50,6 @@ import type {
 } from "./types.js";
 
 export { buildRelationshipFromEvidence };
-
-function decisionMatchesTransaction(
-  decision: Pick<TransactionDecisionRef, "transactionId" | "fingerprint">,
-  transaction: RenewalLedgerTransaction
-) {
-  const id = transactionId(transaction);
-  return decision.transactionId
-    ? decision.transactionId === id
-    : decision.fingerprint === transactionFingerprint(transaction);
-}
-
-function automaticAcceptanceConflicts(
-  store: RenewalLedgerLinkStoreV1,
-  renewalId: string,
-  transactions: RenewalLedgerTransaction[]
-) {
-  if (store.byRenewalId[renewalId]) return true;
-  return Object.values(store.byRenewalId).some((record) => {
-    const decisions = [...record.anchors, ...record.exclusions, ...record.priceReviewDismissals];
-    return transactions.some((transaction) => decisions.some((decision) => (
-      decisionMatchesTransaction(decision, transaction)
-    )));
-  });
-}
 
 export function createRelationship(
   record: RenewalLedgerLinkRecord,
@@ -109,13 +94,18 @@ async function acceptDetectedEvidenceForRenewalMutation({
   renewal: Renewal;
   suggestion: DetectedRenewalSuggestion;
   transactions: RenewalLedgerTransaction[];
+  renewals?: Renewal[];
   approveFuture?: boolean;
   acceptanceOrigin?: "user" | "automatic_strong_match";
   now?: string;
 }) {
+  if (!renewalAllowsFutureMatching(renewal)) throw new Error(INACTIVE_RENEWAL_MESSAGE);
+  const renewalId = String(renewal.id || "").trim();
+  const authoritativeRenewal = await loadEligiblePersistedRenewal(renewalId);
+  const authoritativeRevision = renewalLinkingRevision(authoritativeRenewal);
   const timestamp = nowTimestamp(now);
   const incoming = buildRelationshipFromEvidence({
-    renewal,
+    renewal: authoritativeRenewal,
     suggestion,
     transactions,
     approveFuture,
@@ -125,12 +115,6 @@ async function acceptDetectedEvidenceForRenewalMutation({
   const store = await loadMutableStore();
   const reviewedIds = new Set(suggestion.transactionIds);
   const reviewed = transactions.filter((transaction) => reviewedIds.has(transactionId(transaction)));
-  if (
-    acceptanceOrigin === "automatic_strong_match" &&
-    automaticAcceptanceConflicts(store, incoming.renewalId, reviewed)
-  ) {
-    throw new Error("Automatic matching stopped because Ledger decisions changed. Review this suggestion before linking it.");
-  }
   let byRenewalId = store.byRenewalId;
   for (const transaction of transactions) {
     if (reviewedIds.has(transactionId(transaction))) {
@@ -155,7 +139,7 @@ async function acceptDetectedEvidenceForRenewalMutation({
     };
     if (incomingBasis) {
       merged = withFutureMatchingApproved(merged, {
-        renewal,
+        renewal: authoritativeRenewal,
         startDate: incoming.cadence.anchorDate || timestamp.slice(0, 10),
         openedBy: acceptanceOrigin === "automatic_strong_match" ? "detected_auto_match" : "user_approval",
         now: timestamp,
@@ -164,6 +148,26 @@ async function acceptDetectedEvidenceForRenewalMutation({
     }
   }
   byRenewalId = { ...byRenewalId, [incoming.renewalId]: merged };
+  const latestRenewal = await loadEligiblePersistedRenewal(renewalId);
+  if (renewalLinkingRevision(latestRenewal) !== authoritativeRevision) {
+    throw new Error("The expense changed while Ledger links were being saved. Review it again.");
+  }
+  if (acceptanceOrigin === "automatic_strong_match") {
+    const persistedRenewals = await db.get("renewals");
+    if (!Array.isArray(persistedRenewals)) {
+      throw new Error("The expense changed while Ledger links were being saved. Review it again.");
+    }
+    const authoritativeRenewals = persistedRenewals.filter(
+      (candidate): candidate is Renewal => Boolean(candidate && typeof candidate === "object")
+    );
+    const persistedTarget = authoritativeRenewals.find((candidate) => String(candidate.id || "") === renewalId);
+    if (!persistedTarget || renewalLinkingRevision(persistedTarget) !== authoritativeRevision) {
+      throw new Error("The expense changed while Ledger links were being saved. Review it again.");
+    }
+    if (automaticAcceptanceConflicts(store, incoming.renewalId, reviewed, authoritativeRenewals)) {
+      throw new Error("Automatic matching stopped because Ledger decisions changed. Review this suggestion before linking it.");
+    }
+  }
   return saveRenewalLedgerLinkStore(
     { ...store, byRenewalId, updatedAt: timestamp },
     { renewalId: incoming.renewalId, reason: "detected-evidence-accepted" }

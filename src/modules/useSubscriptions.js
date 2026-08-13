@@ -415,6 +415,7 @@ export function useSubscriptions(existingRenewals = [], cards = [], bankAccounts
               renewal: plan.renewal,
               suggestion: plan.candidate,
               transactions: plan.transactions,
+              renewals: existingRenewals,
               approveFuture: true,
               acceptanceOrigin: "automatic_strong_match",
             });

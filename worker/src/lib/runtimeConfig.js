@@ -1,21 +1,34 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 
-// Fatal health dependencies only: /health returns 503 when any listed binding is
-// absent or invalid, so confirm production configuration before widening this set.
+// Liveness covers only dependencies needed to serve the app's core request surface.
+function getCoreLivenessWorkerSecretNames() {
+  return [
+    "IDENTITY_SESSION_SECRET",
+    "OPENAI_API_KEY",
+    "REVENUECAT_SECRET_KEY",
+    "RC_API_KEY",
+    "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+    "PLAID_CLIENT_ID",
+    "PLAID_SECRET",
+  ];
+}
+
+// Catalog readiness remains fail-closed. Catalog release bindings are validated by
+// catalog-control readiness alongside these protected credentials.
+function getCatalogReadinessWorkerBindingNames() {
+  return [
+    "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+    "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+    "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+    "CATALOG_SIGNING_KEY_ID",
+    "CATALOG_CONTROL_STATUS_TOKEN",
+    "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+  ];
+}
+
 const REQUIRED_WORKER_SECRETS = Object.freeze([
-  "IDENTITY_SESSION_SECRET",
-  "OPENAI_API_KEY",
-  "REVENUECAT_SECRET_KEY",
-  "RC_API_KEY",
-  "REVENUECAT_WEBHOOK_AUTH_TOKEN",
-  "CATALOG_CONTROL_HEARTBEAT_TOKEN",
-  "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
-  "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
-  "CATALOG_SIGNING_KEY_ID",
-  "CATALOG_CONTROL_STATUS_TOKEN",
-  "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
-  "PLAID_CLIENT_ID",
-  "PLAID_SECRET",
+  ...getCoreLivenessWorkerSecretNames(),
+  ...getCatalogReadinessWorkerBindingNames(),
 ]);
 
 const FALSE_LIKE_VALUES = new Set(["false", "0", "off", "disabled", "no"]);
@@ -33,10 +46,20 @@ function isRequiredBindingConfigured(env, name) {
   return true;
 }
 
+function getMissingBindings(env, bindings) {
+  return bindings.filter((name) => !isRequiredBindingConfigured(env, name));
+}
+
+export function getMissingCoreLivenessWorkerSecrets(env = {}) {
+  return getMissingBindings(env, getCoreLivenessWorkerSecretNames());
+}
+
+export function getMissingCatalogReadinessWorkerBindings(env = {}) {
+  return getMissingBindings(env, getCatalogReadinessWorkerBindingNames());
+}
+
 export function getMissingRequiredWorkerSecrets(env = {}) {
-  return REQUIRED_WORKER_SECRETS.filter(
-    (name) => !isRequiredBindingConfigured(env, name)
-  );
+  return getMissingBindings(env, REQUIRED_WORKER_SECRETS);
 }
 
 export function validateRequiredWorkerSecrets(env = {}, workerLog) {
