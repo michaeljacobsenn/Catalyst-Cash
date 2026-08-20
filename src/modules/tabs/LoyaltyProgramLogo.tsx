@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { T } from "../constants.js";
+import { useNearViewport } from "../hooks/useNearViewport.js";
 import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
+import { isRemoteImageUrl } from "../imageBlobCache.js";
 import { Gift } from "../icons";
 import { SECTION_TONES, sectionIconTileStyle } from "../sectionFrame.js";
 import { getBundledLoyaltyProgramLogo } from "../loyaltyProgramLogoAssets.js";
@@ -18,9 +20,16 @@ function getProgramMonogram(name: string) {
   return (words[0] || "R").slice(0, 2).toUpperCase();
 }
 
-function LoyaltyLogoFallback({ name }: { name: string }) {
+function LoyaltyLogoFallback({
+  name,
+  elementRef,
+}: {
+  name: string;
+  elementRef?: (node: HTMLSpanElement | null) => void;
+}) {
   return (
     <span
+      ref={elementRef}
       data-loyalty-program-logo-fallback={name}
       style={{
         ...sectionIconTileStyle(SECTION_TONES.primary, 30),
@@ -60,20 +69,28 @@ function LoyaltyLogoFallback({ name }: { name: string }) {
 
 export default function LoyaltyProgramLogo({ catalogId = null, logoUrl, name }: LoyaltyProgramLogoProps) {
   const resolvedLogoUrl = logoUrl || getBundledLoyaltyProgramLogo(catalogId, name);
-  const { src, fallBackToNetwork, markLoaded } = usePersistentImageSource(resolvedLogoUrl);
+  const remoteLogo = isRemoteImageUrl(resolvedLogoUrl);
+  const { nearViewport, ref: nearViewportRef } = useNearViewport({ disabled: !remoteLogo });
+  const { src, fallBackToNetwork, markLoaded } = usePersistentImageSource(
+    resolvedLogoUrl,
+    remoteLogo,
+    { deferCold: !nearViewport },
+  );
   const [failed, setFailed] = useState(false);
 
   useEffect(() => setFailed(false), [resolvedLogoUrl]);
 
   if (!src || failed) {
-    return <LoyaltyLogoFallback name={name} />;
+    return <LoyaltyLogoFallback name={name} elementRef={nearViewportRef} />;
   }
 
   return (
-    <span style={{ ...sectionIconTileStyle(SECTION_TONES.primary, 30), overflow: "hidden" }}>
+    <span ref={nearViewportRef} style={{ ...sectionIconTileStyle(SECTION_TONES.primary, 30), overflow: "hidden" }}>
       <img
         data-loyalty-program-logo={name}
         src={src}
+        loading="lazy"
+        decoding="async"
         alt=""
         aria-hidden="true"
         onError={() => {

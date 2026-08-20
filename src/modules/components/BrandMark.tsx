@@ -71,6 +71,7 @@ import {
   type LucideIcon,
 } from "../icons.js";
 import { getRewardCardSurfaceTheme, hexToRgba } from "../RewardCardVisual.js";
+import { useNearViewport } from "../hooks/useNearViewport.js";
 import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
 import { isRemoteImageUrl } from "../imageBlobCache.js";
 import { getAssetSymbolLabel, getBrandMonogram, hashBrandLabel } from "./brandMarkText.js";
@@ -403,7 +404,6 @@ export function BrandMark({
     setFailedBackendBrandAsset(false);
     setLoadedSrc(null);
   }, [bundledSrc, backendBrandAssetSrc, normalizedIdentifier]);
-
   const src = !officialIcon && preferBackendBrandAsset && backendBrandAssetSrc && !failedBackendBrandAsset
     ? backendBrandAssetSrc
     : !officialIcon && bundledSrc && !failedBundled
@@ -411,9 +411,20 @@ export function BrandMark({
     : !officialIcon && backendBrandAssetSrc && !failedBackendBrandAsset
     ? backendBrandAssetSrc
     : null;
-  const shouldPersistRemoteImage = Boolean(src && (kind === "institution" || kind === "issuer") && isRemoteImageUrl(src));
-  const persistentSource = usePersistentImageSource(src, shouldPersistRemoteImage);
-  const renderedSrc = persistentSource.src;
+  const remoteImage = Boolean(src && isRemoteImageUrl(src));
+  const shouldPersistRemoteImage = Boolean(remoteImage && (kind === "institution" || kind === "issuer"));
+  const { nearViewport, ref: nearViewportRef } = useNearViewport({
+    disabled: imageLoading === "eager" || !remoteImage,
+  });
+  const persistentSource = usePersistentImageSource(src, shouldPersistRemoteImage, {
+    deferCold: imageLoading === "lazy" && !nearViewport,
+  });
+  const renderedSrc = imageLoading === "lazy"
+    && !nearViewport
+    && remoteImage
+    && !loadedBrandImageSrcs.has(src || "")
+    ? null
+    : persistentSource.src;
   const label = fallback || identifier || normalizedIdentifier || "Brand";
   const hashColor = HASH_COLORS[hashBrandLabel(`${kind}:${normalizedIdentifier || label}`) % HASH_COLORS.length] || T.accent.primary;
   const financialThemeKey = kind === "institution" || kind === "issuer"
@@ -439,7 +450,9 @@ export function BrandMark({
   const isMerchantMark = kind === "merchant";
   const monogram = kind === "asset" ? getAssetSymbolLabel(normalizedIdentifier, label) : getBrandMonogram(label, normalizedIdentifier);
   const financialMonogram = financialThemeKey ? getBrandMonogram(financialThemeKey, normalizedIdentifier) : monogram;
-  const imageLoaded = Boolean(src && renderedSrc && (loadedSrc === src || loadedBrandImageSrcs.has(src)));
+  const imageLoaded = Boolean(
+    src && renderedSrc && (persistentSource.decodedSessionReady || loadedSrc === src || loadedBrandImageSrcs.has(src)),
+  );
   const pendingRemoteImage = Boolean(src && src !== bundledSrc && !imageLoaded);
   const pendingFinancialPlaceholder = pendingRemoteImage && (kind === "institution" || kind === "issuer") && src === backendBrandAssetSrc;
   const pendingAssetPlaceholder = pendingRemoteImage && kind === "asset" && src === backendBrandAssetSrc;
@@ -496,6 +509,7 @@ export function BrandMark({
 
   return (
     <span
+      ref={nearViewportRef}
       className={className}
       role="img"
       aria-label={label}

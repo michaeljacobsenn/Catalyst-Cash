@@ -58,6 +58,7 @@ describe("LoyaltyProgramLogo", () => {
     const logo = container?.querySelector('[data-loyalty-program-logo="World of Hyatt"]');
     expect(logo).toBeTruthy();
     expect(logo?.getAttribute("src")).toContain("world-of-hyatt.811ee4a87874.webp");
+    expect(logo?.getAttribute("loading")).toBe("lazy");
     expect(container?.querySelector("[data-loyalty-program-logo-fallback]")).toBeNull();
   });
 
