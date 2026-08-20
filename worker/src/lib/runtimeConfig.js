@@ -1,44 +1,45 @@
 import { ACTIVE_CATALOG_SIGNING_KEY_ID } from "../../../shared/catalogSigningKeys.js";
 
 // Liveness covers only dependencies needed to serve the app's core request surface.
-function getCoreLivenessWorkerSecretNames() {
-  return [
-    "IDENTITY_SESSION_SECRET",
-    "OPENAI_API_KEY",
-    "REVENUECAT_SECRET_KEY",
-    "RC_API_KEY",
-    "REVENUECAT_WEBHOOK_AUTH_TOKEN",
-    "PLAID_CLIENT_ID",
-    "PLAID_SECRET",
-  ];
-}
+// Keep this governed leaf table literal so the census can preserve every binding identity.
+export const CORE_LIVENESS_WORKER_SECRET_NAMES = Object.freeze([
+  "IDENTITY_SESSION_SECRET",
+  "OPENAI_API_KEY",
+  "REVENUECAT_SECRET_KEY",
+  "RC_API_KEY",
+  "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+  "PLAID_CLIENT_ID",
+  "PLAID_SECRET",
+]);
 
-// Catalog readiness remains fail-closed. Catalog release bindings are validated by
-// catalog-control readiness alongside these protected credentials.
-function getCatalogReadinessWorkerBindingNames() {
-  return [
-    "CATALOG_CONTROL_HEARTBEAT_TOKEN",
-    "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
-    "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
-    "CATALOG_SIGNING_KEY_ID",
-    "CATALOG_CONTROL_STATUS_TOKEN",
-    "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
-  ];
-}
+// Catalog readiness remains fail-closed. Keep this governed leaf table separate
+// from core liveness so catalog degradation cannot take the general health route down.
+export const CATALOG_READINESS_WORKER_BINDING_NAMES = Object.freeze([
+  "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+  "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+  "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+  "CATALOG_SIGNING_KEY_ID",
+  "CATALOG_CONTROL_STATUS_TOKEN",
+  "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+]);
 
-const REQUIRED_WORKER_SECRETS = Object.freeze([
-  ...getCoreLivenessWorkerSecretNames(),
-  ...getCatalogReadinessWorkerBindingNames(),
+export const REQUIRED_WORKER_SECRETS = Object.freeze([
+  ...CORE_LIVENESS_WORKER_SECRET_NAMES,
+  ...CATALOG_READINESS_WORKER_BINDING_NAMES,
 ]);
 
 const FALSE_LIKE_VALUES = new Set(["false", "0", "off", "disabled", "no"]);
 const validatedEnvironments = new WeakSet();
+const SAFE_PRIVATE_KEY_BINDING_PATTERN = /^[A-Za-z0-9_-]{120,512}$/;
 
 function isRequiredBindingConfigured(env, name) {
   const value = String(env?.[name] || "").trim();
   if (!value) return false;
+  if (name === "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL") {
+    return SAFE_PRIVATE_KEY_BINDING_PATTERN.test(value);
+  }
   if (name === "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH") {
-    return /^[a-f0-9]{64}$/.test(value.toLowerCase());
+    return /^[a-f0-9]{64}$/.test(value);
   }
   if (name === "CATALOG_SIGNING_KEY_ID") {
     return value === ACTIVE_CATALOG_SIGNING_KEY_ID;
@@ -51,11 +52,11 @@ function getMissingBindings(env, bindings) {
 }
 
 export function getMissingCoreLivenessWorkerSecrets(env = {}) {
-  return getMissingBindings(env, getCoreLivenessWorkerSecretNames());
+  return getMissingBindings(env, CORE_LIVENESS_WORKER_SECRET_NAMES);
 }
 
 export function getMissingCatalogReadinessWorkerBindings(env = {}) {
-  return getMissingBindings(env, getCatalogReadinessWorkerBindingNames());
+  return getMissingBindings(env, CATALOG_READINESS_WORKER_BINDING_NAMES);
 }
 
 export function getMissingRequiredWorkerSecrets(env = {}) {
@@ -76,8 +77,8 @@ export function validateRequiredWorkerSecrets(env = {}, workerLog) {
       env,
       "error",
       "worker-config",
-      `Missing or invalid required Worker bindings: ${missing.join(", ")}. One or more core Worker flows are unavailable.`,
-      { missingBindings: missing }
+      "One or more required Worker bindings are missing or invalid.",
+      { missingBindingCount: missing.length }
     );
   }
 

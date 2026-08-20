@@ -266,10 +266,8 @@ export async function signPublicCatalogEnvelope(envelope, env, options = {}) {
     env?.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL || ""
   ).trim();
   if (!privateKeyPkcs8) throw new Error("catalog_signing_private_key_missing");
-  const keyId = normalizeVersion(
-    env?.CATALOG_SIGNING_KEY_ID,
-    ACTIVE_CATALOG_SIGNING_KEY_ID
-  );
+  const keyId = String(env?.CATALOG_SIGNING_KEY_ID || "").trim();
+  if (!keyId) throw new Error("catalog_signing_key_id_missing");
   if (keyId !== ACTIVE_CATALOG_SIGNING_KEY_ID) {
     throw new Error("catalog_signing_key_id_unpinned");
   }

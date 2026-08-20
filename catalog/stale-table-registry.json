@@ -19025,14 +19025,37 @@
     },
     {
       "path": "worker/src/lib/runtimeConfig.js",
+      "binding": "CATALOG_READINESS_WORKER_BINDING_NAMES",
+      "kind": "table",
+      "scope": "auto",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CATALOG_READINESS_WORKER_BINDING_NAMES is the governed semantic replica of its exact canonical collection signal.",
+      "reviewedAt": "2026-08-20",
+      "coverageRole": "REPLICA",
+      "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES"
+    },
+    {
+      "path": "worker/src/lib/runtimeConfig.js",
+      "binding": "CORE_LIVENESS_WORKER_SECRET_NAMES",
+      "kind": "table",
+      "scope": "manual",
+      "disposition": "owned",
+      "surface": "APP_RUNTIME_CONFIG",
+      "reason": "CORE_LIVENESS_WORKER_SECRET_NAMES is the explicit core liveness leaf cohort governed by APP_RUNTIME_CONFIG.",
+      "reviewedAt": "2026-08-20",
+      "coverageRole": "CANONICAL_DETERMINISTIC"
+    },
+    {
+      "path": "worker/src/lib/runtimeConfig.js",
       "binding": "REQUIRED_WORKER_SECRETS",
       "kind": "table",
       "scope": "auto",
       "disposition": "owned",
       "surface": "APP_RUNTIME_CONFIG",
-      "reason": "REQUIRED_WORKER_SECRETS changes catalog-control runtime, readiness, integrity, or security behavior governed by APP_RUNTIME_CONFIG; it must pass that surface's parity and currentness gates.",
-      "reviewedAt": "2026-07-25",
-      "coverageRole": "CANONICAL_DETERMINISTIC"
+      "reason": "REQUIRED_WORKER_SECRETS is the derived union of the governed core-liveness and catalog-readiness leaf cohorts.",
+      "reviewedAt": "2026-08-20",
+      "coverageRole": "DERIVED"
     },
     {
       "path": "worker/src/lib/subscriptionSavingsAi.js",
