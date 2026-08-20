@@ -12,7 +12,7 @@ import {
 import { COVERAGE_UNIT_ROLES } from "./catalog-surface-inventory.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v19.1.json";
+const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v20.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();

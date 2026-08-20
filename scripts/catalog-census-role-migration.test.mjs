@@ -19,8 +19,12 @@ import {
 } from "./catalog-surface-floors.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ARTIFACT = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v19.1.json"), "utf8"),
+const V19_RAW_BYTES = fs.readFileSync(
+  path.join(ROOT, "catalog/census-role-migration-v19.1.json"),
+);
+const ARTIFACT = JSON.parse(V19_RAW_BYTES.toString("utf8"));
+const V20_ARTIFACT = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v20.1.json"), "utf8"),
 );
 
 function groupedTargets(artifact = ARTIFACT) {
@@ -221,6 +225,8 @@ function buildChainedFixture() {
 
 describe("v19.1 catalog census role migration provenance", () => {
   it("reconciles current origin/main to the live v19.1 tree with zero unexplained loss", () => {
+    expect(crypto.createHash("sha256").update(V19_RAW_BYTES).digest("hex"))
+      .toBe("6b0b3b5572e55030d9e54b95990fcc9fb26cc113f5e8fb7ed575b8c2d37eb066");
     expect(validateCatalogCensusRoleMigration({ artifact: ARTIFACT })).toEqual([]);
     expect(ARTIFACT).toMatchObject({
       schemaVersion: 3,
@@ -252,13 +258,26 @@ describe("v19.1 catalog census role migration provenance", () => {
       .toBe(ARTIFACT.reconciliation.targetUnitCount);
   });
 
-  it("passes against the real current worktree rather than only its embedded target snapshot", () => {
+  it("defaults to the chained v20.1 artifact and matches the clean B1 worktree", () => {
     const result = runCatalogCensusRoleMigrationCheck({ root: ROOT });
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.summary.coverageUnitCount).toBe(15407);
-    expect(result.summary.inventoryHash).toBe(ARTIFACT.targetSnapshot.inventoryHash);
-    expect(result.summary.roleBindingHash).toBe(ARTIFACT.targetSnapshot.inventoryRoleBindingHash);
+    expect(result.artifact.artifactCanonicalHash)
+      .toBe("d3fd407d509679c8afa340159e424cebfa7c1905a6fee23851edd9ddd47a5c93");
+    expect(result.artifact).toEqual(V20_ARTIFACT);
+    expect(result.artifact.targetSnapshot.targetBaseCommit)
+      .toBe("17dc92e9f9e972deab3a6acc64378f0f1d00ebd8");
+    expect(result.summary.coverageUnitCount).toBe(15415);
+    expect(result.summary.inventoryHash).toBe(V20_ARTIFACT.targetSnapshot.inventoryHash);
+    expect(result.summary.roleBindingHash)
+      .toBe(V20_ARTIFACT.targetSnapshot.inventoryRoleBindingHash);
+    expect(result.artifact.identityMappings).toHaveLength(13);
+    expect(result.artifact.additions.filter((row) => row.target.role === "REPLICA"))
+      .toHaveLength(6);
+    expect(result.artifact.additions.filter((row) => row.target.role === "DERIVED"))
+      .toHaveLength(2);
+    expect(result.artifact.collapseMappings).toEqual([]);
+    expect(result.artifact.reconciliation.removedUnitCount).toBe(0);
   }, 180_000);
 
   it("keeps replicas outside the canonical-fact denominator", () => {
@@ -423,7 +442,7 @@ describe("schema-v4 chained catalog census migration", () => {
       .map((mapping) => digest(mapping.source.coverageUnitId))
       .sort((left, right) => left.localeCompare(right));
     baseline.surfaces[0].signals[0].origins[0].requiredEntityIds = mappings
-      .map((mapping) => digest(mapping.source.origin + "::" + mapping.source.entityPath))
+      .map((mapping) => digest(mapping.source.entityPath))
       .sort((left, right) => left.localeCompare(right));
 
     const accepted = evaluateSurfaceInventoryFloors(summary, baseline, {
@@ -445,11 +464,26 @@ describe("schema-v4 chained catalog census migration", () => {
     });
     expect(rejectedClone.blockingErrors).toEqual(["MIGRATION_AUTHORIZATION_UNVERIFIED"]);
 
-    const pathOnlyBaseline = structuredClone(baseline);
-    pathOnlyBaseline.surfaces[0].signals[0].origins[0].requiredEntityIds = mappings
+    const wrongPathBaseline = structuredClone(baseline);
+    wrongPathBaseline.surfaces[0].signals[0].origins[0].requiredEntityIds = mappings
+      .map((mapping) => digest(mapping.source.entityPath + ":wrong"))
+      .sort((left, right) => left.localeCompare(right));
+    expect(evaluateSurfaceInventoryFloors(summary, wrongPathBaseline, {
+      migrationAuthorization: authorization,
+    }).blockingErrors.filter((error) => error.startsWith("ENTITY_REMOVED "))).toHaveLength(13);
+
+    const crossOriginSummary = structuredClone(summary);
+    const crossOrigin = "worker/src/lib/otherRuntimeConfig.js";
+    crossOriginSummary.surfaces[0].inventoryMetric.signals[0].origins[0].origin = crossOrigin;
+    crossOriginSummary.surfaces[0].inventoryMetric.signals[0].origins[0].path = crossOrigin;
+    const crossOriginBaseline = buildSurfaceInventoryFloorBaseline(crossOriginSummary);
+    crossOriginBaseline.surfaces[0].requiredCoverageUnitIds = mappings
+      .map((mapping) => digest(mapping.source.coverageUnitId))
+      .sort((left, right) => left.localeCompare(right));
+    crossOriginBaseline.surfaces[0].signals[0].origins[0].requiredEntityIds = mappings
       .map((mapping) => digest(mapping.source.entityPath))
       .sort((left, right) => left.localeCompare(right));
-    expect(evaluateSurfaceInventoryFloors(summary, pathOnlyBaseline, {
+    expect(evaluateSurfaceInventoryFloors(crossOriginSummary, crossOriginBaseline, {
       migrationAuthorization: authorization,
     }).blockingErrors.filter((error) => error.startsWith("ENTITY_REMOVED "))).toHaveLength(13);
   });

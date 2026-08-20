@@ -308,7 +308,7 @@ export function buildCatalogFloorMigrationAuthorization({
       source.surfaceId,
       source.signal,
       source.origin,
-      digestEntityId(source.origin + "::" + source.entityPath),
+      digestEntityId(source.entityPath),
     ].join(":"));
   }
   const authorization = Object.freeze({
