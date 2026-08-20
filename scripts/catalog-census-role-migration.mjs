@@ -82,7 +82,7 @@ const ENDPOINT_KEYS = [
   "semanticIdentityHash",
   "valueHash",
 ];
-const TOP_KEYS = [
+const V3_TOP_KEYS = [
   "schemaVersion",
   "type",
   "migrationId",
@@ -101,7 +101,7 @@ const TOP_KEYS = [
   "additionCanonicalHash",
   "artifactCanonicalHash",
 ];
-const SOURCE_SNAPSHOT_KEYS = [
+const V3_SOURCE_SNAPSHOT_KEYS = [
   "sourceCommit",
   "censusSchemaVersion",
   "contractVersion",
@@ -118,6 +118,51 @@ const SOURCE_SNAPSHOT_KEYS = [
   "unitSetHash",
   "baselineCanonicalHash",
 ];
+const V4_SOURCE_SNAPSHOT_KEYS = [
+  "sourceCommit",
+  "censusSchemaVersion",
+  "contractVersion",
+  "inventoryMetricVersion",
+  "inventoryHash",
+  "coverageUnitCount",
+  "coverageUnitHash",
+  "factUnitCount",
+  "factUnitHash",
+  "deterministicUnitCount",
+  "deterministicUnitHash",
+  "derivedUnitCount",
+  "derivedUnitHash",
+  "replicaUnitCount",
+  "replicaUnitHash",
+  "assetUnitCount",
+  "assetUnitHash",
+  "roleCounts",
+  "inventoryRoleBindingHash",
+  "roleBindingHash",
+  "unitSetHash",
+  "baselineCanonicalHash",
+];
+const PREDECESSOR_ATTESTATION_KEYS = [
+  "artifactPath",
+  "rawSha256",
+  "artifactCanonicalHash",
+  "reproducedAtCommit",
+  "reproducedTargetSnapshotHash",
+];
+const V4_TOP_KEYS = [...V3_TOP_KEYS, "predecessorAttestation"];
+const CHAINED_PREDECESSOR_PATH = "catalog/census-role-migration-v19.1.json";
+const CHAINED_PREDECESSOR_RAW_SHA256 =
+  "6b0b3b5572e55030d9e54b95990fcc9fb26cc113f5e8fb7ed575b8c2d37eb066";
+const CHAINED_PREDECESSOR_CANONICAL_HASH =
+  "a2de77d3b46837a5927a2ef954d1b3a5c8baf967339baba5f77638d39579e933";
+const CHAINED_REPRODUCTION_COMMIT = "82ea5b8fbd5b97649ffb2edde81f47573d61324d";
+const DEFAULT_CHAIN_POLICY = Object.freeze({
+  artifactPath: CHAINED_PREDECESSOR_PATH,
+  rawSha256: CHAINED_PREDECESSOR_RAW_SHA256,
+  artifactCanonicalHash: CHAINED_PREDECESSOR_CANONICAL_HASH,
+  reproducedAtCommit: CHAINED_REPRODUCTION_COMMIT,
+});
+
 const TARGET_SNAPSHOT_KEYS = [
   "targetBaseCommit",
   "censusSchemaVersion",
@@ -423,6 +468,34 @@ function sourceSnapshot(summary, { sourceCommit, baselineCanonicalHash }) {
   };
 }
 
+function chainedSourceSnapshot(summary, { sourceCommit, baselineCanonicalHash }) {
+  const units = flattenSummary(summary);
+  return {
+    sourceCommit,
+    censusSchemaVersion: summary.censusSchemaVersion,
+    contractVersion: summary.contractVersion,
+    inventoryMetricVersion: summary.inventoryMetricVersion,
+    inventoryHash: summary.inventoryHash,
+    coverageUnitCount: summary.coverageUnitCount,
+    coverageUnitHash: summary.coverageUnitHash,
+    factUnitCount: summary.factUnitCount,
+    factUnitHash: summary.factUnitHash,
+    deterministicUnitCount: summary.deterministicUnitCount,
+    deterministicUnitHash: summary.deterministicUnitHash,
+    derivedUnitCount: summary.derivedUnitCount,
+    derivedUnitHash: summary.derivedUnitHash,
+    replicaUnitCount: summary.replicaUnitCount,
+    replicaUnitHash: summary.replicaUnitHash,
+    assetUnitCount: summary.assetUnitCount,
+    assetUnitHash: summary.assetUnitHash,
+    roleCounts: { ...summary.roleCounts },
+    inventoryRoleBindingHash: summary.roleBindingHash,
+    roleBindingHash: roleBindingHash(units),
+    unitSetHash: unitSetHash(units),
+    baselineCanonicalHash,
+  };
+}
+
 function targetSnapshot(summary, { targetBaseCommit }) {
   const units = flattenSummary(summary);
   return {
@@ -457,6 +530,7 @@ export function buildCatalogCensusRoleMigrationArtifact({
   targetBaseCommit,
   baselineCanonicalHash,
   migrationId,
+  predecessorAttestation = null,
   identityRemaps = [],
   collapseRemaps = [],
 }) {
@@ -561,11 +635,15 @@ export function buildCatalogCensusRoleMigrationArtifact({
   const mappingGroups = groupSameIdentityMappings(groupedMappings);
   unchanged.sort((left, right) => stableJson(left).localeCompare(stableJson(right)));
 
+  const chained = predecessorAttestation !== null;
   const artifact = {
-    schemaVersion: 3,
+    schemaVersion: chained ? 4 : 3,
     type: "catalog-census-role-migration",
     migrationId,
-    sourceSnapshot: sourceSnapshot(sourceSummary, { sourceCommit, baselineCanonicalHash }),
+    ...(chained ? { predecessorAttestation: { ...predecessorAttestation } } : {}),
+    sourceSnapshot: chained
+      ? chainedSourceSnapshot(sourceSummary, { sourceCommit, baselineCanonicalHash })
+      : sourceSnapshot(sourceSummary, { sourceCommit, baselineCanonicalHash }),
     targetSnapshot: targetSnapshot(targetSummary, { targetBaseCommit }),
     reconciliation: {
       sourceUnitCount: sourceUnits.length,
@@ -690,6 +768,272 @@ function validateExplicitMapping(mapping, field, errors) {
   return true;
 }
 
+export function catalogCensusRoleMigrationValueHash(value) {
+  return sha256(value);
+}
+
+function validatePredecessorAttestation(
+  artifact,
+  predecessorArtifact,
+  predecessorRawBytes,
+  errors,
+  chainPolicy,
+) {
+  const attestation = artifact.predecessorAttestation;
+  if (!exactKeys(attestation, PREDECESSOR_ATTESTATION_KEYS)) {
+    errors.push("predecessorAttestation:EXACT_KEYS_REQUIRED");
+    return;
+  }
+  if (attestation.artifactPath !== chainPolicy.artifactPath) {
+    errors.push("predecessorAttestation.artifactPath:UNPINNED");
+  }
+  if (attestation.rawSha256 !== chainPolicy.rawSha256) {
+    errors.push("predecessorAttestation.rawSha256:UNPINNED");
+  }
+  if (attestation.artifactCanonicalHash !== chainPolicy.artifactCanonicalHash) {
+    errors.push("predecessorAttestation.artifactCanonicalHash:UNPINNED");
+  }
+  if (attestation.reproducedAtCommit !== chainPolicy.reproducedAtCommit) {
+    errors.push("predecessorAttestation.reproducedAtCommit:UNPINNED");
+  }
+  if (!HASH_PATTERN.test(attestation.reproducedTargetSnapshotHash || "")) {
+    errors.push("predecessorAttestation.reproducedTargetSnapshotHash:INVALID");
+  }
+  if (!predecessorArtifact || predecessorRawBytes == null) {
+    errors.push("predecessorAttestation:VERIFIED_PREDECESSOR_REQUIRED");
+    return;
+  }
+  const predecessorErrors = validateCatalogCensusRoleMigration({
+    artifact: predecessorArtifact,
+  });
+  if (predecessorErrors.length > 0) {
+    errors.push("predecessorAttestation:PREDECESSOR_INVALID");
+    return;
+  }
+  const rawHash = crypto.createHash("sha256").update(predecessorRawBytes).digest("hex");
+  if (rawHash !== attestation.rawSha256) {
+    errors.push("predecessorAttestation:RAW_HASH_MISMATCH");
+  }
+  if (predecessorArtifact.artifactCanonicalHash !== attestation.artifactCanonicalHash) {
+    errors.push("predecessorAttestation:CANONICAL_HASH_MISMATCH");
+  }
+  if (
+    sha256(predecessorArtifact.targetSnapshot) !==
+    attestation.reproducedTargetSnapshotHash
+  ) {
+    errors.push("predecessorAttestation:TARGET_SNAPSHOT_HASH_MISMATCH");
+  }
+  if (artifact.sourceSnapshot.sourceCommit !== attestation.reproducedAtCommit) {
+    errors.push("sourceSnapshot.sourceCommit:REPRODUCTION_COMMIT_MISMATCH");
+  }
+  if (
+    artifact.sourceSnapshot.baselineCanonicalHash !==
+    attestation.artifactCanonicalHash
+  ) {
+    errors.push("sourceSnapshot.baselineCanonicalHash:PREDECESSOR_MISMATCH");
+  }
+  for (const key of TARGET_SNAPSHOT_KEYS.filter((key) => key !== "targetBaseCommit")) {
+    if (
+      stableJson(artifact.sourceSnapshot[key]) !==
+      stableJson(predecessorArtifact.targetSnapshot[key])
+    ) {
+      errors.push(`sourceSnapshot:${key}:PREDECESSOR_TARGET_MISMATCH`);
+    }
+  }
+}
+
+function validateChainedRuntimeBindingTransition(
+  artifact,
+  mappings,
+  collapseMappings,
+  additions,
+  errors,
+) {
+  const coreNames = new Set([
+    "IDENTITY_SESSION_SECRET",
+    "OPENAI_API_KEY",
+    "REVENUECAT_SECRET_KEY",
+    "RC_API_KEY",
+    "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+    "PLAID_CLIENT_ID",
+    "PLAID_SECRET",
+  ]);
+  const catalogNames = new Set([
+    "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+    "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+    "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+    "CATALOG_SIGNING_KEY_ID",
+    "CATALOG_CONTROL_STATUS_TOKEN",
+    "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+  ]);
+  const expectedLeafNames = new Set([...coreNames, ...catalogNames]);
+  const runtimeOrigin = "worker/src/lib/runtimeConfig.js";
+  const sourceSignal = "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS";
+  const coreTargetSignal =
+    "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES";
+  const catalogTargetSignal =
+    "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES";
+  const catalogReplicaSignal =
+    "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES";
+  const derivedTargetSignal =
+    "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS";
+
+  if (artifact.identityMappings.length !== 13) {
+    errors.push("chainedRuntimeBindings:EXACTLY_13_IDENTITY_MAPPINGS_REQUIRED");
+  }
+  const mappedLeafNames = new Set();
+  for (const [index, mapping] of artifact.identityMappings.entries()) {
+    const field = `chainedRuntimeBindings.identityMappings[${index}]`;
+    const leafName = String(mapping.source?.entityPath || "").replace(/^\$\/@value=/, "");
+    const expectedTargetSignal = coreNames.has(leafName)
+      ? coreTargetSignal
+      : catalogNames.has(leafName)
+        ? catalogTargetSignal
+        : null;
+    if (
+      mapping.source?.surfaceId !== "APP_RUNTIME_CONFIG" ||
+      mapping.target?.surfaceId !== "APP_RUNTIME_CONFIG" ||
+      mapping.source?.origin !== runtimeOrigin ||
+      mapping.target?.origin !== runtimeOrigin ||
+      mapping.source?.signal !== sourceSignal ||
+      mapping.target?.signal !== expectedTargetSignal ||
+      mapping.source?.entityPath !== `$/@value=${leafName}` ||
+      mapping.target?.entityPath !== mapping.source?.entityPath
+    ) {
+      errors.push(`${field}:UNEXPECTED_LEAF_IDENTITY`);
+    }
+    if (
+      !expectedLeafNames.has(leafName) ||
+      mappedLeafNames.has(leafName)
+    ) {
+      errors.push(`${field}:LEAF_SET_MISMATCH`);
+    }
+    mappedLeafNames.add(leafName);
+    if (
+      mapping.source?.role !== COVERAGE_UNIT_ROLES.CANONICAL_DETERMINISTIC ||
+      mapping.target?.role !== COVERAGE_UNIT_ROLES.CANONICAL_DETERMINISTIC ||
+      mapping.source?.valueHash !== mapping.target?.valueHash ||
+      mapping.changeKinds?.includes("ROLE_RECLASSIFIED") ||
+      mapping.changeKinds?.includes("VALUE_HASH_CHANGED")
+    ) {
+      errors.push(`${field}:ROLE_OR_VALUE_CHANGE_FORBIDDEN`);
+    }
+  }
+  if (
+    mappedLeafNames.size !== expectedLeafNames.size ||
+    [...expectedLeafNames].some((name) => !mappedLeafNames.has(name))
+  ) {
+    errors.push("chainedRuntimeBindings:LEGACY_LEAF_SET_MISMATCH");
+  }
+
+  if (collapseMappings.length !== 0 || artifact.reconciliation.collapsedSourceUnitCount !== 0) {
+    errors.push("chainedRuntimeBindings:COLLAPSE_FORBIDDEN");
+  }
+  if (artifact.reconciliation.removedUnitCount !== 0) {
+    errors.push("chainedRuntimeBindings:REMOVAL_FORBIDDEN");
+  }
+  if (additions.length !== 8 || artifact.reconciliation.addedUnitCount !== 8) {
+    errors.push("chainedRuntimeBindings:EXACTLY_8_ADDITIONS_REQUIRED");
+  }
+  const replicaLeafNames = new Set();
+  const derivedPaths = new Set();
+  for (const [index, addition] of additions.entries()) {
+    const target = addition.target;
+    if (
+      target?.role === COVERAGE_UNIT_ROLES.REPLICA &&
+      target?.surfaceId === "APP_RUNTIME_CONFIG" &&
+      target?.origin === runtimeOrigin &&
+      target?.signal === catalogReplicaSignal &&
+      catalogNames.has(String(target.entityPath || "").replace(/^\$\/@value=/, ""))
+    ) {
+      replicaLeafNames.add(target.entityPath.replace(/^\$\/@value=/, ""));
+      continue;
+    }
+    if (
+      target?.role === COVERAGE_UNIT_ROLES.DERIVED &&
+      target?.surfaceId === "APP_RUNTIME_CONFIG" &&
+      target?.origin === runtimeOrigin &&
+      target?.signal === derivedTargetSignal &&
+      ["$/@spread=0", "$/@spread=1"].includes(target.entityPath)
+    ) {
+      derivedPaths.add(target.entityPath);
+      continue;
+    }
+    errors.push(`chainedRuntimeBindings.additions[${index}]:UNEXPECTED_ADDITION`);
+  }
+  if (
+    replicaLeafNames.size !== 6 ||
+    [...catalogNames].some((name) => !replicaLeafNames.has(name))
+  ) {
+    errors.push("chainedRuntimeBindings:EXACTLY_6_CATALOG_REPLICAS_REQUIRED");
+  }
+  if (
+    derivedPaths.size !== 2 ||
+    !derivedPaths.has("$/@spread=0") ||
+    !derivedPaths.has("$/@spread=1")
+  ) {
+    errors.push("chainedRuntimeBindings:EXACTLY_2_DERIVED_SPREADS_REQUIRED");
+  }
+  for (const mapping of mappings) {
+    if (
+      mapping.source.role !== mapping.target.role ||
+      mapping.changeKinds.includes("ROLE_RECLASSIFIED")
+    ) {
+      errors.push("chainedRuntimeBindings:ROLE_RECLASSIFICATION_FORBIDDEN");
+      break;
+    }
+  }
+
+  const transitionCredit = stableJson({
+    identityMappings: artifact.identityMappings,
+    additions: artifact.additions,
+  }).toLowerCase();
+  if (/(?:raw|currentness)/.test(transitionCredit)) {
+    errors.push("chainedRuntimeBindings:RAW_OR_CURRENTNESS_CREDIT_FORBIDDEN");
+  }
+  const allowedValueOnlySignals = new Set([
+    "input:catalog/evidence/source-coverage-baseline.json",
+    "input:catalog/stale-table-registry.json",
+    "semantic-registry:APP_RUNTIME_CONFIG",
+  ]);
+  for (const [index, group] of artifact.mappingGroups.entries()) {
+    const valueOnly = stableJson(group.changeKinds) === stableJson(["VALUE_HASH_CHANGED"]);
+    if (
+      !valueOnly ||
+      group.sourceRole !== COVERAGE_UNIT_ROLES.DERIVED ||
+      group.targetRole !== COVERAGE_UNIT_ROLES.DERIVED ||
+      !allowedValueOnlySignals.has(group.signal) ||
+      stableJson(group.reasons) !== stableJson(["ROLE_METADATA_CONTENT_UPDATED"]) ||
+      /(?:raw|currentness)/i.test(group.signal)
+    ) {
+      errors.push(`chainedRuntimeBindings.mappingGroups[${index}]:UNBOUNDED_MAPPING_GROUP`);
+    }
+  }
+
+  const source = artifact.sourceSnapshot;
+  const target = artifact.targetSnapshot;
+  if (target.coverageUnitCount !== source.coverageUnitCount + 8) {
+    errors.push("chainedRuntimeBindings:COVERAGE_COUNT_DELTA_MISMATCH");
+  }
+  for (const key of ["factUnitCount", "deterministicUnitCount", "assetUnitCount"]) {
+    if (target[key] < source[key]) {
+      errors.push(`chainedRuntimeBindings:${key}:DECREASE_FORBIDDEN`);
+    }
+  }
+  const expectedRoleDeltas = {
+    ASSET: 0,
+    CANONICAL_DETERMINISTIC: 0,
+    CANONICAL_FACT: 0,
+    DERIVED: 2,
+    REPLICA: 6,
+  };
+  for (const role of ROLE_NAMES) {
+    if (target.roleCounts[role] - source.roleCounts[role] !== expectedRoleDeltas[role]) {
+      errors.push(`chainedRuntimeBindings:ROLE_DELTA_MISMATCH:${role}`);
+    }
+  }
+}
+
 function compareCurrentTarget(summary, artifact, mappings, collapseMappings, additions, errors) {
   const current = flattenSummary(summary);
   const currentByIdentity = new Map();
@@ -779,14 +1123,36 @@ function compareCurrentTarget(summary, artifact, mappings, collapseMappings, add
   }
 }
 
-export function validateCatalogCensusRoleMigration({ artifact, summary = null } = {}) {
+export function validateCatalogCensusRoleMigration({
+  artifact,
+  summary = null,
+  predecessorArtifact = null,
+  predecessorRawBytes = null,
+  chainPolicy = DEFAULT_CHAIN_POLICY,
+} = {}) {
   const errors = [];
-  if (!exactKeys(artifact, TOP_KEYS)) return ["artifact:EXACT_KEYS_REQUIRED"];
-  if (artifact.schemaVersion !== 3) errors.push("artifact.schemaVersion:EXPECTED_3");
+  const schemaVersion = artifact?.schemaVersion;
+  const topKeys = schemaVersion === 4 ? V4_TOP_KEYS : V3_TOP_KEYS;
+  if (!exactKeys(artifact, topKeys)) return ["artifact:EXACT_KEYS_REQUIRED"];
+  if (![3, 4].includes(schemaVersion)) errors.push("artifact.schemaVersion:EXPECTED_3_OR_4");
   if (artifact.type !== "catalog-census-role-migration") errors.push("artifact.type:INVALID");
   if (typeof artifact.migrationId !== "string" || artifact.migrationId.length === 0) errors.push("artifact.migrationId:INVALID");
-  validateSnapshot(artifact.sourceSnapshot, SOURCE_SNAPSHOT_KEYS, "sourceSnapshot", errors);
+  validateSnapshot(
+    artifact.sourceSnapshot,
+    schemaVersion === 4 ? V4_SOURCE_SNAPSHOT_KEYS : V3_SOURCE_SNAPSHOT_KEYS,
+    "sourceSnapshot",
+    errors,
+  );
   validateSnapshot(artifact.targetSnapshot, TARGET_SNAPSHOT_KEYS, "targetSnapshot", errors);
+  if (schemaVersion === 4) {
+    validatePredecessorAttestation(
+      artifact,
+      predecessorArtifact,
+      predecessorRawBytes,
+      errors,
+      chainPolicy,
+    );
+  }
   if (!exactKeys(artifact.reconciliation, RECONCILIATION_KEYS)) errors.push("reconciliation:EXACT_KEYS_REQUIRED");
   if (!exactKeys(artifact.mappingSchema, ["groupFields", "unitFields"])
     || stableJson(artifact.mappingSchema.groupFields) !== stableJson(GROUP_FIELDS)
@@ -924,6 +1290,15 @@ export function validateCatalogCensusRoleMigration({ artifact, summary = null } 
   const withoutArtifactHash = { ...artifact };
   delete withoutArtifactHash.artifactCanonicalHash;
   if (artifact.artifactCanonicalHash !== sha256(withoutArtifactHash)) errors.push("artifactCanonicalHash:MISMATCH");
+  if (schemaVersion === 4) {
+    validateChainedRuntimeBindingTransition(
+      artifact,
+      mappings,
+      collapseMappings,
+      additions,
+      errors,
+    );
+  }
   if (summary) compareCurrentTarget(summary, artifact, mappings, collapseMappings, additions, errors);
   return [...new Set(errors)].sort();
 }
@@ -934,8 +1309,10 @@ export function runCatalogCensusRoleMigrationCheck({
 } = {}) {
   const absoluteArtifactPath = path.isAbsolute(artifactPath) ? artifactPath : path.join(root, artifactPath);
   let artifact;
+  let artifactRawBytes;
   try {
-    artifact = JSON.parse(fs.readFileSync(absoluteArtifactPath, "utf8"));
+    artifactRawBytes = fs.readFileSync(absoluteArtifactPath);
+    artifact = JSON.parse(artifactRawBytes.toString("utf8"));
   } catch (error) {
     return { ok: false, errors: [`ARTIFACT_READ_ERROR ${error.message}`], absoluteArtifactPath };
   }
@@ -949,8 +1326,48 @@ export function runCatalogCensusRoleMigrationCheck({
     };
   }
   const summary = summarizeCatalogSurfaceCensus(census.contract, census.discovery, census.graph);
-  const errors = validateCatalogCensusRoleMigration({ artifact, summary });
-  return { ok: errors.length === 0, errors, artifact, summary, absoluteArtifactPath };
+  let predecessorArtifact = null;
+  let predecessorRawBytes = null;
+  if (artifact.schemaVersion === 4) {
+    if (artifact.predecessorAttestation?.artifactPath !== CHAINED_PREDECESSOR_PATH) {
+      return {
+        ok: false,
+        errors: ["PREDECESSOR_PATH_UNPINNED"],
+        artifact,
+        summary,
+        absoluteArtifactPath,
+      };
+    }
+    try {
+      const predecessorPath = path.join(root, CHAINED_PREDECESSOR_PATH);
+      predecessorRawBytes = fs.readFileSync(predecessorPath);
+      predecessorArtifact = JSON.parse(predecessorRawBytes.toString("utf8"));
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [`PREDECESSOR_READ_ERROR ${error.message}`],
+        artifact,
+        summary,
+        absoluteArtifactPath,
+      };
+    }
+  }
+  const errors = validateCatalogCensusRoleMigration({
+    artifact,
+    summary,
+    predecessorArtifact,
+    predecessorRawBytes,
+  });
+  return {
+    ok: errors.length === 0,
+    errors,
+    artifact,
+    artifactRawBytes,
+    predecessorArtifact,
+    predecessorRawBytes,
+    summary,
+    absoluteArtifactPath,
+  };
 }
 
 function isMainModule() {

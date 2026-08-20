@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,9 +6,17 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildCatalogCensusRoleMigrationArtifact,
+  catalogCensusRoleMigrationValueHash,
   runCatalogCensusRoleMigrationCheck,
   validateCatalogCensusRoleMigration,
 } from "./catalog-census-role-migration.mjs";
+import {
+  buildCatalogFloorMigrationAuthorization,
+  buildSurfaceInventoryFloorBaseline,
+  catalogFloorAcceptanceHash,
+  evaluateSurfaceInventoryFloors,
+} from "./catalog-surface-floors.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACT = JSON.parse(
@@ -42,6 +51,172 @@ function countedTargetUnits(artifact = ARTIFACT) {
       valueHash: addition.target.valueHash,
     })),
   ];
+}
+
+function fixtureHash(value) {
+  return crypto.createHash("sha256").update(String(value)).digest("hex");
+}
+
+function fixtureSummary(units, label) {
+  const roleNames = ["ASSET", "CANONICAL_DETERMINISTIC", "CANONICAL_FACT", "DERIVED", "REPLICA"];
+  const roleCounts = Object.fromEntries(roleNames.map((role) => [
+    role,
+    units.filter((unit) => unit.role === role).length,
+  ]));
+  return {
+    censusSchemaVersion: 11,
+    contractVersion: label,
+    inventoryMetricVersion: "catalog-semantic-entities-v9",
+    inventoryHash: fixtureHash(label + ":inventory"),
+    coverageUnitCount: units.length,
+    coverageUnitHash: fixtureHash(label + ":coverage"),
+    factUnitCount: roleCounts.CANONICAL_FACT,
+    factUnitHash: fixtureHash(label + ":fact"),
+    deterministicUnitCount: roleCounts.CANONICAL_DETERMINISTIC,
+    deterministicUnitHash: fixtureHash(label + ":deterministic"),
+    derivedUnitCount: roleCounts.DERIVED,
+    derivedUnitHash: fixtureHash(label + ":derived"),
+    replicaUnitCount: roleCounts.REPLICA,
+    replicaUnitHash: fixtureHash(label + ":replica"),
+    assetUnitCount: roleCounts.ASSET,
+    assetUnitHash: fixtureHash(label + ":asset"),
+    roleCounts,
+    roleBindingHash: fixtureHash(label + ":role-binding"),
+    surfaces: [{
+      id: "APP_RUNTIME_CONFIG",
+      inventoryMetric: { coverageUnits: units },
+    }],
+  };
+}
+
+function fixtureUnit({
+  signal,
+  entityPath,
+  role,
+  canonicalSignal = null,
+  canonicalUnitId = null,
+  valueLabel = entityPath,
+}) {
+  const id = "cu:" + fixtureHash([signal, entityPath, role].join("|"));
+  return {
+    id,
+    signal,
+    origin: "worker/src/lib/runtimeConfig.js",
+    entityPath,
+    role,
+    canonicalSignal,
+    canonicalUnitId:
+      ["CANONICAL_FACT", "CANONICAL_DETERMINISTIC"].includes(role)
+        ? id
+        : canonicalUnitId,
+    semanticIdentityHash: fixtureHash([signal, entityPath].join("|")),
+    valueHash: fixtureHash(valueLabel),
+  };
+}
+
+function buildChainedFixture() {
+  const coreNames = [
+    "IDENTITY_SESSION_SECRET",
+    "OPENAI_API_KEY",
+    "REVENUECAT_SECRET_KEY",
+    "RC_API_KEY",
+    "REVENUECAT_WEBHOOK_AUTH_TOKEN",
+    "PLAID_CLIENT_ID",
+    "PLAID_SECRET",
+  ];
+  const catalogNames = [
+    "CATALOG_CONTROL_HEARTBEAT_TOKEN",
+    "CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+    "CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+    "CATALOG_SIGNING_KEY_ID",
+    "CATALOG_CONTROL_STATUS_TOKEN",
+    "DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+  ];
+  const sourceSignal = "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS";
+  const coreSignal = "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES";
+  const catalogSignal =
+    "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES";
+  const replicaSignal =
+    "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES";
+  const sourceUnits = [...coreNames, ...catalogNames].map((name) => fixtureUnit({
+    signal: sourceSignal,
+    entityPath: "$/@value=" + name,
+    role: "CANONICAL_DETERMINISTIC",
+    valueLabel: name,
+  }));
+  const canonicalTargets = [...coreNames, ...catalogNames].map((name) => fixtureUnit({
+    signal: coreNames.includes(name) ? coreSignal : catalogSignal,
+    entityPath: "$/@value=" + name,
+    role: "CANONICAL_DETERMINISTIC",
+    valueLabel: name,
+  }));
+  const canonicalByName = new Map(canonicalTargets.map((unit) => [
+    unit.entityPath.replace(/^\$\/@value=/, ""),
+    unit,
+  ]));
+  const replicaTargets = catalogNames.map((name) => fixtureUnit({
+    signal: replicaSignal,
+    entityPath: "$/@value=" + name,
+    role: "REPLICA",
+    canonicalSignal: catalogSignal,
+    canonicalUnitId: canonicalByName.get(name).id,
+    valueLabel: name,
+  }));
+  const derivedTargets = ["$/@spread=0", "$/@spread=1"].map((entityPath) => fixtureUnit({
+    signal: sourceSignal,
+    entityPath,
+    role: "DERIVED",
+  }));
+  const sourceSummary = fixtureSummary(sourceUnits, "fixture-source");
+  const targetSummary = fixtureSummary(
+    [...canonicalTargets, ...replicaTargets, ...derivedTargets],
+    "fixture-target",
+  );
+  const predecessorArtifact = buildCatalogCensusRoleMigrationArtifact({
+    sourceSummary,
+    targetSummary: sourceSummary,
+    sourceCommit: "62009a37ee3b47b6c906e6198b5f8daa75976031",
+    targetBaseCommit: "62009a37ee3b47b6c906e6198b5f8daa75976031",
+    baselineCanonicalHash: fixtureHash("predecessor-baseline"),
+    migrationId: "fixture-predecessor",
+  });
+  const predecessorRawBytes = Buffer.from(JSON.stringify(predecessorArtifact, null, 2) + "\n");
+  const chainPolicy = {
+    artifactPath: "catalog/census-role-migration-v19.1.json",
+    rawSha256: crypto.createHash("sha256").update(predecessorRawBytes).digest("hex"),
+    artifactCanonicalHash: predecessorArtifact.artifactCanonicalHash,
+    reproducedAtCommit: "82ea5b8fbd5b97649ffb2edde81f47573d61324d",
+  };
+  const predecessorAttestation = {
+    ...chainPolicy,
+    reproducedTargetSnapshotHash:
+      catalogCensusRoleMigrationValueHash(predecessorArtifact.targetSnapshot),
+  };
+  const identityRemaps = [...coreNames, ...catalogNames].map((name) => ({
+    source: { signal: sourceSignal, entityPath: "$/@value=" + name },
+    target: {
+      signal: coreNames.includes(name) ? coreSignal : catalogSignal,
+      entityPath: "$/@value=" + name,
+    },
+    reasons: ["CONTENT_PRESERVED_IDENTITY_CHANGE"],
+    rationale: "Preserves the exact governed runtime binding leaf under its explicit cohort.",
+  }));
+  const artifact = buildCatalogCensusRoleMigrationArtifact({
+    sourceSummary,
+    targetSummary,
+    sourceCommit: chainPolicy.reproducedAtCommit,
+    targetBaseCommit: "071b77b265aeebeaffb2a99e20319321075f8064",
+    baselineCanonicalHash: predecessorArtifact.artifactCanonicalHash,
+    migrationId: "fixture-v20.1",
+    predecessorAttestation,
+    identityRemaps,
+  });
+  return {
+    artifact,
+    chainPolicy,
+    predecessorArtifact,
+    predecessorRawBytes,
+  };
 }
 
 describe("v19.1 catalog census role migration provenance", () => {
@@ -135,5 +310,185 @@ describe("v19.1 catalog census role migration provenance", () => {
 
     const errors = validateCatalogCensusRoleMigration({ artifact: attacked });
     expect(errors).toContain(`identityMappings[${index}]:CANONICAL_FACT_VALUE_CHANGE_DISPOSITION_REQUIRED`);
+  });
+});
+
+describe("schema-v4 chained catalog census migration", () => {
+  it("accepts only the exact zero-loss 13-leaf transition and eight noncanonical additions", () => {
+    const fixture = buildChainedFixture();
+    expect(validateCatalogCensusRoleMigration(fixture)).toEqual([]);
+    expect(fixture.artifact).toMatchObject({
+      schemaVersion: 4,
+      reconciliation: {
+        identityMappedUnitCount: 13,
+        collapsedSourceUnitCount: 0,
+        addedUnitCount: 8,
+        removedUnitCount: 0,
+      },
+      sourceSnapshot: {
+        sourceCommit: "82ea5b8fbd5b97649ffb2edde81f47573d61324d",
+        baselineCanonicalHash: fixture.predecessorArtifact.artifactCanonicalHash,
+      },
+      targetSnapshot: {
+        targetBaseCommit: "071b77b265aeebeaffb2a99e20319321075f8064",
+      },
+    });
+    expect(fixture.artifact.additions.filter((row) => row.target.role === "REPLICA"))
+      .toHaveLength(6);
+    expect(fixture.artifact.additions.filter((row) => row.target.role === "DERIVED"))
+      .toHaveLength(2);
+  });
+
+  it("authorizes all 13 exact opaque floor identities and rejects clones or mutation", () => {
+    const fixture = buildChainedFixture();
+    const authorization = buildCatalogFloorMigrationAuthorization(fixture);
+    expect(authorization).toMatchObject({
+      ok: true,
+      errors: [],
+      approvedCoverageRemovalCount: 13,
+      approvedEntityRemovalCount: 13,
+    });
+    expect(Object.isFrozen(authorization)).toBe(true);
+    expect(Object.getOwnPropertySymbols(authorization)).toEqual([]);
+    expect(() => {
+      authorization.ok = false;
+    }).toThrow(TypeError);
+
+    const digest = (value) => crypto.createHash("sha256").update(value).digest()
+      .subarray(0, 12).toString("base64url");
+    const mappings = fixture.artifact.identityMappings;
+    const source = mappings[0].source;
+    const currentCoverageUnitIds = mappings.map((_, index) =>
+      "cu:" + fixtureHash("current-floor-unit:" + index));
+    const currentEntityIds = mappings.map((_, index) =>
+      source.origin + "::$/@value=CURRENT_" + index);
+    const roleCounts = {
+      ASSET: 0,
+      CANONICAL_DETERMINISTIC: 0,
+      CANONICAL_FACT: 0,
+      DERIVED: 13,
+      REPLICA: 0,
+    };
+    const metric = {
+      entityCount: 13,
+      signalCount: 1,
+      coverageUnitCount: 13,
+      coverageUnitIds: currentCoverageUnitIds,
+      coverageUnitHash: fixtureHash("current-floor-coverage"),
+      factUnitCount: 0,
+      factUnitIds: [],
+      factUnitHash: fixtureHash("current-floor-facts"),
+      roleCounts,
+      roleBindingHash: fixtureHash("current-floor-role-binding"),
+      identityCollisionCount: 0,
+      identityCollisionHash: fixtureHash("current-floor-collisions"),
+      signals: [{
+        signal: source.signal,
+        entityCount: 13,
+        identityCollisionCount: 0,
+        identityCollisionHash: fixtureHash("current-signal-collisions"),
+        origins: [{
+          origin: source.origin,
+          path: source.origin,
+          entityCount: 13,
+          identityCollisionCount: 0,
+          identityCollisionHash: fixtureHash("current-origin-collisions"),
+          entityIds: currentEntityIds,
+          valueHash: fixtureHash("current-origin-value"),
+        }],
+      }],
+    };
+    const summary = {
+      contractVersion: "fixture-floor.1",
+      inventoryMetricVersion: "catalog-semantic-entities-v9",
+      inventoryHash: fixtureHash("current-floor-inventory"),
+      coverageUnitCount: 13,
+      coverageUnitHash: metric.coverageUnitHash,
+      factUnitCount: 0,
+      factUnitHash: metric.factUnitHash,
+      roleCounts,
+      roleBindingHash: metric.roleBindingHash,
+      identityCollisionCount: 0,
+      identityCollisionHash: fixtureHash("current-catalog-collisions"),
+      reachabilityHash: fixtureHash("current-floor-reachability"),
+      surfaces: [{
+        id: source.surfaceId,
+        inventoryCount: 13,
+        inventoryMetric: metric,
+      }],
+      inventoryComponents: [{ path: source.origin }],
+    };
+    const baseline = buildSurfaceInventoryFloorBaseline(summary);
+    baseline.surfaces[0].requiredCoverageUnitIds = mappings
+      .map((mapping) => digest(mapping.source.coverageUnitId))
+      .sort((left, right) => left.localeCompare(right));
+    baseline.surfaces[0].signals[0].origins[0].requiredEntityIds = mappings
+      .map((mapping) => digest(mapping.source.origin + "::" + mapping.source.entityPath))
+      .sort((left, right) => left.localeCompare(right));
+
+    const accepted = evaluateSurfaceInventoryFloors(summary, baseline, {
+      migrationAuthorization: authorization,
+    });
+    expect(accepted.blockingErrors).toEqual([]);
+    const ratcheted = buildSurfaceInventoryFloorBaseline(summary, baseline, {
+      acceptanceHash: catalogFloorAcceptanceHash(accepted.acceptanceChanges),
+      migrationAuthorization: authorization,
+    });
+    expect(evaluateSurfaceInventoryFloors(summary, ratcheted)).toMatchObject({
+      ok: true,
+      blockingErrors: [],
+    });
+
+    const clonedAuthorization = { ...authorization };
+    const rejectedClone = evaluateSurfaceInventoryFloors(summary, baseline, {
+      migrationAuthorization: clonedAuthorization,
+    });
+    expect(rejectedClone.blockingErrors).toEqual(["MIGRATION_AUTHORIZATION_UNVERIFIED"]);
+
+    const pathOnlyBaseline = structuredClone(baseline);
+    pathOnlyBaseline.surfaces[0].signals[0].origins[0].requiredEntityIds = mappings
+      .map((mapping) => digest(mapping.source.entityPath))
+      .sort((left, right) => left.localeCompare(right));
+    expect(evaluateSurfaceInventoryFloors(summary, pathOnlyBaseline, {
+      migrationAuthorization: authorization,
+    }).blockingErrors.filter((error) => error.startsWith("ENTITY_REMOVED "))).toHaveLength(13);
+  });
+
+  it("rejects attestation drift, missing leaf mappings, role changes, and raw credit", () => {
+    const fixture = buildChainedFixture();
+
+    const attestationDrift = structuredClone(fixture.artifact);
+    attestationDrift.predecessorAttestation.migrationId = "forbidden-extra-key";
+    expect(validateCatalogCensusRoleMigration({
+      ...fixture,
+      artifact: attestationDrift,
+    })).toContain("predecessorAttestation:EXACT_KEYS_REQUIRED");
+
+    const missingLeaf = structuredClone(fixture.artifact);
+    missingLeaf.identityMappings.splice(0, 1);
+    expect(validateCatalogCensusRoleMigration({
+      ...fixture,
+      artifact: missingLeaf,
+    })).toEqual(expect.arrayContaining([
+      "chainedRuntimeBindings:EXACTLY_13_IDENTITY_MAPPINGS_REQUIRED",
+      "chainedRuntimeBindings:LEGACY_LEAF_SET_MISMATCH",
+    ]));
+
+    const roleChange = structuredClone(fixture.artifact);
+    roleChange.identityMappings[0].target.role = "DERIVED";
+    expect(validateCatalogCensusRoleMigration({
+      ...fixture,
+      artifact: roleChange,
+    })).toEqual(expect.arrayContaining([
+      "chainedRuntimeBindings.identityMappings[0]:ROLE_OR_VALUE_CHANGE_FORBIDDEN",
+      "chainedRuntimeBindings:ROLE_RECLASSIFICATION_FORBIDDEN",
+    ]));
+
+    const rawCredit = structuredClone(fixture.artifact);
+    rawCredit.identityMappings[0].target.signal = "raw:runtime-binding-credit";
+    expect(validateCatalogCensusRoleMigration({
+      ...fixture,
+      artifact: rawCredit,
+    })).toContain("chainedRuntimeBindings:RAW_OR_CURRENTNESS_CREDIT_FORBIDDEN");
   });
 });
