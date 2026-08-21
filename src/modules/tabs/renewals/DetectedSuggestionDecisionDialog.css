@@ -167,6 +167,14 @@
   opacity: 0.48;
 }
 
+.detected-decision__status {
+  margin-top: 10px;
+  color: rgba(203, 213, 225, 0.78);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
 .detected-decision__error {
   margin-top: 10px;
   padding: 9px 10px;

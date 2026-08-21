@@ -43,6 +43,45 @@ describe("useCanonicalRenewalMutations", () => {
     expect(adoptPersistedRenewals).toHaveBeenLastCalledWith([{ ...FIRST, amount: 16 }]);
   });
 
+  it("applies acknowledged functional edits to the latest queued snapshot", async () => {
+    const commitRenewalMutation = vi.fn(async (_previous: Renewal[], next: Renewal[]) => next);
+    const adoptPersistedRenewals = vi.fn();
+    const { result } = renderHook(() => {
+      const [, setDemoRenewals] = useState<Renewal[]>([]);
+      return useCanonicalRenewalMutations({
+        isDemo: false,
+        renewals: [FIRST],
+        setDemoRenewals,
+        adoptPersistedRenewals,
+        commitRenewalMutation,
+      });
+    });
+
+    let firstMutation!: Promise<void>;
+    let secondMutation!: Promise<void>;
+    act(() => {
+      firstMutation = result.current.persistRenewalsAcknowledged([{ ...FIRST, amount: 18 }]);
+      secondMutation = result.current.persistRenewalMutationAcknowledged((previous) =>
+        previous.map((renewal) => ({ ...renewal, name: "Streaming reviewed" }))
+      );
+    });
+    await act(async () => {
+      await Promise.all([firstMutation, secondMutation]);
+    });
+
+    expect(commitRenewalMutation.mock.calls[1]?.[0]).toEqual([{ ...FIRST, amount: 18 }]);
+    expect(commitRenewalMutation.mock.calls[1]?.[1]).toEqual([{
+      ...FIRST,
+      amount: 18,
+      name: "Streaming reviewed",
+    }]);
+    expect(adoptPersistedRenewals).toHaveBeenLastCalledWith([{
+      ...FIRST,
+      amount: 18,
+      name: "Streaming reviewed",
+    }]);
+  });
+
   it("keeps demo mutations local and synchronous", () => {
     const commitRenewalMutation = vi.fn();
     const adoptPersistedRenewals = vi.fn();

@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import type { Renewal } from "../../types/index.js";
 
 import { normalizeMerchantName } from "../../../shared/merchantIdentity.js";
+import { localIsoDate } from "../dateHelpers.js";
 import { EmptyState as UIEmptyState, EmptyStateActionButton, EmptyStateActionRail } from "../components.js";
 import { Button } from "../components/Button.js";
 import EmptyStateTopAnchor, { EMPTY_STATE_FLUSH_TOP_PADDING, EMPTY_STATE_STAGE_MAX_WIDTH, EmptyStateDemoAction, EmptyStateProBannerFrame } from "../components/EmptyStateTopAnchor.js";
@@ -29,7 +30,15 @@ import { useNavigation } from "../contexts/NavigationContext.js";
 import { usePortfolio } from "../contexts/PortfolioContext.js";
 import { useSettings } from "../contexts/SettingsContext.js";
 import { haptic } from "../haptics.js";
+import {
+  applyExpectedChargeReview,
+  findExpectedChargeReviewCandidates,
+  type ExpectedChargeReviewCandidate,
+  type ExpectedChargeReviewOutcome,
+} from "../renewalLedgerLinks/expectedChargeReview.js";
 import { filterUnresolvedSavingsOpportunities } from "../potentialOpportunities/outcomeSuppression.js";
+import { renewalLinkingRevision } from "../renewalLedgerLinks/automaticAcceptanceGuard.js";
+import { renewalAllowsFutureMatching } from "../renewalLedgerLinks/futureMatching.js";
 import { usePrivacyMode } from "../privacyDisplay.js";
 import ManualEntryDialog from "../portfolio/ManualEntryDialog.js";
 import {
@@ -131,6 +140,7 @@ import BillsCardOptions from "./renewals/BillsCardOptions";
 import DetectedSubscriptionsCard from "./renewals/DetectedSubscriptionsCard";
 import DetectedSubscriptionEvidence from "./renewals/DetectedSubscriptionEvidence";
 import DetectedRenewalSaveError from "./renewals/DetectedRenewalSaveError";
+import ExpectedChargeReviewDialog from "./renewals/ExpectedChargeReviewDialog";
 import DetectedSuggestionDecisionDialog from "./renewals/DetectedSuggestionDecisionDialog";
 import { buildDetectedSubscriptionDraft } from "./renewals/detectedSubscriptionDraft";
 import NegotiationPlaybookAction from "./renewals/NegotiationPlaybookAction";
@@ -301,7 +311,11 @@ export default memo(function RenewalsTab({
     if (isDemo) setDemoRenewals(nextRenewals);
     else portfolioContext.adoptPersistedRenewals(nextRenewals);
   }, [isDemo, portfolioContext.adoptPersistedRenewals]);
-  const { setRenewals, persistRenewalsAcknowledged } = useCanonicalRenewalMutations({
+  const {
+    setRenewals,
+    persistRenewalsAcknowledged,
+    persistRenewalMutationAcknowledged,
+  } = useCanonicalRenewalMutations({
     isDemo,
     renewals,
     setDemoRenewals,
@@ -348,6 +362,9 @@ export default memo(function RenewalsTab({
   const pendingDetectedRenewalIdRef = useRef<string | null>(null);
   const [createSeparateDetectedExpense, setCreateSeparateDetectedExpense] = useState(false);
   const [reviewingRenewalLedgerId, setReviewingRenewalLedgerId] = useState<string | null>(null);
+  const [reviewingExpectedCharge, setReviewingExpectedCharge] = useState<ExpectedChargeReviewCandidate | null>(null);
+  const [expectedChargeReviewSaving, setExpectedChargeReviewSaving] = useState(false);
+  const [expectedChargeReviewError, setExpectedChargeReviewError] = useState<string | null>(null);
   const [renewalDateAction, setRenewalDateAction] = useState<RenewalDateActionState | null>(null);
 
   const dismissAuditSignal = useCallback((signalId: string) => {
@@ -510,6 +527,29 @@ export default memo(function RenewalsTab({
     () => buildGroupedRenewalItems(renewals || [], cardAnnualFees || []),
     [renewals, cardAnnualFees]
   );
+  const expectedChargeReviewCandidates = useMemo(
+    () => findExpectedChargeReviewCandidates({
+      renewals: renewals || [],
+      store: renewalLedgerLinks.links.store,
+      matches: renewalLedgerLinks.matches,
+      ledgerState: renewalLedgerLinks.ledgerState,
+      storeHealthy: renewalLedgerLinks.storeHealthy,
+      today: localIsoDate(),
+    }),
+    [
+      renewalLedgerLinks.ledgerState,
+      renewalLedgerLinks.links.store,
+      renewalLedgerLinks.matches,
+      renewalLedgerLinks.storeHealthy,
+      renewals,
+    ]
+  );
+  const activeExpectedChargeReview = reviewingExpectedCharge
+    ? expectedChargeReviewCandidates.find((candidate) =>
+        candidate.renewalId === reviewingExpectedCharge.renewalId &&
+        candidate.expectedDate === reviewingExpectedCharge.expectedDate
+      ) || null
+    : null;
   const activeItemCount = useMemo(() => countActiveRenewalItems(allItems), [allItems]);
   const inactiveItemCount = useMemo(() => countInactiveRenewalItems(allItems), [allItems]);
   const grouped = useMemo(
@@ -940,6 +980,43 @@ export default memo(function RenewalsTab({
     ]
   );
 
+  const recordExpectedChargeReview = useCallback(async (
+    candidate: ExpectedChargeReviewCandidate,
+    outcome: ExpectedChargeReviewOutcome
+  ) => {
+    setExpectedChargeReviewSaving(true);
+    setExpectedChargeReviewError(null);
+    try {
+      const reviewedAt = new Date().toISOString();
+      await persistRenewalMutationAcknowledged((currentRenewals) => {
+        const matchingIndexes = currentRenewals
+          .map((renewal, index) => String(renewal.id || "") === candidate.renewalId ? index : -1)
+          .filter((index) => index >= 0);
+        const currentRenewal = currentRenewals[candidate.renewalIndex];
+        if (
+          matchingIndexes.length !== 1 ||
+          matchingIndexes[0] !== candidate.renewalIndex ||
+          !currentRenewal ||
+          !renewalAllowsFutureMatching(currentRenewal) ||
+          renewalLinkingRevision(currentRenewal) !== renewalLinkingRevision(candidate.renewal)
+        ) {
+          throw new Error("expected_charge_review_expense_changed");
+        }
+        return currentRenewals.map((renewal, index) =>
+          index === candidate.renewalIndex
+            ? applyExpectedChargeReview(renewal, candidate, outcome, reviewedAt)
+            : renewal
+        );
+      });
+      setReviewingExpectedCharge(null);
+      haptic.success();
+    } catch {
+      setExpectedChargeReviewError("Catalyst could not save this update.");
+    } finally {
+      setExpectedChargeReviewSaving(false);
+    }
+  }, [persistRenewalMutationAcknowledged]);
+
   const updateStackParent = useCallback(
     (renewalIndex: number | null | undefined, parentMerchant: string) => {
       if (renewalIndex == null || renewalIndex < 0) return;
@@ -1311,6 +1388,22 @@ export default memo(function RenewalsTab({
       cards.push({ ...props, id, sort, date: signalRecencyValue(signal) });
     };
 
+    for (const candidate of expectedChargeReviewCandidates) {
+      cards.push({
+        id: `expected-charge:${candidate.renewalId}:${candidate.expectedDate}`,
+        sort: 1,
+        date: candidate.expectedDate,
+        severity: "warning",
+        title: `${candidate.renewal.name} payment needs a check`,
+        description: `Expected ${formatLongRenewalDate(candidate.expectedDate)}; no posted or pending match was found in the latest complete Ledger sync.`,
+        actionLabel: "Review",
+        onAction: () => {
+          setExpectedChargeReviewError(null);
+          setReviewingExpectedCharge(candidate);
+        },
+      });
+    }
+
     for (const signal of subscriptionSignals.trialConversions) {
       const days = Number(signal.daysSinceConversion);
       const happened = Number.isFinite(days) && days >= 0;
@@ -1403,7 +1496,7 @@ export default memo(function RenewalsTab({
     return cards
       .sort((left, right) => left.sort - right.sort || right.date.localeCompare(left.date))
       .map(({ sort: _sort, date: _date, id: _id, ...props }) => props);
-  }, [allItems, dismissAuditSignal, dismissedSignalIds, missedRewardsMonthlyTotal, openRenewalNegotiation, privacyMode, reviewAuditSignal, reviewBundleOpportunities, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
+  }, [allItems, dismissAuditSignal, dismissedSignalIds, expectedChargeReviewCandidates, missedRewardsMonthlyTotal, openRenewalNegotiation, privacyMode, reviewAuditSignal, reviewBundleOpportunities, showBestCardChip, subscriptionSignals, topMissedRewardDetail]);
   const savingsOpportunities = useMemo(
     () =>
       detectRenewalSavingsOpportunities({
@@ -2016,6 +2109,50 @@ export default memo(function RenewalsTab({
             onOneTime={detectedDecisions.dismissLane}
             onDismiss={detectedDecisions.dismissEvidence}
             onAlreadyTracked={detectedDecisions.linkSelectedRenewal}
+          />
+        ) : null}
+        {activeExpectedChargeReview ? (
+          <ExpectedChargeReviewDialog
+            candidate={activeExpectedChargeReview}
+            saving={expectedChargeReviewSaving}
+            error={expectedChargeReviewError}
+            onClose={() => {
+              setExpectedChargeReviewError(null);
+              setReviewingExpectedCharge(null);
+            }}
+            onCancelled={() => {
+              cancelRenewal(
+                activeExpectedChargeReview.renewal as GroupedRenewalItem,
+                activeExpectedChargeReview.renewalIndex
+              );
+            }}
+            onPaused={() => {
+              const candidate = activeExpectedChargeReview;
+              setExpectedChargeReviewError(null);
+              setReviewingExpectedCharge(null);
+              openPauseRenewal(
+                {
+                  ...candidate.renewal,
+                  nextDue: candidate.expectedDate,
+                  originalIndex: candidate.renewalIndex,
+                },
+                candidate.renewalIndex
+              );
+            }}
+            onReviewLedger={() => {
+              setExpectedChargeReviewError(null);
+              setReviewingExpectedCharge(null);
+              navTo("portfolio", {
+                portfolioView: "ledger",
+                ledgerFilter: { type: "browse" },
+              });
+            }}
+            onWaived={() => {
+              void recordExpectedChargeReview(activeExpectedChargeReview, "waived");
+            }}
+            onStillExpected={() => {
+              void recordExpectedChargeReview(activeExpectedChargeReview, "still_expected");
+            }}
           />
         ) : null}
         {reviewingRenewalLedger ? (

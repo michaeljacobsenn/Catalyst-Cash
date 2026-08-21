@@ -62,14 +62,22 @@ export function useCanonicalRenewalMutations({
     void enqueueMutation(resolveNext).catch(() => undefined);
   }, [enqueueMutation, isDemo, setDemoRenewals]);
 
-  const persistRenewalsAcknowledged = useCallback(async (nextRenewals: Renewal[]) => {
+  const persistRenewalMutationAcknowledged = useCallback(async (
+    resolveNext: (previousRenewals: Renewal[]) => Renewal[]
+  ) => {
     if (isDemo) {
+      const nextRenewals = resolveNext(renewalsRef.current);
       renewalsRef.current = nextRenewals;
       setDemoRenewals(nextRenewals);
       return;
     }
-    await enqueueMutation(() => nextRenewals);
+    await enqueueMutation(resolveNext);
   }, [enqueueMutation, isDemo, setDemoRenewals]);
 
-  return { setRenewals, persistRenewalsAcknowledged };
+  const persistRenewalsAcknowledged = useCallback(
+    (nextRenewals: Renewal[]) => persistRenewalMutationAcknowledged(() => nextRenewals),
+    [persistRenewalMutationAcknowledged]
+  );
+
+  return { setRenewals, persistRenewalsAcknowledged, persistRenewalMutationAcknowledged };
 }

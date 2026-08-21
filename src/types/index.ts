@@ -745,6 +745,12 @@ export interface Renewal {
   negotiatedAt?: string;
   savingsOutcomeKind?: "negotiated";
   status?: "active" | "skipped" | "cancelled" | "paused";
+  expectedChargeReview?: {
+    expectedDate: string;
+    outcome: "waived" | "still_expected";
+    reviewedAt: string;
+    reviewedOn?: string;
+  };
   skipDate?: string;
   skippedAt?: string;
   pausedAt?: string;
