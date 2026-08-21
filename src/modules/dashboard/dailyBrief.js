@@ -1,3 +1,4 @@
+import { localIsoDate } from "../dateHelpers.js";
 import { getProjectedRenewalNextDue, normalizeRenewalIntervalUnit } from "../renewalSchedule";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -20,7 +21,7 @@ function toNumber(value) {
 
 function isoToday(value) {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  return new Date().toISOString().split("T")[0];
+  return localIsoDate();
 }
 
 function dateAtNoon(dateStr) {

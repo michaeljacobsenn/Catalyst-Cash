@@ -9,6 +9,7 @@ import {
   type RewardOffer,
 } from "../rewardOffers.js";
 import type { SignupBonusProgress } from "../signupBonuses.js";
+import { localIsoDate } from "../dateHelpers.js";
 import { getRenewalIntroEndDate } from "../renewalSchedule.js";
 import { toCents } from "../moneyMath.js";
 
@@ -76,7 +77,7 @@ export interface TrialValueNotificationInput {
 }
 
 function toDateOnly(value: Date) {
-  return value.toISOString().slice(0, 10);
+  return localIsoDate(value);
 }
 
 function parseIsoDate(value: unknown) {

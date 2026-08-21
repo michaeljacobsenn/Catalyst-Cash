@@ -26,6 +26,21 @@ async function route(path, fetchWithTimeout = vi.fn()) {
 }
 
 describe("market routes", () => {
+  it("computes missing change fields instead of coercing null values to zero", () => {
+    expect(__marketRouteInternals.buildMarketQuote({
+      symbol: "AAPL",
+      price: 205,
+      previousClose: 200,
+      change: null,
+      changePct: "",
+      name: "Apple",
+      currency: "USD",
+    })).toMatchObject({
+      change: 5,
+      changePct: 2.5,
+    });
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -72,6 +87,44 @@ describe("market routes", () => {
       "BRK-B": { price: 500, previousClose: 490 },
       "BTC-USD": { price: 65000, previousClose: 64000 },
     });
+  });
+
+  it("uses the last valid close when Yahoo ends a series with null placeholders", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn(async () => new Response(JSON.stringify({
+      AAPL: {
+        symbol: "AAPL",
+        close: [200, 205, null],
+        chartPreviousClose: 200,
+      },
+    }), { headers: { "Content-Type": "application/json" } }));
+
+    const response = await route("/market?symbols=AAPL", fetchWithTimeout);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: {
+        AAPL: {
+          price: 205,
+          previousClose: 200,
+          change: 5,
+          changePct: 2.5,
+        },
+      },
+    });
+    expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not expose upstream failure details", async () => {
+    stubCache();
+    const fetchWithTimeout = vi.fn(async () => {
+      throw new Error("internal provider details");
+    });
+
+    const response = await route("/market?symbols=AAPL", fetchWithTimeout);
+
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toEqual({ error: "Market data unavailable" });
   });
 
   it("builds Yahoo fallback quote URLs with URLSearchParams", async () => {

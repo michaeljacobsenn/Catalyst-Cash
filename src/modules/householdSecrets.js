@@ -60,13 +60,22 @@ export async function setHouseholdCredentials(householdId, passcode) {
     return { householdId: "", passcode: "" };
   }
 
-  await Promise.all([
+  const [idSaved, passcodeSaved] = await Promise.all([
     setNativeSecureItem(HOUSEHOLD_ID_KEY, nextId),
     setNativeSecureItem(HOUSEHOLD_PASSCODE_KEY, nextPasscode),
-    clearProtectedFallbackSecrets(),
   ]);
 
-  await clearLegacyPlaintextSecrets();
+  if (!idSaved || !passcodeSaved) {
+    await Promise.all([
+      deleteNativeSecureItem(HOUSEHOLD_ID_KEY).catch(() => false),
+      deleteNativeSecureItem(HOUSEHOLD_PASSCODE_KEY).catch(() => false),
+      clearProtectedFallbackSecrets(),
+    ]);
+    await clearLegacyPlaintextSecrets();
+    return { householdId: "", passcode: "" };
+  }
+
+  await Promise.all([clearProtectedFallbackSecrets(), clearLegacyPlaintextSecrets()]);
   return { householdId: nextId, passcode: nextPasscode };
 }
 

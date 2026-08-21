@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
+import { localIsoDate } from "../dateHelpers.js";
 import { buildDashboardSafetyModel } from "./safetyModel.js";
 
 describe("buildDashboardSafetyModel", () => {
+  it("uses the local calendar day when callers omit todayStr", () => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const snapshot = buildDashboardSafetyModel({
+      spendableCash: 500,
+      renewals: [{ name: "Internet", amount: 80, nextDue: localIsoDate(tomorrow) }],
+      cards: [],
+    });
+
+    expect(snapshot.upcomingBills30d).toBe(80);
+    expect(snapshot.safeToSpend).toBe(420);
+  });
+
   it("marks a healthy buffer as stable", () => {
     const snapshot = buildDashboardSafetyModel({
       spendableCash: 3000,

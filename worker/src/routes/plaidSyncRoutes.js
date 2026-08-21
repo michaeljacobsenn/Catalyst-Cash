@@ -3,6 +3,7 @@ import { resolveEffectiveTier } from "../lib/revenueCat.js";
 import { getStoredSyncRow } from "../lib/plaidSync.js";
 import { recordPlaidUsageDaily } from "../lib/plaidRoi.js";
 import { buildPlaidTransactionSnapshotStatus } from "../lib/plaidTransactionSnapshotStatus.js";
+import { buildPlaidFailedItem, buildPlaidSyncOutcome, buildPlaidSyncResponse } from "../lib/plaidSyncOutcome.js";
 import {
   PLAID_BALANCE_REFRESH_COOLDOWNS,
   PLAID_DEEP_SYNC_COOLDOWNS,
@@ -229,7 +230,7 @@ async function handlePlaidForceSyncRoute(context) {
             }
           }
 
-          let anySuccess = false;
+          const syncedItemIds = [];
           const failedItems = [];
           for (const item of targetItems) {
             const { access_token, item_id: syncItemId } = item;
@@ -270,16 +271,14 @@ async function handlePlaidForceSyncRoute(context) {
                 source: "manual",
                 result,
               });
-              anySuccess = true;
+              syncedItemIds.push(normalizedItemId);
             } catch (err) {
               const providerError = extractPlaidProviderError(err);
-              failedItems.push({
+              failedItems.push(buildPlaidFailedItem({
                 itemId: syncItemId || "default",
-                errorCode: providerError.errorCode,
-                errorType: providerError.errorType,
-                reconnectRequired: providerError.reconnectRequired,
-                message: providerError.displayMessage || providerError.rawMessage || "Live Plaid sync failed.",
-              });
+                providerError,
+                fallbackMessage: "Live Plaid sync failed.",
+              }));
               workerLog(env, "warn", "plaid-sync", "Manual sync item failed", {
                 error: err,
                 itemId: syncItemId || "default",
@@ -287,30 +286,12 @@ async function handlePlaidForceSyncRoute(context) {
             }
           }
 
-          if (anySuccess) {
-            return new Response(JSON.stringify({
-              success: true,
-              syncedItemIds: targetItems.map(item => item.item_id || "default"),
-              limitedToItemId,
-            }), { status: 200, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
-          } else {
-            const reconnectRequiredItemIds = failedItems
-              .filter((item) => item.reconnectRequired)
-              .map((item) => item.itemId);
-            const allReconnectRequired = failedItems.length > 0 && reconnectRequiredItemIds.length === failedItems.length;
-            return new Response(JSON.stringify({
-              error: allReconnectRequired ? "reconnect_required" : "sync_failed",
-              message: allReconnectRequired
-                ? "One or more linked banks need to be reconnected before live balances can refresh."
-                : "Live Plaid sync failed before fresh balances were returned.",
-              failedItems,
-              reconnectRequiredItemIds,
-            }), {
-              status: allReconnectRequired ? 409 : 500,
-              headers: buildHeaders(cors, { "Content-Type": "application/json" }),
-            });
-          }
-        
+          const outcome = buildPlaidSyncOutcome({
+            syncedItemIds,
+            failedItems,
+            limitedToItemId,
+          });
+          return buildPlaidSyncResponse(outcome, buildHeaders(cors, { "Content-Type": "application/json" }));
 }
 
 async function handlePlaidDeepSyncRoute(context) {
@@ -356,21 +337,24 @@ async function handlePlaidDeepSyncRoute(context) {
             return new Response(JSON.stringify({ error: "No plaid items" }), { status: 404, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
           }
 
+          const syncedItemIds = [];
+          const failedItems = [];
           for (const dItem of deepItems) {
+            const itemId = dItem.item_id || "default";
             try {
               const result = await refreshPlaidItemCache({
                 db: env.DB,
                 userId: plaidActor.userId,
-                itemId: dItem.item_id || "default",
+                itemId,
                 accessToken: dItem.access_token,
                 plaidDomain,
                 env,
-                existingRow: await getStoredSyncRow(env.DB, plaidActor.userId, dItem.item_id || "default"),
+                existingRow: await getStoredSyncRow(env.DB, plaidActor.userId, itemId),
                 refreshLiabilities: true,
               });
               await recordPlaidUsageDaily(env.DB, {
                 userId: plaidActor.userId,
-                itemId: dItem.item_id || "default",
+                itemId,
                 source: "deep",
                 balancesRefreshed: result.balancesRefreshed,
                 transactionsRefreshed: result.transactionsRefreshed,
@@ -381,12 +365,27 @@ async function handlePlaidDeepSyncRoute(context) {
                 source: "deep",
                 result,
               });
+              syncedItemIds.push(itemId);
             } catch (err) {
+              const providerError = extractPlaidProviderError(err);
+              failedItems.push(buildPlaidFailedItem({
+                itemId,
+                providerError,
+                fallbackMessage: "Deep Plaid sync failed.",
+              }));
               workerLog(env, "warn", "plaid-sync", "Deep sync item failed", {
                 error: err,
-                itemId: dItem.item_id || "default",
+                itemId,
               });
             }
+          }
+
+          const outcome = buildPlaidSyncOutcome({
+            syncedItemIds,
+            failedItems,
+          });
+          if (outcome.status !== 200) {
+            return buildPlaidSyncResponse(outcome, buildHeaders(cors, { "Content-Type": "application/json" }));
           }
 
           await env.DB.prepare(
@@ -394,8 +393,7 @@ async function handlePlaidDeepSyncRoute(context) {
              ON CONFLICT(user_id, item_id) DO UPDATE SET last_synced_at=CURRENT_TIMESTAMP`
           ).bind(plaidActor.userId).run();
 
-          return new Response(JSON.stringify({ success: true }), { status: 200, headers: buildHeaders(cors, { "Content-Type": "application/json" }) });
-        
+          return buildPlaidSyncResponse(outcome, buildHeaders(cors, { "Content-Type": "application/json" }));
 }
 
 async function handlePlaidSyncStatusRoute(context) {

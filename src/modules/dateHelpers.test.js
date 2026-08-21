@@ -32,6 +32,17 @@ describe("getISOWeek", () => {
     expect(result).toMatch(/^\d{4}-W\d{2}$/);
   });
 
+  it("uses the ISO week-year across calendar-year boundaries", () => {
+    expect(getISOWeek("2025-12-29")).toBe("2026-W01");
+    expect(getISOWeek("2025-12-31")).toBe("2026-W01");
+    expect(getISOWeek("2026-01-04")).toBe("2026-W01");
+    expect(getISOWeek("2026-01-05")).toBe("2026-W02");
+  });
+
+  it("rejects impossible calendar dates", () => {
+    expect(getISOWeek("2026-02-30")).toBeNull();
+  });
+
   it("returns null for empty input", () => {
     expect(getISOWeek(null)).toBeNull();
     expect(getISOWeek("")).toBeNull();
@@ -76,12 +87,20 @@ describe("computeStreak", () => {
     // Create audits with a gap
     const today = new Date();
     const audits = [
-      { date: today.toISOString().split("T")[0], isTest: false },
+      { date: localIsoDate(today), isTest: false },
       // Skip a week
-      { date: new Date(today.getTime() - 14 * 86400000).toISOString().split("T")[0], isTest: false },
+      { date: localIsoDate(new Date(today.getTime() - 14 * 86400000)), isTest: false },
     ];
     const streak = computeStreak(audits);
-    expect(streak).toBeLessThanOrEqual(2); // Gap should break the streak
+    expect(streak).toBe(1);
+  });
+
+  it("counts consecutive weeks across the ISO week-year boundary", () => {
+    expect(computeStreak([
+      { date: "2026-01-05", isTest: false },
+      { date: "2026-01-01", isTest: false },
+      { date: "2025-12-22", isTest: false },
+    ])).toBe(3);
   });
 });
 

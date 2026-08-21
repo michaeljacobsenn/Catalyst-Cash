@@ -16,6 +16,55 @@ function buildYahooUrl(baseUrl, params) {
   return url.toString();
 }
 
+function finiteNumber(value) {
+  if (value == null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function lastPositiveNumber(values) {
+  if (!Array.isArray(values)) return null;
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = finiteNumber(values[index]);
+    if (value != null && value > 0) return value;
+  }
+  return null;
+}
+
+function buildMarketQuote({
+  symbol,
+  price,
+  previousClose,
+  change,
+  changePct,
+  name,
+  currency,
+}) {
+  const normalizedPrice = finiteNumber(price);
+  if (normalizedPrice == null || normalizedPrice <= 0) return null;
+
+  const normalizedPreviousClose = finiteNumber(previousClose);
+  const safePreviousClose = normalizedPreviousClose != null && normalizedPreviousClose > 0
+    ? normalizedPreviousClose
+    : null;
+  const computedChange = safePreviousClose != null ? normalizedPrice - safePreviousClose : null;
+  const normalizedChange = finiteNumber(change) ?? computedChange;
+  const normalizedChangePct = finiteNumber(changePct) ??
+    (safePreviousClose != null ? (computedChange / safePreviousClose) * 100 : null);
+  const normalizedSymbol = String(symbol || "").trim().toUpperCase();
+
+  return {
+    price: normalizedPrice,
+    previousClose: safePreviousClose,
+    change: normalizedChange == null ? null : +normalizedChange.toFixed(2),
+    changePct: normalizedChangePct == null ? null : +normalizedChangePct.toFixed(2),
+    name: String(name || normalizedSymbol).trim().slice(0, 160) || normalizedSymbol,
+    currency: /^[A-Z]{3}$/.test(String(currency || "").trim().toUpperCase())
+      ? String(currency).trim().toUpperCase()
+      : "USD",
+  };
+}
+
 export async function handleMarketRoute({
   request,
   url,
@@ -75,9 +124,8 @@ export async function handleMarketRoute({
 
       if (yfData[sym]) {
         const directSymbolData = yfData[sym];
-        const closes = directSymbolData.close || [];
-        price = closes[closes.length - 1] || null;
-        prevClose = directSymbolData.chartPreviousClose || directSymbolData.previousClose || null;
+        price = lastPositiveNumber(directSymbolData.close);
+        prevClose = directSymbolData.chartPreviousClose ?? directSymbolData.previousClose ?? null;
         name = directSymbolData.symbol || sym;
       } else if (yfData?.spark?.result) {
         const spark = yfData.spark.result.find((row) => row.symbol === sym);
@@ -89,16 +137,14 @@ export async function handleMarketRoute({
         }
       }
 
-      if (price != null) {
-        result[sym] = {
-          price,
-          previousClose: prevClose,
-          change: price && prevClose ? +(price - prevClose).toFixed(2) : null,
-          changePct: price && prevClose ? +(((price - prevClose) / prevClose) * 100).toFixed(2) : null,
-          name,
-          currency: "USD",
-        };
-      }
+      const quote = buildMarketQuote({
+        symbol: sym,
+        price,
+        previousClose: prevClose,
+        name,
+        currency: "USD",
+      });
+      if (quote) result[sym] = quote;
     }
 
     if (Object.keys(result).length === 0) {
@@ -115,14 +161,18 @@ export async function handleMarketRoute({
       if (fallbackRes.ok) {
         const fallbackData = await fallbackRes.json();
         for (const quote of fallbackData?.quoteResponse?.result || []) {
-          result[quote.symbol] = {
-            price: quote.regularMarketPrice ?? null,
-            previousClose: quote.regularMarketPreviousClose ?? null,
-            change: quote.regularMarketChange != null ? +quote.regularMarketChange.toFixed(2) : null,
-            changePct: quote.regularMarketChangePercent != null ? +quote.regularMarketChangePercent.toFixed(2) : null,
-            name: quote.shortName || quote.longName || quote.symbol,
-            currency: quote.currency || "USD",
-          };
+          const symbol = String(quote?.symbol || "").trim().toUpperCase();
+          if (!symbols.includes(symbol)) continue;
+          const normalizedQuote = buildMarketQuote({
+            symbol,
+            price: quote.regularMarketPrice,
+            previousClose: quote.regularMarketPreviousClose,
+            change: quote.regularMarketChange,
+            changePct: quote.regularMarketChangePercent,
+            name: quote.shortName || quote.longName || symbol,
+            currency: quote.currency,
+          });
+          if (normalizedQuote) result[symbol] = normalizedQuote;
         }
       }
     }
@@ -134,8 +184,8 @@ export async function handleMarketRoute({
       status: 200,
       headers: buildHeaders(cors, { "Content-Type": "application/json", "X-Cache": "MISS" }),
     });
-  } catch (err) {
-    return new Response(JSON.stringify({ error: err.message || "Market data unavailable" }), {
+  } catch {
+    return new Response(JSON.stringify({ error: "Market data unavailable" }), {
       status: 502,
       headers: buildHeaders(cors, { "Content-Type": "application/json" }),
     });
@@ -144,6 +194,8 @@ export async function handleMarketRoute({
 
 export const __marketRouteInternals = {
   MARKET_SYMBOL_RE,
+  buildMarketQuote,
   buildYahooUrl,
+  lastPositiveNumber,
   normalizeMarketSymbols,
 };

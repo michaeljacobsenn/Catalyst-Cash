@@ -2,6 +2,7 @@
 // sent to the AI. Extracted from InputForm.jsx for clarity.
 // Pure function: no React hooks or state.
   import { resolveCardLabel } from "./cards.js";
+  import { localIsoDate } from "./dateHelpers.js";
   import { getOtherAssetSourceId } from "./assetSourceIds.js";
   import {
     getManualInvestmentSourceId,
@@ -61,7 +62,7 @@ export function buildSnapshotMessage({
   const manualHoldings = activeConfig?.holdings || _financialConfig?.holdings || {};
   const excludedInvestmentSourceIds = activeConfig?.excludedInvestmentSourceIds || [];
   const selectedInvestments = Array.isArray(form?.investments) ? form.investments : [];
-  const snapshotDate = form?.date || new Date().toISOString().slice(0, 10);
+  const snapshotDate = form?.date || localIsoDate();
   const allRecurringItems = [...(Array.isArray(renewals) ? renewals : []), ...(Array.isArray(cardAnnualFees) ? cardAnnualFees : [])]
     .map((item) => rolloverRenewalForToday(item, snapshotDate).renewal)
     .filter((item) => item && !item.isCancelled && !item.archivedAt && !item.isExpired);

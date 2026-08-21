@@ -1,3 +1,4 @@
+import { localIsoDate } from "./dateHelpers.js";
 import { normalizeIsoDate, normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit } from "./renewalSchedule.js";
 import { getRenewalTombstoneKeys } from "./renewalTombstones.js";
 
@@ -53,7 +54,7 @@ function displayTombstoneText(value) {
 function inferNextDueFromDay(day, referenceDate) {
   const safeDay = Math.max(1, Math.min(31, Math.round(Number(day) || 0)));
   if (!safeDay) return undefined;
-  const referenceKey = normalizeIsoDate(referenceDate) || new Date().toISOString().slice(0, 10);
+  const referenceKey = normalizeIsoDate(referenceDate) || localIsoDate();
   const [year, month] = referenceKey.split("-").map(Number);
   if (!year || !month) return undefined;
   const candidateForOffset = (monthOffset) => {
@@ -116,7 +117,7 @@ export function reconcilePortfolioRenewalsWithTombstones(
   renewals = [],
   deletedKeys = new Set(),
   deletedIntents = new Map(),
-  referenceDate = new Date().toISOString().slice(0, 10)
+  referenceDate = localIsoDate()
 ) {
   const source = Array.isArray(renewals) ? renewals : [];
   if (!deletedKeys?.size) return source;

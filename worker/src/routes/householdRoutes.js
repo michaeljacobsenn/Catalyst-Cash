@@ -13,6 +13,12 @@ export async function handleHouseholdRoute({
   workerLog,
 }) {
   if (!url.pathname.startsWith("/api/household/")) return null;
+  if (url.pathname === "/api/household/sync" && request.method !== "POST") {
+    return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+      status: 405,
+      headers: buildHeaders(cors, { "Content-Type": "application/json", Allow: "POST" }),
+    });
+  }
 
   if (!env.DB) {
     return new Response(JSON.stringify({ error: "DB not configured" }), {
@@ -33,8 +39,14 @@ export async function handleHouseholdRoute({
           headers: buildHeaders(cors, { "Content-Type": "application/json" }),
         });
       }
-      const body = await request.json();
-      const action = body?.action;
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return new Response(JSON.stringify({ error: "invalid_json" }), {
+          status: 400,
+          headers: buildHeaders(cors, { "Content-Type": "application/json" }),
+        });
+      }
+      const action = body.action;
       const householdId = String(body?.householdId || "").trim();
       const authToken = String(body?.authToken || "").trim();
       const legacyAuthToken = String(body?.legacyAuthToken || "").trim();
@@ -243,7 +255,8 @@ export async function handleHouseholdRoute({
       );
     }
   } catch (err) {
-    return new Response(JSON.stringify({ error: "Household sync error", details: err.message }), {
+    workerLog?.(env, "error", "household-sync", "Household sync request failed", { error: err });
+    return new Response(JSON.stringify({ error: "household_sync_unavailable" }), {
       status: 500,
       headers: buildHeaders(cors, { "Content-Type": "application/json" }),
     });

@@ -12,6 +12,7 @@
  * @property {string} [todayStr]
  */
 
+import { localIsoDate } from "../dateHelpers.js";
 import {
   getProjectedRenewalNextDue,
   getRenewalEffectiveAmount,
@@ -43,7 +44,7 @@ function normalizeDateInput(dateStr) {
   return null;
 }
 
-function daysUntil(dateStr, todayStr = new Date().toISOString().split("T")[0]) {
+function daysUntil(dateStr, todayStr = localIsoDate()) {
   const normalized = normalizeDateInput(dateStr);
   if (!normalized) return null;
   const due = new Date(`${normalized}T12:00:00Z`);
@@ -119,7 +120,8 @@ export function buildDashboardSafetyModel({
   const safeSavingsCash = Math.max(0, toNumber(savingsCash));
   const safeFloor = Math.max(0, toNumber(floor));
   const safeAllowance = Math.max(0, toNumber(weeklySpendAllowance));
-  const upcomingBills30d = sumUpcomingRenewals(renewals, 30, todayStr);
+  const referenceDate = todayStr || localIsoDate();
+  const upcomingBills30d = sumUpcomingRenewals(renewals, 30, referenceDate);
   const cardMinimums = sumCardMinimums(cards);
   const protectedNeed = safeFloor + safePendingCharges + upcomingBills30d + cardMinimums;
   const safeToSpend = safeSpendableCash - protectedNeed;
