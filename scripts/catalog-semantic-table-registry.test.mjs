@@ -68,6 +68,44 @@ describe("semantic claim scanner exclusions", () => {
       .toEqual(["catalogUpdateToastShown"]);
   });
 
+  // The presentation veto is deliberately separate from NON_FACTUAL_SCALAR_NAME_PATTERN,
+  // which is also applied to nested property claims. Folding these tokens into the
+  // shared pattern silently suppressed genuine nested financial claims.
+  it("does not suppress nested property claims that carry presentation word stems", () => {
+    const { candidates } = discoverSemanticTables(fixtureRoot("src/modules/nestedFixture.ts", [
+      "export function buildOfferSummary() {",
+      "  return {",
+      "    feeGrid: 95,",
+      "    apyGap: 4.25,",
+      "    rewardRateGrid: 5,",
+      "    bonusGapAmount: 200,",
+      "  };",
+      "}",
+      "",
+    ].join("\n")), { asOf: "2026-09-03" });
+    expect((candidates || []).filter((candidate) => candidate.kind === "claim")).toHaveLength(4);
+  });
+
+  it.each([
+    ["GAP_CARD_REWARD_RATE", "0.05"],
+    ["REWARD_RATE_GRID", "5"],
+    ["SPEND_VELOCITY_LIMIT", "5000"],
+    ["COVERAGE_GAP_THRESHOLD", "250"],
+    ["AIRLINE_FEE_CREDIT_PX", "200"],
+  ])("never suppresses %s, whose name carries money vocabulary", (binding, value) => {
+    expect(claimBindings("src/modules/moneyFixture.ts", `const ${binding} = ${value};\n`))
+      .toEqual([binding]);
+  });
+
+  it("suppresses only mutable booleans, never a mutable numeric or string fact", () => {
+    expect(claimBindings("src/modules/flagFixture.ts", "let catalogUpdateToastShown = false;\n"))
+      .toEqual([]);
+    expect(claimBindings("src/modules/countFixture.ts", "let PLAID_INSTITUTION_COUNT = 12000;\n"))
+      .toEqual(["PLAID_INSTITUTION_COUNT"]);
+    expect(claimBindings("src/modules/apyFixture.ts", "var CURRENT_SAVINGS_APY = 0.0425;\n"))
+      .toEqual(["CURRENT_SAVINGS_APY"]);
+  });
+
   it("still discovers genuine factual scalars that merely contain excluded word stems", () => {
     expect(claimBindings("src/modules/factualFixture.ts", [
       'const MAX_PRICE_REVIEW_DISMISSALS_PER_LIST = 3;',

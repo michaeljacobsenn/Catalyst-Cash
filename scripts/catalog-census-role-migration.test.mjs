@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -313,6 +314,36 @@ describe("v19.1 catalog census role migration provenance", () => {
     expect(result.artifact.reconciliation.unchangedUnitCount
       + result.artifact.reconciliation.mappedUnitCount)
       .toBe(result.artifact.reconciliation.sourceUnitCount);
+  }, 180_000);
+
+  // Every chain control lives behind schemaVersion 4. A downgrade to 3 would
+  // otherwise skip predecessor pinning, chain verification and the migrationId
+  // policy lookup while still reporting a green gate.
+  it("rejects a schemaVersion 3 downgrade of the pinned artifact", () => {
+    const downgraded = structuredClone(V21_ARTIFACT);
+    delete downgraded.predecessorAttestation;
+    downgraded.schemaVersion = 3;
+    const v3SourceKeys = Object.keys(ARTIFACT.sourceSnapshot);
+    downgraded.sourceSnapshot = Object.fromEntries(
+      v3SourceKeys
+        .filter((key) => key in downgraded.sourceSnapshot)
+        .map((key) => [key, downgraded.sourceSnapshot[key]]),
+    );
+    delete downgraded.artifactCanonicalHash;
+    downgraded.artifactCanonicalHash = catalogCensusRoleMigrationValueHash(downgraded);
+
+    const artifactPath = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "catalog-census-role-migration-")),
+      "downgraded.json",
+    );
+    fs.writeFileSync(artifactPath, JSON.stringify(downgraded, null, 2) + "\n");
+    try {
+      const result = runCatalogCensusRoleMigrationCheck({ root: ROOT, artifactPath });
+      expect(result.ok).toBe(false);
+      expect(result.errors).toEqual(["CHAINED_ARTIFACT_REQUIRED"]);
+    } finally {
+      fs.rmSync(path.dirname(artifactPath), { recursive: true, force: true });
+    }
   }, 180_000);
 
   it("fails closed when a chained artifact has no pinned chain policy", () => {

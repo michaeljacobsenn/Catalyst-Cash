@@ -1373,7 +1373,20 @@ export function runCatalogCensusRoleMigrationCheck({
   const summary = summarizeCatalogSurfaceCensus(census.contract, census.discovery, census.graph);
   let predecessorArtifact = null;
   let predecessorRawBytes = null;
-  if (artifact.schemaVersion === 4) {
+  // The pinned artifact must be a chained one. Every chain control lives behind
+  // schemaVersion 4, so accepting a schema 3 artifact here would let a downgrade
+  // skip predecessor pinning, chain verification and the migrationId policy
+  // lookup entirely while still reporting a green gate.
+  if (artifact.schemaVersion !== 4) {
+    return {
+      ok: false,
+      errors: ["CHAINED_ARTIFACT_REQUIRED"],
+      artifact,
+      summary,
+      absoluteArtifactPath,
+    };
+  }
+  {
     const chainPolicy = chainPolicyFor(artifact.migrationId);
     if (!chainPolicy) {
       return {
