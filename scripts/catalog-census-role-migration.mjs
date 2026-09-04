@@ -12,7 +12,7 @@ import {
 import { COVERAGE_UNIT_ROLES } from "./catalog-surface-inventory.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v20.1.json";
+const DEFAULT_ARTIFACT_PATH = "catalog/census-role-migration-v21.1.json";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
@@ -150,18 +150,32 @@ const PREDECESSOR_ATTESTATION_KEYS = [
   "reproducedTargetSnapshotHash",
 ];
 const V4_TOP_KEYS = [...V3_TOP_KEYS, "predecessorAttestation"];
-const CHAINED_PREDECESSOR_PATH = "catalog/census-role-migration-v19.1.json";
-const CHAINED_PREDECESSOR_RAW_SHA256 =
-  "6b0b3b5572e55030d9e54b95990fcc9fb26cc113f5e8fb7ed575b8c2d37eb066";
-const CHAINED_PREDECESSOR_CANONICAL_HASH =
-  "a2de77d3b46837a5927a2ef954d1b3a5c8baf967339baba5f77638d39579e933";
-const CHAINED_REPRODUCTION_COMMIT = "82ea5b8fbd5b97649ffb2edde81f47573d61324d";
-const DEFAULT_CHAIN_POLICY = Object.freeze({
-  artifactPath: CHAINED_PREDECESSOR_PATH,
-  rawSha256: CHAINED_PREDECESSOR_RAW_SHA256,
-  artifactCanonicalHash: CHAINED_PREDECESSOR_CANONICAL_HASH,
-  reproducedAtCommit: CHAINED_REPRODUCTION_COMMIT,
+// Each chained migration pins its own immediate predecessor. Policies are keyed by
+// migrationId so that validating a predecessor applies that predecessor's own pin
+// rather than the successor's, and so an unrecognised migrationId fails closed.
+const MIGRATION_CHAIN_POLICIES = Object.freeze({
+  "catalog-census-role-migration-v20.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v19.1.json",
+    rawSha256: "6b0b3b5572e55030d9e54b95990fcc9fb26cc113f5e8fb7ed575b8c2d37eb066",
+    artifactCanonicalHash: "a2de77d3b46837a5927a2ef954d1b3a5c8baf967339baba5f77638d39579e933",
+    reproducedAtCommit: "82ea5b8fbd5b97649ffb2edde81f47573d61324d",
+  }),
+  "catalog-census-role-migration-v21.1": Object.freeze({
+    artifactPath: "catalog/census-role-migration-v20.1.json",
+    rawSha256: "66c4f0f175f6d8b5f765a41c9764a9f8c170b14c856dbb715652a578a38ff726",
+    artifactCanonicalHash: "d3fd407d509679c8afa340159e424cebfa7c1905a6fee23851edd9ddd47a5c93",
+    reproducedAtCommit: "e0f38daf8c8edfd70a654bd35992e0caaa665047",
+  }),
 });
+// The 13-identity runtime binding transition is a one-time v20.1 property, not a
+// standing invariant of every chained migration.
+const RUNTIME_BINDING_TRANSITION_MIGRATION_ID = "catalog-census-role-migration-v20.1";
+
+function chainPolicyFor(migrationId) {
+  return typeof migrationId === "string" && Object.hasOwn(MIGRATION_CHAIN_POLICIES, migrationId)
+    ? MIGRATION_CHAIN_POLICIES[migrationId]
+    : null;
+}
 
 const TARGET_SNAPSHOT_KEYS = [
   "targetBaseCommit",
@@ -778,6 +792,7 @@ function validatePredecessorAttestation(
   predecessorRawBytes,
   errors,
   chainPolicy,
+  resolveChainedArtifact = null,
 ) {
   const attestation = artifact.predecessorAttestation;
   if (!exactKeys(attestation, PREDECESSOR_ATTESTATION_KEYS)) {
@@ -803,8 +818,31 @@ function validatePredecessorAttestation(
     errors.push("predecessorAttestation:VERIFIED_PREDECESSOR_REQUIRED");
     return;
   }
+  let grandparentArtifact = null;
+  let grandparentRawBytes = null;
+  if (predecessorArtifact.schemaVersion === 4) {
+    const predecessorPolicy = chainPolicyFor(predecessorArtifact.migrationId);
+    if (!predecessorPolicy) {
+      errors.push("predecessorAttestation:PREDECESSOR_CHAIN_POLICY_UNKNOWN");
+      return;
+    }
+    if (!resolveChainedArtifact) {
+      errors.push("predecessorAttestation:PREDECESSOR_CHAIN_UNRESOLVABLE");
+      return;
+    }
+    const resolved = resolveChainedArtifact(predecessorPolicy.artifactPath);
+    if (!resolved) {
+      errors.push("predecessorAttestation:PREDECESSOR_CHAIN_UNRESOLVABLE");
+      return;
+    }
+    grandparentArtifact = resolved.artifact;
+    grandparentRawBytes = resolved.rawBytes;
+  }
   const predecessorErrors = validateCatalogCensusRoleMigration({
     artifact: predecessorArtifact,
+    predecessorArtifact: grandparentArtifact,
+    predecessorRawBytes: grandparentRawBytes,
+    resolveChainedArtifact,
   });
   if (predecessorErrors.length > 0) {
     errors.push("predecessorAttestation:PREDECESSOR_INVALID");
@@ -1128,7 +1166,8 @@ export function validateCatalogCensusRoleMigration({
   summary = null,
   predecessorArtifact = null,
   predecessorRawBytes = null,
-  chainPolicy = DEFAULT_CHAIN_POLICY,
+  chainPolicy = null,
+  resolveChainedArtifact = null,
 } = {}) {
   const errors = [];
   const schemaVersion = artifact?.schemaVersion;
@@ -1145,13 +1184,19 @@ export function validateCatalogCensusRoleMigration({
   );
   validateSnapshot(artifact.targetSnapshot, TARGET_SNAPSHOT_KEYS, "targetSnapshot", errors);
   if (schemaVersion === 4) {
-    validatePredecessorAttestation(
-      artifact,
-      predecessorArtifact,
-      predecessorRawBytes,
-      errors,
-      chainPolicy,
-    );
+    const resolvedChainPolicy = chainPolicy || chainPolicyFor(artifact.migrationId);
+    if (!resolvedChainPolicy) {
+      errors.push("artifact.migrationId:UNKNOWN_CHAIN_POLICY");
+    } else {
+      validatePredecessorAttestation(
+        artifact,
+        predecessorArtifact,
+        predecessorRawBytes,
+        errors,
+        resolvedChainPolicy,
+        resolveChainedArtifact,
+      );
+    }
   }
   if (!exactKeys(artifact.reconciliation, RECONCILIATION_KEYS)) errors.push("reconciliation:EXACT_KEYS_REQUIRED");
   if (!exactKeys(artifact.mappingSchema, ["groupFields", "unitFields"])
@@ -1290,7 +1335,7 @@ export function validateCatalogCensusRoleMigration({
   const withoutArtifactHash = { ...artifact };
   delete withoutArtifactHash.artifactCanonicalHash;
   if (artifact.artifactCanonicalHash !== sha256(withoutArtifactHash)) errors.push("artifactCanonicalHash:MISMATCH");
-  if (schemaVersion === 4) {
+  if (schemaVersion === 4 && artifact.migrationId === RUNTIME_BINDING_TRANSITION_MIGRATION_ID) {
     validateChainedRuntimeBindingTransition(
       artifact,
       mappings,
@@ -1329,7 +1374,17 @@ export function runCatalogCensusRoleMigrationCheck({
   let predecessorArtifact = null;
   let predecessorRawBytes = null;
   if (artifact.schemaVersion === 4) {
-    if (artifact.predecessorAttestation?.artifactPath !== CHAINED_PREDECESSOR_PATH) {
+    const chainPolicy = chainPolicyFor(artifact.migrationId);
+    if (!chainPolicy) {
+      return {
+        ok: false,
+        errors: ["UNKNOWN_CHAIN_POLICY"],
+        artifact,
+        summary,
+        absoluteArtifactPath,
+      };
+    }
+    if (artifact.predecessorAttestation?.artifactPath !== chainPolicy.artifactPath) {
       return {
         ok: false,
         errors: ["PREDECESSOR_PATH_UNPINNED"],
@@ -1339,7 +1394,7 @@ export function runCatalogCensusRoleMigrationCheck({
       };
     }
     try {
-      const predecessorPath = path.join(root, CHAINED_PREDECESSOR_PATH);
+      const predecessorPath = path.join(root, chainPolicy.artifactPath);
       predecessorRawBytes = fs.readFileSync(predecessorPath);
       predecessorArtifact = JSON.parse(predecessorRawBytes.toString("utf8"));
     } catch (error) {
@@ -1357,6 +1412,14 @@ export function runCatalogCensusRoleMigrationCheck({
     summary,
     predecessorArtifact,
     predecessorRawBytes,
+    resolveChainedArtifact: (relative) => {
+      try {
+        const rawBytes = fs.readFileSync(path.join(root, relative));
+        return { artifact: JSON.parse(rawBytes.toString("utf8")), rawBytes };
+      } catch {
+        return null;
+      }
+    },
   });
   return {
     ok: errors.length === 0,

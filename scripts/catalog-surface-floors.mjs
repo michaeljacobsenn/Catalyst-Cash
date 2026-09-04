@@ -17,8 +17,8 @@ import { validateCatalogCensusRoleMigration } from "./catalog-census-role-migrat
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_FLOOR_PATH = "catalog/surface-inventory-floors.json";
-const CHAINED_MIGRATION_ARTIFACT_PATH = "catalog/census-role-migration-v20.1.json";
-const CHAINED_PREDECESSOR_ARTIFACT_PATH = "catalog/census-role-migration-v19.1.json";
+const CHAINED_MIGRATION_ARTIFACT_PATH = "catalog/census-role-migration-v21.1.json";
+const CHAINED_PREDECESSOR_ARTIFACT_PATH = "catalog/census-role-migration-v20.1.json";
 const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v3";
 const ENTITY_ID_ENCODING = "sha256-96-base64url";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
@@ -273,6 +273,7 @@ export function buildCatalogFloorMigrationAuthorization({
   predecessorRawBytes,
   summary = null,
   chainPolicy,
+  resolveChainedArtifact = null,
 } = {}) {
   if (artifact?.schemaVersion !== 4) {
     return {
@@ -288,6 +289,7 @@ export function buildCatalogFloorMigrationAuthorization({
     predecessorArtifact,
     predecessorRawBytes,
     ...(chainPolicy ? { chainPolicy } : {}),
+    ...(resolveChainedArtifact ? { resolveChainedArtifact } : {}),
   });
   if (errors.length > 0) {
     return {
@@ -724,6 +726,14 @@ export function runSurfaceInventoryFloorCheck({
         predecessorRawBytes,
         summary,
         ...(chainPolicy ? { chainPolicy } : {}),
+        resolveChainedArtifact: (relative) => {
+          try {
+            const rawBytes = fs.readFileSync(path.join(root, relative));
+            return { artifact: JSON.parse(rawBytes.toString("utf8")), rawBytes };
+          } catch {
+            return null;
+          }
+        },
       });
     } catch (error) {
       const blockingErrors = ["MIGRATION_ARTIFACT_READ_ERROR " + error.message];

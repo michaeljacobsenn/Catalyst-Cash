@@ -4,21 +4,21 @@
   "policy": "semantic-entity-value-and-role-acceptance-v3",
   "entityIdEncoding": "sha256-96-base64url",
   "contractVersion": "2026-08-20.1",
-  "acceptedInventoryHash": "d02b4e74c21fde4da19a686de05b3e070a515b30487520c9619a25df8b6f3695",
-  "acceptedCoverageUnitCount": 15415,
-  "acceptedCoverageUnitHash": "fa7fed55c22b837c5b4f467357adb84b1a3512777ee7a50c9161dea80c63520c",
+  "acceptedInventoryHash": "a68defe58726839381ed2fbc67e8cb03cff0670e97074d6ed6d0694dfaf92413",
+  "acceptedCoverageUnitCount": 15430,
+  "acceptedCoverageUnitHash": "b68d0e501eab2be74f9c45ac517d4c2f6e5b1c1bca959bd8b9c612c35185ee42",
   "acceptedFactUnitCount": 2519,
   "acceptedFactUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
-  "acceptedRoleBindingHash": "dbda0b7cb408f385959e8301c46ca5fb7eb62fba69f631cb643c1328c5ab03df",
+  "acceptedRoleBindingHash": "f7f56bae605f63c28e5aa0e1511bc11af829a9e911288494fc4ee377655ec913",
   "acceptedRoleCounts": {
     "ASSET": 786,
-    "CANONICAL_DETERMINISTIC": 3488,
+    "CANONICAL_DETERMINISTIC": 3500,
     "CANONICAL_FACT": 2519,
-    "DERIVED": 6530,
+    "DERIVED": 6533,
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "eac1441ff9436be0fac41698b66268b8a757656edaa5a7750c3baaaf6e8e1cc7",
+    "acceptedPathHash": "ad3a3d67619145a80a4f29707482766c36f803b8043758df4a84627265d6db8f",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -1211,6 +1211,7 @@
       "src/modules/renewalFinancialState/types.ts",
       "src/modules/renewalLedgerLinks/actions.ts",
       "src/modules/renewalLedgerLinks/automaticAcceptanceGuard.ts",
+      "src/modules/renewalLedgerLinks/expectedChargeReview.ts",
       "src/modules/renewalLedgerLinks/futureMatching.ts",
       "src/modules/renewalLedgerLinks/futureMatchingReview.ts",
       "src/modules/renewalLedgerLinks/lifecycleSync.ts",
@@ -1405,6 +1406,7 @@
       "src/modules/tabs/renewals/display.ts",
       "src/modules/tabs/renewals/editorLayout.ts",
       "src/modules/tabs/renewals/editorSections.tsx",
+      "src/modules/tabs/renewals/ExpectedChargeReviewDialog.tsx",
       "src/modules/tabs/renewals/helpers.ts",
       "src/modules/tabs/renewals/lifetimeSpend.ts",
       "src/modules/tabs/renewals/model.ts",
@@ -1601,6 +1603,7 @@
       "worker/src/lib/plaidLinkAttempts.js",
       "worker/src/lib/plaidRoi.js",
       "worker/src/lib/plaidSync.js",
+      "worker/src/lib/plaidSyncOutcome.js",
       "worker/src/lib/plaidTransactionSnapshotStatus.js",
       "worker/src/lib/providerClients.js",
       "worker/src/lib/quota.js",
@@ -2122,9 +2125,9 @@
     },
     {
       "id": "APP_RUNTIME_CONFIG",
-      "minimumEntityCount": 1311,
-      "minimumSignalCount": 113,
-      "minimumCoverageUnitCount": 433,
+      "minimumEntityCount": 1323,
+      "minimumSignalCount": 125,
+      "minimumCoverageUnitCount": 445,
       "requiredCoverageUnitIds": [
         "_2BZheDWuX3OvRf5",
         "_lImn70BcloaTQzx",
@@ -2144,6 +2147,7 @@
         "0OGvovja5GvNPYkK",
         "0p9jT7d4kgNoC7Ko",
         "0TKOS8N9x36FE34T",
+        "0tN2TecCG7C81J6g",
         "0VsWyeVURGpvo7KC",
         "17wNQhxZZlh15vyv",
         "1B9YENdjzD9-oPWG",
@@ -2163,6 +2167,7 @@
         "3t71wjssLVd_KnXV",
         "3u4A4fEQuf6s1n0r",
         "3y6qstzjxcAh92tZ",
+        "3YwfUQ9epwHHznqN",
         "43iwlzd_MDMq4h45",
         "45R9ebg0chyTJhsZ",
         "4Bybecms2BY1PLlt",
@@ -2175,10 +2180,12 @@
         "5kr2OEZijlgAxRCA",
         "5mpFKEfMMe3GTcSa",
         "5ncho5o1LRL59pJ3",
+        "5oGtXhID1UPgY5SW",
         "5PRIyYsGiMhuKP0n",
         "5pzJYyS2iyAABCjX",
         "5V2SJnDSaQjUZ9NP",
         "60SbrlIiyP5CxqTS",
+        "6AvXRR_MoC6HkIHk",
         "6igo18bEqYz4--W4",
         "6qvF0CgJGT-wGSdb",
         "6vIiQyrujb7N63Oi",
@@ -2206,6 +2213,7 @@
         "aiL2ORfnys15-5p-",
         "alnA4t5-ptyyrQv4",
         "APqSebJou2EW-RAG",
+        "AQ1nvfhcotML4zbX",
         "aQQPEZFr6dCrHjEq",
         "As9SktcrDyx92vxs",
         "AUd1L-yylXh1UHkf",
@@ -2285,6 +2293,8 @@
         "FqCYMdljUM1l2xWY",
         "g5-E7oGtdzUWKYzb",
         "G5qltMEuUKLceO40",
+        "GCe6OgLJZXIf4V49",
+        "GcP5bi2YbiSHYmIc",
         "GHvNAd9TtcUR9VFA",
         "gipOMP4EufYBL-OM",
         "gMd_JiFXRV3tsFJa",
@@ -2294,6 +2304,7 @@
         "Gufkmh9u6iGwM7So",
         "gvWfbpqWb12f7zix",
         "gWlFZ-ocnXNYACFB",
+        "H5jz3mgzeJJGqnVZ",
         "HC_dAvydv9TWzUM4",
         "hCPQdVDYDRIa4Liu",
         "hd2qzgkUFkNht5_Q",
@@ -2378,6 +2389,7 @@
         "MSqpQBkvYOphWXfx",
         "MvJGVwUMJEPnTooX",
         "N05Tpq5XIBrLPQBL",
+        "N0v3tPbGh72syZ9V",
         "n0w5xuwxPwqbhmOL",
         "n1vDdq3pVV3ynw_Y",
         "N31y2TP9ZLsiUIpa",
@@ -2400,6 +2412,7 @@
         "OhL8Z_I8Z_9Vh4Or",
         "oilM82XmEy9fuHWx",
         "oMfK8P_1-o24VzRj",
+        "omtYs8dWCqh48k_t",
         "oOtGbciDoLwC8iIB",
         "oss0xik8NNtLIYgo",
         "oUc3y5yVXKfwbtXu",
@@ -2411,6 +2424,7 @@
         "P59vuBGPjIVMPf9W",
         "p6wIM5UCALZe5D4Y",
         "PB8y7MaOSx6T7Yja",
+        "pii1IXssXcBQZeBw",
         "pOCSjmsNW17KvfVi",
         "pQuRrGT-Ocyw34Wy",
         "Pr8zOYj7a2Gsh7NG",
@@ -2515,6 +2529,7 @@
         "wPUBLWtit5txHDzG",
         "wQ0jr9htOYDCnTsD",
         "wqBFI3WIFl1wZ2Mz",
+        "WQh21gb1XM8MatJp",
         "wR_BSXkUgx1ktN6K",
         "WRNXLg00H0puTHR3",
         "wRSTjZxcFIH6-vC6",
@@ -2562,10 +2577,10 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "7f577058713e62557189cc093d4b434e88391623f1cecc9529d6e5796234aa28",
+      "acceptedRoleBindingHash": "53ca5fac9e2a8c03fc1b013dae2108ca21b0b8dda432124a0a77a244493a97e7",
       "acceptedRoleCounts": {
         "ASSET": 12,
-        "CANONICAL_DETERMINISTIC": 412,
+        "CANONICAL_DETERMINISTIC": 424,
         "CANONICAL_FACT": 0,
         "DERIVED": 3,
         "REPLICA": 6
@@ -2692,6 +2707,21 @@
           ]
         },
         {
+          "signal": "claim:src/modules/dashboard/auditAccuracyPreferences.ts#AUDIT_ACCURACY_PREFERENCE_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/dashboard/auditAccuracyPreferences.ts",
+              "path": "src/modules/dashboard/auditAccuracyPreferences.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "4707593a4201f4ab49ac261ab10850162fe66ac5b1a1fccfb4c281d07269aca6"
+            }
+          ]
+        },
+        {
           "signal": "claim:src/modules/networth/networthSnapshots.ts#NET_WORTH_SNAPSHOT_LIMIT",
           "minimumEntityCount": 1,
           "origins": [
@@ -2797,6 +2827,21 @@
           ]
         },
         {
+          "signal": "claim:src/modules/ratePrompt.js#DB_KEY_HAS_RATED",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/ratePrompt.js",
+              "path": "src/modules/ratePrompt.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "0a7637db11277b9651af893a2d52cf996b520e27453f56a82e3c12bc3a5db502"
+            }
+          ]
+        },
+        {
           "signal": "claim:src/modules/ratePrompt.js#MIN_AUDITS_BEFORE_PROMPT",
           "minimumEntityCount": 1,
           "origins": [
@@ -2808,6 +2853,21 @@
                 "CfyWCC00wt_BKV2S"
               ],
               "acceptedValueHash": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/ratePrompt.js#RATE_PROMPT_EVENT",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/ratePrompt.js",
+              "path": "src/modules/ratePrompt.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "18d55cac30632a517854fe1cb7a7b21c6b152cedc281231433881ab82893a631"
             }
           ]
         },
@@ -2842,6 +2902,36 @@
           ]
         },
         {
+          "signal": "claim:src/modules/rewardRateCorrections.ts#REWARD_RATE_CORRECTIONS_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/rewardRateCorrections.ts",
+              "path": "src/modules/rewardRateCorrections.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "6a5641d94a1a99f61297a208c378575f03ff55d53ae09c9e9e42fe3e7e336d2e"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/rewardsDecisionContext.ts#ACTIVE_OFFERS_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsDecisionContext.ts",
+              "path": "src/modules/rewardsDecisionContext.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "cdcb851e02c2d886f1f4604dbc98cbb09da931ac0c24548efa36882d132b6eb9"
+            }
+          ]
+        },
+        {
           "signal": "claim:src/modules/rewardsHistory.ts#MAX_SIGNUP_BONUS_HISTORY",
           "minimumEntityCount": 1,
           "origins": [
@@ -2853,6 +2943,111 @@
                 "CfyWCC00wt_BKV2S"
               ],
               "acceptedValueHash": "1a6562590ef19d1045d06c4055742d38288e9e6dcd71ccde5cee80f1d5a774eb"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/rewardsHistory.ts#REWARDS_HISTORY_UPDATED_EVENT",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsHistory.ts",
+              "path": "src/modules/rewardsHistory.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "07f2092915619d790967f6b8ecd0a048ebc8b3b82df9aebbab3a53fe0a24f252"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/rewardsRuntime.js#REWARDS_RUNTIME_UPDATED_EVENT",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/rewardsRuntime.js",
+              "path": "src/modules/rewardsRuntime.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "2996f401b21938afbccaab09e8e5f93d54e3256bb27421e1ac89c26b9a23c628"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/signupBonusCleanup.js#SIGNUP_BONUS_NOTIFIED_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/signupBonusCleanup.js",
+              "path": "src/modules/signupBonusCleanup.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "1cdc647ea3dd420c9c58ce34b10163d00e8cf5fff22f5609179e0e2cb69bac59"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/signupBonusCleanup.js#SIGNUP_BONUSES_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/signupBonusCleanup.js",
+              "path": "src/modules/signupBonusCleanup.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "915201971dd593598400959f6f328a884b13ff997bc8643b7c3fe26f7f1178df"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/signupBonuses.ts#SIGNUP_BONUS_ARCHIVE_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/signupBonuses.ts",
+              "path": "src/modules/signupBonuses.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "e363594cd08d26eb33c67dc972f64534a6f7db12aa29070e3518c0c490dd1764"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/signupBonuses.ts#SIGNUP_BONUSES_UPDATED_EVENT",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/signupBonuses.ts",
+              "path": "src/modules/signupBonuses.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "9b389496d1fe714d42a2d448e65f3875722d9622514bd5150869239f5e3f786c"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/subscription.js#KC_AUDIT_STATE_KEY",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/subscription.js",
+              "path": "src/modules/subscription.js",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "9d313093f92f17a12ecc9106acb7e1fcafd8cf9ce4fa55b71d943a9f34fcccea"
             }
           ]
         },
@@ -3713,7 +3908,7 @@
               "requiredEntityIds": [
                 "vzS6NqWKP4egDKY1"
               ],
-              "acceptedValueHash": "39a8b5fe3793b2ec693596d565d6215eaa687753641d72c1c2eb0bdbe65b8f0a"
+              "acceptedValueHash": "658e298f6ca759c377196d1ab17005e4a0ed0a9c6003e7e154902f32207c3e0e"
             }
           ]
         },
@@ -22142,7 +22337,7 @@
                 "8g1bcbztPUcX9g1u",
                 "U7yFywz64TZt6W8Q"
               ],
-              "acceptedValueHash": "086bf6cd74365778db4ceb578bbe2d0ec73b1bcdc46b15d0315818cc4938ef6e"
+              "acceptedValueHash": "db11118e7e9b3a12358ea4a26891d9971d1047f5dfb42159459586616ec3c57e"
             }
           ]
         },
@@ -26079,9 +26274,9 @@
     },
     {
       "id": "HARDCODED_APP_FACTUAL_CLAIMS",
-      "minimumEntityCount": 1270,
-      "minimumSignalCount": 1162,
-      "minimumCoverageUnitCount": 1188,
+      "minimumEntityCount": 1273,
+      "minimumSignalCount": 1165,
+      "minimumCoverageUnitCount": 1191,
       "requiredCoverageUnitIds": [
         "_2Q3h4BeyovsXOlF",
         "_5hhDysoUV6JJb5o",
@@ -26305,6 +26500,7 @@
         "A76ZRRf1bo34L6GQ",
         "aF-Qh8T6YpD5oV7u",
         "AgcGD91KWMydkTIJ",
+        "AGhuJrU3zgBihpL_",
         "AHehQ1xEPlTFZztG",
         "ahXRKppHBBOUb67k",
         "aiaD5cWQU-xhxWh2",
@@ -26548,6 +26744,7 @@
         "gTgBXu2vPFKzixW7",
         "GV57Fyyt4q8oUcJz",
         "gvnvxOJPHqSOS6g9",
+        "GVRCjapMALByDypo",
         "gVrI-F8TjmBQEyYI",
         "Gw8Qpvj5ikydPxDt",
         "Gwk0JrD_s_a1v7Fb",
@@ -27009,6 +27206,7 @@
         "seq3TaP_x7hb0xMZ",
         "sh_dEEQ5XVhnqVfG",
         "SHEUgnkTmoFxp-4K",
+        "sHKA6CrTNTKzYzIa",
         "sHunikxawpEcB3jX",
         "sHXZxbDiYaMEqPnn",
         "ShynLy_urI4jW1tp",
@@ -27274,12 +27472,12 @@
       ],
       "minimumFactUnitCount": 0,
       "requiredFactUnitIds": [],
-      "acceptedRoleBindingHash": "f54c6195fdf7694b4031f1475119ab22cb5c1dc984c8133e45cd2a1c0966fab0",
+      "acceptedRoleBindingHash": "51ccf8cf41dc91eb24ab454fec72b9105415af2b5fea1527c6688f339ec8e4da",
       "acceptedRoleCounts": {
         "ASSET": 0,
         "CANONICAL_DETERMINISTIC": 0,
         "CANONICAL_FACT": 0,
-        "DERIVED": 1188,
+        "DERIVED": 1191,
         "REPLICA": 0
       },
       "signals": [
@@ -37574,6 +37772,51 @@
           ]
         },
         {
+          "signal": "claim:src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts#SAVINGS_OUTCOME_READ_ERROR",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
+              "path": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "e1835a7a74f84bce0e23c2beb4ef726015dba9a315d36a493449a454eb83fbfd"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts#SAVINGS_OUTCOME_SHADOW_ERROR",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
+              "path": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "0c30363d37f5196aacb0573042ec86bc30972cf944c5c68b33392010c63e7af6"
+            }
+          ]
+        },
+        {
+          "signal": "claim:src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts#SAVINGS_OUTCOME_WRITE_ERROR",
+          "minimumEntityCount": 1,
+          "origins": [
+            {
+              "origin": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
+              "path": "src/modules/tabs/renewals/useRenewalSavingsOutcomes.ts",
+              "minimumEntityCount": 1,
+              "requiredEntityIds": [
+                "CfyWCC00wt_BKV2S"
+              ],
+              "acceptedValueHash": "bcea23c0bcbcbd3f951113e0d1cad1019e4c70cceda72d744e24338d4d24ee89"
+            }
+          ]
+        },
+        {
           "signal": "claim:src/modules/tabs/RenewalsTab.tsx#NESTED_CLAIM_0A746AEEF81E436FCF0C",
           "minimumEntityCount": 1,
           "origins": [
@@ -44619,7 +44862,7 @@
               "requiredEntityIds": [
                 "Utww_xAlkCQDcO5Z"
               ],
-              "acceptedValueHash": "74a31060fd13341eda2488bbfd0e3703212d41297269567b41884e3c84580769"
+              "acceptedValueHash": "3e3a9f4e56ff035df2403c674dc61fa84053a6cfe731f04cc47f45f15d256361"
             }
           ]
         },

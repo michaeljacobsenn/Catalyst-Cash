@@ -23,8 +23,12 @@ const V19_RAW_BYTES = fs.readFileSync(
   path.join(ROOT, "catalog/census-role-migration-v19.1.json"),
 );
 const ARTIFACT = JSON.parse(V19_RAW_BYTES.toString("utf8"));
-const V20_ARTIFACT = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v20.1.json"), "utf8"),
+const V20_RAW_BYTES = fs.readFileSync(
+  path.join(ROOT, "catalog/census-role-migration-v20.1.json"),
+);
+const V20_ARTIFACT = JSON.parse(V20_RAW_BYTES.toString("utf8"));
+const V21_ARTIFACT = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v21.1.json"), "utf8"),
 );
 
 function groupedTargets(artifact = ARTIFACT) {
@@ -211,7 +215,7 @@ function buildChainedFixture() {
     sourceCommit: chainPolicy.reproducedAtCommit,
     targetBaseCommit: "071b77b265aeebeaffb2a99e20319321075f8064",
     baselineCanonicalHash: predecessorArtifact.artifactCanonicalHash,
-    migrationId: "fixture-v20.1",
+    migrationId: "catalog-census-role-migration-v20.1",
     predecessorAttestation,
     identityRemaps,
   });
@@ -258,27 +262,82 @@ describe("v19.1 catalog census role migration provenance", () => {
       .toBe(ARTIFACT.reconciliation.targetUnitCount);
   });
 
-  it("defaults to the chained v20.1 artifact and matches the clean B1 worktree", () => {
+  it("keeps the v20.1 predecessor immutable and exactly pinned", () => {
+    expect(crypto.createHash("sha256").update(V20_RAW_BYTES).digest("hex"))
+      .toBe("66c4f0f175f6d8b5f765a41c9764a9f8c170b14c856dbb715652a578a38ff726");
+    expect(V20_ARTIFACT.artifactCanonicalHash)
+      .toBe("d3fd407d509679c8afa340159e424cebfa7c1905a6fee23851edd9ddd47a5c93");
+    expect(V20_ARTIFACT.targetSnapshot.targetBaseCommit)
+      .toBe("17dc92e9f9e972deab3a6acc64378f0f1d00ebd8");
+    expect(V20_ARTIFACT.targetSnapshot.coverageUnitCount).toBe(15415);
+    expect(V20_ARTIFACT.identityMappings).toHaveLength(13);
+    expect(V20_ARTIFACT.additions.filter((row) => row.target.role === "REPLICA"))
+      .toHaveLength(6);
+    expect(V20_ARTIFACT.additions.filter((row) => row.target.role === "DERIVED"))
+      .toHaveLength(2);
+    expect(V20_ARTIFACT.reconciliation.removedUnitCount).toBe(0);
+  });
+
+  it("defaults to the chained v21.1 artifact and matches the integrated worktree", () => {
     const result = runCatalogCensusRoleMigrationCheck({ root: ROOT });
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.artifact.artifactCanonicalHash)
+    expect(result.artifact).toEqual(V21_ARTIFACT);
+    expect(result.artifact.migrationId).toBe("catalog-census-role-migration-v21.1");
+    expect(result.artifact.predecessorAttestation.artifactPath)
+      .toBe("catalog/census-role-migration-v20.1.json");
+    expect(result.artifact.predecessorAttestation.rawSha256)
+      .toBe("66c4f0f175f6d8b5f765a41c9764a9f8c170b14c856dbb715652a578a38ff726");
+    expect(result.artifact.predecessorAttestation.artifactCanonicalHash)
       .toBe("d3fd407d509679c8afa340159e424cebfa7c1905a6fee23851edd9ddd47a5c93");
-    expect(result.artifact).toEqual(V20_ARTIFACT);
-    expect(result.artifact.targetSnapshot.targetBaseCommit)
-      .toBe("17dc92e9f9e972deab3a6acc64378f0f1d00ebd8");
-    expect(result.summary.coverageUnitCount).toBe(15415);
-    expect(result.summary.inventoryHash).toBe(V20_ARTIFACT.targetSnapshot.inventoryHash);
+    expect(result.artifact.sourceSnapshot.coverageUnitCount).toBe(15415);
+    expect(result.summary.coverageUnitCount).toBe(15430);
+    expect(result.summary.inventoryHash).toBe(V21_ARTIFACT.targetSnapshot.inventoryHash);
     expect(result.summary.roleBindingHash)
-      .toBe(V20_ARTIFACT.targetSnapshot.inventoryRoleBindingHash);
-    expect(result.artifact.identityMappings).toHaveLength(13);
-    expect(result.artifact.additions.filter((row) => row.target.role === "REPLICA"))
-      .toHaveLength(6);
+      .toBe(V21_ARTIFACT.targetSnapshot.inventoryRoleBindingHash);
+    expect(result.artifact.targetSnapshot.roleCounts).toEqual({
+      ASSET: 786,
+      CANONICAL_DETERMINISTIC: 3500,
+      CANONICAL_FACT: 2519,
+      DERIVED: 6533,
+      REPLICA: 2092,
+    });
+    expect(result.artifact.additions).toHaveLength(15);
+    expect(result.artifact.additions.filter((row) => row.target.role === "CANONICAL_DETERMINISTIC"))
+      .toHaveLength(12);
     expect(result.artifact.additions.filter((row) => row.target.role === "DERIVED"))
-      .toHaveLength(2);
+      .toHaveLength(3);
+    expect(result.artifact.identityMappings).toEqual([]);
     expect(result.artifact.collapseMappings).toEqual([]);
     expect(result.artifact.reconciliation.removedUnitCount).toBe(0);
+    expect(result.artifact.reconciliation.unchangedUnitCount
+      + result.artifact.reconciliation.mappedUnitCount)
+      .toBe(result.artifact.reconciliation.sourceUnitCount);
   }, 180_000);
+
+  it("fails closed when a chained artifact has no pinned chain policy", () => {
+    const unknown = structuredClone(V21_ARTIFACT);
+    unknown.migrationId = "catalog-census-role-migration-v99.9";
+    unknown.artifactCanonicalHash = catalogCensusRoleMigrationValueHash(
+      Object.fromEntries(Object.entries(unknown).filter(([key]) => key !== "artifactCanonicalHash")),
+    );
+    expect(validateCatalogCensusRoleMigration({
+      artifact: unknown,
+      predecessorArtifact: V20_ARTIFACT,
+      predecessorRawBytes: V20_RAW_BYTES,
+    })).toEqual(["artifact.migrationId:UNKNOWN_CHAIN_POLICY"]);
+  });
+
+  it("verifies the whole chain, rejecting a tampered v20.1 predecessor", () => {
+    const tampered = structuredClone(V20_ARTIFACT);
+    tampered.reconciliation.removedUnitCount = 1;
+    expect(validateCatalogCensusRoleMigration({
+      artifact: V21_ARTIFACT,
+      predecessorArtifact: tampered,
+      predecessorRawBytes: Buffer.from(JSON.stringify(tampered)),
+      resolveChainedArtifact: () => ({ artifact: ARTIFACT, rawBytes: V19_RAW_BYTES }),
+    })).toEqual(expect.arrayContaining(["predecessorAttestation:PREDECESSOR_INVALID"]));
+  });
 
   it("keeps replicas outside the canonical-fact denominator", () => {
     const replicas = countedTargetUnits().filter((unit) => unit.role === "REPLICA");
