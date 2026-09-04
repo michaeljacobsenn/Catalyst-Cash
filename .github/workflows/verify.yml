@@ -6,14 +6,20 @@ on:
     branches:
       - main
 
+# The lane contents live only in scripts/verify-lanes.mjs. This workflow drives
+# them through npm, so the workflow and the package scripts cannot drift apart.
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          # Full history so scope classification and the per-file size rule can
+          # resolve an immutable base commit.
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -31,44 +37,40 @@ jobs:
       - name: Install Playwright Chromium
         run: node ./node_modules/playwright/cli.js install --with-deps chromium
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Quality Scorecard
-        run: npm run quality:scorecard -- --check
-
-      - name: Prompt budgets
-        run: npm run prompts:check
-
-      - name: Doctrine guard
-        run: npm run doctrine:check
-
-      - name: Catalog truth gates
+      # Scope is derived only from an immutable base commit and the exact set of
+      # changed paths. No label, branch name, or actor assertion can widen or
+      # narrow it.
+      - name: Classify change scope
+        id: scope
         run: |
-          npm run rewards:catalog:check
-          npm run rewards:catalog:coverage
-          npm run catalog:welcome-bonuses:check
-          npm run catalog:negotiation-templates:check
-          npm run catalog:sources:check
-          npm run catalog:published-claims:check
-          npm run catalog:surfaces:check
-          npm run catalog:surfaces:floors:check
-          npm run catalog:control:bindings:check
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          node scripts/verify-scope.mjs --base="$BASE" --github-output
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Code verification
+        env:
+          SCORECARD_BASE_REF: ${{ steps.scope.outputs.base }}
+        run: npm run verify:code
 
-      - name: Bundle budgets
-        run: npm run perf:check
+      # Catalog and release verification is blocking on main, and on any change
+      # whose paths touch catalog, evidence, receipt, census, signing, control,
+      # or migration surfaces. A proven-unrelated code change still runs it, but
+      # as report-only debt.
+      - name: Catalog and release verification (blocking)
+        if: >-
+          github.ref == 'refs/heads/main'
+          || steps.scope.outputs.catalog_release_blocking == 'true'
+        run: npm run verify:catalog-release
 
-      - name: Unit tests
-        run: npm run test:unit
-
-      - name: Smoke E2E
-        run: npm run test:e2e:smoke
-
-      - name: Critical Path E2E
-        run: npm run test:e2e:critical
+      - name: Catalog and release verification (report-only debt)
+        if: >-
+          github.ref != 'refs/heads/main'
+          && steps.scope.outputs.catalog_release_blocking != 'true'
+        run: npm run verify:catalog-release -- --report-only
 
       - name: Upload Playwright failure artifacts
         if: failure()

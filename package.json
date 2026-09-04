@@ -83,7 +83,7 @@
     "visual:site": "node scripts/visual-pass-site.mjs",
     "visual:budget-rewards": "node --experimental-strip-types --loader ./scripts/node-extension-loader.mjs scripts/visual-pass-budget-rewards.mjs --surfaces=budget,rewards",
     "visual:core-surfaces": "node --experimental-strip-types --loader ./scripts/node-extension-loader.mjs scripts/visual-pass-budget-rewards.mjs",
-    "verify": "npm run hygiene:duplicates && npm run lint && npm run quality:scorecard -- --check && npm run prompts:check && npm run catalog:rewards:sync:check && npm run rewards:catalog:check && npm run rewards:catalog:coverage && npm run catalog:rewards-evidence:check && npm run catalog:rewards-evidence:receipt:check && npm run catalog:welcome-bonuses:check && npm run catalog:negotiation-templates:check && npm run catalog:cancellation-links:sync:check && npm run catalog:semantic-registry:check && npm run catalog:sources:check && npm run catalog:cancellation-links:check && npm run catalog:published-claims:check && npm run catalog:surfaces:check && npm run catalog:surfaces:floors:check && npm run catalog:records:check && npm run catalog:record-evidence:check && npm run catalog:control:bindings:check && npm run typecheck && npm run perf:check && npm run test:unit && npm run test:e2e:smoke && npm run test:e2e:critical",
+    "verify": "npm run verify:code && npm run verify:catalog-release",
     "sync": "npm run build && echo '\\n⏳ Syncing iOS web assets...' && node scripts/sync-ios-web.cjs && node scripts/inject-local-plugins.cjs",
     "pods:install": "cd ios/App && LANG=en_US.UTF-8 pod install",
     "sync:native": "npm run sync && echo '\\n⏳ Installing CocoaPods dependencies...' && npm run pods:install",
@@ -92,7 +92,12 @@
     "sync:site": "node scripts/sync-site.cjs",
     "deploy:worker": "npm run db:migration:status -- --strict && npx wrangler deploy --config worker/wrangler.toml --keep-vars",
     "deploy:site": "npm run sync:site && npx wrangler pages deploy site --project-name=catalystcash",
-    "deploy": "npm run deploy:worker && npm run deploy:site"
+    "deploy": "npm run deploy:worker && npm run deploy:site",
+    "quality:scorecard:check": "node scripts/quality-scorecard.cjs --check",
+    "catalog:census:migration:check": "node scripts/catalog-census-role-migration.mjs",
+    "verify:code": "node scripts/run-verify-lane.mjs code",
+    "verify:catalog-release": "node scripts/run-verify-lane.mjs catalog-release",
+    "verify:scope": "node scripts/verify-scope.mjs"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",

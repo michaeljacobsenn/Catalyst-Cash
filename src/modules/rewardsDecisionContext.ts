@@ -17,6 +17,7 @@ import {
   normalizeRewardOffers,
 } from "./rewardOffers.js";
 import type { RewardOffer } from "./rewardOffers.js";
+import { SIGNUP_BONUSES_KEY } from "./signupBonusCleanup.js";
 import {
   SIGNUP_BONUS_PROGRESS_CACHE_KEY,
   buildSignupBonusProgressList,
@@ -46,7 +47,7 @@ export {
   normalizeReviewMerchantKey,
 } from "./homeRewardOpportunityEvidence.js";
 export type { ReviewMerchantAggregate } from "./homeRewardOpportunityEvidence.js";
-export { SIGNUP_BONUSES_KEY } from "./signupBonusCleanup.js";
+export { SIGNUP_BONUSES_KEY };
 export { isSignupBonusTransactionScopeComplete } from "./signupBonusTransactionScope.js";
 
 type RewardDecisionTransaction = TransactionRecord & {

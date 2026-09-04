@@ -151,7 +151,9 @@ describe("consolidated signup bonus storage keys", () => {
 
     const context = fs.readFileSync(path.join(ROOT, "src/modules/rewardsDecisionContext.ts"), "utf8");
     expect(context).not.toMatch(/const SIGNUP_BONUSES_KEY\s*=/);
-    expect(context).toContain('export { SIGNUP_BONUSES_KEY } from "./signupBonusCleanup.js";');
+    // Imported for local use and re-exported, so the public surface is unchanged.
+    expect(context).toContain('import { SIGNUP_BONUSES_KEY } from "./signupBonusCleanup.js";');
+    expect(context).toContain("export { SIGNUP_BONUSES_KEY };");
 
     const panel = fs.readFileSync(path.join(ROOT, "src/modules/tabs/SignupBonusPanel.tsx"), "utf8");
     expect(panel).not.toMatch(/const SIGNUP_BONUS_NOTIFIED_KEY\s*=/);
