@@ -171,10 +171,22 @@ const MIGRATION_CHAIN_POLICIES = Object.freeze({
 // standing invariant of every chained migration.
 const RUNTIME_BINDING_TRANSITION_MIGRATION_ID = "catalog-census-role-migration-v20.1";
 
+const CHAIN_POLICY_FIELDS = ["artifactPath", "rawSha256", "artifactCanonicalHash", "reproducedAtCommit"];
+
 function chainPolicyFor(migrationId) {
   return typeof migrationId === "string" && Object.hasOwn(MIGRATION_CHAIN_POLICIES, migrationId)
     ? MIGRATION_CHAIN_POLICIES[migrationId]
     : null;
+}
+
+// A caller may assert which policy it expects, but may never substitute one. The
+// committed map is the only authority for which predecessor a migration chains to,
+// so an asserted policy is accepted only when it is field-for-field identical to
+// the resolved one, and any other value fails closed.
+function chainPolicyAssertionMatches(asserted, resolved) {
+  if (!asserted || typeof asserted !== "object" || Array.isArray(asserted)) return false;
+  if (!exactKeys(asserted, CHAIN_POLICY_FIELDS)) return false;
+  return CHAIN_POLICY_FIELDS.every((field) => asserted[field] === resolved[field]);
 }
 
 const TARGET_SNAPSHOT_KEYS = [
@@ -1166,6 +1178,8 @@ export function validateCatalogCensusRoleMigration({
   summary = null,
   predecessorArtifact = null,
   predecessorRawBytes = null,
+  // Assertion only. The authoritative policy always comes from artifact.migrationId;
+  // a non-identical value is rejected rather than honoured.
   chainPolicy = null,
   resolveChainedArtifact = null,
 } = {}) {
@@ -1184,9 +1198,11 @@ export function validateCatalogCensusRoleMigration({
   );
   validateSnapshot(artifact.targetSnapshot, TARGET_SNAPSHOT_KEYS, "targetSnapshot", errors);
   if (schemaVersion === 4) {
-    const resolvedChainPolicy = chainPolicy || chainPolicyFor(artifact.migrationId);
+    const resolvedChainPolicy = chainPolicyFor(artifact.migrationId);
     if (!resolvedChainPolicy) {
       errors.push("artifact.migrationId:UNKNOWN_CHAIN_POLICY");
+    } else if (chainPolicy != null && !chainPolicyAssertionMatches(chainPolicy, resolvedChainPolicy)) {
+      errors.push("chainPolicy:OVERRIDE_FORBIDDEN");
     } else {
       validatePredecessorAttestation(
         artifact,

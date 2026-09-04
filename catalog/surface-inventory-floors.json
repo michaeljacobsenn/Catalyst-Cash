@@ -18,7 +18,7 @@
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "ad3a3d67619145a80a4f29707482766c36f803b8043758df4a84627265d6db8f",
+    "acceptedPathHash": "feeb932185cf15f66dd4d13c8e72a8fa221b664b97feb1af8638374344dac12e",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -1041,6 +1041,7 @@
       "src/modules/homeRewardOpportunityEvidence.ts",
       "src/modules/hooks/persistentImageDecoding.ts",
       "src/modules/hooks/persistentImageSessionCache.ts",
+      "src/modules/hooks/useBrandMarkImageSource.ts",
       "src/modules/hooks/useDialogFocus.ts",
       "src/modules/hooks/useNearViewport.ts",
       "src/modules/hooks/usePersistentImageSource.ts",
