@@ -13,13 +13,17 @@ import {
   COVERAGE_UNIT_ROLES,
   SURFACE_INVENTORY_METRIC_VERSION,
 } from "./catalog-surface-inventory.mjs";
+import { validateCatalogCensusRoleMigration } from "./catalog-census-role-migration.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_FLOOR_PATH = "catalog/surface-inventory-floors.json";
+const CHAINED_MIGRATION_ARTIFACT_PATH = "catalog/census-role-migration-v20.1.json";
+const CHAINED_PREDECESSOR_ARTIFACT_PATH = "catalog/census-role-migration-v19.1.json";
 const FLOOR_POLICY = "semantic-entity-value-and-role-acceptance-v3";
 const ENTITY_ID_ENCODING = "sha256-96-base64url";
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const ROLE_NAMES = Object.values(COVERAGE_UNIT_ROLES).sort();
+const VALIDATED_MIGRATION_AUTHORIZATIONS = new WeakMap();
 
 function stableJson(value) {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -258,8 +262,87 @@ function validateCollisionMetric(metric, field, errors) {
   }
 }
 
-export function evaluateSurfaceInventoryFloors(summary, baseline) {
+function digestEntityId(entityId) {
+  return crypto.createHash("sha256").update(entityId).digest()
+    .subarray(0, 12).toString("base64url");
+}
+
+export function buildCatalogFloorMigrationAuthorization({
+  artifact,
+  predecessorArtifact,
+  predecessorRawBytes,
+  summary = null,
+  chainPolicy,
+} = {}) {
+  if (artifact?.schemaVersion !== 4) {
+    return {
+      ok: false,
+      errors: ["MIGRATION_ARTIFACT_INVALID artifact.schemaVersion:EXPECTED_4"],
+      approvedCoverageRemovalCount: 0,
+      approvedEntityRemovalCount: 0,
+    };
+  }
+  const errors = validateCatalogCensusRoleMigration({
+    artifact,
+    summary,
+    predecessorArtifact,
+    predecessorRawBytes,
+    ...(chainPolicy ? { chainPolicy } : {}),
+  });
+  if (errors.length > 0) {
+    return {
+      ok: false,
+      errors: errors.map((error) => "MIGRATION_ARTIFACT_INVALID " + error),
+      approvedCoverageRemovalCount: 0,
+      approvedEntityRemovalCount: 0,
+    };
+  }
+  const approvedCoverageRemovals = new Set();
+  const approvedEntityRemovals = new Set();
+  for (const mapping of artifact.identityMappings) {
+    const source = mapping.source;
+    approvedCoverageRemovals.add(
+      source.surfaceId + ":" + digestEntityId(source.coverageUnitId)
+    );
+    approvedEntityRemovals.add([
+      source.surfaceId,
+      source.signal,
+      source.origin,
+      digestEntityId(source.entityPath),
+    ].join(":"));
+  }
+  const authorization = Object.freeze({
+    ok: true,
+    errors: Object.freeze([]),
+    approvedCoverageRemovalCount: approvedCoverageRemovals.size,
+    approvedEntityRemovalCount: approvedEntityRemovals.size,
+  });
+  VALIDATED_MIGRATION_AUTHORIZATIONS.set(authorization, {
+    approvedCoverageRemovals,
+    approvedEntityRemovals,
+  });
+  return authorization;
+}
+
+function migrationApproves(authorization, kind, id) {
+  const approved = VALIDATED_MIGRATION_AUTHORIZATIONS.get(authorization);
+  if (!approved) return false;
+  const approvals = kind === "coverage"
+    ? approved.approvedCoverageRemovals
+    : approved.approvedEntityRemovals;
+  return approvals.has(id);
+}
+
+export function evaluateSurfaceInventoryFloors(summary, baseline, options = {}) {
   const blockingErrors = validateSurfaceInventoryFloorBaseline(baseline);
+  const migrationAuthorization = options.migrationAuthorization || null;
+  if (migrationAuthorization) {
+    if (!migrationAuthorization.ok) {
+      blockingErrors.push(...migrationAuthorization.errors);
+    } else if (!VALIDATED_MIGRATION_AUTHORIZATIONS.has(migrationAuthorization)) {
+      blockingErrors.push("MIGRATION_AUTHORIZATION_UNVERIFIED");
+    }
+  }
   const acceptanceChanges = [];
   const reachabilityChanges = [];
   if (!isPlainObject(summary) || !Array.isArray(summary.surfaces) || !Array.isArray(summary.inventoryComponents)) {
@@ -385,7 +468,10 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
       floor.requiredCoverageUnitIds,
     );
     for (const unitId of coverageChanges.removed) {
-      blockingErrors.push(`COVERAGE_UNIT_REMOVED ${id}:${unitId}`);
+      const removalId = `${id}:${unitId}`;
+      if (!migrationApproves(migrationAuthorization, "coverage", removalId)) {
+        blockingErrors.push(`COVERAGE_UNIT_REMOVED ${removalId}`);
+      }
     }
     for (const unitId of coverageChanges.added) {
       pushAcceptance(acceptanceChanges, "COVERAGE_UNIT_ADDED", `${id}:${unitId}`);
@@ -460,7 +546,10 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
         }
         const entityChanges = addedAndRemoved(currentEntityIds, originFloor.requiredEntityIds);
         for (const entityId of entityChanges.removed) {
-          blockingErrors.push(`ENTITY_REMOVED ${id}:${signal}:${origin}:${entityId}`);
+          const removalId = `${id}:${signal}:${origin}:${entityId}`;
+          if (!migrationApproves(migrationAuthorization, "entity", removalId)) {
+            blockingErrors.push(`ENTITY_REMOVED ${removalId}`);
+          }
         }
         for (const entityId of entityChanges.added) {
           pushAcceptance(acceptanceChanges, "ENTITY_ADDED", `${id}:${signal}:${origin}:${entityId}`);
@@ -516,10 +605,12 @@ export function evaluateSurfaceInventoryFloors(summary, baseline) {
 export function buildSurfaceInventoryFloorBaseline(
   summary,
   previousBaseline = null,
-  { acceptanceHash = null } = {},
+  { acceptanceHash = null, migrationAuthorization = null } = {},
 ) {
   if (previousBaseline) {
-    const evaluation = evaluateSurfaceInventoryFloors(summary, previousBaseline);
+    const evaluation = evaluateSurfaceInventoryFloors(summary, previousBaseline, {
+      migrationAuthorization,
+    });
     if (evaluation.blockingErrors.length > 0) throw new Error(evaluation.blockingErrors.join("\n"));
     if (evaluation.acceptanceChanges.length > 0) {
       const expectedAcceptanceHash = catalogFloorAcceptanceHash(evaluation.acceptanceChanges);
@@ -580,6 +671,8 @@ export function buildSurfaceInventoryFloorBaseline(
 export function runSurfaceInventoryFloorCheck({
   root = DEFAULT_ROOT,
   floorPath = DEFAULT_FLOOR_PATH,
+  migrationArtifactPath = null,
+  chainPolicy,
 } = {}) {
   const census = buildCatalogSurfaceCensus({ root });
   if (census.errors.length > 0) {
@@ -601,7 +694,59 @@ export function runSurfaceInventoryFloorCheck({
     const blockingErrors = [`BASELINE_READ_ERROR ${error.message}`];
     return { ok: false, errors: blockingErrors, blockingErrors, acceptanceChanges: [], reachabilityChanges: [], ratchets: [], summary };
   }
-  return { ...evaluateSurfaceInventoryFloors(summary, baseline), summary, baseline, absoluteFloorPath };
+  let migrationAuthorization = null;
+  if (migrationArtifactPath !== null) {
+    if (migrationArtifactPath !== CHAINED_MIGRATION_ARTIFACT_PATH) {
+      const blockingErrors = ["MIGRATION_ARTIFACT_PATH_UNPINNED"];
+      return {
+        ok: false,
+        errors: blockingErrors,
+        blockingErrors,
+        acceptanceChanges: [],
+        reachabilityChanges: [],
+        ratchets: [],
+        summary,
+        baseline,
+        absoluteFloorPath,
+      };
+    }
+    try {
+      const artifact = JSON.parse(
+        fs.readFileSync(path.join(root, CHAINED_MIGRATION_ARTIFACT_PATH), "utf8"),
+      );
+      const predecessorRawBytes = fs.readFileSync(
+        path.join(root, CHAINED_PREDECESSOR_ARTIFACT_PATH),
+      );
+      const predecessorArtifact = JSON.parse(predecessorRawBytes.toString("utf8"));
+      migrationAuthorization = buildCatalogFloorMigrationAuthorization({
+        artifact,
+        predecessorArtifact,
+        predecessorRawBytes,
+        summary,
+        ...(chainPolicy ? { chainPolicy } : {}),
+      });
+    } catch (error) {
+      const blockingErrors = ["MIGRATION_ARTIFACT_READ_ERROR " + error.message];
+      return {
+        ok: false,
+        errors: blockingErrors,
+        blockingErrors,
+        acceptanceChanges: [],
+        reachabilityChanges: [],
+        ratchets: [],
+        summary,
+        baseline,
+        absoluteFloorPath,
+      };
+    }
+  }
+  return {
+    ...evaluateSurfaceInventoryFloors(summary, baseline, { migrationAuthorization }),
+    summary,
+    baseline,
+    migrationAuthorization,
+    absoluteFloorPath,
+  };
 }
 
 function isMainModule() {
@@ -611,15 +756,25 @@ function isMainModule() {
 if (isMainModule()) {
   const rawArgs = process.argv.slice(2);
   const acceptanceArguments = rawArgs.filter((arg) => arg.startsWith("--acceptance-hash="));
+  const migrationArguments = rawArgs.filter((arg) => arg.startsWith("--migration-artifact="));
   const acceptanceHash = acceptanceArguments.length === 1
     ? acceptanceArguments[0].slice("--acceptance-hash=".length)
     : null;
-  const args = new Set(rawArgs.filter((arg) => !arg.startsWith("--acceptance-hash=")));
+  const migrationArtifactPath = migrationArguments.length === 1
+    ? migrationArguments[0].slice("--migration-artifact=".length)
+    : null;
+  const args = new Set(rawArgs.filter((arg) =>
+    !arg.startsWith("--acceptance-hash=") &&
+    !arg.startsWith("--migration-artifact=")));
   const allowed = new Set(["--json", "--ratchet", "--print-baseline"]);
   const unknown = [...args].filter((arg) => !allowed.has(arg));
   if (unknown.length > 0 || acceptanceArguments.length > 1
+    || migrationArguments.length > 1
     || (acceptanceHash !== null && !HASH_PATTERN.test(acceptanceHash))
     || (acceptanceHash !== null && !args.has("--ratchet"))
+    || (migrationArtifactPath !== null && !args.has("--ratchet"))
+    || (migrationArtifactPath !== null
+      && migrationArtifactPath !== CHAINED_MIGRATION_ARTIFACT_PATH)
     || (args.has("--ratchet") && args.has("--print-baseline"))) {
     console.error(`Unsupported catalog floor arguments: ${unknown.join(", ") || "conflicting modes"}`);
     process.exitCode = 1;
@@ -633,7 +788,9 @@ if (isMainModule()) {
       console.log(JSON.stringify(buildSurfaceInventoryFloorBaseline(summary), null, 2));
     }
   } else {
-    const result = runSurfaceInventoryFloorCheck();
+    const result = runSurfaceInventoryFloorCheck({
+      migrationArtifactPath,
+    });
     if (args.has("--ratchet")) {
       if (result.blockingErrors.length > 0) {
         for (const error of result.blockingErrors) console.error(error);
@@ -642,7 +799,10 @@ if (isMainModule()) {
         const next = buildSurfaceInventoryFloorBaseline(
           result.summary,
           result.baseline,
-          { acceptanceHash },
+          {
+            acceptanceHash,
+            migrationAuthorization: result.migrationAuthorization,
+          },
         );
         fs.writeFileSync(result.absoluteFloorPath, JSON.stringify(next, null, 2) + "\n");
         console.log(`Catalog semantic inventory accepted across ${next.surfaces.length} surfaces.`);

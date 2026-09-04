@@ -366,9 +366,21 @@ describe("BrandMark", () => {
     expect(image?.style.objectFit).toBe("contain");
   });
 
-  it("applies the requested image loading strategy", () => {
-    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" imageLoading="lazy" />);
+  it("defaults first-visible marks to eager loading and preserves explicit browse-only lazy priority", () => {
+    render(<BrandMark identifier="Chipotle" kind="merchant" size="md" fallback="Chipotle" />);
+    expect(container?.querySelector("img")?.getAttribute("loading")).toBe("eager");
 
+    act(() => {
+      root?.render(
+        <BrandMark
+          identifier="Chipotle"
+          kind="merchant"
+          size="md"
+          fallback="Chipotle"
+          imageLoading="lazy"
+        />,
+      );
+    });
     expect(container?.querySelector("img")?.getAttribute("loading")).toBe("lazy");
   });
 

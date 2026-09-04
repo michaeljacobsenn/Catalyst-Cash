@@ -1777,9 +1777,10 @@ describe("worker CORS config origins", () => {
       requiredSecretsConfigured: false,
     });
     expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining("[worker-config] Missing or invalid required Worker bindings: IDENTITY_SESSION_SECRET"),
-      expect.objectContaining({ missingBindings: ["IDENTITY_SESSION_SECRET"] })
+      expect.stringContaining("[worker-config] One or more required Worker bindings are missing or invalid."),
+      expect.objectContaining({ missingBindingCount: 1 })
     );
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("IDENTITY_SESSION_SECRET");
     errorSpy.mockRestore();
   });
 

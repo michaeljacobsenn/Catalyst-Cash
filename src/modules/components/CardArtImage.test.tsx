@@ -70,6 +70,7 @@ describe("CardArtImage layered fallback", () => {
 
     expect(container?.querySelector<HTMLImageElement>("[data-card-art-local-fallback='true']")?.getAttribute("src")).toBe(art.fallbackSrc);
     expect(container?.querySelector<HTMLImageElement>("[data-card-art-preferred='true']")?.getAttribute("src")).toBe(art.src);
+    expect(container?.querySelector<HTMLImageElement>("[data-card-art-preferred='true']")?.getAttribute("loading")).toBe("lazy");
   });
 
   it("keeps the bundled face when OTA recovery is exhausted", () => {

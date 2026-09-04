@@ -13,7 +13,7 @@ const REGISTRY_PATH = "catalog/stale-table-registry.json";
 const SEMANTIC_COLLECTION_PATTERN = /(?:catalog|database|registry|quick.*pick|merchant|payoff|strateg|reward|offer|plan|policy|alias|category|institution|issuer|currency|pricing|tier|product|limit|cap|threshold|config|loyalty|subscription|renewal|tax|bracket|deduction|provider|model|template|cancel|boost|valuation|rotating|bank|asset|program|cash|financial|mcc|ticker|stock|fund|crypto|benefit|bonus|incentive|rule)/i;
 const NON_FACTUAL_DECLARATION_PATTERN = /(?:style|layout|color|padding|margin|z.?index|width|height|runtime|cache|counter|sequence|subscriber|dependencies|internals?|empty.*state|default.*state|timeout|delay)/i;
 const FACTUAL_SCALAR_NAME_PATTERN = /(?:price|pricing|apy|apr|fee|cost|amount|limit|cap|threshold|coverage|institution|audit|chat|retention|month|year|percent|currency|balance|spend|income|debt|saving|reward|offer|bonus|tax|rate)/i;
-const NON_FACTUAL_SCALAR_NAME_PATTERN = /(?:timeout|delay|_ms|width|height|padding|margin|z.?index|size|length|depth|sequence|counter|cache|retry|request|per_ip|storage_key|base_id|revision|version)/i;
+const NON_FACTUAL_SCALAR_NAME_PATTERN = /(?:timeout|delay|_ms|width|height|padding|margin|z.?index|size|length|depth|sequence|counter|cache|retry|request|per_ip|storage_key|base_id|revision|version|gap|spacing|grid|_px|velocity|dismiss.?threshold|native.?select)/i;
 const FACTUAL_SCALAR_VALUE_PATTERN = /(?:[$€£]\s*\d|\d[\d,]*(?:\.\d+)?\s*(?:%|\+|days?|months?|years?|institutions?|audits?|chats?)\b)/i;
 const SEMANTIC_BOOLEAN_NAME_PATTERN = /(?:allow|enable|disable|public|official|supported|eligible|available|required|feature|policy|catalog|offer|reward|plan|pricing|merchant|institution)/i;
 const SEMANTIC_WRAPPER_PATTERN = /^(?:define|create|make|build|register|load).*(?:catalog|database|registry|policy|config|offers?|rewards?|merchants?|institutions?|pricing|plans?)/i;
@@ -194,6 +194,18 @@ function topLevelDeclarations(sourceFile) {
     }
   }
   return declarations;
+}
+
+function mutableTopLevelBindings(sourceFile) {
+  const mutable = new Set();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    if ((statement.declarationList.flags & ts.NodeFlags.Const) !== 0) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name)) mutable.add(declaration.name.text);
+    }
+  }
+  return mutable;
 }
 
 function resolvesToCollection(node, declarations, seen = new Set()) {
@@ -668,6 +680,7 @@ function automaticNestedFactualClaims(filePath, sourceFile, protectedInitializer
 function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath, stableBindings = new Map()) {
   const sourceFile = parseSource(filePath);
   const declarations = topLevelDeclarations(sourceFile);
+  const mutableBindings = mutableTopLevelBindings(sourceFile);
   const candidates = [];
   const semanticPath = SEMANTIC_COLLECTION_PATTERN.test(path.basename(filePath));
   const protectedInitializers = new Set();
@@ -693,6 +706,7 @@ function automaticSemanticDeclarationsInFile(filePath, stablePath = filePath, st
     const value = scalarLiteral(initializer, declarations);
     if (
       ["number", "string", "boolean"].includes(typeof value)
+      && !mutableBindings.has(binding)
       && !NON_FACTUAL_SCALAR_NAME_PATTERN.test(binding)
       && (
         FACTUAL_SCALAR_NAME_PATTERN.test(binding)

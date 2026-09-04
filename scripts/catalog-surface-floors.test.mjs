@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  buildCatalogFloorMigrationAuthorization,
   buildSurfaceInventoryFloorBaseline,
   catalogFloorAcceptanceHash,
   evaluateSurfaceInventoryFloors,
@@ -35,7 +36,12 @@ function writeJson(root, relative, value) {
   fs.writeFileSync(absolute, JSON.stringify(value, null, 2) + "\n");
 }
 
-function surfaceSummary(root, definitions, contractVersion = "fixture.1") {
+function surfaceSummary(
+  root,
+  definitions,
+  contractVersion = "fixture.1",
+  coverageRole = "CANONICAL_FACT",
+) {
   const surfaces = definitions.map((definition) => ({
     id: definition.id,
     signals: ["payload:" + definition.key],
@@ -48,7 +54,7 @@ function surfaceSummary(root, definitions, contractVersion = "fixture.1") {
   const signals = definitions.map((definition) => ({
     signal: "payload:" + definition.key,
     owner: definition.id,
-    coverageRole: "CANONICAL_FACT",
+    coverageRole,
     origins: [{ origin: definition.path, path: definition.path, sha256: "fixture" }],
   }));
   const graph = { errors: [], components, signals, imports: [] };
@@ -260,6 +266,54 @@ describe("catalog surface inventory floors", () => {
     });
     expect(evaluateSurfaceInventoryFloors(grown, ratcheted)).toMatchObject({ ok: true, ratchets: [] });
     expect(() => buildSurfaceInventoryFloorBaseline(initial, ratcheted)).toThrow(/SHRINK/);
+  });
+
+  it("rejects forged removal authorization and schema-v3 artifacts", () => {
+    const root = temporaryRoot();
+    const definition = {
+      id: "MIGRATION_FIXTURE",
+      key: "MIGRATION_FIXTURE",
+      path: "catalog/migration-fixture.json",
+    };
+    const row = (id) => ({ id, label: id });
+    writeJson(root, definition.path, { MIGRATION_FIXTURE: [row("one"), row("two")] });
+    const initial = surfaceSummary(root, [definition], "fixture.1", "DERIVED");
+    const baseline = buildSurfaceInventoryFloorBaseline(initial);
+
+    writeJson(root, definition.path, { MIGRATION_FIXTURE: [row("two"), row("three")] });
+    const changed = surfaceSummary(root, [definition], "fixture.1", "DERIVED");
+    const blocked = evaluateSurfaceInventoryFloors(changed, baseline);
+    const coverageRemovals = blocked.blockingErrors
+      .filter((error) => error.startsWith("COVERAGE_UNIT_REMOVED "))
+      .map((error) => error.slice("COVERAGE_UNIT_REMOVED ".length));
+    const entityRemovals = blocked.blockingErrors
+      .filter((error) => error.startsWith("ENTITY_REMOVED "))
+      .map((error) => error.slice("ENTITY_REMOVED ".length));
+    expect(coverageRemovals).toHaveLength(1);
+    expect(entityRemovals).toHaveLength(1);
+
+    const forged = {
+      ok: true,
+      errors: [],
+      approvedCoverageRemovals: new Set(coverageRemovals),
+      approvedEntityRemovals: new Set(entityRemovals),
+    };
+    const rejected = evaluateSurfaceInventoryFloors(changed, baseline, {
+      migrationAuthorization: forged,
+    });
+    expect(rejected.blockingErrors).toEqual(["MIGRATION_AUTHORIZATION_UNVERIFIED"]);
+    expect(() => buildSurfaceInventoryFloorBaseline(changed, baseline, {
+      acceptanceHash: catalogFloorAcceptanceHash(rejected.acceptanceChanges),
+      migrationAuthorization: forged,
+    })).toThrow(/MIGRATION_AUTHORIZATION_UNVERIFIED/);
+
+    const predecessor = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "catalog/census-role-migration-v19.1.json"), "utf8"),
+    );
+    expect(buildCatalogFloorMigrationAuthorization({ artifact: predecessor })).toMatchObject({
+      ok: false,
+      errors: ["MIGRATION_ARTIFACT_INVALID artifact.schemaVersion:EXPECTED_4"],
+    });
   });
 
   it("rejects malformed floors and reports census failures instead of going green", () => {

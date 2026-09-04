@@ -24,6 +24,7 @@ import {
 import { getBrowseablePublicWelcomeBonusesForCards } from "../publicWelcomeBonusCatalog.js";
 import { PRIVATE_CURRENCY_MASK, PRIVATE_NUMBER_MASK, usePrivacyMode } from "../privacyDisplay.js";
 import { REWARDS_CATALOG, VALUATIONS } from "../rewardsCatalog.js";
+import { SIGNUP_BONUS_NOTIFIED_KEY } from "../signupBonusCleanup.js";
 import {
   buildSignupBonusCatalogTermsFingerprint,
   buildSignupBonusManualSpendEvidence,
@@ -102,7 +103,6 @@ interface SignupBonusPanelProps {
   onFocusRequestConsumed?: () => void;
 }
 
-const SIGNUP_BONUS_NOTIFIED_KEY = "cw-signup-bonus-notified";
 const MAX_TRACKED_SIGNUP_BONUSES = 20;
 type BrowseablePublicWelcomeBonus = ReturnType<typeof getBrowseablePublicWelcomeBonusesForCards>[number];
 interface SignupBonusForm {
@@ -1417,7 +1417,7 @@ function CatalogBonusRow({
     <div data-rewards-list-row="catalog-bonus" style={rewardsCompactBrowseRowStyle}>
       <div style={rewardsCatalogRowHeaderStyle}>
         <div style={rewardsCatalogRowIdentityStyle}>
-          <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
+          <BrandMark identifier={issuerLabel} kind="issuer" size="sm" fallback={issuerLabel} imageLoading="lazy" style={{ width: 30, height: 30, minWidth: 30, minHeight: 30, borderRadius: 8, border: `1px solid ${T.border.subtle}`, background: T.bg.surface, boxShadow: "none" }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 900, color: T.text.primary, lineHeight: 1.15, overflowWrap: "anywhere" }}>
               {catalogBonus.displayTitle || catalogBonus.title || catalogBonus.cardName || "Welcome bonus"}

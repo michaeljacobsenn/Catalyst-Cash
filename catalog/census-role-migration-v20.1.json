@@ -1,0 +1,778 @@
+{
+  "schemaVersion": 4,
+  "type": "catalog-census-role-migration",
+  "migrationId": "catalog-census-role-migration-v20.1",
+  "predecessorAttestation": {
+    "artifactPath": "catalog/census-role-migration-v19.1.json",
+    "rawSha256": "6b0b3b5572e55030d9e54b95990fcc9fb26cc113f5e8fb7ed575b8c2d37eb066",
+    "artifactCanonicalHash": "a2de77d3b46837a5927a2ef954d1b3a5c8baf967339baba5f77638d39579e933",
+    "reproducedAtCommit": "82ea5b8fbd5b97649ffb2edde81f47573d61324d",
+    "reproducedTargetSnapshotHash": "aab36e96e41c02b5b297be82e76bdd4dcd4ae5e57af27acf5d25d8d9feef1fc3"
+  },
+  "sourceSnapshot": {
+    "sourceCommit": "82ea5b8fbd5b97649ffb2edde81f47573d61324d",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-07-28.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "82d03da6c0bda651bbb688a3dbba79a1d435200b4946a6d31a00abda96bc5c01",
+    "coverageUnitCount": 15407,
+    "coverageUnitHash": "92a454cb33b6496a4427aa2606badb14eab8eed753d2c021d67e2ddb6c9dd6e2",
+    "factUnitCount": 2519,
+    "factUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
+    "deterministicUnitCount": 3488,
+    "deterministicUnitHash": "e80d5bcc51fa404bd4ad4c5205cddceb97a598ca2324cd0decf783e57aebeff7",
+    "derivedUnitCount": 6528,
+    "derivedUnitHash": "bbaf4d8bf5c09a8c1fa3a83d437623b3ce0f19b8457c0010bd5e699dba7f8195",
+    "replicaUnitCount": 2086,
+    "replicaUnitHash": "3ea9d0129ea845a90cc90e64f0295ed9036d9a85560393ce0380733a27ccfd60",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3488,
+      "CANONICAL_FACT": 2519,
+      "DERIVED": 6528,
+      "REPLICA": 2086
+    },
+    "inventoryRoleBindingHash": "8abca66084b1a8f1cafcb101445b6c2a58b04358381bae825f1b93a0bd4d7c2f",
+    "roleBindingHash": "e36df348d7e5e1c3483f3c32cd135820b694aedee2a8c87efc5bc2860ad3bb06",
+    "unitSetHash": "4c58f72e1873aa8a5dd22ec44ef3435e96a618733015a2c57d60973609312cc3",
+    "baselineCanonicalHash": "a2de77d3b46837a5927a2ef954d1b3a5c8baf967339baba5f77638d39579e933"
+  },
+  "targetSnapshot": {
+    "targetBaseCommit": "17dc92e9f9e972deab3a6acc64378f0f1d00ebd8",
+    "censusSchemaVersion": 11,
+    "contractVersion": "2026-08-20.1",
+    "inventoryMetricVersion": "catalog-semantic-entities-v9",
+    "inventoryHash": "d02b4e74c21fde4da19a686de05b3e070a515b30487520c9619a25df8b6f3695",
+    "coverageUnitCount": 15415,
+    "coverageUnitHash": "fa7fed55c22b837c5b4f467357adb84b1a3512777ee7a50c9161dea80c63520c",
+    "factUnitCount": 2519,
+    "factUnitHash": "3ad661a1865bd02205a906a8fc6f0e8b885ec5791e90eee48b6326f5c0ad4a5f",
+    "deterministicUnitCount": 3488,
+    "deterministicUnitHash": "a9fdace0706317f0b0af8dab0dc41cce4cb7002a9b04cd5712f38b280040d86f",
+    "derivedUnitCount": 6530,
+    "derivedUnitHash": "287fe66004e7f3fe525cce5ddcddf5746ca35f0b0aa34bb4e9ac41b739622055",
+    "replicaUnitCount": 2092,
+    "replicaUnitHash": "ddd61da3404c52bb7a1f62ff6b77e3ca937b9a3a5c314b676bf5586f66a48383",
+    "assetUnitCount": 786,
+    "assetUnitHash": "090d5de02b100eb90ccc8d6628caab0480f154b9122dd560a72499dce0b95319",
+    "roleCounts": {
+      "ASSET": 786,
+      "CANONICAL_DETERMINISTIC": 3488,
+      "CANONICAL_FACT": 2519,
+      "DERIVED": 6530,
+      "REPLICA": 2092
+    },
+    "inventoryRoleBindingHash": "dbda0b7cb408f385959e8301c46ca5fb7eb62fba69f631cb643c1328c5ab03df",
+    "roleBindingHash": "b8498b3300c7adab63c52449e5d3129f108812b20849f7c28a756e2abdb45abb",
+    "unitSetHash": "3cfd08f9e30b5c104b414060f5da7df9be8681b623d2bcda4c64bff03991a8d7"
+  },
+  "reconciliation": {
+    "sourceUnitCount": 15407,
+    "targetUnitCount": 15415,
+    "unchangedUnitCount": 15391,
+    "mappedUnitCount": 16,
+    "identityMappedUnitCount": 13,
+    "collapsedSourceUnitCount": 0,
+    "addedUnitCount": 8,
+    "removedUnitCount": 0,
+    "mappingGroupCount": 3
+  },
+  "mappingSchema": {
+    "groupFields": [
+      "sourceSurfaceId",
+      "targetSurfaceId",
+      "signal",
+      "origin",
+      "sourceRole",
+      "targetRole",
+      "sourceCanonicalSignal",
+      "targetCanonicalSignal",
+      "changeKinds",
+      "reasons"
+    ],
+    "unitFields": [
+      "coverageUnitId",
+      "entityPath",
+      "sourceCanonicalUnitId",
+      "targetCanonicalUnitId",
+      "sourceSemanticIdentityHash",
+      "targetSemanticIdentityHash",
+      "sourceValueHash",
+      "targetValueHash"
+    ]
+  },
+  "mappingGroups": [
+    {
+      "sourceSurfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "targetSurfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "signal": "input:catalog/evidence/source-coverage-baseline.json",
+      "origin": "catalog/evidence/source-coverage-baseline.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:a6e783d9599b12e42cead578d3dc7fdd0bfc7075850881533a0358af1f63f3ad",
+          "entityPath": "$/contractVersion",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "298870db5f8214a37a92d36d4014754da107ce847db9152f6cf168b0a772beb8",
+          "targetSemanticIdentityHash": "298870db5f8214a37a92d36d4014754da107ce847db9152f6cf168b0a772beb8",
+          "sourceValueHash": "ab4b966f6e1fdab56c554efa4229569d39f79e9a6d1a36d0f5624b7f6f6eb61b",
+          "targetValueHash": "cdd2e452ceb30ba8ffe1c2494a4ebef7ae1aeec9bb92bb74d7203b999e1d04f9"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "targetSurfaceId": "CATALOG_SOURCE_COVERAGE_BASELINE",
+      "signal": "input:catalog/stale-table-registry.json",
+      "origin": "catalog/stale-table-registry.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:7438f750d5b252a2995ce70eb8a5a13fb0668d21a237865300ad45f417535626",
+          "entityPath": "$/entries",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
+          "targetSemanticIdentityHash": "c5cf774e1d5f00c637860b1809ff50be8cae58fe7278a32a4c3324c9fc7b0cab",
+          "sourceValueHash": "bd1177b2092e338f47259d5cb9fd26736869c8818adfe951049e98f61b7c21e9",
+          "targetValueHash": "3c40828c7ca8f12a803c30215e13ad71b23b0ffc0432ecaeee8934c7f2d5933b"
+        }
+      ]
+    },
+    {
+      "sourceSurfaceId": "APP_RUNTIME_CONFIG",
+      "targetSurfaceId": "APP_RUNTIME_CONFIG",
+      "signal": "semantic-registry:APP_RUNTIME_CONFIG",
+      "origin": "catalog/stale-table-registry.json",
+      "sourceRole": "DERIVED",
+      "targetRole": "DERIVED",
+      "sourceCanonicalSignal": null,
+      "targetCanonicalSignal": null,
+      "changeKinds": [
+        "VALUE_HASH_CHANGED"
+      ],
+      "reasons": [
+        "ROLE_METADATA_CONTENT_UPDATED"
+      ],
+      "units": [
+        {
+          "coverageUnitId": "cu:ccad08733305ba9eab9bec7b100d3d2c199201fa00d79b53039ebd73d1e12040",
+          "entityPath": "$semantic-registry/APP_RUNTIME_CONFIG",
+          "sourceCanonicalUnitId": null,
+          "targetCanonicalUnitId": null,
+          "sourceSemanticIdentityHash": "ac7147e290235e3ced8654356354f258f3017a15d49a6b10658f8a914160416c",
+          "targetSemanticIdentityHash": "ac7147e290235e3ced8654356354f258f3017a15d49a6b10658f8a914160416c",
+          "sourceValueHash": "588725e2230c007fc27ec23a37642633aaecc268ff779ec5b672c8faa8dc4ea8",
+          "targetValueHash": "39a8b5fe3793b2ec693596d565d6215eaa687753641d72c1c2eb0bdbe65b8f0a"
+        }
+      ]
+    }
+  ],
+  "identityMappings": [
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:04f7bf696400e5c5fad3c5ec11c53a6ba3279a2a2f1aefaf82ece797c0e82a18",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:04f7bf696400e5c5fad3c5ec11c53a6ba3279a2a2f1aefaf82ece797c0e82a18",
+        "semanticIdentityHash": "362c36677c293159520e08b8e82c6d7c4fd27a248f10b1d1028af084896bf546",
+        "valueHash": "813f79c2b39918616098a8f1522e056ef46a6eab381b26f2501e5e0176780e21"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:e210ee4e6fc5d71fc20f99aab818edc85ac504baa11003fd6680581d22c78ad9",
+        "signal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e210ee4e6fc5d71fc20f99aab818edc85ac504baa11003fd6680581d22c78ad9",
+        "semanticIdentityHash": "4bd7f8daa32ab92795e02f3c048bce97dc6930007364b32dfe1b02267fed185f",
+        "valueHash": "813f79c2b39918616098a8f1522e056ef46a6eab381b26f2501e5e0176780e21"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:0ecbbf6cdb2d285b613fe6f618d89039a2acf3b9c4e657cb805b53ac9aa61dba",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=OPENAI_API_KEY",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:0ecbbf6cdb2d285b613fe6f618d89039a2acf3b9c4e657cb805b53ac9aa61dba",
+        "semanticIdentityHash": "64670818d5a9eaa695c9e78352c269c62e57952a929df367a6218b8eef1c5974",
+        "valueHash": "07d154c042bee0040a024e44ae20d5229990fbfc0a41fea0672193b0f36b14b6"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:bf040e2141c80db374307a95e78a59456cb97da799c731aef6b4094f990d80fe",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=OPENAI_API_KEY",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:bf040e2141c80db374307a95e78a59456cb97da799c731aef6b4094f990d80fe",
+        "semanticIdentityHash": "85da478e6774600487b819b598d64bbbece7d7d895cbd72e22e04d7cd7c3d423",
+        "valueHash": "07d154c042bee0040a024e44ae20d5229990fbfc0a41fea0672193b0f36b14b6"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:2f124b6f4e5b792b3094a8c4e4eb2f403969bdc7ca7e362e341d36f34ed0560a",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_CONTROL_HEARTBEAT_TOKEN",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:2f124b6f4e5b792b3094a8c4e4eb2f403969bdc7ca7e362e341d36f34ed0560a",
+        "semanticIdentityHash": "9f9575a80ed48d55c868b49bb7454468ce6ce9a0ab1d622a8ed2ba1bca4e5f6c",
+        "valueHash": "293ba4e4d8d4b00e751cc24f8b16390cdf23688a6a45305b95264895dca40220"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:0861f8b120937954512c377a7814b33a433651863f8f885d1b2a8ffaa907fec8",
+        "signal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_CONTROL_HEARTBEAT_TOKEN",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:0861f8b120937954512c377a7814b33a433651863f8f885d1b2a8ffaa907fec8",
+        "semanticIdentityHash": "6acc05e532d4eb520da111b664fff1dbbdc408831a84e83fe1ef6836c32a850e",
+        "valueHash": "293ba4e4d8d4b00e751cc24f8b16390cdf23688a6a45305b95264895dca40220"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:436456a4d64c8e55838784f5fbf7e7640c050cf2110991e504a3049268e5b1e1",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_CONTROL_STATUS_TOKEN",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:436456a4d64c8e55838784f5fbf7e7640c050cf2110991e504a3049268e5b1e1",
+        "semanticIdentityHash": "eae3b2e63aa2036e3a43309bca0d71a1ac3c5e87fac50da4c1366a9c65dec777",
+        "valueHash": "5266f333f861d3d7034e7ed7170679ec325872d8b86a032af1cfdacc758b7458"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:471bddacab1b1f68327d41c884e4c5534758320b18bdf1fdf085b9a3576b11cd",
+        "signal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_CONTROL_STATUS_TOKEN",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:471bddacab1b1f68327d41c884e4c5534758320b18bdf1fdf085b9a3576b11cd",
+        "semanticIdentityHash": "dc4bf5b2d1e9d5e52b2bce4264876dcd0c5abd4885c11ef401b9dd238d4295bb",
+        "valueHash": "5266f333f861d3d7034e7ed7170679ec325872d8b86a032af1cfdacc758b7458"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:4b0798b34b6298b622afdfa14f328d3dd9a57fdfdc29c581666b8b2411ac6c98",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:4b0798b34b6298b622afdfa14f328d3dd9a57fdfdc29c581666b8b2411ac6c98",
+        "semanticIdentityHash": "6b58e467027e8224347c1aed4231d69a26822e3ce4b27937541c79b96e919e31",
+        "valueHash": "a9d7389435c441e78c9b7ca51a6c59bb4fa3e6240418b02dfee8b4befe3643bd"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:14ea289a84b89db366517ff24e6480775c3f68f3fc0068a7d3f4bfd8f5e6eb74",
+        "signal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:14ea289a84b89db366517ff24e6480775c3f68f3fc0068a7d3f4bfd8f5e6eb74",
+        "semanticIdentityHash": "0b278aa4e7dd793ab26e272169ab6635cead80bfd91286e3381a9861f4b9dcae",
+        "valueHash": "a9d7389435c441e78c9b7ca51a6c59bb4fa3e6240418b02dfee8b4befe3643bd"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:70c4755f6cf2f891910ffcb6dc7c2a5fde93b4d1d81bd4a660710c81c8044b07",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=RC_API_KEY",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:70c4755f6cf2f891910ffcb6dc7c2a5fde93b4d1d81bd4a660710c81c8044b07",
+        "semanticIdentityHash": "8a0ba696a3039624db4245f3e840d066a378e12ce221bd9e858c070c95cf36f1",
+        "valueHash": "958e5a2ceff0e3e972c6cd5a0147c401e46a3b292b6f80452f24d2890f134269"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:433d5e253b1e0f7904c14d34f9c3fe1a247b965804b6c3348db48706607481dc",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=RC_API_KEY",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:433d5e253b1e0f7904c14d34f9c3fe1a247b965804b6c3348db48706607481dc",
+        "semanticIdentityHash": "91af7404c9488d75c0bdd49bd50825b19940dc14fd99eadbaf97cb55f2743d04",
+        "valueHash": "958e5a2ceff0e3e972c6cd5a0147c401e46a3b292b6f80452f24d2890f134269"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:7885a4a177ec8ce305848bfddf89b7fdab9a15ad843d8aa38bf6bbe4ebb47dfa",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=REVENUECAT_SECRET_KEY",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:7885a4a177ec8ce305848bfddf89b7fdab9a15ad843d8aa38bf6bbe4ebb47dfa",
+        "semanticIdentityHash": "7454d8c5715129529711e3a34e95bf6c577a0b9542101e1e41b852f34830bc0d",
+        "valueHash": "325debc364dd88b2aebdab3fba7a2d2136c8c3d766be2cab5c44b779f964709e"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:fbff559adcdbe3708e4eff9ac193484eaea833d1175471f0603a90b65d613d4a",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=REVENUECAT_SECRET_KEY",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:fbff559adcdbe3708e4eff9ac193484eaea833d1175471f0603a90b65d613d4a",
+        "semanticIdentityHash": "5b6d7ddc57447463b3afcc18c4fb4b4276689b10f453ffcc4b1408db396be0d1",
+        "valueHash": "325debc364dd88b2aebdab3fba7a2d2136c8c3d766be2cab5c44b779f964709e"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:92a2c1d0d7498d5cd6cedd73f70c95efd7a0d1fa241e61b64df5d8ba985ab118",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_SIGNING_KEY_ID",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:92a2c1d0d7498d5cd6cedd73f70c95efd7a0d1fa241e61b64df5d8ba985ab118",
+        "semanticIdentityHash": "f64638827419c373eb85f63bef5bbd37b9dafada7bb898922a72c7a499a0d6aa",
+        "valueHash": "7cf856b740d10cbdeb8e9836bc668a79d3aaf93dd0f15ab56239dd32628157f0"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:51d64603fc31c759fa2d96d99810149034faa00ad58628087da8d392a6cc5215",
+        "signal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_SIGNING_KEY_ID",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:51d64603fc31c759fa2d96d99810149034faa00ad58628087da8d392a6cc5215",
+        "semanticIdentityHash": "d9c347260ac386bc8b095736e503d8fb36a2a83ffa46410fc49003a811a97fd3",
+        "valueHash": "7cf856b740d10cbdeb8e9836bc668a79d3aaf93dd0f15ab56239dd32628157f0"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:df852c6978b122447b9a73ef470487776d959856e2ee243780d6683d32581c74",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=PLAID_CLIENT_ID",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:df852c6978b122447b9a73ef470487776d959856e2ee243780d6683d32581c74",
+        "semanticIdentityHash": "5fc154b80783601ffa3019e30879235aeb9255776f5928f5dc9c48153f4d55ee",
+        "valueHash": "a004e8047b4ad71720e0ea0621a9d674dc16605e588207df5f574a6e75b8cf03"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:f3bbfdf33be12cf8974d47f60b7ef0baea7eee54dac633cbcf2416508b2f6620",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=PLAID_CLIENT_ID",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f3bbfdf33be12cf8974d47f60b7ef0baea7eee54dac633cbcf2416508b2f6620",
+        "semanticIdentityHash": "2feb8e21eb6fdadf032d33e6807c14ab1d2982e12be2bc527544308b846e6c48",
+        "valueHash": "a004e8047b4ad71720e0ea0621a9d674dc16605e588207df5f574a6e75b8cf03"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:e13ca5515976f8b4ee7d506ad2b86b03f7722418a1c5c8e7a11528acedf34f61",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=REVENUECAT_WEBHOOK_AUTH_TOKEN",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e13ca5515976f8b4ee7d506ad2b86b03f7722418a1c5c8e7a11528acedf34f61",
+        "semanticIdentityHash": "51bf12257edbd90bd474a905753cb9c683a0369c3f8866b04be17e6e0bd7aaca",
+        "valueHash": "69c176ce3312d49add8feeb77a1f3746d182c19e2c2347ba3358bdcba308d4c9"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:9200784e36c989c20261e2de45d88650d42379a86b4a75a06a6c567878d9e768",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=REVENUECAT_WEBHOOK_AUTH_TOKEN",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:9200784e36c989c20261e2de45d88650d42379a86b4a75a06a6c567878d9e768",
+        "semanticIdentityHash": "5273106dbf842c30585d12696b4f36f2045f0b3b581c98a44445c0ea9d898c1b",
+        "valueHash": "69c176ce3312d49add8feeb77a1f3746d182c19e2c2347ba3358bdcba308d4c9"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:e4637d7e916e724620952a5356708f310e2929b243af8e55cbd8012df23d91b5",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=IDENTITY_SESSION_SECRET",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:e4637d7e916e724620952a5356708f310e2929b243af8e55cbd8012df23d91b5",
+        "semanticIdentityHash": "71e31ff0c5d6af9e205b79158891b8c610e27c5eaa66650a2c41f15857ac40b3",
+        "valueHash": "77eb21e3fb758b0d4078d41be26d6cf5d9aa0a0c54aa60269dcdc2d3a3c29fb3"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:afde795cee8dfa41dc9948263409f4ba3a735e958bd08abd5850a02bc72796fb",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=IDENTITY_SESSION_SECRET",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:afde795cee8dfa41dc9948263409f4ba3a735e958bd08abd5850a02bc72796fb",
+        "semanticIdentityHash": "1afc3f99de8e7428a6c3b8bcbb5f9d55a6cd1004d24c0836c21956c3c2a0ed7b",
+        "valueHash": "77eb21e3fb758b0d4078d41be26d6cf5d9aa0a0c54aa60269dcdc2d3a3c29fb3"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:f6dd08462188d7aa04cd43c803b83872efe9ab2e76f60a33636aabdb74bbc139",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=PLAID_SECRET",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f6dd08462188d7aa04cd43c803b83872efe9ab2e76f60a33636aabdb74bbc139",
+        "semanticIdentityHash": "d9b2e29c35a0098424c7088f40114b3a6cf2fb0f8f31ef276e4459ef3b3ec27b",
+        "valueHash": "7c3e68b2cbc42da08ed04f443e91d29f9ddcbbc6eb782f5173365e7576211def"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:c357e3423633e7efa411aeeb322d93cc79d722ad4f7e485fe740ca3b1fc98385",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CORE_LIVENESS_WORKER_SECRET_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=PLAID_SECRET",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:c357e3423633e7efa411aeeb322d93cc79d722ad4f7e485fe740ca3b1fc98385",
+        "semanticIdentityHash": "471a50ff5db66e84f839a5c9ce58012e315dd4dd0b8ed47beb14cdeb8b700096",
+        "valueHash": "7c3e68b2cbc42da08ed04f443e91d29f9ddcbbc6eb782f5173365e7576211def"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    },
+    {
+      "source": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:f8aa93c7f2189cb2ec6e07580674c77fd30ca399b59d1563266588bd9ffcd270",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:f8aa93c7f2189cb2ec6e07580674c77fd30ca399b59d1563266588bd9ffcd270",
+        "semanticIdentityHash": "010f812558782f286baf709553c6f4c0f8b3a05aa927132b011b180533c79d66",
+        "valueHash": "8858eb50b4890b841d06a2e1d1afd08a023c9abd84b2806b9b5ce8c8b58c2a7a"
+      },
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:ee118ca23b330f69eda095f926162400f753f7332973d43e7fa7859be78473cd",
+        "signal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+        "role": "CANONICAL_DETERMINISTIC",
+        "canonicalSignal": null,
+        "canonicalUnitId": "cu:ee118ca23b330f69eda095f926162400f753f7332973d43e7fa7859be78473cd",
+        "semanticIdentityHash": "5813c2e5d709e3945672040d0469a7a44974c555d51f7a950d7f8194f78b7983",
+        "valueHash": "8858eb50b4890b841d06a2e1d1afd08a023c9abd84b2806b9b5ce8c8b58c2a7a"
+      },
+      "changeKinds": [
+        "CANONICAL_TARGET_CHANGED",
+        "IDENTITY_CHANGED",
+        "SEMANTIC_IDENTITY_CHANGED"
+      ],
+      "reasons": [
+        "CONTENT_PRESERVED_IDENTITY_CHANGE"
+      ],
+      "rationale": "Preserves the exact governed runtime binding leaf under its explicit readiness cohort."
+    }
+  ],
+  "collapseMappings": [],
+  "additions": [
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:4abafb45a870221dc9deea10ffc9265d91aedaec20473952cdde7302920d712f",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@spread=0",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "012321f438cd8c24c43be2a2d424e716d38e36d4208504bc25c9ca1ef52176c7",
+        "valueHash": "a85b8bf13376a53a0b8e5f7b26ffed34f4796d0b4d33a1821687d4e8bd097409"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:662f3f791333313d1218d2702c73dfd6f58bcca1474666c80bbb62dc658b3cfa",
+        "signal": "table:worker/src/lib/runtimeConfig.js#REQUIRED_WORKER_SECRETS",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@spread=1",
+        "role": "DERIVED",
+        "canonicalSignal": null,
+        "canonicalUnitId": null,
+        "semanticIdentityHash": "2596c6141b868ea3fa3970edafc66e5982f0e0afeb3fd3c16b1223346080bc9f",
+        "valueHash": "d48437dc222d79f51e31eb8c3e03c7d1d3bfef33aa111cb20b4601226e77b54f"
+      },
+      "reason": "NEW_DERIVED_DELIVERY_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:7ce5f9146a2c270ea711a776f0c22e926320b23264e4118df98f1ae1959278b0",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_CONTROL_HEARTBEAT_TOKEN",
+        "role": "REPLICA",
+        "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "canonicalUnitId": "cu:0861f8b120937954512c377a7814b33a433651863f8f885d1b2a8ffaa907fec8",
+        "semanticIdentityHash": "6acc05e532d4eb520da111b664fff1dbbdc408831a84e83fe1ef6836c32a850e",
+        "valueHash": "293ba4e4d8d4b00e751cc24f8b16390cdf23688a6a45305b95264895dca40220"
+      },
+      "reason": "NEW_REPLICA_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:85448cbb1e8e8e35b4987854f84209380e9c3332a324ee1fa7670272a9fe69d7",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_PUBLIC_SOURCE_CANONICAL_HASH",
+        "role": "REPLICA",
+        "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "canonicalUnitId": "cu:14ea289a84b89db366517ff24e6480775c3f68f3fc0068a7d3f4bfd8f5e6eb74",
+        "semanticIdentityHash": "0b278aa4e7dd793ab26e272169ab6635cead80bfd91286e3381a9861f4b9dcae",
+        "valueHash": "a9d7389435c441e78c9b7ca51a6c59bb4fa3e6240418b02dfee8b4befe3643bd"
+      },
+      "reason": "NEW_REPLICA_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:227b96ef789a9b0506a7bfcf38d7e69fea33d10df921b82637829de7ef5f08ec",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_CONTROL_STATUS_TOKEN",
+        "role": "REPLICA",
+        "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "canonicalUnitId": "cu:471bddacab1b1f68327d41c884e4c5534758320b18bdf1fdf085b9a3576b11cd",
+        "semanticIdentityHash": "dc4bf5b2d1e9d5e52b2bce4264876dcd0c5abd4885c11ef401b9dd238d4295bb",
+        "valueHash": "5266f333f861d3d7034e7ed7170679ec325872d8b86a032af1cfdacc758b7458"
+      },
+      "reason": "NEW_REPLICA_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:c032ebea35190e87a7225e59f7430fa4af14de2d566c93e9b25a429e205eab65",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_SIGNING_KEY_ID",
+        "role": "REPLICA",
+        "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "canonicalUnitId": "cu:51d64603fc31c759fa2d96d99810149034faa00ad58628087da8d392a6cc5215",
+        "semanticIdentityHash": "d9c347260ac386bc8b095736e503d8fb36a2a83ffa46410fc49003a811a97fd3",
+        "valueHash": "7cf856b740d10cbdeb8e9836bc668a79d3aaf93dd0f15ab56239dd32628157f0"
+      },
+      "reason": "NEW_REPLICA_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:2c404102fe37bfd824297cb9c5149eb932c35e7d006d19cc4efd11940cd547c7",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL",
+        "role": "REPLICA",
+        "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "canonicalUnitId": "cu:e210ee4e6fc5d71fc20f99aab818edc85ac504baa11003fd6680581d22c78ad9",
+        "semanticIdentityHash": "4bd7f8daa32ab92795e02f3c048bce97dc6930007364b32dfe1b02267fed185f",
+        "valueHash": "813f79c2b39918616098a8f1522e056ef46a6eab381b26f2501e5e0176780e21"
+      },
+      "reason": "NEW_REPLICA_UNIT"
+    },
+    {
+      "target": {
+        "surfaceId": "APP_RUNTIME_CONFIG",
+        "coverageUnitId": "cu:0239ec6d36adf5cb7841db86628131f22308de70e580b45ea4183190a1a75bf8",
+        "signal": "table:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "origin": "worker/src/lib/runtimeConfig.js",
+        "entityPath": "$/@value=DISCORD_CATALOG_CONTROL_WEBHOOK_URL",
+        "role": "REPLICA",
+        "canonicalSignal": "collection:worker/src/lib/runtimeConfig.js#CATALOG_READINESS_WORKER_BINDING_NAMES",
+        "canonicalUnitId": "cu:ee118ca23b330f69eda095f926162400f753f7332973d43e7fa7859be78473cd",
+        "semanticIdentityHash": "5813c2e5d709e3945672040d0469a7a44974c555d51f7a950d7f8194f78b7983",
+        "valueHash": "8858eb50b4890b841d06a2e1d1afd08a023c9abd84b2806b9b5ce8c8b58c2a7a"
+      },
+      "reason": "NEW_REPLICA_UNIT"
+    }
+  ],
+  "unchangedUnitSetHash": "62c9bb1fd9321e6e059e65849bff964cf7ecf46888065ed1e927e1ef98c21b6b",
+  "mappingCanonicalHash": "c5f077610b69d98be376094cde409316487eaddd52571528bcbd0b61ee24beb6",
+  "identityMappingCanonicalHash": "afd042a3c14aa8e718a34af075d63fdc1229de25acd07e867d33d0ccc1538091",
+  "collapseMappingCanonicalHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "additionCanonicalHash": "00e55d5ff1b44ee4fbe9498f9ea27eb0c34ca1dd965b8e7591726f851c879fd7",
+  "artifactCanonicalHash": "d3fd407d509679c8afa340159e424cebfa7c1905a6fee23851edd9ddd47a5c93"
+}

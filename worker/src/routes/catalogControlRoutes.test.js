@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../lib/catalogSigningReadiness.js", () => ({
+  validateConfiguredCatalogSigningKeyPair: vi.fn(async () => true),
+}));
+
 import {
   getCatalogControlReadiness,
   monitorCatalogControl,

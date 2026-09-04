@@ -400,6 +400,25 @@ describe("Worker public catalog route", () => {
       .rejects.toThrow("catalog_signing_private_key_missing");
   });
 
+  it("rejects missing or unpinned signing key IDs without fallback", async () => {
+    const { envelope } = prunePublicCatalog(SOURCE_CATALOG, {
+      now: new Date("2026-06-07T12:00:00.000Z"),
+    });
+    const now = new Date("2026-06-07T12:01:00.000Z");
+    const governedEnvelope = await withRecordCurrentness(envelope, now);
+    const privateKeyOnly = {
+      CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL:
+        TEST_SIGNING_ENV.CATALOG_SIGNING_P256_PRIVATE_KEY_PKCS8_B64URL,
+    };
+
+    await expect(signPublicCatalogEnvelope(governedEnvelope, privateKeyOnly, { now }))
+      .rejects.toThrow("catalog_signing_key_id_missing");
+    await expect(signPublicCatalogEnvelope(governedEnvelope, {
+      ...privateKeyOnly,
+      CATALOG_SIGNING_KEY_ID: "catalog-unpinned-test-key",
+    }, { now })).rejects.toThrow("catalog_signing_key_id_unpinned");
+  });
+
   it("refuses a source whose canonical hash was not release-pinned", async () => {
     await expect(publishLatestPublicCatalog({
       ...TEST_SIGNING_ENV,

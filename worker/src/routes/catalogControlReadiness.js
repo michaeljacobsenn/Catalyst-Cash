@@ -1,3 +1,6 @@
+import { getMissingCatalogReadinessWorkerBindings } from "../lib/runtimeConfig.js";
+import { validateConfiguredCatalogSigningKeyPair } from "../lib/catalogSigningReadiness.js";
+
 import {
   ACTIONABLE_COUNT_KEYS,
   ADAPTER_STATUS_COUNT_KEYS,
@@ -162,6 +165,13 @@ async function getStorageSchemaErrors(db, options = {}) {
 
 export async function getCatalogControlReadiness(env = {}, options = {}) {
   const errors = [];
+  const catalogBindingsPresent = getMissingCatalogReadinessWorkerBindings(env).length === 0;
+  const catalogSigningKeyPairValid = catalogBindingsPresent
+    ? await validateConfiguredCatalogSigningKeyPair(env)
+    : false;
+  if (!catalogBindingsPresent || !catalogSigningKeyPairValid) {
+    errors.push("catalog_runtime_bindings_invalid");
+  }
   const heartbeatToken = String(env.CATALOG_CONTROL_HEARTBEAT_TOKEN || "").trim();
   const statusToken = String(env.CATALOG_CONTROL_STATUS_TOKEN || "").trim();
   if (heartbeatToken.length < 43 || heartbeatToken.length > 512) errors.push("heartbeat_token_invalid");

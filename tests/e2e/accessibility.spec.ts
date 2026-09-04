@@ -70,7 +70,7 @@ test.describe("Accessibility smoke", () => {
     await expectNoSeriousOrCriticalViolations(page, "Welcome");
   });
 
-  test("keeps Home and Renewals free of serious or critical violations", async ({ page }) => {
+  test("keeps Home and Cashflow free of serious or critical violations", async ({ page }) => {
     await mockBaseApi(page, "live");
     await seedStorage(page, CORE_JOURNEY_SEED);
 
@@ -79,8 +79,8 @@ test.describe("Accessibility smoke", () => {
     await expectNoSeriousOrCriticalViolations(page, "Home");
 
     await page.getByRole("tab", { name: "Cashflow" }).click();
-    await expect(page.getByText("Active Renewals", { exact: true })).toBeVisible();
-    await expectNoSeriousOrCriticalViolations(page, "Renewals");
+    await expect(page.getByRole("heading", { name: "Track Every Dollar", exact: true })).toBeVisible();
+    await expectNoSeriousOrCriticalViolations(page, "Cashflow");
   });
 
   test("keeps the Pro sheet accessible and traps keyboard focus", async ({ page }) => {

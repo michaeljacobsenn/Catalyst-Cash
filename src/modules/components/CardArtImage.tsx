@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 
 import type { ResolvedCardArt } from "../cardArt/index.js";
 import { T } from "../constants.js";
+import { useNearViewport } from "../hooks/useNearViewport.js";
 import { usePersistentImageSource } from "../hooks/usePersistentImageSource.js";
 import { isRemoteImageUrl } from "../imageBlobCache.js";
 
@@ -33,12 +34,20 @@ export default function CardArtImage({
   const preferredFailedRef = useRef(false);
   const fallbackFailedRef = useRef(false);
   const preferredSrc = getPreferredCardArtSource(art);
-  const fallbackSrc = isRemoteImageUrl(preferredSrc) ? art.fallbackSrc : undefined;
-  const { src: persistentSrc, fallBackToNetwork, markLoaded } = usePersistentImageSource(preferredSrc, isRemoteImageUrl(preferredSrc));
+  const remotePreferredSource = isRemoteImageUrl(preferredSrc);
+  const fallbackSrc = remotePreferredSource ? art.fallbackSrc : undefined;
+  const { nearViewport, ref: nearViewportRef } = useNearViewport({
+    disabled: imageLoading === "eager" || !remotePreferredSource,
+  });
+  const { src: persistentSrc, decodedSessionReady, fallBackToNetwork, markLoaded } = usePersistentImageSource(
+    preferredSrc,
+    remotePreferredSource,
+    { deferCold: imageLoading === "lazy" && !nearViewport },
+  );
   const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (loadedCardArtSrcs.has(preferredSrc) ? preferredSrc : null));
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [failedFallbackSrc, setFailedFallbackSrc] = useState<string | null>(null);
-  const imageLoaded = loadedSrc === preferredSrc || loadedCardArtSrcs.has(preferredSrc);
+  const imageLoaded = decodedSessionReady || loadedSrc === preferredSrc || loadedCardArtSrcs.has(preferredSrc);
   const imageFailed = failedSrc === preferredSrc;
   const fallbackFailed = Boolean(fallbackSrc && failedFallbackSrc === fallbackSrc);
   const hasUsableFallback = Boolean(fallbackSrc && !fallbackFailed);
@@ -96,6 +105,7 @@ export default function CardArtImage({
 
   return (
     <span
+      ref={nearViewportRef}
       className={className}
       aria-hidden="true"
       data-card-art-image="true"
