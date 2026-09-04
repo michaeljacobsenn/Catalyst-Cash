@@ -3,8 +3,15 @@
 //
 // Classification derives only from an immutable base commit and the exact set of
 // changed paths. It never consults a label, branch name, actor, or any other
-// mutable assertion, so a pull request cannot opt itself out of the
-// catalog-release lane.
+// mutable assertion, so a change cannot be re-scoped by metadata.
+//
+// What this does NOT guarantee: Verify runs the change's own copy of this file, so
+// a change that edits this classifier, the lane definition, the runner, the
+// scorecard or the workflows is editing its own gate. Those paths are themselves
+// classified catalog-release blocking, which makes such a change visible and
+// blocking rather than silent, but visibility is the guarantee, not prevention.
+// Actual enforcement is branch protection: require Verify on main, disallow
+// bypass, and put CODEOWNERS on the gate files.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import path from "node:path";
@@ -17,9 +24,15 @@ export const CATALOG_RELEASE_PATH_PATTERNS = Object.freeze([
   /^scripts\/sync-catalog-/,
   /^scripts\/check-catalog/,
   /^scripts\/rewards-/,
+  // The gate's own machinery. Editing any of it must run the full release lane.
   /^scripts\/verify-lanes\.mjs$/,
   /^scripts\/run-verify-lane\.mjs$/,
   /^scripts\/verify-scope\.mjs$/,
+  /^scripts\/quality-scorecard\.cjs$/,
+  /^scripts\/run-lint\.cjs$/,
+  /^(?:eslint|biome)\.config\.[cm]?js$/,
+  /^\.eslintrc(?:\.[a-z]+)?$/,
+  /^tsconfig(?:\.[a-z]+)?\.json$/,
   /^public\/data\//,
   /^site\/data\//,
   /^shared\//,

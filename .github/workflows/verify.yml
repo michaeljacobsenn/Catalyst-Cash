@@ -8,6 +8,12 @@ on:
 
 # The lane contents live only in scripts/verify-lanes.mjs. This workflow drives
 # them through npm, so the workflow and the package scripts cannot drift apart.
+#
+# Least privilege: this job installs and executes a large amount of third-party and
+# branch-authored code, so its token is read-only.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -38,8 +44,12 @@ jobs:
         run: node ./node_modules/playwright/cli.js install --with-deps chromium
 
       # Scope is derived only from an immutable base commit and the exact set of
-      # changed paths. No label, branch name, or actor assertion can widen or
-      # narrow it.
+      # changed paths, never from a label, branch name, or actor, so a change
+      # cannot be re-scoped by metadata. This is a visibility control, not an
+      # enforcement boundary: Verify runs the change's own copy of these scripts,
+      # so a change that edits them edits its own gate. Editing them is itself
+      # classified catalog-release blocking. Enforcement comes from branch
+      # protection: require this check on main and disallow bypass.
       - name: Classify change scope
         id: scope
         run: |
@@ -60,16 +70,18 @@ jobs:
       # whose paths touch catalog, evidence, receipt, census, signing, control,
       # or migration surfaces. A proven-unrelated code change still runs it, but
       # as report-only debt.
+      # Blocking unless the scope step positively said otherwise. An empty, absent
+      # or malformed scope output selects the blocking branch, never report-only.
       - name: Catalog and release verification (blocking)
         if: >-
           github.ref == 'refs/heads/main'
-          || steps.scope.outputs.catalog_release_blocking == 'true'
+          || steps.scope.outputs.catalog_release_blocking != 'false'
         run: npm run verify:catalog-release
 
       - name: Catalog and release verification (report-only debt)
         if: >-
           github.ref != 'refs/heads/main'
-          && steps.scope.outputs.catalog_release_blocking != 'true'
+          && steps.scope.outputs.catalog_release_blocking == 'false'
         run: npm run verify:catalog-release -- --report-only
 
       - name: Upload Playwright failure artifacts

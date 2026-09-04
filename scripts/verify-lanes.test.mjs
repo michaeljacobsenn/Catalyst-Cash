@@ -95,6 +95,39 @@ describe("verify workflow cannot drift from the lane definition", () => {
   it("checks out full history so the base is resolvable", () => {
     expect(VERIFY_WORKFLOW).toContain("fetch-depth: 0");
   });
+
+  it("runs the verification job with a read-only token", () => {
+    expect(VERIFY_WORKFLOW).toMatch(/permissions:\s*\n\s*contents:\s*read/);
+  });
+});
+
+// The single most important property of the design: main is never report-only.
+describe("main always runs catalog-release as blocking", () => {
+  it("gates the blocking step on the branch literal, independent of the scope step", () => {
+    expect(VERIFY_WORKFLOW).toContain("github.ref == 'refs/heads/main'\n          || steps.scope.outputs.catalog_release_blocking != 'false'");
+  });
+
+  it("permits report-only only off main and only on an explicit false", () => {
+    expect(VERIFY_WORKFLOW).toContain("github.ref != 'refs/heads/main'\n          && steps.scope.outputs.catalog_release_blocking == 'false'");
+  });
+
+  it("treats an absent or malformed scope output as blocking, never as report-only", () => {
+    // Both branches compare against the string 'false', so an empty or missing
+    // output selects blocking and excludes report-only.
+    const blocking = VERIFY_WORKFLOW.slice(VERIFY_WORKFLOW.indexOf("(blocking)"));
+    expect(blocking).toContain("catalog_release_blocking != 'false'");
+    expect(VERIFY_WORKFLOW).not.toContain("catalog_release_blocking == 'true'");
+    expect(VERIFY_WORKFLOW).not.toContain("catalog_release_blocking != 'true'");
+  });
+
+  it("passes no report-only flag on the blocking invocation", () => {
+    const blockingStep = VERIFY_WORKFLOW.slice(
+      VERIFY_WORKFLOW.indexOf("(blocking)"),
+      VERIFY_WORKFLOW.indexOf("(report-only debt)"),
+    );
+    expect(blockingStep).toContain("run: npm run verify:catalog-release");
+    expect(blockingStep).not.toContain("--report-only");
+  });
 });
 
 describe("change scope classification", () => {
@@ -126,6 +159,28 @@ describe("change scope classification", () => {
     ["src/modules/migrationRunner.ts"],
   ])("treats %s as catalog-release blocking", (changedPath) => {
     expect(classifyChangedPaths([changedPath]).catalogReleaseBlocking).toBe(true);
+  });
+
+  // A change that edits the gate must at least be visible and blocking. Without
+  // these assertions, deleting the self-referential patterns passes the suite.
+  it.each([
+    ["scripts/verify-scope.mjs"],
+    ["scripts/verify-lanes.mjs"],
+    ["scripts/run-verify-lane.mjs"],
+    ["scripts/quality-scorecard.cjs"],
+    ["scripts/run-lint.cjs"],
+    ["eslint.config.js"],
+    ["tsconfig.json"],
+    [".github/workflows/verify.yml"],
+    ["package.json"],
+  ])("classifies a change to its own gate file %s as blocking", (changedPath) => {
+    expect(classifyChangedPaths([changedPath]).catalogReleaseBlocking).toBe(true);
+  });
+
+  it("documents that this is a visibility control, not an enforcement boundary", () => {
+    const source = fs.readFileSync(path.join(ROOT, "scripts/verify-scope.mjs"), "utf8");
+    expect(source).toMatch(/runs the change's own copy/);
+    expect(source).toMatch(/branch protection/);
   });
 
   it("blocks when any single path in an otherwise unrelated change qualifies", () => {
@@ -170,6 +225,26 @@ describe("deployment consumes only a verified commit", () => {
     expect(DEPLOY_WORKFLOW).toContain("origin/gh-pages");
     expect(DEPLOY_WORKFLOW).toContain('git merge-base --is-ancestor "$VERIFIED_SHA" "$PREVIOUS"');
     expect(DEPLOY_WORKFLOW).toContain("is older than the deployed");
+  });
+
+  it("survives a first deploy where the published branch does not exist yet", () => {
+    // Under set -e a failing command substitution aborts the job, so the previous
+    // SHA is read from FETCH_HEAD inside a guarded conditional.
+    expect(DEPLOY_WORKFLOW).toContain("if git fetch --no-tags origin gh-pages");
+    expect(DEPLOY_WORKFLOW).toContain("FETCH_HEAD");
+    expect(DEPLOY_WORKFLOW).not.toContain("git log -1 --format=%s origin/gh-pages");
+  });
+
+  it("grants the deploy job only contents: write", () => {
+    expect(DEPLOY_WORKFLOW).toMatch(/permissions:\s*\n\s*contents:\s*write/);
+    expect(DEPLOY_WORKFLOW).not.toMatch(/permissions:\s*write-all/);
+  });
+
+  it("never uses pull_request_target anywhere", () => {
+    for (const workflow of fs.readdirSync(path.join(ROOT, ".github/workflows"))) {
+      const source = fs.readFileSync(path.join(ROOT, ".github/workflows", workflow), "utf8");
+      expect(source).not.toContain("pull_request_target");
+    }
   });
 
   it("records the deployed SHA so the next run can order itself against it", () => {

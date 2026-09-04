@@ -53,9 +53,15 @@ jobs:
           # An older Verify run finishing after a newer one must never publish
           # over the newer commit. The published branch records the SHA it was
           # built from, so an out-of-order run can be detected and refused.
-          git fetch --no-tags origin gh-pages || true
-          PREVIOUS="$(git log -1 --format=%s origin/gh-pages 2>/dev/null \
-            | sed -n 's/^Deploy verified \([0-9a-f]\{40\}\)$/\1/p')"
+          # Read FETCH_HEAD rather than a remote-tracking ref: a narrow fetch
+          # refspec would leave refs/remotes/origin/gh-pages absent, and under
+          # set -e a failing command substitution would abort the job on every
+          # deploy, including the first one where gh-pages does not exist yet.
+          PREVIOUS=""
+          if git fetch --no-tags origin gh-pages 2>/dev/null; then
+            PREVIOUS="$(git log -1 --format=%s FETCH_HEAD 2>/dev/null \
+              | sed -n 's/^Deploy verified \([0-9a-f]\{40\}\)$/\1/p' || true)"
+          fi
           if [ -n "$PREVIOUS" ] && git cat-file -e "${PREVIOUS}^{commit}" 2>/dev/null; then
             if [ "$PREVIOUS" != "$VERIFIED_SHA" ] \
               && git merge-base --is-ancestor "$VERIFIED_SHA" "$PREVIOUS"; then
