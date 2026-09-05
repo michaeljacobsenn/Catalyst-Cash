@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { isRemoteImageUrl } from "../imageBlobCache.js";
 import { canUseObjectUrls } from "./persistentImageDecoding.js";
+import { trackSessionFreshness } from "./persistentImageFreshnessCoordinator.js";
 import { subscribeSessionImageReplacement } from "./persistentImageReplacementBus.js";
 import {
   acquireSessionImageEntry,
@@ -183,6 +184,10 @@ export function usePersistentImageSource(
     };
     const existing = getCurrentSessionImageEntry(sessionKey);
     if (existing && adoptSessionEntry(existing, source)) {
+      // A warm session entry is the case the initial load never revisits: it
+      // was decoded earlier in this session and adopted here without anyone
+      // asking how old the bytes are.
+      void trackSessionFreshness(sessionKey, source);
       return () => {
         releaseSubscriptions();
         operationRun.current += 1;
@@ -211,6 +216,9 @@ export function usePersistentImageSource(
     const load = getSessionImageKeyState(sessionKey).recoveryRequired
       ? requestSessionRecovery(sessionKey, source, retryDelaysMs)
       : requestInitialSessionImage(sessionKey, source);
+    // Tracked after the load is in flight so the deadline check waits for it
+    // rather than replacing an entry no consumer has adopted yet.
+    void trackSessionFreshness(sessionKey, source);
     void load.then((entry) => {
       if (committedSource.current !== source || operationRun.current !== run) return;
       if (entry && adoptSessionEntry(entry, source)) return;
