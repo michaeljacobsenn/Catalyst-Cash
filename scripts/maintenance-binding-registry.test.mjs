@@ -261,7 +261,9 @@ describe("execution inputs cover what the tests actually load", () => {
     try {
       const options = { origins: ["src/surface.js"], testFiles: ["src/surface.test.js"] };
       const before = executionInputs(root, options);
-      expect(before.transitiveCount).toBe(4);
+      // The four source files plus vite.config.js, which is walked as a seed so
+      // that a fixture the runner configuration loads is an input too.
+      expect(before.transitiveCount).toBe(5);
       fs.writeFileSync(path.join(root, "src", "deep", "leaf.js"), "export const leaf = 2;\n");
       expect(executionInputs(root, options).hash).not.toBe(before.hash);
     } finally {
@@ -296,6 +298,85 @@ describe("execution inputs cover what the tests actually load", () => {
     }
   });
 
+  it("includes an imported JSON fixture in the identity", () => {
+    // The section 14 probe: an entry module importing ./data.json, the value
+    // changed from 1 to 999. The hash did not move, because a resolved
+    // non-executable file was skipped before it was ever added to the set.
+    const root = scratch();
+    try {
+      fs.writeFileSync(path.join(root, "src", "data.json"), '{ "value": 1 }\n');
+      fs.writeFileSync(path.join(root, "src", "entry.js"), 'import data from "./data.json";\nexport default data.value;\n');
+      const options = { origins: ["src/entry.js"], testFiles: [] };
+      const before = executionInputs(root, options);
+      expect(transitiveLocalInputs(root, ["src/entry.js"]).files).toContain("src/data.json");
+
+      fs.writeFileSync(path.join(root, "src", "data.json"), '{ "value": 999 }\n');
+      const after = executionInputs(root, options);
+      expect(after.hash).not.toBe(before.hash);
+      // And the before/after comparison the proof path performs sees it.
+      expect(testBindingProofSummary({
+        binding: { testFiles: ["a.test.js"] },
+        results: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 2 }]]) },
+        inputHash: before.hash,
+        inputHashAfterRun: after.hash,
+        inputClosure: after,
+      }).detail).toMatch(/changed while the tests were running/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("includes other resolved data and asset imports, without recursing into them", () => {
+    const root = scratch();
+    try {
+      fs.writeFileSync(path.join(root, "src", "styles.css"), ".a { color: red; }\n");
+      fs.writeFileSync(path.join(root, "src", "entry.js"), 'import "./styles.css";\nexport default 1;\n');
+      const closure = transitiveLocalInputs(root, ["src/entry.js"]);
+      expect(closure.files).toContain("src/styles.css");
+      expect(closure.unresolved).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("separates a dangling reference in a comment from a real unresolved import", () => {
+    // A stale path in a JSDoc type annotation is a documentation defect, not an
+    // unproven dependency closure, and must not block certification. A missing
+    // module in executable position must.
+    const root = scratch();
+    try {
+      fs.writeFileSync(
+        path.join(root, "src", "entry.js"),
+        '/** @param {import("../../types/index.js").Thing} thing */\nexport default (thing) => thing;\n',
+      );
+      const commented = executionInputs(root, { origins: ["src/entry.js"], testFiles: [] });
+      expect(commented.unresolvedCount).toBe(0);
+      expect(commented.unresolvedInCommentCount).toBe(1);
+      expect(commented.closureComplete).toBe(true);
+
+      fs.appendFileSync(path.join(root, "src", "entry.js"), 'import "./gone.js";\n');
+      const real = executionInputs(root, { origins: ["src/entry.js"], testFiles: [] });
+      expect(real.unresolvedCount).toBe(1);
+      expect(real.closureComplete).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("walks what the runner configuration itself loads", () => {
+    const root = scratch();
+    try {
+      fs.writeFileSync(path.join(root, "fixture.json"), '{ "seed": 1 }\n');
+      fs.writeFileSync(path.join(root, "vite.config.js"), 'import seed from "./fixture.json";\nexport default { seed };\n');
+      const options = { origins: ["src/surface.js"], testFiles: [] };
+      const before = executionInputs(root, options);
+      fs.writeFileSync(path.join(root, "fixture.json"), '{ "seed": 2 }\n');
+      expect(executionInputs(root, options).hash).not.toBe(before.hash);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("does not treat a package dependency as a missing repository input", () => {
     const root = scratch();
     try {
@@ -306,6 +387,51 @@ describe("execution inputs cover what the tests actually load", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("an unproven closure cannot certify a binding", () => {
+  const passing = {
+    binding: { testFiles: ["a.test.js"] },
+    results: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 4 }]]) },
+    inputHash: "c".repeat(64),
+  };
+
+  it("refuses when a dependency could not be resolved", () => {
+    // Including the warning text in the digest makes the hash honest about what
+    // it covered. It does not make the closure complete, and only the second
+    // claim licenses "bound to every byte tested".
+    const summary = testBindingProofSummary({
+      ...passing,
+      inputClosure: {
+        closureComplete: false,
+        unresolvedCount: 1,
+        unresolved: ["src/a.js -> ./missing.js"],
+        truncated: false,
+        transitiveCount: 12,
+      },
+    });
+    expect(summary.ok).toBe(false);
+    expect(summary.detail).toMatch(/not proven complete/);
+    expect(summary.detail).toMatch(/src\/a\.js -> \.\/missing\.js/);
+  });
+
+  it("refuses when the dependency walk was truncated", () => {
+    const summary = testBindingProofSummary({
+      ...passing,
+      inputClosure: { closureComplete: false, unresolvedCount: 0, unresolved: [], truncated: true, transitiveCount: 5000 },
+    });
+    expect(summary.ok).toBe(false);
+    expect(summary.detail).toMatch(/file limit/);
+  });
+
+  it("reports the proven input count alongside a pass", () => {
+    const summary = testBindingProofSummary({
+      ...passing,
+      inputClosure: { closureComplete: true, unresolvedCount: 0, unresolved: [], truncated: false, transitiveCount: 31 },
+    });
+    expect(summary.ok).toBe(true);
+    expect(summary.detail).toContain("31 proven input file(s)");
   });
 });
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import os from "node:os";
 
 import {
+  BUNDLE_BINDING_LIMITATION,
   PROVENANCE_CLASS,
   abandonAttempt,
   confirmPublish,
@@ -930,6 +931,19 @@ describe("the worker attestation binds the bundle, not the declared inputs", () 
       deployableContent: { hash: CONTENT_HASH, kind: "BUNDLE", sourceHash: CONTENT_HASH, reason: null, commit: "d".repeat(40) },
     }));
     expect(result.blockers).toEqual(["BUNDLE_BUILT_FROM_HEAD"]);
+  });
+
+  it("states the upload limitation wherever the bundle binding is reported", () => {
+    // Two identical dry runs demonstrate reproducibility for those runs, not
+    // that the deployed bytes are the attested ones. The gate says so on every
+    // run rather than leaving it in a commit message.
+    const result = evaluateReleasePreflight(facts({
+      deployableContent: { hash: CONTENT_HASH, kind: "BUNDLE", sourceHash: CONTENT_HASH, reason: null, commit: HEAD },
+    }));
+    const bound = result.checks.find((check) => check.check === "DEPLOYABLE_CONTENT_BOUND");
+    expect(bound.ok).toBe(true);
+    expect(bound.detail).toContain(BUNDLE_BINDING_LIMITATION);
+    expect(BUNDLE_BINDING_LIMITATION).toMatch(/not immutable upload binding/);
   });
 
   it("leaves a destination published as-is unaffected", () => {

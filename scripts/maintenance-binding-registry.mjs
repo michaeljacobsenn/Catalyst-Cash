@@ -20,6 +20,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import {
+  executionInputHash,
+  executionInputs,
+  inputSetHash,
+  transitiveLocalInputs,
+} from "./maintenance-execution-inputs.mjs";
+
+export { executionInputHash, executionInputs, inputSetHash, transitiveLocalInputs };
 
 const TEST_SUFFIXES = Object.freeze([".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".test.mjs"]);
 const CODE_EXTENSIONS = Object.freeze([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
@@ -311,7 +319,31 @@ export function runBoundTests({ root, testFiles, timeoutMs = 900_000 }) {
   return { ran: true, exitCode, byFile, suiteCount: byFile.size };
 }
 
-export function testBindingProofSummary({ binding, results, inputHash, inputHashAfterRun = null }) {
+export function testBindingProofSummary({
+  binding,
+  results,
+  inputHash,
+  inputHashAfterRun = null,
+  inputClosure = null,
+}) {
+  // A digest that contains the text of a warning is not a complete input
+  // binding. If the dependency closure could not be fully resolved, or was
+  // truncated, the set this result is bound to is not known to be the whole
+  // set, and saying otherwise would be the same overclaim the before/after
+  // comparison exists to prevent.
+  if (inputClosure && inputClosure.closureComplete === false) {
+    const reasons = [];
+    if (inputClosure.unresolvedCount > 0) {
+      reasons.push(`${inputClosure.unresolvedCount} unresolved import(s)`
+        + `: ${(inputClosure.unresolved || []).slice(0, 3).join(", ")}`);
+    }
+    if (inputClosure.truncated) reasons.push("the dependency walk hit its file limit");
+    return {
+      ok: false,
+      detail: `the input closure is not proven complete (${reasons.join("; ")});`
+        + " the result is not bound to every byte it depends on",
+    };
+  }
   // The inputs are hashed again once the run finishes. Without this, a result
   // is attributed to the input set as it stood when the run started, and any
   // edit made while the suite was executing is attributed to a pass that never
@@ -351,133 +383,7 @@ export function testBindingProofSummary({ binding, results, inputHash, inputHash
   return {
     ok: true,
     detail: `${binding.testFiles.length} bound test file(s), ${testCount} assertions, all passing`
-      + `, bound to input set ${inputHash.slice(0, 12)}`,
+      + `, bound to input set ${inputHash.slice(0, 12)}`
+      + (inputClosure ? ` over ${inputClosure.transitiveCount} proven input file(s)` : ""),
   };
-}
-
-function hashPaths(root, relativePaths) {
-  return [...new Set(relativePaths)].sort().map((relative) => {
-    try {
-      return [relative, sha256Bytes(fs.readFileSync(path.join(root, relative)))];
-    } catch {
-      return [relative, "ABSENT"];
-    }
-  });
-}
-
-// Static import and require specifiers. Deliberately syntactic: a resolver that
-// executed the module to find its dependencies would be running the code it is
-// supposed to be describing.
-const IMPORT_SPECIFIER_PATTERN =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
-
-function importSpecifiers(source) {
-  const found = new Set();
-  for (const match of source.matchAll(IMPORT_SPECIFIER_PATTERN)) found.add(match[1]);
-  return found;
-}
-
-function resolveRelativeImport(root, fromRelative, specifier) {
-  const base = path.join(path.dirname(path.join(root, fromRelative)), specifier);
-  const candidates = [base, ...CODE_EXTENSIONS.map((extension) => base + extension)];
-  // TypeScript sources are imported through their emitted ".js" specifier
-  // throughout this codebase, so the extension has to be tried both ways.
-  const stripped = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
-  if (stripped !== base) candidates.push(...CODE_EXTENSIONS.map((extension) => stripped + extension));
-  candidates.push(...CODE_EXTENSIONS.map((extension) => path.join(base, `index${extension}`)));
-  for (const candidate of candidates) {
-    try {
-      if (fs.statSync(candidate).isFile()) return path.relative(root, candidate);
-    } catch {
-      // Not this candidate.
-    }
-  }
-  return null;
-}
-
-/**
- * Every repository file the given seeds actually load, followed to a fixed
- * point.
- *
- * Hashing only the origins and the test files described the entry points, not
- * the code under test: a change in a module they import kept claiming an older
- * pass. Bare specifiers are dependencies rather than repository inputs and are
- * covered by the lockfile in `configPaths`; a relative import this cannot
- * resolve is recorded rather than dropped, so the input set can never silently
- * narrow. Specifiers inside comments — JSDoc `import("...")` types, mostly —
- * are scanned along with the rest, so one that does not resolve is reported as
- * unresolved. That is accurate: the specifier really is dangling.
- */
-export function transitiveLocalInputs(root, seeds, { maxFiles = 5_000 } = {}) {
-  const files = new Set();
-  const unresolved = new Set();
-  const queue = [...new Set(seeds)].sort();
-  const seen = new Set(queue);
-  let truncated = false;
-  while (queue.length > 0) {
-    if (files.size >= maxFiles) {
-      truncated = true;
-      break;
-    }
-    const current = queue.shift();
-    if (!isCode(current)) continue;
-    let source;
-    try {
-      source = fs.readFileSync(path.join(root, current), "utf8");
-    } catch {
-      continue;
-    }
-    files.add(current);
-    for (const specifier of importSpecifiers(source)) {
-      if (!specifier.startsWith(".")) continue;
-      const next = resolveRelativeImport(root, current, specifier);
-      if (!next) {
-        unresolved.add(`${current} -> ${specifier}`);
-        continue;
-      }
-      if (seen.has(next)) continue;
-      seen.add(next);
-      queue.push(next);
-    }
-  }
-  return { files: [...files].sort(), unresolved: [...unresolved].sort(), truncated };
-}
-
-/**
- * Everything a bound-test result actually depends on: the surface's origins,
- * the mapped test files, the test configuration, and the transitive closure of
- * what those load.
- */
-export function executionInputs(root, {
-  origins = [],
-  testFiles = [],
-  configPaths = ["vite.config.js", "package.json", "package-lock.json"],
-} = {}) {
-  const seeds = [...origins.map(originPath), ...testFiles];
-  const transitive = transitiveLocalInputs(root, seeds);
-  const hash = sha256Canonical({
-    origins: hashPaths(root, origins.map(originPath)),
-    testFiles: hashPaths(root, testFiles),
-    config: hashPaths(root, configPaths),
-    transitive: hashPaths(root, transitive.files),
-    // Part of the identity, not a footnote: a hash computed over a set that
-    // could not be fully resolved must not equal one computed over a set that
-    // could.
-    unresolvedImports: transitive.unresolved,
-    truncated: transitive.truncated,
-  });
-  return {
-    hash,
-    transitiveCount: transitive.files.length,
-    unresolvedCount: transitive.unresolved.length,
-    truncated: transitive.truncated,
-  };
-}
-
-export function executionInputHash(root, options = {}) {
-  return executionInputs(root, options).hash;
-}
-
-export function inputSetHash(root, origins) {
-  return executionInputHash(root, { origins });
 }

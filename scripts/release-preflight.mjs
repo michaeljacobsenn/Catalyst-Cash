@@ -37,6 +37,12 @@ import { VERIFY_LANES, VERIFY_LANE_IDS } from "./verify-lanes.mjs";
 
 export { RELEASE_DESTINATIONS, computeDestinationContentHash };
 
+// Stated wherever the bundle binding is reported, and kept until the
+// publishing path uploads the attested artifact itself under a matching
+// deployment configuration.
+export const BUNDLE_BINDING_LIMITATION =
+  "reproducible-build binding only: wrangler re-bundles at deploy, so this is not immutable upload binding";
+
 export const RELEASE_ATTESTATION_SCHEMA_VERSION = 2;
 export const RELEASE_ATTESTATION_TYPE = "catalyst-release-attestation";
 export const PROVENANCE_CLASS = "LOCAL_SELF_ATTESTED";
@@ -311,8 +317,14 @@ export function evaluateReleasePreflight({
   // bundle's, not the declared inputs'. An unresolvable bundle blocks rather
   // than falling back to the weaker hash it exists to replace.
   checks.push(!deployableContent || deployableContent.reason === null
-    ? pass("DEPLOYABLE_CONTENT_BOUND",
-      deployableContent ? `${deployableContent.kind.toLowerCase()} ${deployableContent.hash}` : "not resolved")
+    ? pass("DEPLOYABLE_CONTENT_BOUND", deployableContent
+      ? `${deployableContent.kind.toLowerCase()} ${deployableContent.hash}`
+        // Say what this does and does not establish, every time it passes. A
+        // reproducible build is not an immutable upload: Wrangler bundles again
+        // during deploy, so what is attested is the bytes this commit produces,
+        // not the bytes that were uploaded.
+        + (deployableContent.kind === "BUNDLE" ? ` (${BUNDLE_BINDING_LIMITATION})` : "")
+      : "not resolved")
     : fail("DEPLOYABLE_CONTENT_BOUND", deployableContent.reason));
   checks.push(!deployableContent
     || deployableContent.kind !== "BUNDLE"
@@ -753,6 +765,11 @@ function renderResult(result, facts) {
   ];
   for (const check of result.checks) {
     lines.push(`  ${check.ok ? "PASS" : "FAIL"}  ${check.check}${check.detail ? ` — ${check.detail}` : ""}`);
+  }
+  const bundled = RELEASE_DESTINATIONS[result.destination]?.bundle;
+  if (bundled) {
+    lines.push("");
+    lines.push(`Release-acceptance limitation: ${BUNDLE_BINDING_LIMITATION}.`);
   }
   if (!result.ok) {
     lines.push("");

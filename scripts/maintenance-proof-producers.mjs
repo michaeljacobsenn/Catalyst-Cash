@@ -35,7 +35,7 @@ import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-cont
 import {
   deriveDeliveryBindings,
   deriveTestBindings,
-  executionInputHash,
+  executionInputs,
   runBoundTests,
   testBindingProofSummary,
 } from "./maintenance-binding-registry.mjs";
@@ -363,6 +363,7 @@ function verifyBoundTests(context, { verifier }) {
     results: context.testResults,
     inputHash: context.inputSetHash,
     inputHashAfterRun: context.inputSetHashAfterRun,
+    inputClosure: context.inputClosure,
   });
   return summary.ok
     ? produced(
@@ -481,7 +482,7 @@ export function buildMaintenanceProofCoverage({
   }
   const testBindings = new Map();
   const deliveryBindings = new Map();
-  const inputHashes = new Map();
+  const inputClosures = new Map();
   for (const row of policy.surfaces) {
     const origins = originsBySurface.get(row.surfaceId) || [];
     testBindings.set(row.surfaceId, deriveTestBindings({ root, surfaceId: row.surfaceId, origins }));
@@ -492,7 +493,7 @@ export function buildMaintenanceProofCoverage({
       origins,
       imports: censusResult.graph.imports || [],
     }));
-    inputHashes.set(row.surfaceId, executionInputHash(root, {
+    inputClosures.set(row.surfaceId, executionInputs(root, {
       origins,
       testFiles: testBindings.get(row.surfaceId).testFiles,
     }));
@@ -508,10 +509,10 @@ export function buildMaintenanceProofCoverage({
   // supposedly bound to changed underneath it.
   if (testResults.ran) {
     for (const row of policy.surfaces) {
-      inputHashesAfterRun.set(row.surfaceId, executionInputHash(root, {
+      inputHashesAfterRun.set(row.surfaceId, executionInputs(root, {
         origins: originsBySurface.get(row.surfaceId) || [],
         testFiles: testBindings.get(row.surfaceId).testFiles,
-      }));
+      }).hash);
     }
   }
 
@@ -539,8 +540,9 @@ export function buildMaintenanceProofCoverage({
       baselineApproval: resolveBaselineApproval(root, baseline, requirement.surfaceId),
       testBinding: testBindings.get(requirement.surfaceId),
       deliveryBinding: deliveryBindings.get(requirement.surfaceId),
-      inputSetHash: inputHashes.get(requirement.surfaceId),
+      inputSetHash: inputClosures.get(requirement.surfaceId)?.hash,
       inputSetHashAfterRun: inputHashesAfterRun.get(requirement.surfaceId) ?? null,
+      inputClosure: inputClosures.get(requirement.surfaceId) ?? null,
       testResults,
     });
     return {
@@ -599,8 +601,15 @@ export function buildMaintenanceProofCoverage({
       // whose bound inputs moved while the suite was running; those results are
       // refused rather than attributed to either state.
       inputsRecheckedAfterRun: inputHashesAfterRun.size,
+      // Proven closure is reported apart from the digest: a surface whose
+      // dependency walk left an unresolved import is not bound to every byte
+      // it depends on, however complete its hash looks.
+      surfacesWithProvenClosure: [...inputClosures.values()].filter((c) => c.closureComplete).length,
+      surfacesWithUnprovenClosure: [...inputClosures.entries()]
+        .filter(([, c]) => !c.closureComplete)
+        .map(([surfaceId, c]) => ({ surfaceId, unresolved: c.unresolved, truncated: c.truncated })),
       driftedSurfaces: [...inputHashesAfterRun.entries()]
-        .filter(([surfaceId, after]) => inputHashes.get(surfaceId) !== after)
+        .filter(([surfaceId, after]) => inputClosures.get(surfaceId)?.hash !== after)
         .map(([surfaceId]) => surfaceId)
         .sort(),
     },

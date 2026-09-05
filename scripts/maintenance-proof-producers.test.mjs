@@ -413,6 +413,36 @@ describe("rejections the plan requires", () => {
     expect(complete.summary).toContain(HASH_A.slice(0, 12));
   });
 
+  it("fails a bound-test assertion whose input closure is not proven complete", () => {
+    // The producer carries the closure through, so an unresolved dependency
+    // blocks certification rather than being absorbed into the digest.
+    const context = {
+      target: { surfaceId: "S" },
+      testBinding: { bound: true, testFiles: ["a.test.js"] },
+      testResults: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 3 }]]) },
+      inputSetHash: HASH_A,
+    };
+    const unproven = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      ...context,
+      inputClosure: {
+        closureComplete: false,
+        unresolvedCount: 1,
+        unresolved: ["src/a.js -> ./missing.js"],
+        truncated: false,
+        transitiveCount: 9,
+      },
+    });
+    expect(unproven.status).toBe(PRODUCER_STATUS.FAILED);
+    expect(unproven.summary).toMatch(/not proven complete/);
+
+    const proven = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      ...context,
+      inputClosure: { closureComplete: true, unresolvedCount: 0, unresolved: [], truncated: false, transitiveCount: 9 },
+    });
+    expect(proven.status).toBe(PRODUCER_STATUS.PRODUCED);
+    expect(proven.summary).toContain("9 proven input file(s)");
+  });
+
   it("fails a bound-test assertion whose inputs moved while the suite ran", () => {
     // The producer carries the post-run hash through; without it a pass is
     // attributed to the inputs as they stood when the run started.
