@@ -17,6 +17,7 @@
 //     honest local check, and several destinations (d1, runtime-config,
 //     app-store-metadata, derived-runtime) are not locally observable at all.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,34 +58,59 @@ function failed(summary, verifier) {
   return { status: PRODUCER_STATUS.FAILED, result: "FAIL", summary, verifier };
 }
 
-// Re-derive every byte the target committed to. This is the one assertion that
-// is fully self-contained: the target descriptor already hashes the census
-// projection and the exact source files, so re-reading them proves the approved
-// inputs are unchanged.
+// Verify approved inputs against the baseline the authorized change process
+// established, which is the release root commit.
+//
+// The first version of this was circular: `fileBindingsFor` read the current
+// files, then this function re-read the same files and compared. It could only
+// ever pass. An integrity check has to compare against something that did not
+// come from the thing being checked, and the only local artifact that carries
+// real authorization is git history: bytes at the release root went through
+// review and CI to get there.
+//
+// This does not require a fresh human approval every cycle, which D4 explicitly
+// warns against. Unchanged bytes renew cheaply. What it refuses to do is call an
+// unreviewed working-tree edit "approved".
 function verifyApprovedInputs(context, { verifier }) {
-  const { target } = context;
+  const { target, baseline } = context;
+  if (!baseline || !baseline.ref || !baseline.commit) {
+    return blocked(
+      "No authorized baseline is resolvable, so current bytes cannot be compared against"
+      + " anything that went through the change process.",
+      "release-and-deployment-owner",
+      "A resolvable release-root ref (origin/main) in this checkout.",
+    );
+  }
   const drifted = [];
+  const unapproved = [];
   for (const binding of target.fileBindings) {
-    const absolute = path.join(context.root, binding.relativePath);
-    let actual = null;
-    try {
-      actual = sha256Bytes(fs.readFileSync(absolute));
-    } catch {
-      drifted.push(`${binding.relativePath}:UNREADABLE`);
+    const approvedBytes = baseline.readBlob(binding.relativePath);
+    if (approvedBytes == null) {
+      // Present in the working tree, absent from the approved baseline. That is
+      // a new input nobody has approved yet, not an integrity pass.
+      unapproved.push(binding.relativePath);
       continue;
     }
-    if (actual !== binding.bytesHash) drifted.push(`${binding.relativePath}:BYTES_CHANGED`);
+    if (sha256Bytes(approvedBytes) !== binding.bytesHash) drifted.push(binding.relativePath);
+  }
+  if (unapproved.length > 0) {
+    return failed(
+      `${unapproved.length} input file(s) are absent from the approved baseline`
+      + ` ${baseline.ref} (${baseline.commit.slice(0, 12)}): ${unapproved.slice(0, 5).join(", ")}`,
+      verifier,
+    );
   }
   if (drifted.length > 0) {
     return failed(
-      `${drifted.length} of ${target.fileBindings.length} approved input files no longer match`
-      + ` the hashes the target committed to: ${drifted.slice(0, 5).join(", ")}`,
+      `${drifted.length} of ${target.fileBindings.length} input file(s) differ from the approved`
+      + ` baseline ${baseline.ref} (${baseline.commit.slice(0, 12)}):`
+      + ` ${drifted.slice(0, 5).join(", ")}`,
       verifier,
     );
   }
   return produced(
-    `All ${target.fileBindings.length} approved input files match the target's committed byte`
-    + ` hashes, and the maintained value hash re-derives to ${target.maintainedValueHash}.`,
+    `All ${target.fileBindings.length} input files are byte-identical to the approved baseline`
+    + ` ${baseline.ref} (${baseline.commit.slice(0, 12)}).`,
     verifier,
   );
 }
@@ -236,6 +262,41 @@ function deliveryBlocker(context) {
   );
 }
 
+// The approved baseline is the release root: the last state that went through
+// the authorized change and release process. Blobs are read from git, never
+// from the working tree.
+export function resolveApprovedBaseline(root, ref = "origin/main") {
+  let commit = null;
+  try {
+    commit = execFileSync("git", ["rev-parse", "--verify", `${ref}^{commit}`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+  const cache = new Map();
+  return {
+    ref,
+    commit,
+    readBlob(relativePath) {
+      if (cache.has(relativePath)) return cache.get(relativePath);
+      let bytes = null;
+      try {
+        bytes = execFileSync("git", ["cat-file", "blob", `${commit}:${relativePath}`], {
+          cwd: root,
+          maxBuffer: 64 * 1024 * 1024,
+        });
+      } catch {
+        bytes = null;
+      }
+      cache.set(relativePath, bytes);
+      return bytes;
+    },
+  };
+}
+
 function targetsFromInternals(root) {
   const policyContract = buildNonExternalMaintenanceContract({ root });
   if (policyContract.errors.length > 0) {
@@ -253,7 +314,8 @@ function targetsFromInternals(root) {
  * Run every producer against real repository state and report, per assertion,
  * whether a proof can be produced today.
  */
-export function buildMaintenanceProofCoverage({ root = ROOT } = {}) {
+export function buildMaintenanceProofCoverage({ root = ROOT, baselineRef = "origin/main" } = {}) {
+  const baseline = resolveApprovedBaseline(root, baselineRef);
   const { policy, contract, targetSet, requirements } = targetsFromInternals(root);
   const censusResult = buildCatalogSurfaceCensus({ root });
   const census = summarizeCatalogSurfaceCensus(
@@ -309,6 +371,7 @@ export function buildMaintenanceProofCoverage({ root = ROOT } = {}) {
       surfaceUnits,
       canonicalUnits,
       censusUnitById,
+      baseline,
     });
     return {
       surfaceId: requirement.surfaceId,
@@ -345,6 +408,9 @@ export function buildMaintenanceProofCoverage({ root = ROOT } = {}) {
     type: "catalog-maintenance-proof-coverage",
     policyContractHash: targetSet.policyContractHash,
     targetSetHash: targetSet.targetSetHash,
+    approvedBaseline: baseline
+      ? { ref: baseline.ref, commit: baseline.commit }
+      : { ref: baselineRef, commit: null },
     surfaceCount: bySurface.length,
     assertionCount: rows.length,
     producedAssertions,

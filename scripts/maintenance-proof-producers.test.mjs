@@ -7,7 +7,7 @@ import {
   buildMaintenanceProofCoverage,
   buildProducedProofDocuments,
 } from "./maintenance-proof-producers.mjs";
-import { sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
@@ -90,49 +90,93 @@ describe("maintenance proof coverage", () => {
     }
   });
 
-  it("produces the input-hash and replica-parity families against real state", () => {
+  it("produces only the replica-parity family at this commit", () => {
+    // The approval families correctly fail here: this branch is ahead of the
+    // released baseline, so its config inputs have not been through the
+    // authorized change process yet. Anything else would mean the check is
+    // comparing the working tree to itself.
     const producedBy = {};
     for (const row of coverage.assertions) {
       if (row.status === PRODUCER_STATUS.PRODUCED) {
         producedBy[row.assertion] = (producedBy[row.assertion] || 0) + 1;
       }
     }
-    expect(producedBy.APPROVED_CONFIG_HASH).toBe(8);
-    expect(producedBy.CANONICAL_INPUT_HASH).toBe(3);
     expect(producedBy.CANONICAL_RECORD_IDENTITY_PARITY).toBe(2);
     expect(producedBy.CANONICAL_RECORD_VALUE_PARITY).toBe(2);
+    expect(producedBy.APPROVED_CONFIG_HASH).toBeUndefined();
+    expect(producedBy.CANONICAL_INPUT_HASH).toBeUndefined();
+    expect(coverage.producedAssertions).toBe(4);
+  });
+
+  it("names the authorized baseline it compared against", () => {
+    expect(coverage.approvedBaseline.ref).toBe("origin/main");
+    expect(coverage.approvedBaseline.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 });
 
 describe("rejections the plan requires", () => {
-  it("rejects a stale input hash", () => {
-    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH({
+  function approvalContext(baseline, fileBindings) {
+    return {
       root: process.cwd(),
+      baseline,
       target: {
         surfaceId: "SOME_SURFACE",
         maintainedValueHash: HASH_A,
         canonicalSurfaceIds: [],
         deliveryTargets: [],
-        fileBindings: [{ relativePath: "package.json", bytesHash: HASH_B }],
+        fileBindings,
       },
-    });
-    expect(outcome.status).toBe(PRODUCER_STATUS.FAILED);
-    expect(outcome.summary).toMatch(/BYTES_CHANGED/);
+    };
+  }
+
+  function baselineOf(blobs) {
+    return {
+      ref: "origin/main",
+      commit: "f".repeat(40),
+      readBlob: (relativePath) => (Object.hasOwn(blobs, relativePath)
+        ? Buffer.from(blobs[relativePath])
+        : null),
+    };
+  }
+
+  it("compares against the authorized baseline, not against the file it just read", () => {
+    // The non-circularity regression. An earlier version read the current files
+    // to build the bindings and then re-read the same files to verify them, so
+    // it could only ever pass. Here the bytes on disk are irrelevant: the
+    // baseline decides.
+    const approved = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH(approvalContext(
+      baselineOf({ "config.json": "approved" }),
+      [{ relativePath: "config.json", bytesHash: sha256Canonical("x") }],
+    ));
+    expect(approved.status).toBe(PRODUCER_STATUS.FAILED);
+    expect(approved.summary).toMatch(/differ from the approved baseline/);
   });
 
-  it("rejects a changed or unreadable approved input", () => {
-    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH({
-      root: process.cwd(),
-      target: {
-        surfaceId: "SOME_SURFACE",
-        maintainedValueHash: HASH_A,
-        canonicalSurfaceIds: [],
-        deliveryTargets: [],
-        fileBindings: [{ relativePath: "catalog/deleted-by-someone.json", bytesHash: HASH_B }],
-      },
-    });
+  it("passes only when current bytes are identical to the approved baseline", () => {
+    const bytes = "approved contents";
+    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH(approvalContext(
+      baselineOf({ "config.json": bytes }),
+      [{ relativePath: "config.json", bytesHash: sha256Bytes(Buffer.from(bytes)) }],
+    ));
+    expect(outcome.status).toBe(PRODUCER_STATUS.PRODUCED);
+    // Unchanged bytes renew cheaply. That is the point: no fresh human approval
+    // is demanded for a cycle in which nothing changed.
+    expect(outcome.summary).toMatch(/byte-identical to the approved baseline/);
+  });
+
+  it("rejects an input absent from the approved baseline", () => {
+    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH(approvalContext(
+      baselineOf({}),
+      [{ relativePath: "brand-new.json", bytesHash: HASH_B }],
+    ));
     expect(outcome.status).toBe(PRODUCER_STATUS.FAILED);
-    expect(outcome.summary).toMatch(/UNREADABLE/);
+    expect(outcome.summary).toMatch(/absent from the approved baseline/);
+  });
+
+  it("blocks when no authorized baseline resolves at all", () => {
+    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH(approvalContext(null, []));
+    expect(outcome.status).toBe(PRODUCER_STATUS.BLOCKED);
+    expect(outcome.owner).toBe("release-and-deployment-owner");
   });
 
   it("rejects an orphan replica whose canonical target does not resolve", () => {
