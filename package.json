@@ -90,15 +90,17 @@
     "ios": "ALLOW_MISSING_REVENUECAT_KEY=1 npm run sync && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "ios:native": "npm run sync:native && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "sync:site": "node scripts/sync-site.cjs",
-    "deploy:worker": "npm run db:migration:status -- --strict && npx wrangler deploy --config worker/wrangler.toml --keep-vars",
-    "deploy:site": "npm run sync:site && npx wrangler pages deploy site --project-name=catalystcash",
+    "deploy:worker": "node scripts/release-preflight.mjs consume worker && npm run db:migration:status -- --strict && npx wrangler deploy --config worker/wrangler.toml --keep-vars",
+    "deploy:site": "npm run sync:site && node scripts/release-preflight.mjs consume site && npx wrangler pages deploy site --project-name=catalystcash",
     "deploy": "npm run deploy:worker && npm run deploy:site",
     "quality:scorecard:check": "node scripts/quality-scorecard.cjs --check",
     "catalog:census:migration:check": "node scripts/catalog-census-role-migration.mjs",
     "verify:code": "node scripts/run-verify-lane.mjs code",
     "verify:catalog-release": "node scripts/run-verify-lane.mjs catalog-release",
     "verify:scope": "node scripts/verify-scope.mjs",
-    "freshness:status": "node scripts/freshness-status.mjs"
+    "freshness:status": "node scripts/freshness-status.mjs",
+    "release:attest": "node scripts/release-attest.mjs",
+    "release:preflight": "node scripts/release-preflight.mjs check"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",
