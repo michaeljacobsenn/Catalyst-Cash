@@ -100,7 +100,8 @@
     "verify:scope": "node scripts/verify-scope.mjs",
     "freshness:status": "node scripts/freshness-status.mjs",
     "release:attest": "node scripts/release-attest.mjs",
-    "release:preflight": "node scripts/release-preflight.mjs check"
+    "release:preflight": "node scripts/release-preflight.mjs check",
+    "maintenance:coverage": "node scripts/maintenance-proof-producers.mjs"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",

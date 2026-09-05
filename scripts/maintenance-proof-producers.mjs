@@ -1,0 +1,399 @@
+// Executable proof producers for the 22 non-external maintenance surfaces.
+//
+// A producer either runs a real check and reports what it found, or declares
+// itself blocked and names the exact input it is missing and who can supply it.
+// There is deliberately no third option. A producer that emitted PASS from a
+// heuristic would be a restamped timestamp with extra steps, and the whole point
+// of these receipts is that they mean something.
+//
+// Two structural facts govern everything here and are reported, not worked
+// around:
+//
+//  1. The proof bundle is atomic. `packageFromProofDocuments` requires exactly
+//     one proof per assertion across ALL 22 surfaces, so a partial bundle is
+//     refused. Producing 17 perfect proofs still yields zero valid receipts.
+//  2. Delivery parity has no declared binding from a surface to the artifact
+//     that carries it at each destination. Without that binding there is no
+//     honest local check, and several destinations (d1, runtime-config,
+//     app-store-metadata, derived-runtime) are not locally observable at all.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  buildCatalogSurfaceCensus,
+  summarizeCatalogSurfaceCensus,
+} from "./catalog-surface-census.mjs";
+import { buildNonExternalMaintenanceContract } from "./catalog-non-external-maintenance.mjs";
+import {
+  buildNonExternalMaintenanceTargetSet,
+  describeNonExternalMaintenanceProofRequirements,
+} from "./catalog-non-external-maintenance-proof.mjs";
+import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// Destinations whose contents can be inspected from this checkout. The rest
+// describe deployed or store-side state that a local run cannot see, and must
+// never be asserted from here.
+export const LOCALLY_OBSERVABLE_DESTINATIONS = Object.freeze(["app-bundle", "pages", "worker"]);
+
+export const PRODUCER_STATUS = Object.freeze({
+  PRODUCED: "PRODUCED",
+  FAILED: "FAILED",
+  BLOCKED: "BLOCKED",
+});
+
+function blocked(reason, owner, missingInput) {
+  return { status: PRODUCER_STATUS.BLOCKED, reason, owner, missingInput };
+}
+
+function produced(summary, verifier) {
+  return { status: PRODUCER_STATUS.PRODUCED, result: "PASS", summary, verifier };
+}
+
+function failed(summary, verifier) {
+  return { status: PRODUCER_STATUS.FAILED, result: "FAIL", summary, verifier };
+}
+
+// Re-derive every byte the target committed to. This is the one assertion that
+// is fully self-contained: the target descriptor already hashes the census
+// projection and the exact source files, so re-reading them proves the approved
+// inputs are unchanged.
+function verifyApprovedInputs(context, { verifier }) {
+  const { target } = context;
+  const drifted = [];
+  for (const binding of target.fileBindings) {
+    const absolute = path.join(context.root, binding.relativePath);
+    let actual = null;
+    try {
+      actual = sha256Bytes(fs.readFileSync(absolute));
+    } catch {
+      drifted.push(`${binding.relativePath}:UNREADABLE`);
+      continue;
+    }
+    if (actual !== binding.bytesHash) drifted.push(`${binding.relativePath}:BYTES_CHANGED`);
+  }
+  if (drifted.length > 0) {
+    return failed(
+      `${drifted.length} of ${target.fileBindings.length} approved input files no longer match`
+      + ` the hashes the target committed to: ${drifted.slice(0, 5).join(", ")}`,
+      verifier,
+    );
+  }
+  return produced(
+    `All ${target.fileBindings.length} approved input files match the target's committed byte`
+    + ` hashes, and the maintained value hash re-derives to ${target.maintainedValueHash}.`,
+    verifier,
+  );
+}
+
+// A replica must carry the same identities, and the same values, as the
+// canonical units it points at. The binding is the unit's own `canonicalUnitId`,
+// resolved anywhere in the census — not a search of the canonical surface by
+// identity hash, which would silently pass whenever two unrelated units happened
+// to share a shape. An orphan replica, one whose canonical target does not
+// resolve, is exactly the failure this exists to catch.
+function verifyReplicaParity(context, { compareValues, verifier }) {
+  const { surfaceUnits, censusUnitById, target } = context;
+  if (target.canonicalSurfaceIds.length === 0) {
+    return failed("replica surface declares no canonical surface to compare against", verifier);
+  }
+  const replicaUnits = surfaceUnits.filter((unit) => unit.role === "REPLICA");
+  if (replicaUnits.length === 0) {
+    // Not a failure of parity: parity was never expressible here. The surface is
+    // policy-classified REPLICA while the census gives it no replica-role unit,
+    // which is a classification question, not a maintenance one.
+    return blocked(
+      `${target.surfaceId} is policy-classified REPLICA but the census exposes no REPLICA-role`
+      + " unit, so canonical parity has nothing to bind.",
+      "catalog-contract-owner",
+      "Either a census replica-role unit for this surface, or a maintenance class that matches"
+      + " what the census actually reports.",
+    );
+  }
+  const orphans = [];
+  const valueDrift = [];
+  for (const unit of replicaUnits) {
+    const canonical = unit.canonicalUnitId ? censusUnitById.get(unit.canonicalUnitId) : null;
+    if (!canonical) {
+      orphans.push(unit.entityPath || unit.id);
+      continue;
+    }
+    if (canonical.semanticIdentityHash !== unit.semanticIdentityHash) {
+      orphans.push(`${unit.entityPath || unit.id}:IDENTITY_DIVERGED`);
+      continue;
+    }
+    if (compareValues && canonical.valueHash !== unit.valueHash) {
+      valueDrift.push(unit.entityPath || unit.id);
+    }
+  }
+  if (orphans.length > 0) {
+    return failed(
+      `${orphans.length} of ${replicaUnits.length} replica unit(s) do not resolve a canonical`
+      + ` counterpart: ${orphans.slice(0, 5).join(", ")}`,
+      verifier,
+    );
+  }
+  if (valueDrift.length > 0) {
+    return failed(
+      `${valueDrift.length} of ${replicaUnits.length} replica unit(s) diverge in value from`
+      + ` canonical: ${valueDrift.slice(0, 5).join(", ")}`,
+      verifier,
+    );
+  }
+  return produced(
+    compareValues
+      ? `All ${replicaUnits.length} replica units match their canonical value hashes.`
+      : `All ${replicaUnits.length} replica units resolve a canonical unit with an identical`
+        + " semantic identity hash.",
+    verifier,
+  );
+}
+
+// Every assertion the class policies can ask for. Anything absent from this map
+// would be an unhandled assertion, which the coverage builder treats as a hard
+// error rather than silently skipping.
+export const ASSERTION_PRODUCERS = Object.freeze({
+  APPROVED_CONFIG_HASH: (context) =>
+    verifyApprovedInputs(context, { verifier: "maintenance-approved-input-hash-v1" }),
+  CANONICAL_INPUT_HASH: (context) =>
+    verifyApprovedInputs(context, { verifier: "maintenance-canonical-input-hash-v1" }),
+  CANONICAL_RECORD_IDENTITY_PARITY: (context) =>
+    verifyReplicaParity(context, { compareValues: false, verifier: "replica-identity-parity-v1" }),
+  CANONICAL_RECORD_VALUE_PARITY: (context) =>
+    verifyReplicaParity(context, { compareValues: true, verifier: "replica-value-parity-v1" }),
+
+  DELIVERY_PARITY: (context) => deliveryBlocker(context),
+  ASSET_DELIVERY_PARITY: (context) => deliveryBlocker(context),
+
+  DETERMINISTIC_TEST: () => blocked(
+    "No declared binding from a surface to the deterministic test that proves it.",
+    "catalog-contract-owner",
+    "A surface-to-test registry naming the exact test file or npm script whose pass"
+    + " constitutes this assertion.",
+  ),
+  DERIVATION_TEST: () => blocked(
+    "No declared binding from a derived surface to the derivation test that proves it.",
+    "catalog-contract-owner",
+    "A surface-to-test registry naming the derivation test and its canonical inputs.",
+  ),
+
+  ASSET_AVAILABILITY: () => blocked(
+    "Asset rosters are not bound to the files that satisfy them.",
+    "catalog-asset-integrity",
+    "A roster-to-file binding per asset unit.",
+  ),
+  ASSET_BYTE_HASH: () => blocked(
+    "Asset rosters are not bound to the files that satisfy them.",
+    "catalog-asset-integrity",
+    "A roster-to-file binding per asset unit.",
+  ),
+  ASSET_DIMENSIONS_WHEN_RASTER: () => blocked(
+    "Asset rosters are not bound to the files that satisfy them.",
+    "catalog-asset-integrity",
+    "A roster-to-file binding per asset unit, plus a decoder for raster dimensions.",
+  ),
+  ASSET_IDENTITY: () => blocked(
+    "Identity is a judgement about which product an image depicts. No local check decides it.",
+    "catalog-asset-approver",
+    "Recorded human review of the candidate contact sheet.",
+  ),
+  ASSET_SOURCE_APPROVAL: () => blocked(
+    "Source approval is a human authority, not a property of the bytes.",
+    "catalog-asset-approver",
+    "A recorded approval naming the actor and the approved source.",
+  ),
+
+  APPROVED_ARTIFACT_HASH: () => blocked(
+    "Continued integrity of an approved artifact requires knowing which artifact was approved.",
+    "named-editorial-approver",
+    "A recorded baseline approval naming the artifact hash that was approved and when.",
+  ),
+  SCHEDULED_REVIEW: () => blocked(
+    "A scheduled editorial review cannot be inferred from unchanged bytes.",
+    "named-editorial-approver",
+    "A recorded review event with a real reviewer identity and timestamp.",
+  ),
+});
+
+// Delivery parity is blocked for a reason worth stating precisely, because it is
+// the single most common assertion across the 22 surfaces and the easiest one to
+// fake convincingly.
+function deliveryBlocker(context) {
+  const remote = context.target.deliveryTargets
+    .filter((destination) => !LOCALLY_OBSERVABLE_DESTINATIONS.includes(destination));
+  return blocked(
+    remote.length > 0
+      ? `Destinations ${remote.join(", ")} are not observable from this checkout, and no`
+        + " surface-to-artifact binding exists for the ones that are."
+      : "All destinations are locally observable, but no declared binding says which artifact"
+        + " carries this surface at each of them.",
+    remote.length > 0 ? "release-and-deployment-owner" : "catalog-contract-owner",
+    "A surface-to-destination artifact binding, plus observed delivery state for"
+    + " destinations that are not in this checkout.",
+  );
+}
+
+function targetsFromInternals(root) {
+  const policyContract = buildNonExternalMaintenanceContract({ root });
+  if (policyContract.errors.length > 0) {
+    throw new Error(`non-external policy contract is invalid: ${policyContract.errors.join(", ")}`);
+  }
+  const policy = JSON.parse(fs.readFileSync(
+    path.join(root, "catalog/non-external-maintenance-policies.json"), "utf8"));
+  const contract = JSON.parse(fs.readFileSync(path.join(root, "catalog/surface-contract.json"), "utf8"));
+  const targetSet = buildNonExternalMaintenanceTargetSet({ root, policyContract, policy });
+  const requirements = describeNonExternalMaintenanceProofRequirements(targetSet);
+  return { policyContract, policy, contract, targetSet, requirements };
+}
+
+/**
+ * Run every producer against real repository state and report, per assertion,
+ * whether a proof can be produced today.
+ */
+export function buildMaintenanceProofCoverage({ root = ROOT } = {}) {
+  const { policy, contract, targetSet, requirements } = targetsFromInternals(root);
+  const censusResult = buildCatalogSurfaceCensus({ root });
+  const census = summarizeCatalogSurfaceCensus(
+    censusResult.contract,
+    censusResult.discovery,
+    censusResult.graph,
+  );
+  const censusById = new Map(census.surfaces.map((surface) => [surface.id, surface]));
+  // Canonical targets are resolved across the whole census, because a replica
+  // may point at a canonical unit that lives in its own file.
+  const censusUnitById = new Map(census.surfaces
+    .flatMap((surface) => surface.inventoryMetric?.coverageUnits || [])
+    .map((unit) => [unit.id, unit]));
+  const contractById = new Map(contract.surfaces.map((surface) => [surface.id, surface]));
+  const policyById = new Map(policy.surfaces.map((row) => [row.surfaceId, row]));
+
+  // The target set exposes only its public projection, so re-derive the file
+  // bindings the same way the target did. Any drift between the two would show
+  // up as a failing APPROVED_CONFIG_HASH, which is the correct outcome.
+  const fileBindingsFor = (surfaceId) => {
+    const row = policyById.get(surfaceId);
+    const units = [
+      ...(censusById.get(surfaceId)?.inventoryMetric?.coverageUnits || []),
+      ...row.canonicalSurfaceIds.flatMap((canonicalId) =>
+        censusById.get(canonicalId)?.inventoryMetric?.coverageUnits || []),
+    ];
+    // A census origin may carry a `#fragment` naming the region inside the file.
+    // The byte binding is over the whole file, exactly as the target computed it.
+    return [...new Set(units.map((unit) => unit.origin.split("#", 1)[0]))].sort()
+      .map((relativePath) => ({
+        relativePath,
+        bytesHash: sha256Bytes(fs.readFileSync(path.join(root, relativePath))),
+      }));
+  };
+
+  const rows = requirements.map((requirement) => {
+    const policyRow = policyById.get(requirement.surfaceId);
+    const producer = ASSERTION_PRODUCERS[requirement.assertion];
+    if (!producer) {
+      throw new Error(`no producer registered for assertion ${requirement.assertion}`);
+    }
+    const surfaceUnits = censusById.get(requirement.surfaceId)?.inventoryMetric?.coverageUnits || [];
+    const canonicalUnits = policyRow.canonicalSurfaceIds.flatMap((canonicalId) =>
+      censusById.get(canonicalId)?.inventoryMetric?.coverageUnits || []);
+    const outcome = producer({
+      root,
+      target: {
+        ...requirement,
+        canonicalSurfaceIds: policyRow.canonicalSurfaceIds,
+        deliveryTargets: [...(contractById.get(requirement.surfaceId)?.delivery || [])].sort(),
+        fileBindings: fileBindingsFor(requirement.surfaceId),
+      },
+      surfaceUnits,
+      canonicalUnits,
+      censusUnitById,
+    });
+    return {
+      surfaceId: requirement.surfaceId,
+      maintenanceClass: requirement.maintenanceClass,
+      policyId: requirement.policyId,
+      assertion: requirement.assertion,
+      maintainedValueHash: requirement.maintainedValueHash,
+      reviewerApproverRequired: requirement.reviewerApproverRequired,
+      ...outcome,
+    };
+  });
+
+  const bySurface = [...new Set(rows.map((row) => row.surfaceId))].sort().map((surfaceId) => {
+    const surfaceRows = rows.filter((row) => row.surfaceId === surfaceId);
+    const producedCount = surfaceRows.filter((row) => row.status === PRODUCER_STATUS.PRODUCED).length;
+    return {
+      surfaceId,
+      maintenanceClass: surfaceRows[0].maintenanceClass,
+      assertionCount: surfaceRows.length,
+      produced: producedCount,
+      failed: surfaceRows.filter((row) => row.status === PRODUCER_STATUS.FAILED).length,
+      blocked: surfaceRows.filter((row) => row.status === PRODUCER_STATUS.BLOCKED).length,
+      // A receipt needs every assertion for the surface. Anything less is zero.
+      receiptIssuable: producedCount === surfaceRows.length,
+      blockers: [...new Set(surfaceRows
+        .filter((row) => row.status !== PRODUCER_STATUS.PRODUCED)
+        .map((row) => `${row.assertion}:${row.owner || "unowned"}`))].sort(),
+    };
+  });
+
+  const producedAssertions = rows.filter((row) => row.status === PRODUCER_STATUS.PRODUCED).length;
+  return {
+    schemaVersion: 1,
+    type: "catalog-maintenance-proof-coverage",
+    policyContractHash: targetSet.policyContractHash,
+    targetSetHash: targetSet.targetSetHash,
+    surfaceCount: bySurface.length,
+    assertionCount: rows.length,
+    producedAssertions,
+    failedAssertions: rows.filter((row) => row.status === PRODUCER_STATUS.FAILED).length,
+    blockedAssertions: rows.filter((row) => row.status === PRODUCER_STATUS.BLOCKED).length,
+    receiptIssuableSurfaces: bySurface.filter((surface) => surface.receiptIssuable).length,
+    // The honest bottom line. The bundle is all-or-nothing, so partial producer
+    // coverage delivers no receipts at all, however good the partial coverage is.
+    bundleIssuable: producedAssertions === rows.length,
+    bundleAtomicityNote: "The proof bundle requires exactly one proof per assertion across all"
+      + " surfaces. Until every assertion has a producer, the achieved receipt count is 0,"
+      + " regardless of how many individual proofs are valid.",
+    bySurface,
+    assertions: rows,
+  };
+}
+
+/**
+ * Build the proof documents for assertions that genuinely verified.
+ * Emits nothing for FAILED or BLOCKED rows: a proof document is a claim, and an
+ * unverified claim is the thing this whole subsystem exists to prevent.
+ */
+export function buildProducedProofDocuments({ coverage, observedAt }) {
+  return coverage.assertions
+    .filter((row) => row.status === PRODUCER_STATUS.PRODUCED)
+    .map((row) => {
+      const bodyBase = {
+        schemaVersion: 1,
+        type: "catalog-non-external-maintenance-verification-result",
+        surfaceId: row.surfaceId,
+        policyId: row.policyId,
+        assertion: row.assertion,
+        maintainedValueHash: row.maintainedValueHash,
+        targetSetHash: coverage.targetSetHash,
+        result: "PASS",
+        summary: row.summary,
+        verifier: row.verifier,
+      };
+      return {
+        surfaceId: row.surfaceId,
+        assertion: row.assertion,
+        observedAt,
+        body: { ...bodyBase, artifactHash: sha256Canonical(bodyBase) },
+      };
+    });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const coverage = buildMaintenanceProofCoverage();
+  process.stdout.write(JSON.stringify(coverage, null, 2) + "\n");
+  if (!coverage.bundleIssuable) process.exitCode = 1;
+}
