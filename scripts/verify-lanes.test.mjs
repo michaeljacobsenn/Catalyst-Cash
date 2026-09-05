@@ -1,8 +1,10 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { VERIFY_LANES, VERIFY_LANE_IDS, verifyLane } from "./verify-lanes.mjs";
 import { classifyChangedPaths } from "./verify-scope.mjs";
@@ -11,6 +13,21 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 const VERIFY_WORKFLOW = fs.readFileSync(path.join(ROOT, ".github/workflows/verify.yml"), "utf8");
 const DEPLOY_WORKFLOW = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy.yml"), "utf8");
+
+// The scope step branches on the event, so the two wirings are sliced apart and
+// asserted independently; a check against the whole file cannot tell which
+// branch satisfied it.
+const SCOPE_STEP = VERIFY_WORKFLOW.slice(
+  VERIFY_WORKFLOW.indexOf("- name: Resolve the verification base"),
+  VERIFY_WORKFLOW.indexOf("- name: Code verification"),
+);
+const CODE_VERIFICATION_STEP = VERIFY_WORKFLOW.slice(
+  VERIFY_WORKFLOW.indexOf("- name: Code verification"),
+  VERIFY_WORKFLOW.indexOf("(blocking)"),
+);
+const SCOPE_ELSE_INDEX = SCOPE_STEP.indexOf("\n          else\n");
+const PR_WIRING = SCOPE_STEP.slice(0, SCOPE_ELSE_INDEX);
+const PUSH_WIRING = SCOPE_STEP.slice(SCOPE_ELSE_INDEX);
 
 // Every gate the single pre-split `verify` script ran. No lane split may quietly
 // drop one of these.
@@ -85,11 +102,46 @@ describe("verify workflow cannot drift from the lane definition", () => {
     }
   });
 
-  it("derives scope from an immutable base commit, not a label or actor", () => {
-    expect(VERIFY_WORKFLOW).toContain("scripts/verify-scope.mjs --base=");
-    expect(VERIFY_WORKFLOW).toContain("github.event.pull_request.base.sha");
+  // The pull_request and push events resolve their base by different means, so
+  // they are asserted separately. A single "the workflow mentions --base=" check
+  // kept passing after the pull_request branch stopped using the declared base
+  // at all, which is exactly the drift that let a stacked base hide a release.
+  it("resolves a pull request against the release root, never the base it declares", () => {
+    // origin/main must be on disk before a merge base can be computed against it;
+    // without the fetch the release ref is unresolvable and verify-scope exits 1.
+    expect(PR_WIRING).toContain("git fetch --no-tags --no-recurse-submodules origin main");
+    expect(PR_WIRING).toContain("--release-root");
+    expect(PR_WIRING).toContain("--release-ref=origin/main");
+    // The head is the immutable pushed SHA, not a branch ref that could move
+    // between the checkout and the classification.
+    expect(PR_WIRING).toContain('--head="${{ github.event.pull_request.head.sha }}"');
+    // The declared base is carried only as --pr-base, which verify-scope reports
+    // for diagnosis and never classifies against.
+    expect(PR_WIRING).toContain('--pr-base="${{ github.event.pull_request.base.sha }}"');
+    expect(PR_WIRING).not.toMatch(/--base=/);
+    expect(PR_WIRING).not.toMatch(/--release-ref=\$\{\{/);
+  });
+
+  it("resolves a push against the immutable pre-push commit", () => {
+    expect(PUSH_WIRING).toContain('--base="${{ github.event.before }}"');
+    expect(PUSH_WIRING).not.toContain("--release-root");
+    expect(PUSH_WIRING).not.toContain("pull_request");
+  });
+
+  it("never re-scopes from metadata the change itself controls", () => {
     expect(VERIFY_WORKFLOW).not.toMatch(/github\.event\.pull_request\.labels/);
     expect(VERIFY_WORKFLOW).not.toMatch(/github\.actor/);
+    expect(VERIFY_WORKFLOW).not.toMatch(/github\.head_ref/);
+  });
+
+  it("publishes the resolved base and hands that exact value to the scorecard", () => {
+    expect(SCOPE_STEP).toContain("id: scope");
+    expect(SCOPE_STEP).toContain("--github-output");
+    // The size rule must measure the base the scope step actually resolved, not
+    // the PR's declared base branch that GITHUB_BASE_REF would otherwise supply.
+    expect(CODE_VERIFICATION_STEP).toContain("SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}");
+    expect(CODE_VERIFICATION_STEP).toContain("run: npm run verify:code");
+    expect(VERIFY_WORKFLOW).not.toContain("SCORECARD_BASE_REF: ${{ github.event.pull_request.base.sha }}");
   });
 
   it("checks out full history so the base is resolvable", () => {
@@ -251,5 +303,204 @@ describe("deployment consumes only a verified commit", () => {
     expect(DEPLOY_WORKFLOW).toContain(
       'commit_message: "Deploy verified ${{ github.event.workflow_run.head_sha }}"',
     );
+  });
+});
+
+const SCOPE_SCRIPT = path.join(ROOT, "scripts/verify-scope.mjs");
+const SCORECARD_SCRIPT = path.join(ROOT, "scripts/quality-scorecard.cjs");
+const LANE_RUNNER = path.join(ROOT, "scripts/run-verify-lane.mjs");
+const temporaryDirs = [];
+
+afterEach(() => {
+  for (const dir of temporaryDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(root, relative, contents) {
+  const absolute = path.join(root, relative);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, contents);
+}
+
+function runScope(root, args) {
+  const result = spawnSync("node", [SCOPE_SCRIPT, "--json", ...args], { cwd: root, encoding: "utf8" });
+  const start = (result.stdout || "").indexOf("{");
+  return {
+    exitCode: result.status,
+    report: start === -1 ? null : JSON.parse(result.stdout.slice(start)),
+    stderr: result.stderr || "",
+  };
+}
+
+// A pull request that targets an unmerged stacked branch declares a base that
+// already contains the stack's changes, so verifying against that base hides them.
+function stackedFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "verify-scope-"));
+  temporaryDirs.push(root);
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "scope@example.test");
+  git("config", "user.name", "Scope Fixture");
+  write(root, "src/big.ts", "export const x = 1;\n".repeat(600));
+  write(root, "src/unrelated.ts", "export const y = 1;\n");
+  git("add", "-A");
+  git("commit", "-qm", "main baseline");
+
+  // The stack grows an over-limit production file and touches a catalog path.
+  git("checkout", "-q", "-b", "stack");
+  write(root, "src/big.ts", "export const x = 1;\n".repeat(900));
+  write(root, "catalog/stale-table-registry.json", "{}\n");
+  git("add", "-A");
+  git("commit", "-qm", "stacked work");
+  const stackSha = git("rev-parse", "HEAD").trim();
+
+  // The pull request on top of the stack changes only one unrelated file.
+  git("checkout", "-q", "-b", "feature");
+  write(root, "src/unrelated.ts", "export const y = 2;\n");
+  git("add", "-A");
+  git("commit", "-qm", "feature work");
+  return { root, stackSha };
+}
+
+describe("a stacked base cannot conceal cumulative change", () => {
+  it("shows almost nothing when the declared stacked base is trusted", () => {
+    const { root, stackSha } = stackedFixture();
+    const { report } = runScope(root, [`--base=${stackSha}`]);
+    expect(report.changedPathCount).toBe(1);
+    expect(report.catalogReleaseBlocking).toBe(false);
+  });
+
+  it("reveals the whole release against the release root instead", () => {
+    const { root, stackSha } = stackedFixture();
+    const { exitCode, report } = runScope(root, [
+      "--release-root", "--release-ref=main", `--pr-base=${stackSha}`,
+    ]);
+    expect(exitCode).toBe(0);
+    expect(report.baseKind).toBe("release-root");
+    expect(report.declaredPrBase).toBe(stackSha);
+    expect(report.changedPathCount).toBe(3);
+    expect(report.catalogReleaseBlocking).toBe(true);
+    expect(report.triggeringPaths).toContain("catalog/stale-table-registry.json");
+  });
+
+  it("measures production growth the stacked base would have hidden", () => {
+    const { root, stackSha } = stackedFixture();
+    const runScorecard = (base) => {
+      const result = spawnSync("node", [SCORECARD_SCRIPT, "--json", "--check", `--base=${base}`], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_BASE_REF: "", SCORECARD_BASE_REF: "" },
+      });
+      return {
+        exitCode: result.status,
+        report: JSON.parse(result.stdout.slice(result.stdout.indexOf("{"))),
+      };
+    };
+    const hidden = runScorecard(stackSha);
+    expect(hidden.report.fileSizes.regressions).toEqual([]);
+    expect(hidden.exitCode).toBe(0);
+
+    const releaseRoot = runScope(root, ["--release-root", "--release-ref=main"]).report.base;
+    const revealed = runScorecard(releaseRoot);
+    expect(revealed.report.fileSizes.regressions[0]).toMatchObject({
+      path: "src/big.ts",
+      kind: "GREW_WHILE_OVER_LIMIT",
+    });
+    expect(revealed.exitCode).toBe(1);
+  });
+
+  it("honours the resolved base the workflow passes through SCORECARD_BASE_REF", () => {
+    const { root, stackSha } = stackedFixture();
+    const releaseRoot = runScope(root, ["--release-root", "--release-ref=main"]).report.base;
+    // The workflow supplies the release root as SCORECARD_BASE_REF. GITHUB_BASE_REF
+    // is set to the stacked base at the same time, as a real pull request would:
+    // the explicit output must win, or the size rule silently reverts to the base
+    // that hides the growth.
+    const result = spawnSync("node", [SCORECARD_SCRIPT, "--json", "--check"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, SCORECARD_BASE_REF: releaseRoot, GITHUB_BASE_REF: stackSha },
+    });
+    const report = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
+    expect(report.fileSizes.regressions[0]).toMatchObject({ path: "src/big.ts" });
+    expect(result.status).toBe(1);
+  });
+
+  it("fails closed when the release ref cannot be resolved", () => {
+    const { root } = stackedFixture();
+    const { exitCode, stderr } = runScope(root, ["--release-root", "--release-ref=origin/nope"]);
+    expect(exitCode).toBe(1);
+    expect(stderr).toMatch(/RELEASE_REF_UNRESOLVED/);
+  });
+
+  it("refuses a declared base and a release root together rather than guessing", () => {
+    const { root, stackSha } = stackedFixture();
+    expect(runScope(root, ["--release-root", `--base=${stackSha}`]).exitCode).toBe(1);
+  });
+});
+
+// Stopping at the first failure hid every gate behind it, so CI never demonstrated
+// the rest of the lane.
+describe("lane execution reports every gate", () => {
+  function laneFixture() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "verify-lane-"));
+    temporaryDirs.push(root);
+    const steps = VERIFY_LANES.code.steps;
+    const scripts = {};
+    for (const [index, step] of steps.entries()) {
+      scripts[step] = index === 1 || index === 4 ? 'node -e "process.exit(1)"' : 'node -e "0"';
+    }
+    fs.writeFileSync(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "lane-fixture", version: "0.0.0", scripts }, null, 2),
+    );
+    return { root, steps };
+  }
+
+  function runLane(root, args) {
+    const result = spawnSync("node", [LANE_RUNNER, "code", ...args], { cwd: root, encoding: "utf8" });
+    return { exitCode: result.status, stdout: result.stdout || "" };
+  }
+
+  it("runs every gate in blocking mode and exits 1 after aggregating", () => {
+    const { root, steps } = laneFixture();
+    const { exitCode, stdout } = runLane(root, []);
+    expect(stdout).toContain(`${steps.length - 2}/${steps.length} passed`);
+    expect(stdout).toContain(`FAILED ${steps[1]}`);
+    expect(stdout).toContain(`FAILED ${steps[4]}`);
+    expect(stdout).toContain(`failed 2 of ${steps.length} gate(s)`);
+    expect(exitCode).toBe(1);
+  });
+
+  it("runs every gate in report-only mode and exits 0", () => {
+    const { root, steps } = laneFixture();
+    const { exitCode, stdout } = runLane(root, ["--report-only"]);
+    expect(stdout).toContain(`${steps.length - 2}/${steps.length} passed`);
+    expect(stdout).toContain(`FAILED ${steps[1]}`);
+    expect(stdout).toContain(`FAILED ${steps[4]}`);
+    expect(stdout).toContain("2 failure(s) recorded as debt");
+    expect(exitCode).toBe(0);
+  });
+
+  // Asserted against the known failing steps rather than by comparing two separate
+  // npm runs to each other, which made the result depend on both runs behaving
+  // identically under load.
+  it.each([[[]], [["--report-only"]]])("names exactly the failing gates with args %j", (args) => {
+    const { root, steps } = laneFixture();
+    const stdout = spawnSync("node", [LANE_RUNNER, "code", "--json", ...args], {
+      cwd: root,
+      encoding: "utf8",
+    }).stdout;
+    const start = stdout.indexOf("{");
+    let depth = 0;
+    let parsed = null;
+    for (let index = start; index < stdout.length; index += 1) {
+      if (stdout[index] === "{") depth += 1;
+      else if (stdout[index] === "}" && (depth -= 1) === 0) {
+        parsed = JSON.parse(stdout.slice(start, index + 1));
+        break;
+      }
+    }
+    expect(parsed.results).toHaveLength(steps.length);
+    expect(parsed.failures).toEqual([steps[1], steps[4]]);
   });
 });

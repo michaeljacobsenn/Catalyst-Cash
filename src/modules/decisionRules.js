@@ -1,5 +1,5 @@
 import { getDebtSourceId } from "./assetSourceIds.js";
-import { localIsoDate } from "./dateHelpers.js";
+import { resolveSnapshotDate } from "./snapshotDate.js";
 import { getVisibleCardBalance } from "./portfolio/cardBalances.js";
 import { getKnownPositiveLimit, isEligibleRevolvingCard } from "./portfolio/creditUtilization.js";
 
@@ -581,10 +581,7 @@ export function detectLowAprArbitrageOpportunity(financialState = {}) {
   const contradictoryInputs = detectContradictoryFinancialInputs(financialState);
   const mixedDebtComplexity = detectMixedDebtPortfolioComplexity(financialState);
   const promoAprCliff = detectPromoAprCliff(financialState);
-  const snapshotDate =
-    financialState?.current?.form?.date ||
-    financialState?.computedStrategy?.snapshotDate ||
-    localIsoDate();
+  const snapshotDate = resolveSnapshotDate(financialState);
   const promoExpiryRisk = debtEntries.some(debt => {
     if (!debt.hasPromoApr || !debt.promoAprExp) return false;
     const promoExpiryDate = new Date(debt.promoAprExp);
@@ -631,10 +628,7 @@ export function detectLowAprArbitrageOpportunity(financialState = {}) {
 }
 
 export function detectPromoAprCliff(financialState = {}) {
-  const snapshotDate =
-    financialState?.current?.form?.date ||
-    financialState?.computedStrategy?.snapshotDate ||
-    localIsoDate();
+  const snapshotDate = resolveSnapshotDate(financialState);
   const anchorDate = parseIsoDate(snapshotDate);
   const candidates = collectDebtEntries(financialState)
     .filter((debt) => debt.hasPromoApr && debt.promoAprExp && debt.balance > 0)

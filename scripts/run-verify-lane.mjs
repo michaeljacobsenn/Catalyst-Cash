@@ -48,11 +48,12 @@ try {
 const reportOnly = flags.has("--report-only");
 console.log(`\n=== ${lane.title}${reportOnly ? " (report-only)" : ""}: ${lane.steps.length} step(s) ===\n`);
 
+// Both modes run every gate. Stopping at the first failure hid the rest of the
+// lane from CI, so a single stale gate could mask an unrelated regression behind
+// it and the structural gates were never demonstrated at all.
 const results = [];
 for (const step of lane.steps) {
-  const result = runStep(step);
-  results.push(result);
-  if (!result.ok && !reportOnly) break;
+  results.push(runStep(step));
 }
 
 const failures = results.filter((result) => !result.ok);
@@ -68,4 +69,6 @@ if (reportOnly) {
   console.log(`\n${lane.title} is report-only for this scope; ${failures.length} failure(s) recorded as debt.`);
   process.exit(0);
 }
+// Aggregated: every gate has already run, so this reports the complete failure set.
+console.log(`\n${lane.title} failed ${failures.length} of ${lane.steps.length} gate(s).`);
 process.exit(1);

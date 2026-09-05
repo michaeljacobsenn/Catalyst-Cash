@@ -50,20 +50,33 @@ jobs:
       # so a change that edits them edits its own gate. Editing them is itself
       # classified catalog-release blocking. Enforcement comes from branch
       # protection: require this check on main and disallow bypass.
-      - name: Classify change scope
+      # A pull request must never be verified against the base it declares. Targeting
+      # an unmerged stacked branch would hide everything the stack already carries,
+      # including production file growth and catalog/release paths. Verification uses
+      # the release root instead: the merge base between this head and origin/main,
+      # which is what would actually land. The declared base is logged for diagnosis
+      # only. Both resolutions fail closed.
+      - name: Resolve the verification base
         id: scope
         run: |
+          set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
+            git fetch --no-tags --no-recurse-submodules origin main
+            node scripts/verify-scope.mjs \
+              --release-root \
+              --release-ref=origin/main \
+              --pr-base="${{ github.event.pull_request.base.sha }}" \
+              --head="${{ github.event.pull_request.head.sha }}" \
+              --github-output
           else
-            BASE="${{ github.event.before }}"
+            node scripts/verify-scope.mjs --base="${{ github.event.before }}" --github-output
           fi
-          echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          node scripts/verify-scope.mjs --base="$BASE" --github-output
 
       - name: Code verification
         env:
-          SCORECARD_BASE_REF: ${{ steps.scope.outputs.base }}
+          # The same release-root base the scope step resolved, so the per-file size
+          # rule measures the change that would land, not the stacked delta.
+          SCORECARD_BASE_REF: ${{ steps.scope.outputs.verification_base }}
         run: npm run verify:code
 
       # Catalog and release verification is blocking on main, and on any change

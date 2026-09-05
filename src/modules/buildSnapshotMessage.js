@@ -12,7 +12,8 @@
     isInvestmentSourceExcluded,
     normalizeInvestmentBucket,
   } from "./investmentHoldings.js";
-  import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit, rolloverRenewalForToday } from "./renewalSchedule";
+  import { normalizeRenewalIntervalAmount, normalizeRenewalIntervalUnit } from "./renewalSchedule";
+  import { buildSnapshotRecurringItems } from "./snapshotRenewalContext.js";
   import { findSavingsGoalAccount, getSavingsGoalMode, resolveGoalCurrentAmount } from "./savingsGoalModel.js";
   import { getOnboardingPromptLines } from "./onboarding/intents.js";
   import { buildIdleCashYieldOpportunity } from "./idleCashOpportunity.js";
@@ -63,9 +64,7 @@ export function buildSnapshotMessage({
   const excludedInvestmentSourceIds = activeConfig?.excludedInvestmentSourceIds || [];
   const selectedInvestments = Array.isArray(form?.investments) ? form.investments : [];
   const snapshotDate = form?.date || localIsoDate();
-  const allRecurringItems = [...(Array.isArray(renewals) ? renewals : []), ...(Array.isArray(cardAnnualFees) ? cardAnnualFees : [])]
-    .map((item) => rolloverRenewalForToday(item, snapshotDate).renewal)
-    .filter((item) => item && !item.isCancelled && !item.archivedAt && !item.isExpired);
+  const allRecurringItems = buildSnapshotRecurringItems(snapshotDate, renewals, cardAnnualFees);
   const plaidBucketTotal = (bucket) =>
     plaidInvestments
       .filter((account) => normalizeInvestmentBucket(account?.bucket) === bucket && !isInvestmentSourceExcluded(excludedInvestmentSourceIds, getPlaidInvestmentSourceId(account)))

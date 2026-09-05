@@ -445,8 +445,7 @@ export function analyzeTransactionRewards(
   // history; otherwise a cap spent earlier in the year reads as $0 and the Wizard
   // keeps recommending a maxed-out card at its bonus rate.
   const capUsageTransactions = resetTransactions.filter((transaction) => isRewardEligibleTransaction(transaction));
-  const capReferenceDate = analysisReferenceDate;
-  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, capReferenceDate, {
+  const rewardCapUsage = estimateRewardCapUsage(cards, capUsageTransactions, analysisReferenceDate, {
     ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
   });
 
@@ -459,7 +458,7 @@ export function analyzeTransactionRewards(
       usedCaps: rewardCapUsage,
       activeOffers,
       transactionDate: transaction.date,
-      evidenceReferenceDate: capReferenceDate,
+      evidenceReferenceDate: analysisReferenceDate,
       cardIncentives: options.cardIncentives,
       ...(options.evidenceMode ? { evidenceMode: options.evidenceMode } : {}),
     });

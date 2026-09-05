@@ -12,6 +12,12 @@
 // blocking rather than silent, but visibility is the guarantee, not prevention.
 // Actual enforcement is branch protection: require Verify on main, disallow
 // bypass, and put CODEOWNERS on the gate files.
+//
+// The base a pull request declares is NOT a safe base to verify against. A PR may
+// target an unmerged stacked branch, in which case its declared base hides every
+// change the stack already carries. Verification therefore derives a release-root
+// base: the merge base between the checked-out commit and the release branch, which
+// is what would actually land. The declared PR base is kept for diagnostics only.
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import path from "node:path";
@@ -57,28 +63,94 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 }
 
-function main() {
-  const baseArgument = process.argv.find((argument) => argument.startsWith("--base="));
-  const headArgument = process.argv.find((argument) => argument.startsWith("--head="));
-  if (!baseArgument) {
-    console.error("verify-scope requires --base=<immutable base commit>");
-    process.exit(1);
-  }
-  const base = baseArgument.slice("--base=".length);
-  const head = headArgument ? headArgument.slice("--head=".length) : "HEAD";
-  let mergeBase;
+function argumentValue(name) {
+  const found = process.argv.find((argument) => argument.startsWith(`--${name}=`));
+  return found ? found.slice(name.length + 3) : null;
+}
+
+// The base that verification must use: what this head adds on top of the release
+// branch, regardless of which branch the pull request happens to target. Fails
+// closed, because guessing a base is how cumulative changes get hidden.
+export function resolveReleaseRootBase(head, releaseRef) {
+  let releaseCommit;
   try {
-    mergeBase = git(["merge-base", base, head]);
+    releaseCommit = git(["rev-parse", "--verify", `${releaseRef}^{commit}`]);
   } catch {
-    console.error(`verify-scope could not resolve a merge base for ${base}..${head}`);
+    return { ok: false, error: `RELEASE_REF_UNRESOLVED ${releaseRef}` };
+  }
+  try {
+    return { ok: true, base: git(["merge-base", head, releaseCommit]), releaseCommit };
+  } catch {
+    return { ok: false, error: `RELEASE_MERGE_BASE_UNRESOLVED ${releaseRef}..${head}` };
+  }
+}
+
+function main() {
+  const head = argumentValue("head") || "HEAD";
+  const declaredPrBase = argumentValue("pr-base");
+  const releaseRef = argumentValue("release-ref") || "origin/main";
+  const explicitBase = argumentValue("base");
+  const useReleaseRoot = process.argv.includes("--release-root");
+
+  if (!explicitBase && !useReleaseRoot) {
+    console.error("verify-scope requires --base=<immutable base commit> or --release-root");
     process.exit(1);
   }
-  const changedPaths = git(["diff", "--name-only", mergeBase, head]).split("\n").filter(Boolean);
-  const classification = { base: mergeBase, head: git(["rev-parse", head]), ...classifyChangedPaths(changedPaths) };
+  if (explicitBase && useReleaseRoot) {
+    console.error("verify-scope accepts --base or --release-root, not both");
+    process.exit(1);
+  }
+
+  let headSha;
+  try {
+    headSha = git(["rev-parse", `${head}^{commit}`]);
+  } catch {
+    console.error(`verify-scope could not resolve head ${head}`);
+    process.exit(1);
+  }
+
+  let base;
+  let releaseCommit = null;
+  if (useReleaseRoot) {
+    const resolved = resolveReleaseRootBase(headSha, releaseRef);
+    if (!resolved.ok) {
+      console.error(`verify-scope could not resolve a release-root base: ${resolved.error}`);
+      process.exit(1);
+    }
+    base = resolved.base;
+    releaseCommit = resolved.releaseCommit;
+  } else {
+    try {
+      base = git(["merge-base", explicitBase, headSha]);
+    } catch {
+      console.error(`verify-scope could not resolve a merge base for ${explicitBase}..${head}`);
+      process.exit(1);
+    }
+  }
+
+  const changedPaths = git(["diff", "--name-only", base, headSha]).split("\n").filter(Boolean);
+  const classification = {
+    base,
+    head: headSha,
+    baseKind: useReleaseRoot ? "release-root" : "explicit",
+    ...(releaseCommit ? { releaseRef, releaseCommit } : {}),
+    // Diagnostics only. A declared PR base is never used to scope verification.
+    ...(declaredPrBase ? { declaredPrBase } : {}),
+    ...classifyChangedPaths(changedPaths),
+  };
 
   if (process.argv.includes("--json")) console.log(JSON.stringify(classification, null, 2));
   else {
-    console.log(`base ${classification.base}`);
+    console.log(`base ${classification.base} (${classification.baseKind})`);
+    if (releaseCommit) console.log(`release ref ${releaseRef} @ ${releaseCommit}`);
+    if (declaredPrBase) {
+      console.log(`declared pull request base ${declaredPrBase} (diagnostic only, not used for scope)`);
+      if (declaredPrBase !== classification.base) {
+        console.log("NOTE: the declared base differs from the release root, so this "
+          + "change is stacked; verification uses the release root so nothing the "
+          + "stack already carries is hidden.");
+      }
+    }
     console.log(`head ${classification.head}`);
     console.log(`changed paths: ${classification.changedPathCount}`);
     console.log(`catalog-release blocking: ${classification.catalogReleaseBlocking}`);
@@ -86,7 +158,12 @@ function main() {
   }
 
   if (process.argv.includes("--github-output") && process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `catalog_release_blocking=${classification.catalogReleaseBlocking}\n`);
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `catalog_release_blocking=${classification.catalogReleaseBlocking}\n`
+      + `verification_base=${classification.base}\n`
+      + `base_kind=${classification.baseKind}\n`,
+    );
   }
 }
 

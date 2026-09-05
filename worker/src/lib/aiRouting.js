@@ -236,3 +236,12 @@ export function isModelAllowedForTier(model, tier, env = {}) {
   if (isBaselineModelAllowedForTier(canonicalModel, tier)) return true;
   return tier === "pro" && isSonnetExperimentEnabled(env) && isSonnetTreatmentModel(canonicalModel, env);
 }
+
+// A caller may name the structured-audit model explicitly. Routing decides
+// whether that name is usable: it lives here beside the tier allowlist it
+// consults, so only models approved for billing and quality reach a provider.
+export function getRequestedStructuredAuditModel(model, tier, env) {
+  const requestedModel = canonicalizeModelId(model || "");
+  if (!requestedModel) return null;
+  return isModelAllowedForTier(requestedModel, tier, env) ? requestedModel : null;
+}

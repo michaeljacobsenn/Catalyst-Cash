@@ -48,3 +48,24 @@ export async function fetchWithTimeout(input, init = {}, timeoutMs = 240_000) {
     clearTimeout(timer);
   }
 }
+
+// A 429 built the same way everywhere: the retry window is echoed in both the body
+// and the Retry-After header, so a client that reads only one of them still backs
+// off correctly.
+export function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
+  return new Response(
+    JSON.stringify({
+      error,
+      retryAfter,
+      ...extra,
+    }),
+    {
+      status: 429,
+      headers: buildHeaders(cors, {
+        "Content-Type": "application/json",
+        "Retry-After": String(retryAfter),
+        ...tierHeaders,
+      }),
+    }
+  );
+}

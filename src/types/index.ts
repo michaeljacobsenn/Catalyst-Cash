@@ -1,6 +1,13 @@
 import type { ChatHistoryMessage, GeminiHistoryMessage } from "./aiTransport.js";
 import type { DecisionEvidencePacket, MoveOutcome } from "./auditEvidence.js";
 import type { PlaidLinkedBalanceEvidence } from "./plaidEvidence.js";
+// Renewal and its annual-fee provenance live in their own module; imported here
+// so declarations in this file can still refer to them, and re-exported so every
+// existing import path keeps working. The import sits with the others at the top
+// rather than mid-file, and renewals.ts imports nothing back, so there is no
+// cycle between the barrel and the module it re-exports.
+import type { AnnualFeeSource, Renewal } from "./renewals.js";
+export type { AnnualFeeSource, Renewal } from "./renewals.js";
 export type { ChatHistoryMessage, GeminiHistoryMessage, GeminiHistoryPart } from "./aiTransport.js";
 export type { AskAiDataUse, DecisionEvidencePacket, MoveOutcome } from "./auditEvidence.js";
 export type BackendProvider = "openai" | "gemini" | "backend";
@@ -642,8 +649,6 @@ export interface BigTicketItem {
   targetDate?: string;
 }
 
-export type AnnualFeeSource = "user_confirmed" | "record_bound" | "legacy_unknown";
-
 export interface AnnualFeeRecordBinding {
   surfaceId: "REWARDS_CATALOG";
   cardKey: string;
@@ -717,69 +722,6 @@ export interface BankAccount extends PlaidLinkedBalanceEvidence {
   // Set when the user explicitly edits this account's name so Plaid import/sync never
   // reverts it to a generic auto-generated name.
   _nameUserSet?: boolean;
-}
-
-export interface Renewal {
-  id?: string;
-  linkedCardId?: string;
-  linkedCardAF?: string;
-  cardName?: string;
-  name: string;
-  amount: number;
-  interval: number;
-  intervalUnit: string;
-  cadence?: string;
-  source?: string;
-  currencyCode?: string;
-  annualFeeSource?: AnnualFeeSource;
-  chargedTo?: string;
-  chargedToId?: string;
-  chargedToType?: string;
-  nextDue?: string;
-  category?: string;
-  isCardAF?: boolean;
-  isAnnualFee?: boolean;
-  isWaived?: boolean;
-  isCancelled?: boolean;
-  cancelledAt?: string;
-  negotiatedAt?: string;
-  savingsOutcomeKind?: "negotiated";
-  status?: "active" | "skipped" | "cancelled" | "paused";
-  expectedChargeReview?: {
-    expectedDate: string;
-    outcome: "waived" | "still_expected";
-    reviewedAt: string;
-    reviewedOn?: string;
-  };
-  skipDate?: string;
-  skippedAt?: string;
-  pausedAt?: string;
-  pausedUntil?: string;
-  originalRenewalDate?: string;
-  nextActiveRenewalDate?: string;
-  startedAt?: string;
-  introPrice?: number;
-  introEndsAt?: string;
-  introCycles?: number;
-  freeTrial?: boolean;
-  priceHistory?: Array<{
-    amount: number;
-    effectiveAt: string;
-    source?: "manual" | "intro_step_up" | "detected";
-  }>;
-  stackParentId?: string;
-  stackParentMerchant?: string;
-  stackParentName?: string;
-  customStackId?: string;
-  customStackName?: string;
-  customStackCreatedAt?: string;
-  customStackIcon?: string;
-  customStackColor?: string | undefined;
-  stackChildStatus?: "identified" | "unidentified";
-  stackReviewRequired?: boolean;
-  archivedAt?: string;
-  originalIndex?: number;
-  isExpired?: boolean;
 }
 
 export interface PlaidInvestmentAccount {

@@ -8,7 +8,12 @@ import {
   FREE_MODEL_ID,
   canonicalizeModelId,
 } from "../lib/quota.js";
-import { buildHeaders } from "../lib/http.js";
+import { buildHeaders, quotaExceededResponse } from "../lib/http.js";
+import {
+  auditEvalRejectionResponse,
+  createProviderAttemptTracker,
+  resolveAuditEvalRequest,
+} from "./aiAuditEval.js";
 import {
   checkAiUsageAbuseGuard,
   commitRateLimitSet,
@@ -24,6 +29,7 @@ import {
   getAuditStructuredModel,
   getDefaultModelForTier,
   getProviderTimeoutMs,
+  getRequestedStructuredAuditModel,
   isModelAllowedForTier,
   isSonnetTreatmentModel,
   logPromptProfile,
@@ -52,7 +58,6 @@ import {
   enforceSubscriptionSavingsAskAiOutput,
 } from "../lib/subscriptionSavingsAi.js";
 import {
-  buildUsage,
   captureStreamAuditLog,
   generateAuditLogId,
   insertAuditLogRow,
@@ -76,123 +81,6 @@ import {
 } from "../lib/auditPrompting.js";
 import { coerceStructuredJsonResult } from "../lib/auditStructuredJson.js";
 import { forwardToAmplitude } from "../lib/amplitude.js";
-
-function getRequestedStructuredAuditModel(model, tier, env) {
-  const requestedModel = canonicalizeModelId(model || "");
-  if (!requestedModel) return null;
-  // Keep explicit structured-audit models tied to the central tier allowlist
-  // so only models approved for billing and quality can reach a provider.
-  return isModelAllowedForTier(requestedModel, tier, env) ? requestedModel : null;
-}
-
-const AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 3;
-const AUDIT_EVAL_RUN_ID_PATTERN = /^[a-zA-Z0-9._-]{6,80}$/;
-const STANDARD_TIER_ID = "fr" + "ee";
-
-function isAuditEvalConfigurationAllowed(subscriptionTier, model, reasoningEffort) {
-  if (subscriptionTier === STANDARD_TIER_ID) {
-    return (
-      model === "gpt-5.4-nano" && reasoningEffort === "low"
-      || model === "gpt-5.6-luna" && (reasoningEffort === "low" || reasoningEffort === "none")
-    );
-  }
-  if (subscriptionTier === "pro") {
-    return (
-      model === "gpt-5.4-mini" && reasoningEffort === "low"
-      || model === "gpt-5.6-terra" && (reasoningEffort === "low" || reasoningEffort === "none")
-    );
-  }
-  return false;
-}
-
-function resolveAuditEvalRequest({ body, testingBypass, subscriptionTier, requestedProvider }) {
-  if (body?.auditEval == null) return { active: false };
-  if (!body.auditEval || typeof body.auditEval !== "object" || Array.isArray(body.auditEval)) {
-    return { active: false, status: 400, error: "Invalid audit eval control." };
-  }
-  if (!testingBypass) {
-    return { active: false, status: 403, error: "Authenticated testing bypass missing for audit eval." };
-  }
-  if (requestedProvider !== "openai") {
-    return { active: false, status: 400, error: "Invalid audit eval provider." };
-  }
-  const runId = String(body.auditEval.runId || "").trim();
-  if (!AUDIT_EVAL_RUN_ID_PATTERN.test(runId)) {
-    return { active: false, status: 400, error: "Audit eval run ID must contain 6-80 safe characters." };
-  }
-  const model = canonicalizeModelId(body.model || "");
-  const reasoningEffort = String(body.reasoningEffort || "").trim().toLowerCase();
-  if (!isAuditEvalConfigurationAllowed(subscriptionTier, model, reasoningEffort)) {
-    return { active: false, status: 400, error: "Invalid audit eval comparison configuration." };
-  }
-  const maxProviderAttempts = Number(body.auditEval.maxProviderAttempts);
-  if (
-    !Number.isInteger(maxProviderAttempts) ||
-    maxProviderAttempts < 1 ||
-    maxProviderAttempts > AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST
-  ) {
-    return {
-      active: false,
-      status: 400,
-      error: `Audit eval maxProviderAttempts must be an integer from 1 to ${AUDIT_EVAL_MAX_PROVIDER_ATTEMPTS_PER_REQUEST}.`,
-    };
-  }
-  if (body.stream !== false) {
-    return { active: false, status: 400, error: "Invalid streaming mode for audit eval." };
-  }
-  return {
-    active: true,
-    runId,
-    model,
-    reasoningEffort,
-    maxProviderAttempts,
-  };
-}
-
-function auditEvalResponseHeaders(auditEval, {
-  providerAttempts,
-  usage,
-  usageComplete,
-  transport,
-}) {
-  if (!auditEval.active) return {};
-  const headers = {
-    "X-Audit-Eval-Run-ID": auditEval.runId,
-    "X-Audit-Eval-Requested-Model": auditEval.model,
-    "X-Audit-Eval-Requested-Reasoning-Effort": auditEval.reasoningEffort,
-    "X-Audit-Eval-Provider-Attempts": String(providerAttempts),
-    "X-Audit-Eval-Max-Provider-Attempts": String(auditEval.maxProviderAttempts),
-    "X-Audit-Eval-Usage-Complete": usageComplete ? "1" : "0",
-  };
-  if (transport?.providerModel) headers["X-Audit-Eval-Provider-Model"] = String(transport.providerModel);
-  if (transport?.reasoningEffort) {
-    headers["X-Audit-Eval-Applied-Reasoning-Effort"] = String(transport.reasoningEffort);
-  }
-  if (usageComplete) {
-    headers["X-Audit-Eval-Prompt-Tokens"] = String(usage.promptTokens);
-    headers["X-Audit-Eval-Completion-Tokens"] = String(usage.completionTokens);
-    headers["X-Audit-Eval-Cached-Prompt-Tokens"] = String(usage.cachedPromptTokens);
-  }
-  return headers;
-}
-
-function quotaExceededResponse({ cors, tierHeaders, error, retryAfter, extra = {} }) {
-  return new Response(
-    JSON.stringify({
-      error,
-      retryAfter,
-      ...extra,
-    }),
-    {
-      status: 429,
-      headers: buildHeaders(cors, {
-        "Content-Type": "application/json",
-        "Retry-After": String(retryAfter),
-        ...tierHeaders,
-      }),
-    }
-  );
-}
 
 const UTILITY_CATEGORIZATION_VARIANTS = new Set(["location-categorization", "batch-categorization"]);
 
@@ -439,12 +327,8 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
       subscriptionTier,
       requestedProvider,
     });
-    if (auditEval.error) {
-      return new Response(JSON.stringify({ error: auditEval.error }), {
-        status: auditEval.status,
-        headers: buildHeaders(cors, { "Content-Type": "application/json", ...tierHeaders }),
-      });
-    }
+    const auditEvalRejection = auditEvalRejectionResponse(auditEval, { cors, tierHeaders });
+    if (auditEvalRejection) return auditEvalRejection;
     const isStructuredAuditRequest = resolvedType !== "chat" && (responseFormat || "json") !== "text";
     const sonnetExperiment = resolveSonnetExperimentAssignment({
       env,
@@ -697,47 +581,10 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
     }
 
     // ─── Execute Provider Call ─────────────────────────────
-    let providerAttempts = 0;
-    let providerUsage = buildUsage();
-    let providerUsageComplete = true;
-    let providerTransport = null;
-    const callProvider = async (args) => {
-      if (auditEval.active && providerAttempts >= auditEval.maxProviderAttempts) {
-        const error = new Error("Audit eval provider-attempt ceiling reached.");
-        error.code = "AUDIT_EVAL_PROVIDER_ATTEMPT_LIMIT";
-        throw error;
-      }
-      providerAttempts += 1;
-      try {
-        const attemptResult = await handler(apiKey, {
-          ...args,
-          ...(auditEval.active ? { reasoningEffort: auditEval.reasoningEffort } : {}),
-        });
-        if (
-          attemptResult instanceof Response ||
-          typeof attemptResult === "string" ||
-          !attemptResult?.usage
-        ) {
-          providerUsageComplete = false;
-        } else {
-          providerUsage = buildUsage(
-            providerUsage.promptTokens + Number(attemptResult.usage.promptTokens || 0),
-            providerUsage.completionTokens + Number(attemptResult.usage.completionTokens || 0),
-            providerUsage.cachedPromptTokens + Number(attemptResult.usage.cachedPromptTokens || 0)
-          );
-        }
-        if (attemptResult?.transport) providerTransport = attemptResult.transport;
-        return attemptResult;
-      } catch (error) {
-        providerUsageComplete = false;
-        throw error;
-      }
-    };
-    const getAuditEvalHeaders = () => auditEvalResponseHeaders(auditEval, {
-      providerAttempts,
-      usage: providerUsage,
-      usageComplete: providerUsageComplete,
-      transport: providerTransport,
+    const { callProvider, getAuditEvalHeaders, getProviderUsage } = createProviderAttemptTracker({
+      auditEval,
+      handler,
+      apiKey,
     });
 
     try {
@@ -952,7 +799,7 @@ export async function handleAuditRoute({ request, url, env, ctx, cors }) {
           subscriptionSavingsGuardrailResult
         );
       }
-      const usage = providerUsage;
+      const usage = getProviderUsage();
       trackAiUsage(ctx, env, {
         userId: auditUserId,
         feature: resolvedType,

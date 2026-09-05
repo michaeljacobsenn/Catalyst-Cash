@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { buildSnapshotMessage } from "./buildSnapshotMessage.js";
 import { buildScrubber } from "./scrubber.js";
 
@@ -364,4 +364,55 @@ describe("buildSnapshotMessage", () => {
     }
   });
 
+});
+
+// The snapshot day is the user's local calendar day. A UTC slice would roll over
+// early for every timezone behind UTC and date the snapshot to tomorrow, which
+// silently expires an obligation that is still due today.
+describe("buildSnapshotMessage snapshot day", () => {
+  // 23:30 on 17 May in Los Angeles is already 18 May in UTC. Pinning both the
+  // zone and the instant makes the regression independent of where it runs.
+  const LOCAL_EVENING_BEFORE_UTC_ROLLOVER = "2026-05-18T06:30:00.000Z";
+  // Captured before any test mutates it, so the restore above can be asserted.
+  const ORIGINAL_TZ = process.env.TZ;
+
+  function messageWithoutFormDate(overrides = {}) {
+    return buildSnapshotMessage({
+      ...baseParams(),
+      renewals: [{ name: "OneTimeFee", amount: 45, interval: 1, intervalUnit: "one-time", nextDue: "2026-05-17" }],
+      ...overrides,
+      form: { ...baseParams().form, date: undefined, time: "23:30", ...(overrides.form || {}) },
+    });
+  }
+
+  it("uses the local calendar day, not the UTC date, when the form carries none", () => {
+    const originalTimeZone = process.env.TZ;
+    try {
+      process.env.TZ = "America/Los_Angeles";
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(LOCAL_EVENING_BEFORE_UTC_ROLLOVER));
+
+      // Due on the local day, so the one-time expense is still an obligation.
+      expect(messageWithoutFormDate()).toContain("OneTimeFee: $45.00 via Unassigned next 2026-05-17");
+    } finally {
+      vi.useRealTimers();
+      // TZ is normally unset. Assigning undefined back would store the literal
+      // string "undefined", which Node resolves to GMT, silently moving every
+      // later test in this worker into a different zone than the host.
+      if (originalTimeZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTimeZone;
+    }
+  });
+
+  it("leaves the process timezone as it found it", () => {
+    expect(process.env.TZ).toBe(ORIGINAL_TZ);
+  });
+
+  it("would have expired that obligation had it taken the UTC date", () => {
+    // The same message built explicitly against the UTC slice of that instant.
+    // It drops the item, which is what the local-day assertion above is guarding
+    // against; without this contrast that assertion could pass for any date.
+    expect(messageWithoutFormDate({ form: { date: "2026-05-18" } }))
+      .toContain("Tracked Obligations (Next 12 Months): none mapped");
+  });
 });

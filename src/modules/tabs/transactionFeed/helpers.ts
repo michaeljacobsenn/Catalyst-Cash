@@ -10,6 +10,7 @@ import type { RewardOffer } from "../../rewardOffers.js";
 import { evaluateRewardComparisonEvidence, type RewardComparisonEvidenceMode } from "./rewardEvidence";
 import { resolveTransactionRewardCategoryEvidence } from "./transactionRewardCategoryEvidence";
 import type { CategoryMeta } from "./types";
+import { getPeriodStart, utcDateKey } from "./rewardCapCalendar.js";
 
 interface TransactionRewardInput {
   id?: string;
@@ -678,41 +679,6 @@ export function shouldHighlightProjectedIncentiveOpportunity(comparison: {
     comparison.potentialExcluded
   ) return false;
   return Number(comparison.projectedGuidanceIncrementalValue || 0) >= MIN_REWARD_MISS_INCREMENTAL_VALUE;
-}
-
-function padDay(value: number) {
-  return String(value).padStart(2, "0");
-}
-
-function utcDateKey(value: Date) {
-  return `${value.getUTCFullYear()}-${padDay(value.getUTCMonth() + 1)}-${padDay(value.getUTCDate())}`;
-}
-
-function getStatementCycleStart(card: PortfolioCard, referenceDate = new Date()) {
-  const closeDay = Number(card?.statementCloseDay);
-  if (!Number.isFinite(closeDay) || closeDay <= 0) return null;
-
-  const year = referenceDate.getUTCFullYear();
-  const month = referenceDate.getUTCMonth();
-  const safeCloseDay = Math.min(closeDay, 28);
-  const closeMonth = referenceDate.getUTCDate() > closeDay ? month : month - 1;
-  const effectiveClose = new Date(Date.UTC(year, closeMonth, safeCloseDay, 12, 0, 0));
-  effectiveClose.setUTCDate(effectiveClose.getUTCDate() + 1);
-  return utcDateKey(effectiveClose);
-}
-
-function getPeriodStart(period: string | null | undefined, card: PortfolioCard, referenceDate = new Date()) {
-  if (period === "year") {
-    return `${referenceDate.getUTCFullYear()}-01-01`;
-  }
-  if (period === "quarter") {
-    const quarterMonth = Math.floor(referenceDate.getUTCMonth() / 3) * 3;
-    return `${referenceDate.getUTCFullYear()}-${padDay(quarterMonth + 1)}-01`;
-  }
-  if (period === "month") {
-    return `${referenceDate.getUTCFullYear()}-${padDay(referenceDate.getUTCMonth() + 1)}-01`;
-  }
-  return getStatementCycleStart(card, referenceDate);
 }
 
 export function estimateRewardCapUsage(
