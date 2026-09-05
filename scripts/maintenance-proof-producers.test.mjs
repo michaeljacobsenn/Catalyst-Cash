@@ -1,10 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import {
+  APPROVAL_MECHANISM,
   ASSERTION_PRODUCERS,
   PRODUCER_STATUS,
   buildMaintenanceProofCoverage,
   buildProducedProofDocuments,
+  resolveBaselineApproval,
 } from "./maintenance-proof-producers.mjs";
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
 
@@ -193,11 +199,31 @@ describe("rejections the plan requires", () => {
     ));
     expect(outcome.status).toBe(PRODUCER_STATUS.BLOCKED);
     expect(outcome.reason).toMatch(/byte-identical/);
-    expect(outcome.reason).toMatch(/no approval record/);
+    expect(outcome.reason).toMatch(/approval does not follow from it/);
     expect(outcome.owner).toBe("baseline-approval-authority");
   });
 
-  it("produces once an approval record covers that exact baseline", () => {
+  it("refuses a local candidate file as approval provenance", () => {
+    // A file anyone can write is a candidate, not provenance. A well-formed one
+    // is recognised and reported, and still refused, because no validated
+    // authoritative event stands behind it.
+    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH({
+      ...approvalContext(
+        baselineOf({ "config.json": "approved contents" }),
+        [{ relativePath: "config.json", bytesHash: sha256Bytes(Buffer.from("approved contents")) }],
+      ),
+      baselineApproval: {
+        approved: false,
+        candidatePresent: true,
+        reason: "CANDIDATE_NOT_VALIDATED: NO_VALIDATED_APPROVAL_MECHANISM_IS_WIRED",
+      },
+    });
+    expect(outcome.status).toBe(PRODUCER_STATUS.BLOCKED);
+    expect(outcome.reason).toMatch(/local candidate record/);
+    expect(outcome.missingInput).toMatch(/validated authoritative approval/);
+  });
+
+  it("produces only once a validated approval covers that exact baseline", () => {
     const bytes = "approved contents";
     const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH({
       ...approvalContext(
@@ -440,6 +466,52 @@ describe("rejections the plan requires", () => {
       const outcome = ASSERTION_PRODUCERS[assertion]({ target: { surfaceId: "CARD_ART" } });
       expect(outcome.status, assertion).toBe(PRODUCER_STATUS.BLOCKED);
       expect(outcome.owner, assertion).toBe("catalog-asset-approver");
+    }
+  });
+});
+
+describe("approval provenance is fail-closed", () => {
+  it("declares that no validated approval mechanism is wired", () => {
+    expect(APPROVAL_MECHANISM.available).toBe(false);
+    expect(APPROVAL_MECHANISM.reason).toBeTruthy();
+  });
+
+  it("refuses a hand-written candidate with an invented actor and a bogus date", async () => {
+    // The exact September 5 probe. This previously returned approved: true.
+    const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "approval-probe-"));
+    try {
+      await fs.promises.mkdir(path.join(directory, "catalog"), { recursive: true });
+      await fs.promises.writeFile(
+        path.join(directory, "catalog/approved-baselines.json"),
+        JSON.stringify({
+          approvals: [{
+            baselineCommit: "a".repeat(40),
+            scope: "ALL_MAINTENANCE_SURFACES",
+            approvedBy: "invented-actor",
+            approvedAt: "not-a-date",
+          }],
+        }),
+      );
+      const outcome = resolveBaselineApproval(
+        directory,
+        { ref: "origin/main", commit: "a".repeat(40) },
+        "ANY_SURFACE",
+      );
+      expect(outcome.approved).toBe(false);
+      expect(outcome.candidatePresent).toBe(true);
+      expect(outcome.reason).toMatch(/CANDIDATE_NOT_VALIDATED/);
+    } finally {
+      await fs.promises.rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("reports no candidate at all when the file is absent", async () => {
+    const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), "approval-empty-"));
+    try {
+      expect(resolveBaselineApproval(directory, { ref: "origin/main", commit: "b".repeat(40) }, "S"))
+        .toEqual({ approved: false, reason: "NO_APPROVAL_RECORD_FILE" });
+    } finally {
+      await fs.promises.rm(directory, { recursive: true, force: true });
     }
   });
 });

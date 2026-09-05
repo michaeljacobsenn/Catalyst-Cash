@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { isRemoteImageUrl } from "../imageBlobCache.js";
 import { canUseObjectUrls } from "./persistentImageDecoding.js";
+import { subscribeSessionImageReplacement } from "./persistentImageReplacementBus.js";
 import {
   acquireSessionImageEntry,
   addSessionInterest,
@@ -169,10 +170,21 @@ export function usePersistentImageSource(
     if (!persistentRemote || !source || !sessionKey) return;
 
     const releaseInterest = addSessionInterest(sessionKey);
+    // A logo can be replaced after this consumer has already adopted an entry,
+    // when its verification deadline passes. Adopting the replacement here is
+    // what makes freshness visible rather than merely durable.
+    const unsubscribeReplacement = subscribeSessionImageReplacement<SessionImageEntry>(sessionKey, (entry) => {
+      if (committedSource.current !== source || operationRun.current !== run) return;
+      adoptSessionEntry(entry, source);
+    });
+    const releaseSubscriptions = () => {
+      unsubscribeReplacement();
+      releaseInterest();
+    };
     const existing = getCurrentSessionImageEntry(sessionKey);
     if (existing && adoptSessionEntry(existing, source)) {
       return () => {
-        releaseInterest();
+        releaseSubscriptions();
         operationRun.current += 1;
       };
     }
@@ -182,7 +194,7 @@ export function usePersistentImageSource(
       recoveryExhausted.current = true;
       setState({ source, src: directSource, networkFallback: false, retryPending: false, entry: null });
       return () => {
-        releaseInterest();
+        releaseSubscriptions();
         operationRun.current += 1;
       };
     }
@@ -190,7 +202,7 @@ export function usePersistentImageSource(
     if (deferCold) {
       setState({ source, src: null, networkFallback: false, retryPending: false, entry: null });
       return () => {
-        releaseInterest();
+        releaseSubscriptions();
         operationRun.current += 1;
       };
     }
@@ -212,7 +224,7 @@ export function usePersistentImageSource(
     });
 
     return () => {
-      releaseInterest();
+      releaseSubscriptions();
       operationRun.current += 1;
     };
   }, [adoptSessionEntry, deferCold, persistentRemote, retryDelaysMs, sessionKey, source, startRecovery]);

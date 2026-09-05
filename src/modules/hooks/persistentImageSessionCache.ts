@@ -1,4 +1,5 @@
-import { imageBlobCache } from "../imageBlobCache.js";
+import { DEFAULT_IMAGE_REVALIDATE_AFTER_MS, imageBlobCache } from "../imageBlobCache.js";
+import { notifySessionImageReplacement } from "./persistentImageReplacementBus.js";
 import {
   decodeSessionImageBlob,
   setSessionImageBlobDecoderForTests,
@@ -27,6 +28,7 @@ interface SessionImageKeyState {
   interests: number;
   loadPromise: Promise<SessionImageEntry | null> | null;
   recoveryPromise: Promise<SessionImageEntry | null> | null;
+  freshnessPromise: Promise<SessionImageEntry | null> | null;
   durableWrite: Promise<void>;
   pendingDurableWrites: number;
 }
@@ -53,6 +55,7 @@ export function getSessionImageKeyState(key: string) {
       interests: 0,
       loadPromise: null,
       recoveryPromise: null,
+      freshnessPromise: null,
       durableWrite: Promise.resolve(),
       pendingDurableWrites: 0,
     };
@@ -67,6 +70,7 @@ function pruneIdleSessionImageKeyState(key: string, state: SessionImageKeyState)
     || state.interests > 0
     || state.loadPromise
     || state.recoveryPromise
+    || state.freshnessPromise
     || state.pendingDurableWrites > 0
     || currentSessionEntries.has(key)
   ) return false;
@@ -224,9 +228,64 @@ function isOperationCurrent(key: string, state: SessionImageKeyState, generation
     && state.interests > 0;
 }
 
+type FreshnessCapableCache = typeof imageBlobCache & {
+  read?: (url: string) => Promise<Blob | null>;
+  readRecord?: (url: string) => Promise<{ verifiedAt?: number } | null>;
+  isDue?: (record: { verifiedAt?: number }, maxAgeMs: number) => boolean;
+  revalidate?: (url: string, requestUrl?: string) => Promise<Blob | null>;
+};
+
 function readDurableImageBlob(key: string) {
-  const cache = imageBlobCache as typeof imageBlobCache & { read?: (url: string) => Promise<Blob | null> };
+  const cache = imageBlobCache as FreshnessCapableCache;
   return cache.read ? cache.read(key) : imageBlobCache.load(key);
+}
+
+/**
+ * Bring a past-deadline logo up to date and publish the replacement to mounted
+ * consumers through the existing generation and lease rules.
+ *
+ * A durable-cache update alone is not visible replacement: the session layer
+ * owns the decoded object URL that every consumer renders. So a successful
+ * revalidation is decoded with the session decoder, then promoted under a new
+ * generation, which retires the previous entry only once its leases release.
+ * Deduplicated per key, so concurrent mounts cause one refresh.
+ *
+ * The canonical cache key carries the verification age; the request URL may
+ * differ and is never what is aged.
+ */
+export function requestSessionFreshness(key: string, source: string) {
+  const state = getSessionImageKeyState(key);
+  if (state.freshnessPromise) return state.freshnessPromise;
+  const cache = imageBlobCache as FreshnessCapableCache;
+  const { revalidate, readRecord, isDue } = cache;
+  if (!revalidate || !readRecord || !isDue) return Promise.resolve(null);
+  const generation = state.generation;
+  const promise = (async () => {
+    if (!isOperationCurrent(key, state, generation, false)) return null;
+    const record = await readRecord(key).catch(() => null);
+    if (!record || !isDue(record, DEFAULT_IMAGE_REVALIDATE_AFTER_MS)) return null;
+    const blob = await revalidate(key, source);
+    // No replacement: the origin failed, the bytes did not decode, or a newer
+    // verification already landed. The known-good image keeps rendering.
+    if (!blob) return null;
+    if (!isOperationCurrent(key, state, generation, false)) return null;
+    await decodeSessionImageBlob(blob);
+    if (!isOperationCurrent(key, state, generation, false)) return null;
+    // A new identity for the same key. Bumping the generation is how the session
+    // layer expresses replacement, and it leaves a still-leased entry alive
+    // until its consumers let go.
+    state.generation += 1;
+    const entry = promoteSessionImageEntry(key, state, state.generation, blob, false);
+    if (entry) notifySessionImageReplacement(key, entry);
+    return entry;
+  })();
+  state.freshnessPromise = promise;
+  const clear = () => {
+    if (state.freshnessPromise === promise) state.freshnessPromise = null;
+    pruneIdleSessionImageKeyState(key, state);
+  };
+  promise.then(clear, clear);
+  return promise;
 }
 
 function fetchImageBlob(source: string, cacheMode: RequestCache) {
@@ -248,6 +307,10 @@ export function requestInitialSessionImage(key: string, source: string) {
     if (!isOperationCurrent(key, state, generation, false)) return null;
     const entry = promoteSessionImageEntry(key, state, generation, blob, false);
     if (!durableBlob && isOperationCurrent(key, state, generation, false)) await enqueueDurableWrite(key, state, generation, blob);
+    // Initial acquisition from a durable copy is exactly when an overdue logo
+    // must be noticed. The known-good image is already promoted and rendering;
+    // the deadline check runs behind it and replaces only on success.
+    if (durableBlob) void requestSessionFreshness(key, source);
     return entry;
   })();
   state.loadPromise = promise;

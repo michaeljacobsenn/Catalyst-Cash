@@ -124,11 +124,13 @@ function verifyApprovedInputs(context, { verifier }) {
     + ` ${baseline.ref} (${baseline.commit.slice(0, 12)}).`;
   if (!baselineApproval?.approved) {
     return blocked(
-      `${integrityDetail} Canonical-input integrity holds, but no approval record covers this`
-      + ` baseline${baselineApproval?.reason ? ` (${baselineApproval.reason})` : ""}.`,
+      `${integrityDetail} Canonical-input integrity holds, and approval does not follow from it`
+      + `${baselineApproval?.candidatePresent ? ", even though a local candidate record names this baseline" : ""}`
+      + `${baselineApproval?.reason ? ` (${baselineApproval.reason})` : ""}.`,
       "baseline-approval-authority",
-      "An approval record scoped to this exact baseline commit and artifact scope, established"
-      + " through the authorized change process or explicitly approved by the repository owner.",
+      "A validated authoritative approval event or capability, scoped to this exact baseline"
+      + " commit and artifact scope, with its own temporal validity. A local file is a candidate,"
+      + " not provenance.",
     );
   }
   return produced(
@@ -138,9 +140,23 @@ function verifyApprovedInputs(context, { verifier }) {
   );
 }
 
-// An approval record is a separate artifact from the bytes. Absent, it stays
-// absent: a merge that advances origin/main must never silently convert an
-// integrity comparison into an approved proof.
+// Approval provenance, deliberately fail-closed.
+//
+// A previous version read a local JSON file and believed it. In an isolated
+// directory it accepted an approval whose actor was `invented-actor` and whose
+// timestamp was the string `not-a-date`, and returned approved. A file anyone
+// can write is a *candidate*, not provenance: no validated authoritative event
+// or capability stands behind it, and an actor allowlist plus a date parser
+// would not change that.
+//
+// So a well-formed candidate is recognised, reported, and still refused. It
+// becomes approval only once a validated authoritative approval mechanism is
+// supplied and wired here, which this local-only authorization does not carry.
+export const APPROVAL_MECHANISM = Object.freeze({
+  available: false,
+  reason: "NO_VALIDATED_APPROVAL_MECHANISM_IS_WIRED",
+});
+
 export function resolveBaselineApproval(root, baseline, surfaceId) {
   if (!baseline?.commit) return { approved: false, reason: "NO_BASELINE" };
   let records = null;
@@ -152,16 +168,15 @@ export function resolveBaselineApproval(root, baseline, surfaceId) {
   const match = (records?.approvals || []).find((entry) =>
     entry?.baselineCommit === baseline.commit
     && (entry.scope === "ALL_MAINTENANCE_SURFACES" || entry.scope === surfaceId));
-  if (!match) return { approved: false, reason: "NO_APPROVAL_FOR_THIS_BASELINE_COMMIT" };
-  if (typeof match.approvedBy !== "string" || match.approvedBy.length === 0
-    || typeof match.approvedAt !== "string" || match.approvedAt.length === 0) {
-    return { approved: false, reason: "APPROVAL_RECORD_INCOMPLETE" };
-  }
+  if (!match) return { approved: false, reason: "NO_CANDIDATE_FOR_THIS_BASELINE_COMMIT" };
+  // A candidate exists and binds the right baseline. It is still not approval.
   return {
-    approved: true,
-    approvedBy: match.approvedBy,
-    approvedAt: match.approvedAt,
-    scope: match.scope,
+    approved: false,
+    candidatePresent: true,
+    reason: APPROVAL_MECHANISM.available
+      ? "APPROVAL_MECHANISM_DID_NOT_VALIDATE_THIS_CANDIDATE"
+      : `CANDIDATE_NOT_VALIDATED: ${APPROVAL_MECHANISM.reason}`,
+    candidateScope: match.scope,
   };
 }
 

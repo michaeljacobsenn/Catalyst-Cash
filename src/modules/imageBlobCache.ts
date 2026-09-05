@@ -23,7 +23,8 @@ interface ImageBlobCacheOptions {
   maxBytes?: number;
   maxEntryBytes?: number;
   now?: () => number;
-  decodeImage?: (blob: Blob) => Promise<boolean>;
+  decodeImage?: (blob: Blob) => Promise<DecodeOutcome | boolean>;
+  requestTimeoutMs?: number;
   revalidateAfterMs?: number;
   failureBackoffMs?: number;
 }
@@ -47,6 +48,8 @@ export const DEFAULT_IMAGE_CACHE_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 export const DEFAULT_IMAGE_REVALIDATE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 // A failing origin must not be retried on every render.
 export const DEFAULT_IMAGE_FAILURE_BACKOFF_MS = 30 * 60 * 1000;
+// A hung origin must not occupy the deduplication slot forever.
+export const DEFAULT_IMAGE_REQUEST_TIMEOUT_MS = 15 * 1000;
 
 function requestResult<T>(request: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
@@ -116,17 +119,28 @@ function createIndexedDbStorage(): ImageBlobCacheStorage | null {
 // "the bytes are an image". Where the platform cannot decode, the existing type
 // and size validation still applies and the result is reported as undecoded
 // rather than silently treated as verified.
-async function defaultDecodeImage(blob: Blob) {
+export type DecodeOutcome = "DECODED" | "CORRUPT" | "UNVERIFIED";
+
+async function defaultDecodeImage(blob: Blob): Promise<DecodeOutcome> {
   const createBitmap = (globalThis as { createImageBitmap?: (input: Blob) => Promise<unknown> })
     .createImageBitmap;
-  if (typeof createBitmap !== "function") return true;
+  // No decoder here means the bytes are unverified, not verified. Returning a
+  // pass on this path would certify a corrupt replacement wherever the platform
+  // happens to lack a decoder, which is the opposite of the intent.
+  if (typeof createBitmap !== "function") return "UNVERIFIED";
   try {
     const bitmap = await createBitmap(blob);
     (bitmap as { close?: () => void })?.close?.();
-    return true;
+    return "DECODED";
   } catch {
-    return false;
+    return "CORRUPT";
   }
+}
+
+function normalizeDecodeOutcome(value: DecodeOutcome | boolean): DecodeOutcome {
+  if (value === true) return "DECODED";
+  if (value === false) return "CORRUPT";
+  return value;
 }
 
 export function isRemoteImageUrl(url: string | null | undefined) {
@@ -153,9 +167,22 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
   const decodeImage = options.decodeImage || defaultDecodeImage;
   const revalidateAfterMs = options.revalidateAfterMs ?? DEFAULT_IMAGE_REVALIDATE_AFTER_MS;
   const failureBackoffMs = options.failureBackoffMs ?? DEFAULT_IMAGE_FAILURE_BACKOFF_MS;
+  const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_IMAGE_REQUEST_TIMEOUT_MS;
   const inFlight = new Map<string, Promise<Blob>>();
   const revalidations = new Map<string, Promise<Blob | null>>();
   const backoffUntil = new Map<string, number>();
+  // Identity generation per URL. Any operation that invalidates what is stored
+  // bumps it, and a task that started under an older generation may not publish.
+  // Without this, revoking a URL only dropped the in-flight promise; the task
+  // itself still completed and wrote the revoked bytes back.
+  const generations = new Map<string, number>();
+  const revoked = new Set<string>();
+  const generationOf = (url: string) => generations.get(url) ?? 0;
+  const bumpGeneration = (url: string) => {
+    const next = generationOf(url) + 1;
+    generations.set(url, next);
+    return next;
+  };
 
   const evict = async () => {
     if (!storage) return;
@@ -169,10 +196,21 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     }
   };
 
-  const storeBlob = async (url: string, blob: Blob, verifiedAt = now()) => {
+  // `verifiedAt: null` stores the bytes without certifying them. The record then
+  // has no verification time, so the next deadline check treats it as due and
+  // revalidates once. That is how an unverifiable platform keeps working without
+  // ever claiming a replacement was checked.
+  const storeBlob = async (url: string, blob: Blob, verifiedAt: number | null = now()) => {
     if (!storage || blob.size > maxEntryBytes) return;
+    if (revoked.has(url)) return;
     try {
-      await storage.put({ url, blob, size: blob.size, lastAccessed: now(), verifiedAt });
+      await storage.put({
+        url,
+        blob,
+        size: blob.size,
+        lastAccessed: now(),
+        ...(verifiedAt === null ? {} : { verifiedAt }),
+      });
       await evict();
     } catch {
       // Quota and IndexedDB failures are non-fatal; the fetched blob still renders.
@@ -180,7 +218,16 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
   };
 
   const fetchImageBlob = async (requestUrl: string, cache: RequestCache) => {
-    const response = await fetchImage(requestUrl, { cache });
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => controller.abort(), requestTimeoutMs)
+      : null;
+    const response = await fetchImage(requestUrl, {
+      cache,
+      ...(controller ? { signal: controller.signal } : {}),
+    }).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
     if (!response.ok) throw new Error(`Image request failed (${response.status})`);
     const blob = await response.blob();
     if (!(blob instanceof Blob) || blob.size <= 0 || !/^image\//i.test(blob.type)) throw new Error("Image response was invalid");
@@ -198,6 +245,10 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
   const readRecord = async (url: string) => {
     if (!isRemoteImageUrl(url)) throw new Error("Only remote image URLs are cacheable");
     if (!storage) return null;
+    // A revocation whose delete failed still means the bytes must not be served.
+    // A failed delete is not detectable later as invalid image bytes, so the
+    // tombstone is what keeps a wrong identity from coming back.
+    if (revoked.has(url)) return null;
     try {
       const cached = await storage.get(url);
       if (isValidImageRecord(cached, url)) {
@@ -225,8 +276,13 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     return runInFlight(`load:${url}`, async () => {
       const cached = await read(url);
       if (cached) return cached;
+      const startedGeneration = generationOf(url);
       const blob = await fetchImageBlob(url, "default");
-      await storeBlob(url, blob);
+      const outcome = normalizeDecodeOutcome(await decodeImage(blob));
+      if (outcome === "CORRUPT") throw new Error("Image did not decode");
+      if (generationOf(url) === startedGeneration) {
+        await storeBlob(url, blob, outcome === "DECODED" ? now() : null);
+      }
       return blob;
     });
   };
@@ -235,8 +291,11 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     if (!isRemoteImageUrl(url) || !isRemoteImageUrl(requestUrl)) throw new Error("Only remote image URLs are cacheable");
     return runInFlight(`refresh:${url}:${requestUrl}`, async () => {
       const blob = await fetchImageBlob(requestUrl, "no-store");
-      if (!(await decodeImage(blob))) throw new Error("Replacement image did not decode");
-      await storeBlob(url, blob);
+      const outcome = normalizeDecodeOutcome(await decodeImage(blob));
+      // Corrupt bytes are refused outright. Bytes this platform cannot decode
+      // are stored but not certified, so they are rechecked rather than trusted.
+      if (outcome === "CORRUPT") throw new Error("Replacement image did not decode");
+      await storeBlob(url, blob, outcome === "DECODED" ? now() : null);
       return blob;
     });
   };
@@ -262,19 +321,24 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     if (typeof until === "number" && now() < until) return Promise.resolve(null);
 
     const startedAt = now();
+    const startedGeneration = generationOf(url);
     const task = (async () => {
       try {
         const blob = await fetchImageBlob(requestUrl, "no-store");
-        if (!(await decodeImage(blob))) {
-          // A corrupt replacement must leave the valid cached image exactly
-          // where it is, still leased and still rendering.
+        const outcome = normalizeDecodeOutcome(await decodeImage(blob));
+        if (outcome !== "DECODED") {
+          // Corrupt bytes, or bytes nothing here can verify. Either way the
+          // valid cached image stays exactly where it is, still leased and
+          // still rendering.
           backoffUntil.set(url, now() + failureBackoffMs);
           return null;
         }
+        // Anything that invalidated this URL while the response was in flight —
+        // a revocation, or a newer operation — wins. A stale completion must not
+        // publish.
+        if (generationOf(url) !== startedGeneration || revoked.has(url)) return null;
         const current = await readRecord(url);
         if (current && typeof current.verifiedAt === "number" && current.verifiedAt > startedAt) {
-          // A newer verification landed while this response was in flight. An
-          // older response must never overwrite a newer identity.
           return null;
         }
         await storeBlob(url, blob);
@@ -317,17 +381,32 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     return { blob, state: "FETCHED", verifiedAt: now() };
   };
 
-  /** Remove a revoked or misidentified image immediately. */
+  /**
+   * Remove a revoked or misidentified image immediately and fence anything still
+   * in flight for it. Returns whether the durable delete actually succeeded;
+   * either way the URL is tombstoned so it cannot be read or rewritten.
+   */
   const revoke = async (url: string) => {
+    bumpGeneration(url);
+    revoked.add(url);
     backoffUntil.delete(url);
     revalidations.delete(`revalidate:${url}`);
-    if (!storage) return;
+    inFlight.delete(`load:${url}`);
+    if (!storage) return { deleted: false, reason: "NO_STORAGE" as const };
     try {
       await storage.delete(url);
+      return { deleted: true, reason: null };
     } catch {
-      // A delete that cannot complete is reported by the next read failing
-      // validation; it must not throw into a render path.
+      // Report the failure rather than swallow it. The tombstone keeps the
+      // bytes unreachable, but the caller may want to retry the delete.
+      return { deleted: false, reason: "DURABLE_DELETE_FAILED" as const };
     }
+  };
+
+  /** Allow a previously revoked URL to be used again, once it is trusted. */
+  const unrevoke = (url: string) => {
+    revoked.delete(url);
+    bumpGeneration(url);
   };
 
   return {
@@ -336,6 +415,7 @@ export function createImageBlobCache(options: ImageBlobCacheOptions = {}) {
     refresh,
     revalidate,
     revoke,
+    unrevoke,
     evict,
     read,
     readRecord,

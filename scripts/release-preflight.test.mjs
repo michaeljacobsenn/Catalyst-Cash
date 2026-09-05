@@ -3,8 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import os from "node:os";
+
 import {
   PROVENANCE_CLASS,
+  confirmPublish,
+  reserveAttestation,
   RELEASE_ATTESTATION_SCHEMA_VERSION,
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
@@ -420,5 +424,139 @@ describe("publishing paths consume the gate", () => {
   it("gitignores attestations so a receipt cannot be committed and reused", () => {
     const ignore = fs.readFileSync(path.join(root, ".gitignore"), "utf8");
     expect(ignore).toContain(".release-attestations/");
+  });
+});
+
+describe("reservation and confirmation are attempt-scoped and locked", () => {
+  function makeFacts(overrides = {}) {
+    return {
+      head: HEAD,
+      actualContentHash: CONTENT_HASH,
+      attestation: attestation(),
+      ...overrides,
+    };
+  }
+
+  async function scratch() {
+    return fs.promises.mkdtemp(path.join(os.tmpdir(), "release-ledger-"));
+  }
+
+  it("records an attempt id and leaves the destination pending until confirmed", async () => {
+    const dir = await scratch();
+    try {
+      const reserved = reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(reserved.attemptId).toMatch(/^worker-/);
+      const afterReserve = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      // A reservation claims nothing about the destination's real state.
+      expect(afterReserve.published.worker.state).toBe("PENDING_RECONCILIATION");
+      expect(afterReserve.published.worker.confirmedAt).toBeNull();
+
+      confirmPublish({ destination: "worker", attemptId: reserved.attemptId, attestationDir: dir });
+      const afterConfirm = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(afterConfirm.published.worker.state).toBe("CONFIRMED");
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to confirm an attempt that is not the reserved one", async () => {
+    // Confirming by destination alone let an earlier attempt's success mark a
+    // later attempt's reservation as confirmed.
+    const dir = await scratch();
+    try {
+      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(() => confirmPublish({
+        destination: "worker",
+        attemptId: "worker-deadbeef-zzzz",
+        attestationDir: dir,
+      })).toThrow(/does not match the reserved attempt/);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("burns a nonce inside the lock so a second reservation cannot reuse it", async () => {
+    const dir = await scratch();
+    try {
+      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(() => reserveAttestation({
+        destination: "worker",
+        facts: makeFacts(),
+        attestationDir: dir,
+      })).toThrow(/already consumed/);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("retains a nonce for its validity window rather than a fixed entry count", async () => {
+    // Truncating at 200 entries silently un-burned a nonce that was still
+    // replayable. Retention is now by expiry.
+    const dir = await scratch();
+    try {
+      for (let index = 0; index < 250; index += 1) {
+        reserveAttestation({
+          destination: "worker",
+          facts: makeFacts({ attestation: attestation({ nonce: `nonce-${String(index).padStart(6, "0")}-pad` }) }),
+          attestationDir: dir,
+        });
+      }
+      const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(ledger.consumedNonces.length).toBe(250);
+      // The very first nonce is still burned.
+      expect(() => reserveAttestation({
+        destination: "worker",
+        facts: makeFacts({ attestation: attestation({ nonce: "nonce-000000-pad" }) }),
+        attestationDir: dir,
+      })).toThrow(/already consumed/);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("drops a nonce only once its attestation window has expired", async () => {
+    const dir = await scratch();
+    try {
+      reserveAttestation({
+        destination: "worker",
+        facts: makeFacts(),
+        attestationDir: dir,
+        now: "2026-09-05T12:00:00.000Z",
+      });
+      reserveAttestation({
+        destination: "site",
+        facts: makeFacts({ attestation: attestation({ destination: "site", nonce: "b".repeat(32) }) }),
+        attestationDir: dir,
+        // Two days later: the first nonce's 24-hour window has closed.
+        now: "2026-09-07T12:00:00.000Z",
+      });
+      const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(ledger.consumedNonces.map((entry) => entry.nonce)).toEqual(["b".repeat(32)]);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves no lock behind after a successful reservation", async () => {
+    const dir = await scratch();
+    try {
+      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(fs.existsSync(path.join(dir, "published.lock"))).toBe(false);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not leave a truncated ledger when a write is interrupted", async () => {
+    // The ledger is written to a temporary path and renamed, so a crash cannot
+    // leave a half-written file that the preflight would then refuse to parse.
+    const dir = await scratch();
+    try {
+      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(fs.existsSync(path.join(dir, "published.json.tmp"))).toBe(false);
+      expect(() => JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"))).not.toThrow();
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
   });
 });

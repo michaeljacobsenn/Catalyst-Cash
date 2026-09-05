@@ -192,9 +192,91 @@ describe("stable-URL image freshness", () => {
 
   it("removes a revoked image immediately rather than waiting for a deadline", async () => {
     const h = harness({ seed: [seededRecord()] });
-    await h.cache.revoke(URL_A);
+    const outcome = await h.cache.revoke(URL_A);
+    expect(outcome).toEqual({ deleted: true, reason: null });
     expect(await h.cache.read(URL_A)).toBeNull();
     expect(h.storage.map.has(URL_A)).toBe(false);
+  });
+
+  it("does not let an in-flight revalidation resurrect a revoked image", async () => {
+    // Dropping the promise-map entry does not cancel the task behind it. Before
+    // this fence, revoking mid-flight and then letting the response land wrote
+    // the revoked URL straight back.
+    let release: (value: unknown) => void = () => {};
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const storage = memoryStorage([seededRecord()]);
+    let clock = 1_000_000;
+    const cache = createImageBlobCache({
+      storage,
+      now: () => clock,
+      decodeImage: async () => true,
+      fetchImage: async () => {
+        await gate;
+        return { ok: true, blob: async () => blobOf("replacement") } as unknown as Response;
+      },
+    });
+    clock += DEFAULT_IMAGE_REVALIDATE_AFTER_MS + 1;
+    const inFlight = cache.revalidate(URL_A);
+    await cache.revoke(URL_A);
+    expect(storage.map.has(URL_A)).toBe(false);
+    release(null);
+    expect(await inFlight).toBeNull();
+    expect(storage.map.has(URL_A)).toBe(false);
+    expect(await cache.read(URL_A)).toBeNull();
+  });
+
+  it("keeps a revoked URL unreadable even when the durable delete fails", async () => {
+    const storage = memoryStorage([seededRecord()]);
+    storage.delete = async () => {
+      throw new Error("quota");
+    };
+    const cache = createImageBlobCache({
+      storage,
+      now: () => 1_000_000,
+      decodeImage: async () => true,
+      fetchImage: async () => ({ ok: true, blob: async () => blobOf("x") }) as unknown as Response,
+    });
+    // A failed delete is reported rather than swallowed, because it is not
+    // detectable later as invalid image bytes.
+    expect(await cache.revoke(URL_A)).toEqual({ deleted: false, reason: "DURABLE_DELETE_FAILED" });
+    expect(await cache.read(URL_A)).toBeNull();
+  });
+
+  it("does not let an in-flight cold load write a revoked URL", async () => {
+    let release: (value: unknown) => void = () => {};
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const storage = memoryStorage();
+    const cache = createImageBlobCache({
+      storage,
+      now: () => 1_000_000,
+      decodeImage: async () => true,
+      fetchImage: async () => {
+        await gate;
+        return { ok: true, blob: async () => blobOf("late") } as unknown as Response;
+      },
+    });
+    const loading = cache.load(URL_A);
+    await cache.revoke(URL_A);
+    release(null);
+    await loading;
+    expect(storage.map.has(URL_A)).toBe(false);
+  });
+
+  it("treats an undecodable platform as unverified rather than as a pass", async () => {
+    // The decoder returning true when no decoder exists would certify a corrupt
+    // replacement on exactly the platforms that cannot check it.
+    const h = harness({
+      seed: [seededRecord()],
+      responses: ["replacement"],
+      decode: async () => "UNVERIFIED" as const,
+    });
+    h.advance(DEFAULT_IMAGE_REVALIDATE_AFTER_MS + 1);
+    expect(await (await h.cache.loadFresh(URL_A)).revalidation).toBeNull();
+    expect(await (await h.cache.read(URL_A))?.text()).toBe("cached-bytes");
   });
 
   it("fetches and records a verification time for a URL it has never seen", async () => {
@@ -233,7 +315,11 @@ describe("stable-URL image freshness", () => {
     const result = await cache.loadFresh(URL_A);
     expect(await result.blob.text()).toBe("bytes");
     expect(fetches).toBe(1);
-    await expect(cache.revoke(URL_A)).resolves.toBeUndefined();
+    // Revocation reports the failed durable delete rather than swallowing it.
+    await expect(cache.revoke(URL_A)).resolves.toEqual({
+      deleted: false,
+      reason: "DURABLE_DELETE_FAILED",
+    });
   });
 
   it("reports whether an entry is due without performing any work", () => {

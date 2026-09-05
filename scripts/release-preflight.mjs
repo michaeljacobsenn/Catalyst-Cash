@@ -503,7 +503,9 @@ export function gatherPreflightFacts({
     attestation,
     attestationPath,
     publishedLedger,
-    consumedNonces: ledger.consumedNonces || [],
+    consumedNonces: (ledger.consumedNonces || [])
+      .map((entry) => (typeof entry === "string" ? entry : entry?.nonce))
+      .filter(Boolean),
     ledgerReadable,
     transcriptResolver: (entry) => resolveTranscript(root, entry),
   };
@@ -514,51 +516,121 @@ export function gatherPreflightFacts({
 // state nobody observed; recording nothing until after would let a crashed
 // attempt replay its nonce. So the nonce is burned at reservation and the
 // destination state stays PENDING_RECONCILIATION until a publish is confirmed.
+// Two concurrent publishes must not interleave a read-modify-write on the
+// ledger. An exclusive lock directory is the portable primitive here: mkdir is
+// atomic on every filesystem this runs on, where a lock file written with
+// wx is not reliably so across network mounts.
+function withLedgerLock(attestationDir, task, { attempts = 50, waitMs = 100 } = {}) {
+  const lockPath = path.join(attestationDir, "published.lock");
+  fs.mkdirSync(attestationDir, { recursive: true });
+  let held = false;
+  for (let attempt = 0; attempt < attempts && !held; attempt += 1) {
+    try {
+      fs.mkdirSync(lockPath);
+      held = true;
+    } catch {
+      // A lock older than five minutes belonged to a process that died mid
+      // publish. Reclaiming it is safer than blocking every future publish.
+      try {
+        const age = Date.now() - fs.statSync(lockPath).mtimeMs;
+        if (age > 5 * 60 * 1000) fs.rmSync(lockPath, { recursive: true, force: true });
+      } catch {
+        // The lock vanished under us; the next attempt takes it.
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
+  }
+  if (!held) throw new Error("could not acquire the publish ledger lock");
+  try {
+    return task();
+  } finally {
+    fs.rmSync(lockPath, { recursive: true, force: true });
+  }
+}
+
+function readLedger(ledgerPath) {
+  if (!fs.existsSync(ledgerPath)) return { published: {}, consumedNonces: [] };
+  const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+  ledger.published = ledger.published || {};
+  ledger.consumedNonces = ledger.consumedNonces || [];
+  return ledger;
+}
+
+function writeLedger(ledgerPath, ledger) {
+  // Write-then-rename so a crash mid-write cannot leave a truncated ledger,
+  // which the preflight would correctly refuse to parse and which would then
+  // block every publish.
+  const temporary = `${ledgerPath}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify(ledger, null, 2) + "\n");
+  fs.renameSync(temporary, ledgerPath);
+}
+
 export function reserveAttestation({
   root = ROOT,
   destination,
   facts,
   attestationDir = attestationDirectory(root),
   now = new Date().toISOString(),
+  maxAttestationAgeMs = 24 * 60 * 60 * 1000,
 } = {}) {
   const ledgerPath = path.join(attestationDir, "published.json");
-  let ledger = { published: {}, consumedNonces: [] };
-  if (fs.existsSync(ledgerPath)) {
-    ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-  }
-  ledger.published = ledger.published || {};
-  ledger.consumedNonces = ledger.consumedNonces || [];
-  ledger.published[destination] = {
-    commit: facts.head,
-    contentHash: facts.actualContentHash,
-    attestedAt: facts.attestation.verifiedAt,
-    reservedAt: now,
-    confirmedAt: null,
-    state: "PENDING_RECONCILIATION",
-    actor: facts.attestation.actor,
-  };
-  // Replay protection outlives the attempt: a burned nonce stays burned for the
-  // attestation's whole validity window, whether the publish succeeded or not.
-  ledger.consumedNonces = [...new Set([...ledger.consumedNonces, facts.attestation.nonce])].slice(-200);
-  fs.mkdirSync(attestationDir, { recursive: true });
-  fs.writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + "\n");
-  return ledgerPath;
+  return withLedgerLock(attestationDir, () => {
+    const ledger = readLedger(ledgerPath);
+    // The nonce check happens inside the lock. Checking it during evaluation
+    // and burning it later leaves a window where two publishes both pass.
+    if (ledger.consumedNonces.some((entry) => entry.nonce === facts.attestation.nonce)) {
+      throw new Error(`attestation nonce ${facts.attestation.nonce} was already consumed`);
+    }
+    // An attempt id, so confirmation targets this exact attempt rather than
+    // whatever happens to be the newest reservation for the destination.
+    const attemptId = `${destination}-${facts.head.slice(0, 12)}-${Date.now().toString(36)}`;
+    ledger.published[destination] = {
+      attemptId,
+      commit: facts.head,
+      contentHash: facts.actualContentHash,
+      attestedAt: facts.attestation.verifiedAt,
+      reservedAt: now,
+      confirmedAt: null,
+      state: "PENDING_RECONCILIATION",
+      actor: facts.attestation.actor,
+    };
+    // Replay protection lasts the attestation's validity window rather than a
+    // fixed number of entries. Truncating at 200 silently un-burned a nonce
+    // that was still replayable.
+    const expiresAt = new Date(Date.parse(facts.attestation.verifiedAt) + maxAttestationAgeMs).toISOString();
+    ledger.consumedNonces = [
+      ...ledger.consumedNonces.filter((entry) => Date.parse(entry.expiresAt) > Date.parse(now)),
+      { nonce: facts.attestation.nonce, consumedAt: now, expiresAt },
+    ];
+    writeLedger(ledgerPath, ledger);
+    return { ledgerPath, attemptId };
+  });
 }
 
 export function confirmPublish({
   root = ROOT,
   destination,
+  attemptId = null,
   attestationDir = attestationDirectory(root),
   now = new Date().toISOString(),
 } = {}) {
   const ledgerPath = path.join(attestationDir, "published.json");
-  const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-  const entry = ledger.published?.[destination];
-  if (!entry) throw new Error(`no reserved publish to confirm for ${destination}`);
-  entry.confirmedAt = now;
-  entry.state = "CONFIRMED";
-  fs.writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + "\n");
-  return ledgerPath;
+  return withLedgerLock(attestationDir, () => {
+    const ledger = readLedger(ledgerPath);
+    const entry = ledger.published[destination];
+    if (!entry) throw new Error(`no reserved publish to confirm for ${destination}`);
+    // Confirming by destination alone would let a later attempt's reservation
+    // be marked confirmed by an earlier attempt's success.
+    if (attemptId && entry.attemptId !== attemptId) {
+      throw new Error(
+        `attempt ${attemptId} does not match the reserved attempt ${entry.attemptId}`,
+      );
+    }
+    entry.confirmedAt = now;
+    entry.state = "CONFIRMED";
+    writeLedger(ledgerPath, ledger);
+    return { ledgerPath, attemptId: entry.attemptId };
+  });
 }
 
 function renderResult(result, facts) {
@@ -588,15 +660,29 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(2);
   }
   if (mode === "confirm") {
-    console.log(`Publish confirmed in ${confirmPublish({ destination })}`);
+    let attemptId = null;
+    try {
+      attemptId = fs.readFileSync(
+        path.join(attestationDirectory(ROOT), `${destination}.attempt`), "utf8",
+      ).trim();
+    } catch {
+      throw new Error(`no recorded attempt id for ${destination}; reserve before confirming`);
+    }
+    const confirmed = confirmPublish({ destination, attemptId });
+    console.log(`Publish confirmed in ${confirmed.ledgerPath} for attempt ${confirmed.attemptId}`);
   } else {
     const facts = gatherPreflightFacts({ destination });
     const result = evaluateReleasePreflight(facts);
     console.log(renderResult(result, facts));
     if (!result.ok) process.exit(1);
     if (mode === "reserve") {
-      console.log(`Attestation reserved in ${reserveAttestation({ destination, facts })}.`);
-      console.log("Destination state is PENDING_RECONCILIATION until `confirm` runs.");
+      const reservation = reserveAttestation({ destination, facts });
+      console.log(`Attestation reserved in ${reservation.ledgerPath}.`);
+      console.log(`Attempt ${reservation.attemptId}. State is PENDING_RECONCILIATION until confirm.`);
+      fs.writeFileSync(
+        path.join(attestationDirectory(ROOT), `${destination}.attempt`),
+        `${reservation.attemptId}\n`,
+      );
     }
   }
 }
