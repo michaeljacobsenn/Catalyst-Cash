@@ -18,7 +18,7 @@
     "REPLICA": 2092
   },
   "reachability": {
-    "acceptedPathHash": "7d0f7d588d51b1ebb2ba95fe4444d863550195e94df32c4dbdfc0119c1a74c53",
+    "acceptedPathHash": "c81b2e6867f1155bc9e138f452c708c23e5f84c71ce60e81a8d241bc3e09db0a",
     "paths": [
       "assets/card-art-raw/1-67-cash-back-visa.png",
       "assets/card-art-raw/aaa-daily-advantage-visa-signature-credit-card.png",
@@ -1040,7 +1040,9 @@
       "src/modules/haptics.js",
       "src/modules/homeRewardOpportunityEvidence.ts",
       "src/modules/hooks/persistentImageDecoding.ts",
+      "src/modules/hooks/persistentImageFreshnessCoordinator.ts",
       "src/modules/hooks/persistentImageReplacementBus.ts",
+      "src/modules/hooks/persistentImageResumeSignal.ts",
       "src/modules/hooks/persistentImageSessionCache.ts",
       "src/modules/hooks/useBrandMarkImageSource.ts",
       "src/modules/hooks/useDialogFocus.ts",
@@ -1055,6 +1057,7 @@
       "src/modules/idleCashOpportunity.js",
       "src/modules/idleCashRatePolicy.js",
       "src/modules/imageBlobCache.ts",
+      "src/modules/imageBlobCacheStorage.ts",
       "src/modules/investmentHoldings.js",
       "src/modules/issuerBoosts.ts",
       "src/modules/issuerCardPickerCatalog.js",
