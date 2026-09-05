@@ -3,9 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import os from "node:os";
+
 import {
   DESTINATION_RESOLUTION,
   executionInputHash,
+  executionInputs,
+  transitiveLocalInputs,
   deriveDeliveryBindings,
   deriveTestBindings,
   inputSetHash,
@@ -216,5 +220,116 @@ describe("proof summary binding", () => {
 
   it("records an absent input rather than throwing", () => {
     expect(inputSetHash(ROOT, ["definitely/not/here.json"])).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("execution inputs cover what the tests actually load", () => {
+  function scratch() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "binding-inputs-"));
+    fs.mkdirSync(path.join(root, "src", "deep"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", "deep", "leaf.js"), "export const leaf = 1;\n");
+    fs.writeFileSync(path.join(root, "src", "middle.js"), 'import { leaf } from "./deep/leaf.js";\nexport const middle = leaf;\n');
+    fs.writeFileSync(path.join(root, "src", "surface.js"), 'import { middle } from "./middle.js";\nexport const surface = middle;\n');
+    fs.writeFileSync(path.join(root, "src", "surface.test.js"), 'import { surface } from "./surface.js";\nexport default surface;\n');
+    fs.writeFileSync(path.join(root, "package.json"), "{}\n");
+    fs.writeFileSync(path.join(root, "vite.config.js"), "export default {};\n");
+    fs.writeFileSync(path.join(root, "package-lock.json"), "{}\n");
+    return root;
+  }
+
+  it("follows imports to a fixed point rather than stopping at the seeds", () => {
+    const root = scratch();
+    try {
+      const closure = transitiveLocalInputs(root, ["src/surface.js", "src/surface.test.js"]);
+      expect(closure.files).toEqual([
+        "src/deep/leaf.js",
+        "src/middle.js",
+        "src/surface.js",
+        "src/surface.test.js",
+      ]);
+      expect(closure.truncated).toBe(false);
+      expect(closure.unresolved).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("changes the hash when a module two levels down the import graph changes", () => {
+    // The gap section 12 left open: hashing origins, tests and config alone let
+    // an edit to a transitively imported module keep claiming an older pass.
+    const root = scratch();
+    try {
+      const options = { origins: ["src/surface.js"], testFiles: ["src/surface.test.js"] };
+      const before = executionInputs(root, options);
+      expect(before.transitiveCount).toBe(4);
+      fs.writeFileSync(path.join(root, "src", "deep", "leaf.js"), "export const leaf = 2;\n");
+      expect(executionInputs(root, options).hash).not.toBe(before.hash);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records a relative import it cannot resolve instead of narrowing the set", () => {
+    const root = scratch();
+    try {
+      const options = { origins: ["src/surface.js"], testFiles: [] };
+      const before = executionInputs(root, options);
+      fs.appendFileSync(path.join(root, "src", "middle.js"), 'import "./not-here.js";\n');
+      const after = executionInputs(root, options);
+      expect(after.unresolvedCount).toBe(1);
+      expect(after.hash).not.toBe(before.hash);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves a TypeScript source imported through its emitted .js specifier", () => {
+    const root = scratch();
+    try {
+      fs.writeFileSync(path.join(root, "src", "typed.ts"), "export const typed = 1;\n");
+      fs.writeFileSync(path.join(root, "src", "entry.js"), 'import { typed } from "./typed.js";\nexport default typed;\n');
+      const closure = transitiveLocalInputs(root, ["src/entry.js"]);
+      expect(closure.files).toContain("src/typed.ts");
+      expect(closure.unresolved).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not treat a package dependency as a missing repository input", () => {
+    const root = scratch();
+    try {
+      fs.writeFileSync(path.join(root, "src", "entry.js"), 'import React from "react";\nexport default React;\n');
+      const closure = transitiveLocalInputs(root, ["src/entry.js"]);
+      expect(closure.unresolved).toEqual([]);
+      expect(closure.files).toEqual(["src/entry.js"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a result is rejected when its inputs moved under it", () => {
+  const passing = {
+    binding: { testFiles: ["a.test.js"] },
+    results: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 4 }]]) },
+    inputHash: "c".repeat(64),
+  };
+
+  it("accepts a run whose inputs are unchanged at the end", () => {
+    expect(testBindingProofSummary({ ...passing, inputHashAfterRun: "c".repeat(64) }).ok).toBe(true);
+  });
+
+  it("refuses to attribute a pass to either state when the inputs drifted", () => {
+    // Without the post-run comparison the result is attributed to the input set
+    // as it stood when the run started, and an edit made while the suite was
+    // executing is credited to a pass that never saw it.
+    const drifted = testBindingProofSummary({ ...passing, inputHashAfterRun: "d".repeat(64) });
+    expect(drifted.ok).toBe(false);
+    expect(drifted.detail).toMatch(/changed while the tests were running/);
+  });
+
+  it("stays backward compatible when no post-run hash is supplied", () => {
+    expect(testBindingProofSummary(passing).ok).toBe(true);
   });
 });

@@ -362,6 +362,7 @@ function verifyBoundTests(context, { verifier }) {
     binding,
     results: context.testResults,
     inputHash: context.inputSetHash,
+    inputHashAfterRun: context.inputSetHashAfterRun,
   });
   return summary.ok
     ? produced(
@@ -496,12 +497,23 @@ export function buildMaintenanceProofCoverage({
       testFiles: testBindings.get(row.surfaceId).testFiles,
     }));
   }
+  const inputHashesAfterRun = new Map();
   const neededTests = [...new Set([...testBindings.values()]
     .filter((binding) => binding.bound)
     .flatMap((binding) => binding.testFiles))].sort();
   const testResults = executeBoundTests
     ? runBoundTests({ root, testFiles: neededTests })
     : { ran: false, reason: "TEST_EXECUTION_DISABLED", byFile: new Map() };
+  // Recomputed after the run, so a result can be rejected when the bytes it was
+  // supposedly bound to changed underneath it.
+  if (testResults.ran) {
+    for (const row of policy.surfaces) {
+      inputHashesAfterRun.set(row.surfaceId, executionInputHash(root, {
+        origins: originsBySurface.get(row.surfaceId) || [],
+        testFiles: testBindings.get(row.surfaceId).testFiles,
+      }));
+    }
+  }
 
   const rows = requirements.map((requirement) => {
     const policyRow = policyById.get(requirement.surfaceId);
@@ -528,6 +540,7 @@ export function buildMaintenanceProofCoverage({
       testBinding: testBindings.get(requirement.surfaceId),
       deliveryBinding: deliveryBindings.get(requirement.surfaceId),
       inputSetHash: inputHashes.get(requirement.surfaceId),
+      inputSetHashAfterRun: inputHashesAfterRun.get(requirement.surfaceId) ?? null,
       testResults,
     });
     return {
@@ -581,6 +594,15 @@ export function buildMaintenanceProofCoverage({
       ran: testResults.ran,
       reason: testResults.reason || null,
       suiteCount: testResults.suiteCount || 0,
+      // Observable evidence that the post-run comparison happened, rather than
+      // a check that silently never fires. `driftedSurfaces` names any surface
+      // whose bound inputs moved while the suite was running; those results are
+      // refused rather than attributed to either state.
+      inputsRecheckedAfterRun: inputHashesAfterRun.size,
+      driftedSurfaces: [...inputHashesAfterRun.entries()]
+        .filter(([surfaceId, after]) => inputHashes.get(surfaceId) !== after)
+        .map(([surfaceId]) => surfaceId)
+        .sort(),
     },
     approvedBaseline: baseline
       ? { ref: baseline.ref, commit: baseline.commit }

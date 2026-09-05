@@ -311,7 +311,19 @@ export function runBoundTests({ root, testFiles, timeoutMs = 900_000 }) {
   return { ran: true, exitCode, byFile, suiteCount: byFile.size };
 }
 
-export function testBindingProofSummary({ binding, results, inputHash }) {
+export function testBindingProofSummary({ binding, results, inputHash, inputHashAfterRun = null }) {
+  // The inputs are hashed again once the run finishes. Without this, a result
+  // is attributed to the input set as it stood when the run started, and any
+  // edit made while the suite was executing is attributed to a pass that never
+  // saw it.
+  if (inputHashAfterRun !== null && inputHashAfterRun !== inputHash) {
+    return {
+      ok: false,
+      detail: `the bound inputs changed while the tests were running`
+        + ` (${String(inputHash).slice(0, 12)} -> ${String(inputHashAfterRun).slice(0, 12)});`
+        + " this result is not attributable to either state",
+    };
+  }
   if (!results || results.ran !== true) {
     return { ok: false, detail: `bound tests did not run: ${results?.reason || "NO_RESULTS"}` };
   }
@@ -353,18 +365,117 @@ function hashPaths(root, relativePaths) {
   });
 }
 
+// Static import and require specifiers. Deliberately syntactic: a resolver that
+// executed the module to find its dependencies would be running the code it is
+// supposed to be describing.
+const IMPORT_SPECIFIER_PATTERN =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
+
+function importSpecifiers(source) {
+  const found = new Set();
+  for (const match of source.matchAll(IMPORT_SPECIFIER_PATTERN)) found.add(match[1]);
+  return found;
+}
+
+function resolveRelativeImport(root, fromRelative, specifier) {
+  const base = path.join(path.dirname(path.join(root, fromRelative)), specifier);
+  const candidates = [base, ...CODE_EXTENSIONS.map((extension) => base + extension)];
+  // TypeScript sources are imported through their emitted ".js" specifier
+  // throughout this codebase, so the extension has to be tried both ways.
+  const stripped = base.replace(/\.(js|jsx|mjs|cjs)$/, "");
+  if (stripped !== base) candidates.push(...CODE_EXTENSIONS.map((extension) => stripped + extension));
+  candidates.push(...CODE_EXTENSIONS.map((extension) => path.join(base, `index${extension}`)));
+  for (const candidate of candidates) {
+    try {
+      if (fs.statSync(candidate).isFile()) return path.relative(root, candidate);
+    } catch {
+      // Not this candidate.
+    }
+  }
+  return null;
+}
+
 /**
- * Hash everything a bound-test result actually depends on: the surface's
- * origins, the mapped test files themselves, and the test configuration.
- * Hashing only the origins let a changed test or a changed runner configuration
- * keep claiming an older pass.
+ * Every repository file the given seeds actually load, followed to a fixed
+ * point.
+ *
+ * Hashing only the origins and the test files described the entry points, not
+ * the code under test: a change in a module they import kept claiming an older
+ * pass. Bare specifiers are dependencies rather than repository inputs and are
+ * covered by the lockfile in `configPaths`; a relative import this cannot
+ * resolve is recorded rather than dropped, so the input set can never silently
+ * narrow. Specifiers inside comments — JSDoc `import("...")` types, mostly —
+ * are scanned along with the rest, so one that does not resolve is reported as
+ * unresolved. That is accurate: the specifier really is dangling.
  */
-export function executionInputHash(root, { origins = [], testFiles = [], configPaths = ["vite.config.js", "package.json"] } = {}) {
-  return sha256Canonical({
+export function transitiveLocalInputs(root, seeds, { maxFiles = 5_000 } = {}) {
+  const files = new Set();
+  const unresolved = new Set();
+  const queue = [...new Set(seeds)].sort();
+  const seen = new Set(queue);
+  let truncated = false;
+  while (queue.length > 0) {
+    if (files.size >= maxFiles) {
+      truncated = true;
+      break;
+    }
+    const current = queue.shift();
+    if (!isCode(current)) continue;
+    let source;
+    try {
+      source = fs.readFileSync(path.join(root, current), "utf8");
+    } catch {
+      continue;
+    }
+    files.add(current);
+    for (const specifier of importSpecifiers(source)) {
+      if (!specifier.startsWith(".")) continue;
+      const next = resolveRelativeImport(root, current, specifier);
+      if (!next) {
+        unresolved.add(`${current} -> ${specifier}`);
+        continue;
+      }
+      if (seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return { files: [...files].sort(), unresolved: [...unresolved].sort(), truncated };
+}
+
+/**
+ * Everything a bound-test result actually depends on: the surface's origins,
+ * the mapped test files, the test configuration, and the transitive closure of
+ * what those load.
+ */
+export function executionInputs(root, {
+  origins = [],
+  testFiles = [],
+  configPaths = ["vite.config.js", "package.json", "package-lock.json"],
+} = {}) {
+  const seeds = [...origins.map(originPath), ...testFiles];
+  const transitive = transitiveLocalInputs(root, seeds);
+  const hash = sha256Canonical({
     origins: hashPaths(root, origins.map(originPath)),
     testFiles: hashPaths(root, testFiles),
     config: hashPaths(root, configPaths),
+    transitive: hashPaths(root, transitive.files),
+    // Part of the identity, not a footnote: a hash computed over a set that
+    // could not be fully resolved must not equal one computed over a set that
+    // could.
+    unresolvedImports: transitive.unresolved,
+    truncated: transitive.truncated,
   });
+  return {
+    hash,
+    transitiveCount: transitive.files.length,
+    unresolvedCount: transitive.unresolved.length,
+    truncated: transitive.truncated,
+  };
+}
+
+export function executionInputHash(root, options = {}) {
+  return executionInputs(root, options).hash;
 }
 
 export function inputSetHash(root, origins) {

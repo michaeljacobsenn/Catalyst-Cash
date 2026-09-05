@@ -413,6 +413,25 @@ describe("rejections the plan requires", () => {
     expect(complete.summary).toContain(HASH_A.slice(0, 12));
   });
 
+  it("fails a bound-test assertion whose inputs moved while the suite ran", () => {
+    // The producer carries the post-run hash through; without it a pass is
+    // attributed to the inputs as they stood when the run started.
+    const context = {
+      target: { surfaceId: "S" },
+      testBinding: { bound: true, testFiles: ["a.test.js"] },
+      testResults: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 3 }]]) },
+      inputSetHash: HASH_A,
+    };
+    expect(ASSERTION_PRODUCERS.DETERMINISTIC_TEST({ ...context, inputSetHashAfterRun: HASH_A }).status)
+      .toBe(PRODUCER_STATUS.PRODUCED);
+    const drifted = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      ...context,
+      inputSetHashAfterRun: HASH_B,
+    });
+    expect(drifted.status).toBe(PRODUCER_STATUS.FAILED);
+    expect(drifted.summary).toMatch(/changed while the tests were running/);
+  });
+
   it("never infers an editorial approval from unchanged bytes", () => {
     for (const assertion of ["APPROVED_ARTIFACT_HASH", "SCHEDULED_REVIEW"]) {
       const outcome = ASSERTION_PRODUCERS[assertion]({ target: { surfaceId: "S" } });
