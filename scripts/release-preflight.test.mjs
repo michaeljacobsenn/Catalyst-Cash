@@ -7,8 +7,10 @@ import os from "node:os";
 
 import {
   PROVENANCE_CLASS,
+  abandonAttempt,
   confirmPublish,
   reserveAttestation,
+  withLedgerLock,
   RELEASE_ATTESTATION_SCHEMA_VERSION,
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
@@ -84,7 +86,7 @@ describe("release preflight, positive path", () => {
     const result = evaluateReleasePreflight(facts());
     expect(result.blockers).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.checks).toHaveLength(17);
+    expect(result.checks).toHaveLength(18);
   });
 
   it("never presents itself as authorization", () => {
@@ -432,9 +434,21 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
     return {
       head: HEAD,
       actualContentHash: CONTENT_HASH,
+      worktreeDirtyPaths: [],
       attestation: attestation(),
       ...overrides,
     };
+  }
+
+  // Reservation and confirmation now recheck live state inside the lock rather
+  // than trusting facts gathered before waiting for it. These tests supply that
+  // reading explicitly; the drift cases below vary it on purpose.
+  function reserveLocal({ facts = makeFacts(), live = facts, ...rest }) {
+    return reserveAttestation({ facts, currentFacts: () => live, ...rest });
+  }
+
+  function confirmLocal({ live = makeFacts(), ...rest }) {
+    return confirmPublish({ currentFacts: () => live, ...rest });
   }
 
   async function scratch() {
@@ -444,16 +458,18 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
   it("records an attempt id and leaves the destination pending until confirmed", async () => {
     const dir = await scratch();
     try {
-      const reserved = reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      const reserved = reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
       expect(reserved.attemptId).toMatch(/^worker-/);
       const afterReserve = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
-      // A reservation claims nothing about the destination's real state.
-      expect(afterReserve.published.worker.state).toBe("PENDING_RECONCILIATION");
-      expect(afterReserve.published.worker.confirmedAt).toBeNull();
+      // A reservation claims nothing about the destination's real state, and it
+      // is recorded apart from any confirmed publish rather than over it.
+      expect(afterReserve.published.worker.pending.state).toBe("PENDING_RECONCILIATION");
+      expect(afterReserve.published.worker.commit).toBeUndefined();
 
-      confirmPublish({ destination: "worker", attemptId: reserved.attemptId, attestationDir: dir });
+      confirmLocal({ destination: "worker", attemptId: reserved.attemptId, attestationDir: dir });
       const afterConfirm = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
       expect(afterConfirm.published.worker.state).toBe("CONFIRMED");
+      expect(afterConfirm.published.worker.pending).toBeUndefined();
     } finally {
       await fs.promises.rm(dir, { recursive: true, force: true });
     }
@@ -464,8 +480,8 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
     // later attempt's reservation as confirmed.
     const dir = await scratch();
     try {
-      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
-      expect(() => confirmPublish({
+      reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(() => confirmLocal({
         destination: "worker",
         attemptId: "worker-deadbeef-zzzz",
         attestationDir: dir,
@@ -478,8 +494,9 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
   it("burns a nonce inside the lock so a second reservation cannot reuse it", async () => {
     const dir = await scratch();
     try {
-      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
-      expect(() => reserveAttestation({
+      const first = reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      confirmLocal({ destination: "worker", attemptId: first.attemptId, attestationDir: dir });
+      expect(() => reserveLocal({
         destination: "worker",
         facts: makeFacts(),
         attestationDir: dir,
@@ -495,16 +512,19 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
     const dir = await scratch();
     try {
       for (let index = 0; index < 250; index += 1) {
-        reserveAttestation({
+        const reserved = reserveLocal({
           destination: "worker",
           facts: makeFacts({ attestation: attestation({ nonce: `nonce-${String(index).padStart(6, "0")}-pad` }) }),
           attestationDir: dir,
         });
+        // Each attempt is settled before the next reserves; an unreconciled one
+        // blocks reservation on its own, which is a different guard.
+        confirmLocal({ destination: "worker", attemptId: reserved.attemptId, attestationDir: dir });
       }
       const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
       expect(ledger.consumedNonces.length).toBe(250);
       // The very first nonce is still burned.
-      expect(() => reserveAttestation({
+      expect(() => reserveLocal({
         destination: "worker",
         facts: makeFacts({ attestation: attestation({ nonce: "nonce-000000-pad" }) }),
         attestationDir: dir,
@@ -517,13 +537,13 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
   it("drops a nonce only once its attestation window has expired", async () => {
     const dir = await scratch();
     try {
-      reserveAttestation({
+      reserveLocal({
         destination: "worker",
         facts: makeFacts(),
         attestationDir: dir,
         now: "2026-09-05T12:00:00.000Z",
       });
-      reserveAttestation({
+      reserveLocal({
         destination: "site",
         facts: makeFacts({ attestation: attestation({ destination: "site", nonce: "b".repeat(32) }) }),
         attestationDir: dir,
@@ -540,7 +560,7 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
   it("leaves no lock behind after a successful reservation", async () => {
     const dir = await scratch();
     try {
-      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
       expect(fs.existsSync(path.join(dir, "published.lock"))).toBe(false);
     } finally {
       await fs.promises.rm(dir, { recursive: true, force: true });
@@ -552,9 +572,249 @@ describe("reservation and confirmation are attempt-scoped and locked", () => {
     // leave a half-written file that the preflight would then refuse to parse.
     const dir = await scratch();
     try {
-      reserveAttestation({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
       expect(fs.existsSync(path.join(dir, "published.json.tmp"))).toBe(false);
       expect(() => JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"))).not.toThrow();
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("confirmation is bound to the invocation that reserved", () => {
+  function makeFacts(overrides = {}) {
+    return {
+      head: HEAD,
+      actualContentHash: CONTENT_HASH,
+      worktreeDirtyPaths: [],
+      attestation: attestation(),
+      ...overrides,
+    };
+  }
+
+  function reserveLocal({ facts = makeFacts(), live = facts, ...rest }) {
+    return reserveAttestation({ facts, currentFacts: () => live, ...rest });
+  }
+
+  function confirmLocal({ live = makeFacts(), ...rest }) {
+    return confirmPublish({ currentFacts: () => live, ...rest });
+  }
+
+  async function scratch() {
+    return fs.promises.mkdtemp(path.join(os.tmpdir(), "release-invocation-"));
+  }
+
+  it("refuses to confirm without an attempt id", async () => {
+    // The probe that found this: reserve a Worker attempt, then confirm with no
+    // identifier at all. It produced CONFIRMED.
+    const dir = await scratch();
+    try {
+      reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(() => confirmLocal({ destination: "worker", attestationDir: dir }))
+        .toThrow(/requires the attempt id/);
+      expect(() => confirmLocal({ destination: "worker", attemptId: "", attestationDir: dir }))
+        .toThrow(/requires the attempt id/);
+      const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(ledger.published.worker.pending.state).toBe("PENDING_RECONCILIATION");
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not let an earlier deployment confirm a later reservation", async () => {
+    // Two invocations that both preflight before either reserves, with distinct
+    // nonces and a delayed completion. The shared `<destination>.attempt` file
+    // this replaces held whichever id was written last.
+    const dir = await scratch();
+    try {
+      const factsA = makeFacts({ attestation: attestation({ nonce: "a".repeat(32) }) });
+      const factsB = makeFacts({ attestation: attestation({ nonce: "b".repeat(32) }) });
+
+      const attemptA = reserveLocal({ destination: "worker", facts: factsA, attestationDir: dir });
+      // B cannot even reserve while A is unresolved, so there is no second
+      // reservation for A's late completion to confirm.
+      expect(() => reserveLocal({ destination: "worker", facts: factsB, attestationDir: dir }))
+        .toThrow(/unreconciled attempt/);
+
+      // A's deploy finishes long afterwards and confirms its own attempt.
+      confirmLocal({ destination: "worker", attemptId: attemptA.attemptId, attestationDir: dir });
+      const attemptB = reserveLocal({ destination: "worker", facts: factsB, attestationDir: dir });
+      expect(attemptB.attemptId).not.toBe(attemptA.attemptId);
+
+      // A replayed confirmation from the first invocation cannot settle B.
+      expect(() => confirmLocal({
+        destination: "worker",
+        attemptId: attemptA.attemptId,
+        attestationDir: dir,
+      })).toThrow(/does not match the reserved attempt/);
+      const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(ledger.published.worker.pending.attemptId).toBe(attemptB.attemptId);
+      // And A's confirmed publish survived B's reservation.
+      expect(ledger.published.worker.state).toBe("CONFIRMED");
+      expect(ledger.published.worker.attemptId).toBe(attemptA.attemptId);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("issues attempt ids that do not collide within a millisecond", async () => {
+    // destination + short SHA + Date.now().toString(36) collided for two
+    // publishes of the same commit in the same millisecond.
+    const dir = await scratch();
+    try {
+      const ids = new Set();
+      for (let index = 0; index < 50; index += 1) {
+        const reserved = reserveLocal({
+          destination: "worker",
+          facts: makeFacts({ attestation: attestation({ nonce: `n${String(index).padStart(31, "0")}` }) }),
+          attestationDir: dir,
+        });
+        ids.add(reserved.attemptId);
+        confirmLocal({ destination: "worker", attemptId: reserved.attemptId, attestationDir: dir });
+      }
+      expect(ids.size).toBe(50);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rechecks the commit and content inside the lock, not before it", async () => {
+    const dir = await scratch();
+    try {
+      // Facts gathered before the wait; HEAD moved while the lock was held by
+      // someone else.
+      expect(() => reserveLocal({
+        destination: "worker",
+        facts: makeFacts(),
+        live: makeFacts({ head: "f".repeat(40) }),
+        attestationDir: dir,
+      })).toThrow(/HEAD changed while waiting/);
+
+      expect(() => reserveLocal({
+        destination: "worker",
+        facts: makeFacts(),
+        live: makeFacts({ actualContentHash: "0".repeat(64) }),
+        attestationDir: dir,
+      })).toThrow(/content hash changed while waiting/);
+
+      expect(() => reserveLocal({
+        destination: "worker",
+        facts: makeFacts(),
+        live: makeFacts({ worktreeDirtyPaths: ["worker/src/index.js"] }),
+        attestationDir: dir,
+      })).toThrow(/dirty at reservation time/);
+      expect(fs.existsSync(path.join(dir, "published.json"))).toBe(false);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to confirm a deploy of something other than what was reserved", async () => {
+    const dir = await scratch();
+    try {
+      const reserved = reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      expect(() => confirmLocal({
+        destination: "worker",
+        attemptId: reserved.attemptId,
+        attestationDir: dir,
+        live: makeFacts({ head: "c".repeat(40) }),
+      })).toThrow(/HEAD moved from the reserved/);
+      // The attempt stays open rather than being recorded against the wrong
+      // commit or silently dropped.
+      const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(ledger.published.worker.pending.attemptId).toBe(reserved.attemptId);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("abandons an unresolved attempt without claiming it published", async () => {
+    const dir = await scratch();
+    try {
+      const first = reserveLocal({ destination: "worker", facts: makeFacts(), attestationDir: dir });
+      confirmLocal({ destination: "worker", attemptId: first.attemptId, attestationDir: dir });
+      const second = reserveLocal({
+        destination: "worker",
+        facts: makeFacts({ attestation: attestation({ nonce: "e".repeat(32) }) }),
+        attestationDir: dir,
+      });
+      abandonAttempt({ destination: "worker", attemptId: second.attemptId, attestationDir: dir });
+      const ledger = JSON.parse(fs.readFileSync(path.join(dir, "published.json"), "utf8"));
+      expect(ledger.published.worker.pending).toBeUndefined();
+      // The prior confirmed publish is what the destination is still believed
+      // to be running.
+      expect(ledger.published.worker.attemptId).toBe(first.attemptId);
+      expect(ledger.published.worker.abandonedAttempts[0].state).toBe("ABANDONED");
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the publish lock reclaims on ownership, not on age", () => {
+  async function scratch() {
+    return fs.promises.mkdtemp(path.join(os.tmpdir(), "release-lock-"));
+  }
+
+  function plantLock(dir, owner) {
+    const lockPath = path.join(dir, "published.lock");
+    fs.mkdirSync(lockPath, { recursive: true });
+    if (owner) fs.writeFileSync(path.join(lockPath, "owner.json"), JSON.stringify(owner));
+    // Old enough that the previous implementation would have reclaimed it.
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    fs.utimesSync(lockPath, old, old);
+    return lockPath;
+  }
+
+  it("waits rather than stealing a lock whose owner is still running", async () => {
+    const dir = await scratch();
+    try {
+      plantLock(dir, { pid: process.pid, host: os.hostname(), startedAt: "2026-09-05T00:00:00.000Z" });
+      // A slow publish is not a dead one. Age alone used to be enough to take
+      // the lock, which is how two publishes interleave.
+      expect(() => withLedgerLock(dir, () => "ran", { attempts: 2, waitMs: 1 }))
+        .toThrow(/could not acquire the publish ledger lock/);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed on a lock with no readable owner", async () => {
+    const dir = await scratch();
+    try {
+      plantLock(dir, null);
+      expect(() => withLedgerLock(dir, () => "ran", { attempts: 2, waitMs: 1 }))
+        .toThrow(/could not acquire the publish ledger lock/);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed on a lock owned by another host", async () => {
+    const dir = await scratch();
+    try {
+      plantLock(dir, { pid: 1, host: "some-other-machine", startedAt: "2026-09-05T00:00:00.000Z" });
+      expect(() => withLedgerLock(dir, () => "ran", { attempts: 2, waitMs: 1 }))
+        .toThrow(/could not acquire the publish ledger lock/);
+    } finally {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reclaims a lock whose owner is demonstrably gone", async () => {
+    const dir = await scratch();
+    try {
+      let deadPid = 2 ** 22 - 1;
+      for (; deadPid > 1; deadPid -= 1) {
+        try {
+          process.kill(deadPid, 0);
+        } catch (error) {
+          if (error?.code === "ESRCH") break;
+        }
+      }
+      plantLock(dir, { pid: deadPid, host: os.hostname(), startedAt: "2026-09-05T00:00:00.000Z" });
+      expect(withLedgerLock(dir, () => "ran", { attempts: 3, waitMs: 1 })).toBe("ran");
+      expect(fs.existsSync(path.join(dir, "published.lock"))).toBe(false);
     } finally {
       await fs.promises.rm(dir, { recursive: true, force: true });
     }
