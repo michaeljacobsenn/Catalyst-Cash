@@ -30,11 +30,11 @@ import {
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
   attestationDirectory,
-  computeDestinationContentHash,
   laneDefinitionHash,
   parsePorcelainZ,
   validateAttestationShape,
 } from "./release-preflight.mjs";
+import { resolveDeployableContent } from "./release-bundle.mjs";
 import { VERIFY_LANE_IDS } from "./verify-lanes.mjs";
 import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
 
@@ -70,6 +70,17 @@ export function buildAttestation({
     throw new Error(`refusing to write a malformed attestation: ${errors.join(", ")}`);
   }
   return attestation;
+}
+
+// The attestation binds what will be deployed. For a bundled destination that
+// is the bundle's hash, and an unresolvable bundle stops the attestation rather
+// than quietly reverting to hashing the declared inputs.
+function deployableContentHash(destination) {
+  const deployable = resolveDeployableContent(ROOT, destination);
+  if (deployable.reason) {
+    throw new Error(`cannot attest ${destination}: ${deployable.reason}`);
+  }
+  return deployable.hash;
 }
 
 function git(args) {
@@ -170,7 +181,7 @@ function main() {
     destination,
     commit,
     releaseRootCommit,
-    contentHash: computeDestinationContentHash(ROOT, destination),
+    contentHash: deployableContentHash(destination),
     actor,
     laneResults,
   });

@@ -90,7 +90,7 @@
     "ios": "ALLOW_MISSING_REVENUECAT_KEY=1 npm run sync && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "ios:native": "npm run sync:native && node ./node_modules/@capacitor/cli/bin/capacitor open ios",
     "sync:site": "node scripts/sync-site.cjs",
-    "deploy:worker": "RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && npm run db:migration:status -- --strict && npx wrangler deploy --config worker/wrangler.toml --keep-vars && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
+    "deploy:worker": "node scripts/release-bundle.mjs worker && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve worker) && npm run db:migration:status -- --strict && npx wrangler deploy --config worker/wrangler.toml --keep-vars && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm worker",
     "deploy:site": "npm run sync:site && RELEASE_ATTEMPT_ID=$(node scripts/release-preflight.mjs reserve site) && npx wrangler pages deploy site --project-name=catalystcash && RELEASE_ATTEMPT_ID=\"$RELEASE_ATTEMPT_ID\" node scripts/release-preflight.mjs confirm site",
     "deploy": "npm run deploy:worker && npm run deploy:site",
     "quality:scorecard:check": "node scripts/quality-scorecard.cjs --check",
@@ -100,6 +100,7 @@
     "verify:scope": "node scripts/verify-scope.mjs",
     "freshness:status": "node scripts/freshness-status.mjs",
     "release:attest": "node scripts/release-attest.mjs",
+    "release:bundle": "node scripts/release-bundle.mjs",
     "release:preflight": "node scripts/release-preflight.mjs check",
     "maintenance:coverage": "node scripts/maintenance-proof-producers.mjs"
   },

@@ -31,7 +31,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-contracts.mjs";
+import { resolveDeployableContent } from "./release-bundle.mjs";
+import { RELEASE_DESTINATIONS, computeDestinationContentHash } from "./release-destinations.mjs";
 import { VERIFY_LANES, VERIFY_LANE_IDS } from "./verify-lanes.mjs";
+
+export { RELEASE_DESTINATIONS, computeDestinationContentHash };
 
 export const RELEASE_ATTESTATION_SCHEMA_VERSION = 2;
 export const RELEASE_ATTESTATION_TYPE = "catalyst-release-attestation";
@@ -45,42 +49,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export function laneDefinitionHash() {
   return sha256Canonical(VERIFY_LANES);
 }
-
-// What each publishing credential actually ships. The content hash is taken over
-// exactly these paths.
-//
-// The Worker set deliberately includes the dependency manifests: Wrangler builds
-// the deployable bundle from source plus installed dependencies, so worker/src
-// and wrangler.toml alone do not describe the bytes that will be deployed.
-export const RELEASE_DESTINATIONS = Object.freeze({
-  worker: Object.freeze({
-    id: "worker",
-    command: "npx wrangler deploy --config worker/wrangler.toml",
-    credential: "local Wrangler Cloudflare credentials",
-    publishedPaths: Object.freeze([
-      "worker/src",
-      "worker/wrangler.toml",
-      "shared",
-      "package.json",
-      "package-lock.json",
-    ]),
-    authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
-    buildInputsNote: "Wrangler builds from source plus installed dependencies. The dependency"
-      + " manifests are hashed, but the resolved node_modules tree is not, so this binds the"
-      + " declared build inputs rather than the final bundle bytes.",
-  }),
-  site: Object.freeze({
-    id: "site",
-    command: "npx wrangler pages deploy site",
-    credential: "local Wrangler Cloudflare credentials",
-    publishedPaths: Object.freeze(["site"]),
-    authorizedActors: Object.freeze(["release-writer", "repository-owner"]),
-    buildInputsNote: "Pages publishes the site directory as-is, so the hashed paths are the"
-      + " published bytes.",
-  }),
-});
-
 export const PREFLIGHT_CHECKS = Object.freeze([
+  "DEPLOYABLE_CONTENT_BOUND",
+  "BUNDLE_BUILT_FROM_HEAD",
   "ATTESTATION_PRESENT",
   "ATTESTATION_WELL_FORMED",
   "ATTESTATION_MATCHES_HEAD",
@@ -182,6 +153,7 @@ export function evaluateReleasePreflight({
   headContainsReleaseRoot,
   worktreeDirtyPaths = [],
   actualContentHash,
+  deployableContent = null,
   publishedLedger = {},
   pendingAttempts = {},
   consumedNonces = [],
@@ -335,6 +307,21 @@ export function evaluateReleasePreflight({
         : `${head} does not contain the current release root ${releaseRootCommit};`
           + " rebase before publishing so an older snapshot cannot overwrite newer live bytes"));
 
+  // For a destination Wrangler bundles, the attested content hash must be the
+  // bundle's, not the declared inputs'. An unresolvable bundle blocks rather
+  // than falling back to the weaker hash it exists to replace.
+  checks.push(!deployableContent || deployableContent.reason === null
+    ? pass("DEPLOYABLE_CONTENT_BOUND",
+      deployableContent ? `${deployableContent.kind.toLowerCase()} ${deployableContent.hash}` : "not resolved")
+    : fail("DEPLOYABLE_CONTENT_BOUND", deployableContent.reason));
+  checks.push(!deployableContent
+    || deployableContent.kind !== "BUNDLE"
+    || deployableContent.reason !== null
+    || deployableContent.commit === head
+    ? pass("BUNDLE_BUILT_FROM_HEAD", deployableContent?.commit || "not a bundled destination")
+    : fail("BUNDLE_BUILT_FROM_HEAD",
+      `the bundle was built at ${deployableContent.commit}, not at ${head}; rebuild it`));
+
   // An attempt reserved but never confirmed means nobody knows what is live.
   // Publishing over it would bury that question rather than answer it.
   const unreconciled = pendingAttempts[destination] || null;
@@ -402,32 +389,6 @@ export function parsePorcelainZ(output) {
   return entries;
 }
 
-export function computeDestinationContentHash(root, destination) {
-  const spec = RELEASE_DESTINATIONS[destination];
-  if (!spec) throw new Error(`unknown release destination ${destination}`);
-  const entries = [];
-  const walk = (relative) => {
-    const absolute = path.join(root, relative);
-    let stat;
-    try {
-      stat = fs.statSync(absolute);
-    } catch {
-      entries.push([relative, "ABSENT"]);
-      return;
-    }
-    if (stat.isDirectory()) {
-      for (const name of fs.readdirSync(absolute).sort()) {
-        if (name === "node_modules" || name === ".DS_Store") continue;
-        walk(path.join(relative, name));
-      }
-      return;
-    }
-    entries.push([relative, sha256Bytes(fs.readFileSync(absolute))]);
-  };
-  for (const relative of spec.publishedPaths) walk(relative);
-  return sha256Canonical(entries);
-}
-
 export function attestationDirectory(root = ROOT) {
   return path.join(root, ".release-attestations");
 }
@@ -469,6 +430,7 @@ export function gatherPreflightFacts({
       || spec.publishedPaths.some((published) =>
         relative === published || relative.startsWith(`${published}/`)));
 
+  const deployableContent = resolveDeployableContent(root, destination);
   const attestationPath = path.join(attestationDir, `${destination}-${head}.json`);
   let attestation = null;
   try {
@@ -518,7 +480,8 @@ export function gatherPreflightFacts({
     releaseRootCommit,
     headContainsReleaseRoot,
     worktreeDirtyPaths: dirty,
-    actualContentHash: computeDestinationContentHash(root, destination),
+    actualContentHash: deployableContent.hash,
+    deployableContent,
     attestation,
     attestationPath,
     publishedLedger,

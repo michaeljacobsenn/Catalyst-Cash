@@ -166,3 +166,4 @@ test_swipe.cjs
 webhook-v*.json
 scripts/card-art/harvest-out/
 .release-attestations/
+.release-bundle/

@@ -11,10 +11,18 @@ import {
   confirmPublish,
   reserveAttestation,
   withLedgerLock,
+} from "./release-preflight.mjs";
+import {
+  BUNDLE_MANIFEST_SCHEMA_VERSION,
+  computeBundleHash,
+  resolveDeployableContent,
+} from "./release-bundle.mjs";
+import {
   RELEASE_ATTESTATION_SCHEMA_VERSION,
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
   attestationBindingHash,
+  computeDestinationContentHash,
   evaluateReleasePreflight,
   laneDefinitionHash,
   parsePorcelainZ,
@@ -86,7 +94,7 @@ describe("release preflight, positive path", () => {
     const result = evaluateReleasePreflight(facts());
     expect(result.blockers).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.checks).toHaveLength(18);
+    expect(result.checks).toHaveLength(20);
   });
 
   it("never presents itself as authorization", () => {
@@ -818,5 +826,116 @@ describe("the publish lock reclaims on ownership, not on age", () => {
     } finally {
       await fs.promises.rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the worker attestation binds the bundle, not the declared inputs", () => {
+  async function scratch() {
+    return fs.promises.mkdtemp(path.join(os.tmpdir(), "release-bundle-"));
+  }
+
+  function plantBundle(root, { contents = { "index.js": "export default {};" }, manifest = {} } = {}) {
+    const outDir = path.join(root, ".release-bundle", "worker");
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const [name, body] of Object.entries(contents)) fs.writeFileSync(path.join(outDir, name), body);
+    const bundleHash = computeBundleHash(root, "worker");
+    const record = {
+      schemaVersion: BUNDLE_MANIFEST_SCHEMA_VERSION,
+      destination: "worker",
+      commit: HEAD,
+      bundleHash,
+      sourceHash: computeDestinationContentHash(root, "worker"),
+      ...manifest,
+    };
+    fs.writeFileSync(path.join(root, ".release-bundle", "worker.json"), JSON.stringify(record));
+    return { outDir, bundleHash, record };
+  }
+
+  it("resolves the bundle hash, not the hash of the declared inputs", async () => {
+    const root = await scratch();
+    try {
+      const planted = plantBundle(root);
+      const resolved = resolveDeployableContent(root, "worker");
+      expect(resolved.kind).toBe("BUNDLE");
+      expect(resolved.reason).toBeNull();
+      expect(resolved.hash).toBe(planted.bundleHash);
+      // The declared-input hash is still reported, but it is not what is bound.
+      expect(resolved.hash).not.toBe(resolved.sourceHash);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses rather than falling back when there is no bundle", async () => {
+    const root = await scratch();
+    try {
+      const resolved = resolveDeployableContent(root, "worker");
+      // Falling back to the input hash would quietly restore the weaker binding
+      // the bundle exists to replace.
+      expect(resolved.hash).toBeNull();
+      expect(resolved.reason).toMatch(/no bundle manifest/);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("catches a bundle edited after its manifest was written", async () => {
+    const root = await scratch();
+    try {
+      const planted = plantBundle(root);
+      fs.writeFileSync(path.join(planted.outDir, "index.js"), "export default { tampered: true };");
+      const resolved = resolveDeployableContent(root, "worker");
+      expect(resolved.hash).toBeNull();
+      expect(resolved.reason).toMatch(/built bundle changed/);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("catches a bundle built from different inputs", async () => {
+    const root = await scratch();
+    try {
+      plantBundle(root, { manifest: { sourceHash: "0".repeat(64) } });
+      const resolved = resolveDeployableContent(root, "worker");
+      expect(resolved.hash).toBeNull();
+      expect(resolved.reason).toMatch(/built from different inputs/);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores the sourcemap, which is neither deterministic nor deployed", async () => {
+    const root = await scratch();
+    try {
+      const planted = plantBundle(root);
+      fs.writeFileSync(path.join(planted.outDir, "index.js.map"), '{"sources":["/tmp/one"]}');
+      const withMap = computeBundleHash(root, "worker");
+      fs.writeFileSync(path.join(planted.outDir, "index.js.map"), '{"sources":["/tmp/two"]}');
+      expect(computeBundleHash(root, "worker")).toBe(withMap);
+      expect(withMap).toBe(planted.bundleHash);
+    } finally {
+      await fs.promises.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("blocks the publish when the bundle cannot be resolved", () => {
+    const result = evaluateReleasePreflight(facts({
+      deployableContent: { hash: null, kind: "BUNDLE", sourceHash: CONTENT_HASH, reason: "no bundle manifest at .release-bundle/worker.json" },
+    }));
+    expect(result.blockers).toContain("DEPLOYABLE_CONTENT_BOUND");
+  });
+
+  it("blocks a bundle built at a different commit", () => {
+    const result = evaluateReleasePreflight(facts({
+      deployableContent: { hash: CONTENT_HASH, kind: "BUNDLE", sourceHash: CONTENT_HASH, reason: null, commit: "d".repeat(40) },
+    }));
+    expect(result.blockers).toEqual(["BUNDLE_BUILT_FROM_HEAD"]);
+  });
+
+  it("leaves a destination published as-is unaffected", () => {
+    const result = evaluateReleasePreflight(facts({
+      deployableContent: { hash: CONTENT_HASH, kind: "PUBLISHED_PATHS", sourceHash: CONTENT_HASH, reason: null },
+    }));
+    expect(result.blockers).toEqual([]);
   });
 });
