@@ -63,6 +63,8 @@ const BINDING_KEYS = Object.freeze([
   "officialHostAttestations",
 ]);
 const ASSERTION_KEYS = Object.freeze([
+  "entityKey",
+  "fieldPath",
   "parser",
   "proofUnit",
   "valueHash",
@@ -272,6 +274,16 @@ export function validateRecordEvidenceBinding({
       }
       if (!SUPPORTED_VALUE_TYPES.includes(assertion.valueType)) {
         errors.push(field + ":UNSUPPORTED_EXTRACTION_VALUE_TYPE");
+      }
+      // The field the extraction resolved must be the field the adapter recipe
+      // requires for this proof unit, and the entity must be this record. An
+      // assertion that may address any field is how the right value from the
+      // wrong field passed.
+      if (assertion.fieldPath !== expected?.fieldPath) {
+        errors.push(field + ":ASSERTION_FIELD_PATH_MISMATCH");
+      }
+      if (assertion.entityKey !== record.recordId) {
+        errors.push(field + ":ASSERTION_ENTITY_MISMATCH");
       }
     }
   }

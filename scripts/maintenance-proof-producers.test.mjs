@@ -63,9 +63,10 @@ describe("maintenance proof coverage", () => {
   });
 
   it("reports the achieved count rather than forcing 22 of 22", () => {
-    // One surface reaches a complete emittable assertion set; the bundle still
-    // cannot be assembled, because it is atomic across all 22.
-    expect(coverage.receiptIssuableSurfaces).toBe(1);
+    // No surface reaches a complete emittable set. The earlier claim that
+    // LEGACY_MERCHANT_CATEGORY_MAP was complete rested on an app-bundle delivery
+    // pass that inspected no generated artifact, and is withdrawn.
+    expect(coverage.receiptIssuableSurfaces).toBe(0);
     expect(coverage.bundleIssuable).toBe(false);
     expect(coverage.bundleAtomicityNote).toMatch(/every assertion/i);
     expect(coverage.producedAssertions).toBeGreaterThan(0);
@@ -127,14 +128,13 @@ describe("maintenance proof coverage", () => {
     const delivery = coverage.assertions.filter((row) =>
       row.assertion === "DELIVERY_PARITY" || row.assertion === "ASSET_DELIVERY_PARITY");
     expect(delivery.length).toBe(22);
-    const produced = delivery.filter((row) => row.status === PRODUCER_STATUS.PRODUCED);
-    expect(produced.length).toBeGreaterThan(0);
-    for (const row of produced) {
-      // A local pass must say what it is not.
-      expect(row.summary).toMatch(/Local bundle parity only/);
-    }
-    for (const row of delivery.filter((entry) => entry.status === PRODUCER_STATUS.BLOCKED)) {
-      expect(row.owner).toBeTruthy();
+    // Every delivery obligation is currently unresolved: the only destination
+    // with a committed generated artifact is pages, and no surface delivers
+    // exclusively there.
+    expect(delivery.every((row) => row.status === PRODUCER_STATUS.BLOCKED)).toBe(true);
+    for (const row of delivery) {
+      expect(row.owner, row.surfaceId).toBeTruthy();
+      expect(row.missingInput, row.surfaceId).toBeTruthy();
     }
   });
 
@@ -182,16 +182,40 @@ describe("rejections the plan requires", () => {
     expect(approved.summary).toMatch(/differ from the approved baseline/);
   });
 
-  it("passes only when current bytes are identical to the approved baseline", () => {
+  it("holds integrity but blocks on approval when no approval record covers the baseline", () => {
+    // Resolving a ref and reading its blobs is integrity, not approval. It
+    // proves neither that those bytes passed review or CI, nor that the ref is
+    // the deployed baseline, so the approval assertion stays blocked and the
+    // integrity result is reported alongside it.
     const bytes = "approved contents";
     const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH(approvalContext(
       baselineOf({ "config.json": bytes }),
       [{ relativePath: "config.json", bytesHash: sha256Bytes(Buffer.from(bytes)) }],
     ));
+    expect(outcome.status).toBe(PRODUCER_STATUS.BLOCKED);
+    expect(outcome.reason).toMatch(/byte-identical/);
+    expect(outcome.reason).toMatch(/no approval record/);
+    expect(outcome.owner).toBe("baseline-approval-authority");
+  });
+
+  it("produces once an approval record covers that exact baseline", () => {
+    const bytes = "approved contents";
+    const outcome = ASSERTION_PRODUCERS.APPROVED_CONFIG_HASH({
+      ...approvalContext(
+        baselineOf({ "config.json": bytes }),
+        [{ relativePath: "config.json", bytesHash: sha256Bytes(Buffer.from(bytes)) }],
+      ),
+      baselineApproval: {
+        approved: true,
+        approvedBy: "repository-owner",
+        approvedAt: "2026-09-05T00:00:00.000Z",
+        scope: "ALL_MAINTENANCE_SURFACES",
+      },
+    });
     expect(outcome.status).toBe(PRODUCER_STATUS.PRODUCED);
-    // Unchanged bytes renew cheaply. That is the point: no fresh human approval
-    // is demanded for a cycle in which nothing changed.
-    expect(outcome.summary).toMatch(/byte-identical to the approved baseline/);
+    // Unchanged bytes renew cheaply once approved: no fresh human approval is
+    // demanded for a cycle in which nothing changed.
+    expect(outcome.summary).toMatch(/Approval recorded by repository-owner/);
   });
 
   it("rejects an input absent from the approved baseline", () => {
@@ -328,11 +352,30 @@ describe("rejections the plan requires", () => {
     const missing = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
       target: { surfaceId: "S" },
       testBinding: { bound: true, testFiles: ["a.test.js", "b.test.js"] },
-      testResults: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 3 }]]) },
+      testResults: {
+        ran: true,
+        byFile: new Map([
+          ["a.test.js", { passed: true, testCount: 3 }],
+          ["b.test.js", { passed: true, testCount: 2 }],
+        ]),
+      },
       inputSetHash: HASH_A,
     });
-    expect(missing.status).toBe(PRODUCER_STATUS.FAILED);
-    expect(missing.summary).toMatch(/no result for/);
+    expect(missing.status).toBe(PRODUCER_STATUS.PRODUCED);
+
+    const absent = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
+      target: { surfaceId: "S" },
+      testBinding: { bound: true, testFiles: ["a.test.js", "b.test.js"] },
+      testResults: {
+        ran: true,
+        byFile: new Map([
+          ["a.test.js", { passed: true, testCount: 3 }],
+          ["c.test.js", { passed: true, testCount: 1 }],
+        ]),
+      },
+      inputSetHash: HASH_A,
+    });
+    expect(absent.status).toBe(PRODUCER_STATUS.FAILED);
 
     const complete = ASSERTION_PRODUCERS.DETERMINISTIC_TEST({
       target: { surfaceId: "S" },
@@ -379,7 +422,9 @@ describe("rejections the plan requires", () => {
     const emitted = coverage.assertions.filter((row) =>
       row.status === PRODUCER_STATUS.PRODUCED && !row.requiresHumanAttribution);
     expect(emitted.every((row) => row.reviewerApproverRequired === false)).toBe(true);
-    expect(coverage.humanAttributionRequiredAssertions).toBeGreaterThan(0);
+    expect(coverage.humanAttributionRequiredAssertions).toBe(
+      coverage.producedAssertions - coverage.emittableAssertions,
+    );
   });
 
   it("blocks rather than fails a replica surface the census exposes no replica unit for", () => {

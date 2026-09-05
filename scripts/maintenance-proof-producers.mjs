@@ -35,7 +35,7 @@ import { sha256Bytes, sha256Canonical } from "./catalog-maintenance-adapter-cont
 import {
   deriveDeliveryBindings,
   deriveTestBindings,
-  inputSetHash,
+  executionInputHash,
   runBoundTests,
   testBindingProofSummary,
 } from "./maintenance-binding-registry.mjs";
@@ -79,7 +79,7 @@ function failed(summary, verifier) {
 // warns against. Unchanged bytes renew cheaply. What it refuses to do is call an
 // unreviewed working-tree edit "approved".
 function verifyApprovedInputs(context, { verifier }) {
-  const { target, baseline } = context;
+  const { target, baseline, baselineApproval } = context;
   if (!baseline || !baseline.ref || !baseline.commit) {
     return blocked(
       "No authorized baseline is resolvable, so current bytes cannot be compared against"
@@ -115,11 +115,54 @@ function verifyApprovedInputs(context, { verifier }) {
       verifier,
     );
   }
+  // Integrity holds. That is a real result and it is reported, but it is not
+  // approval: resolving a ref and reading its blobs proves neither that those
+  // bytes passed review or CI, nor that this ref is the deployed baseline. With
+  // remote enforcement still absent, the stronger claim is especially
+  // unsupported, so approval must come from a record of its own.
+  const integrityDetail = `All ${target.fileBindings.length} input files are byte-identical to`
+    + ` ${baseline.ref} (${baseline.commit.slice(0, 12)}).`;
+  if (!baselineApproval?.approved) {
+    return blocked(
+      `${integrityDetail} Canonical-input integrity holds, but no approval record covers this`
+      + ` baseline${baselineApproval?.reason ? ` (${baselineApproval.reason})` : ""}.`,
+      "baseline-approval-authority",
+      "An approval record scoped to this exact baseline commit and artifact scope, established"
+      + " through the authorized change process or explicitly approved by the repository owner.",
+    );
+  }
   return produced(
-    `All ${target.fileBindings.length} input files are byte-identical to the approved baseline`
-    + ` ${baseline.ref} (${baseline.commit.slice(0, 12)}).`,
+    `${integrityDetail} Approval recorded by ${baselineApproval.approvedBy} at`
+    + ` ${baselineApproval.approvedAt} for scope ${baselineApproval.scope}.`,
     verifier,
   );
+}
+
+// An approval record is a separate artifact from the bytes. Absent, it stays
+// absent: a merge that advances origin/main must never silently convert an
+// integrity comparison into an approved proof.
+export function resolveBaselineApproval(root, baseline, surfaceId) {
+  if (!baseline?.commit) return { approved: false, reason: "NO_BASELINE" };
+  let records = null;
+  try {
+    records = JSON.parse(fs.readFileSync(path.join(root, "catalog/approved-baselines.json"), "utf8"));
+  } catch {
+    return { approved: false, reason: "NO_APPROVAL_RECORD_FILE" };
+  }
+  const match = (records?.approvals || []).find((entry) =>
+    entry?.baselineCommit === baseline.commit
+    && (entry.scope === "ALL_MAINTENANCE_SURFACES" || entry.scope === surfaceId));
+  if (!match) return { approved: false, reason: "NO_APPROVAL_FOR_THIS_BASELINE_COMMIT" };
+  if (typeof match.approvedBy !== "string" || match.approvedBy.length === 0
+    || typeof match.approvedAt !== "string" || match.approvedAt.length === 0) {
+    return { approved: false, reason: "APPROVAL_RECORD_INCOMPLETE" };
+  }
+  return {
+    approved: true,
+    approvedBy: match.approvedBy,
+    approvedAt: match.approvedAt,
+    scope: match.scope,
+  };
 }
 
 // A replica must carry the same identities, and the same values, as the
@@ -306,7 +349,11 @@ function verifyBoundTests(context, { verifier }) {
     inputHash: context.inputSetHash,
   });
   return summary.ok
-    ? produced(summary.detail, verifier)
+    ? produced(
+      `${summary.detail}. Candidate mapping by co-location: the tests pass, which does not by`
+      + " itself establish that they cover the surface's required derivation.",
+      verifier,
+    )
     : failed(summary.detail, verifier);
 }
 
@@ -429,7 +476,10 @@ export function buildMaintenanceProofCoverage({
       origins,
       imports: censusResult.graph.imports || [],
     }));
-    inputHashes.set(row.surfaceId, inputSetHash(root, origins));
+    inputHashes.set(row.surfaceId, executionInputHash(root, {
+      origins,
+      testFiles: testBindings.get(row.surfaceId).testFiles,
+    }));
   }
   const neededTests = [...new Set([...testBindings.values()]
     .filter((binding) => binding.bound)
@@ -459,6 +509,7 @@ export function buildMaintenanceProofCoverage({
       canonicalUnits,
       censusUnitById,
       baseline,
+      baselineApproval: resolveBaselineApproval(root, baseline, requirement.surfaceId),
       testBinding: testBindings.get(requirement.surfaceId),
       deliveryBinding: deliveryBindings.get(requirement.surfaceId),
       inputSetHash: inputHashes.get(requirement.surfaceId),

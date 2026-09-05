@@ -6,7 +6,10 @@ import {
   extractAssertionValue,
 } from "./catalog-record-value-extractors.mjs";
 
+const ENTITY = "deposit-insurance:US:FDIC";
+
 const LABELLED = [
+  `entity: ${ENTITY}`,
   "agency: FDIC",
   "coverageLimitCents: 25000000",
   "insuredBank: Goldman Sachs Bank USA",
@@ -16,16 +19,25 @@ const LABELLED = [
 ].join("\n");
 
 const TABLE = [
+  `entity: ${ENTITY}`,
   "product | rate | currency",
   "Marcus Savings | 4.25 | USD",
   "Platinum Savings | 3.90 | USD",
 ].join("\n");
 
+// fieldPath and entityKey are now part of every extraction: the parser must
+// resolve the field the assertion is about, inside the block for the entity the
+// binding names.
 function extract(overrides) {
+  const locator = overrides.locator;
+  const fieldPath = overrides.fieldPath
+    ?? (typeof locator === "string" && locator.includes(": ") ? `/${locator.split(": ")[0]}` : "/agency");
   return extractAssertionValue({
     parser: "labelled-line-v1",
     valueType: "string",
     extractText: LABELLED,
+    entityKey: ENTITY,
+    fieldPath,
     ...overrides,
   });
 }
@@ -54,7 +66,9 @@ describe("labelled-line-v1", () => {
       parser: "labelled-line-v1",
       valueType: "string",
       locator: "agency: FDIC",
-      extractText: "agency: FDIC\nagency: NCUA",
+      extractText: `entity: ${ENTITY}\nagency: FDIC\nagency: NCUA`,
+      entityKey: ENTITY,
+      fieldPath: "/agency",
     })).toEqual({ ok: false, reason: "LABEL_AMBIGUOUS_IN_EXTRACT" });
   });
 
@@ -83,7 +97,9 @@ describe("value coercion is strict about units and precision", () => {
         parser: "labelled-line-v1",
         valueType: "number",
         locator: line,
-        extractText: line,
+        extractText: `entity: ${ENTITY}\n` + line,
+        entityKey: ENTITY,
+        fieldPath: "/" + String(line).split(": ")[0],
       }), line).toEqual({ ok: false, reason });
     }
   });
@@ -94,7 +110,9 @@ describe("value coercion is strict about units and precision", () => {
       parser: "labelled-line-v1",
       valueType: "number",
       locator: "rate: 25.10",
-      extractText: "rate: 25.10",
+      extractText: `entity: ${ENTITY}\nrate: 25.10`,
+      entityKey: ENTITY,
+      fieldPath: "/rate",
     })).toEqual({ ok: false, reason: "PRECISION_NOT_PRESERVED" });
   });
 
@@ -105,7 +123,9 @@ describe("value coercion is strict about units and precision", () => {
         parser: "labelled-line-v1",
         valueType: "iso-date",
         locator: line,
-        extractText: line,
+        extractText: `entity: ${ENTITY}\n` + line,
+        entityKey: ENTITY,
+        fieldPath: "/" + String(line).split(": ")[0],
       }).ok, raw).toBe(false);
     }
   });
@@ -117,7 +137,9 @@ describe("value coercion is strict about units and precision", () => {
         parser: "labelled-line-v1",
         valueType: "boolean",
         locator: line,
-        extractText: line,
+        extractText: `entity: ${ENTITY}\n` + line,
+        entityKey: ENTITY,
+        fieldPath: "/" + String(line).split(": ")[0],
       })).toEqual({ ok: false, reason: "NOT_A_BOOLEAN_LITERAL" });
     }
   });
@@ -128,7 +150,9 @@ describe("value coercion is strict about units and precision", () => {
       parser: "labelled-line-v1",
       valueType: "string-array",
       locator: line,
-      extractText: line,
+      extractText: `entity: ${ENTITY}\n` + line,
+      entityKey: ENTITY,
+      fieldPath: "/" + String(line).split(": ")[0],
     })).toEqual({ ok: false, reason: "DUPLICATE_ARRAY_ITEMS" });
   });
 });
@@ -142,12 +166,16 @@ describe("positional-cell-v1", () => {
       valueType: "number",
       locator: "row 2, column 2",
       extractText: TABLE,
+      entityKey: ENTITY,
+      fieldPath: "/rate",
     })).toEqual({ ok: true, value: 4.25 });
     expect(extractAssertionValue({
       parser: "positional-cell-v1",
       valueType: "string",
       locator: "row 3, column 1",
       extractText: TABLE,
+      entityKey: ENTITY,
+      fieldPath: "/product",
     })).toEqual({ ok: true, value: "Platinum Savings" });
   });
 
@@ -157,12 +185,16 @@ describe("positional-cell-v1", () => {
       valueType: "string",
       locator: "row 9, column 1",
       extractText: TABLE,
+      entityKey: ENTITY,
+      fieldPath: "/product",
     })).toEqual({ ok: false, reason: "ROW_OUT_OF_RANGE" });
     expect(extractAssertionValue({
       parser: "positional-cell-v1",
       valueType: "string",
-      locator: "row 1, column 9",
+      locator: "row 2, column 9",
       extractText: TABLE,
+      entityKey: ENTITY,
+      fieldPath: "/product",
     })).toEqual({ ok: false, reason: "COLUMN_OUT_OF_RANGE" });
   });
 });
@@ -174,6 +206,8 @@ describe("parser registry", () => {
       valueType: "string",
       locator: "agency: FDIC",
       extractText: LABELLED,
+      entityKey: ENTITY,
+      fieldPath: "/agency",
     })).toEqual({ ok: false, reason: "UNSUPPORTED_PARSER" });
   });
 
@@ -191,5 +225,87 @@ describe("parser registry", () => {
     expect(SUPPORTED_PARSERS).toEqual(["labelled-line-v1", "positional-cell-v1"]);
     expect(SUPPORTED_VALUE_TYPES).toContain("number");
     expect(SUPPORTED_VALUE_TYPES).toContain("iso-date");
+  });
+});
+
+describe("field and entity binding", () => {
+  it("refuses a locator that resolves a different field than the assertion", () => {
+    // The September 5 probe: an unrelated line carrying the catalog's expected
+    // number satisfied the coverage assertion. The field must match.
+    expect(extractAssertionValue({
+      parser: "labelled-line-v1",
+      valueType: "number",
+      locator: "unrelatedCoverageLimit: 25000000",
+      extractText: `entity: ${ENTITY}\ncoverageLimitCents: 99900000\nunrelatedCoverageLimit: 25000000`,
+      entityKey: ENTITY,
+      fieldPath: "/coverageLimitCents",
+    })).toEqual({ ok: false, reason: "LOCATOR_FIELD_DOES_NOT_MATCH_ASSERTION" });
+  });
+
+  it("refuses two fields that happen to carry the same value", () => {
+    // Equal values are the case a value-only check cannot separate.
+    const text = `entity: ${ENTITY}\nfeeCents: 2500\ncreditCents: 2500`;
+    expect(extractAssertionValue({
+      parser: "labelled-line-v1",
+      valueType: "number",
+      locator: "creditCents: 2500",
+      extractText: text,
+      entityKey: ENTITY,
+      fieldPath: "/feeCents",
+    })).toEqual({ ok: false, reason: "LOCATOR_FIELD_DOES_NOT_MATCH_ASSERTION" });
+  });
+
+  it("refuses an equal-valued row belonging to a different entity", () => {
+    const text = [
+      "entity: product:a",
+      "rateBps: 425",
+      "entity: product:b",
+      "rateBps: 425",
+    ].join("\n");
+    // Scoped to product:a, the value is product:a's, not whichever row matched.
+    expect(extractAssertionValue({
+      parser: "labelled-line-v1",
+      valueType: "number",
+      locator: "rateBps: 425",
+      extractText: text,
+      entityKey: "product:a",
+      fieldPath: "/rateBps",
+    })).toEqual({ ok: true, value: 425 });
+    // An entity the capture does not describe cannot borrow the other's row.
+    expect(extractAssertionValue({
+      parser: "labelled-line-v1",
+      valueType: "number",
+      locator: "rateBps: 425",
+      extractText: text,
+      entityKey: "product:c",
+      fieldPath: "/rateBps",
+    })).toEqual({ ok: false, reason: "ENTITY_NOT_PRESENT_IN_EXTRACT" });
+  });
+
+  it("refuses an extract that declares no entity at all", () => {
+    expect(extractAssertionValue({
+      parser: "labelled-line-v1",
+      valueType: "string",
+      locator: "agency: FDIC",
+      extractText: "agency: FDIC",
+      entityKey: ENTITY,
+      fieldPath: "/agency",
+    })).toEqual({ ok: false, reason: "ENTITY_NOT_DECLARED" });
+  });
+
+  it("refuses a positional column whose header is a different field", () => {
+    expect(extractAssertionValue({
+      parser: "positional-cell-v1",
+      valueType: "number",
+      locator: "row 2, column 2",
+      extractText: TABLE,
+      entityKey: ENTITY,
+      fieldPath: "/currency",
+    })).toEqual({ ok: false, reason: "COLUMN_HEADER_DOES_NOT_MATCH_ASSERTION" });
+  });
+
+  it("requires both a field path and an entity key", () => {
+    expect(extract({ locator: "agency: FDIC", fieldPath: undefined }).reason).toBe("FIELD_PATH_MISSING");
+    expect(extract({ locator: "agency: FDIC", entityKey: undefined }).reason).toBe("ENTITY_KEY_MISSING");
   });
 });

@@ -26,10 +26,32 @@ const CODE_EXTENSIONS = Object.freeze([".ts", ".tsx", ".js", ".jsx", ".mjs", ".c
 
 // Where each destination's bytes actually come from, and whether this checkout
 // can see them at all.
+// `generatedArtifactRoot` names the committed output a local parity assertion can
+// actually read. A destination whose build output is not committed has none, and
+// import reachability does not substitute for one: reachability says a module
+// could be bundled, not that a build emitted the required identities and values.
 export const DESTINATION_RESOLUTION = Object.freeze({
-  "app-bundle": { observability: "local", entry: "src/main.tsx", roots: ["src", "shared"] },
-  worker: { observability: "local", entry: "worker/src/index.js", roots: ["worker", "shared"] },
-  pages: { observability: "local", entry: null, roots: ["site"] },
+  "app-bundle": {
+    observability: "local",
+    entry: "src/main.tsx",
+    roots: ["src", "shared"],
+    generatedArtifactRoot: null,
+    noArtifactReason: "the app bundle is built at release time and is not committed",
+  },
+  worker: {
+    observability: "local",
+    entry: "worker/src/index.js",
+    roots: ["worker", "shared"],
+    generatedArtifactRoot: null,
+    noArtifactReason: "the Worker bundle is built by Wrangler and is not committed",
+  },
+  pages: {
+    observability: "local",
+    entry: null,
+    roots: ["site"],
+    generatedArtifactRoot: "site",
+    noArtifactReason: null,
+  },
   d1: { observability: "remote", reason: "D1 contents are deployed database state" },
   "runtime-config": { observability: "remote", reason: "runtime config is served, not committed" },
   "app-store-metadata": { observability: "remote", reason: "store metadata lives in App Store Connect" },
@@ -70,7 +92,12 @@ export function deriveTestBindings({ root, surfaceId, origins }) {
   return {
     surfaceId,
     testFiles: [...testFiles].sort(),
-    derivation: "co-located test files for the surface's census origins",
+    // Co-location is a candidate mapping, not evidence that these tests exercise
+    // the surface's required derivation. Executing them proves they pass; it
+    // does not prove they cover the obligation. That distinction is carried
+    // through to the producer summary.
+    derivation: "candidate mapping: co-located test files for the surface's census origins",
+    evidenceStrength: "CANDIDATE_MAPPING",
     bound: testFiles.size > 0,
   };
 }
@@ -94,11 +121,35 @@ function reachableFrom(imports, entry) {
   return seen;
 }
 
+// Keyed on the graph snapshot as well as the entry. A process-global entry-only
+// key can hand back a reachable set computed from a different graph, which is a
+// silently wrong answer rather than a slow one.
 const reachabilityCache = new Map();
 
+function graphKey(imports) {
+  return sha256Canonical(imports.map((edge) => `${edge.from}\u0000${edge.to}`).sort());
+}
+
 function reachableSet(imports, entry) {
-  if (!reachabilityCache.has(entry)) reachabilityCache.set(entry, reachableFrom(imports, entry));
-  return reachabilityCache.get(entry);
+  const key = `${graphKey(imports)}::${entry}`;
+  if (!reachabilityCache.has(key)) reachabilityCache.set(key, reachableFrom(imports, entry));
+  return reachabilityCache.get(key);
+}
+
+// Reachability from a real entry, reported as analysis rather than as proof.
+// The census import graph only covers catalog-relevant components and records
+// no outgoing edges at all for the Worker entry, so an entry it does not cover
+// yields "unavailable" instead of a false "unreachable" verdict.
+function supportingReachability(spec, relevant, imports) {
+  if (!spec.entry) return { kind: "NOT_APPLICABLE" };
+  if (!imports.some((edge) => edge.from === spec.entry)) {
+    return { kind: "UNAVAILABLE", entry: spec.entry, reason: "graph records no edges from the entry" };
+  }
+  const reachable = reachableSet(imports, spec.entry);
+  const unreachable = relevant
+    .filter(isCode)
+    .filter((relative) => relative !== spec.entry && !reachable.has(relative));
+  return { kind: "CHECKED", entry: spec.entry, unreachable };
 }
 
 /**
@@ -124,6 +175,32 @@ export function resolveDestination({ root, destination, origins, imports }) {
     .filter((relative) => spec.roots.some((rootDir) =>
       relative === rootDir || relative.startsWith(`${rootDir}/`)));
 
+  // Filtering every origin away is not a destination binding. Without this, a
+  // surface whose origins all live in src/ certified `pages` delivery with
+  // checkedPathCount 0 and ok true, which is a vacuous pass wearing a check's
+  // clothing.
+  if (relevant.length === 0) {
+    return {
+      destination,
+      resolved: false,
+      observability: "local",
+      reason: "NO_ARTIFACT_MAPPING: no origin of this surface maps to "
+        + `${spec.roots.join(" or ")}, so nothing at this destination was inspected`,
+    };
+  }
+
+  // Reachability is supporting analysis. A destination with no committed
+  // generated artifact cannot be proven from source presence alone.
+  if (!spec.generatedArtifactRoot) {
+    return {
+      destination,
+      resolved: false,
+      observability: "local",
+      reason: `NO_INSPECTABLE_GENERATED_ARTIFACT: ${spec.noArtifactReason}`,
+      supportingAnalysis: supportingReachability(spec, relevant, imports),
+    };
+  }
+
   const problems = [];
   for (const relative of relevant) {
     if (!fs.existsSync(path.join(root, relative))) {
@@ -140,30 +217,7 @@ export function resolveDestination({ root, destination, origins, imports }) {
   // against an entry with no edges makes every module look undelivered, which is
   // a false negative dressed up as a finding. So an entry the graph does not
   // cover leaves reachability unresolved rather than failing.
-  let reachabilityChecked = false;
-  if (spec.entry) {
-    const entryHasEdges = imports.some((edge) => edge.from === spec.entry);
-    if (!entryHasEdges) {
-      const codeOrigins = relevant.filter(isCode);
-      if (codeOrigins.length > 0) {
-        return {
-          destination,
-          resolved: false,
-          observability: "local",
-          reason: `REACHABILITY_UNAVAILABLE: the census import graph records no edges from`
-            + ` ${spec.entry}, so bundle inclusion cannot be established here`,
-        };
-      }
-    } else {
-      reachabilityChecked = true;
-      const reachable = reachableSet(imports, spec.entry);
-      for (const relative of relevant) {
-        if (!isCode(relative)) continue;
-        if (relative === spec.entry) continue;
-        if (!reachable.has(relative)) problems.push(`${relative}:UNREACHABLE_FROM_${spec.entry}`);
-      }
-    }
-  }
+  const supportingAnalysis = supportingReachability(spec, relevant, imports);
 
   // The generated mirror must equal its canonical source, or the published copy
   // is stale relative to what the app serves.
@@ -187,8 +241,8 @@ export function resolveDestination({ root, destination, origins, imports }) {
     resolved: true,
     observability: "local",
     checkedPathCount: relevant.length,
-    reachabilityEntry: reachabilityChecked ? spec.entry : null,
-    reachabilityChecked,
+    generatedArtifactRoot: spec.generatedArtifactRoot,
+    supportingAnalysis,
     mirrorFindings,
     problems,
     ok: problems.length === 0,
@@ -258,6 +312,20 @@ export function runBoundTests({ root, testFiles, timeoutMs = 900_000 }) {
 }
 
 export function testBindingProofSummary({ binding, results, inputHash }) {
+  if (!results || results.ran !== true) {
+    return { ok: false, detail: `bound tests did not run: ${results?.reason || "NO_RESULTS"}` };
+  }
+  if (!(results.byFile instanceof Map) || results.byFile.size === 0) {
+    return { ok: false, detail: "the test run produced no per-file results to attribute" };
+  }
+  if (!Array.isArray(binding.testFiles) || binding.testFiles.length === 0) {
+    return { ok: false, detail: "no test files are bound to this surface" };
+  }
+  const empty = binding.testFiles.filter((file) => (results.byFile.get(file)?.testCount ?? 0) === 0);
+  if (empty.length > 0) {
+    // A suite that ran but asserted nothing is not evidence of anything.
+    return { ok: false, detail: `${empty.length} bound test file(s) ran with no assertions: ${empty.slice(0, 3).join(", ")}` };
+  }
   const missing = binding.testFiles.filter((file) => !results.byFile.has(file));
   const failed = binding.testFiles.filter((file) => results.byFile.get(file)?.passed === false);
   if (missing.length > 0) {
@@ -275,13 +343,30 @@ export function testBindingProofSummary({ binding, results, inputHash }) {
   };
 }
 
-export function inputSetHash(root, origins) {
-  const entries = [...new Set(origins.map(originPath))].sort().map((relative) => {
+function hashPaths(root, relativePaths) {
+  return [...new Set(relativePaths)].sort().map((relative) => {
     try {
       return [relative, sha256Bytes(fs.readFileSync(path.join(root, relative)))];
     } catch {
       return [relative, "ABSENT"];
     }
   });
-  return sha256Canonical(entries);
+}
+
+/**
+ * Hash everything a bound-test result actually depends on: the surface's
+ * origins, the mapped test files themselves, and the test configuration.
+ * Hashing only the origins let a changed test or a changed runner configuration
+ * keep claiming an older pass.
+ */
+export function executionInputHash(root, { origins = [], testFiles = [], configPaths = ["vite.config.js", "package.json"] } = {}) {
+  return sha256Canonical({
+    origins: hashPaths(root, origins.map(originPath)),
+    testFiles: hashPaths(root, testFiles),
+    config: hashPaths(root, configPaths),
+  });
+}
+
+export function inputSetHash(root, origins) {
+  return executionInputHash(root, { origins });
 }

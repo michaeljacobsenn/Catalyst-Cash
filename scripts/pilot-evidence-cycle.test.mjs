@@ -128,6 +128,37 @@ describe("isolated pilot, adversarial cases stay at zero", () => {
     expect(result.bridgeError).toMatch(/does not carry the asserted value/);
   }, 120_000);
 
+  // REGRESSION for the September 5 follow-up probe. A capture stating the wrong
+  // coverage limit was accepted once the coverage assertion's locator was
+  // repointed at an unrelated line carrying the catalog's expected number. The
+  // value was right; the field was not.
+  it("gives no credit when a locator resolves the right value from the wrong field", async () => {
+    const result = await runIsolatedPilot(context, {
+      extractOverrides: { coverageLimitCents: 99900000 },
+      extraExtractLines: ["unrelatedCoverageLimit: 25000000"],
+      mutateBinding(binding) {
+        const assertion = binding.assertions
+          .find((entry) => entry.proofUnit === "record:/coverageLimitCents");
+        assertion.locator = "unrelatedCoverageLimit: 25000000";
+        assertion.locatorHash = sha256Canonical({
+          sourceContentHash: assertion.sourceContentHash,
+          locator: assertion.locator,
+        });
+      },
+    });
+    expect(result.applied.verified).toBe(0);
+    expect(result.pilotRow.state).toBe("EVIDENCE_DEBT");
+    expect(result.bridgeError).toMatch(/LOCATOR_FIELD_DOES_NOT_MATCH_ASSERTION/);
+  }, 120_000);
+
+  it("gives no credit when the capture describes a different entity", async () => {
+    await expectZeroCredit({
+      mutateBinding(binding) {
+        for (const assertion of binding.assertions) assertion.entityKey = "deposit-insurance:US:NCUA";
+      },
+    }, "wrong entity key");
+  }, 120_000);
+
   it("gives no credit for a wrong value in a single field", async () => {
     await expectZeroCredit({
       extractOverrides: { coverageLimitCents: 25000001 },

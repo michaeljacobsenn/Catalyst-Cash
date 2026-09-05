@@ -60,6 +60,8 @@ function fixture() {
   const assertions = proofPolicy.requiredAssertions.map((assertion) => {
     const locator = "pricing-table " + assertion.proofUnit;
     return {
+      entityKey: record.recordId,
+      fieldPath: assertion.fieldPath,
       parser: "labelled-line-v1",
       proofUnit: assertion.proofUnit,
       valueHash: assertion.valueHash,

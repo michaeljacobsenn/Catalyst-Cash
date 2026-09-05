@@ -45,24 +45,38 @@ function fixturePackage({
   mutateBinding,
   mutateHostPacket,
   omitJudge = false,
+  positional = false,
   judgeApprovedAt = "2026-07-28T03:30:00.000Z",
 } = {}) {
   const captureBytes = Buffer.from("<html><body>official pricing evidence</body></html>");
   // Labelled lines so a supported parser can resolve each locator to the exact
   // value it is asserting. A locator no parser can read is evidence debt now.
-  const extractText = [
-    "modelId: test-model",
-    "inputPerMillion: 0.25",
-    "outputPerMillion: 2",
-  ].join("\n");
+  const extractText = positional
+    ? [
+      "entity: ai-price:test-model",
+      "modelId | inputPerMillion | outputPerMillion",
+      "test-model | 0.25 | 2",
+    ].join("\n")
+    : [
+      "entity: ai-price:test-model",
+      "modelId: test-model",
+      "inputPerMillion: 0.25",
+      "outputPerMillion: 2",
+    ].join("\n");
   const extractBytes = Buffer.from(extractText);
   const captureHash = sha256Bytes(captureBytes);
   const contentHash = sha256Bytes(extractBytes);
-  const locators = {
-    "/inputPerMillion": "inputPerMillion: 0.25",
-    "/modelId": "modelId: test-model",
-    "/outputPerMillion": "outputPerMillion: 2",
-  };
+  const locators = positional
+    ? {
+      "/inputPerMillion": "row 2, column 2",
+      "/modelId": "row 2, column 1",
+      "/outputPerMillion": "row 2, column 3",
+    }
+    : {
+      "/inputPerMillion": "inputPerMillion: 0.25",
+      "/modelId": "modelId: test-model",
+      "/outputPerMillion": "outputPerMillion: 2",
+    };
   const valueTypes = {
     "/inputPerMillion": "number",
     "/modelId": "string",
@@ -74,7 +88,9 @@ function fixturePackage({
     "/outputPerMillion": 2,
   };
   const assertions = Object.keys(locators).sort().map((proofUnit) => ({
-    parser: "labelled-line-v1",
+    entityKey: "ai-price:test-model",
+    fieldPath: proofUnit,
+    parser: positional ? "positional-cell-v1" : "labelled-line-v1",
     proofUnit,
     valueHash: sha256Canonical(values[proofUnit]),
     sourceIndex: 0,
@@ -190,6 +206,32 @@ function fixturePackage({
     ],
   });
 }
+
+describe("positional locators through the whole bridge", () => {
+  it("brands a package whose assertions use positional locators", () => {
+    // Parser-only positional tests establish nothing about the bridge, whose
+    // substring-presence check would otherwise demand the literal text
+    // "row 2, column 2" appear in a table that does not contain it.
+    const bridge = buildCatalogRecordReceiptBridgeBundle(fixturePackage({ positional: true }));
+    expect(bridge.bindingCount).toBe(1);
+    expect(resolveCatalogRecordReceiptBridge(bridge).bindings[0].assertions
+      .every((assertion) => assertion.parser === "positional-cell-v1")).toBe(true);
+  });
+
+  it("still refuses a positional locator addressing the wrong column", () => {
+    expect(() => buildCatalogRecordReceiptBridgeBundle(fixturePackage({
+      positional: true,
+      mutateBinding(binding) {
+        const assertion = binding.assertions.find((entry) => entry.proofUnit === "/modelId");
+        assertion.locator = "row 2, column 2";
+        assertion.locatorHash = sha256Canonical({
+          sourceContentHash: assertion.sourceContentHash,
+          locator: assertion.locator,
+        });
+      },
+    }))).toThrow(/COLUMN_HEADER_DOES_NOT_MATCH_ASSERTION/);
+  });
+});
 
 describe("catalog record receipt bridge", () => {
   it("brands only a fully resolved, hash-closed proof package", () => {

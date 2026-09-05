@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DESTINATION_RESOLUTION,
+  executionInputHash,
   deriveDeliveryBindings,
   deriveTestBindings,
   inputSetHash,
@@ -48,43 +49,46 @@ describe("delivery resolution", () => {
     }
   });
 
-  it("leaves reachability unresolved when the graph has no edges from the entry", () => {
-    // The regression that matters here. The census import graph records no
-    // outgoing edges for the Worker entry, and running reachability against an
-    // empty set made every Worker module look undelivered. Four surfaces were
-    // reported as failing delivery on that basis; all four were false.
+  it("refuses to certify a destination when no origin maps to it", () => {
+    // The vacuous pass. Filtering every origin away left checkedPathCount 0 and
+    // still returned ok, which certified delivery without inspecting anything.
+    const outcome = resolveDestination({
+      root: ROOT,
+      destination: "pages",
+      origins: ["src/modules/issuerCards.js"],
+      imports: [],
+    });
+    expect(outcome.resolved).toBe(false);
+    expect(outcome.reason).toMatch(/NO_ARTIFACT_MAPPING/);
+    expect(outcome.ok).toBeUndefined();
+  });
+
+  it("refuses a destination whose generated artifact is not committed", () => {
+    // Reachability is supporting analysis, not proof that a build emitted the
+    // required identities and values. The app and Worker bundles are built at
+    // release time, so neither can be inspected here.
+    for (const destination of ["app-bundle", "worker"]) {
+      const outcome = resolveDestination({
+        root: ROOT,
+        destination,
+        origins: [destination === "worker" ? "worker/src/lib/http.js" : "src/modules/ota.js"],
+        imports: [{ from: "src/main.tsx", to: "src/modules/ota.js" }],
+      });
+      expect(outcome.resolved, destination).toBe(false);
+      expect(outcome.reason).toMatch(/NO_INSPECTABLE_GENERATED_ARTIFACT/);
+      // The analysis is still reported; it just does not decide anything.
+      expect(outcome.supportingAnalysis).toBeTruthy();
+    }
+  });
+
+  it("reports reachability as unavailable when the graph omits the entry", () => {
     const outcome = resolveDestination({
       root: ROOT,
       destination: "worker",
       origins: ["worker/src/lib/http.js"],
       imports: [{ from: "src/main.tsx", to: "src/modules/ota.js" }],
     });
-    expect(outcome.resolved).toBe(false);
-    expect(outcome.reason).toMatch(/REACHABILITY_UNAVAILABLE/);
-  });
-
-  it("checks reachability when the graph does cover the entry", () => {
-    const imports = [
-      { from: "src/main.tsx", to: "src/modules/reached.js" },
-    ];
-    const reached = resolveDestination({
-      root: ROOT,
-      destination: "app-bundle",
-      origins: ["src/modules/reached.js"],
-      imports,
-    });
-    // The file does not exist on disk, so it is absent; what matters is that the
-    // reachability arm ran rather than being skipped.
-    expect(reached.resolved).toBe(true);
-    expect(reached.reachabilityChecked).toBe(true);
-
-    const unreached = resolveDestination({
-      root: ROOT,
-      destination: "app-bundle",
-      origins: ["src/modules/orphan.js"],
-      imports,
-    });
-    expect(unreached.problems).toContain("src/modules/orphan.js:UNREACHABLE_FROM_src/main.tsx");
+    expect(outcome.supportingAnalysis.kind).toBe("UNAVAILABLE");
   });
 
   it("verifies the generated site mirror against its canonical source", () => {
@@ -122,6 +126,21 @@ describe("delivery resolution", () => {
     expect(binding.unresolved).toEqual(["d1"]);
   });
 
+  it("does not reuse a reachable set computed from a different graph", () => {
+    // A process-global cache keyed on entry point alone hands back an answer
+    // derived from another graph, which is silently wrong rather than slow.
+    const graphA = [{ from: "src/main.tsx", to: "src/modules/only-in-a.js" }];
+    const graphB = [{ from: "src/main.tsx", to: "src/modules/only-in-b.js" }];
+    const fromA = resolveDestination({
+      root: ROOT, destination: "app-bundle", origins: ["src/modules/only-in-b.js"], imports: graphA,
+    });
+    const fromB = resolveDestination({
+      root: ROOT, destination: "app-bundle", origins: ["src/modules/only-in-b.js"], imports: graphB,
+    });
+    expect(fromA.supportingAnalysis.unreachable).toEqual(["src/modules/only-in-b.js"]);
+    expect(fromB.supportingAnalysis.unreachable).toEqual([]);
+  });
+
   it("declares every destination the contract can name", () => {
     const contract = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog/surface-contract.json"), "utf8"));
     const declared = new Set(contract.surfaces.flatMap((surface) => surface.delivery || []));
@@ -135,7 +154,7 @@ describe("proof summary binding", () => {
   it("binds a pass to the exact input set it was run against", () => {
     const summary = testBindingProofSummary({
       binding: { testFiles: ["a.test.js"] },
-      results: { byFile: new Map([["a.test.js", { passed: true, testCount: 4 }]]) },
+      results: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 4 }]]) },
       inputHash: "c".repeat(64),
     });
     expect(summary.ok).toBe(true);
@@ -147,6 +166,52 @@ describe("proof summary binding", () => {
     const one = inputSetHash(ROOT, ["package.json"]);
     const two = inputSetHash(ROOT, ["package.json", "catalog/surface-contract.json"]);
     expect(one).not.toBe(two);
+  });
+
+  it("binds the mapped tests and the runner configuration, not just the origins", () => {
+    // Hashing only origins let a changed test, or a changed runner config, keep
+    // claiming an older pass.
+    const base = executionInputHash(ROOT, { origins: ["package.json"], testFiles: [] });
+    const withTest = executionInputHash(ROOT, {
+      origins: ["package.json"],
+      testFiles: ["scripts/verify-lanes.test.mjs"],
+    });
+    const withConfig = executionInputHash(ROOT, {
+      origins: ["package.json"],
+      testFiles: [],
+      configPaths: ["vite.config.js"],
+    });
+    expect(withTest).not.toBe(base);
+    expect(withConfig).not.toBe(base);
+  });
+
+  it("rejects an execution result that ran nothing or asserted nothing", () => {
+    expect(testBindingProofSummary({
+      binding: { testFiles: ["a.test.js"] },
+      results: { ran: false, reason: "TEST_EXECUTION_DISABLED", byFile: new Map() },
+      inputHash: "c".repeat(64),
+    }).ok).toBe(false);
+    expect(testBindingProofSummary({
+      binding: { testFiles: ["a.test.js"] },
+      results: { ran: true, byFile: new Map() },
+      inputHash: "c".repeat(64),
+    }).ok).toBe(false);
+    const emptySuite = testBindingProofSummary({
+      binding: { testFiles: ["a.test.js"] },
+      results: { ran: true, byFile: new Map([["a.test.js", { passed: true, testCount: 0 }]]) },
+      inputHash: "c".repeat(64),
+    });
+    expect(emptySuite.ok).toBe(false);
+    expect(emptySuite.detail).toMatch(/no assertions/);
+  });
+
+  it("labels co-located mappings as candidates, not as coverage evidence", () => {
+    const binding = deriveTestBindings({
+      root: ROOT,
+      surfaceId: "RECURRING_DETECTION_POLICY",
+      origins: ["shared/recurringDetection/index.js"],
+    });
+    expect(binding.evidenceStrength).toBe("CANDIDATE_MAPPING");
   });
 
   it("records an absent input rather than throwing", () => {

@@ -130,7 +130,7 @@ export function pilotClock(context) {
   };
 }
 
-function extractTextFor(proofPolicy, record, overrides = {}) {
+function extractTextFor(proofPolicy, record, overrides = {}, extraLines = []) {
   // The extract must literally contain every locator, so it is generated from
   // the record's own field values rather than hand-written. A borrowed or
   // fabricated value therefore cannot find a locator to hide behind.
@@ -141,7 +141,9 @@ function extractTextFor(proofPolicy, record, overrides = {}) {
       : record.value[fieldName];
     return `${fieldName}: ${String(value)}`;
   });
-  return `${lines.join("\n")}\n`;
+  // The capture declares which entity it describes. Two rows carrying the same
+  // number for different products are otherwise indistinguishable.
+  return `entity: ${record.recordId}\n${[...lines, ...extraLines].join("\n")}\n`;
 }
 
 /**
@@ -152,6 +154,7 @@ function extractTextFor(proofPolicy, record, overrides = {}) {
 export function buildPilotPacket(context, {
   clock = pilotClock(context),
   extractOverrides = {},
+  extraExtractLines = [],
   mutateBinding = null,
   mutateHostPacket = null,
   mutateCaptureBytes = null,
@@ -166,7 +169,7 @@ export function buildPilotPacket(context, {
   const url = new URL(sourceUrl);
   const boundHostname = hostname || url.hostname;
 
-  const extractText = extractTextFor(proofPolicy, record, extractOverrides);
+  const extractText = extractTextFor(proofPolicy, record, extractOverrides, extraExtractLines);
   const extractBytes = Buffer.from(extractText, "utf8");
   let captureBytes = Buffer.from(`<html><body><pre>${extractText}</pre></body></html>`, "utf8");
   if (mutateCaptureBytes) captureBytes = mutateCaptureBytes(captureBytes);
@@ -184,6 +187,8 @@ export function buildPilotPacket(context, {
         // The parser is named in the binding. The bridge re-derives the value
         // from the source bytes with it, so the locator can no longer stand in
         // for the value it supposedly evidences.
+        entityKey: record.recordId,
+        fieldPath: assertion.fieldPath,
         parser: parserOverride || "labelled-line-v1",
         proofUnit: assertion.proofUnit,
         valueHash: assertion.valueHash,
