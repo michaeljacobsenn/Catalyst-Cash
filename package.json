@@ -33,6 +33,7 @@
     "check:ui-glyphs": "node scripts/check-ui-glyphs.cjs",
     "card-art:build": "node scripts/card-art/build.mjs",
     "card-art:coverage": "node scripts/card-art/coverage.mjs",
+    "card-art:integrity": "node scripts/card-art/integrity.mjs",
     "catalog:welcome-bonuses:sync": "node scripts/sync-public-welcome-bonuses.mjs",
     "catalog:welcome-bonuses:check": "node scripts/sync-public-welcome-bonuses.mjs --check",
     "catalog:negotiation-templates:sync": "node scripts/sync-negotiation-templates.mjs",
