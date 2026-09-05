@@ -105,7 +105,12 @@ describe("ai chat card brief", () => {
       apiHistory: [],
       scrub: scrubber.scrub,
     });
-    const serialized = JSON.stringify(transport);
+    // Timestamps are excluded from the substring search. The assertion below
+    // looks for the literal fee anywhere in the transported payload, and an ISO
+    // timestamp whose milliseconds happen to read 550 would fail it for reasons
+    // that have nothing to do with fee scrubbing.
+    const serialized = JSON.stringify(transport, (_key, value) =>
+      (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value) ? "<timestamp>" : value));
 
     expect(cards[0].annualFee).toBe(550);
     expect(brief.cards[0]).toMatchObject({

@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   ASSERTION_PRODUCERS,
-  LOCALLY_OBSERVABLE_DESTINATIONS,
   PRODUCER_STATUS,
   buildMaintenanceProofCoverage,
   buildProducedProofDocuments,
