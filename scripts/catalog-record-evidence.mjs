@@ -16,6 +16,10 @@ import {
   stableHash,
   validateRewardsEvidenceArtifact,
 } from "./catalog-rewards-evidence-audit.mjs";
+import {
+  SUPPORTED_PARSERS,
+  SUPPORTED_VALUE_TYPES,
+} from "./catalog-record-value-extractors.mjs";
 import { evaluateNonExternalMaintenance } from "./catalog-non-external-maintenance.mjs";
 import { auditRecordMaintenanceReclassification } from "./catalog-record-maintenance-reclassification.mjs";
 import {
@@ -59,12 +63,14 @@ const BINDING_KEYS = Object.freeze([
   "officialHostAttestations",
 ]);
 const ASSERTION_KEYS = Object.freeze([
+  "parser",
   "proofUnit",
   "valueHash",
   "sourceIndex",
   "sourceContentHash",
   "locator",
   "locatorHash",
+  "valueType",
 ]);
 const SOURCE_KEYS = Object.freeze([
   "url",
@@ -256,6 +262,16 @@ export function validateRecordEvidenceBinding({
         locator: assertion.locator,
       })) {
         errors.push(field + ":CONTENT_LOCATOR_HASH_MISMATCH");
+      }
+      // The parser and value type are part of the binding, not decoration. This
+      // validator sees the binding but not the source bytes, so it insists the
+      // extraction the bridge performed used a parser the contract supports;
+      // anything else is evidence debt rather than a soft pass.
+      if (!SUPPORTED_PARSERS.includes(assertion.parser)) {
+        errors.push(field + ":UNSUPPORTED_EXTRACTION_PARSER");
+      }
+      if (!SUPPORTED_VALUE_TYPES.includes(assertion.valueType)) {
+        errors.push(field + ":UNSUPPORTED_EXTRACTION_VALUE_TYPE");
       }
     }
   }

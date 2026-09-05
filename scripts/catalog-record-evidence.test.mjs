@@ -60,6 +60,7 @@ function fixture() {
   const assertions = proofPolicy.requiredAssertions.map((assertion) => {
     const locator = "pricing-table " + assertion.proofUnit;
     return {
+      parser: "labelled-line-v1",
       proofUnit: assertion.proofUnit,
       valueHash: assertion.valueHash,
       sourceIndex: 0,
@@ -69,6 +70,7 @@ function fixture() {
         sourceContentHash: source.contentHash,
         locator,
       }),
+      valueType: assertion.type === "number" ? "number" : "string",
     };
   });
   const binding = {

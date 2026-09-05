@@ -114,27 +114,61 @@ describe("isolated pilot, adversarial cases stay at zero", () => {
     }, "borrowed record value hash");
   }, 120_000);
 
-  // KNOWN GAP, deliberately asserted as current behavior rather than hidden.
-  // The bridge checks that an assertion's locator string appears verbatim in the
-  // extract. It never checks that the locator evidences the value whose hash is
-  // asserted. So a capture whose text states a different figure still verifies,
-  // as long as the locator quotes that different figure. The binding cannot lie
-  // about the record's own value — valueHash is derived from the stored record —
-  // but the evidence text is free to contradict it.
-  //
-  // Fixing this is a policy decision, not a mechanical one: requiring a locator
-  // to contain a rendering of the value would reject legitimate positional
-  // locators such as "row 3, column 2 of the pricing table". Escalated in the
-  // F3 receipt rather than changed unilaterally.
-  it("documents that a locator is not yet bound to the value it supposedly evidences", async () => {
+  // REGRESSION for the defect the September 5 review caught. This test
+  // previously asserted VERIFIED and called the hole a known gap. The locator is
+  // no longer allowed to stand in for the value it supposedly evidences: a
+  // supported parser now re-derives the value from the source bytes and its hash
+  // must equal the one the record requires.
+  it("gives no credit when the extract contradicts the record it claims to prove", async () => {
     const result = await runIsolatedPilot(context, {
       extractOverrides: { coverageLimitCents: 99900000, insuredBank: "Some Other Bank" },
     });
-    expect(result.applied.verified).toBe(1);
-    expect(result.pilotRow.state).toBe("VERIFIED");
-    // The stored value is still what was hashed, so the delivered identity is
-    // honest even though the evidence text is not.
-    expect(result.pilotRow.recordValueHash).toBe(sha256Canonical(context.record.value));
+    expect(result.applied.verified).toBe(0);
+    expect(result.pilotRow.state).toBe("EVIDENCE_DEBT");
+    expect(result.bridgeError).toMatch(/does not carry the asserted value/);
+  }, 120_000);
+
+  it("gives no credit for a wrong value in a single field", async () => {
+    await expectZeroCredit({
+      extractOverrides: { coverageLimitCents: 25000001 },
+    }, "wrong value");
+  }, 120_000);
+
+  it("gives no credit for a wrong entity in a single field", async () => {
+    await expectZeroCredit({
+      extractOverrides: { insuredBank: "A Different Bank, N.A." },
+    }, "wrong entity");
+  }, 120_000);
+
+  it("gives no credit when a unit or precision changes", async () => {
+    // 250000.00 dollars is the same money as 25000000 cents, and must still fail:
+    // the record's field is denominated in cents and the source must say so.
+    for (const value of [250000, 25000000.0001, "25,000,000"]) {
+      await expectZeroCredit({ extractOverrides: { coverageLimitCents: value } }, `unit ${value}`);
+    }
+  }, 240_000);
+
+  it("gives no credit when a locator is substituted for another field's line", async () => {
+    await expectZeroCredit({
+      mutateBinding(binding) {
+        const agency = binding.assertions.find((entry) => entry.proofUnit === "record:/agency");
+        const bank = binding.assertions.find((entry) => entry.proofUnit === "record:/insuredBank");
+        // Point the agency assertion at the bank's line, keeping every hash
+        // internally consistent. The parser resolves the bank's value and its
+        // hash will not match the agency's required hash.
+        agency.locator = bank.locator;
+        agency.locatorHash = sha256Canonical({
+          sourceContentHash: agency.sourceContentHash,
+          locator: agency.locator,
+        });
+      },
+    }, "locator substitution");
+  }, 120_000);
+
+  it("gives no credit for an extraction no supported parser can resolve", async () => {
+    const result = await runIsolatedPilot(context, { parserOverride: "handwave-v9" });
+    expect(result.applied.verified).toBe(0);
+    expect(result.bridgeError).toMatch(/unsupported or ambiguous/);
   }, 120_000);
 
   it("gives no credit for an unsupported parser or adapter contract", async () => {

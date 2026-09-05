@@ -48,18 +48,25 @@ function fixturePackage({
   judgeApprovedAt = "2026-07-28T03:30:00.000Z",
 } = {}) {
   const captureBytes = Buffer.from("<html><body>official pricing evidence</body></html>");
+  // Labelled lines so a supported parser can resolve each locator to the exact
+  // value it is asserting. A locator no parser can read is evidence debt now.
   const extractText = [
-    "model identifier test-model",
-    "input price 0.25 per million",
-    "output price 2 per million",
+    "modelId: test-model",
+    "inputPerMillion: 0.25",
+    "outputPerMillion: 2",
   ].join("\n");
   const extractBytes = Buffer.from(extractText);
   const captureHash = sha256Bytes(captureBytes);
   const contentHash = sha256Bytes(extractBytes);
   const locators = {
-    "/inputPerMillion": "input price 0.25 per million",
-    "/modelId": "model identifier test-model",
-    "/outputPerMillion": "output price 2 per million",
+    "/inputPerMillion": "inputPerMillion: 0.25",
+    "/modelId": "modelId: test-model",
+    "/outputPerMillion": "outputPerMillion: 2",
+  };
+  const valueTypes = {
+    "/inputPerMillion": "number",
+    "/modelId": "string",
+    "/outputPerMillion": "number",
   };
   const values = {
     "/inputPerMillion": 0.25,
@@ -67,6 +74,7 @@ function fixturePackage({
     "/outputPerMillion": 2,
   };
   const assertions = Object.keys(locators).sort().map((proofUnit) => ({
+    parser: "labelled-line-v1",
     proofUnit,
     valueHash: sha256Canonical(values[proofUnit]),
     sourceIndex: 0,
@@ -76,6 +84,7 @@ function fixturePackage({
       sourceContentHash: contentHash,
       locator: locators[proofUnit],
     }),
+    valueType: valueTypes[proofUnit],
   }));
   const binding = {
     schemaVersion: 2,

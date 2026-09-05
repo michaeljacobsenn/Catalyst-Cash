@@ -155,6 +155,7 @@ export function buildPilotPacket(context, {
   mutateBinding = null,
   mutateHostPacket = null,
   mutateCaptureBytes = null,
+  parserOverride = null,
   tamperCaptureArtifact = null,
   tamperExtractArtifact = null,
   omitJudgeAck = false,
@@ -180,12 +181,17 @@ export function buildPilotPacket(context, {
         : record.value[fieldName];
       const locator = `${fieldName}: ${String(value)}`;
       return {
+        // The parser is named in the binding. The bridge re-derives the value
+        // from the source bytes with it, so the locator can no longer stand in
+        // for the value it supposedly evidences.
+        parser: parserOverride || "labelled-line-v1",
         proofUnit: assertion.proofUnit,
         valueHash: assertion.valueHash,
         sourceIndex: 0,
         sourceContentHash: contentHash,
         locator,
         locatorHash: sha256Canonical({ sourceContentHash: contentHash, locator }),
+        valueType: assertion.type === "number" ? "number" : "string",
       };
     })
     .sort((left, right) => (left.proofUnit < right.proofUnit ? -1 : left.proofUnit > right.proofUnit ? 1 : 0));

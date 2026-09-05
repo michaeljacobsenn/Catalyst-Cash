@@ -4,13 +4,17 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  PROVENANCE_CLASS,
   RELEASE_ATTESTATION_SCHEMA_VERSION,
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
   attestationBindingHash,
   evaluateReleasePreflight,
+  laneDefinitionHash,
+  parsePorcelainZ,
   validateAttestationShape,
 } from "./release-preflight.mjs";
+import { VERIFY_LANE_IDS } from "./verify-lanes.mjs";
 
 const HEAD = "a".repeat(40);
 const RELEASE_ROOT = "b".repeat(40);
@@ -18,20 +22,39 @@ const OTHER_COMMIT = "c".repeat(40);
 const CONTENT_HASH = "d".repeat(64);
 const NOW = "2026-09-05T12:00:00.000Z";
 
+function laneResults(overrides = {}) {
+  return VERIFY_LANE_IDS.map((lane, index) => ({
+    lane,
+    command: `node scripts/run-verify-lane.mjs ${lane}`,
+    exitCode: 0,
+    transcriptHash: String(index + 1).repeat(64).slice(0, 64),
+    transcriptPath: `transcripts/${lane}-1.log`,
+    ...overrides,
+  }));
+}
+
 function attestation(overrides = {}) {
   return {
     schemaVersion: RELEASE_ATTESTATION_SCHEMA_VERSION,
     type: RELEASE_ATTESTATION_TYPE,
+    provenanceClass: PROVENANCE_CLASS,
     destination: "worker",
     commit: HEAD,
     releaseRootCommit: RELEASE_ROOT,
     contentHash: CONTENT_HASH,
+    laneDefinitionHash: laneDefinitionHash(),
     actor: "release-writer",
-    lanes: ["code", "catalog-release"],
+    laneResults: laneResults(),
     verifiedAt: "2026-09-05T11:30:00.000Z",
     nonce: "0123456789abcdef0123456789abcdef",
     ...overrides,
   };
+}
+
+// Resolves whatever the attestation claims, so a test that wants a transcript
+// failure has to ask for one explicitly.
+function honestResolver(entry) {
+  return entry.transcriptHash;
 }
 
 function facts(overrides = {}) {
@@ -45,7 +68,9 @@ function facts(overrides = {}) {
     actualContentHash: CONTENT_HASH,
     publishedLedger: {},
     consumedNonces: [],
+    ledgerReadable: true,
     now: NOW,
+    transcriptResolver: honestResolver,
     ...overrides,
   };
 }
@@ -55,11 +80,14 @@ describe("release preflight, positive path", () => {
     const result = evaluateReleasePreflight(facts());
     expect(result.blockers).toEqual([]);
     expect(result.ok).toBe(true);
-    // Every declared check must actually have run, or a green result would only
-    // mean the checks it happened to reach were satisfied.
-    expect(result.checks.map((check) => check.check).sort())
-      .toEqual([...new Set(result.checks.map((check) => check.check))].sort());
-    expect(result.checks).toHaveLength(12);
+    expect(result.checks).toHaveLength(17);
+  });
+
+  it("never presents itself as authorization", () => {
+    // A green preflight means the recomputable facts agree. It does not mean the
+    // verification behind the attestation is proven, and the result says so.
+    const result = evaluateReleasePreflight(facts());
+    expect(result.provenanceClass).toBe("LOCAL_SELF_ATTESTED");
   });
 
   it("allows re-publishing the same commit that is already live", () => {
@@ -68,9 +96,86 @@ describe("release preflight, positive path", () => {
     }));
     expect(result.ok).toBe(true);
   });
+});
 
-  it("allows a first publish with no ledger history", () => {
-    expect(evaluateReleasePreflight(facts({ publishedLedger: {} })).ok).toBe(true);
+// The exact probe from the September 5 plan review, which the first version of
+// this gate accepted with all twelve checks green.
+describe("the forged attestation that previously passed", () => {
+  const forged = attestation({
+    actor: "repository-owner",
+    laneResults: [{
+      lane: "never-ran-any-verification",
+      command: "true",
+      exitCode: 0,
+      transcriptHash: "e".repeat(64),
+      transcriptPath: "transcripts/fake.log",
+    }],
+    releaseRootCommit: "9".repeat(40),
+  });
+
+  it("is rejected on both of the claims it forged", () => {
+    const result = evaluateReleasePreflight(facts({ attestation: forged }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_RELEASE_ROOT_MATCHES");
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
+  it("is rejected on the lane claim even when the release root is honest", () => {
+    const result = evaluateReleasePreflight(facts({
+      attestation: { ...forged, releaseRootCommit: RELEASE_ROOT },
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
+  it("is rejected on the release root even when the lanes are honest", () => {
+    const result = evaluateReleasePreflight(facts({
+      attestation: attestation({ releaseRootCommit: "9".repeat(40) }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toEqual(["ATTESTED_RELEASE_ROOT_MATCHES"]);
+  });
+});
+
+describe("lane and transcript binding", () => {
+  it("rejects an attestation missing a required lane", () => {
+    const result = evaluateReleasePreflight(facts({
+      attestation: attestation({ laneResults: laneResults().slice(0, 1) }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
+  it("rejects an attestation produced against a different lane definition", () => {
+    const result = evaluateReleasePreflight(facts({
+      attestation: attestation({ laneDefinitionHash: "f".repeat(64) }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ATTESTED_LANES_ARE_THE_REAL_LANES");
+  });
+
+  it("rejects a lane that did not exit zero", () => {
+    const broken = laneResults();
+    broken[0] = { ...broken[0], exitCode: 1 };
+    const result = evaluateReleasePreflight(facts({
+      attestation: attestation({ laneResults: broken }),
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toEqual(["ATTESTATION_WELL_FORMED"]);
+  });
+
+  it("rejects a missing or altered lane transcript", () => {
+    for (const resolver of [() => null, () => "9".repeat(64)]) {
+      const result = evaluateReleasePreflight(facts({ transcriptResolver: resolver }));
+      expect(result.ok).toBe(false);
+      expect(result.blockers).toContain("LANE_TRANSCRIPTS_RESOLVE");
+    }
+  });
+
+  it("refuses when no transcript resolver is available at all", () => {
+    const result = evaluateReleasePreflight(facts({ transcriptResolver: null }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("LANE_TRANSCRIPTS_RESOLVE");
   });
 });
 
@@ -105,25 +210,18 @@ describe("release preflight, adversarial cases", () => {
     expect(result.blockers).toContain("ATTESTATION_ACTOR_AUTHORIZED");
   });
 
-  it("rejects a stale approval", () => {
-    const result = evaluateReleasePreflight(facts({
-      attestation: attestation({ verifiedAt: "2026-09-01T11:30:00.000Z" }),
-    }));
-    expect(result.ok).toBe(false);
-    expect(result.blockers).toContain("ATTESTATION_NOT_STALE");
-  });
-
-  it("rejects an attestation dated in the future", () => {
-    const result = evaluateReleasePreflight(facts({
-      attestation: attestation({ verifiedAt: "2026-09-06T11:30:00.000Z" }),
-    }));
-    expect(result.ok).toBe(false);
-    expect(result.blockers).toContain("ATTESTATION_NOT_STALE");
+  it("rejects a stale or future-dated approval", () => {
+    for (const verifiedAt of ["2026-09-01T11:30:00.000Z", "2026-09-06T11:30:00.000Z"]) {
+      const result = evaluateReleasePreflight(facts({ attestation: attestation({ verifiedAt }) }));
+      expect(result.ok, verifiedAt).toBe(false);
+      expect(result.blockers).toContain("ATTESTATION_NOT_STALE");
+    }
   });
 
   it("rejects a replayed attestation nonce", () => {
-    const consumed = attestation();
-    const result = evaluateReleasePreflight(facts({ consumedNonces: [consumed.nonce] }));
+    const result = evaluateReleasePreflight(facts({
+      consumedNonces: [attestation().nonce],
+    }));
     expect(result.ok).toBe(false);
     expect(result.blockers).toContain("ATTESTATION_NOT_REPLAYED");
   });
@@ -151,8 +249,6 @@ describe("release preflight, adversarial cases", () => {
   });
 
   it("rejects a head that does not contain the current release root", () => {
-    // The unmerged-base case: a stacked or stale branch that would publish an
-    // older snapshot over newer live bytes.
     const result = evaluateReleasePreflight(facts({ headContainsReleaseRoot: false }));
     expect(result.ok).toBe(false);
     expect(result.blockers).toContain("CONTAINS_RELEASE_ROOT");
@@ -166,6 +262,27 @@ describe("release preflight, adversarial cases", () => {
     expect(result.blockers).toContain("NOT_A_ROLLBACK");
   });
 
+  it("blocks when rollback safety could not be determined", () => {
+    // An ancestry query that failed must not be read as "not a rollback".
+    const result = evaluateReleasePreflight(facts({
+      publishedLedger: { worker: { commit: OTHER_COMMIT, containsCandidate: null } },
+    }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toContain("ROLLBACK_STATE_KNOWN");
+  });
+
+  it("treats an unparseable ledger as an error, not as an empty one", () => {
+    const result = evaluateReleasePreflight(facts({ ledgerReadable: false }));
+    expect(result.ok).toBe(false);
+    expect(result.blockers).toEqual(["LEDGER_READABLE"]);
+  });
+
+  it("does not read an absent local ledger as proof that nothing is deployed", () => {
+    const result = evaluateReleasePreflight(facts());
+    const rollback = result.checks.find((check) => check.check === "NOT_A_ROLLBACK");
+    expect(rollback.detail).toMatch(/not evidence that nothing is deployed/);
+  });
+
   it("rejects an unknown destination", () => {
     const result = evaluateReleasePreflight(facts({ destination: "dashboard" }));
     expect(result.ok).toBe(false);
@@ -174,13 +291,15 @@ describe("release preflight, adversarial cases", () => {
 
   it("stops on a malformed attestation instead of reading its fields", () => {
     for (const bad of [
-      attestation({ schemaVersion: 99 }),
+      attestation({ schemaVersion: 1 }),
       attestation({ type: "something-else" }),
+      attestation({ provenanceClass: "EXTERNALLY_SIGNED" }),
       attestation({ commit: "not-a-sha" }),
       attestation({ contentHash: "short" }),
+      attestation({ laneDefinitionHash: "short" }),
       attestation({ verifiedAt: "2026-09-05" }),
       attestation({ actor: "" }),
-      attestation({ lanes: [] }),
+      attestation({ laneResults: [] }),
       attestation({ nonce: "tooshort" }),
       attestation({ releaseRootCommit: "nope" }),
       "a string",
@@ -205,30 +324,53 @@ describe("release preflight, adversarial cases", () => {
   });
 });
 
+describe("git porcelain parsing", () => {
+  it("preserves the first character of an ordinary unstaged modification", () => {
+    // The previous parser trimmed each line before slicing three characters,
+    // which ate the first character of every path whose status pair started with
+    // a space. That is every plain unstaged edit.
+    const entries = parsePorcelainZ(" M worker/src/index.js\0?? scripts/new.mjs\0");
+    expect(entries).toEqual([
+      { status: " M", path: "worker/src/index.js" },
+      { status: "??", path: "scripts/new.mjs" },
+    ]);
+  });
+
+  it("preserves paths containing spaces", () => {
+    const entries = parsePorcelainZ(" M site/img/card art.webp\0");
+    expect(entries).toEqual([{ status: " M", path: "site/img/card art.webp" }]);
+  });
+
+  it("consumes the origin field of a rename without emitting it as a change", () => {
+    const entries = parsePorcelainZ("R  site/new.html\0site/old.html\0 M site/other.html\0");
+    expect(entries).toEqual([
+      { status: "R ", path: "site/new.html" },
+      { status: " M", path: "site/other.html" },
+    ]);
+  });
+
+  it("returns nothing for a clean tree", () => {
+    expect(parsePorcelainZ("")).toEqual([]);
+  });
+});
+
 describe("attestation shape and binding", () => {
   it("accepts a well-formed attestation", () => {
     expect(validateAttestationShape(attestation())).toEqual([]);
   });
 
-  it("binds the commit, destination, content and nonce together", () => {
+  it("binds commit, destination, content, lane definition and nonce together", () => {
     const base = attestationBindingHash(attestation());
     for (const change of [
       { commit: OTHER_COMMIT },
       { destination: "site" },
       { contentHash: "e".repeat(64) },
+      { laneDefinitionHash: "e".repeat(64) },
       { nonce: "fedcba9876543210fedcba9876543210" },
       { releaseRootCommit: OTHER_COMMIT },
     ]) {
       expect(attestationBindingHash(attestation(change))).not.toBe(base);
     }
-  });
-
-  it("does not bind fields that are not part of the trust decision", () => {
-    // The actor and timestamp are checked separately; folding them into the
-    // binding hash would make an otherwise-identical release look like a
-    // different one and invite a re-attest to work around a real blocker.
-    expect(attestationBindingHash(attestation({ actor: "repository-owner" })))
-      .toBe(attestationBindingHash(attestation()));
   });
 });
 
@@ -239,7 +381,15 @@ describe("release destinations", () => {
       expect(spec.publishedPaths.length).toBeGreaterThan(0);
       expect(spec.authorizedActors.length).toBeGreaterThan(0);
       expect(spec.credential).toBeTruthy();
+      expect(spec.buildInputsNote).toBeTruthy();
     }
+  });
+
+  it("hashes the declared Worker build inputs, not just its source", () => {
+    // Wrangler builds from source plus installed dependencies, so a lockfile
+    // change alters the deployed bundle without touching worker/src.
+    expect(RELEASE_DESTINATIONS.worker.publishedPaths).toContain("package.json");
+    expect(RELEASE_DESTINATIONS.worker.publishedPaths).toContain("package-lock.json");
   });
 });
 
@@ -247,19 +397,20 @@ describe("publishing paths consume the gate", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const scripts = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts;
 
-  // Without this, the gate can be removed from the deploy path in a one-line
-  // edit and nothing would notice until something stale had already shipped.
   it.each([
-    ["deploy:worker", "consume worker"],
-    ["deploy:site", "consume site"],
-  ])("%s runs the preflight before publishing", (scriptName, expected) => {
+    ["deploy:worker", "worker"],
+    ["deploy:site", "site"],
+  ])("%s reserves before publishing and confirms after", (scriptName, destination) => {
     const script = scripts[scriptName];
     expect(script, scriptName).toBeTruthy();
-    expect(script).toContain(`release-preflight.mjs ${expected}`);
-    const gateIndex = script.indexOf("release-preflight.mjs");
+    const reserveIndex = script.indexOf(`release-preflight.mjs reserve ${destination}`);
     const publishIndex = script.indexOf("wrangler");
-    expect(gateIndex).toBeGreaterThanOrEqual(0);
-    expect(publishIndex).toBeGreaterThan(gateIndex);
+    const confirmIndex = script.indexOf(`release-preflight.mjs confirm ${destination}`);
+    expect(reserveIndex).toBeGreaterThanOrEqual(0);
+    // Reserving before and confirming after keeps a crashed publish from
+    // replaying its nonce while still refusing to claim an unobserved state.
+    expect(publishIndex).toBeGreaterThan(reserveIndex);
+    expect(confirmIndex).toBeGreaterThan(publishIndex);
   });
 
   it("keeps the aggregate deploy script routed through the gated scripts", () => {

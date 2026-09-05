@@ -1,30 +1,42 @@
 #!/usr/bin/env node
 // Produces the attestation the release preflight consumes.
 //
-// The attestation is only worth what the verification behind it is worth, so
-// this runs the real lanes — the same `verify:code` and `verify:catalog-release`
-// definitions CI runs — and writes nothing unless both succeed. It records the
-// exact commit and a hash of the exact bytes that destination publishes, which
-// is what makes "verified" mean something more than a role name.
+// It runs the real lanes — the same `verify:code` and `verify:catalog-release`
+// definitions CI runs — captures each lane's full transcript to disk, and writes
+// nothing unless every lane exits zero. The attestation records each lane's
+// command, exit code and a hash of its transcript, so the preflight can check
+// that the transcripts still exist and still hash to what was recorded.
+//
+// That is deliberately short of proof. Recomputable facts (commit, release root,
+// content hash, lane set, lane definitions) are checked against reality by the
+// preflight, so an attestation that disagrees with the repository is rejected.
+// But nothing here is signed, so a determined local forger can still fabricate
+// consistent transcripts. The artifact says so in its own `provenanceClass`
+// field, and closing that gap needs external credential enforcement.
 //
 // There is no flag to skip the lanes. An attestation that did not come from a
 // passing verification would be worse than none, because the preflight would
 // then be enforcing a lie.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  PROVENANCE_CLASS,
   RELEASE_ATTESTATION_SCHEMA_VERSION,
   RELEASE_ATTESTATION_TYPE,
   RELEASE_DESTINATIONS,
+  attestationDirectory,
   computeDestinationContentHash,
+  laneDefinitionHash,
+  parsePorcelainZ,
   validateAttestationShape,
 } from "./release-preflight.mjs";
 import { VERIFY_LANE_IDS } from "./verify-lanes.mjs";
+import { sha256Bytes } from "./catalog-maintenance-adapter-contracts.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -34,19 +46,22 @@ export function buildAttestation({
   releaseRootCommit,
   contentHash,
   actor,
-  lanes,
+  laneResults,
   verifiedAt = new Date().toISOString(),
   nonce = crypto.randomBytes(16).toString("hex"),
+  laneDefinition = laneDefinitionHash(),
 }) {
   const attestation = {
     schemaVersion: RELEASE_ATTESTATION_SCHEMA_VERSION,
     type: RELEASE_ATTESTATION_TYPE,
+    provenanceClass: PROVENANCE_CLASS,
     destination,
     commit,
     releaseRootCommit,
     contentHash,
+    laneDefinitionHash: laneDefinition,
     actor,
-    lanes,
+    laneResults,
     verifiedAt,
     nonce,
   };
@@ -58,7 +73,40 @@ export function buildAttestation({
 }
 
 function git(args) {
-  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+}
+
+function runLane(lane, directory) {
+  const started = new Date().toISOString();
+  const result = spawnSync("node", [path.join(ROOT, "scripts", "run-verify-lane.mjs"), lane], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  const transcript = [
+    `lane: ${lane}`,
+    `started: ${started}`,
+    `finished: ${new Date().toISOString()}`,
+    `exitCode: ${result.status}`,
+    "--- stdout ---",
+    result.stdout || "",
+    "--- stderr ---",
+    result.stderr || "",
+  ].join("\n");
+  const transcriptPath = `transcripts/${lane}-${Date.now()}.log`;
+  const absolute = path.join(directory, transcriptPath);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, transcript);
+  // Echo the lane output so a human running this sees what CI would see.
+  process.stdout.write(result.stdout || "");
+  process.stderr.write(result.stderr || "");
+  return {
+    lane,
+    command: `node scripts/run-verify-lane.mjs ${lane}`,
+    exitCode: result.status ?? 1,
+    transcriptHash: sha256Bytes(Buffer.from(transcript)),
+    transcriptPath,
+  };
 }
 
 function main() {
@@ -74,15 +122,16 @@ function main() {
     process.exit(2);
   }
 
-  const dirty = git(["status", "--porcelain"]);
-  if (dirty) {
-    console.error("Refusing to attest a dirty worktree. Commit or revert first:\n" + dirty);
+  const dirty = parsePorcelainZ(git(["status", "--porcelain", "-z"]));
+  if (dirty.length > 0) {
+    console.error("Refusing to attest a dirty worktree. Commit or revert first:\n"
+      + dirty.map((entry) => `  ${entry.status} ${entry.path}`).join("\n"));
     process.exit(1);
   }
-  const commit = git(["rev-parse", "HEAD"]);
+  const commit = git(["rev-parse", "HEAD"]).trim();
   let releaseRootCommit;
   try {
-    releaseRootCommit = git(["rev-parse", "--verify", "origin/main^{commit}"]);
+    releaseRootCommit = git(["rev-parse", "--verify", "origin/main^{commit}"]).trim();
   } catch {
     console.error("Cannot resolve origin/main. Fetch it before attesting a release.");
     process.exit(1);
@@ -95,17 +144,26 @@ function main() {
     process.exit(1);
   }
 
+  const directory = attestationDirectory(ROOT);
+  fs.mkdirSync(directory, { recursive: true });
+  const laneResults = [];
   for (const lane of VERIFY_LANE_IDS) {
     console.log(`\n=== ${lane} ===`);
-    try {
-      execFileSync("node", [path.join(ROOT, "scripts", "run-verify-lane.mjs"), lane], {
-        cwd: ROOT,
-        stdio: "inherit",
-      });
-    } catch {
-      console.error(`\nLane ${lane} failed. No attestation written.`);
+    const outcome = runLane(lane, directory);
+    if (outcome.exitCode !== 0) {
+      console.error(`\nLane ${lane} exited ${outcome.exitCode}. No attestation written.`);
       process.exit(1);
     }
+    laneResults.push(outcome);
+  }
+
+  // Re-read the tree after verification. A change made while the lanes were
+  // running would otherwise be attested as if it had been verified.
+  const dirtyAfter = parsePorcelainZ(git(["status", "--porcelain", "-z"]));
+  const commitAfter = git(["rev-parse", "HEAD"]).trim();
+  if (dirtyAfter.length > 0 || commitAfter !== commit) {
+    console.error("The worktree changed while the lanes were running. No attestation written.");
+    process.exit(1);
   }
 
   const attestation = buildAttestation({
@@ -114,14 +172,13 @@ function main() {
     releaseRootCommit,
     contentHash: computeDestinationContentHash(ROOT, destination),
     actor,
-    lanes: [...VERIFY_LANE_IDS],
+    laneResults,
   });
-  const directory = path.join(ROOT, ".release-attestations");
-  fs.mkdirSync(directory, { recursive: true });
   const filePath = path.join(directory, `${destination}-${commit}.json`);
   fs.writeFileSync(filePath, JSON.stringify(attestation, null, 2) + "\n");
   console.log(`\nWrote ${filePath}`);
   console.log(`Content hash ${attestation.contentHash}`);
+  console.log(`Provenance class ${attestation.provenanceClass}: locally self-attested, not signed.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

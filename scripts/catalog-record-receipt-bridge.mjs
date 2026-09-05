@@ -13,6 +13,7 @@ import {
 import {
   OFFICIAL_HOST_ATTESTATION_OWNERS,
 } from "./catalog-rewards-evidence-audit.mjs";
+import { extractAssertionValue } from "./catalog-record-value-extractors.mjs";
 import {
   buildCatalogRecordWatchPackage,
   readCatalogRecordWatchPackage,
@@ -66,12 +67,14 @@ const SOURCE_KEYS = Object.freeze([
   "redirectHosts",
 ]);
 const ASSERTION_KEYS = Object.freeze([
+  "parser",
   "proofUnit",
   "valueHash",
   "sourceIndex",
   "sourceContentHash",
   "locator",
   "locatorHash",
+  "valueType",
 ]);
 const BINDING_ATTESTATION_KEYS = Object.freeze([
   "hostname",
@@ -315,6 +318,22 @@ function validateAssertions(binding, sourceProof) {
     }
     if (!sourceProof.extracts[assertion.sourceIndex].includes(assertion.locator)) {
       fail(assertionField + " locator is absent from the exact source extract");
+    }
+    // Presence of the locator is not the proof. A supported parser must resolve
+    // the locator against the exact source bytes and read a value whose hash
+    // equals the one the record requires. Without this, an extract stating a
+    // different figure verified fine as long as its locator quoted that figure.
+    const extraction = extractAssertionValue({
+      parser: assertion.parser,
+      valueType: assertion.valueType,
+      locator: assertion.locator,
+      extractText: sourceProof.extracts[assertion.sourceIndex],
+    });
+    if (!extraction.ok) {
+      fail(assertionField + " extraction is unsupported or ambiguous: " + extraction.reason);
+    }
+    if (sha256Canonical(extraction.value) !== assertion.valueHash) {
+      fail(assertionField + " source region does not carry the asserted value");
     }
     proofUnits.add(assertion.proofUnit);
   }
